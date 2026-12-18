@@ -1,0 +1,89 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import type { FfShipment } from '../../lib/types'
+import { InvoicingPanel } from '../invoicing/InvoicingPanel'
+import { RatesPanel, type RateLine } from '../ff/RateLines'
+import { LaneMemory } from '../ff/LaneMemory'
+import { CostingSheet } from '../ff/CostingSheet'
+import { BkCard, LockedPanel } from './ui'
+import { profitTone } from '../../lib/profitTone'
+
+/**
+ * The Invoicing and Rates tab contents belong to track T5. T3 renders the slot only: these wrappers mount today's
+ * panels unchanged so the tabs keep working, and T5 replaces what is inside them.
+ */
+export type Prefill = { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }[]; nonce: number }
+
+export function InvoicingSlot({ shipment: f, admin, prefill, rates }: { shipment: FfShipment; admin: boolean; prefill?: Prefill; onPrefill?: (p: Prefill) => void; rates?: ReactNode }) {
+  // Ameya (Dec 12): staff must not see sell rates, so nothing prefills a staff invoice from the rates. Admins keep the prefill from the Rates tab.
+  // 15 Dec (final decisions): one tab. Admin sees the money line, the rates on top, the invoices, then the costing at the bottom; staff see
+  // the invoices only (never buy, rebate or what is paid to the line; line invoices still go in as purchase bills).
+  if (!f.dbId) return null
+  return (
+    <div data-slot="invoicing" className="space-y-5">
+      {admin && <BookingMoneyLine ffId={f.dbId} />}
+      {admin && rates}
+      <InvoicingPanel onHold={!!f.onHold} ff={{ id: f.dbId, ref: f.ref }} prefill={admin ? prefill : undefined} partyId={f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null)} lane={{ mode: f.mode, origin: f.origin, destination: f.destination }} />
+      {admin && (
+        <BkCard title="Costing">
+          <CostingSheet shipmentDbId={f.dbId} lastStepDone={!!f.lcClosed} />
+        </BkCard>
+      )}
+    </div>
+  )
+}
+
+/**
+ * 15 Dec: one small line for Admin at the top of Invoicing: invoiced (taxable value of created Tax Invoices and Debit Notes, less Credit
+ * Notes, in INR), cost from bills (vendor bills that are not rejected, INR) and profit. GST is left out of both sides.
+ */
+export function BookingMoneyLine({ ffId }: { ffId: string }) {
+  const [m, setM] = useState<{ inv: number; cost: number } | null>(null)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const [i, b] = await Promise.all([
+        supabase.from('invoices').select('type, doc_kind, status, locked_at, subtotal, currency, fx_rate').eq('ff_shipment_id', ffId),
+        supabase.from('vendor_bills').select('amount_inr, status').eq('ff_shipment_id', ffId),
+      ])
+      const rows = (i.data as { type: string | null; doc_kind: string | null; status: string | null; locked_at: string | null; subtotal: number | null; currency: string | null; fx_rate: number | null }[] | null) ?? []
+      const inr = (r: (typeof rows)[number]) => Number(r.subtotal ?? 0) * (!r.currency || r.currency === 'INR' ? 1 : Number(r.fx_rate || 0))
+      const inv = rows.filter((r) => r.type === 'AR' && r.locked_at && !['Cancelled', 'Void', 'Draft'].includes(String(r.status ?? '')))
+        .reduce((a, r) => a + (r.doc_kind === 'Credit Note' ? -inr(r) : r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note' ? inr(r) : 0), 0)
+      const cost = ((b.data as { amount_inr: number | null; status: string | null }[] | null) ?? []).filter((x) => x.status !== 'Rejected').reduce((a, x) => a + Number(x.amount_inr ?? 0), 0)
+      if (live) setM({ inv, cost })
+    })()
+    return () => { live = false }
+  }, [ffId])
+  if (!m) return null
+  const f = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
+  const profit = m.inv - m.cost
+  return (
+    <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-body" data-testid="booking-money-line">
+      <span>Invoiced <b className="font-mono text-heading">{f(m.inv)}</b></span>
+      <span>Cost from bills <b className="font-mono text-heading">{f(m.cost)}</b></span>
+      <span>Profit <b className={`font-mono ${profitTone(profit)}`}>{f(profit)}</b></span>
+      <span className="text-muted">before GST · Admin only</span>
+    </p>
+  )
+}
+
+export function RatesSlot({ shipment: f, admin, canEdit, onPrefill }: { shipment: FfShipment; admin: boolean; canEdit: boolean; onPrefill?: (p: Prefill) => void }) {
+  if (!admin) return <LockedPanel what="Rates" />
+  return (
+    // Siddharth 71: one Agent rates block. 15 Dec: costing moved to the bottom of Invoicing; lane memory stays as it is (the wider
+    // "any customer on the same route" version was not taken)
+    <div data-slot="rates" className="space-y-6">
+      <RatesPanel
+        shipmentDbId={f.dbId}
+        canEdit={canEdit}
+        admin
+        agentId={f.agentRef ?? null}
+        agentName={f.agentName ?? null}
+        direction={f.bookingType ?? null}
+        onPrefill={onPrefill ? (lines: RateLine[]) => onPrefill({ lines: lines.map((l) => ({ name: l.itemName, chargeCodeId: l.itemId, amount: l.sellRate, currency: l.currency, qty: l.quantity, unit: l.unit })), nonce: Date.now() }) : undefined}
+      />
+      {f.dbId && <LaneMemory shipmentDbId={f.dbId} />}
+    </div>
+  )
+}

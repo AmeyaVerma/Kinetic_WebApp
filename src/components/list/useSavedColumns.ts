@@ -11,6 +11,7 @@ export function useSavedColumns(screen: string, all: string[], defaults: string[
   allRef.current = all
 
   useEffect(() => {
+    if (!screen) return // no screen name: nothing saved, nothing to load
     void (async () => {
       const { data } = await supabase.from('saved_filters').select('config').eq('screen', screen).eq('name', COLUMNS_NAME).maybeSingle()
       const saved = (data?.config as { visible?: string[] } | undefined)?.visible
@@ -20,6 +21,7 @@ export function useSavedColumns(screen: string, all: string[], defaults: string[
 
   const update = (next: string[]) => {
     setVisible(next)
+    if (!screen) return
     void supabase
       .from('saved_filters')
       .upsert({ screen, name: COLUMNS_NAME, config: { visible: next } }, { onConflict: 'user_id,tenant_id,screen,name' })

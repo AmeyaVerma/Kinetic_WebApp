@@ -1,12 +1,26 @@
-import { useState } from 'react'
-import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
-import { useCompanyKind, useFfKind } from '../../lib/company'
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import type { Party } from '../../lib/types'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAccess } from '../../lib/access'
+import { useIsAdmin } from '../finance/shared'
+import { fmtDate } from '../../lib/dates'
+import { Check, X, AlertTriangle, Plus, ShieldAlert, Table2 } from 'lucide-react'
+import { useFfKind, useRksLook } from '../../lib/company'
+import { MissingBadges } from '../../pages/CustomersPage'
+import { missingDetails } from '../../lib/partyMissing'
+import { PartyIdClashHint } from '../masters/PartyIdClashHint'
+import { nameKey } from '../ops/format'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
+import { PartyFinanceCard } from '../parties/PartyFinanceCard'
+import { PartyLedger } from '../parties/PartyLedger'
 import { CustomerAccountTab } from './CustomerAccountTab'
+import { RksCustomerAccountTab } from './RksCustomerAccountTab'
+import { RksCommercialTab } from './RksCommercialTab'
+import { RksContactsTab } from './RksContactsTab'
 import { Customer360 } from './Customer360'
-import { PartyCreditLimit } from './PartyCreditLimit'
 import { PartySanctions } from './PartySanctions'
 import { Field, FieldPill, Select, TextInput } from '../ui/Field'
 import { useDataStore } from '../../store/useDataStore'
@@ -28,37 +42,86 @@ const TABS = [
   { key: 'audit', label: 'Audit Log' },
 ]
 
+/** Part E (final decisions, RKS company): the party page has 7 tabs. */
+const RKS_FINAL_TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'details', label: 'Details' },
+  { key: 'account', label: 'Bookings and statement' },
+  { key: 'ledger', label: 'Ledger' },
+  { key: 'contacts', label: 'Contacts' },
+  { key: 'portal', label: 'Portal' },
+  { key: 'compliance', label: 'Documents and KYC' },
+  { key: 'audit', label: 'Audit log' },
+]
+
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
+  const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
   const [tab, setTab] = useState(rks ? 'overview' : 'general')
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
+  const navigate = useNavigate()
+  // 17 Dec: the Ledger tab and the opening balance are for Admin, or staff with the Customer statement tick (finance)
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canLedger = admin || access.can('cust.statement.view')
+  const canEditParty = admin || access.can('master.parties.use') || access.can('cust.profile.use')
+  const finalTabs = canLedger ? RKS_FINAL_TABS : RKS_FINAL_TABS.filter((t) => t.key !== 'ledger')
+  // Part E: "Customer sheet" opens the DSR's customer sheet filtered to this customer (the sheet keys customers by their name)
+  const openSheet = () => {
+    try {
+      window.sessionStorage.setItem('rks-dsr-pane', 'sheet')
+      const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet-v2') ?? 'null') as Record<string, unknown> | null
+      window.sessionStorage.setItem('rks-customer-sheet-v2', JSON.stringify({ ...(old ?? {}), customer: nameKey(c.displayName || c.legalName), country: '', line: '', port: '', q: '' }))
+    } catch { /* private mode: the sheet opens unfiltered */ }
+    navigate('/freight?view=dsr')
+  }
 
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-lg font-bold">{c.displayName || c.legalName}</h3>
-          <p className="font-mono text-xs text-muted">{c.code} · created {c.createdAt}</p>
+          <p className="font-mono text-xs text-muted">{c.code} · created {fmtDate(c.createdAt)}</p>
+          {rksFinal && <p className="mt-1"><MissingBadges list={missingDetails({ ...c, address: c.billingAddress })} /></p>}
         </div>
-        <LifecycleActions customer={c} />
+        {rksFinal ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={openSheet}><Table2 size={13} /> Customer sheet</Button>
+            <StatusSelect customer={c} />
+          </div>
+        ) : <LifecycleActions customer={c} />}
       </div>
 
-      {c.status === 'Prospect' && <OnboardingChecklist customer={c} />}
+      {rksFinal && <MissingWarning c={c} onDetails={() => setTab('details')} />}
+      {c.status === 'Prospect' && !rks && <OnboardingChecklist customer={c} />}
 
       <div className="mt-4">
-        <Tabs tabs={rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
+        <Tabs tabs={rksFinal ? finalTabs : rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
       </div>
 
       <div className="mt-4">
-        {tab === 'overview' && rks && <Customer360 partyId={c.id} onTab={setTab} />}
-        {tab === 'general' && rks && <PartyCreditLimit partyId={c.id} />}
+        {tab === 'overview' && rks && <Customer360 partyId={c.id} onTab={setTab} rksFinal={rksFinal} />}
+        {tab === 'details' && rksFinal && (
+          <div className="space-y-6">
+            <section><h4 className="mb-2 text-sm font-semibold text-text">General</h4><div className="space-y-3"><PartyIdClashHint gstin={c.gstin ?? ''} iec={c.iec ?? ''} excludeId={c.id} /><GeneralTab c={c} /></div></section>
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Finance and GST</h4><PartyFinanceCard partyId={c.id} canEdit={canEditParty} canMoney={canLedger} /></section>
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Commercial terms</h4><RksCommercialTab c={c} /></section>
+          </div>
+        )}
+        {tab === 'ledger' && rksFinal && canLedger && <PartyLedger partyId={c.id} />}
+        {tab === 'portal' && rksFinal && (
+          <div className="space-y-6">
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Access and portal</h4><PortalTab c={c} /></section>
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Notifications</h4><NotificationsTab c={c} /></section>
+          </div>
+        )}
         {tab === 'general' && !rks && <PartySanctions partyId={c.id} />}
         {tab === 'general' && <GeneralTab c={c} />}
-        {tab === 'account' && <CustomerAccountTab partyId={c.id} />}
-        {tab === 'contacts' && <ContactsTab c={c} />}
-        {tab === 'commercial' && <CommercialTab c={c} />}
-        {tab === 'portal' && <PortalTab c={c} />}
+        {tab === 'account' && (rks ? <RksCustomerAccountTab partyId={c.id} /> : <CustomerAccountTab partyId={c.id} />)}
+        {tab === 'contacts' && (rks ? <RksContactsTabFor c={c} /> : <ContactsTab c={c} />)}
+        {tab === 'commercial' && (rks ? <RksCommercialTab c={c} /> : <CommercialTab c={c} />)}
+        {tab === 'portal' && !rksFinal && <PortalTab c={c} />}
         {tab === 'notifications' && <NotificationsTab c={c} />}
         {tab === 'compliance' && <ComplianceTab c={c} />}
         {tab === 'audit' && (
@@ -78,6 +141,33 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         )}
       </div>
     </Card>
+  )
+}
+
+/* ── Part E: one Status dropdown in place of Put On Hold, Set Inactive and Blacklist ── */
+
+const PARTY_STATUSES = ['Active', 'On Hold', 'Inactive', 'Blacklisted'] as const
+
+function StatusSelect({ customer: c }: { customer: CustomerRecord }) {
+  const { updateCustomer } = useDataStore()
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canEdit = admin || access.can('master.parties.use') || access.can('cust.profile.use')
+  const options = (PARTY_STATUSES as readonly string[]).includes(c.status) ? PARTY_STATUSES : [c.status, ...PARTY_STATUSES]
+  const change = (v: string) => {
+    if (v === c.status) return
+    if (v === 'Blacklisted' && !window.confirm(`Blacklist ${c.displayName || c.legalName}? New bookings for this party are blocked.`)) return
+    const note = v === 'On Hold' ? 'Status → On Hold: new bookings blocked, existing continue'
+      : v === 'Inactive' ? 'Status → Inactive: portal access suspended (not deleted)'
+      : v === 'Blacklisted' ? 'Status → Blacklisted' : `Status → ${v}`
+    updateCustomer(c.id, v === 'Inactive' || v === 'Blacklisted' ? { status: v as CustomerRecord['status'], portalEnabled: false } : { status: v as CustomerRecord['status'] }, note)
+  }
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-muted">Status
+      <Select value={c.status} disabled={!canEdit} onChange={(e) => change(e.target.value)} title={canEdit ? undefined : 'Ask an Admin to tick Parties for you to change this'}>
+        {options.map((o) => <option key={o}>{o}</option>)}
+      </Select>
+    </label>
   )
 }
 
@@ -171,8 +261,58 @@ function OnboardingChecklist({ customer: c }: { customer: CustomerRecord }) {
 
 /* ── Tab: General (§3) ───────────────────────────────────────── */
 
+/** #123: one address line, without repeating the city, state or PIN that the street line already holds. */
+export function oneAddress(parts: { addressLine?: string | null; city?: string | null; state?: string | null; postalCode?: string | null; country?: string | null; addressRaw?: string | null }): string {
+  const base = (parts.addressLine || parts.addressRaw || '').trim()
+  const low = base.toLowerCase()
+  const extra = [parts.city, parts.state, parts.postalCode, parts.country].map((x) => (x ?? '').trim()).filter((x) => x && !low.includes(x.toLowerCase()))
+  return [base, ...extra].filter(Boolean).filter((x, i, all) => all.indexOf(x) === i).join(', ')
+}
+
 function GeneralTab({ c }: { c: CustomerRecord }) {
-  const noOwner = useCompanyKind() === 'rks' // F4
+  const noOwner = useRksLook() // F4
+  const stored = useDataStore((s) => s.parties.find((p) => p.id === c.id))
+  const [read, setRead] = useState<Partial<Party> | null>(null)
+  useEffect(() => {
+    if (!noOwner || stored) return
+    let live = true
+    void supabase.from('parties').select('code, legal_name, display_name, roles, gstin, state, country, iec, pan, email, phone, address_line, city, postal_code, address_raw').eq('id', c.id).maybeSingle().then(({ data }) => {
+      const r = data as Record<string, unknown> | null
+      if (live && r) setRead({ code: r.code as string, legalName: r.legal_name as string, displayName: r.display_name as string, roles: (r.roles as string[]) ?? [], gstin: r.gstin as string | null,
+        state: r.state as string | null, country: r.country as string | null, iec: r.iec as string | null, pan: r.pan as string | null, email: r.email as string | null, phone: r.phone as string | null,
+        addressLine: r.address_line as string | null, city: r.city as string | null, postalCode: r.postal_code as string | null, addressRaw: r.address_raw as string | null })
+    })
+    return () => { live = false }
+  }, [noOwner, stored, c.id])
+  const party: Partial<Party> | null = stored ?? read
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canEdit = admin || access.can('master.parties.use') || access.can('cust.profile.use')
+  if (noOwner) {
+    // #123 (RKS): GSTIN, state and country from the Parties master, the address once, and an Edit that opens the party
+    return (
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          {canEdit && party?.code && <Link to={`/master/parties/${party.code}`} className="rounded-btn border border-border px-3 py-1.5 text-xs font-medium text-text hover:bg-accent-tint">Edit customer details</Link>}
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <FieldPill label="Legal name" value={party?.legalName ?? c.legalName} />
+          <FieldPill label="Trading name" value={party?.displayName ?? c.displayName} />
+          <FieldPill label="Roles" value={(party?.roles ?? c.roles).join(', ')} />
+          <FieldPill label="GSTIN" value={party?.gstin ?? c.taxId ?? ''} />
+          <FieldPill label="City" value={party?.city ?? c.city ?? ''} />
+          <FieldPill label="State" value={party?.state ?? ''} />
+          <FieldPill label="Country" value={party?.country ?? ''} />
+          <FieldPill label="IEC" value={party?.iec ?? ''} />
+          <FieldPill label="PAN" value={party?.pan ?? ''} />
+          <FieldPill label="Email" value={party?.email ?? ''} />
+          <FieldPill label="Phone" value={party?.phone ?? ''} />
+          <div className="col-span-2 sm:col-span-3"><FieldPill label="Address" value={party ? oneAddress(party) : c.billingAddress} /></div>
+        </div>
+        {!canEdit && <p className="text-xs text-muted">Ask an Admin to tick Parties for you to edit these details.</p>}
+      </div>
+    )
+  }
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <FieldPill label="Legal name" value={c.legalName} />
@@ -186,6 +326,12 @@ function GeneralTab({ c }: { c: CustomerRecord }) {
       <FieldPill label="Source" value={c.source} />
     </div>
   )
+}
+
+function RksContactsTabFor({ c }: { c: CustomerRecord }) {
+  const admin = useIsAdmin()
+  const access = useAccess()
+  return <RksContactsTab partyId={c.id} canEdit={admin || access.can('master.parties.use') || access.can('cust.profile.use')} />
 }
 
 /* ── Tab: Contacts (§3.2) ────────────────────────────────────── */
@@ -345,30 +491,31 @@ function CommercialTab({ c }: { c: CustomerRecord }) {
 
 function PortalTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer } = useDataStore()
+  const rks = useFfKind() === 'rks' // #125: no developer text, and no Kinetic-only switches (NVOCC / FF visibility) on RKS
   const toggle = (field: keyof CustomerRecord, label: string) => (e: React.ChangeEvent<HTMLSelectElement>) =>
     updateCustomer(c.id, { [field]: e.target.value === 'yes' } as Partial<CustomerRecord>, `${label} → ${e.target.value === 'yes' ? 'Yes' : 'No'}`)
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted">
+      {!rks && <p className="text-xs text-muted">
         Every toggle here is enforced server-side (Row Level Security) — the portal has no permission logic of its own.
-      </p>
+      </p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Field label="Portal access (master switch)">
           <Select value={c.portalEnabled ? 'yes' : 'no'} onChange={toggle('portalEnabled', 'Portal access')}>
             <option value="yes">Enabled</option><option value="no">Disabled</option>
           </Select>
         </Field>
-        <Field label="NVOCC bookings visible">
+        {!rks && <Field label="NVOCC bookings visible">
           <Select value={c.visNvocc ? 'yes' : 'no'} onChange={toggle('visNvocc', 'NVOCC visibility')}>
             <option value="yes">Yes</option><option value="no">No</option>
           </Select>
-        </Field>
-        <Field label="Freight FWD visible">
+        </Field>}
+        {!rks && <Field label="Freight FWD visible">
           <Select value={c.visFf ? 'yes' : 'no'} onChange={toggle('visFf', 'FF visibility')}>
             <option value="yes">Yes</option><option value="no">No</option>
           </Select>
-        </Field>
+        </Field>}
         <Field label="BL edit permission">
           <Select
             value={c.blEditPermission}
@@ -509,11 +656,14 @@ function NotificationsTab({ c }: { c: CustomerRecord }) {
 
 function ComplianceTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer } = useDataStore()
+  const rks = useFfKind() === 'rks'
   const soon = (d: string) => new Date(d).getTime() - Date.now() < 60 * 86400000
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* #125 (RKS): the party's own sanctions check, which says "Not screened" until someone screens it (the old box said Clear by default) */}
+      {rks && <PartySanctions partyId={c.id} notCheckedLabel="Not screened" />}
+      {!rks && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-btn border border-line bg-surface-2/50 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Sanctions / denied-party screening</p>
           <div className="mt-2 flex items-center gap-2">
@@ -542,7 +692,7 @@ function ComplianceTab({ c }: { c: CustomerRecord }) {
             </Button>
           )}
         </div>
-      </div>
+      </div>}
 
       <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">KYC documents — expiry tracked</p>
@@ -577,6 +727,22 @@ function ComplianceTab({ c }: { c: CustomerRecord }) {
           <Plus size={13} /> Upload KYC document
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** 17 Dec (SQL 1275): bookings no longer need IEC or GSTIN, so the party's page says what is still missing and why. */
+function MissingWarning({ c, onDetails }: { c: CustomerRecord; onDetails: () => void }) {
+  const list = missingDetails({ ...c, address: c.billingAddress })
+  if (!list.length) return null
+  const blocksInvoice = list.some((d) => d.key === 'gstin')
+  return (
+    <div className={`mt-3 rounded-btn border px-3 py-2 text-[12.5px] ${blocksInvoice ? 'border-accent-coral/50 bg-accent-coral/10 text-accent-coral' : 'border-warning/40 bg-was text-text'}`} data-testid="party-missing">
+      <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle size={14} /> {list.length === 1 ? '1 detail is missing' : `${list.length} details are missing`}</p>
+      <ul className="mt-1 space-y-0.5">
+        {list.map((d) => <li key={d.key}><span className="font-semibold">{d.label}:</span> {d.why}{d.key === 'gstin' ? '. If the party is not registered for GST, set the GST treatment under Finance and GST and press Confirm no GSTIN.' : '.'}</li>)}
+      </ul>
+      <button type="button" onClick={onDetails} className="mt-1 text-xs font-medium text-link hover:underline">Open details to add them</button>
     </div>
   )
 }

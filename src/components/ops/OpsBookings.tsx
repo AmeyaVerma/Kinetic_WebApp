@@ -1,0 +1,406 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { supabase } from '../../lib/supabaseClient'
+import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
+import { RksBookingWizard } from '../ff/RksBookingWizard'
+import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
+import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
+import { DataTable, type Column } from '../ui/DataTable'
+import {
+  arrivingThisWeek, weekOf, chipOf, isLive, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
+  type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps, portCode, vesselVoyage,
+} from './data'
+import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
+import { fmtDay, isoDay, plural } from './format'
+import { pushRecent } from './recent'
+import { OpsDsr } from './OpsDsr'
+import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
+
+/**
+ * 04 Bookings (T2). One list with views, filters, a columns chooser and a saved view per person. 50 rows a page (final decisions 14 Dec),
+ * newest added first unless the person saved another sort. Test bookings never reach the list (loadBookings leaves them out). Profit is a column for an Admin only, and
+ * the profit query is sent only for an Admin.
+ */
+
+// 14 Dec (Ameya): "All" shows every booking of every status (open, on hold, closed, cancelled).
+// Final decisions 14 Dec (Siddharth): the list opens on "All open"; closed bookings stay hidden until someone picks them. Everyone owns every
+// booking, so "Mine" is gone (a view saved on Mine opens on All open). "Not updated in 7 days" and "On hold" come over from the Tracker page.
+type Scope = 'all' | 'open' | 'risk' | 'hold' | 'stale' | 'closed'
+// Default stays "All" (every booking, Ameya 14 Dec ffa6b3d, later than the walkthrough's "All open"); "All open" is one pick away
+const DEFAULT_SCOPE: Scope = 'all'
+type View = 'all' | 'arriving' | 'dsr'
+type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
+// 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. The booking party and the customer are one field on the
+// booking, so they are one filter, "Booking party / Customer", listing the parties by their Parties name. Views saved before carry
+// single values (the old Customer filter held a name); normFilters reads them.
+type MultiKey = 'party' | 'pol' | 'pod' | 'status' | 'agent' | 'line'
+interface Filters { type: '' | 'Import' | 'Export'; party: string[]; pol: string[]; pod: string[]; status: string[]; agent: string[]; line: string[]; etaFrom: string; etaTo: string }
+interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope }
+const SCOPES: Scope[] = ['open', 'risk', 'hold', 'stale', 'closed']
+
+// 12 Dec (Siddharth 4 + 11): Mine, At risk, On hold and Closed are filters on All, not tabs.
+const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'dsr', label: 'DSR view' }]
+const SCOPE_LABEL: Record<Scope, string> = { all: 'All', open: 'All open', risk: 'At risk', hold: 'On hold', stale: 'Not updated in 7 days', closed: 'Closed' }
+const STATUS: { id: ChipKind; label: string }[] = [
+  { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'On the water' }, { id: 'arrived', label: 'Arrived' },
+  { id: 'customs', label: 'At customs' }, { id: 'delivered', label: 'Delivered or closed' }, { id: 'hold', label: 'On hold' },
+]
+const EMPTY: Filters = { type: '', party: [], pol: [], pod: [], status: [], agent: [], line: [], etaFrom: '', etaTo: '' }
+const MULTI: MultiKey[] = ['party', 'pol', 'pod', 'status', 'agent', 'line']
+const MULTI_LABEL: Record<MultiKey, string> = { party: 'Customer', pol: 'POL', pod: 'POD', status: 'Status', agent: 'Agent', line: 'Line' }
+const SCREEN = 't2-bookings'
+const VIEW_NAME = '__view__'
+// filters, sort and tab stay when a booking is opened and the person comes back (this browser tab only)
+const SESSION_KEY = 't2-bookings-state'
+const SORT_LABEL: Record<Sort, string> = { ref: 'Newest first', newest: 'Newest first', oldest: 'Oldest first', eta: 'POD ETA, soonest first' }
+/** Reads a scope from a link or a saved view; "mine" (removed 14 Dec) reads as the default. */
+const toScope = (v: unknown): Scope | null => (v === 'mine' ? DEFAULT_SCOPE : typeof v === 'string' && (v === 'all' || SCOPES.includes(v as Scope)) ? v as Scope : null)
+/** Admin test 12 Dec: "Newest first" followed the time a row was saved, and bookings saved in a batch or later came out of order
+ * (44, 26, 24, 27, 16, 42). Newest and oldest now go by the booking number itself. A saved "ref" sort (booking no., biggest first) is the same as Newest. */
+const isSort = (v: unknown): v is Sort => typeof v === 'string' && v in SORT_LABEL
+const normSort = (v: Sort): Sort => (v === 'ref' ? 'newest' : v)
+const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : typeof v === 'string' && v ? [v] : [])
+/** Reads a saved or remembered filter set, new (lists) or old (one value each; the old "customer" was the booking party). */
+function normFilters(x: unknown): Filters {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+  return {
+    type: o.type === 'Import' || o.type === 'Export' ? o.type : '',
+    party: arr('party' in o ? o.party : o.customer),
+    pol: arr(o.pol), pod: arr(o.pod), status: arr(o.status), agent: arr(o.agent), line: arr(o.line),
+    etaFrom: typeof o.etaFrom === 'string' ? o.etaFrom : '', etaTo: typeof o.etaTo === 'string' ? o.etaTo : '',
+  }
+}
+/** The value a booking holds for one filter (names compared without case or extra spaces) and how that value reads. */
+function keyOf(b: OpsBooking, k: MultiKey): string {
+  switch (k) {
+    case 'party': return b.partyId ? `id:${b.partyId}` : b.customerKey
+    case 'status': return chipOf(b).kind
+    default: return b[k] ?? ''
+  }
+}
+function labelOf(b: OpsBooking, k: MultiKey): string {
+  switch (k) {
+    case 'party': return b.partyName || b.customer
+    case 'status': { const kind = chipOf(b).kind; return STATUS.find((x) => x.id === kind)?.label ?? kind }
+    default: return b[k] ?? ''
+  }
+}
+// 12 Dec (Ameya): booking numbers biggest first (RKSF2627000048 before RKSF2627000001), digits compared as numbers
+/** The booking number as a number: the last run of digits in the ref (RKSF2627000036 → 2627000036), compared by length then digit by digit. */
+const refDigits = (ref: string): string => (ref.match(/(\d+)\D*$/)?.[1] ?? '').replace(/^0+(?=\d)/, '')
+const compareRefAsc = (a: string, b: string): number => {
+  const x = refDigits(a), y = refDigits(b)
+  if (x && y && x !== y) return x.length - y.length || (x < y ? -1 : 1)
+  if (!x !== !y) return x ? 1 : -1
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+}
+/** Final decisions 14 Dec (Siddharth): "organise it by the dates we add it". Newest goes by the time each booking was added, to the minute;
+ * bookings bulk-imported together share one added time, so among those the booking number decides, biggest first. */
+const addedMinute = (b: { created: string }) => {
+  const t = Date.parse(b.created)
+  return Number.isFinite(t) ? Math.floor(t / 60000) : 0
+}
+const byAddedDesc = (a: { ref: string; created: string }, b: { ref: string; created: string }) => addedMinute(b) - addedMinute(a) || compareRefAsc(b.ref, a.ref)
+const byAddedAsc = (a: { ref: string; created: string }, b: { ref: string; created: string }) => addedMinute(a) - addedMinute(b) || compareRefAsc(a.ref, b.ref)
+
+export function OpsBookings() {
+  // K-F58 (Kinetic audit): Kinetic's list is named after its menu item; RKS keeps "Bookings"
+  const pageTitle = useCompanyKind() === 'kinetic' ? 'Freight forwarding bookings' : 'Bookings'
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const [reloadKey] = useState(0)
+
+  // New booking (screen 07 is T3's; this page only opens it)
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [draft, setDraft] = useState<BookingDraft | null>(null)
+  const [draftKey, setDraftKey] = useState(0)
+  const [agentPrefill, setAgentPrefill] = useState<string | null>(null)
+  useEffect(() => {
+    const a = params.get('newAgent')
+    const drop = (...ks: string[]) => setParams((p) => { const n = new URLSearchParams(p); ks.forEach((k) => n.delete(k)); return n }, { replace: true })
+    if (a) { setAgentPrefill(a); setWizardOpen(true); drop('newAgent') }
+    else if (params.get('new') === '1') { setWizardOpen(true); drop('new') }
+  }, [params, setParams])
+
+  // the person's saved view; with none, everyone starts on All (Ameya 14 Dec)
+  const fromUrl = params.get('view') as View | Scope | 'docs' | 'mine' | null
+  const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' ? fromUrl : 'all')
+  const [scope, setScope] = useState<Scope>(toScope(fromUrl) ?? DEFAULT_SCOPE)
+  const [docsOnly, setDocsOnly] = useState(fromUrl === 'docs')
+  // what this tab last showed: used first, so filters and sort survive opening a booking and coming back
+  // a Home tile link (view=) opens exactly what the tile counted, so the remembered filters are not used then
+  const [remembered] = useState<SavedView | null>(() => {
+    if (fromUrl) return null
+    try { const raw = window.sessionStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) as SavedView : null } catch { return null }
+  })
+  const [filters, setFilters] = useState<Filters>(() => (remembered ? normFilters(remembered.filters) : EMPTY))
+  const [sort, setSort] = useState<Sort>(() => (remembered && isSort(remembered.sort) ? normSort(remembered.sort) : 'newest'))
+  const [savedNote, setSavedNote] = useState('')
+  useEffect(() => {
+    if (remembered && !fromUrl) {
+      if (remembered.view === 'all' || remembered.view === 'arriving') setView(remembered.view)
+      const sc = toScope(remembered.scope)
+      if (sc) setScope(sc)
+      return
+    }
+    void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', SCREEN).eq('name', VIEW_NAME).maybeSingle()).then(({ data }) => {
+      const v = data?.config as SavedView | undefined
+      if (!v) return
+      if (!fromUrl) {
+        const asScope = v.view === 'arriving' || v.view === 'dsr' ? null : toScope(v.view)
+        if (asScope && v.view !== 'all') { setView('all'); setScope(asScope) }
+        else if (v.view) { setView(v.view as View); const sc = toScope(v.scope); if (sc) setScope(sc) }
+      }
+      if (v.filters && !remembered) setFilters(normFilters(v.filters))
+      if (isSort(v.sort) && !remembered) setSort(normSort(v.sort))
+    }, () => undefined)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ view, filters, sort, scope } satisfies SavedView)) } catch { /* private mode: nothing kept */ }
+  }, [view, filters, sort, scope])
+  const saveView = async () => {
+    const config: SavedView = { view, filters, sort, scope }
+    const { error } = await supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config }, { onConflict: 'user_id,tenant_id,screen,name' })
+    setSavedNote(error ? 'Could not save the view.' : 'View saved. It opens like this next time.')
+    window.setTimeout(() => setSavedNote(''), 4000)
+  }
+  // the sort is saved per person as soon as it changes
+  const changeSort = (s: Sort) => {
+    setSort(s)
+    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, filters, sort: s, scope } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
+  }
+
+  // data: bookings, steps, port codes, at-risk; profit only for an Admin
+  const [rows, setRows] = useState<OpsBooking[] | undefined>(undefined)
+  const [steps, setSteps] = useState<Step[]>([])
+  const [codes, setCodes] = useState<Map<string, string>>(new Map())
+  const [risk, setRisk] = useState<Map<string, string[]>>(new Map())
+  const [docs, setDocs] = useState<Set<string> | null>(null)
+  const [ticks, setTicks] = useState<TickMap>(new Map())
+  const [err, setErr] = useState('')
+  // 59: same step list as the booking page (invoicing steps only for those who may see them), so the counts agree.
+  // Admin test 12 Dec: the key is rb.lifecycle.invoice_steps.view, the one ff_steps_for checks; the bare key matched nothing, so the list
+  // left the 5 invoicing steps out for everyone and said "Step 1 of 22" where the booking said "Step 1 of 27".
+  const access = useAccess()
+  const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps.view')
+  const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const [b, s, c, r] = await Promise.all([loadBookings(), loadSteps(), loadPortCodes(), loadAtRisk()])
+        // ticks for the live bookings, so "next step" is the first unticked step of each booking's own list
+        const t = await loadTicks(b.filter((x) => !x.closed).map((x) => x.id))
+        if (!live) return
+        setSteps(s); setCodes(c); setRisk(r); setTicks(t); setRows(b)
+      } catch (e) { if (live) setErr(e instanceof Error ? e.message : String(e)) }
+    })()
+    return () => { live = false }
+  }, [reloadKey])
+  useEffect(() => {
+    if (!docsOnly || !rows || docs) return
+    void loadDocsIncomplete(rows.filter(isLive)).then(setDocs)
+  }, [docsOnly, rows, docs])
+
+  const stageOnly = params.get('stage')
+
+  const inView = (b: OpsBooking, v: View | Scope) => {
+    switch (v) {
+      case 'all': return true
+      case 'open': return !b.closed
+      case 'arriving': return arrivingThisWeek(b)
+      case 'risk': return isLive(b) && risk.has(b.id)
+      case 'hold': return b.onHold && !b.closed
+      case 'stale': return notUpdated7(b)
+      case 'closed': return b.closed
+      default: return true
+    }
+  }
+  const counts = useMemo(() => {
+    const m = new Map<View | Scope, number>()
+    for (const v of ['all', 'open', 'arriving', 'hold'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
+    return m
+  }, [rows, risk]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const list = useMemo(() => {
+    const f = filters
+    const out = (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)
+      && (!docsOnly || !docs || (docs.has(b.id) && isLive(b)))
+      && (!stageOnly || (isLive(b) && chipOf(b).kind === stageOnly)) // final decisions (Home): a Bookings by stage bar opens the list at that stage
+      && (!f.type || b.type === f.type)
+      // a party picked in a view saved before is a name, so it also matches the booking's party name
+      && MULTI.every((k) => !f[k].length || f[k].includes(keyOf(b, k)) || (k === 'party' && f.party.includes(b.customerKey)))
+      && (!f.etaFrom || (isoDay(b.eta) ?? '') >= f.etaFrom)
+      && (!f.etaTo || ((isoDay(b.eta) ?? '9999') <= f.etaTo)))
+    const by: Record<Sort, (a: OpsBooking, b: OpsBooking) => number> = {
+      newest: byAddedDesc,
+      oldest: byAddedAsc,
+      eta: (a, b) => (isoDay(a.eta) ?? '9999').localeCompare(isoDay(b.eta) ?? '9999'),
+      ref: byAddedDesc,
+    }
+    return out.sort(by[sort])
+  }, [rows, view, scope, filters, sort, risk, docsOnly, docs, stageOnly]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the choices each filter offers come from the bookings in this view (never a master list), with how many each
+  const viewRows = useMemo(() => (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)), [rows, view, scope, risk]) // eslint-disable-line react-hooks/exhaustive-deps
+  const options = useMemo(() => {
+    const out = {} as Record<MultiKey, PickOption[]>
+    for (const k of MULTI) {
+      const m = new Map<string, PickOption>()
+      // Bug list 13 Dec #2 (retest): each count follows the other filters already chosen (type, ETA and the other lists), not this list's own ticks.
+      const f = filters
+      for (const b of viewRows) {
+        if (f.type && b.type !== f.type) continue
+        if (f.etaFrom && (isoDay(b.eta) ?? '') < f.etaFrom) continue
+        if (f.etaTo && (isoDay(b.eta) ?? '9999') > f.etaTo) continue
+        if (!MULTI.every((o) => o === k || !f[o].length || f[o].includes(keyOf(b, o)) || (o === 'party' && f.party.includes(b.customerKey)))) continue
+        const v = keyOf(b, k)
+        if (!v) continue
+        const e = m.get(v) ?? { value: v, label: labelOf(b, k), n: 0 }
+        e.n = (e.n ?? 0) + 1
+        m.set(v, e)
+      }
+      // a ticked choice stays listed even when this view holds none of it, so it can be unticked
+      for (const v of filters[k]) if (!m.has(v)) m.set(v, { value: v, label: k === 'status' ? (STATUS.find((x) => x.id === v)?.label ?? v) : v, n: 0 })
+      out[k] = k === 'status' ? STATUS.filter((x) => m.has(x.id)).map((x) => m.get(x.id)!) : [...m.values()].sort((a, b) => a.label.localeCompare(b.label))
+    }
+    return out
+  }, [viewRows, filters])
+  const [showFilters, setShowFilters] = useState(true)
+  // staff sweep 12 Dec: Show (Mine, At risk, ...) narrows the list too, so it counts as a filter and gets a chip. Staff open on Mine, and the
+  // page said "All 50" with 7 rows and "Filters (1)" with only Import shown, with nothing saying why 43 bookings were missing.
+  const nFilters = MULTI.reduce((n, k) => n + filters[k].length, 0) + (filters.type ? 1 : 0) + (filters.etaFrom || filters.etaTo ? 1 : 0) + (scope !== DEFAULT_SCOPE ? 1 : 0)
+  const chips: { key: string; label: string; remove: () => void }[] = [
+    ...(scope !== DEFAULT_SCOPE ? [{ key: 'scope', label: `Show: ${SCOPE_LABEL[scope]}`, remove: () => setScope(DEFAULT_SCOPE) }] : []),
+    ...(filters.type ? [{ key: 'type', label: filters.type, remove: () => setFilters({ ...filters, type: '' }) }] : []),
+    ...MULTI.flatMap((k) => filters[k].map((v) => ({
+      key: `${k}:${v}`, label: `${MULTI_LABEL[k]}: ${options[k].find((o) => o.value === v)?.label ?? v}`,
+      remove: () => setFilters({ ...filters, [k]: filters[k].filter((x) => x !== v) }),
+    }))),
+    ...(filters.etaFrom || filters.etaTo ? [{ key: 'eta', label: `ETA: ${filters.etaFrom ? fmtDay(filters.etaFrom) : 'any'} to ${filters.etaTo ? fmtDay(filters.etaTo) : 'any'}`, remove: () => setFilters({ ...filters, etaFrom: '', etaTo: '' }) }] : []),
+  ]
+  const clearAll = () => { setFilters(EMPTY); setScope(DEFAULT_SCOPE) }
+  // the counts under the heading open the list with that filter
+  const openCount = (to: 'open' | 'arriving' | 'hold') => {
+    setDocsOnly(false)
+    if (to === 'arriving') { setView('arriving'); return }
+    setView('all'); setScope(to)
+  }
+  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }
+
+  const columns: Column<OpsBooking>[] = [
+    { key: 'booking', header: 'Booking no. and customer', render: (b) => <>
+      <span className="mono block font-medium">{b.ref}</span>
+      <span className="ops-cap block" title={b.customer}>{b.customer || '—'}</span></> },
+    // Admin test 12 Dec: the HBL number has its own column (it was only on DSR > Customer sheet; 07kij9 changed that sheet, never this list).
+    // Always shown, not in the Columns chooser, so a column choice saved before today cannot hide it.
+    { key: 'hbl', header: 'HBL no.', mono: true, render: (b) => <span className="block" title={b.hbl || undefined}>{b.hbl || '—'}</span> },
+    // 12 Dec (Siddharth 1 + 15): port codes only, with the Import / Export tag as a soft pill, a muted colour each.
+    { key: 'route', header: 'Route', optional: true, render: (b) => <>
+      <span className="mono block" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{portCode(codes, b.polId, b.pol) || b.pol || '—'} → {portCode(codes, b.podId, b.pod) || b.pod || '—'}</span>
+      {b.type && <span className={`mt-0.5 inline-block rounded-full px-2 py-px text-[11px] font-medium ${b.type === 'Import' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'}`}>{b.type}</span>}</> },
+    // 12 Dec (Siddharth 14): Vessel, ETD (POL) and ETA (POD) are three columns.
+    { key: 'vessel', header: 'Vessel', optional: true, render: (b) => <span className="block">{vesselVoyage(b.vessel, b.voyage) || '—'}</span> },
+    { key: 'etd', header: 'ETD (POL)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.etd, true)}</span> },
+    { key: 'eta', header: 'ETA (POD)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.eta, true)}</span> },
+    { key: 'containers', header: 'Containers', optional: true, align: 'n', mono: true,
+      render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.sizeType || b.containers || '—'}</span> },
+    { key: 'status', header: 'Status', optional: true, render: (b) => { const chip = chipOf(b); return <>
+      <Chip kind={chip.kind} title={b.onHold ? `On hold: ${b.holdReason || 'no reason given'}` : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
+      {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</> } },
+    { key: 'next', header: 'Next step', optional: true, render: (b) => b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
+      : (() => { const pr = progressOf(b, shownSteps, ticks); return <>
+        <span className="block">{nextActionText(pr)}</span>
+        {pr.of > 0 && <span className="mt-0.5 flex items-center gap-1.5" title={stepCount(pr.at, pr.of)}>
+          {/* final decisions 14 Dec: a progress bar, kept very small */}
+          <span className="block h-1 w-14 overflow-hidden rounded-full bg-border" aria-hidden>
+            <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.round((Math.min(pr.at, pr.of) / pr.of) * 100)}%` }} />
+          </span>
+          <span className="ops-cap mono">{stepCount(pr.at, pr.of)}</span></span>}
+        {notUpdated7(b) && <span className="ops-cap ops-warn block">{lateText(pr.nextName)}</span>}</> })() },
+  ]
+
+  return (
+    <OpsPage title={pageTitle}
+      sub={rows ? <span className="inline-flex flex-wrap items-center gap-x-1.5" data-testid="heading-counts">
+        <button type="button" className="ops-link" onClick={() => openCount('open')}>{plural(counts.get('open') ?? 0, 'open booking')}</button>
+        <span aria-hidden>·</span>
+        <button type="button" className="ops-link" onClick={() => openCount('arriving')}>{counts.get('arriving') ?? 0} arriving this week</button>
+        <span aria-hidden>·</span>
+        <button type="button" className="ops-link" onClick={() => openCount('hold')}>{counts.get('hold') ?? 0} on hold</button>
+      </span> : <Skel w={260} h={12} />}
+      actions={<>
+        {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
+        {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
+        <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>New booking</button>
+      </>}>
+      <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={view} onChange={(v) => { setView(v); setDocsOnly(false) }} />
+      {savedNote && <p className="ops-note">{savedNote}</p>}
+      {view === 'arriving' && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is this week, {fmtDay(weekOf().from)} to {fmtDay(weekOf().to)}.</p>}
+      {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
+      {err && <p className="ops-err">{err}</p>}
+
+      {view === 'dsr' ? <OpsDsr /> : <>
+        {docsOnly && (
+          <p className="ops-note flex items-center gap-2">
+            Showing bookings whose document checklist is incomplete{docs ? ` (${list.length})` : ''}.
+            <button type="button" className="ops-link ml-auto" onClick={() => setDocsOnly(false)}>Show all</button></p>
+        )}
+        <DraftBookings reloadKey={draftKey} onOpen={(d) => { setDraft(d); setWizardOpen(true) }} />
+
+        {nFilters > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="active-filters">
+            {chips.map((c) => (
+              <span key={c.key} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[12px] text-text">
+                {c.label}
+                <button type="button" aria-label={`Remove ${c.label}`} className="ml-0.5 text-text-muted hover:text-text" onClick={c.remove}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+        <Card>
+          <DataTable<OpsBooking>
+            screen="t2-bookings"
+            columnsChooser
+            loading={!rows}
+            rows={list}
+            rowKey={(b) => b.id}
+            onRowClick={open}
+            columns={columns}
+            empty={{ title: 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
+            pageSize={50}
+            // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, POL, POD, Line, Agent, Status and ETA in the
+            // middle (the Filters button hides these); Columns and Clear all on the right.
+            toolbar={<>
+              {view === 'all' && <label className="ops-cap flex items-center gap-2">Show
+                <select className="ops-input" value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+                  {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
+                </select></label>}
+              <label className="ops-cap flex items-center gap-2">Sort
+                <select className="ops-input" value={normSort(sort)} onChange={(e) => changeSort(e.target.value as Sort)}>
+                  {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+                </select></label>
+              <TypeToggle value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })} />
+              {showFilters && <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:w-auto md:flex-wrap md:overflow-visible md:border-l md:border-border md:pl-2" data-testid="filter-row">
+                {(['party', 'pol', 'pod', 'line', 'agent', 'status'] as MultiKey[]).map((k) => (
+                  <MultiPick key={k} label={MULTI_LABEL[k]} options={options[k]} value={filters[k]} onChange={(v) => setFilters({ ...filters, [k]: v })} />
+                ))}
+                <DateRangePick label="ETA" from={filters.etaFrom} to={filters.etaTo} onChange={(etaFrom, etaTo) => setFilters({ ...filters, etaFrom, etaTo })} />
+              </div>}
+            </>}
+            toolbarEnd={nFilters > 0 ? <button type="button" className="ops-link text-[12px]" onClick={clearAll}>Clear all</button> : undefined}
+          />
+        </Card>
+      </>}
+
+      <RksBookingWizard
+        open={wizardOpen}
+        initialAgentId={agentPrefill}
+        draft={draft}
+        onClose={() => { setWizardOpen(false); setAgentPrefill(null); setDraft(null); setDraftKey((k) => k + 1) }}
+        onCreated={(id) => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1); navigate(`/freight/${id}`) }}
+      />
+    </OpsPage>
+  )
+}

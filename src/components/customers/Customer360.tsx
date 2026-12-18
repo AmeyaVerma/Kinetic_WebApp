@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { fmtDate, fmtDateTime, istDay } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { Loading } from '../ui/Loading'
 import { Badge } from '../ui/Badge'
+import { useAccess } from '../../lib/access'
+import { financialYear } from '../../lib/agents'
+import { Bars, VIZ } from '../reports/ops/Charts'
+import { profitColor, profitTone } from '../../lib/profitTone'
 
-interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null }
+interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null; created_at?: string | null }
 interface Inv { id: string; no: string; date: string | null; due: string | null; currency: string; amount: number; zoho: string | null }
 interface View { bookings: Bk[]; invoices: { outstanding_inr: number; outstanding_usd: number; other_currency_inr: number; count: number; rows: Inv[] } | null; last_mail: { at: string; subject: string | null; status: string; recipient: string | null } | null }
 interface Profit { month: string; sell_inr: number; cost_inr: number; profit_inr: number; bookings: number }
@@ -19,8 +23,12 @@ const usd = (n: number) => Number(n).toLocaleString('en-US', { maximumFractionDi
  * the last mail queued or sent from the ERP, and the profit trend, which only an Admin receives: the database returns it to nobody else.
  * Contacts and documents already have their own tabs, so this page links to them.
  */
-export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: string) => void }) {
+export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: string; onTab: (t: string) => void; rksFinal?: boolean }) {
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
+  const access = useAccess()
+  // Redesign 23: staff get the overdue count and the average clearance instead of money (rks_customer_staff_stats, counts and days only)
+  const [sstat, setSstat] = useState<{ overdue_count: number; avg_clearance_days: number | null; open_bookings: number; bookings_fy: number } | null>(null)
+  useEffect(() => { void Promise.resolve(supabase.rpc('rks_customer_staff_stats', { p_party: partyId })).then(({ data }) => { const r = (data as { overdue_count: number; avg_clearance_days: number | null; open_bookings: number; bookings_fy: number }[] | null)?.[0]; if (r) setSstat(r) }) }, [partyId])
   const [v, setV] = useState<View | null | undefined>(undefined)
   const [profit, setProfit] = useState<Profit[]>([])
   const [showClosed, setShowClosed] = useState(true)
@@ -36,27 +44,91 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
   }, [partyId, isAdmin])
   if (v === undefined) return <Loading />
   if (v === null) return <p className="text-sm text-muted">The overview is not available for this customer.</p>
-  const open = v.bookings.filter((b) => !b.closed), closed = v.bookings.filter((b) => b.closed)
-  const list = showClosed ? v.bookings : open
-  const maxP = Math.max(1, ...profit.map((p) => Math.abs(p.profit_inr)))
+  // #122: newest booking first by its number (the refs run in order), so the list never looks shuffled
+  const all = v.bookings.slice().sort((a, b) => b.ref.localeCompare(a.ref))
+  const open = all.filter((b) => !b.closed), closed = all.filter((b) => b.closed)
+  const list = showClosed ? all : open
+  const fyl = financialYear()
+  // #122: "This year" counts bookings made this financial year (booking date), open or closed; a booking with no ETD yet still counts
+  const madeOn = (b: Bk) => istDay(b.created_at ?? b.etd ?? '') // 181: the India day
+  const thisYear = all.filter((b) => { const d = madeOn(b); return !!d && d >= fyl.start && d <= fyl.end })
+  // #122: the trend shows the same financial year as the tile, oldest month first, so its rows add up to the tile
+  const profitRows = profit.filter((p) => String(p.month).slice(0, 10) >= fyl.start && String(p.month).slice(0, 10) <= fyl.end).sort((a, b) => String(a.month).localeCompare(String(b.month)))
+  const profitFy = profitRows.reduce((a, p) => a + Number(p.profit_inr), 0)
+  const maxP = Math.max(1, ...profitRows.map((p) => Math.abs(p.profit_inr)))
+  const laneCount = new Map<string, number>()
+  for (const b of all) if (b.pol || b.pod) { const k = `${b.pol ?? '—'} → ${b.pod ?? '—'}`; laneCount.set(k, (laneCount.get(k) ?? 0) + 1) }
+  const lanes = [...laneCount].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  // Part E: the most recent booking date (India day) for the "Last booking date" tile
+  const lastMade = all.map(madeOn).filter(Boolean).sort().pop() ?? ''
+  const chartRows = profitRows.map((p) => ({ month: new Date(p.month).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }), profit: Math.round(Number(p.profit_inr)), bookings: Number(p.bookings) }))
+  if (rksFinal) return (
+    <div className="space-y-5" data-testid="customer-360">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile label="Last booking date" value={lastMade ? fmtDate(lastMade) : 'None yet'} sub={`${open.length} open · ${closed.length} closed · ${all.length} in all`} />
+        <Tile label="This year" value={String(thisYear.length)} sub={`Booked in FY ${fyl.label}, open or closed`} />
+        {v.invoices ? (
+          <Tile label="Outstanding" value={`₹ ${inr(v.invoices.outstanding_inr)} · $ ${usd(v.invoices.outstanding_usd)}`} sub={`${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}, INR and USD`} />
+        ) : (
+          <>
+            <Tile label="Overdue invoices" value={sstat ? String(sstat.overdue_count) : '…'} sub="Count only, no amounts" />
+            <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" />
+          </>
+        )}
+        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} />}
+      </div>
+      <Lanes lanes={lanes} />
+      <BookingsList list={list} showClosed={showClosed} setShowClosed={setShowClosed} />
+      <Outstanding v={v} loaded={access.loaded} />
+      {isAdmin && (
+        <section data-testid="profit-trend">
+          <h4 className="mb-1 text-sm font-semibold text-text">Bookings and profit per month, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
+          {chartRows.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings this year.</p> : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div className="rounded-card border border-border p-3"><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Bookings</p><Bars data={chartRows} x="month" series={[{ key: 'bookings', label: 'Bookings', color: VIZ[0] }]} height={180} /></div>
+              <div className="rounded-card border border-border p-3"><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Profit (₹)</p><Bars data={chartRows} x="month" series={[{ key: 'profit', label: 'Profit ₹', color: VIZ[1] }]} height={180} /></div>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
   return (
     <div className="space-y-5" data-testid="customer-360">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Open bookings" value={String(open.length)} sub={`${closed.length} closed`} />
-        <Tile label="Outstanding (INR)" value={v.invoices ? `₹ ${inr(v.invoices.outstanding_inr)}` : '—'} sub={v.invoices ? `${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}` : 'Needs the invoice amounts tick'} />
-        <Tile label="Outstanding (USD)" value={v.invoices ? `$ ${usd(v.invoices.outstanding_usd)}` : '—'} sub="From Zoho status" />
+        <Tile label="Open" value={String(open.length)} sub={`${closed.length} closed · ${all.length} in all`} />
+        <Tile label="This year" value={String(thisYear.length)} sub={`Booked in FY ${fyl.label}, open or closed`} />
+        {v.invoices ? (
+          <>
+            <Tile label="Outstanding (INR)" value={`₹ ${inr(v.invoices.outstanding_inr)}`} sub={`${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}`} />
+            <Tile label="Outstanding (USD)" value={`$ ${usd(v.invoices.outstanding_usd)}`} sub="From the ERP's issued invoices" />
+          </>
+        ) : (
+          <>
+            <Tile label="Overdue invoices" value={sstat ? String(sstat.overdue_count) : '…'} sub="Count only, no amounts" />
+            <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" />
+          </>
+        )}
+        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} />}
         <Tile label="Last mail from the ERP" value={v.last_mail ? fmtDate(v.last_mail.at) : 'None yet'} sub={v.last_mail ? `${v.last_mail.subject ?? '(no subject)'} · ${v.last_mail.status}` : 'No mail queued for this customer'} />
       </div>
 
       <section>
-        <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-heading">Bookings</h4>
+        <h4 className="mb-2 text-sm font-semibold text-text">Top lanes</h4>
+        {lanes.length === 0 ? <p className="text-sm text-muted">No lanes yet.</p> : (
+          <ul className="space-y-1 text-xs">{lanes.map(([l, n]) => <li key={l} className="flex justify-between border-b border-border py-1 last:border-0"><span className="text-text">{l}</span><span className="font-mono text-muted">{n} booking{n === 1 ? '' : 's'}</span></li>)}</ul>
+        )}
+      </section>
+
+      <section>
+        <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-text">Bookings</h4>
           <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" className="accent-primary" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Include closed</label></div>
         {list.length === 0 ? <p className="text-sm text-muted">No bookings yet.</p> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
-            <thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-1.5">Booking</th><th>Type</th><th>Stage</th><th>Route</th><th>ETD</th></tr></thead>
+            <thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Booking</th><th>Type</th><th>Stage</th><th>Route</th><th>ETD</th></tr></thead>
             <tbody>{list.map((b) => (
-              <tr key={b.id} className="border-b border-line last:border-0">
-                <td className="py-1.5 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${b.id}`}>{b.ref}</Link></td>
+              <tr key={b.id} className="border-b border-border last:border-0">
+                <td className="py-1.5 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${b.ref}`}>{b.ref}</Link></td>
                 <td className="text-xs">{b.booking_type ?? '—'}</td>
                 <td className="text-xs">{b.closed ? <Badge tone="neutral" label="Closed" /> : (b.lc_stage ?? '—')}</td>
                 <td className="text-xs">{b.pol ?? '—'} → {b.pod ?? '—'}</td>
@@ -66,30 +138,30 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
       </section>
 
       <section>
-        <h4 className="mb-2 text-sm font-semibold text-heading">Invoices outstanding</h4>
-        {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to people who hold the invoice amounts tick.</p>
+        <h4 className="mb-2 text-sm font-semibold text-text">Invoices outstanding</h4>
+        {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to Admin, and to Accounts when ticked.{access.loaded ? ' You see the overdue count and average clearance above.' : ''}</p>
           : v.invoices.rows.length === 0 ? <p className="text-sm text-muted">Nothing outstanding.</p> : (
-          <table className="w-full text-left text-sm"><thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Amount</th><th>Zoho</th></tr></thead>
+          <table className="w-full text-left text-sm"><thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Amount</th><th>Zoho</th></tr></thead>
             <tbody>{v.invoices.rows.map((i) => (
-              <tr key={i.id} className="border-b border-line last:border-0"><td className="py-1.5 font-mono text-xs">{i.no}</td><td className="text-xs">{i.date ? fmtDate(i.date) : '—'}</td><td className="text-xs">{i.due ? fmtDate(i.due) : '—'}</td>
+              <tr key={i.id} className="border-b border-border last:border-0"><td className="py-1.5 font-mono text-xs">{i.no}</td><td className="text-xs">{i.date ? fmtDate(i.date) : '—'}</td><td className="text-xs">{i.due ? fmtDate(i.due) : '—'}</td>
                 <td className="text-right font-mono text-xs">{i.currency === 'USD' ? '$' : i.currency === 'INR' ? '₹' : i.currency + ' '}{i.currency === 'USD' ? usd(i.amount) : inr(i.amount)}</td><td className="text-xs">{i.zoho ?? 'Not pushed'}</td></tr>))}</tbody></table>
         )}
       </section>
 
       <section className="flex flex-wrap gap-2 text-xs">
-        <button className="rounded-btn border border-line px-3 py-1.5 hover:bg-surface-2" onClick={() => onTab('contacts')}>Contacts held</button>
-        <button className="rounded-btn border border-line px-3 py-1.5 hover:bg-surface-2" onClick={() => onTab('compliance')}>Documents held</button>
+        <button className="rounded-btn border border-border px-3 py-1.5 hover:bg-surface-head" onClick={() => onTab('contacts')}>Contacts held</button>
+        <button className="rounded-btn border border-border px-3 py-1.5 hover:bg-surface-head" onClick={() => onTab('compliance')}>Documents held</button>
         {v.last_mail && <span className="self-center text-muted">Last mail {fmtDateTime(v.last_mail.at)} to {v.last_mail.recipient ?? '—'}</span>}
       </section>
 
       {isAdmin && (
         <section data-testid="profit-trend">
-          <h4 className="mb-1 text-sm font-semibold text-heading">Profit trend <span className="ml-1 text-[11px] font-normal text-muted">Admin only</span></h4>
-          {profit.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings yet.</p> : (
-            <div className="space-y-1">{profit.map((p) => (
+          <h4 className="mb-1 text-sm font-semibold text-text">Profit trend, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
+          {profitRows.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings this year.</p> : (
+            <div className="space-y-1">{profitRows.map((p) => (
               <div key={p.month} className="flex items-center gap-3 text-xs"><span className="w-20 text-muted">{new Date(p.month).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
-                <span className="h-3 rounded bg-primary/70" style={{ width: `${Math.max(2, Math.abs(p.profit_inr) / maxP * 60)}%`, opacity: p.profit_inr < 0 ? 0.4 : 1 }} />
-                <span className="font-mono">₹ {inr(p.profit_inr)}</span><span className="text-muted">{p.bookings} booking{p.bookings === 1 ? '' : 's'}</span></div>))}</div>
+                <span className="h-3 rounded opacity-80" style={{ width: `${Math.max(2, Math.abs(p.profit_inr) / maxP * 60)}%`, background: profitColor(p.profit_inr) }} />
+                <span className={`font-mono ${profitTone(p.profit_inr)}`}>₹ {inr(p.profit_inr)}</span><span className="text-muted">{p.bookings} booking{p.bookings === 1 ? '' : 's'}</span></div>))}</div>
           )}
         </section>
       )}
@@ -97,6 +169,54 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
   )
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return <div className="rounded-card border border-line bg-surface p-3"><p className="text-[11px] uppercase tracking-wide text-muted">{label}</p><p className="font-display text-xl font-bold text-heading">{value}</p><p className="mt-0.5 truncate text-[11px] text-muted" title={sub}>{sub}</p></div>
+function Tile({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: string }) {
+  return <div className="rounded-card border border-border bg-surface p-3"><p className="text-[11px] uppercase tracking-wide text-muted">{label}</p><p className={`font-display text-xl font-bold ${tone || 'text-text'}`}>{value}</p><p className="mt-0.5 truncate text-[11px] text-muted" title={sub}>{sub}</p></div>
+}
+
+type Lane = [string, number]
+function Lanes({ lanes }: { lanes: Lane[] }) {
+  return (
+    <section>
+      <h4 className="mb-2 text-sm font-semibold text-text">Top lanes</h4>
+      {lanes.length === 0 ? <p className="text-sm text-muted">No lanes yet.</p> : (
+        <ul className="space-y-1 text-xs">{lanes.map(([l, n]) => <li key={l} className="flex justify-between border-b border-border py-1 last:border-0"><span className="text-text">{l}</span><span className="font-mono text-muted">{n} booking{n === 1 ? '' : 's'}</span></li>)}</ul>
+      )}
+    </section>
+  )
+}
+
+function BookingsList({ list, showClosed, setShowClosed }: { list: Bk[]; showClosed: boolean; setShowClosed: (v: boolean) => void }) {
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-text">Bookings</h4>
+        <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" className="accent-primary" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Include closed</label></div>
+      {list.length === 0 ? <p className="text-sm text-muted">No bookings yet.</p> : (
+        <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
+          <thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Booking</th><th>Type</th><th>Stage</th><th>Route</th><th>ETD</th></tr></thead>
+          <tbody>{list.map((b) => (
+            <tr key={b.id} className="border-b border-border last:border-0">
+              <td className="py-1.5 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${b.ref}`}>{b.ref}</Link></td>
+              <td className="text-xs">{b.booking_type ?? '—'}</td>
+              <td className="text-xs">{b.closed ? <Badge tone="neutral" label="Closed" /> : (b.lc_stage ?? '—')}</td>
+              <td className="text-xs">{b.pol ?? '—'} → {b.pod ?? '—'}</td>
+              <td className="text-xs">{b.etd ? fmtDate(b.etd) : '—'}</td>
+            </tr>))}</tbody></table></div>
+      )}
+    </section>
+  )
+}
+
+function Outstanding({ v, loaded }: { v: View; loaded: boolean }) {
+  return (
+    <section>
+      <h4 className="mb-2 text-sm font-semibold text-text">Invoices outstanding</h4>
+      {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to Admin, and to Accounts when ticked.{loaded ? ' You see the overdue count and average clearance above.' : ''}</p>
+        : v.invoices.rows.length === 0 ? <p className="text-sm text-muted">Nothing outstanding.</p> : (
+        <table className="w-full text-left text-sm"><thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Amount</th><th>Zoho</th></tr></thead>
+          <tbody>{v.invoices.rows.map((i) => (
+            <tr key={i.id} className="border-b border-border last:border-0"><td className="py-1.5 font-mono text-xs">{i.no}</td><td className="text-xs">{i.date ? fmtDate(i.date) : '—'}</td><td className="text-xs">{i.due ? fmtDate(i.due) : '—'}</td>
+              <td className="text-right font-mono text-xs">{i.currency === 'USD' ? '$' : i.currency === 'INR' ? '₹' : i.currency + ' '}{i.currency === 'USD' ? usd(i.amount) : inr(i.amount)}</td><td className="text-xs">{i.zoho ?? 'Not pushed'}</td></tr>))}</tbody></table>
+      )}
+    </section>
+  )
 }

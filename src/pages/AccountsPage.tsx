@@ -1,9 +1,11 @@
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
+import { PageHeader } from '../components/ui/PageHeader'
+import { ZohoLastRun } from '../components/invoicing/ZohoLastRun'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Wallet, FileText, Receipt, Landmark, Plug, RefreshCw, Search } from 'lucide-react'
+import { FileText, Receipt, Landmark, Plug, RefreshCw, Search, FileSpreadsheet } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { StatKpi } from '../components/ui/StatKpi'
@@ -22,8 +24,17 @@ import { useAccess } from '../lib/access'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
-import { FxRatesSection } from '../components/settings/FxRatesSection'
 import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
+import { ZohoBillMatches, ZohoPaymentQueue } from '../components/invoicing/ZohoSuggestions'
+import { FxRatesPage } from '../components/finance/FxRatesPage'
+import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
+import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
+import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
+import { useCompanyBrand } from '../lib/useCompanyBrand'
+import { Tabs } from '../components/ui/Tabs'
+import { AgeingPage } from './AgeingPage'
+import { PayablesPage } from './PayablesPage'
+import { useSearchParams } from 'react-router-dom'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -52,6 +63,8 @@ type InvoiceRow = {
   booking_id: string | null
   ff_shipment_id: string | null
   is_test: boolean
+  due_date?: string | null
+  locked_at?: string | null
 }
 
 /** Sum of grand totals in each invoice's own currency. Two currencies are never added together. */
@@ -60,15 +73,20 @@ const byCurrency = (rows: { currency: string; grand_total: number | null }[]): R
   for (const r of rows) out[r.currency] = Math.round(((out[r.currency] ?? 0) + Number(r.grand_total ?? 0)) * 100) / 100
   return out
 }
-const showByCurrency = (t: Record<string, number>): string => {
-  const keys = Object.keys(t).sort()
-  return keys.length === 0 ? 'None yet' : keys.map((k) => `${k} ${money(t[k])}`).join(' · ')
-}
 
+type DeletedRow = { id: string; number: string; doc_kind: string; party_name: string | null; currency: string; grand_total: number | null; deleted_at: string; delete_reason: string | null; deleted_by?: string | null; booking_ref?: string | null; ff_shipment_id?: string | null }
+
+/** #98: who deleted each invoice and which booking it was on (0890's list_deleted_invoices_detail; the old list until it is applied). */
 function RecycleList({ onRestored }: { onRestored: () => void }) {
-  const [rows, setRows] = useState<{ id: string; number: string; doc_kind: string; party_name: string | null; currency: string; grand_total: number | null; deleted_at: string; delete_reason: string | null }[] | null>(null)
+  const [rows, setRows] = useState<DeletedRow[] | null>(null)
   const [msg, setMsg] = useState('')
-  const reload = useCallback(async () => { const { data } = await supabase.rpc('list_deleted_invoices'); setRows((data as never) ?? []) }, [])
+  const ffShipments = useDataStore((s) => s.ffShipments)
+  const reload = useCallback(async () => {
+    const d = await supabase.rpc('list_deleted_invoices_detail')
+    if (!d.error) { setRows((d.data as DeletedRow[]) ?? []); return }
+    const { data } = await supabase.rpc('list_deleted_invoices')
+    setRows((data as DeletedRow[]) ?? [])
+  }, [])
   useEffect(() => { void reload() }, [reload])
   const restore = async (id: string) => {
     const { error } = await supabase.rpc('restore_invoice', { p_id: id })
@@ -76,19 +94,36 @@ function RecycleList({ onRestored }: { onRestored: () => void }) {
     await reload()
     if (!error) onRestored()
   }
+  const bookingLink = (r: DeletedRow) => {
+    const f = r.ff_shipment_id ? ffShipments.find((x) => x.dbId === r.ff_shipment_id) : null
+    const ref = f?.ref ?? r.booking_ref
+    if (!ref) return <span className="text-muted">—</span>
+    return f ? <Link to={`/freight/${f.id}?tab=invoicing`} className="font-mono text-link hover:underline">{ref}</Link> : <span className="font-mono">{ref}</span>
+  }
   return (
-    <div className="border-b border-line bg-surface-2/40 px-4 py-3">
-      <p className="text-xs font-semibold text-heading">Deleted invoices stay here for 30 days, then they are gone for good.</p>
+    <div className="px-4 py-3">
+      <p className="text-xs font-semibold text-text">Deleted invoices stay here for 30 days, then they are gone for good.</p>
       {rows === null ? <p className="mt-2 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-2 text-xs text-muted">Nothing has been deleted in the last 30 days.</p> : (
-        <ul className="mt-2 space-y-1.5 text-xs">
-          {rows.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-3">
-              <span className="font-mono font-semibold text-heading">{r.number}</span><span>{r.doc_kind}</span><span>{r.party_name ?? '—'}</span>
-              <span>{r.currency} {money(Number(r.grand_total ?? 0))}</span><span className="text-muted">deleted {fmtDate(r.deleted_at)}: {r.delete_reason}</span>
-              <Button size="sm" variant="secondary" onClick={() => void restore(r.id)}>Restore</Button>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[44rem] text-left text-xs">
+            <thead><tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted"><th className="py-1.5 pr-3">Number</th><th className="pr-3">Kind</th><th className="pr-3">Booking</th><th className="pr-3">Party</th><th className="pr-3 text-right">Total</th><th className="pr-3">Deleted on</th><th className="pr-3">Deleted by</th><th className="pr-3">Reason</th><th /></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-b border-border last:border-0">
+                  <td className="py-2 pr-3 font-mono font-semibold text-text">{r.number}</td>
+                  <td className="pr-3">{r.doc_kind}</td>
+                  <td className="pr-3">{bookingLink(r)}</td>
+                  <td className="pr-3">{r.party_name ?? '—'}</td>
+                  <td className="pr-3 text-right font-mono">{r.currency} {money(Number(r.grand_total ?? 0))}</td>
+                  <td className="pr-3">{fmtDate(r.deleted_at)}</td>
+                  <td className="pr-3">{r.deleted_by ?? '—'}</td>
+                  <td className="pr-3">{r.delete_reason ?? '—'}</td>
+                  <td className="text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r.id)}>Restore</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {msg && <p className="mt-1 text-xs text-muted">{msg}</p>}
     </div>
@@ -110,22 +145,58 @@ const ZOHO_FILTERS = ['All', 'Not in Zoho', 'Draft', 'Sent', 'Paid'] as const
 const kindOf = (r: InvoiceRow) => (r.type === 'AP' ? 'Purchase' : r.doc_kind)
 const zohoWord = (r: InvoiceRow) => (!r.zoho_invoice_id ? 'Not in Zoho' : r.zoho_status || 'Draft')
 
-const TYPE_CHIPS = ['All', 'Sales', 'Purchase', 'Debit Note', 'Credit Note'] as const
-const typeOf = (r: InvoiceRow): 'Sales' | 'Purchase' | 'Debit Note' | 'Credit Note' =>
-  r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Debit Note' ? 'Debit Note' : r.doc_kind === 'Credit Note' ? 'Credit Note' : 'Sales'
-const TYPE_TONE: Record<string, PillTone> = { Sales: 'ok', Purchase: 'in', 'Debit Note': 'wa', 'Credit Note': 'er' }
+// #96: one type control. A Proforma is its own type, never "Sales" (it bills nothing yet).
+const TYPE_CHIPS = KIND_FILTERS
+const typeOf = (r: InvoiceRow): Exclude<(typeof KIND_FILTERS)[number], 'All'> =>
+  r.type === 'AP' ? 'Purchase' : (['Proforma', 'Tax Invoice', 'Credit Note', 'Debit Note'] as const).find((k) => k === r.doc_kind) ?? 'Tax Invoice'
+const TYPE_TONE: Record<string, PillTone> = { Proforma: 'nu', 'Tax Invoice': 'ok', Purchase: 'in', 'Debit Note': 'wa', 'Credit Note': 'er' }
+// #96: the Status filter lists every status an invoice can have, not only the ones on screen
+const ALL_STATUSES = ['Draft', 'Pending approval', 'Approved', 'Zoho synced', 'Emailed', 'Unpaid', 'Partially paid', 'Payment awaiting approval', 'Overdue', 'Paid', 'Cancelled', 'Void']
 
-const selectCls = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
+/**
+ * Final decisions (14 Dec): the RKS Status filter is cut to 7. Each invoice falls in exactly one, read from its status, its due date and
+ * (for issued sales documents) the balance still owed after receipts. "Payment awaiting approval" is no longer a step (no approvals for
+ * any invoicing step), so such invoices fall in Unpaid or Part paid by their balance.
+ */
+const RKS_STATUSES = ['Draft', 'Pending approval', 'Unpaid', 'Part paid', 'Overdue', 'Paid', 'Cancelled'] as const
+type RksStatus = (typeof RKS_STATUSES)[number]
+const RKS_TONE: Record<RksStatus, string> = { Draft: 'Draft', 'Pending approval': 'Pending approval', Unpaid: 'Unpaid', 'Part paid': 'Partially paid', Overdue: 'Overdue', Paid: 'Paid', Cancelled: 'Cancelled' }
+function rksStatus(r: InvoiceRow, balance: number | undefined, today: string): RksStatus {
+  if (r.status === 'Cancelled' || r.status === 'Void') return 'Cancelled'
+  if (r.status === 'Draft') return 'Draft'
+  if (r.status === 'Pending approval') return 'Pending approval'
+  const total = Number(r.grand_total ?? r.total_inr ?? 0)
+  if (r.status === 'Paid' || (balance !== undefined && balance <= 0.005)) return 'Paid'
+  if (r.status === 'Overdue' || (r.due_date && r.due_date < today)) return 'Overdue'
+  if (r.status === 'Partially paid' || (balance !== undefined && balance < total - 0.005)) return 'Part paid'
+  return 'Unpaid'
+}
+const istToday = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)
+/** Final decisions: the date filter (This month, Last month, a custom range), on the invoice date. */
+type DateRange = 'any' | 'this' | 'last' | 'custom'
+function monthBounds(which: 'this' | 'last', today: string): [string, string] {
+  const [y, m] = today.split('-').map(Number)
+  const d = which === 'this' ? new Date(Date.UTC(y, m - 1, 1)) : new Date(Date.UTC(y, m - 2, 1))
+  const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))
+  return [d.toISOString().slice(0, 10), end.toISOString().slice(0, 10)]
+}
+
+const selectCls = 'rounded-input border border-border bg-surface px-2.5 py-1.5 text-xs text-text focus:border-primary focus:outline-none'
 
 export function AccountsPage() {
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [typeChip, setTypeChip] = useState<(typeof TYPE_CHIPS)[number]>('All')
-  const [kind, setKind] = useState<(typeof KIND_FILTERS)[number]>('All')
   const [status, setStatus] = useState('All')
   const [zoho, setZoho] = useState<(typeof ZOHO_FILTERS)[number]>('All')
   const [showTest, setShowTest] = useState(false)
+  const [range, setRange] = useState<DateRange>('any')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [tile, setTile] = useState<CountTile | null>(null)
+  const [xlsMsg, setXlsMsg] = useState('')
+  const brandLogo = useCompanyBrand().logoUrl
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAs ?? user?.role) === 'admin'
@@ -134,7 +205,12 @@ export function AccountsPage() {
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const company = companies.find((c) => c.id === activeCompanyId)
   const companyKind = useFfKind()
-  const [recycle, setRecycle] = useState(false)
+  // Redesign screen 17 (RKS): Invoices, Exchange rates, Zoho sync, Deleted.
+  const [sp, setSp] = useSearchParams()
+  const hubTab = companyKind === 'rks' ? (sp.get('tab') ?? 'invoices') : 'invoices'
+  const setHubTab = (t: string) => setSp(t === 'invoices' ? {} : { tab: t }, { replace: true })
+  const [deletedCount, setDeletedCount] = useState<number | null>(null) // G6: shown on the button
+  useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
@@ -144,12 +220,12 @@ export function AccountsPage() {
   const fetchBookings = useDataStore((s) => s.fetchBookings)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true)
     let query = supabase
       .from('invoices')
       .select(
-        'id, invoice_no, erp_ref, type, doc_kind, status, invoice_date, party_name, currency, grand_total, total_inr, tax_treatment, zoho_invoice_id, zoho_status, booking_id, ff_shipment_id, is_test',
+        'id, invoice_no, erp_ref, type, doc_kind, status, invoice_date, party_name, currency, grand_total, total_inr, tax_treatment, zoho_invoice_id, zoho_status, booking_id, ff_shipment_id, is_test, due_date, locked_at',
       )
       .order('invoice_date', { ascending: false })
       .limit(500)
@@ -173,17 +249,27 @@ export function AccountsPage() {
     void fetchBookings()
     void fetchFfShipments()
   }, [load, fetchBookings, fetchFfShipments])
+  // Final decisions: no Refresh button; the list updates by itself (every minute while the page is open, and when you come back to the tab)
+  useEffect(() => {
+    if (companyKind !== 'rks') return
+    const again = () => { if (document.visibilityState === 'visible') void load(true) }
+    const t = window.setInterval(again, 60000)
+    document.addEventListener('visibilitychange', again)
+    window.addEventListener('focus', again)
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again) }
+  }, [companyKind, load])
 
-  // The booking or shipment an invoice was raised from, and the link that opens it on its Invoicing tab.
+  // The booking or shipment an invoice was raised from. Final decisions: the invoice number opens that invoice (with its PDF) on the
+  // booking's Invoicing tab (`invoice` = its id), and the booking number opens the booking itself.
   const sourceOf = useCallback(
-    (r: InvoiceRow): { ref: string; path: string } | null => {
+    (r: InvoiceRow): { ref: string; path: string; invoicePath: string } | null => {
       if (r.booking_id) {
         const b = bookings.find((x) => x.dbId === r.booking_id)
-        if (b) return { ref: b.bookingRef, path: `/nvocc/${b.id}` }
+        if (b) return { ref: b.bookingRef, path: `/nvocc/${b.id}`, invoicePath: `/nvocc/${b.id}` }
       }
       if (r.ff_shipment_id) {
         const f = ffShipments.find((x) => x.dbId === r.ff_shipment_id || x.id === r.ff_shipment_id)
-        if (f) return { ref: f.ref, path: `/freight/${f.id}?tab=invoicing` }
+        if (f) return { ref: f.ref, path: `/freight/${f.id}`, invoicePath: `/freight/${f.id}?tab=invoicing&invoice=${r.id}` }
       }
       return null
     },
@@ -193,20 +279,41 @@ export function AccountsPage() {
   // Test rows are hidden unless an Admin asks to see them; nothing below (list, cards, export) counts them otherwise.
   const live = useMemo(() => rows.filter((r) => showTest || !r.is_test), [rows, showTest])
   const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
-  const statuses = useMemo(() => ['All', ...Array.from(new Set(live.map((r) => r.status))).sort()], [live])
+  const rks = companyKind === 'rks'
+  const today = istToday()
+  const statusOf = useCallback((r: InvoiceRow): string => (rks ? rksStatus(r, bal.get(r.id), today) : r.status), [rks, bal, today])
+  const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks])
+  const [dFrom, dTo] = range === 'this' || range === 'last' ? monthBounds(range, today) : range === 'custom' ? [from, to] : ['', '']
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
+    const [mFrom, mTo] = monthBounds('this', today)
     return live.filter((r) => {
       if (typeChip !== 'All' && typeOf(r) !== typeChip) return false
-      if (kind !== 'All' && kindOf(r) !== kind) return false
-      if (status !== 'All' && r.status !== status) return false
+      if (status !== 'All' && statusOf(r) !== status) return false
       if (zoho !== 'All' && zohoWord(r) !== zoho) return false
+      if (dFrom && (r.invoice_date ?? '') < dFrom) return false
+      if (dTo && (r.invoice_date ?? '').slice(0, 10) > dTo) return false
+      // a tile picked above the list (the same rules the tile counts by)
+      if (tile === 'raised' && !(r.type === 'AR' && r.doc_kind === 'Tax Invoice' && r.status !== 'Draft' && !['Cancelled', 'Void'].includes(r.status) && r.invoice_date >= mFrom && r.invoice_date.slice(0, 10) <= mTo)) return false
+      if (tile === 'overdue' && !(r.type === 'AR' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
+      if (tile === 'waiting' && !(r.type === 'AR' && !['Cancelled', 'Void'].includes(r.status) && !r.zoho_invoice_id && !!r.locked_at)) return false
       if (!needle) return true
       const src = sourceOf(r)
       return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
-  }, [live, q, typeChip, kind, status, zoho, sourceOf])
+  }, [live, q, typeChip, status, zoho, sourceOf, statusOf, dFrom, dTo, tile, today])
+  // Final decisions: a totals line under the list, the filtered totals per currency (never two currencies added), Admin only
+  const totals = useMemo(() => {
+    const o: Record<string, { total: number; owed: number }> = {}
+    for (const r of shown) {
+      if (r.status === 'Cancelled' || r.status === 'Void') continue
+      const t = (o[r.currency] ??= { total: 0, owed: 0 })
+      t.total += Number(r.grand_total ?? r.total_inr ?? 0)
+      if (bal.has(r.id)) t.owed += bal.get(r.id) as number
+    }
+    return Object.entries(o).sort(([a], [b]) => a.localeCompare(b))
+  }, [shown, bal])
 
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
@@ -237,66 +344,116 @@ export function AccountsPage() {
     Currency: r.currency,
     Total: r.grand_total ?? '',
     'Total (INR)': r.total_inr,
-    Status: r.status,
+    Status: statusOf(r),
     Zoho: zohoWord(r),
   }))
+  // Final decisions: "Download invoices (CSV)" becomes "Download Excel", like the rest of the app (money columns are cut for those not allowed)
+  const downloadExcel = async () => {
+    setXlsMsg('')
+    const keys = Object.keys(csv[0] ?? { Number: '' })
+    const m = await downloadXlsx({
+      title: 'Invoices', ...sheetBrand(company?.name ?? '', brandLogo), noGroups: true,
+      heading: ['Invoices', `Date: ${fmtDate(today)}`],
+      subtitle: [[typeChip !== 'All' && typeChip, status !== 'All' && `Status: ${status}`, zoho !== 'All' && `Zoho: ${zoho}`, (dFrom || dTo) && `Dates: ${dFrom ? fmtDate(dFrom) : '…'} to ${dTo ? fmtDate(dTo) : '…'}`, q && `Search: ${q}`].filter(Boolean).join(' · ') || 'All invoices'],
+      cols: keys.map((k) => ({ label: k, group: '' })),
+      rows: csv.map((r) => keys.map((k) => String((r as Record<string, unknown>)[k] ?? ''))),
+    }, `invoices-${today}.xlsx`)
+    if (m) setXlsMsg(m)
+  }
 
   const title = companyKind === 'rks' ? 'Invoicing' : 'Accounts'
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Wallet size={20} className="text-primary" />
-            <h1 className="text-2xl font-bold">{title}</h1>
-          </div>
-          <p className="mt-1 text-sm text-muted">
+        <PageHeader title={title} subtitle={<>
             Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
-          </p>
-        </div>
-        {companyKind === 'rks' && access.can('acc.ageing.view') && <Link to="/accounts/ageing" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Receipts and ageing →</Link>}
-        {companyKind === 'rks' && access.can('acc.payables.view') && <Link to="/payables" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Payables →</Link>}
-        <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
-        </Button>
+            {companyKind === 'rks' && <span className="mt-1 block"><ZohoLastRun /></span>}
+          </>} />
+        {companyKind !== 'rks' && (
+          <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
+            <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
+          </Button>
+        )}
       </div>
 
+      {companyKind === 'rks' && (
+        <>
+          <InvoiceCounts invoices={live} ffShipments={ffShipments} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
+          <Tabs
+            tabs={[
+              { key: 'invoices', label: 'Invoices' },
+              // #101: Receipts and ageing and Payables are tabs of Invoicing, not separate pages
+              ...(access.can('acc.ageing.view') ? [{ key: 'ageing', label: 'Receipts and ageing' }] : []),
+              ...(access.can('acc.payables.view') ? [{ key: 'payables', label: 'Payables' }] : []),
+              { key: 'fx', label: 'Exchange rates' },
+              ...(isAdmin || access.can('acc.zoho.use') ? [{ key: 'zoho', label: 'Zoho sync' }] : []),
+              ...(isAdmin || access.can('acc.invoice.restore.use') ? [{ key: 'deleted', label: `Deleted${deletedCount ? ` ${deletedCount}` : ''}` }] : []),
+            ]}
+            active={hubTab}
+            onChange={setHubTab}
+          />
+          {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
+          {/* Final decisions: the "Bank lines to match" card lives on the Receipts and ageing tab */}
+          {hubTab === 'ageing' && access.can('acc.zoho.use') && <ZohoBankMatching />}
+          {hubTab === 'ageing' && rks && access.can('acc.zoho.use') && <ZohoPaymentQueue />}
+          {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}
+          {hubTab === 'payables' && rks && access.can('acc.zoho.use') && <ZohoBillMatches />}
+          {hubTab === 'fx' && <FxRatesPage />}
+          {hubTab === 'zoho' && <ZohoSyncPage />}
+          {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}
+        </>
+      )}
+      {companyKind !== 'rks' && (
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatKpi label="Sales invoices" value={kpis.invoices} icon={<FileText size={17} />} tint="#ECFDF5" color="#10B981" />
-        {companyKind === 'rks' ? (
+        <StatKpi label="Sales invoices" value={kpis.invoices} icon={<FileText size={17} />} />
+        {(
           <>
-            <StatKpi label="Billed (Tax Invoices)" value={showByCurrency(kpis.billedBy)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
-            <StatKpi label="Outstanding (Tax Invoices)" value={showByCurrency(kpis.outstandingBy)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
-          </>
-        ) : (
-          <>
-            <StatKpi label="Billed (INR)" value={money(kpis.billed)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
-            <StatKpi label="Outstanding (INR)" value={money(kpis.outstanding)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
+            <StatKpi label="Billed (INR)" value={money(kpis.billed)} icon={<Landmark size={17} />} />
+            <StatKpi label="Outstanding (INR)" value={money(kpis.outstanding)} icon={<Receipt size={17} />} />
           </>
         )}
-        <StatKpi label="Not yet in Zoho" value={kpis.unsynced} icon={<Plug size={17} />} tint="#F5F3FF" color="#8B5CF6" />
+        <StatKpi label="Not yet in Zoho" value={kpis.unsynced} icon={<Plug size={17} />} />
       </div>
+      )}
 
+      {hubTab === 'invoices' && <>
       <FilterChips options={TYPE_CHIPS} value={typeChip} onChange={setTypeChip} />
 
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
           <label className="relative min-w-[14rem] flex-1">
             <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search number, party or booking"
-              className="w-full rounded-input border border-line bg-surface py-1.5 pl-8 pr-3 text-xs text-heading focus:border-primary focus:outline-none"
+              className="w-full rounded-input border border-border bg-surface py-1.5 pl-8 pr-3 text-xs text-text focus:border-primary focus:outline-none"
             />
           </label>
-          <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={selectCls}>
-            {KIND_FILTERS.map((k) => <option key={k} value={k}>{k === 'All' ? 'All kinds' : k}</option>)}
-          </select>
           <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls}>
             {statuses.map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : s}</option>)}
           </select>
+          {rks && (
+            <select aria-label="Invoice date" value={range} onChange={(e) => setRange(e.target.value as DateRange)} className={selectCls}>
+              <option value="any">Any date</option>
+              <option value="this">This month</option>
+              <option value="last">Last month</option>
+              <option value="custom">Custom range</option>
+            </select>
+          )}
+          {rks && range === 'custom' && (
+            <span className="flex items-center gap-1 text-xs text-muted">
+              <input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} className={selectCls} />
+              to
+              <input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className={selectCls} />
+            </span>
+          )}
+          {tile && tile !== 'unbilled' && (
+            <button type="button" className="rounded-badge bg-surface-head px-2 py-1 text-xs text-text" onClick={() => setTile(null)} title="Clear the tile filter">
+              {tile === 'raised' ? 'Tax invoices raised this month' : tile === 'overdue' ? 'Overdue' : 'Waiting for Zoho'} ✕
+            </button>
+          )}
           <select aria-label="Zoho status" value={zoho} onChange={(e) => setZoho(e.target.value as typeof zoho)} className={selectCls}>
             {ZOHO_FILTERS.map((z) => <option key={z} value={z}>{z === 'All' ? 'Any Zoho status' : `Zoho: ${z}`}</option>)}
           </select>
@@ -307,16 +464,18 @@ export function AccountsPage() {
             </label>
           )}
           <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
-          {(companyKind !== 'rks' || access.can('acc.export.use')) && <CsvButton filename="invoices" rows={csv} />}
-          {companyKind === 'rks' && access.can('acc.invoice.restore.use') && <Button variant="ghost" size="sm" onClick={() => setRecycle((v) => !v)}>{recycle ? 'Hide deleted' : 'Deleted invoices (30 days)'}</Button>}
+          {companyKind !== 'rks' && <CsvButton filename="invoices" rows={csv} />}
+          {rks && access.can('acc.export.use') && (
+            <Button variant="secondary" size="sm" disabled={!shown.length} onClick={() => void downloadExcel()}><FileSpreadsheet size={14} /> Download Excel</Button>
+          )}
+          {/* #97: deleted invoices live only on the Deleted tab (the filter-bar button is gone) */}
         </div>
-        {recycle && <RecycleList onRestored={() => void load()} />}
 
         {loading ? (
           <Loading />
         ) : shown.length === 0 ? (
           <div className="px-5 py-12 text-center">
-            <p className="text-sm text-heading">{live.length === 0 ? 'No invoices yet.' : 'No invoice matches these filters.'}</p>
+            <p className="text-sm text-text">{live.length === 0 ? 'No invoices yet.' : 'No invoice matches these filters.'}</p>
             {live.length === 0 && (
               <p className="mx-auto mt-1 max-w-lg text-xs text-muted">
                 An invoice is raised from a booking or shipment, on its Invoicing tab, so it carries the booking, the party and the charge lines with it.
@@ -325,25 +484,25 @@ export function AccountsPage() {
           </div>
         ) : (
           <>
-          <ul className="divide-y divide-line md:hidden">
+          <ul className="divide-y divide-row-line md:hidden">
             {paging.pageRows.map((r) => { const src = sourceOf(r); return (
               <li key={r.id} className="px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[13px] font-semibold text-ink">{numberShown(r) || '—'}</span>
+                  {src ? <Link to={src.invoicePath} className="font-mono text-[13px] font-semibold text-link">{numberShown(r) || '—'}</Link> : <span className="font-mono text-[13px] font-semibold text-text">{numberShown(r) || '—'}</span>}
                   <Pill tone={TYPE_TONE[typeOf(r)]}>{typeOf(r)}</Pill>
                 </div>
-                <p className="mt-1 truncate text-sm text-ink">{r.party_name ?? '—'}</p>
-                <div className="mt-1 flex items-center justify-between text-xs text-mut">
+                <p className="mt-1 truncate text-sm text-text">{r.party_name ?? '—'}</p>
+                <div className="mt-1 flex items-center justify-between text-xs text-text-muted">
                   <span>{fmtDate(r.invoice_date)}{src ? <> · <Link to={src.path} className="text-acc">{src.ref}</Link></> : null}</span>
-                  <span className="font-mono tabular-nums text-ink">{r.currency} {money(Number(r.grand_total ?? r.total_inr))}</span>
+                  <span className="font-mono tabular-nums text-text">{r.currency} {money(Number(r.grand_total ?? r.total_inr))}</span>
                 </div>
-                <div className="mt-1.5"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} /></div>
+                <div className="mt-1.5"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></div>
               </li>) })}
           </ul>
           <div className="sd-fit-list max-md:hidden">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
+                <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted">
                   <th className="px-5 py-3 font-medium">Number</th>
                   {show('booking') && <th className="px-3 py-3 font-medium">Booking / shipment</th>}
                   {show('date') && <th className="px-3 py-3 font-medium">Date</th>}
@@ -361,23 +520,23 @@ export function AccountsPage() {
                   const src = sourceOf(r)
                   const num = numberShown(r) || '—'
                   return (
-                    <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
+                    <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                       <td className="px-5 py-3 font-mono text-xs font-medium">
-                        {src ? <Link to={src.path} className="text-link hover:underline">{num}</Link> : <span className="text-heading">{num}</span>}
+                        {src ? <Link to={src.invoicePath} title="Open this invoice and its PDF" className="text-link hover:underline">{num}</Link> : <span className="text-text">{num}</span>}
                         <Pill tone={TYPE_TONE[typeOf(r)]} className="ml-2 align-middle">{typeOf(r)}</Pill>
-                        {r.is_test && <span className="ml-2 rounded-badge bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">test</span>}
+                        {r.is_test && <span className="ml-2 rounded-badge bg-surface-head px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">test</span>}
                       </td>
                       {show('booking') && <td className="px-3 py-3 font-mono text-xs">
                         {src ? <Link to={src.path} className="text-link hover:underline">{src.ref}</Link> : <span className="text-muted">—</span>}
                       </td>}
-                      {show('date') && <td className="px-3 py-3 text-xs text-body">{fmtDate(r.invoice_date)}</td>}
-                      {show('party') && <td className="px-3 py-3 text-xs text-body">{r.party_name ?? '—'}</td>}
-                      {show('kind') && <td className="px-3 py-3 text-xs text-body">{kindOf(r)}</td>}
-                      {show('tax') && <td className="px-3 py-3 text-xs text-body">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>}
-                      {show('total') && <td className="px-3 py-3 text-right font-mono text-xs text-heading">
+                      {show('date') && <td className="px-3 py-3 text-xs text-text-2">{fmtDate(r.invoice_date)}</td>}
+                      {show('party') && <td className="px-3 py-3 text-xs text-text-2">{r.party_name ?? '—'}</td>}
+                      {show('kind') && <td className="px-3 py-3 text-xs text-text-2">{kindOf(r)}</td>}
+                      {show('tax') && <td className="px-3 py-3 text-xs text-text-2">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>}
+                      {show('total') && <td className="px-3 py-3 text-right font-mono text-xs text-text">
                         {r.currency} {money(Number(r.grand_total ?? r.total_inr))}
                       </td>}
-                      {show('status') && <td className="px-3 py-3"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} /></td>}
+                      {show('status') && <td className="px-3 py-3"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></td>}
                       {companyKind === 'rks' && show('balance') && (
                         <td className="px-3 py-3 text-right text-xs">
                           {bal.has(r.id) ? (
@@ -395,12 +554,18 @@ export function AccountsPage() {
             </table>
           </div>
           <Pager p={paging} />
+          {rks && isAdmin && totals.length > 0 && (
+            <p className="border-t border-border px-5 py-2.5 text-xs text-text-muted" data-testid="invoice-totals">
+              <span className="font-medium text-text">Totals of this list</span>{' '}
+              {totals.map(([cur, t]) => <span key={cur} className="ml-3 font-mono tabular-nums">{cur} {money(t.total)}{t.owed > 0.005 ? ` (owed ${money(t.owed)})` : ''}</span>)}
+              <span className="ml-3">· cancelled left out · Admin only</span>
+            </p>
+          )}
           </>
         )}
       </Card>
-      {/* 7 Dec (Phase 22): the daily exchange rates, with proof and history, live in Accounts at RKS */}
-      {companyKind === 'rks' && access.can('acc.zoho.use') && <ZohoBankMatching />}
-      {companyKind === 'rks' && access.can('home.fx_rate.view') && <FxRatesSection />}
+      </>}
+      {xlsMsg && <p className="text-xs text-danger">{xlsMsg}</p>}
       {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
     </div>
   )

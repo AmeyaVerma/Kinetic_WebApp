@@ -13,6 +13,8 @@ import { fetchDownloadUrl, startDownload } from '../lib/portalDownload'
 import { BookingMessages } from '../components/booking/BookingMessages'
 import { CustomerUploads } from '../components/portal/CustomerUploads'
 import { PortalTermsGate } from '../components/portal/PortalTermsGate'
+import { HblDraftApprovals } from '../components/portal/HblDraftApprovals'
+import { listPortalHblDrafts } from '../lib/hblDraftReview'
 import { useUiStore } from '../store/useUiStore'
 import { cyclePct, deriveStatus, toChipStatus, milestoneDefs } from '../lib/milestones'
 import { ROLE_LABELS } from '../lib/rbac'
@@ -27,6 +29,13 @@ import {
 } from '../lib/portal'
 import type { AppUser } from '../store/useAuthStore'
 import { Loading } from '../components/ui/Loading'
+import { KlPortal } from './kinetic/portal/KlPortal'
+import { loadPortalMe, type PortalMe } from './kinetic/portal/klPortal'
+import { hostCompanyKind } from '../lib/hostCompany'
+import { applyPortalTab } from '../lib/portalHost'
+import { RksPortal } from './rks/portal/RksPortal'
+import { roleCan } from '../lib/portalRoles'
+import { loadRksHome, type RksHome } from './rks/portal/rksPortal'
 
 const TH = 'px-3 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
 const TD = 'px-3 py-3 text-xs text-body'
@@ -44,6 +53,28 @@ const inr = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigit
  * the data was seeded. Both are now the database's job.
  */
 export function ExternalPortal({ user }: { user: AppUser }) {
+  // P9: a Kinetic portal account gets the Kinetic portal (SQL 1010). Before 1010 is applied, or for RKS and Fedrex
+  // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
+  const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
+  // Pack 2.1: the tab shows the company of the address and its icon ("Kinetic Line · Agent portal").
+  useEffect(() => { applyPortalTab(hostCompanyKind(), user.role === 'agent' ? 'agent' : 'customer') }, [user.role])
+  useEffect(() => {
+    let cancelled = false
+    // Portal phase 3: an RKS customer login gets the new RKS portal once SQL 1201 is applied. Before that,
+    // rks_portal_home is missing, loadRksHome answers null and the portal below shows exactly as before.
+    void loadPortalMe().then(async (r) => {
+      const rks = r.me ? null : await loadRksHome()
+      if (!cancelled) setKl({ me: r.me, rks })
+    })
+    return () => { cancelled = true }
+  }, [])
+  if (!kl) return <Loading />
+  if (kl.me) return <KlPortal user={user} me={kl.me} />
+  if (kl.rks) return <RksPortal user={user} home={kl.rks} />
+  return <LegacyPortal user={user} />
+}
+
+function LegacyPortal({ user }: { user: AppUser }) {
   const { signOut } = useAuthStore()
   const { theme, setTheme } = useUiStore()
 
@@ -56,6 +87,8 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   const [loading, setLoading] = useState(true)
   const [fileError, setFileError] = useState<string | null>(null)
   const [msgBooking, setMsgBooking] = useState('')
+  // W3: HBL drafts waiting for this customer's approval (RKS, migration 0650); the tab shows once there is any draft
+  const [hblDrafts, setHblDrafts] = useState<{ total: number; waiting: number }>({ total: 0, waiting: 0 })
 
   const openInvoiceFile = async (id: string, kind: 'invoice' | 'receipt') => {
     setFileError(null)
@@ -78,6 +111,10 @@ export function ExternalPortal({ user }: { user: AppUser }) {
       setDocuments(data.documents)
       setInvoices(data.invoices)
       setLoading(false)
+      if (who?.kind === 'customer') {
+        const drafts = await listPortalHblDrafts()
+        if (!cancelled && drafts) setHblDrafts({ total: drafts.length, waiting: drafts.filter((d) => d.status === 'Waiting').length })
+      }
     })()
     return () => {
       cancelled = true
@@ -165,6 +202,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                 tabs={[
                   { key: 'shipments', label: 'Shipments', badge: bookings.length },
                   { key: 'documents', label: 'Documents', badge: documents.length },
+                  ...(identity?.kind === 'customer' && hblDrafts.total > 0 ? [{ key: 'hbl', label: 'HBL drafts', badge: hblDrafts.waiting }] : []),
                   { key: 'requests', label: 'Requests' },
                   { key: 'uploads', label: 'Uploads' },
                   { key: 'messages', label: 'Messages' },
@@ -337,6 +375,8 @@ export function ExternalPortal({ user }: { user: AppUser }) {
               </>
             )}
 
+            {tab === 'hbl' && identity?.kind === 'customer' && <HblDraftApprovals onCount={(waiting) => setHblDrafts((c) => ({ ...c, waiting }))} />}
+
             {tab === 'uploads' && <CustomerUploads userId={user.id} bookings={bookings} />}
 
             {tab === 'messages' && (
@@ -362,11 +402,11 @@ export function ExternalPortal({ user }: { user: AppUser }) {
 
             {tab === 'requests' && identity && (
               <>
-                {identity.portalRole === 'Viewer' && (
-                  <p className="mt-5 rounded-btn border border-line bg-surface-2/60 p-3 text-xs text-muted">Your login is view-only. Ask your company Admin for Booker access to send requests.</p>
+                {!roleCan(identity.portalRole, 'operations') && (
+                  <p className="mt-5 rounded-btn border border-line bg-surface-2/60 p-3 text-xs text-muted">Your login cannot send booking requests. Ask your company Admin for Operations access.</p>
                 )}
                 <PortalRequests userId={user.id} identity={identity} bookings={bookings} />
-                {bookings.length > 0 && identity.portalRole !== 'Viewer' && <div className="mt-5"><AmendmentRequest bookings={bookings} /></div>}
+                {bookings.length > 0 && roleCan(identity.portalRole, 'operations') && <div className="mt-5"><AmendmentRequest bookings={bookings} /></div>}
               </>
             )}
             {tab === 'users' && identity && <PortalUsers identity={identity} userId={user.id} />}

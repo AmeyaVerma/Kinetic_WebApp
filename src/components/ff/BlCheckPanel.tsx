@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { fmtDateTime } from '../../lib/dates'
 import { confirmBlCheck, type BlCheck } from '../../lib/blReader'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * 7 Dec (Phases 36/37), RKS Documents tab: the latest check of the HBL and of the MBL. Each field shows ✓ (matches), ⚠ (differs, both
@@ -22,13 +23,15 @@ export function blFlag(checks: BlCheck[], hasRule: boolean): BlCheck | null {
 export function BlCheckPanel({ checks, isImport, isExport = false, canEdit, onChanged }: { checks: BlCheck[]; isImport: boolean; isExport?: boolean; canEdit: boolean; onChanged: () => void }) {
   const latest = (['HBL', 'MBL'] as const).map((s) => checks.find((c) => c.slot === s)).filter(Boolean) as BlCheck[]
   const flag = blFlag(checks, isImport || isExport)
+  // 18 Dec: the agent the BL must name is the booking's own company (RKS at RKS, Kinetic at Kinetic), as in SQL 1285.
+  const ownName = useCompanyKind() === 'kinetic' ? 'Kinetic International Logistics' : 'RKS Global Logistics'
   if (latest.length === 0) return null
   return (
     <div className="space-y-2" data-testid="bl-checks">
       {flag && (
         <div className="flex items-start gap-2 rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-[13px] text-accent-coral" data-testid="bl-agent-flag">
           <ShieldAlert size={16} className="mt-0.5 shrink-0" />
-          <span><b>{isExport ? 'Origin agent' : 'Delivery agent'} is not RKS Global Logistics</b> on the {flag.slot}{(isExport ? flag.read?.origin_agent : flag.read?.delivery_agent) ? ` (it says “${isExport ? flag.read?.origin_agent : flag.read?.delivery_agent}”)` : ' (it could not be read)'}. Upload a corrected {flag.slot}, or confirm below with a reason.</span>
+          <span><b>{isExport ? 'Origin agent' : 'Delivery agent'} is not {ownName}</b> on the {flag.slot}{(isExport ? flag.read?.origin_agent : flag.read?.delivery_agent) ? ` (it says “${isExport ? flag.read?.origin_agent : flag.read?.delivery_agent}”)` : ' (it could not be read)'}. Upload a corrected {flag.slot}, or confirm below with a reason.</span>
         </div>
       )}
       {latest.map((c) => <CheckCard key={c.id} c={c} canEdit={canEdit} onChanged={onChanged} />)}

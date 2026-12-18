@@ -1,5 +1,10 @@
 import { Image, Text, View, StyleSheet } from '@react-pdf/renderer'
-import { FONT_SIZE, palette } from '../theme'
+import { A4, FONT_SIZE, palette } from '../theme'
+import { FitText } from './FitText'
+
+/** Width of the text area of a page with `padding` on each side (DocPage's default is 24). */
+export const contentWidth = (padding = 24) => A4.width - 2 * padding
+const pct = (v: string, of: number) => (v.trim().endsWith('%') ? (parseFloat(v) / 100) * of : parseFloat(v) || of)
 
 /**
  * The company block that heads the five operational documents.
@@ -32,11 +37,14 @@ export function Letterhead({
   align = 'left',
   scan = false,
   upper = false,
+  width = contentWidth(),
 }: {
   company: LetterheadCompany
   align?: 'left' | 'center'
   scan?: boolean
   upper?: boolean
+  /** Width of the box the block sits in, in points: a long name, address or email wraps inside it. */
+  width?: number
 }) {
   const c = palette(scan)
   const s = StyleSheet.create({
@@ -63,14 +71,14 @@ export function Letterhead({
   return (
     <View style={s.wrap}>
       {company.logoSrc ? <Image src={company.logoSrc} style={s.logo} /> : null}
-      <Text style={s.name}>{t(company.legalName)}</Text>
-      <Text style={s.line}>{t('Corporate Address- ' + company.corporateAddress)}</Text>
-      <Text style={s.line}>{t('GST ADD - ' + company.gstAddress + ' MUMBAI 400072')}</Text>
-      <Text style={s.line}>
+      <FitText bw={width} style={s.name}>{t(company.legalName)}</FitText>
+      <FitText bw={width} style={s.line}>{t('Corporate Address- ' + company.corporateAddress)}</FitText>
+      <FitText bw={width} style={s.line}>{t('GST ADD - ' + company.gstAddress + ' MUMBAI 400072')}</FitText>
+      <FitText bw={width} style={s.line}>
         {t(
           'Tel: ' + company.tel + ' Fax: , Email: ' + company.email + ', website: ' + company.website,
         )}
-      </Text>
+      </FitText>
     </View>
   )
 }
@@ -87,6 +95,7 @@ export function LabeledField({
   scan = false,
   bold = false,
   labelWidth = '42%',
+  pw = contentWidth(),
 }: {
   label: string
   value?: string
@@ -94,13 +103,18 @@ export function LabeledField({
   scan?: boolean
   bold?: boolean
   labelWidth?: string
+  /** Width in points of the box the field sits in (`width` is a share of it): a long value wraps inside its own space. */
+  pw?: number
 }) {
   const c = palette(scan)
+  const fw = pct(width, pw)
+  const lw = pct(labelWidth, fw)
   return (
     <View style={{ width, flexDirection: 'row', paddingVertical: 1.5 }}>
-      <Text style={{ width: labelWidth, fontSize: FONT_SIZE.small, color: c.text }}>{label}</Text>
+      <FitText bw={lw} style={{ width: labelWidth, fontSize: FONT_SIZE.small, color: c.text }}>{label}</FitText>
       <Text style={{ fontSize: FONT_SIZE.small, color: c.text }}>: </Text>
-      <Text
+      <FitText
+        bw={fw - lw - 4.5}
         style={{
           flex: 1,
           fontSize: FONT_SIZE.small,
@@ -109,7 +123,7 @@ export function LabeledField({
         }}
       >
         {value ?? ''}
-      </Text>
+      </FitText>
     </View>
   )
 }
@@ -120,20 +134,22 @@ export function SignOff({
   scan = false,
   thanking = 'Thanking you',
   upper = false,
+  width = contentWidth(),
 }: {
   legalName: string
   scan?: boolean
   thanking?: string
   upper?: boolean
+  width?: number
 }) {
   const c = palette(scan)
   const t = (v: string) => (upper ? v.toUpperCase() : v)
   return (
     <View style={{ marginTop: 14 }}>
       <Text style={{ fontSize: FONT_SIZE.small, color: c.text }}>{t(thanking)}</Text>
-      <Text style={{ fontSize: FONT_SIZE.small, fontFamily: 'Helvetica-Bold', color: c.text }}>
+      <FitText bw={width} style={{ fontSize: FONT_SIZE.small, fontFamily: 'Helvetica-Bold', color: c.text }}>
         {t('For ' + legalName)}
-      </Text>
+      </FitText>
       <Text style={{ marginTop: 22, fontSize: FONT_SIZE.small, color: c.text }}>
         {t('Authorised Signatory')}
       </Text>

@@ -19,8 +19,8 @@ export interface PortalIdentity {
   kind: 'customer' | 'agent'
   partyId: string
   partyName: string
-  /** Role inside their own company: Admin, Booker or Viewer (REQ-117). */
-  portalRole: 'Admin' | 'Booker' | 'Viewer'
+  /** Role inside their own company (REQ-117, SQL 1204): Admin, Operations, Accounts, Gate moves, Viewer; Booker is the old Operations. */
+  portalRole: string
 }
 
 export async function loadPortalIdentity(): Promise<PortalIdentity | null> {

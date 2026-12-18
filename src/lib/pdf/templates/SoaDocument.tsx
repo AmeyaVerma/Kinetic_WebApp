@@ -1,6 +1,6 @@
-import { Document, Page, Text, View } from '@react-pdf/renderer'
+import { Document, Page, Text } from '@react-pdf/renderer'
 import type { Fonts } from './InvoiceDocument'
-import { C, Footer, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, note, px, sz, weightOf, type CompanyBlock } from './docKit'
+import { C, Footer, KV, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, note, px, sz, weightOf, type CompanyBlock } from './docKit'
 
 /** One agent's Statement of Account for a month, in the CAN / Freight Certificate style: summary, then every charge line. USD only. */
 export interface SoaPdfPayload {
@@ -32,15 +32,11 @@ export function SoaDocument({ p, f, logo }: { p: SoaPdfPayload; f: Fonts; logo: 
             cols={[{ label: 'Section', w: '40%' }, { label: 'Collections', w: '16%', right: true }, { label: 'Expenses', w: '16%', right: true }, { label: 'Balance', w: '16%', right: true }, { label: 'To review', w: '12%', right: true }]}
             rows={p.summary.rows.map((r) => [r.label, r.collections, r.expenses, r.balance, r.review])}
             total={['Balance due to / from line', p.summary.collections, p.summary.expenses, p.summary.balance, '']} />
-          {(p.summary.carried ?? []).map((c) => <View key={c[0]} wrap={false} style={{ marginTop: px(4), flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ ...w(400) }}>{c[0]}</Text><Text style={{ ...w(700) }}>{c[1]}</Text></View>)}
-          {p.summary.giveBacks !== undefined && <View wrap={false} style={{ marginTop: px(4), flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ ...w(400) }}>Less: give-backs</Text><Text style={{ ...w(700) }}>- {p.summary.giveBacks}</Text></View>}
-          {p.summary.disputed && p.summary.disputed !== '0.00' && <View wrap={false} style={{ marginTop: px(4), flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ ...w(400) }}>Disputed, not deducted</Text><Text style={{ ...w(700) }}>{p.summary.disputed}</Text></View>}
-          <View wrap={false} style={{ marginTop: px(6), flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ ...w(400) }}>Previous balance brought forward</Text><Text style={{ ...w(700) }}>{p.summary.opening}</Text>
-          </View>
-          <View wrap={false} style={{ marginTop: px(4), flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ ...w(700), color: C.blue, fontSize: sz(10) }}>NET PAYABLE (USD)</Text><Text style={{ ...w(700), color: C.blue, fontSize: sz(10) }}>{p.summary.net}</Text>
-          </View>
+          {(p.summary.carried ?? []).map((c) => <KV key={c[0]} top={4} k={c[0]} v={c[1]} w={w} />)}
+          {p.summary.giveBacks !== undefined && <KV top={4} k="Less: give-backs" v={`- ${p.summary.giveBacks}`} w={w} />}
+          {p.summary.disputed && p.summary.disputed !== '0.00' && <KV top={4} k="Disputed, not deducted" v={p.summary.disputed} w={w} />}
+          <KV top={6} k="Previous balance brought forward" v={p.summary.opening} w={w} />
+          <KV top={4} k="NET PAYABLE (USD)" v={p.summary.net} w={w} kStyle={{ ...w(700), color: C.blue, fontSize: sz(10) }} vStyle={{ color: C.blue, fontSize: sz(10) }} />
           <Text style={{ ...note(w), marginTop: px(4) }}>OK {p.counts.matching} · OVER {p.counts.above} · UNDER {p.counts.below ?? 0} · NO RATE {p.counts.noRate}</Text>
         </Section>
 

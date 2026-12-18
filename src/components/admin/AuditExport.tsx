@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { downloadCsv } from '../../lib/csv'
 import { fmtDateTime } from '../../lib/dates'
+import { DateBox } from '../ui/DateInput'
 
 interface P {
   id: string
@@ -92,8 +93,8 @@ export function AuditExport() {
   const cls = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
   return (
     <div className="flex flex-wrap items-end gap-2 border-b border-line pb-3">
-      <label className="text-[11px] text-muted">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={`${cls} ml-1`} /></label>
-      <label className="text-[11px] text-muted">To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={`${cls} ml-1`} /></label>
+      <label className="text-[11px] text-muted">From<DateBox value={from} onChange={(e) => setFrom(e.target.value)} className={`${cls} ml-1`} /></label>
+      <label className="text-[11px] text-muted">To<DateBox value={to} onChange={(e) => setTo(e.target.value)} className={`${cls} ml-1`} /></label>
       <select value={who} onChange={(e) => setWho(e.target.value)} className={cls}>
         <option value="">Everyone</option>
         {people.map((p) => <option key={p.id} value={p.id}>{p.name ?? p.email}</option>)}

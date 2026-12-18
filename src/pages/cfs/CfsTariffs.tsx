@@ -8,6 +8,7 @@ import { Card, Chip, ErrorLine, Input, Lab, Select, Table, Td, Tr, Note } from '
 
 export interface Tariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; name: string; version: number; start_date: string; free_days: number | null; storage_rate: number | null; status: string; source: string | null; notes: string | null }
 export interface TLine { id: string; tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
+export interface Charge { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number }
 export interface TAddon { id: string; tariff_id: string; code: string; label: string; size: string | null; unit: string | null; rate: number | null; multiplier: number | null }
 
 /** Tariffs (money screen: Admin and the Accounts preset). A rate change never edits a tariff: it makes a new version with a start date; old invoices keep the rate they were issued at. */
@@ -67,6 +68,10 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
 }
 
 function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; lines: TLine[]; addons: TAddon[]; tenant: string; onClose: () => void; onDone: () => void }) {
+  const defs = useRows<Charge>('cfs_charges', { order: 'sort', asc: true })
+  const [extra, setExtra] = useState<{ code: string; label: string; rate: string }[]>([])
+  const [pick, setPick] = useState('')
+  const free_ = defs.rows.filter((d) => d.active && !addons.some((a) => a.code === d.code) && d.code !== 'handling' && !extra.some((e) => e.code === d.code))
   const [start, setStart] = useState(todayIso())
   const [free, setFree] = useState(String(t.free_days ?? ''))
   const [stor, setStor] = useState(t.storage_rate == null ? '' : String(t.storage_rate))
@@ -80,7 +85,7 @@ function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; 
     const { data: h, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: t.customer_id, customer_name: t.customer_name, partner_code: t.partner_code, name: t.name, version: t.version + 1, start_date: start, free_days: n(free), storage_rate: n(stor), source: `New version of v${t.version}` }).select('id').single()
     if (error) { setErr(error.message); return }
     const a = await supabase.from('cfs_tariff_lines').insert(lines.map((l) => ({ tenant_id: tenant, tariff_id: h.id, cargo_type: l.cargo_type, delivery: l.delivery, jo_type: l.jo_type, size: l.size, item_name: l.item_name, rate: n(lr[l.id] ?? ''), free_days: l.free_days })))
-    const b = await supabase.from('cfs_tariff_addons').insert(addons.map((x) => ({ tenant_id: tenant, tariff_id: h.id, code: x.code, label: x.label, size: x.size, unit: x.unit, rate: n(ar[x.id] ?? ''), multiplier: x.multiplier })))
+    const b = await supabase.from('cfs_tariff_addons').insert([...addons.map((x) => ({ tenant_id: tenant, tariff_id: h.id, code: x.code, label: x.label, size: x.size, unit: x.unit, rate: n(ar[x.id] ?? ''), multiplier: x.multiplier })), ...extra.map((x) => ({ tenant_id: tenant, tariff_id: h.id, code: x.code, label: x.label, size: null, unit: 'per container', rate: n(x.rate), multiplier: null }))])
     if (a.error || b.error) { setErr((a.error ?? b.error)!.message); return }
     await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', t.id)
     toast(`Version ${t.version + 1} saved`); onDone()
@@ -92,6 +97,12 @@ function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; 
       <div className="grid gap-2 sm:grid-cols-2">
         {lines.map((l) => <Lab key={l.id} label={`${l.delivery} · ${l.jo_type} · ${l.size} ft`}><Input inputMode="decimal" value={lr[l.id] ?? ''} onChange={(e) => setLr({ ...lr, [l.id]: e.target.value })} /></Lab>)}
         {addons.filter((a) => !a.multiplier).map((a) => <Lab key={a.id} label={`${a.label}${a.size ? ` · ${a.size} ft` : ''}`}><Input inputMode="decimal" value={ar[a.id] ?? ''} onChange={(e) => setAr({ ...ar, [a.id]: e.target.value })} /></Lab>)}
+      </div>
+      <div className="mt-5 border-t border-line pt-4">
+        <b className="mb-2 block text-[13px]">Other charges</b>
+        {extra.map((x, i) => <Lab key={x.code} label={x.label}><div className="flex gap-2"><Input inputMode="decimal" value={x.rate} onChange={(e) => setExtra(extra.map((y, j) => (j === i ? { ...y, rate: e.target.value } : y)))} /><Button variant="secondary" size="sm" onClick={() => setExtra(extra.filter((_, j) => j !== i))}>Remove</Button></div></Lab>)}
+        <div className="mt-2 flex gap-2"><Select value={pick} onChange={(e) => setPick(e.target.value)}><option value="">+ Add charge from the charge master…</option>{free_.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}</Select>
+          <Button variant="secondary" size="sm" disabled={!pick} onClick={() => { const d = defs.rows.find((x) => x.code === pick); if (d) setExtra([...extra, { code: d.code, label: d.name, rate: '' }]); setPick('') }}>Add</Button></div>
       </div>
     </Modal>
   )
@@ -122,5 +133,31 @@ function NewTariff({ tenant, customers, onClose, onDone }: { tenant: string; cus
         <Lab label="Storage rate per day (optional)"><Input inputMode="decimal" value={stor} onChange={(e) => setStor(e.target.value)} /></Lab>
       </div>
     </Modal>
+  )
+}
+
+/** FJ4: the charge master. Every charge here can go on a tariff version, a sales invoice and a purchase bill; the three mandatory ones are added to every invoice. */
+export function CfsChargeMaster({ canEdit }: { canEdit: boolean }) {
+  const tenant = useCfsTenant()
+  const r = useRows<Charge>('cfs_charges', { order: 'sort', asc: true })
+  const [f, setF] = useState({ name: '', sac: '996711', gst: '18' })
+  const [err, setErr] = useState<string | null>(null)
+  const add = async () => {
+    if (!f.name.trim()) { setErr('Type the charge name.'); return }
+    const code = 'x_' + f.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)
+    const { error } = await supabase.from('cfs_charges').insert({ tenant_id: tenant, code, name: f.name.trim().toUpperCase(), sac: f.sac.trim() || '996711', gst_rate: Number(f.gst) || 0, sort: 200 + r.rows.length })
+    if (error) { setErr(error.message.includes('duplicate') ? 'That charge already exists.' : error.message); return }
+    toast('Charge added'); setErr(null); setF({ ...f, name: '' }); r.reload()
+  }
+  const toggle = async (c: Charge) => { const { error } = await supabase.from('cfs_charges').update({ active: !c.active }).eq('id', c.id); if (error) setErr(error.message); else r.reload() }
+  return (
+    <>
+      <p className="mb-3 text-[13px] text-mut">Charges used on tariffs, invoices and purchase bills. Weighment, Risk recovery and Fuel and congestion surcharge are mandatory: they are added to every sales invoice and cannot be removed there.</p>
+      <ErrorLine msg={err ?? r.error} />
+      <Table head={['Charge', 'SAC', 'GST %', 'Mandatory', 'Status', '']} loading={r.loading} empty="No charges yet.">
+        {r.rows.map((c) => <Tr key={c.id}><Td bold>{c.name}</Td><Td>{c.sac}</Td><Td right>{c.gst_rate}</Td><Td>{c.mandatory ? <Chip tone="amber" dot={false}>Mandatory</Chip> : ''}</Td><Td><Chip tone={c.active ? 'green' : 'gray'}>{c.active ? 'Active' : 'Off'}</Chip></Td><Td>{canEdit && !c.mandatory && c.code !== 'handling' && <Button size="sm" variant="secondary" onClick={() => toggle(c)}>{c.active ? 'Switch off' : 'Switch on'}</Button>}</Td></Tr>)}
+      </Table>
+      {canEdit && <Card className="mt-5" title="Add a charge"><div className="grid gap-4 sm:grid-cols-3"><Lab label="Charge name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab><Lab label="SAC"><Input value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} /></Lab><Lab label="GST %"><Input inputMode="decimal" value={f.gst} onChange={(e) => setF({ ...f, gst: e.target.value })} /></Lab></div><div className="mt-4"><Button onClick={add}>Add charge</Button></div></Card>}
+    </>
   )
 }

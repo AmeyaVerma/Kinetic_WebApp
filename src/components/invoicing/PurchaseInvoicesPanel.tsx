@@ -9,6 +9,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { ZohoBillLink } from './ZohoBillLink'
+import { InvoicePdfButton } from './InvoicePdfButton'
 
 /**
  * F4: purchase invoices (vendor and agent bills) on a booking. It reuses the vendor_bills table: a purchase invoice is a row
@@ -21,7 +22,11 @@ interface Bill {
   id: string; bill_no: string; vendor_name: string | null; status: string; amount: number | string; currency: string; fx_rate: number | string; amount_inr: number | string
   paid_inr: number | string; locked: boolean; upload_path: string | null; vendor_invoice_no: string | null; due_date: string | null; sac_code: string | null
   gst_rate: number | string | null; reject_reason: string | null
+  /** 1270: TDS slab copied onto the bill (absent until SQL 1270 runs) */
+  tds_slab_id?: string | null; tds_name?: string | null; tds_rate?: number | string | null; tds_amount?: number | string | null
 }
+/** 1270 (Siddharth, 17 Dec): the company's TDS slabs, a name and a % each */
+interface TdsSlab { id: string; name: string; rate: number | string; active: boolean }
 interface Pay { id: string; bill_id: string; amount_inr: number | string; utr: string; paid_on: string }
 interface DraftLine { key: number; itemId: string | null; item: string; narration: string; amount: string; currency: 'INR' | 'USD' }
 
@@ -55,6 +60,9 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
   const [pays, setPays] = useState<Pay[]>([])
   const [buyInr, setBuyInr] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
+  // null = the TDS slabs table is not there yet (SQL 1270 not run): TDS controls are hidden
+  const [slabs, setSlabs] = useState<TdsSlab[] | null>(null)
+  const [showSlabs, setShowSlabs] = useState(false)
 
   const load = useCallback(async () => {
     const st = onBooking ? await supabase.rpc('nvocc_purchase_invoice_status', { p_booking: ff.id }) : await supabase.rpc('purchase_invoice_status', { p_ff: ff.id })
@@ -70,6 +78,8 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
     const ids = new Set(rows.map((r) => r.id))
     setBl(((l.data as BillLine[] | null) ?? []).filter((x) => ids.has(x.bill_id)))
     setPays(((p.data as Pay[] | null) ?? []).filter((x) => ids.has(x.bill_id)))
+    const ts = await supabase.from('tds_slabs').select('id, name, rate, active').order('name')
+    setSlabs(ts.error ? null : ((ts.data as TdsSlab[] | null) ?? []))
     if (isAdmin && !onBooking) {
       // R2: the agent buy per container type (Admin only on the server), in INR for the comparison
       const [ar, cn] = await Promise.all([
@@ -136,15 +146,16 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
           <p className="font-semibold text-heading">{vendor} <span className="font-normal text-muted">(this booking's agent)</span></p>
         ) : (
           <>
-            <MasterPicker master="agent" includeInactive={testBooking} value={vendor} onPick={(p) => { setVendor(p.name); setVendorId(p.id) }} placeholder="Search the vendor in Master Data" />
+            <MasterPicker master="agent" includeInactive={testBooking} value={vendor} onPick={(p) => { setVendor(p.name); setVendorId(p.id) }} onClear={() => { setVendor(''); setVendorId(null) }} placeholder="Search the vendor in Master Data" />
             <p className="mt-1 text-xs text-muted">Activate agents in Master Data → Agents.</p>
           </>
         )}
       </div>
       {lines.map((l, i) => (
-        <div key={l.key} className="grid gap-2 sm:grid-cols-[1.4fr_1.4fr_7rem_5.5rem_auto]">
+        <div key={l.key} className="grid gap-2 sm:grid-cols-[1.4fr_1.4fr_11rem_5.5rem_auto]">
           <div>
-            {l.item ? <p className="rounded-input border border-line bg-surface px-3 py-2 text-sm">{l.item}</p> : (
+            {/* 17 Dec (Siddharth): the picked item's name can be changed for this purchase invoice only; the item master keeps its own name */}
+            {l.itemId || l.item ? <TextInput aria-label="Item name on this purchase invoice" title="Changes the name on this invoice only. The item master is not changed." value={l.item} onChange={(e) => setLine(l.key, { item: e.target.value })} /> : (
               <ItemSearch side="Purchase" hideGst label={i === 0 ? '+ Item (purchase side of the item master)' : '+ Item'} onPick={(it) => setLine(l.key, { itemId: it.id, item: it.name, currency: it.default_currency === 'USD' ? 'USD' : 'INR' })} />
             )}
           </div>
@@ -171,11 +182,13 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold text-heading">Purchase invoices · {ff.ref}</p>
         <div className="flex gap-2">
+          {money && isAdmin && <Button size="sm" variant="secondary" onClick={() => setShowSlabs((v) => !v)}>TDS slabs</Button>}
           {!adding && <Button size="sm" onClick={() => { setAdding(true); setMsg('') }}>+ New purchase invoice</Button>}
           <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>
         </div>
       </div>
       {adding && form}
+      {showSlabs && money && isAdmin && <TdsSlabsEditor slabs={slabs} onChanged={load} />}
       {msg && <p className="text-xs text-muted">{msg}</p>}
 
       {!money && (statuses.length === 0 ? <p className="text-sm text-muted">No purchase invoices on this booking yet.</p> : (
@@ -191,13 +204,14 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
       ))}
 
       {money && (bills.length === 0 ? <p className="text-sm text-muted">No purchase invoices on this booking yet.</p> : bills.map((b) => (
-        <BillCard key={b.id} bill={b} lines={bl.filter((x) => x.bill_id === b.id)} pays={pays.filter((x) => x.bill_id === b.id)} isAdmin={isAdmin} buyInr={buyInr} onView={viewUpload} onChanged={load} />
+        <BillCard key={b.id} bill={b} lines={bl.filter((x) => x.bill_id === b.id)} pays={pays.filter((x) => x.bill_id === b.id)} isAdmin={isAdmin} buyInr={buyInr} onView={viewUpload} onChanged={load} slabs={slabs} pdf={!onBooking} />
       )))}
     </div>
   )
 }
 
-function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged }: { bill: Bill; lines: BillLine[]; pays: Pay[]; isAdmin: boolean; buyInr: number | null; onView: (p: string) => void; onChanged: () => Promise<void> }) {
+function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged, slabs, pdf }: { bill: Bill; lines: BillLine[]; pays: Pay[]; isAdmin: boolean; buyInr: number | null; onView: (p: string) => void; onChanged: () => Promise<void>; slabs: TdsSlab[] | null; pdf: boolean }) {
+  const [slab, setSlab] = useState(b.tds_slab_id ?? '')
   const [fx, setFx] = useState(String(n(b.fx_rate) > 1 ? b.fx_rate : ''))
   const [vin, setVin] = useState(b.vendor_invoice_no ?? '')
   const [due, setDue] = useState(b.due_date ?? '')
@@ -213,7 +227,9 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged }: 
   const rate = Number(fx) > 0 ? Number(fx) : 84
   const totalInr = b.status === 'Waiting' || b.status === 'Rejected' ? lines.reduce((a, l) => a + n(l.amount) * (l.currency === 'USD' ? rate : 1), 0) : n(b.amount_inr)
   const over = isAdmin && buyInr != null && buyInr > 0 && totalInr > buyInr + 0.005
-  const balance = n(b.amount_inr) - n(b.paid_inr)
+  const tdsRate = n(b.tds_rate)
+  const tdsAmt = tdsRate > 0 ? Math.round(totalInr * tdsRate) / 100 : 0
+  const balance = n(b.amount_inr) - n(b.tds_amount) - n(b.paid_inr)
   const done = async (p: PromiseLike<{ error: { message: string } | null }>, ok: string) => {
     const { error } = await p
     setMsg(error ? error.message : ok)
@@ -232,7 +248,11 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged }: 
       <table className="w-full text-xs"><tbody>
         {lines.map((l) => <tr key={l.id} className="border-b border-line last:border-0"><td className="py-1">{l.item_name}{l.narration ? <span className="text-muted"> · {l.narration}</span> : null}</td><td className="text-right">{l.currency} {inr(n(l.amount))}</td></tr>)}
       </tbody></table>
-      {b.upload_path && <Button size="sm" variant="secondary" onClick={() => onView(b.upload_path as string)}>View vendor invoice</Button>}
+      {tdsRate > 0 && <p className="text-xs">TDS {b.tds_name} ({tdsRate}%): −₹{inr(tdsAmt)} · <span className="font-semibold">pay the vendor ₹{inr(totalInr - tdsAmt)}</span> <span className="text-muted">(plus GST as billed)</span></p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {b.upload_path && <Button size="sm" variant="secondary" onClick={() => onView(b.upload_path as string)}>View vendor invoice</Button>}
+        {pdf && <InvoicePdfButton invoiceId={b.id} purchase />}
+      </div>
       <ZohoBillLink billId={b.id} vendorName={b.vendor_name} status={b.status} />
       {b.status === 'Rejected' && b.reject_reason && <p className="text-xs text-er">Rejected: {b.reject_reason}</p>}
 
@@ -243,6 +263,15 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged }: 
           <TextInput placeholder="SAC" value={sac} onChange={(e) => setSac(e.target.value)} />
           <TextInput type="number" placeholder="GST %" value={gst} onChange={(e) => setGst(e.target.value)} />
           <TextInput type="number" placeholder="INR per USD" value={fx} onChange={(e) => setFx(e.target.value)} />
+          {slabs && (
+            <>
+              <Select value={slab} onChange={(e) => setSlab(e.target.value)} title="TDS slab">
+                <option value="">No TDS</option>
+                {slabs.filter((t) => t.active || t.id === slab).map((t) => <option key={t.id} value={t.id}>{t.name} ({n(t.rate)}%)</option>)}
+              </Select>
+              <Button size="sm" variant="secondary" disabled={slab === (b.tds_slab_id ?? '')} className="disabled:opacity-50" onClick={() => void done(supabase.rpc('set_purchase_tds', { p_bill: b.id, p_slab: slab || null }), slab ? 'TDS set.' : 'TDS removed.')}>Save TDS</Button>
+            </>
+          )}
           <Button size="sm" variant="secondary" onClick={() => void done(supabase.rpc('admin_edit_purchase_invoice', { p_bill: b.id, p_edit: { vendor_invoice_no: vin, due_date: due, sac_code: sac, gst_rate: gst, fx_rate: fx } }), 'Details saved.')}>Save details</Button>
         </div>
       )}
@@ -268,7 +297,7 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged }: 
       )}
       {(b.status === 'Approved' || b.status === 'Part paid' || b.status === 'Paid') && (
         <div className="space-y-1 border-t border-line pt-2 text-xs">
-          <p>Paid ₹{inr(n(b.paid_inr))} of ₹{inr(n(b.amount_inr))}{b.locked ? ' · locked' : ` · balance ₹${inr(balance)}`}</p>
+          <p>Paid ₹{inr(n(b.paid_inr))} of ₹{inr(n(b.amount_inr) - n(b.tds_amount))}{n(b.tds_amount) > 0 ? ' after TDS' : ''}{b.locked ? ' · locked' : ` · balance ₹${inr(balance)}`}</p>
           {pays.map((p) => <p key={p.id} className="text-muted">₹{inr(n(p.amount_inr))} · UTR {p.utr} · {fmtDate(p.paid_on)}</p>)}
           {!b.locked && (
             <div className="flex flex-wrap items-center gap-2">
@@ -280,6 +309,37 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged }: 
           )}
         </div>
       )}
+      {msg && <p className="text-xs text-muted">{msg}</p>}
+    </div>
+  )
+}
+
+/** 1270: the company's TDS slabs (name and %). Admin adds, renames, changes the % or switches one off; a slab a bill uses is never deleted. */
+function TdsSlabsEditor({ slabs, onChanged }: { slabs: TdsSlab[] | null; onChanged: () => Promise<void> }) {
+  const [name, setName] = useState('')
+  const [rate, setRate] = useState('')
+  const [msg, setMsg] = useState('')
+  if (slabs === null) return <p className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs text-muted">TDS slabs are ready in the app and switch on once database update 1270 is run.</p>
+  const save = async (p: PromiseLike<{ error: { message: string } | null }>, ok: string) => {
+    const { error } = await p
+    setMsg(error ? (/duplicate|unique/i.test(error.message) ? 'A slab with that name already exists.' : error.message) : ok)
+    if (!error) await onChanged()
+  }
+  return (
+    <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3 text-sm">
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">TDS slabs · TDS = % of the taxable value (before GST)</p>
+      {slabs.length === 0 && <p className="text-xs text-muted">No slabs yet.</p>}
+      {slabs.map((t) => (
+        <div key={t.id} className={`flex flex-wrap items-center gap-2 text-xs ${t.active ? '' : 'opacity-60'}`}>
+          <span className="min-w-[14rem] font-semibold">{t.name}</span><span>{n(t.rate)}%</span>
+          <Button size="sm" variant="ghost" onClick={() => void save(supabase.from('tds_slabs').update({ active: !t.active }).eq('id', t.id), t.active ? 'Switched off.' : 'Switched on.')}>{t.active ? 'Switch off' : 'Switch on'}</Button>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <TextInput className="min-w-[14rem]" placeholder="Name, e.g. 194C Contractor - company" value={name} onChange={(e) => setName(e.target.value)} />
+        <TextInput type="number" min="0" max="100" step="any" placeholder="%" value={rate} onChange={(e) => setRate(e.target.value)} />
+        <Button size="sm" disabled={!name.trim() || !(Number(rate) >= 0) || rate === '' || Number(rate) > 100} className="disabled:opacity-50" onClick={() => void save(supabase.from('tds_slabs').insert({ name: name.trim(), rate: Number(rate) }), 'Slab added.').then(() => { setName(''); setRate('') })}>Add slab</Button>
+      </div>
       {msg && <p className="text-xs text-muted">{msg}</p>}
     </div>
   )

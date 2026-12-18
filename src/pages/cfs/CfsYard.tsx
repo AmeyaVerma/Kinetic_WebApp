@@ -8,7 +8,7 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { useCfsTenant, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
-import { draftCharges } from '../../lib/cfs/charges'
+import { containerServices, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
 import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Table, Td, Tile, Tr, useCan } from '../../components/cfs/ui'
 
 /** Writes one container change and one history line, so who/when/what is always kept. */
@@ -106,14 +106,13 @@ export function CfsInCfsPage() {
 }
 
 // ------------------------------------------------------------------ customs
-interface Line { id: string; tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
-interface Addon { id: string; tariff_id: string; code: string; label: string; size: string | null; rate: number | null; multiplier: number | null }
-type Pat = Partial<{ rms: boolean; below25: boolean; above25: boolean; destuff_load: 'destuff' | 'load' | null; scanning: boolean; scan_done: boolean; customs_status: string | null }>
+type Pat = Partial<{ rms: boolean; below25: boolean; above25: boolean; scan_type: 'NA' | 'D' | 'M'; scan_done: boolean; customs_status: string | null }>
 
 export function CfsCustomsPage() {
   const y = useYard(); const can = useCan(); const step = useStep()
-  const lines = useRows<Line>('cfs_tariff_lines', { limit: 5000 })
-  const addons = useRows<Addon>('cfs_tariff_addons', { limit: 5000 })
+  const lines = useRows<TLineD>('cfs_tariff_lines', { limit: 5000 })
+  const addons = useRows<TAddonD>('cfs_tariff_addons', { limit: 5000 })
+  const tariffs = useRows<{ id: string; storage_rate: number | null }>('cfs_tariffs', { select: 'id, storage_rate', limit: 2000 })
   const [err, setErr] = useState<string | null>(null)
   const [f, setF] = useState<'todo' | 'all'>('todo')
   const money = can('cfs.tariffs.view') || can('cfs.invoices.view')
@@ -127,38 +126,37 @@ export function CfsCustomsPage() {
     const e = await step(r, p as Record<string, unknown>, 'customs', what)
     if (e) setErr(e); else y.reload()
   }
-  const charges = (r: YardRow) => draftCharges(r.c, r.jo, lines.rows, addons.rows)
+  const services = (r: YardRow) => containerServices(r.c as unknown as SvcBox, r.jo, { lines: lines.rows, addons: addons.rows, defs: [], storageRate: tariffs.rows.find((t) => t.id === r.jo.tariff_id)?.storage_rate ?? null, today: y.today })
+  const exam = (c: YardRow['c']) => (c.below25 ? 'below' : c.above25 ? 'above' : 'none')
 
   return (
     <>
-      <PageHeader title="Customs status" subtitle="Tick what customs did to each container. These ticks draft the invoice lines." actions={<ExportBar name="customs-status" headers={[...cols, 'RMS', 'Below 25%', 'Above 25%', 'Destuff/Load', 'Scanning', 'Status']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.rms ? 'Y' : '', r.c.below25 ? 'Y' : '', r.c.above25 ? 'Y' : '', r.c.destuff_load ?? '', r.c.scanning ? 'Y' : '', r.c.customs_status ?? ''])} />} />
+      <PageHeader title="Customs status" subtitle="Set RMS, Examine and Scan for each container. These choices draft the invoice lines." actions={<ExportBar name="customs-status" headers={[...cols, 'RMS', 'Examine', 'Scan', 'Status']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.rms ? 'Y' : '', r.c.below25 ? 'below 25%' : r.c.above25 ? 'above 25%' : '', r.c.scan_type, r.c.customs_status ?? ''])} />} />
       <ErrorLine msg={err ?? y.error} />
-      <Note>RMS cannot go with an examination tick. Below 25% and above 25% are one or the other. Destuff or Load, and Scanning, can go with any.</Note>
+      <Note>RMS blocks Examine. Examine is None, below 25% or above 25%. Scan is NA (none), D scan or M scan. Each container is set on its own.</Note>
       <Pills value={f} onChange={setF} items={[{ key: 'todo', label: 'Not cleared', n: y.inCfs.filter((r) => r.c.customs_status !== 'Cleared').length }, { key: 'all', label: 'All in CFS', n: y.inCfs.length }]} />
-      <JobCounts y={y} can={can('cfs.customs.use')} onErr={setErr} />
       <div className="space-y-4">
         {rows.map((r) => {
-          const ch = charges(r); const total = ch.rows.reduce((s, x) => s + (x.amount ?? 0), 0); const noPrice = ch.rows.some((x) => x.amount == null)
+          const sv = services(r); const total = sv.rows.reduce((s, x) => s + (x.rate ?? 0) * x.qty, 0); const noPrice = sv.rows.some((x) => x.rate == null)
           const lock = !can('cfs.customs.use')
-          const Tick = ({ k, label, off }: { k: 'rms' | 'below25' | 'above25' | 'scanning'; label: string; off?: boolean }) => (
-            <label className={`flex items-center gap-2 text-[13.5px] ${off ? 'opacity-40' : ''}`}><input type="checkbox" className="accent-[var(--acc)]" disabled={lock || off} checked={r.c[k]} onChange={(e) => patch(r, { [k]: e.target.checked }, `${label} ${e.target.checked ? 'ticked' : 'cleared'}`)} />{label}</label>
-          )
+          const sel = 'rounded-[8px] border border-line bg-card px-2 py-1 text-[13px] disabled:opacity-40'
           return (
             <Card key={r.c.id} title={<span className="font-mono">{r.c.container_no}</span>} right={<span className="text-[12.5px] text-mut">{r.jo.jo_no} · {r.jo.customer_name} · {r.c.size} · {r.jo.partner_code}</span>}>
               <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
                 <div className="grid gap-2.5 sm:grid-cols-2">
-                  <Tick k="rms" label="RMS" off={r.c.below25 || r.c.above25} /><Tick k="scanning" label="Scanning" />
-                  <Tick k="below25" label="Examination below 25%" off={r.c.rms || r.c.above25} /><Tick k="above25" label="Examination above 25%" off={r.c.rms || r.c.below25} />
-                  <label className="flex items-center gap-2 text-[13.5px]">Destuff or Load
-                    <select className="rounded-[8px] border border-line bg-card px-2 py-1 text-[13px]" disabled={lock} value={r.c.destuff_load ?? ''} onChange={(e) => patch(r, { destuff_load: (e.target.value || null) as 'destuff' | 'load' | null }, `destuff/load ${e.target.value || 'cleared'}`)}><option value="">None</option><option value="destuff">Destuff</option><option value="load">Load</option></select></label>
+                  <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" className="accent-[var(--acc)]" disabled={lock} checked={r.c.rms} onChange={(e) => patch(r, e.target.checked ? { rms: true, below25: false, above25: false } : { rms: false }, `RMS ${e.target.checked ? 'ticked' : 'cleared'}`)} />RMS</label>
+                  <label className="flex items-center gap-2 text-[13.5px]">Examine
+                    <select className={sel} disabled={lock || r.c.rms} value={exam(r.c)} onChange={(e) => patch(r, { below25: e.target.value === 'below', above25: e.target.value === 'above' }, `examine ${e.target.value}`)}><option value="none">None</option><option value="below">Below 25%</option><option value="above">Above 25%</option></select></label>
+                  <label className="flex items-center gap-2 text-[13.5px]">Scan
+                    <select className={sel} disabled={lock} value={r.c.scan_type} onChange={(e) => patch(r, { scan_type: e.target.value as 'NA' | 'D' | 'M' }, `scan ${e.target.value}`)}><option value="NA">NA</option><option value="D">D scan</option><option value="M">M scan</option></select></label>
                   <label className="flex items-center gap-2 text-[13.5px]">Status
-                    <select className="rounded-[8px] border border-line bg-card px-2 py-1 text-[13px]" disabled={lock} value={r.c.customs_status ?? ''} onChange={(e) => patch(r, { customs_status: e.target.value || null }, `customs ${e.target.value || 'status cleared'}`)}><option value="">Not started</option><option>Pending</option><option>Examined</option><option>Cleared</option></select></label>
+                    <select className={sel} disabled={lock} value={r.c.customs_status ?? ''} onChange={(e) => patch(r, { customs_status: e.target.value || null }, `customs ${e.target.value || 'status cleared'}`)}><option value="">Not started</option><option>Pending</option><option>Examined</option><option>Cleared</option></select></label>
                 </div>
                 {money ? (
                   <div className="text-[13px]"><b className="mb-1 block text-[12px] uppercase tracking-[0.06em] text-mut">Draft invoice lines</b>
-                    {ch.rows.map((x, i) => <div key={i} className="flex justify-between border-b border-line py-1"><span>{x.label}</span><span className={x.amount == null ? 'text-wa' : ''}>{x.amount == null ? 'no price' : inr(x.amount)}</span></div>)}
+                    {sv.rows.map((x, i) => <div key={i} className="flex justify-between border-b border-line py-1"><span>{x.label}{x.qty > 1 ? ` x ${x.qty}` : ''}</span><span className={x.rate == null ? 'text-wa' : ''}>{x.rate == null ? 'no price' : inr(x.rate * x.qty)}</span></div>)}
                     <div className="flex justify-between pt-1.5 font-semibold"><span>Total before GST</span><span>{inr(total)}</span></div>
-                    {(noPrice || ch.note) && <p className="mt-1 text-[12px] text-wa">{ch.note || 'A line has no price in the tariff and counts as zero until it is set.'}</p>}
+                    {(noPrice || sv.notes.length > 0) && <p className="mt-1 text-[12px] text-wa">{sv.notes.join(' ') || 'A line has no price in the tariff and counts as zero until it is set.'}</p>}
                   </div>
                 ) : <p className="text-[13px] text-mut">Prices are shown to Admin and Accounts only.</p>}
               </div>
@@ -294,33 +292,5 @@ export function CfsOutPage() {
         )}
       </div>
     </>
-  )
-}
-
-const CU: [keyof Pick<import('../../lib/cfs/core').JobOrder, 'cu_rms_n' | 'cu_below25_n' | 'cu_above25_n' | 'cu_destuff_n' | 'cu_load_n' | 'cu_scan_n'>, string][] = [['cu_rms_n', 'RMS'], ['cu_below25_n', 'Exam below 25%'], ['cu_above25_n', 'Exam above 25%'], ['cu_destuff_n', 'Destuff'], ['cu_load_n', 'Load'], ['cu_scan_n', 'Scanning']]
-/** Customs ticks on the job order, counted per container (for example examined 2 of 4). The invoice line is this count times the per-container tariff rate. */
-function JobCounts({ y, can, onErr }: { y: ReturnType<typeof useYard>; can: boolean; onErr: (m: string | null) => void }) {
-  const jos = y.list.filter((j) => y.inCfs.some((r) => r.jo.id === j.id))
-  const invs = useRows<{ job_order_id: string | null; status: string }>('cfs_invoices', { select: 'job_order_id, status', limit: 5000 })
-  const tenant = useCfsTenant(); const me = useAuthStore((s) => s.profile?.name ?? null)
-  const save = async (j: (typeof jos)[number], k: string, v: number) => {
-    const n = y.rows.filter((r) => r.jo.id === j.id).length
-    const next = { ...j, [k]: v } as typeof j
-    if (next.cu_rms_n + next.cu_below25_n + next.cu_above25_n > n) { onErr(`${j.jo_no}: RMS and the two examination counts together cannot exceed ${n} containers.`); return }
-    onErr(null)
-    if (invs.rows.some((i) => i.job_order_id === j.id && i.status === 'issued')) {
-      const { error: e1 } = await supabase.from('cfs_approvals').insert({ tenant_id: tenant, kind: 'customs_change', title: `Change customs counts of ${j.jo_no} after the invoice was issued`, entity_id: j.id, payload: { [k]: v }, reason: 'Customs count changed after invoice issued', requested_by_name: me })
-      onErr(e1 ? e1.message : 'An invoice is already issued for this job order. The change was sent to Admin for approval.'); return
-    }
-    const { error } = await supabase.from('cfs_job_orders').update({ [k]: v }).eq('id', j.id)
-    if (error) onErr(error.message); else y.reload()
-  }
-  if (!jos.length) return null
-  return (
-    <Card className="mb-4" title="Customs counts per job order" right="how many containers got each">
-      <div className="space-y-3">{jos.map((j) => { const n = y.rows.filter((r) => r.jo.id === j.id).length; return (
-        <div key={j.id} className="flex flex-wrap items-center gap-3 text-[13px]"><b className="w-[110px]">{j.jo_no}</b><span className="w-[160px] truncate text-mut">{j.customer_name}</span><span className="text-mut">of {n}</span>
-          {CU.map(([k, label]) => <label key={k} className="flex items-center gap-1">{label}<input type="number" min={0} max={n} disabled={!can} className="w-[56px] rounded-[8px] border border-line bg-card px-2 py-1" defaultValue={j[k]} onBlur={(e) => Number(e.target.value) !== j[k] && save(j, k, Number(e.target.value) || 0)} /></label>)}</div>) })}</div>
-    </Card>
   )
 }

@@ -8,6 +8,9 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { CurrencyRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
+import { StagedCheckbox } from '../../components/ui/Staged'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToCurrency(row: any): CurrencyRecord {
@@ -88,11 +91,10 @@ export function CurrenciesMasterPage() {
     load()
   }
 
-  const toggleActive = async (c: CurrencyRecord) => {
-    setError(null)
-    const { error: err } = await supabase.from('currencies').update({ active: !c.active }).eq('id', c.id)
-    if (err) return setError(err.message)
-    setCurrencies((cs) => cs.map((x) => (x.id === c.id ? { ...x, active: !x.active } : x)))
+  // Dec 17: the Active tick waits for the Save bar.
+  const setActive = async (c: CurrencyRecord, active: boolean) => {
+    savedRows(await supabase.from('currencies').update({ active }).eq('id', c.id).select('id'))
+    setCurrencies((cs) => cs.map((x) => (x.id === c.id ? { ...x, active } : x)))
   }
 
   const handleDelete = async (id: string) => {
@@ -116,7 +118,7 @@ export function CurrenciesMasterPage() {
     : currencies
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master/misc" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Miscellaneous
@@ -124,6 +126,7 @@ export function CurrenciesMasterPage() {
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Currencies</h1>
+          <MasterTableExcel title={"Currencies"} table={'currencies'} className="mt-2" />
             <p className="mt-1 text-sm text-muted">
               Currencies used for invoicing, charges and rates.
               {!isAdmin && ' Only an Admin can add or remove currencies.'}
@@ -211,7 +214,7 @@ export function CurrenciesMasterPage() {
                   <td className="px-3 py-3 text-xs text-body">{c.symbol || <span className="text-muted">—</span>}</td>
                   <td className="px-3 py-3 text-xs text-body">{c.country || <span className="text-muted">—</span>}</td>
                   <td className="px-3 py-3 font-mono text-xs text-body">{c.decimals}</td>
-                  <td className="px-3 py-3 text-xs">{isAdmin ? <input type="checkbox" checked={c.active} onChange={() => void toggleActive(c)} title="Offered on invoices while active" /> : c.active ? 'Yes' : 'No'}</td>
+                  <td className="px-3 py-3 text-xs">{isAdmin ? <StagedCheckbox checked={c.active} label={`Active, ${c.code}`} onSave={(v) => setActive(c, v)} title="Offered on invoices while active" /> : c.active ? 'Yes' : 'No'}</td>
                   {isAdmin && (
                     <td className="px-5 py-3 text-right">
                       <button
@@ -235,6 +238,6 @@ export function CurrenciesMasterPage() {
           )}
         </div>
       </Card>
-    </div>
+    </SaveScope>
   )
 }

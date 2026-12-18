@@ -1,6 +1,7 @@
-import { useFfKind, useCompanyKind } from '../../lib/company'
+import { useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -13,6 +14,8 @@ import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
 import type { InvoiceItem } from './ItemSearch'
 import { EmptyState } from '../ui/EmptyState'
+import { ZohoLastRun } from './ZohoLastRun'
+import { pushInvoiceToZoho } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
@@ -36,14 +39,14 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
   const access = useAccess()
-  const rksStrip = useCompanyKind() === 'rks'
+  const rksStrip = useRksLook()
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const load = useCallback(async () => {
     const { data } = await supabase.rpc('release_blocked_reason', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null })
     setBlocked((data as string | null) ?? null)
-  }, [booking, ff])
+  }, [booking?.id, ff?.id]) // ids, not the objects: callers pass `ff={{ id, ref }}` made fresh on every render, which refetched on every render
   useEffect(() => { void load() }, [load])
   if (!blocked) return null
   return (
@@ -84,13 +87,32 @@ export function InvoicingPanel({
   prefill?: { lines: PrefillCharge[]; nonce: number }
   lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
-  const isRksPanel = useFfKind() === 'rks' && !booking
+  const isRksKind = useFfKind() === 'rks'
+  const isRksPanel = isRksKind && !booking
+  const panelUser = useCurrentUser()
+  const panelViewAs = useAuthStore((s) => s.viewAsRole)
+  // Ameya (Dec 12): staff must not see sell rates, so only an Admin can start an invoice from the approved sell lines
+  const sellAdmin = String(panelViewAs ?? panelUser?.role ?? '') === 'admin'
   const access = useAccess()
   const mayAdd = isRksPanel ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (access.can('acc.invoice.create.use') || access.can('kb.invoicing.use'))
   const mayReceipt = access.can('acc.receipts.use')
+  // Siddharth (section 10, idea 4): each created invoice shows Waiting, Pushed or Failed with the reason, and Accounts and Admin can retry
+  const mayPush = isRksKind && access.can('acc.zoho.use')
+  const [pushing, setPushing] = useState('')
+  const [msgZ, setMsgZ] = useState('')
+  const zohoState = (i: InvoiceRow): { word: 'Pushed' | 'Failed' | 'Waiting'; why?: string } | null => {
+    if (!isRksKind || !i.made_in_erp || !i.locked_at || i.status === 'Cancelled') return null
+    const err = (i as { zoho_last_error?: string | null }).zoho_last_error
+    if (err) return { word: 'Failed', why: err }
+    return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting' }
+  }
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
+  // Siddharth 11 Dec: once the rates are approved, Accounts starts the customer invoice from the approved sell lines (server: 0672)
+  const [own, setOwn] = useState<{ lines: PrefillCharge[]; nonce: number } | null>(null)
+  const [fromRatesMsg, setFromRatesMsg] = useState('')
+  const pf = prefill ?? own
   const [editor, setEditor] = useState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] } | null>(null)
   const [pickingCredit, setPickingCredit] = useState(false)
   const [noteKind, setNoteKind] = useState<'credit_note' | 'debit_note'>('credit_note')
@@ -113,15 +135,27 @@ export function InvoicingPanel({
       const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
     } else setBal(new Map())
-  }, [booking, ff, isRksPanel])
+  }, [booking?.id, ff?.id, isRksPanel])
   useEffect(() => { void load() }, [load])
+  // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has
+  // View PDF and Download PDF) once the rows are read, then drop the parameter so Back and a reload behave normally.
+  const [sp, setSp] = useSearchParams()
+  const wanted = sp.get('invoice')
+  useEffect(() => {
+    if (!wanted || editor) return
+    const r = rows.find((x) => x.id === wanted)
+    if (!r) return
+    const k = kindOf(r)
+    setEditor({ id: r.id, docType: k === 'purchase' ? 'sales' : k === 'all' ? 'sales' : k })
+    const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true })
+  }, [wanted, rows, editor, sp, setSp])
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
   useEffect(() => {
-    if (!prefill || prefill.lines.length === 0) return
+    if (!pf || pf.lines.length === 0) return
     void (async () => {
       const lines: EditorLine[] = []
-      for (const c of prefill.lines) {
+      for (const c of pf.lines) {
         let item: InvoiceItem | null = null
         if (c.chargeCodeId && /^[0-9a-f-]{36}$/.test(c.chargeCodeId)) {
           const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').eq('id', c.chargeCodeId).maybeSingle()
@@ -137,7 +171,7 @@ export function InvoicingPanel({
       setEditor({ id: null, docType: 'sales', lines })
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill?.nonce])
+  }, [pf?.nonce])
 
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { all: rows.length, sales: 0, purchase: 0, debit_note: 0, credit_note: 0 }
@@ -186,9 +220,22 @@ export function InvoicingPanel({
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h3 className="text-xl font-bold text-heading">Invoicing</h3>
+        {/* 15 Dec: on an RKS booking the "last sent to Zoho" line is gone; each invoice row shows its own Zoho status */}
+        <div><h3 className="text-xl font-bold text-heading">Invoicing</h3>{isRksKind && !isRksPanel && <ZohoLastRun />}</div>
+        {/* Siddharth 79: on hold, the button stays in place but disabled, with a one-line hint below saying why */}
+        {mayAdd && isRksPanel && sellAdmin && ff?.id && <Button size="sm" variant="secondary" disabled={!!onHold} className="disabled:opacity-50" title={onHold ? 'On hold. Resume the booking to start an invoice from the approved rates.' : undefined} onClick={async () => {
+          setFromRatesMsg('')
+          const { data, error } = await supabase.rpc('rks_approved_sell_lines', { p_ff: ff.id })
+          if (error) return setFromRatesMsg(error.message)
+          const rows = (data as { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
+          if (!rows.length) return setFromRatesMsg('No sell lines are set on this booking.')
+          setOwn({ nonce: Date.now(), lines: rows.map((r) => ({ name: r.item_name, currency: r.currency, amount: Number(r.sell_rate), qty: Number(r.quantity), unit: r.unit }) as PrefillCharge) })
+        }}>Start from approved rates</Button>}
         {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
+      {msgZ && <p className="text-xs text-muted">{msgZ}</p>}
+      {fromRatesMsg && <p className="text-xs text-warning">{fromRatesMsg}</p>}
+      {mayAdd && isRksPanel && sellAdmin && ff?.id && onHold && <p className="text-xs text-muted" data-testid="from-rates-hint">Start from approved rates is off while the booking is on hold. Resume it to raise an invoice.</p>}
       {choosing && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {([
@@ -216,15 +263,17 @@ export function InvoicingPanel({
       {showPurchase && (
         <div className="space-y-2">
           {ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null}
-          {ff ? <VendorBillsPanel shipmentDbId={ff.id} /> : null}
+          {/* 15 Dec: staff never see buy, rebate or what is paid to the line, so the buy-based vendor lines are Admin only on RKS */}
+          {ff && (!isRksPanel || sellAdmin) ? <VendorBillsPanel shipmentDbId={ff.id} /> : null}
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      {/* 15 Dec: the type filters show only once the booking has an invoice */}
+      {rows.length > 0 && <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t.key ? 'bg-heading text-white dark:text-surface' : 'bg-surface-2 text-body hover:bg-line'}`}>{t.label} ({counts[t.key]})</button>
         ))}
-      </div>
+      </div>}
 
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
@@ -242,13 +291,23 @@ export function InvoicingPanel({
               return (
                 <tr key={i.id} className="border-b border-line">
                   <td className="px-3 py-2.5"><span className={`rounded-badge px-2 py-0.5 text-[10px] font-bold ${CHIP[k].cls}`}>{CHIP[k].text}</span></td>
-                  <td className="px-3 py-2.5 text-[13px] text-heading">{reference(i)}</td>
+                  <td className="px-3 py-2.5 text-[13px] text-heading">
+                    {i.made_in_erp
+                      ? <button type="button" className="font-medium text-link hover:underline" title="Open this invoice" data-testid="invoice-ref-open" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>{reference(i)}</button>
+                      : reference(i)}
+                  </td>
                   <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.subtotal))}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.tax_total))}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.grand_total ?? i.total_inr))}</td>
-                  <td className={`px-3 py-2.5 text-[13px] font-semibold ${cls}`}>{st}</td>
+                  <td className={`px-3 py-2.5 text-[13px] font-semibold ${cls}`}>{st}
+                    {(() => { const z = zohoState(i); return z ? (
+                      <span className="mt-0.5 block text-[11px] font-normal text-muted" data-testid="zoho-state">
+                        Zoho: <b className={z.word === 'Failed' ? 'text-er' : z.word === 'Pushed' ? 'text-ok' : 'text-wa'}>{z.word}</b>{z.why ? ` · ${z.why}` : ''}
+                        {mayPush && z.word !== 'Pushed' && <button type="button" disabled={pushing === i.id} className="ml-2 font-semibold text-link hover:underline disabled:opacity-50" onClick={async () => { setPushing(i.id); const why = await pushInvoiceToZoho(i.id); setPushing(''); setMsgZ(why ? `Not sent: ${why}` : 'Sent to Zoho.'); void load() }}>{pushing === i.id ? 'Sending…' : z.word === 'Failed' ? 'Retry' : 'Push now'}</button>}
+                      </span>) : null })()}
+                  </td>
                   <td className="px-3 py-2.5 text-[13px]">
                     {i.made_in_erp ? (
                       <span className="inline-flex flex-wrap items-center gap-2">

@@ -34,6 +34,8 @@ export function StepDateEditor({ ffId, code, current, onSaved, onCancel, choices
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const save = async () => {
+    // bug 33: an empty date is refused instead of saying "saved"
+    if (!date && !(choices && choice) && !(parties && party)) { setErr('Pick a date first.'); return }
     setBusy(true); setErr('')
     const extra: Record<string, string> = {}
     if (choices) extra.choice = choice
@@ -94,6 +96,11 @@ export function ContainerDateGrid({ ffId, field, containers, canEdit, onSaved }:
 
   const applyPaste = () => {
     const lines = paste.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+    // 1212: a paste of container numbers alone (as copied from a mail) has nothing to save; say so plainly instead of listing each line
+    if (!lines.some((l) => l.split(/\t|,|;/).some((p) => parsePastedDate(p.trim())))) {
+      setErr('No dates found in the paste. Put a date after each container number, like "MSBU1993595, 12/12/2026", or use Set for all.')
+      return
+    }
     const next = { ...vals }
     const bad: string[] = []
     lines.forEach((l, i) => {

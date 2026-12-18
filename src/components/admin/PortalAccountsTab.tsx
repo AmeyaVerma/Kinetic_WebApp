@@ -8,6 +8,7 @@ import { Field, Select } from '../ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
+import { roleLabel, roleOptions, type PortalRoleName } from '../../lib/portalRoles'
 import { Loading } from '../ui/Loading'
 
 interface PortalAccountRow {
@@ -18,7 +19,7 @@ interface PortalAccountRow {
   agent_id: string | null
   created_at: string
   created_by: string | null
-  portal_role: 'Admin' | 'Booker' | 'Viewer'
+  portal_role: string
 }
 
 const TH = 'px-3 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
@@ -49,7 +50,7 @@ export function PortalAccountsTab() {
   const [partyId, setPartyId] = useState('')
   const [agents, setAgents] = useState<{ id: string; name: string; code: string | null }[]>([])
   const [kind, setKind] = useState<'customer' | 'agent'>('customer')
-  const [portalRole, setPortalRole] = useState<'Admin' | 'Booker' | 'Viewer'>('Admin')
+  const [portalRole, setPortalRole] = useState<PortalRoleName>('Admin')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -170,6 +171,7 @@ export function PortalAccountsTab() {
                   onChange={(e) => {
                     setKind(e.target.value as 'customer' | 'agent')
                     setPartyId('')
+                    if (e.target.value !== 'agent' && portalRole === 'Gate moves') setPortalRole('Operations')
                   }}
                 >
                   <option value="customer">Customer — bookings they placed</option>
@@ -178,9 +180,7 @@ export function PortalAccountsTab() {
               </Field>
               <Field label="Role in their company">
                 <Select value={portalRole} onChange={(e) => setPortalRole(e.target.value as typeof portalRole)}>
-                  <option value="Admin">Admin: manage logins and submit</option>
-                  <option value="Booker">Booker: submit requests</option>
-                  <option value="Viewer">Viewer: look only</option>
+                  {roleOptions(kind).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </Select>
               </Field>
               <Field label={kind === 'agent' ? 'Agent' : 'Party'}>
@@ -237,7 +237,7 @@ export function PortalAccountsTab() {
                     <p className="text-xs text-muted">{emailOfUser(r.user_id)}</p>
                   </td>
                   <td className={TD}>
-                    <Badge tone={r.kind === 'agent' ? 'info' : 'success'} label={`${r.kind} · ${r.portal_role}`} />
+                    <Badge tone={r.kind === 'agent' ? 'info' : 'success'} label={`${r.kind} · ${roleLabel(r.portal_role)}`} />
                   </td>
                   <td className={TD}>{nameOfParty(r)}</td>
                   <td className={`${TD} text-muted`}>{r.created_by ?? '—'}</td>

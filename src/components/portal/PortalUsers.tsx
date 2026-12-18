@@ -6,6 +6,7 @@ import { Badge } from '../ui/Badge'
 import { Field, Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { PortalIdentity } from '../../lib/portal'
+import { roleLabel, roleOptions } from '../../lib/portalRoles'
 import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 interface Req {
@@ -27,7 +28,7 @@ export function PortalUsers({ identity, userId }: { identity: PortalIdentity; us
   const [rows, setRows] = useState<Req[]>([])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState('Booker')
+  const [role, setRole] = useState('Operations')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
@@ -65,16 +66,14 @@ export function PortalUsers({ identity, userId }: { identity: PortalIdentity; us
       <Card className="p-5">
         <h3 className="flex items-center gap-2 text-[15px] font-semibold"><UserPlus size={16} /> Ask for a new login</h3>
         <p className="mt-1 text-xs text-muted">
-          Admin can manage logins and submit. Booker can submit requests and bookings but not manage logins. Viewer can only look.
+          Pick what the new login may do. Only Admin can ask for more logins.
         </p>
         <form onSubmit={submit} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4">
           <Field label="Name"><TextInput value={name} onChange={(e) => setName(e.target.value)} required /></Field>
           <Field label="Email"><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
           <Field label="Role">
             <Select value={role} onChange={(e) => setRole(e.target.value)}>
-              <option>Admin</option>
-              <option>Booker</option>
-              <option>Viewer</option>
+              {roleOptions(identity.kind === 'agent' ? 'agent' : 'customer').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </Select>
           </Field>
           <div className="flex items-end"><Button type="submit" disabled={busy} className="disabled:opacity-50">{busy ? 'Sending…' : 'Send request'}</Button></div>
@@ -88,7 +87,7 @@ export function PortalUsers({ identity, userId }: { identity: PortalIdentity; us
           {rows.length === 0 && <p className="text-xs text-muted">No requests yet.</p>}
           {rows.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 text-xs last:border-0">
-              <span><span className="font-medium text-heading">{r.name}</span> <span className="text-muted">{r.email} · {r.portal_role}</span></span>
+              <span><span className="font-medium text-heading">{r.name}</span> <span className="text-muted">{r.email} · {roleLabel(r.portal_role)}</span></span>
               <Badge tone={TONE[r.status]} label={r.status} />
             </div>
           ))}

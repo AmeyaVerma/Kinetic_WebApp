@@ -1,7 +1,8 @@
 import { packageLine } from '../../packageTypes'
 import { Document, Text, View, StyleSheet } from '@react-pdf/renderer'
 import { DocPage } from '../components/DocPage'
-import { Letterhead, LabeledField, SignOff } from '../components/Letterhead'
+import { Letterhead, LabeledField, SignOff, contentWidth } from '../components/Letterhead'
+import { FitText } from '../components/FitText'
 import { FONT_SIZE, palette } from '../theme'
 import {
   ONBOARD_STRINGS,
@@ -52,31 +53,38 @@ const base = StyleSheet.create({
   bold: { fontFamily: 'Helvetica-Bold' },
 })
 
-/** A simple bordered table whose header repeats on every sheet it spans. */
+/**
+ * A simple bordered table whose header repeats on every sheet it spans. `pw` is the width of the table in points: every
+ * cell wraps its text inside its own column, and a word too long for the column (container numbers run together) breaks
+ * inside it instead of running into the next one.
+ */
 function Table({
   columns,
   widths,
   rows,
+  pw,
 }: {
   columns: readonly string[]
   widths: string[]
   rows: string[][]
+  pw: number
 }) {
+  const tw = pw - 0.5
   return (
     <View style={base.table}>
       <View style={base.row} fixed>
         {columns.map((col, i) => (
-          <Text style={[base.th, { width: widths[i] }]} key={col}>
+          <FitText pw={tw} style={[base.th, { width: widths[i] }]} key={col}>
             {col}
-          </Text>
+          </FitText>
         ))}
       </View>
       {rows.map((r, ri) => (
         <View style={base.row} key={ri} wrap={false}>
           {r.map((cell, ci) => (
-            <Text style={[base.td, { width: widths[ci] }]} key={ci}>
+            <FitText pw={tw} style={[base.td, { width: widths[ci] }]} key={ci}>
               {cell}
-            </Text>
+            </FitText>
           ))}
         </View>
       ))}
@@ -88,53 +96,56 @@ function Table({
 
 export function OnboardDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
   const S = ONBOARD_STRINGS
+  // the width of the text area: long values wrap or break inside it, never past it
+  const CW = contentWidth(26)
   return (
     <Document title={snapshot.bookingRef + ' Onboard Confirmation'}>
       <DocPage padding={26}>
         <View style={base.row}>
           <View style={{ width: '38%' }}>
-            <LabeledField label={S.labels.date} value={snapshot.date} width="100%" labelWidth="30%" />
+            <LabeledField label={S.labels.date} value={snapshot.date} width="100%" labelWidth="30%" pw={CW * 0.38} />
             <Text style={[base.small, { marginTop: 10 }]}>{S.labels.shipper}</Text>
-            <Text style={[base.small, base.bold]}>{snapshot.shipper.name}</Text>
-            <Text style={base.small}>{snapshot.shipper.address}</Text>
-            {snapshot.shipper.trn ? <Text style={base.small}>TRN {snapshot.shipper.trn}</Text> : null}
-            {snapshot.shipper.email ? <Text style={base.small}>{snapshot.shipper.email}</Text> : null}
+            <FitText bw={CW * 0.38} style={[base.small, base.bold]}>{snapshot.shipper.name}</FitText>
+            <FitText bw={CW * 0.38} style={base.small}>{snapshot.shipper.address}</FitText>
+            {snapshot.shipper.trn ? <FitText bw={CW * 0.38} style={base.small}>TRN {snapshot.shipper.trn}</FitText> : null}
+            {snapshot.shipper.email ? <FitText bw={CW * 0.38} style={base.small}>{snapshot.shipper.email}</FitText> : null}
           </View>
           <View style={{ width: '62%' }}>
-            <Letterhead company={snapshot.company} />
+            <Letterhead company={snapshot.company} width={CW * 0.62} />
           </View>
         </View>
 
         <Text style={base.title}>{S.title}</Text>
 
         <View style={base.grid}>
-          <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' / ')} />
-          <LabeledField label={S.labels.numberOfPkgs} value={packageLine(snapshot.packages, snapshot.packageType)} />
-          <LabeledField label={S.labels.hblNoDate} value={[snapshot.hblNo, snapshot.hblDate].filter(Boolean).join(' / ')} />
-          <LabeledField label={S.labels.mblNoDate} value={[snapshot.mblNo, snapshot.mblDate].filter(Boolean).join(' / ')} />
-          <LabeledField label={S.labels.bookingReference} value={snapshot.customerReference} />
-          <LabeledField label={S.labels.polSob} value={[snapshot.pol, snapshot.sob].filter(Boolean).join(' / ')} />
-          <LabeledField label={S.labels.podEta} value={[snapshot.pod, snapshot.eta].filter(Boolean).join(' / ')} />
-          <LabeledField label={S.labels.freeDays} value={snapshot.freeDays} />
-          <LabeledField label={S.labels.consignee} value={snapshot.consignee.name} />
-          <LabeledField label={S.labels.printedBy} value={snapshot.printedBy} />
-          <LabeledField label={S.labels.productDescription} value={snapshot.commodity} />
-          <LabeledField label={S.labels.netWeight} value={snapshot.netWeightKgs} />
-          <LabeledField label={S.labels.cfs} value={snapshot.cfs} />
-          <LabeledField label={S.labels.shipmentTerms} value={snapshot.shipmentTerms} />
-          <LabeledField label={S.labels.sbNumber} value={snapshot.sbNumber} />
-          <LabeledField label={S.labels.sbDate} value={snapshot.sbDate} />
+          <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' / ')} pw={CW} />
+          <LabeledField label={S.labels.numberOfPkgs} value={packageLine(snapshot.packages, snapshot.packageType)} pw={CW} />
+          <LabeledField label={S.labels.hblNoDate} value={[snapshot.hblNo, snapshot.hblDate].filter(Boolean).join(' / ')} pw={CW} />
+          <LabeledField label={S.labels.mblNoDate} value={[snapshot.mblNo, snapshot.mblDate].filter(Boolean).join(' / ')} pw={CW} />
+          <LabeledField label={S.labels.bookingReference} value={snapshot.customerReference} pw={CW} />
+          <LabeledField label={S.labels.polSob} value={[snapshot.pol, snapshot.sob].filter(Boolean).join(' / ')} pw={CW} />
+          <LabeledField label={S.labels.podEta} value={[snapshot.pod, snapshot.eta].filter(Boolean).join(' / ')} pw={CW} />
+          <LabeledField label={S.labels.freeDays} value={snapshot.freeDays} pw={CW} />
+          <LabeledField label={S.labels.consignee} value={snapshot.consignee.name} pw={CW} />
+          <LabeledField label={S.labels.printedBy} value={snapshot.printedBy} pw={CW} />
+          <LabeledField label={S.labels.productDescription} value={snapshot.commodity} pw={CW} />
+          <LabeledField label={S.labels.netWeight} value={snapshot.netWeightKgs} pw={CW} />
+          <LabeledField label={S.labels.cfs} value={snapshot.cfs} pw={CW} />
+          <LabeledField label={S.labels.shipmentTerms} value={snapshot.shipmentTerms} pw={CW} />
+          <LabeledField label={S.labels.sbNumber} value={snapshot.sbNumber} pw={CW} />
+          <LabeledField label={S.labels.sbDate} value={snapshot.sbDate} pw={CW} />
         </View>
 
         <Text style={[base.small, base.bold, { marginTop: 8 }]}>{S.labels.containerGrWt}</Text>
         <Table
+          pw={CW}
           columns={['CONTAINER NUMBER', 'GROSS WEIGHT (KGS)']}
           widths={['50%', '50%']}
           rows={snapshot.containers.map((r) => [r.containerNo, r.grossWeight])}
         />
 
         <Text style={[base.para, base.bold]}>{S.transhipmentNote}</Text>
-        <SignOff legalName={snapshot.company.legalName} />
+        <SignOff width={CW} legalName={snapshot.company.legalName} />
       </DocPage>
     </Document>
   )
@@ -144,52 +155,55 @@ export function OnboardDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
 
 export function CanDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
   const S = CAN_STRINGS
+  // the width of the text area: long values wrap or break inside it, never past it
+  const CW = contentWidth(22) - 17
   return (
     <Document title={snapshot.bookingRef + ' Cargo Arrival Notice'}>
       <DocPage padding={22}>
         {/* The CAN's header block sits inside the border, unlike the others. */}
         <View style={{ border: rule, padding: 8 }}>
-          <Letterhead company={snapshot.company} align="center" upper />
+          <Letterhead company={snapshot.company} align="center" upper width={CW} />
           <Text style={base.title}>{S.title}</Text>
-          <LabeledField label={S.labels.date} value={snapshot.date} width="40%" labelWidth="26%" />
+          <LabeledField label={S.labels.date} value={snapshot.date} width="40%" labelWidth="26%" pw={CW} />
 
           <View style={[base.grid, { marginTop: 4 }]}>
             <View style={{ width: '50%' }}>
               <Text style={[base.small, base.bold]}>{S.labels.consignee}</Text>
-              <Text style={base.small}>{snapshot.consignee.name}</Text>
-              <Text style={base.small}>{snapshot.consignee.address}</Text>
-              {snapshot.consignee.gstin ? <Text style={base.small}>GSTIN {snapshot.consignee.gstin}</Text> : null}
-              {snapshot.consignee.iec ? <Text style={base.small}>IEC {snapshot.consignee.iec}</Text> : null}
-              {snapshot.consignee.contactName ? <Text style={base.small}>{snapshot.consignee.contactName}</Text> : null}
-              {snapshot.consignee.email ? <Text style={base.small}>{snapshot.consignee.email}</Text> : null}
-              {snapshot.consignee.phone ? <Text style={base.small}>{snapshot.consignee.phone}</Text> : null}
+              <FitText bw={CW * 0.5 - 4} style={base.small}>{snapshot.consignee.name}</FitText>
+              <FitText bw={CW * 0.5 - 4} style={base.small}>{snapshot.consignee.address}</FitText>
+              {snapshot.consignee.gstin ? <FitText bw={CW * 0.5 - 4} style={base.small}>GSTIN {snapshot.consignee.gstin}</FitText> : null}
+              {snapshot.consignee.iec ? <FitText bw={CW * 0.5 - 4} style={base.small}>IEC {snapshot.consignee.iec}</FitText> : null}
+              {snapshot.consignee.contactName ? <FitText bw={CW * 0.5 - 4} style={base.small}>{snapshot.consignee.contactName}</FitText> : null}
+              {snapshot.consignee.email ? <FitText bw={CW * 0.5 - 4} style={base.small}>{snapshot.consignee.email}</FitText> : null}
+              {snapshot.consignee.phone ? <FitText bw={CW * 0.5 - 4} style={base.small}>{snapshot.consignee.phone}</FitText> : null}
             </View>
             <View style={{ width: '50%' }}>
-              <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' / ')} width="100%" />
-              <LabeledField label={S.labels.shippingLine} value={snapshot.shippingLine} width="100%" />
-              <LabeledField label={S.labels.polEtd} value={[snapshot.pol, snapshot.etd].filter(Boolean).join(' / ')} width="100%" />
-              <LabeledField label={S.labels.podEta} value={[snapshot.pod, snapshot.eta].filter(Boolean).join(' / ')} width="100%" />
-              <LabeledField label={S.labels.blNo} value={snapshot.hblNo} width="100%" />
+              <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' / ')} width="100%" pw={CW * 0.5} />
+              <LabeledField label={S.labels.shippingLine} value={snapshot.shippingLine} width="100%" pw={CW * 0.5} />
+              <LabeledField label={S.labels.polEtd} value={[snapshot.pol, snapshot.etd].filter(Boolean).join(' / ')} width="100%" pw={CW * 0.5} />
+              <LabeledField label={S.labels.podEta} value={[snapshot.pod, snapshot.eta].filter(Boolean).join(' / ')} width="100%" pw={CW * 0.5} />
+              <LabeledField label={S.labels.blNo} value={snapshot.hblNo} width="100%" pw={CW * 0.5} />
             </View>
           </View>
 
           <View style={base.grid}>
-            <LabeledField label={S.labels.shipmentType} value={snapshot.shipmentType} />
-            <LabeledField label={S.labels.shipper} value={snapshot.shipper.name} />
-            <LabeledField label={S.labels.bookingReference} value={snapshot.customerReference} />
-            <LabeledField label={S.labels.productDescription} value={snapshot.commodity} />
-            <LabeledField label={S.labels.freeDays} value={snapshot.freeDays} />
-            <LabeledField label={S.labels.numberOfContainers} value={String(snapshot.containers.length || '')} />
-            <LabeledField label={S.labels.noOfPkgs} value={snapshot.packages} />
-            <LabeledField label={S.labels.netWeight} value={snapshot.netWeightKgs} />
-            <LabeledField label={S.labels.cfs} value={snapshot.cfs} />
-            <LabeledField label={S.labels.shipmentTerms} value={snapshot.shipmentTerms} />
-            <LabeledField label={S.labels.igmNoDate} value={[snapshot.igmNo, snapshot.igmDate].filter(Boolean).join(' / ')} />
-            <LabeledField label={S.labels.itemNumber} value={snapshot.itemNumber} />
+            <LabeledField label={S.labels.shipmentType} value={snapshot.shipmentType} pw={CW} />
+            <LabeledField label={S.labels.shipper} value={snapshot.shipper.name} pw={CW} />
+            <LabeledField label={S.labels.bookingReference} value={snapshot.customerReference} pw={CW} />
+            <LabeledField label={S.labels.productDescription} value={snapshot.commodity} pw={CW} />
+            <LabeledField label={S.labels.freeDays} value={snapshot.freeDays} pw={CW} />
+            <LabeledField label={S.labels.numberOfContainers} value={String(snapshot.containers.length || '')} pw={CW} />
+            <LabeledField label={S.labels.noOfPkgs} value={snapshot.packages} pw={CW} />
+            <LabeledField label={S.labels.netWeight} value={snapshot.netWeightKgs} pw={CW} />
+            <LabeledField label={S.labels.cfs} value={snapshot.cfs} pw={CW} />
+            <LabeledField label={S.labels.shipmentTerms} value={snapshot.shipmentTerms} pw={CW} />
+            <LabeledField label={S.labels.igmNoDate} value={[snapshot.igmNo, snapshot.igmDate].filter(Boolean).join(' / ')} pw={CW} />
+            <LabeledField label={S.labels.itemNumber} value={snapshot.itemNumber} pw={CW} />
           </View>
 
           <Text style={[base.small, base.bold, { marginTop: 6 }]}>{S.labels.containerGrWt}</Text>
           <Table
+          pw={CW}
             columns={['CONTAINER NUMBER', 'SIZE/TYPE', 'GROSS WEIGHT (KGS)']}
             widths={['40%', '25%', '35%']}
             rows={snapshot.containers.map((r) => [
@@ -209,7 +223,7 @@ export function CanDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
           {/* The blank carries both the "no signature required" line AND an
               Authorised Signatory block. Open item O4 -- reproduced as-is
               until Siddharth says which one to drop. */}
-          <SignOff legalName={snapshot.company.legalName} thanking="THANKING YOU" upper />
+          <SignOff width={CW} legalName={snapshot.company.legalName} thanking="THANKING YOU" upper />
         </View>
       </DocPage>
     </Document>
@@ -220,42 +234,45 @@ export function CanDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
 
 export function DeliveryOrderDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
   const S = DO_STRINGS
+  // the width of the text area: long values wrap or break inside it, never past it
+  const CW = contentWidth(24)
   return (
     <Document title={snapshot.bookingRef + ' Delivery Order'}>
       <DocPage padding={24}>
-        <Letterhead company={snapshot.company} align="center" upper />
+        <Letterhead company={snapshot.company} align="center" upper width={CW} />
         <Text style={base.title}>{S.title}</Text>
 
-        <LabeledField label={S.labels.date} value={snapshot.date} width="35%" labelWidth="26%" />
+        <LabeledField label={S.labels.date} value={snapshot.date} width="35%" labelWidth="26%" pw={CW} />
         <Text style={[base.small, { marginTop: 6 }]}>{S.to}</Text>
-        <Text style={[base.small, base.bold]}>{snapshot.doTo}</Text>
+        <FitText bw={CW} style={[base.small, base.bold]}>{snapshot.doTo}</FitText>
 
-        <Text style={base.para}>
+        <FitText bw={CW} style={base.para}>
           {S.deliverSentence(snapshot.chaName, snapshot.consignee.name)}
-        </Text>
+        </FitText>
 
         <View style={[base.grid, { marginTop: 8 }]}>
           <View style={{ width: '55%' }}>
             <Text style={[base.small, base.bold]}>{S.labels.consigneeBlock}</Text>
-            <Text style={base.small}>{snapshot.consignee.name}</Text>
-            <Text style={base.small}>{snapshot.consignee.address}</Text>
-            {snapshot.consignee.gstin ? <Text style={base.small}>GSTIN {snapshot.consignee.gstin}</Text> : null}
-            {snapshot.consignee.iec ? <Text style={base.small}>IEC {snapshot.consignee.iec}</Text> : null}
+            <FitText bw={CW * 0.55 - 4} style={base.small}>{snapshot.consignee.name}</FitText>
+            <FitText bw={CW * 0.55 - 4} style={base.small}>{snapshot.consignee.address}</FitText>
+            {snapshot.consignee.gstin ? <FitText bw={CW * 0.55 - 4} style={base.small}>GSTIN {snapshot.consignee.gstin}</FitText> : null}
+            {snapshot.consignee.iec ? <FitText bw={CW * 0.55 - 4} style={base.small}>IEC {snapshot.consignee.iec}</FitText> : null}
           </View>
           <View style={{ width: '45%' }}>
-            <LabeledField label={S.labels.doNumber} value={snapshot.doNumber} width="100%" />
-            <LabeledField label={S.labels.igmNumberDate} value={[snapshot.igmNo, snapshot.igmDate].filter(Boolean).join(' / ')} width="100%" />
-            <LabeledField label={S.labels.portOfLoading} value={snapshot.pol} width="100%" />
-            <LabeledField label={S.labels.finalDestination} value={snapshot.finalDestination} width="100%" />
-            <LabeledField label={S.labels.arrivalDate} value={snapshot.arrivalDate} width="100%" />
-            <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' | ')} width="100%" />
-            <LabeledField label={S.labels.itemNumber} value={snapshot.itemNumber} width="100%" />
-            <LabeledField label={S.labels.portOfDischarge} value={snapshot.pod} width="100%" />
-            <LabeledField label={S.labels.destuffingType} value={snapshot.destuffingType} width="100%" />
+            <LabeledField label={S.labels.doNumber} value={snapshot.doNumber} width="100%" pw={CW * 0.45} />
+            <LabeledField label={S.labels.igmNumberDate} value={[snapshot.igmNo, snapshot.igmDate].filter(Boolean).join(' / ')} width="100%" pw={CW * 0.45} />
+            <LabeledField label={S.labels.portOfLoading} value={snapshot.pol} width="100%" pw={CW * 0.45} />
+            <LabeledField label={S.labels.finalDestination} value={snapshot.finalDestination} width="100%" pw={CW * 0.45} />
+            <LabeledField label={S.labels.arrivalDate} value={snapshot.arrivalDate} width="100%" pw={CW * 0.45} />
+            <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' | ')} width="100%" pw={CW * 0.45} />
+            <LabeledField label={S.labels.itemNumber} value={snapshot.itemNumber} width="100%" pw={CW * 0.45} />
+            <LabeledField label={S.labels.portOfDischarge} value={snapshot.pod} width="100%" pw={CW * 0.45} />
+            <LabeledField label={S.labels.destuffingType} value={snapshot.destuffingType} width="100%" pw={CW * 0.45} />
           </View>
         </View>
 
         <Table
+          pw={CW}
           columns={S.containerColumns}
           widths={['24%', '16%', '12%', '18%', '14%', '16%']}
           rows={snapshot.containers.map((r) => [
@@ -269,6 +286,7 @@ export function DeliveryOrderDocument({ snapshot }: { snapshot: OpDocSnapshot })
         />
 
         <Table
+          pw={CW}
           columns={S.cargoColumns}
           widths={['22%', '16%', '24%', '14%', '12%', '12%']}
           rows={[
@@ -284,28 +302,28 @@ export function DeliveryOrderDocument({ snapshot }: { snapshot: OpDocSnapshot })
         />
 
         <View style={[base.grid, { marginTop: 8 }]}>
-          <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' / ')} />
-          <LabeledField label={S.labels.dateOfArrival} value={snapshot.arrivalDate} />
-          <LabeledField label={S.labels.igmNumberDate} value={[snapshot.igmNo, snapshot.igmDate].filter(Boolean).join(' / ')} />
-          <LabeledField label={S.labels.itemNo} value={snapshot.itemNumber} />
-          <LabeledField label={S.labels.placeOfSurvey} value={snapshot.placeOfSurvey} />
+          <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' / ')} pw={CW} />
+          <LabeledField label={S.labels.dateOfArrival} value={snapshot.arrivalDate} pw={CW} />
+          <LabeledField label={S.labels.igmNumberDate} value={[snapshot.igmNo, snapshot.igmDate].filter(Boolean).join(' / ')} pw={CW} />
+          <LabeledField label={S.labels.itemNo} value={snapshot.itemNumber} pw={CW} />
+          <LabeledField label={S.labels.placeOfSurvey} value={snapshot.placeOfSurvey} pw={CW} />
         </View>
 
         <Text style={base.para}>{S.issuedAgainst}</Text>
         <Text style={base.para}>{S.eirLine}</Text>
-        <Text style={[base.para, base.bold]}>
+        <FitText bw={CW} style={[base.para, base.bold]}>
           {S.validUpto} {snapshot.validUpto}
-        </Text>
+        </FitText>
 
         <Text style={[base.small, base.bold, { marginTop: 8 }]}>{S.termsHeading}</Text>
-        <Text style={base.para}>
+        <FitText bw={CW} style={base.para}>
           {S.returnEmptyPrefix} <Text style={[base.bold, { fontSize: FONT_SIZE.body }]}>{snapshot.returnDepot}</Text>{' '}
           {S.returnEmptySuffix}
-        </Text>
+        </FitText>
         <Text style={base.para}>{S.damageClause}</Text>
         <Text style={base.para}>{S.totalLossClause}</Text>
 
-        <SignOff legalName={snapshot.company.legalName} thanking="THANKING YOU" upper />
+        <SignOff width={CW} legalName={snapshot.company.legalName} thanking="THANKING YOU" upper />
       </DocPage>
     </Document>
   )
@@ -315,40 +333,43 @@ export function DeliveryOrderDocument({ snapshot }: { snapshot: OpDocSnapshot })
 
 export function OffLoadingDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
   const S = OFFLOADING_STRINGS
+  // the width of the text area: long values wrap or break inside it, never past it
+  const CW = contentWidth(26)
   return (
     <Document title={snapshot.bookingRef + ' Off Loading Letter'}>
       <DocPage padding={26}>
         <View style={base.row}>
           <View style={{ width: '38%' }}>
-            <LabeledField label={S.labels.date} value={snapshot.date} width="100%" labelWidth="30%" />
-            <LabeledField label={S.labels.jobNo} value={snapshot.bookingRef} width="100%" labelWidth="30%" />
+            <LabeledField label={S.labels.date} value={snapshot.date} width="100%" labelWidth="30%" pw={CW * 0.38} />
+            <LabeledField label={S.labels.jobNo} value={snapshot.bookingRef} width="100%" labelWidth="30%" pw={CW * 0.38} />
             <Text style={[base.small, { marginTop: 8 }]}>{S.labels.to}</Text>
-            <Text style={[base.small, base.bold]}>{snapshot.depotName}</Text>
-            <Text style={base.small}>{snapshot.depotAddress}</Text>
+            <FitText bw={CW * 0.38} style={[base.small, base.bold]}>{snapshot.depotName}</FitText>
+            <FitText bw={CW * 0.38} style={base.small}>{snapshot.depotAddress}</FitText>
           </View>
           <View style={{ width: '62%' }}>
-            <Letterhead company={snapshot.company} />
+            <Letterhead company={snapshot.company} width={CW * 0.62} />
           </View>
         </View>
 
         <Text style={base.title}>{S.title}</Text>
 
         <View style={base.grid}>
-          <LabeledField label={S.labels.attn} value={snapshot.depotAttn} width="100%" labelWidth="18%" />
-          <LabeledField label={S.labels.principal} value={snapshot.principal} width="100%" labelWidth="18%" />
-          <LabeledField label={S.labels.mblNo} value={snapshot.mblNo} width="100%" labelWidth="18%" />
-          <LabeledField label={S.labels.hblNo} value={snapshot.hblNo} width="100%" labelWidth="18%" />
-          <LabeledField label={S.labels.product} value={snapshot.commodity} width="100%" labelWidth="18%" />
+          <LabeledField label={S.labels.attn} value={snapshot.depotAttn} width="100%" labelWidth="18%" pw={CW} />
+          <LabeledField label={S.labels.principal} value={snapshot.principal} width="100%" labelWidth="18%" pw={CW} />
+          <LabeledField label={S.labels.mblNo} value={snapshot.mblNo} width="100%" labelWidth="18%" pw={CW} />
+          <LabeledField label={S.labels.hblNo} value={snapshot.hblNo} width="100%" labelWidth="18%" pw={CW} />
+          <LabeledField label={S.labels.product} value={snapshot.commodity} width="100%" labelWidth="18%" pw={CW} />
         </View>
 
         <Text style={base.para}>{S.acceptParagraph}</Text>
 
         <View style={[base.grid, { marginTop: 6 }]}>
-          <LabeledField label={S.labels.cha} value={snapshot.chaName} width="100%" labelWidth="18%" />
-          <LabeledField label={S.labels.consignee} value={snapshot.consignee.name} width="100%" labelWidth="18%" />
+          <LabeledField label={S.labels.cha} value={snapshot.chaName} width="100%" labelWidth="18%" pw={CW} />
+          <LabeledField label={S.labels.consignee} value={snapshot.consignee.name} width="100%" labelWidth="18%" pw={CW} />
         </View>
 
         <Table
+          pw={CW}
           columns={S.containerColumns}
           widths={['10%', '40%', '20%', '30%']}
           rows={snapshot.containers.map((r, i) => [
@@ -359,12 +380,12 @@ export function OffLoadingDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
           ])}
         />
 
-        <Text style={[base.small, { marginTop: 8 }]}>
+        <FitText bw={CW} style={[base.small, { marginTop: 8 }]}>
           {S.labels.doType} - {snapshot.doType}
-        </Text>
+        </FitText>
         <Text style={base.para}>{S.damagedNote}</Text>
 
-        <SignOff legalName={snapshot.company.legalName} />
+        <SignOff width={CW} legalName={snapshot.company.legalName} />
       </DocPage>
     </Document>
   )

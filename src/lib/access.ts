@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { isProfitKey } from './profitKeys'
 
 /**
  * Access plan A3: the keys the signed-in person holds, as the SERVER computed them (my_access()). Screens use this only to hide menus, tabs and buttons;
@@ -13,17 +14,22 @@ export interface MyAccess { can: (key: string) => boolean; /** true if the perso
  * Every screen that calls useAccess() used to fire its own my_access() request, so one page load sent dozens at once. One request per person and
  * company is shared for a few seconds; a later call (tab refocus, company switch) fetches again.
  */
+/** my_access() is asked once per person and company and reused for a minute (tab focus and every screen share it); a company switch has its own key. */
+const ACCESS_TTL_MS = 60_000
+/** Forget the cached keys (call after changing someone's access so the next read is fresh). */
+export const forgetAccessCache = () => sharedAccess.clear()
 const sharedAccess = new Map<string, { at: number; p: PromiseLike<{ data: unknown; error: unknown }> }>()
 function myAccessShared(id: string) {
   const hit = sharedAccess.get(id)
-  if (hit && Date.now() - hit.at < 5000) return hit.p
+  if (hit && Date.now() - hit.at < ACCESS_TTL_MS) return hit.p
   const p = supabase.rpc('my_access') as unknown as PromiseLike<{ data: unknown; error: unknown }>
   sharedAccess.set(id, { at: Date.now(), p })
   void Promise.resolve(p).then((r) => { if (r.error) sharedAccess.delete(id) }, () => sharedAccess.delete(id))
   return p
 }
 
-export function useAccess(): MyAccess {
+/** `skip`: read nothing (a caller that already has the answer from a provider above; keeps hook order the same). */
+export function useAccess(skip = false): MyAccess {
   const user = useCurrentUser()
   const company = useAuthStore((s) => s.activeCompanyId)
   const preview = useAuthStore((s) => s.previewAs)
@@ -35,6 +41,7 @@ export function useAccess(): MyAccess {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
   useEffect(() => {
+    if (skip) return
     if (!user?.id) { setKeys(new Set()); return }
     let live = true
     void (async () => {
@@ -49,17 +56,26 @@ export function useAccess(): MyAccess {
       const { data, error } = await myAccessShared(`${user.id}:${company ?? ''}`)
       if (!live) return
       if (error) { setKeys(user.role === 'admin' ? null : new Set()); return }
-      setKeys(new Set(((data as { key: string }[] | null) ?? []).map((r) => r.key)))
+      const next = new Set(((data as { key: string }[] | null) ?? []).map((r) => r.key))
+      // Same keys as before (the tab was shown again): keep the same set, so screens that depend on access do not reload.
+      setKeys((cur) => (cur && cur.size === next.size && [...next].every((k) => cur.has(k)) ? cur : next))
     })()
     return () => { live = false }
-  }, [user?.id, user?.role, company, preview?.userId, tick])
+  }, [user?.id, user?.role, company, preview?.userId, tick, skip])
   const admin = !preview && user?.role === 'admin'
-  return {
-    loaded: keys !== null || admin,
-    // Admin sees everything even before the list arrives; others see nothing until it does.
-    can: (key) => (admin && keys === null) || (keys?.has(key) ?? false),
-    any: (test) => (admin && keys === null) || (keys ? [...keys].some(test) : false),
-  }
+  // 1240: profit, margin, loss and rebate keys are Admin only everywhere (also while an Admin previews someone else or views as a role).
+  const viewAsRole = useAuthStore((s) => s.viewAsRole)
+  const seesProfit = admin && (!viewAsRole || viewAsRole === 'admin')
+  // One stable object per (keys, admin): a new object every render made every effect that listed `access` as a dependency run on every render.
+  return useMemo<MyAccess>(() => {
+    const ok = (key: string) => seesProfit || !isProfitKey(key)
+    return {
+      loaded: keys !== null || admin,
+      // Admin sees everything even before the list arrives; others see nothing until it does.
+      can: (key) => ok(key) && ((admin && keys === null) || (keys?.has(key) ?? false)),
+      any: (test) => (admin && keys === null && seesProfit) || (keys ? [...keys].some((k) => ok(k) && test(k)) : false),
+    }
+  }, [keys, admin, seesProfit])
 }
 
 /**
@@ -80,6 +96,11 @@ const MODULE_VIEW_KEYS: Record<string, (k: string) => boolean> = {
   reports: (k) => k.startsWith('rep.') && k.endsWith('.view'),
   hr: (k) => k === 'hr.employees.view' || k === 'hr.profile.view' || k === 'hr.leave.view',
   tracker: (k) => k === 'tracker.page.view',
+  // Kinetic NVOCC ticks (P1, access catalogue 901–907). Agency agreements stay Admin only (kl_sees_profit), so no tick opens them.
+  fleet: (k) => k === 'kl.fleet.view',
+  dnd: (k) => k === 'kl.dnd.view' || k === 'kl.amounts.view',
+  bl_manifest: (k) => k === 'kl.bl_manifest.view',
+  do_desk: (k) => k === 'kl.do_desk.use',
 }
 export function moduleOpenByTicks(module: string, role: string, a: MyAccess): boolean {
   if (role === 'admin') return true

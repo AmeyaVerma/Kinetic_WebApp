@@ -27,7 +27,8 @@ const lead = (v: unknown): number => { const m = /^\s*(\d+)/.exec(String(v ?? ''
 function ownType(size?: string | null, type?: string | null): string {
   const s = String(size ?? '').trim()
   const t = String(type ?? '').trim()
-  const sz = s && (/['′]/.test(s) ? s : `${s}'`)
+  // a bare number gets the foot mark ("20" -> "20'"); a size that already reads as a type ("20GP", "40'HC") stays as typed
+  const sz = s && (/^\d+$/.test(s) ? `${s}'` : s)
   return `${sz}${t}`
 }
 
@@ -55,3 +56,28 @@ export function containerBreakdown(o: ContainerSource): string {
 
 /** Sum of the container counts, for totals that stay plain numbers. */
 export const containerCount = (v: unknown): number => lead(v)
+
+/** The quick-add summary: "20 × 20'HD + 3 × 40'RF". Groups keep the order they were added in, so the line reads the way the person typed it. Blank types are dropped. */
+export function mixSummary(types: TypeCount[]): string {
+  return types.filter((x) => x && String(x.t ?? '').trim() && x.n > 0).map((x) => `${x.n} × ${x.t.trim()}`).join(' + ')
+}
+
+/** Group type-per-row values by type in first-seen order (rows with no type are left out). */
+export function groupInOrder(raw: (string | null | undefined)[]): TypeCount[] {
+  const out: TypeCount[] = []
+  for (const r of raw) {
+    const t = String(r ?? '').trim()
+    if (!t) continue
+    const g = out.find((x) => x.t === t)
+    if (g) g.n++; else out.push({ t, n: 1 })
+  }
+  return out
+}
+
+export const QUICK_ADD_MIN = 1
+export const QUICK_ADD_MAX = 200
+/** Quick-add quantity: a whole number from 1 to 200, else null. */
+export function quickAddQty(v: unknown): number | null {
+  const n = Number(String(v ?? '').trim())
+  return Number.isInteger(n) && n >= QUICK_ADD_MIN && n <= QUICK_ADD_MAX ? n : null
+}

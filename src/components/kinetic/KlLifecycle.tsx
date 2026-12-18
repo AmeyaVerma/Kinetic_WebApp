@@ -1,0 +1,301 @@
+import { useMemo, useState } from 'react'
+import { create } from 'zustand'
+import { CalendarDays, Check } from 'lucide-react'
+import type { Booking } from '../../lib/types'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useDataStore } from '../../store/useDataStore'
+import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
+import { deriveVesselStatus } from '../../lib/lifecycleVessel'
+import { stepCountText } from '../../lib/lifecycleProgress'
+import { DateInput } from '../ui/DateInput'
+import { BkCard, Bk, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
+import {
+  KL_LC_GROUPS, boxDate, conflicts, klBoxNos, klProgress, klStepStates, saveBoxDates, saveTick, useKlLifecycle, useStepsFor,
+  type KlLcStep, type KlLifecycleState,
+} from './klLifecycleSteps'
+import { bookingTypeLabel } from '../../lib/bookingType'
+
+/** One counter per booking: a save on any tab (Lifecycle, Container info, header) reloads the others, so they always agree. */
+const useLcVersion = create<{ v: Record<string, number>; bump: (id: string) => void }>((set) => ({
+  v: {},
+  bump: (id) => set((s) => ({ v: { ...s.v, [id]: (s.v[id] ?? 0) + 1 } })),
+}))
+export function useKlLc(dbId: string | undefined): KlLifecycleState & { bump: () => void } {
+  const version = useLcVersion((s) => (dbId ? s.v[dbId] ?? 0 : 0))
+  const bumpFn = useLcVersion((s) => s.bump)
+  const lc = useKlLifecycle(dbId, version)
+  return { ...lc, bump: () => { if (dbId) bumpFn(dbId) } }
+}
+
+/** After a box date is saved straight to the table, the store's copy (old Container activities list, Overview) is reloaded too. */
+function useAfterSave(dbId: string | undefined) {
+  const fetchMarks = useDataStore((s) => s.fetchContainerActivityMarks)
+  const fetchActs = useDataStore((s) => s.fetchContainerActivities)
+  const bump = useLcVersion((s) => s.bump)
+  return () => { if (dbId) bump(dbId); void fetchMarks(); void fetchActs() }
+}
+
+/**
+ * Header ship for a Kinetic NVOCC booking (Siddharth 18 Dec): the RKS lifecycle ship with port cranes, placed by the booking's own
+ * Lifecycle (Operational, Document and Container steps). It replaces the dot strip.
+ */
+export function KlHeaderShip({ booking, allocated, onHold }: { booking: Booking; allocated: string[]; onHold: boolean }) {
+  const lc = useKlLc(booking.dbId)
+  const steps = useStepsFor(booking)
+  const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
+  if (!lc.ready) return <div className="h-[84px]" aria-hidden="true" />
+  const p = klProgress(klStepStates(steps, lc.ticks, lc.marks, boxNos))
+  const { status, overdueDays } = deriveVesselStatus({
+    workflowStatus: booking.cancelled ? 'Cancelled' : booking.workflowStatus, onHold,
+    lcClosed: p.closed, lcLastDate: p.lastDate, createdAt: booking.createdAt,
+  })
+  return (
+    <Bk className="mt-4">
+      <LifecycleVesselLine
+        stepsDone={p.done} totalSteps={p.total} mode="sea" status={status}
+        originLabel={booking.pol} destinationLabel={booking.finalPlaceOfDischarge || booking.pod}
+        currentStepName={p.lastStep} nextStepName={p.nextName} lastDate={p.lastDate}
+        cancelledReason={booking.cancelReason ?? null} overdueDays={overdueDays} nameLateStep
+      />
+    </Bk>
+  )
+}
+
+/**
+ * Box dates (Container info and Lifecycle): one row per box, one column per box step. A date can be set on one box (its cell)
+ * or on the whole lot or chosen boxes at once (the bar on top). Saves to the same rows MNR tracking reads, so all three agree.
+ * A box that already has another date for that step is only changed after one "overwrite?" question.
+ */
+export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit = true }: { booking: Booking; allocated: string[]; onlyStep?: string; canEdit?: boolean }) {
+  const lc = useKlLc(booking.dbId)
+  const after = useAfterSave(booking.dbId)
+  const me = useCurrentUser()
+  const all = useStepsFor(booking).filter((s) => s.group === 'Container')
+  const steps = onlyStep ? all.filter((s) => s.key === onlyStep) : all
+  const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
+  const today = todayIst()
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [step, setStep] = useState(onlyStep ?? steps[0]?.key ?? '')
+  const [day, setDay] = useState(today)
+  const [ask, setAsk] = useState<string[] | null>(null)
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  if (!booking.dbId) return <p className="bk-muted text-[13px]">Save the booking first.</p>
+  if (!boxNos.length) return <p className="bk-muted text-[13px]">No boxes on this booking yet. Allocate boxes or type the container numbers first, then their dates can be set here.</p>
+
+  const targets = picked.size ? boxNos.filter((n) => picked.has(n)) : boxNos
+  const stepName = (k: string) => all.find((s) => s.key === k)?.name ?? k
+  const run = async (nos: string[], key: string, d: string | null) => {
+    if (d && d > today) { setMsg({ text: 'A date in the future cannot be saved.', bad: true }); return }
+    setBusy(true); setMsg(null)
+    const err = await saveBoxDates(booking.dbId!, key, nos, d, me?.name ?? null)
+    setBusy(false)
+    if (err) { setMsg({ text: err, bad: true }); return }
+    setMsg({ text: d ? `${stepName(key)}: ${bkDate(d)} saved on ${nos.length} box${nos.length === 1 ? '' : 'es'}.` : `${stepName(key)}: date removed.` })
+    after()
+  }
+  const bulk = () => {
+    const c = conflicts(lc.marks, step, targets, day)
+    if (c.length && !ask) { setAsk(c); return }
+    setAsk(null)
+    void run(targets, step, day)
+  }
+
+  return (
+    <div className="space-y-3">
+      {canEdit && (
+        <div className="flex flex-wrap items-end gap-2 rounded-btn border border-line bg-surface-2/60 p-3">
+          <span className="text-[12px] font-semibold">Set a date on {picked.size ? `${picked.size} chosen box${picked.size === 1 ? '' : 'es'}` : `all ${boxNos.length} boxes`}</span>
+          {!onlyStep && (
+            <label className="bk-label">Step
+              <select className="bk-input mt-1" value={step} onChange={(e) => { setStep(e.target.value); setAsk(null) }}>
+                {steps.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="bk-label">Date<DateInput aria-label="Date" className="mt-1" value={day} max={today} onChange={(v) => { setDay(v); setAsk(null) }} /></label>
+          <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || !day || !step} onClick={bulk}>Save date</button>
+        </div>
+      )}
+      {ask && (
+        <div className="bk-note bk-note-warn flex flex-wrap items-center gap-2" role="alertdialog">
+          <span className="flex-1 text-[12px]">{ask.length} box{ask.length === 1 ? '' : 'es'} already {ask.length === 1 ? 'has' : 'have'} a different date for {stepName(step)} ({ask.join(', ')}). Overwrite with {bkDate(day)}?</span>
+          <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={bulk}>Yes, overwrite</button>
+          <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setAsk(null)}>Cancel</button>
+        </div>
+      )}
+      {msg && <p className={`bk-note ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
+      <div className="overflow-x-auto">
+        <table className="w-full text-[12px]">
+          <thead>
+            <tr className="text-left bk-muted">
+              {canEdit && <th className="px-2 py-1.5"><input type="checkbox" aria-label="Choose all boxes" checked={picked.size === boxNos.length} onChange={(e) => setPicked(e.target.checked ? new Set(boxNos) : new Set())} /></th>}
+              <th className="px-2 py-1.5 font-semibold">Container</th>
+              {steps.map((s) => <th key={s.key} className="whitespace-nowrap px-2 py-1.5 font-semibold" title={s.name}>{s.short ?? s.name}</th>)}
+            </tr>
+          </thead>
+          <tbody className="bk-divide">
+            {boxNos.map((no) => (
+              <tr key={no}>
+                {canEdit && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`Choose ${no}`} checked={picked.has(no)} onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(no); else n.delete(no); return n })} /></td>}
+                <td className="bk-mono whitespace-nowrap px-2 py-1.5 font-semibold">{no}</td>
+                {steps.map((s) => {
+                  const d = boxDate(lc.marks, s.key, no)
+                  return (
+                    <td key={s.key} className="px-1 py-1">
+                      {canEdit
+                        ? <DateInput aria-label={`${s.name} for ${no}`} value={d ?? ''} max={today} disabled={busy} inputClassName="min-w-[104px]"
+                            onChange={(v) => { if ((v || null) !== d && (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v))) void run([no], s.key, v || null) }} />
+                        : <span className="bk-mono">{d ? bkDate(d, true) : '—'}</span>}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Lifecycle tab of a Kinetic NVOCC booking (Siddharth 18 Dec, Q10 lists): the RKS layout. Three groups, each step with its round tick
+ * and its date. Pressing an open tick marks it done today (or the date picked with the calendar); pressing a green tick unticks it,
+ * no reason asked. Rates, agent SOA and Close are Admin only. Container steps are per box: their calendar opens the box dates for
+ * that step, and the step ticks itself once every box has its date.
+ */
+export function KlLifecycleView({ booking, allocated }: { booking: Booking; allocated: string[] }) {
+  const lc = useKlLc(booking.dbId)
+  const after = useAfterSave(booking.dbId)
+  const admin = useIsAdmin()
+  const me = useCurrentUser()
+  const steps = useStepsFor(booking)
+  const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
+  const states = useMemo(() => klStepStates(steps, lc.ticks, lc.marks, boxNos), [steps, lc.ticks, lc.marks, boxNos])
+  const p = klProgress(states)
+  const today = todayIst()
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [dateFor, setDateFor] = useState<{ key: string; day: string } | null>(null)
+  const [grid, setGrid] = useState<string | null>(null)
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
+  const [confirmNext, setConfirmNext] = useState(false)
+
+  if (!booking.dbId) return <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
+  if (!lc.ready) return <BkCard><p className="bk-muted text-[13px]">Loading the lifecycle…</p></BkCard>
+
+  const others = states.filter((s) => !s.step.closing && !s.done).length
+  const tick = async (s: KlLcStep, day: string | null) => {
+    if (day && day > today) { setMsg({ text: 'A date in the future cannot be saved.', bad: true }); return }
+    if (day && s.closing && others > 0) { setMsg({ text: `Close needs every other step done (${others} open).`, bad: true }); return }
+    setBusy(true); setMsg(null)
+    const err = await saveTick(booking.dbId!, s.key, day, me?.name ?? null)
+    setBusy(false)
+    if (err) { setMsg({ text: err, bad: true }); return }
+    setMsg({ text: day ? `${s.name}: done.` : `${s.name}: unticked.` })
+    setDateFor(null)
+    after()
+  }
+  const next = states.find((s) => !s.done && s.step.group !== 'Container') ?? null
+  const mayTick = (s: KlLcStep) => !s.admin || admin
+
+  return (
+    <Bk>
+      <div className="space-y-4">
+        <BkCard
+          title={`${bookingTypeLabel(booking)} lifecycle`}
+          tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}</span>}
+          action={next && !booking.cancelled && (mayTick(next.step)
+            ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}>
+                <Check size={14} aria-hidden="true" /> Mark next step done
+              </button>
+            : <span className="bk-caption">Next is {next.step.name}: Admin only</span>)}
+        >
+          {lc.error && <p className="bk-note bk-note-danger mt-2">{lc.error}</p>}
+          {confirmNext && next && (
+            <div className="bk-note mt-3 flex flex-wrap items-center gap-2" role="alertdialog" aria-label="Confirm next step">
+              <span className="flex-1 text-[12px]">Mark "{next.step.name}" done with today's date, {bkDate(today)}?</span>
+              <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => { setConfirmNext(false); void tick(next.step, today) }}>Yes, mark done</button>
+              <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setConfirmNext(false)}>Cancel</button>
+            </div>
+          )}
+          {!boxNos.length && <p className="bk-muted mt-2 text-[12px]">Container steps open once boxes are on the booking (Container info).</p>}
+          {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
+        </BkCard>
+
+        {KL_LC_GROUPS.map((g) => {
+          const list = states.filter((s) => s.step.group === g)
+          if (!list.length) return null
+          const gDone = list.filter((s) => s.done).length
+          const title = g === 'Container' ? 'Container (per box)' : g
+          if (gDone === list.length && !openGroups.has(g)) {
+            return (
+              <button key={g} type="button" className="bk-card flex w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-left"
+                onClick={() => setOpenGroups((o) => new Set(o).add(g))}>
+                <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>
+                <span className="bk-section flex-1 text-[13px]">{title}</span>
+                <span className="bk-caption">{gDone} of {list.length}</span>
+              </button>
+            )
+          }
+          return (
+            <BkCard key={g} title={title} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0">
+              <ol className="bk-divide">
+                {list.map(({ step: s, done, date, boxesDone }) => {
+                  const isNext = next?.step.key === s.key
+                  const box = s.group === 'Container'
+                  const allowed = mayTick(s) && !booking.cancelled
+                  return (
+                    <li key={s.key} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
+                      <div className="flex flex-wrap items-center gap-3">
+                        {box
+                          ? (done ? <span className="bk-step-done" title="Every box has its date"><Check size={12} aria-hidden="true" /></span> : <span className="bk-step-open" />)
+                          : done
+                            ? (allowed
+                              ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${s.name}`} onClick={() => void tick(s, null)}><Check size={12} aria-hidden="true" /></button>
+                              : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
+                            : allowed
+                              ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy || (s.closing && others > 0)}
+                                  title={s.closing && others > 0 ? `Close needs every other step done (${others} open)` : `Tick ${s.name} as done today`} aria-label={`Tick ${s.name} as done`}
+                                  onClick={() => void tick(s, today)} />
+                              : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
+                        <div className="min-w-0 flex-1">
+                          <p className={`text-[13px] ${done ? 'font-medium' : 'bk-text-2'}`}>
+                            {s.name}
+                            {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
+                          </p>
+                          {box && boxNos.length > 0 && !done && <p className="bk-caption">{boxesDone} of {boxNos.length} boxes</p>}
+                        </div>
+                        <span className="bk-mono w-[96px] text-right text-[12px]">{date ? bkDate(date, true) : null}</span>
+                        <div className="flex w-[96px] justify-end gap-1.5">
+                          {s.admin && !admin && !done && <span className="bk-caption self-center">Admin only</span>}
+                          {((box && boxNos.length > 0) || (!box && allowed && !done)) && (
+                            <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" title={box ? `Box dates for ${s.name}` : `Pick the date for ${s.name}`}
+                              aria-label={box ? `Box dates for ${s.name}` : `Pick the date for ${s.name}`}
+                              onClick={() => { setMsg(null); if (box) setGrid(grid === s.key ? null : s.key); else setDateFor(dateFor?.key === s.key ? null : { key: s.key, day: today }) }}>
+                              <CalendarDays size={14} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {dateFor?.key === s.key && (
+                        <div className="bk-note mt-3 flex flex-wrap items-end gap-2">
+                          <label className="bk-label">Date done<DateInput aria-label="Date done" className="mt-1" value={dateFor.day} max={today} onChange={(v) => setDateFor({ key: s.key, day: v })} /></label>
+                          <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || !dateFor.day} onClick={() => void tick(s, dateFor.day)}>Mark done</button>
+                          <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setDateFor(null)}>Cancel</button>
+                        </div>
+                      )}
+                      {grid === s.key && <div className="mt-3"><KlBoxDatesGrid booking={booking} allocated={allocated} onlyStep={s.key} /></div>}
+                    </li>
+                  )
+                })}
+              </ol>
+            </BkCard>
+          )
+        })}
+      </div>
+    </Bk>
+  )
+}

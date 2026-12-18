@@ -9,6 +9,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { UOM_CATEGORIES } from '../../lib/types'
 import type { UnitOfMeasurementRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToUom(row: any): UnitOfMeasurementRecord {
@@ -100,6 +101,7 @@ export function UnitsOfMeasurementMasterPage() {
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Units of Measurement</h1>
+          <MasterTableExcel title={"Units"} table={'units_of_measurement'} className="mt-2" />
             <p className="mt-1 text-sm text-muted">
               UOM codes used for cargo, charges and rates.
               {!isAdmin && ' Only an Admin can add or remove codes.'}

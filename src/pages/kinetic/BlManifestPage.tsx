@@ -1,0 +1,273 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Search } from 'lucide-react'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { Tabs } from '../../components/ui/Tabs'
+import { Card, CardHeader } from '../../components/ui/Card'
+import { Chip, type ChipVariant } from '../../components/ui/Chip'
+import { Button } from '../../components/ui/Button'
+import { Modal } from '../../components/ui/Modal'
+import { CsvButton } from '../../components/ui/CsvButton'
+import { DateInput } from '../../components/ui/DateInput'
+import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
+import { useAccess } from '../../lib/access'
+import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { supabase } from '../../lib/supabaseClient'
+import { useDataStore } from '../../store/useDataStore'
+import {
+  BL_STAGE_LABEL, blStage, decideRelease, igmRows, klRpc, loadKlBls, loadPendingChanges, printLabel,
+  type BlChange, type BlStage, type KlBl,
+} from './klRelease'
+
+/**
+ * K14 BL and manifest. Every House BL of Kinetic's NVOCC bookings in one place, by where it stands: drafts, with the
+ * customer, agent change asked, approved, released, and the house manifests. BLs are still made and printed on the
+ * booking's Documents tab (main's document engine); this page lists them, takes agent change requests to a decision,
+ * and tracks the house IGM. Release waits for payment or an Admin approval (1006).
+ */
+type Tab = Exclude<BlStage, 'cancelled'> | 'manifests'
+const STAGE_CHIP: Record<BlStage, ChipVariant> = { draft: 'booked', customer: 'hold', change: 'transit', approved: 'delivered', released: 'arrived', cancelled: 'arrived' }
+const TABS: Tab[] = ['draft', 'customer', 'change', 'approved', 'released', 'manifests']
+
+export function BlManifestPage() {
+  const admin = useIsAdminView()
+  const { can } = useAccess()
+  const mayEdit = admin || can('kb.documents.use') || can('kl.do_desk.use')
+  const [bls, setBls] = useState<KlBl[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [changes, setChanges] = useState<BlChange[]>([])
+  const [gate, setGate] = useState<Record<string, string | null>>({})
+  const [tab, setTab] = useState<Tab>('draft')
+  const [q, setQ] = useState('')
+  const [pick, setPick] = useState<string | null>(null)
+  const [draftOpen, setDraftOpen] = useState(false)
+
+  const load = useCallback(async () => {
+    const [b, c] = await Promise.all([loadKlBls(), loadPendingChanges()])
+    setBls(b.bls); setError(b.error); setChanges(c)
+    // The Release column: ask the server once per booking with an approved HBL
+    const ids = [...new Set(b.bls.filter((x) => x.role === 'House' && x.status === 'Issued').map((x) => x.bookingId))]
+    const out: Record<string, string | null> = {}
+    await Promise.all(ids.map(async (id) => { const r = await klRpc('kl_release_problem', { p_booking: id }); out[id] = r.missing ? 'not on' : (r.data as string | null) }))
+    setGate(out)
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  // Bug 25: bookings that already have a live house BL, so the new-draft picker offers the others first
+  const withHbl = useMemo(() => new Set((bls ?? []).filter((b) => b.role === 'House' && b.status !== 'Cancelled').map((b) => b.bookingRef)), [bls])
+  const changeBl = useMemo(() => new Set(changes.map((c) => c.blId)), [changes])
+  const house = useMemo(() => (bls ?? []).filter((b) => b.role === 'House' && b.status !== 'Cancelled'), [bls])
+  const staged = useMemo(() => house.map((b) => ({ b, stage: blStage(b, changeBl.has(b.id)) })), [house, changeBl])
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {}
+    for (const s of staged) c[s.stage] = (c[s.stage] ?? 0) + 1
+    return c
+  }, [staged])
+  const manifests = useMemo(() => {
+    // One house manifest per import vessel call: the HBLs on the same vessel and port
+    const m = new Map<string, KlBl[]>()
+    for (const b of house) if (b.direction === 'Import' && b.status !== 'Draft') {
+      const k = `${b.vessel ?? 'Vessel not set'}|${b.pod ?? ''}`
+      m.set(k, [...(m.get(k) ?? []), b])
+    }
+    return [...m.entries()].map(([k, list]) => ({ key: k, vessel: k.split('|')[0], pod: k.split('|')[1], eta: list[0].eta, bls: list }))
+  }, [house])
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return staged.filter((x) => x.stage === tab && (!s || [x.b.blNumber ?? '', x.b.bookingRef, x.b.customer ?? '', x.b.vessel ?? ''].some((v) => v.toLowerCase().includes(s))))
+  }, [staged, tab, q])
+
+  const release = (b: KlBl, stage: BlStage) => {
+    if (stage === 'released') return 'Released'
+    if (stage !== 'approved') return 'Locked'
+    const g = gate[b.bookingId]
+    if (g === undefined) return '…'
+    return g === null ? 'Ready to release' : 'Waits payment'
+  }
+  const pickedChange = changes.find((c) => c.id === pick) ?? (tab === 'change' ? changes[0] : undefined) ?? null
+  const csvRows = shown.map(({ b, stage }) => ({
+    'HBL no': b.blNumber ?? '', Booking: b.bookingRef, Customer: b.customer ?? '', Vessel: b.vessel ?? '', Version: `v${b.version}`, Print: printLabel(b), Status: BL_STAGE_LABEL[stage],
+  }))
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="BL and manifest" subtitle="Every HBL is issued from Mumbai · agents ask for changes, Kinetic issues the new version"
+        actions={mayEdit ? <Button onClick={() => setDraftOpen(true)}>New HBL draft</Button> : undefined} />
+      <NewDraftDialog open={draftOpen} onClose={() => setDraftOpen(false)} withHbl={withHbl} />
+      <Tabs tabs={TABS.map((t) => ({ key: t, label: t === 'manifests' ? 'Manifests' : BL_STAGE_LABEL[t], badge: t === 'manifests' ? manifests.length : counts[t] ?? 0 }))} active={tab} onChange={(k) => setTab(k as Tab)} />
+      {error && <p className="text-fs-body text-chip-hold-fg">{error}</p>}
+
+      {tab !== 'manifests' && (
+        <Card className="overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+            <label className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-input border border-border bg-surface px-3 py-1.5">
+              <Search size={14} className="text-text-muted" aria-hidden="true" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="HBL, booking, customer or vessel" className="w-full bg-transparent text-fs-body text-text outline-none placeholder:text-text-muted" />
+            </label>
+            <CsvButton filename="bl-and-manifest" rows={csvRows} />
+          </div>
+          <table className="w-full min-w-[820px] text-fs-body">
+            <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">
+              <tr>{['HBL no.', 'Customer', 'Vessel', 'Version', 'Print', 'Status', 'Release'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {bls === null && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
+              {bls && shown.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">No HBL here.</td></tr>}
+              {shown.map(({ b, stage }) => {
+                const rel = release(b, stage)
+                return (
+                  <tr key={b.id} className={`border-t border-border ${stage === 'change' ? 'cursor-pointer hover:bg-surface-head' : ''}`} onClick={() => { if (stage === 'change') setPick(changes.find((c) => c.blId === b.id)?.id ?? null) }}>
+                    <td className="px-4 py-2.5 font-mono"><Link to={`/nvocc/${encodeURIComponent(b.bookingRef)}?tab=documents`} className="text-text hover:text-accent">{b.blNumber ?? `Draft · ${b.bookingRef}`}</Link></td>
+                    <td className="px-4 py-2.5 text-text">{b.customer ?? ''}</td>
+                    <td className="px-4 py-2.5 text-text-2">{b.vessel ?? ''}</td>
+                    <td className="px-4 py-2.5 text-text-2">v{b.version}</td>
+                    <td className="px-4 py-2.5 text-text-2">{printLabel(b)}</td>
+                    <td className="px-4 py-2.5"><Chip variant={STAGE_CHIP[stage]}>{BL_STAGE_LABEL[stage]}</Chip></td>
+                    <td className={`px-4 py-2.5 ${rel === 'Waits payment' ? 'text-chip-hold-fg' : 'text-text-2'}`}>
+                      {rel === 'Ready to release' || rel === 'Waits payment' ? <Link to={`/nvocc/${encodeURIComponent(b.bookingRef)}?tab=documents`} className="hover:underline">{rel}</Link> : rel}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      {tab !== 'manifests' && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <ChangeCard change={pickedChange} bl={pickedChange ? house.find((b) => b.id === pickedChange.blId) ?? null : null} admin={admin} onDone={() => { setPick(null); void load() }} />
+          {manifests[0] ? <ManifestCard m={manifests[0]} mayEdit={mayEdit} onDone={load} /> : <Card><CardHeader title="House manifest" /><p className="px-5 pb-5 text-fs-body text-text-muted">No import HBL is issued yet.</p></Card>}
+        </div>
+      )}
+      {tab === 'manifests' && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {manifests.length === 0 && <Card><p className="p-5 text-fs-body text-text-muted">No import HBL is issued yet, so there is no house manifest to build.</p></Card>}
+          {manifests.map((m) => <ManifestCard key={m.key} m={m} mayEdit={mayEdit} onDone={load} />)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const FIELD_LABEL: Record<string, string> = { pod_agent_id: 'Agent at POD', pod_agent: 'Agent at POD', freight_terms: 'Freight terms', consignee: 'Consignee', notify_party: 'Notify party', marks: 'Marks' }
+const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+
+function ChangeCard({ change, bl, admin, onDone }: { change: BlChange | null; bl: KlBl | null; admin: boolean; onDone: () => void }) {
+  const me = useCurrentUser()
+  const [back, setBack] = useState(false)
+  const [reason, setReason] = useState('')
+  const [msg, setMsg] = useState('')
+  if (!change) {
+    return <Card><CardHeader title="Agent change asked" /><p className="px-5 pb-5 text-fs-body text-text-muted">No agent has asked for a change.</p></Card>
+  }
+  const next = (bl?.version ?? 1) + 1
+  const decide = async (approve: boolean) => {
+    if (!change.approvalId) { setMsg('This request has no approval row; decide it from the booking.'); return }
+    const e = await decideRelease(change.approvalId, approve, me?.name ?? 'Admin', reason)
+    if (e) { setMsg(e); return }
+    setBack(false); setReason(''); onDone()
+  }
+  return (
+    <Card>
+      <CardHeader title={`Agent change asked · v${next}`} />
+      <div className="px-5 pb-5 text-fs-body">
+        <p className="-mt-2 mb-3 text-fs-caption text-text-muted">{change.requestedBy ?? 'Agent'} asked · {fmtDateTime(change.requestedAt)} · {bl?.blNumber ?? ''}</p>
+        <div className="overflow-x-auto rounded-card border border-border">
+          <table className="w-full text-fs-body">
+            <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted"><tr><th className="px-3 py-2 font-medium">Field</th><th className="px-3 py-2 font-medium">v{bl?.version ?? 1}</th><th className="px-3 py-2 font-medium">Asked for</th></tr></thead>
+            <tbody>
+              {Object.entries(change.changes).map(([k, v]) => (
+                <tr key={k} className="border-t border-border"><td className="px-3 py-2 text-text-2">{FIELD_LABEL[k] ?? k.replace(/_/g, ' ')}</td><td className="px-3 py-2 text-text">{show(v?.from)}</td><td className="px-3 py-2 text-text">{show(v?.to)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-text-2">Reason: {change.reason}</p>
+        <p className="mt-2 text-fs-caption text-text-muted">The change becomes v{next} only after Kinetic approves. The customer sees v{next} on their portal and the old version stays in history.</p>
+        {admin && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button onClick={() => void decide(true)}>Approve as v{next}</Button>
+            <Button variant="secondary" onClick={() => setBack(true)}>Send back to agent</Button>
+          </div>
+        )}
+        {!admin && <p className="mt-3 text-fs-caption text-text-muted">An Admin decides agent changes.</p>}
+        {msg && <p className="mt-2 text-chip-hold-fg">{msg}</p>}
+      </div>
+      <Modal open={back} onClose={() => setBack(false)} title="Send back to the agent" subtitle="The agent sees your reason."
+        footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setBack(false)}>Cancel</Button><Button disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void decide(false)}>Send back</Button></div>}>
+        <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className="w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text" placeholder="What the agent needs to fix" />
+      </Modal>
+    </Card>
+  )
+}
+
+function ManifestCard({ m, mayEdit, onDone }: { m: { key: string; vessel: string; pod: string; eta: string | null; bls: KlBl[] }; mayEdit: boolean; onDone: () => void | Promise<void> }) {
+  const me = useCurrentUser()
+  const first = m.bls[0]
+  const filed = m.bls.every((b) => b.manifestStatus === 'Filed' || b.manifestStatus === 'Accepted')
+  const [open, setOpen] = useState(false)
+  const [igm, setIgm] = useState(first.manifestRef ?? '')
+  const [date, setDate] = useState(first.manifestDate ?? '')
+  const [msg, setMsg] = useState('')
+  const markFiled = async () => {
+    const { error } = await supabase.from('bls').update({ manifest_kind: 'IGM', manifest_ref: igm.trim() || null, manifest_date: date || null, manifest_status: 'Filed', manifest_filed_by: me?.name ?? 'Staff' })
+      .in('id', m.bls.map((b) => b.id))
+    if (error) { setMsg(error.message); return }
+    setOpen(false); void onDone()
+  }
+  const row = (label: string, value: React.ReactNode) => <div className="grid grid-cols-[8rem_1fr] gap-3 py-1.5"><span className="text-text-muted">{label}</span><span className="text-text">{value}</span></div>
+  return (
+    <Card>
+      <CardHeader title="House manifest · import" />
+      <div className="px-5 pb-5 text-fs-body">
+        <p className="-mt-2 mb-3 text-fs-caption text-text-muted">{m.vessel}{m.eta ? ` · ETA ${m.pod || ''} ${fmtDate(m.eta)}` : ''}</p>
+        {row('House BLs', <span className="font-mono">{m.bls.length} · {m.bls.map((b) => b.blNumber ?? b.bookingRef).join(', ')}</span>)}
+        {row('Line IGM no.', <span className="font-mono">{first.manifestRef ? `${first.manifestRef}${first.manifestDate ? ` · ${fmtDate(first.manifestDate)}` : ''}` : 'Not typed yet'}</span>)}
+        {row('File', 'Built from the HBLs · ICEGATE format (placeholder layout)')}
+        {row('Status', <Chip variant={filed ? 'delivered' : 'hold'}>{filed ? `Filed${first.manifestFiledBy ? ` · ${first.manifestFiledBy}` : ''}` : 'Built, not filed'}</Chip>)}
+        <p className="mt-3 font-medium text-text">Who files the house IGM{m.pod ? ` at ${m.pod}` : ''}</p>
+        <p className="text-text-2">Surveyor. The ERP builds the file and the surveyor files it; Kinetic types back the IGM no. and date.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <CsvButton filename={`igm-${(m.vessel || 'vessel').replace(/\s+/g, '-').toLowerCase()}`} rows={igmRows(m.bls)} />
+          {mayEdit && !filed && <Button onClick={() => setOpen(true)}>Mark as filed</Button>}
+        </div>
+      </div>
+      <Modal open={open} onClose={() => setOpen(false)} title="Mark the house IGM as filed" subtitle={`${m.bls.length} HBL(s) on ${m.vessel}`}
+        footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!igm.trim()} className="disabled:opacity-50" onClick={() => void markFiled()}>Mark as filed</Button></div>}>
+        <div className="space-y-3 text-fs-body">
+          <label className="block"><span className="text-fs-caption text-text-muted">IGM no.</span><input value={igm} onChange={(e) => setIgm(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" /></label>
+          <label className="block"><span className="text-fs-caption text-text-muted">IGM date</span><DateInput value={date} onChange={setDate} className="mt-1 w-48" aria-label="IGM date" /></label>
+          {msg && <p className="text-chip-hold-fg">{msg}</p>}
+        </div>
+      </Modal>
+    </Card>
+  )
+}
+
+/** Bug 25: "New HBL draft" used to drop the user on the bookings list. It now asks which booking, then opens that
+    booking's Documents tab, where the HBL draft is made. Bookings that already have a house BL are listed last. */
+function NewDraftDialog({ open, onClose, withHbl }: { open: boolean; onClose: () => void; withHbl: Set<string> }) {
+  const navigate = useNavigate()
+  const bookings = useDataStore((s) => s.bookings)
+  const fetchBookings = useDataStore((s) => s.fetchBookings)
+  useEffect(() => { if (open && bookings.length === 0) void fetchBookings() }, [open, bookings.length, fetchBookings])
+  const [ref, setRef] = useState('')
+  const list = useMemo(() => bookings.filter((b) => b.module === 'nvocc')
+    .map((b) => ({ ref: b.id, party: b.bookingPartyName, has: withHbl.has(b.id) }))
+    .sort((a, b) => Number(a.has) - Number(b.has) || a.ref.localeCompare(b.ref)), [bookings, withHbl])
+  const go = () => { if (!ref) return; onClose(); navigate(`/nvocc/${encodeURIComponent(ref)}?tab=documents`) }
+  return (
+    <Modal open={open} onClose={onClose} title="New HBL draft" subtitle="Pick the booking. Its Documents tab opens, where you make the draft."
+      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!ref} className="disabled:opacity-50" onClick={go}>Open the booking</Button></div>}>
+      <label className="block text-fs-body"><span className="text-fs-caption text-text-muted">Booking</span>
+        <select value={ref} onChange={(e) => setRef(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text">
+          <option value="">Choose a booking</option>
+          {list.map((b) => <option key={b.ref} value={b.ref}>{b.ref}{b.party ? ` · ${b.party}` : ''}{b.has ? ' (already has an HBL)' : ''}</option>)}
+        </select>
+      </label>
+      {list.length === 0 && <p className="mt-2 text-fs-caption text-text-muted">No NVOCC bookings found.</p>}
+    </Modal>
+  )
+}

@@ -6,6 +6,8 @@ import { Select } from '../ui/Field'
 import { PodAgentPicker } from './PodAgentPicker'
 import { supabase } from '../../lib/supabaseClient'
 import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
+import { useCompanyKind } from '../../lib/company'
+import { useDataStore } from '../../store/useDataStore'
 
 interface Amendment {
   id: string
@@ -41,6 +43,9 @@ const describe = (c: Amendment['changes']) =>
  * next document version. Until that re-issue the BL still prints exactly what
  * it printed before.
  *
+ * 1020 (Ameya, 15 Dec): on Kinetic the amendment applies at once (no approval); the reason is kept in this list and the BL is
+ * then re-issued as before.
+ *
  * Every rule here is the database's: this component only asks and reports.
  */
 export function BlAmendments({
@@ -64,6 +69,8 @@ export function BlAmendments({
   const [terms, setTerms] = useState(currentFreightTerms ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const direct = useCompanyKind() === 'kinetic' // 1020: applied at once, no approval
+  const fetchBookings = useDataStore((s) => s.fetchBookings)
 
   const load = useCallback(async () => {
     const { data } = await supabase
@@ -97,6 +104,7 @@ export function BlAmendments({
     setOpen(false)
     setReason('')
     await load()
+    if (direct) await fetchBookings()
   }
 
   const reissue = async (id: string) => {
@@ -121,13 +129,14 @@ export function BlAmendments({
         </p>
         {!disabled && !inProgress && (
           <Button size="sm" variant="secondary" onClick={() => setOpen((v) => !v)}>
-            {open ? 'Close' : 'Request an amendment'}
+            {open ? 'Close' : direct ? 'Amend' : 'Request an amendment'}
           </Button>
         )}
       </div>
       <p className="text-[11px] text-muted">
-        This BL is issued, so its POD agent and freight terms are locked. Changing either needs an approved
-        amendment, then a re-issue as a new version.
+        {direct
+          ? 'This BL is issued, so its POD agent and freight terms change only through an amendment with a reason. It applies at once; then re-issue the BL as a new version.'
+          : 'This BL is issued, so its POD agent and freight terms are locked. Changing either needs an approved amendment, then a re-issue as a new version.'}
       </p>
 
       {open && (
@@ -149,7 +158,7 @@ export function BlAmendments({
             </label>
           </div>
           <label className="block text-xs text-muted">
-            Reason (kept with the approval and the BL's history)
+            {direct ? "Reason (kept in the BL's history)" : "Reason (kept with the approval and the BL's history)"}
             <textarea
               className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm"
               rows={2}
@@ -158,7 +167,7 @@ export function BlAmendments({
             />
           </label>
           <Button size="sm" disabled={busy} onClick={() => void submit()}>
-            {busy ? 'Sending…' : 'Send for approval'}
+            {busy ? 'Saving…' : direct ? 'Apply amendment' : 'Send for approval'}
           </Button>
         </div>
       )}

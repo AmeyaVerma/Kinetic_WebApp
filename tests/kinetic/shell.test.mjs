@@ -1,0 +1,89 @@
+// Kinetic shell (17 Dec build, audit rows 001-005): the Kinetic side rail, its Admin-only items, which item owns an address,
+// the company filter of the bell, and the loading-screen company. Also checks the RKS rail list is unchanged.
+// Plain assertions, bundled first (see shell.run.mjs) because the sources import without file extensions.
+const assert = {
+  equal(a, b) { if (a !== b) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`) },
+  ok(v, m) { if (!v) throw new Error(m ?? 'expected truthy') },
+  deepEqual(a, b) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`) },
+}
+import { NAV_ITEMS, navShownFor, KL_NAV, KL_NAV_GROUPS, klActivePath, KL_ADMIN_ONLY_PATHS } from '../../src/components/layout/nav.ts'
+import { namesOtherCompany } from '../../src/lib/alertCompany.ts'
+import { loadingKind } from '../../src/lib/loadingBrand.ts'
+
+let n = 0; const ok = (label) => { n++; console.log('ok ', label) }
+
+// ── Kinetic rail: order, groups, labels (rows 003/004) ──
+assert.deepEqual(KL_NAV_GROUPS.map((g) => g.key), ['main', 'nvocc', 'ff', 'finance', 'control']); ok('groups: Home, NVOCC, Freight forwarding, Finance, Control')
+assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
+  ['main', '/home', 'Home'],
+  ['nvocc', '/nvocc', 'NVOCC bookings'],
+  ['nvocc', '/fleet', 'Fleet'],
+  ['nvocc', '/free-days', 'Free days & M&R'],
+  ['nvocc', '/documents', 'Documents'],
+  ['ff', '/freight', 'Freight forwarding'],
+  ['finance', '/finance', 'Finance'],
+  ['finance', '/accounts', 'Invoicing'],
+  ['finance', '/soa', 'SOA & settlement'],
+  ['control', '/approvals', 'Approvals'],
+  ['control', '/reports', 'Reports'],
+  ['control', '/master', 'Master data'],
+  ['control', '/admin/users', 'People and Permissions'],
+  ['control', '/settings', 'Settings'],
+]); ok('rail items in order with plain labels')
+// grouped items are contiguous, in group order, so the rail reads top to bottom as listed
+const order = KL_NAV_GROUPS.map((g) => g.key)
+assert.ok(KL_NAV.every((it, i) => i === 0 || order.indexOf(KL_NAV[i - 1].group) <= order.indexOf(it.group)), 'groups out of order'); ok('items sit in group order')
+assert.ok(KL_NAV.length <= 17, 'too many rail items'); ok(`rail has ${KL_NAV.length} items (no scrolling at 992 px)`)
+assert.equal(new Set(KL_NAV.map((i) => i.path)).size, KL_NAV.length); ok('no duplicate paths')
+assert.equal(KL_NAV_GROUPS.find((g) => g.key === 'ff').title, undefined); ok('one-item Freight forwarding group has no heading repeating its item')
+for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admin/database', '/help', '/requests', '/hr', '/agreements', '/portal/agent', '/dnd', '/mnr', '/mnr-tracking', '/bl', '/do'])
+  assert.ok(!KL_NAV.some((i) => i.path === gone), `${gone} should not be on the rail`)
+ok('folded pages and RKS off-rail pages are not rail items')
+
+// ── Admin only (row 003c) ──
+assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/soa', '/admin/users']); ok('SOA & settlement and People and Permissions are Admin only on the rail')
+for (const p of ['/soa', '/admin/users', '/hr', '/agreements', '/people']) assert.ok(KL_ADMIN_ONLY_PATHS.includes(p), p)
+ok('SOA, People and Permissions, HR, Agency agreements and person pages are guarded Admin only')
+
+// ── Which rail item owns an address ──
+const owns = { '/home': '/home', '/nvocc/abc': '/nvocc', '/fleet': '/fleet', '/fleet/ABCU1234567': '/fleet', '/fleet/moves': '/free-days', '/fleet/balance': '/fleet',
+  '/free-days': '/free-days', '/dnd': '/free-days', '/mnr': '/free-days', '/mnr/container-report': '/free-days', '/mnr-tracking': '/free-days',
+  '/documents': '/documents', '/bl': '/documents', '/do': '/documents', '/freight': '/freight', '/freight/KLF2627000001': '/freight',
+  '/soa/nvocc/1': '/soa', '/approvals': '/approvals', '/requests': '/approvals', '/master/parties': '/master', '/agreements': '/master', '/portal/agent': '/master',
+  '/hr': '/admin/users', '/people/9': '/admin/users', '/admin/safety': '/settings', '/me': null, '/freightx': null }
+for (const [p, want] of Object.entries(owns)) assert.equal(klActivePath(p), want)
+ok('each address highlights its rail item (old addresses included)')
+
+// ── RKS rail unchanged ──
+const RKS_HIDDEN = new Set(['/tracker', '/agents', '/customers', '/approvals', '/admin/safety', '/admin/database', '/help'])
+const rksRail = NAV_ITEMS.filter((i) => !RKS_HIDDEN.has(i.path) && navShownFor(i, 'rks')).map((i) => [i.group, i.path, i.labelFor?.rks ?? i.label, !!i.adminOnly])
+assert.deepEqual(rksRail, [
+  ['main', '/home', 'Home', false], ['main', '/freight', 'Bookings', false], ['main', '/mnr-tracking', 'MNR', false],
+  ['finance', '/finance', 'Finance', true], ['finance', '/accounts', 'Invoicing', false], ['finance', '/soa', 'SOA', false],
+  ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/admin/users', 'People and Permissions', false], ['control', '/settings', 'Settings', false],
+]); ok('RKS rail list is unchanged (10 items in 3 groups)')
+assert.equal(NAV_ITEMS.length, 28); ok('shared NAV_ITEMS list untouched (28 entries)')
+
+// ── Bell: only the open company's lines (row 005a) ──
+assert.equal(namesOtherCompany('ETA changed on RKSF2627000010', 'kinetic'), true)
+assert.equal(namesOtherCompany('RKS2627056 unpaid for 12 days', 'kinetic'), true)
+assert.equal(namesOtherCompany('ETA changed on KLF2627000001', 'kinetic'), false)
+assert.equal(namesOtherCompany('Approval waiting: credit note for RKS Global Logistics', 'kinetic'), false)
+assert.equal(namesOtherCompany('KLNVO2627000026 has not moved for 7 days', 'rks'), true)
+assert.equal(namesOtherCompany('A page had a problem', 'kinetic'), false)
+ok('lines naming the other company\'s booking or invoice numbers are found')
+
+// ── Loading screen company (row 001) ──
+assert.equal(loadingKind({ activeName: 'Kinetic Line', host: 'rks.shippingdesk.in' }), 'kinetic')
+assert.equal(loadingKind({ activeName: 'RKS Global Logistics', host: 'kinetic.shippingdesk.in' }), 'rks')
+assert.equal(loadingKind({ host: 'kinetic.shippingdesk.in', openName: 'RKS Global Logistics' }), 'kinetic')
+assert.equal(loadingKind({ host: 'rks.shippingdesk.in', openName: 'Kinetic Line' }), 'rks')
+// 18 Dec: on shippingdesk.in only a company opened in this tab since sign-in counts (a refresh); nothing picked = plain loader
+assert.equal(loadingKind({ host: 'www.shippingdesk.in', openName: 'Kinetic Line' }), 'kinetic')
+assert.equal(loadingKind({ host: 'www.shippingdesk.in', openName: 'RKS Global Logistics' }), 'rks')
+assert.equal(loadingKind({ host: 'www.shippingdesk.in', openName: null }), null)
+assert.equal(loadingKind({ host: 'shippingdesk.in' }), null)
+assert.equal(loadingKind({ host: 'localhost' }), null)
+ok('loading screen picks the open company, then the address, then the company opened in this tab (never the last one used on the browser)')
+
+console.log(`\n${n} Kinetic shell checks passed`)

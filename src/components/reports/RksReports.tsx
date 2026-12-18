@@ -6,23 +6,29 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { overdueInvoices, todayIst } from '../../lib/kpi'
+import { profitColor, profitTone } from '../../lib/profitTone'
 
 /**
  * One layout for a report (spec B7): a filter card, four tiles, a chart, and a detail table with an Excel export.
  * The three RKS reports below use it: Overdue invoices, Open exceptions and Quotes.
  */
-export function ReportLayout({ title, hint, filters, tiles, chart, columns, rows, exportName, empty }: {
+export function ReportLayout({ title, hint, filters, tiles, chart, columns, rows, exportName, empty, cellClass, profitChart }: {
   title: string
   hint: string
   filters: ReactNode
-  tiles: { label: string; value: string | number }[]
+  /** tone: an extra class for the figure, e.g. profitTone(n) on a profit tile. */
+  tiles: { label: string; value: string | number; tone?: string }[]
   chart: { label: string; value: number }[]
   columns: string[]
   rows: (string | number | ReactNode)[][]
   exportName: string
   empty: string
+  /** An extra class for one table cell (row i, column j), e.g. profitTone on the profit columns. The Excel export is unchanged. */
+  cellClass?: (i: number, j: number) => string
+  /** The chart is profit: each bar green above 0, red at 0 or below. */
+  profitChart?: boolean
 }) {
-  const max = Math.max(1, ...chart.map((c) => c.value))
+  const max = Math.max(1, ...chart.map((c) => (profitChart ? Math.abs(c.value) : c.value)))
   const csv = rows.map((r) => Object.fromEntries(columns.map((c, i) => [c, typeof r[i] === 'object' ? '' : r[i]])))
   return (
     <div className="space-y-4">
@@ -31,15 +37,15 @@ export function ReportLayout({ title, hint, filters, tiles, chart, columns, rows
         <div className="flex flex-wrap items-end gap-3">{filters}</div>
       </Card>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {tiles.map((t) => <Card key={t.label} className="p-4"><p className="text-xs uppercase tracking-wide text-muted">{t.label}</p><p className="mt-2 text-2xl font-bold text-heading">{t.value}</p></Card>)}
+        {tiles.map((t) => <Card key={t.label} className="p-4"><p className="text-xs uppercase tracking-wide text-muted">{t.label}</p><p className={`mt-2 text-2xl font-bold ${t.tone || 'text-heading'}`}>{t.value}</p></Card>)}
       </div>
       <Card className="p-4">
         {chart.length === 0 ? <p className="py-6 text-center text-sm text-muted">{empty}</p> : (
           <ul className="space-y-2">
             {chart.map((c) => (
               <li key={c.label}>
-                <div className="flex justify-between text-xs"><span className="truncate pr-2 text-heading">{c.label}</span><span className="font-semibold text-body">{c.value.toLocaleString()}</span></div>
-                <div className="mt-0.5 h-2 bg-surface-2"><div className="h-2" style={{ width: `${(c.value / max) * 100}%`, background: '#047857' }} /></div>
+                <div className="flex justify-between text-xs"><span className="truncate pr-2 text-heading">{c.label}</span><span className={`font-semibold ${profitChart ? profitTone(c.value) : 'text-body'}`}>{c.value.toLocaleString()}</span></div>
+                <div className="mt-0.5 h-2 bg-surface-2"><div className="h-2" style={{ width: `${(Math.max(0, profitChart ? Math.abs(c.value) : c.value) / max) * 100}%`, background: profitChart ? profitColor(c.value) : '#047857' }} /></div>
               </li>
             ))}
           </ul>
@@ -54,7 +60,7 @@ export function ReportLayout({ title, hint, filters, tiles, chart, columns, rows
           <table className="w-full text-left text-sm">
             <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">{columns.map((c) => <th key={c} className="px-3 py-2 font-medium">{c}</th>)}</tr></thead>
             <tbody>
-              {rows.map((r, i) => <tr key={i} className="border-b border-line last:border-0">{r.map((v, j) => <td key={j} className="px-3 py-2 text-xs text-body">{v}</td>)}</tr>)}
+              {rows.map((r, i) => <tr key={i} className="border-b border-line last:border-0">{r.map((v, j) => <td key={j} className={`px-3 py-2 text-xs ${cellClass?.(i, j) || 'text-body'}`}>{v}</td>)}</tr>)}
               {rows.length === 0 && <tr><td colSpan={columns.length} className="px-3 py-8 text-center text-sm text-muted">{empty}</td></tr>}
             </tbody>
           </table>

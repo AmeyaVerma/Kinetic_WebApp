@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { isStandInNo } from './containerSlots'
 import { fmtDate } from './dates'
 import { containerBreakdown, type TypeCount } from './containerLabel'
 
@@ -33,7 +34,8 @@ export const IMPORT_COLS: DsrCol[] = [
   { key: 'cha', label: 'CHA', group: 'Shipment' },
   { key: 'consignee', label: 'Consignee', group: 'Shipment' },
   { key: 'vessel', label: 'Vessel', group: 'Shipment' },
-  { key: 'hbl_mbl', label: 'HBL / MBL no.', group: 'Shipment' },
+  { key: 'hbl_no', label: 'HBL no.', group: 'Shipment' },
+  { key: 'mbl_no', label: 'MBL no.', group: 'Shipment' },
   { key: 'booking_request_sent', label: 'Booking request sent', group: 'Docs and dates', kind: 'date' },
   { key: 'booking_confirmed', label: 'Booking confirmed', group: 'Docs and dates', kind: 'date' },
   { key: 'si_draft', label: 'SI draft received', group: 'Docs and dates', kind: 'date' },
@@ -82,6 +84,23 @@ export const EXPORT_COLS: DsrCol[] = [
   { key: 'bl_confirm', label: 'B/L confirm', group: 'Documents', kind: 'date' },
 ]
 
+/** The Import + Export view: one row per booking with the columns both kinds share. `type`, `etd` and `eta` are built in loadDsrBoth. */
+export const BOTH_COLS: DsrCol[] = [
+  { key: 'type', label: 'Type', group: 'Booking' },
+  { key: 'ref', label: 'Booking', group: 'Booking' },
+  { key: 'booking_no', label: 'Booking no.', group: 'Booking' },
+  { key: 'customer', label: 'Customer', group: 'Booking' },
+  { key: 'containers', label: 'Containers', group: 'Cargo' },
+  { key: 'shipper', label: 'Shipper', group: 'Parties' },
+  { key: 'consignee', label: 'Consignee', group: 'Parties' },
+  { key: 'line', label: 'Line', group: 'Parties' },
+  { key: 'pol', label: 'POL', group: 'Voyage' },
+  { key: 'pod', label: 'POD', group: 'Voyage' },
+  { key: 'vessel', label: 'Vessel', group: 'Voyage' },
+  { key: 'etd', label: 'ETD', group: 'Voyage', kind: 'date' },
+  { key: 'eta', label: 'ETA', group: 'Voyage', kind: 'date' },
+]
+
 const str = (v: unknown) => (v == null ? '' : String(v))
 
 /** The container breakdown for a row the server sent (count + typed rows + the booking's own size/type): one formatter for the DSR, the sheets and the downloads. */
@@ -93,7 +112,6 @@ export function prepareImport(raw: DsrRow[]): DsrRow[] {
   return raw.map((r) => ({
     ...r,
     booking_no: [str(r.agent_booking_no), str(r.line_booking_no)].filter(Boolean).join(' / '),
-    hbl_mbl: [str(r.hbl_no), str(r.mbl_no)].filter(Boolean).join(' / '),
     containers_label: rowContainers(r),
   }))
 }
@@ -101,7 +119,7 @@ export function prepareImport(raw: DsrRow[]): DsrRow[] {
 /** Export DSR: one container per row. A booking with no container numbers yet shows one row (the count still shows). */
 export function prepareExport(raw: DsrRow[]): DsrRow[] {
   return raw.flatMap((r) => {
-    const nos = Array.isArray(r.container_nos) ? (r.container_nos as string[]) : []
+    const nos = Array.isArray(r.container_nos) ? (r.container_nos as string[]).filter((n) => !isStandInNo(n)) : []
     if (nos.length === 0) return [{ ...r, container_no: '', _span: 1 }]
     return nos.map((n, i) => ({ ...r, container_no: n, _span: nos.length, _first: i === 0 }))
   })
@@ -139,4 +157,12 @@ export function tally(rows: DsrRow[], key: string): { name: string; shipments: n
     m.set(name, e)
   }
   return [...m.values()].sort((a, b) => b.containers - a.containers || a.name.localeCompare(b.name))
+}
+
+/** Imports and exports together, one row per booking, newest-first order kept per kind (imports first). Money columns are not part of this view. */
+export async function loadDsrBoth(): Promise<DsrRow[]> {
+  const [imp, exp] = await Promise.all([loadDsr('import'), loadDsr('export')])
+  const a = prepareImport(imp).map((r) => ({ ...r, type: 'Import', etd: r.etd_pol, eta: r.eta_nhava_sheva }))
+  const b = exp.map((r) => ({ ...r, type: 'Export', etd: r.pol_etd, eta: r.pod_eta, containers_label: rowContainers(r), booking_no: str(r.booking_no) }))
+  return [...a, ...b] as DsrRow[]
 }

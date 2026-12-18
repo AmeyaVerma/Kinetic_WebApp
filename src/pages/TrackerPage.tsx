@@ -3,7 +3,7 @@ import { MiniShip } from '../components/ff/ShipLine'
 import { TrackerMilestones } from '../components/ff/TrackerMilestones'
 import { useDataStore } from '../store/useDataStore'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Download, Search, AlertTriangle } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -11,8 +11,9 @@ import { supabase } from '../lib/supabaseClient'
 import { downloadCsv } from '../lib/csv'
 import { fmtDate } from '../lib/dates'
 import { useAuthStore } from '../store/useAuthStore'
-import { useCompanyKind } from '../lib/company'
+import { useRksLook } from '../lib/company'
 import { SavedFilters } from '../components/list/SavedFilters'
+import { useLineTracking } from '../lib/lineTracking'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 
@@ -112,7 +113,23 @@ function groupSteps(steps: { direction: string; mode: string | null; seq: number
  * K3: at Kinetic the Tracker shows both booking types, picked with a Type switch (NVOCC bookings or Freight forwarding shipments, each with its own columns and stages).
  * At RKS it is the one Freight forwarding tracker as before.
  */
+/**
+ * Final decisions 14 Dec (Siddharth): the RKS Tracker page is removed. It listed the same bookings as Bookings, which shows the next step and
+ * progress. An old link or bookmark to /tracker opens the Bookings list instead; "Not updated in 7 days" and "On hold" are options in its
+ * Show list. Kinetic shares the RKS screens (P0 parity), so KLF follows. Any other company keeps the legacy page below.
+ */
 export function TrackerPage() {
+  return useRksLook() ? <TrackerToBookings /> : <LegacyTrackerPage />
+}
+
+function TrackerToBookings() {
+  const [params] = useSearchParams()
+  const v = params.get('view')
+  const to = v === 'stale' ? 'stale' : v === 'hold' ? 'hold' : v === 'closed' ? 'closed' : 'open'
+  return <Navigate to={`/freight?view=${to}`} replace />
+}
+
+function LegacyTrackerPage() {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const [type, setType] = useState<'NVOCC' | 'Freight forwarding'>('NVOCC')
   if (/rks/i.test(company?.name ?? '')) return <TrackerInner />
@@ -126,13 +143,14 @@ export function TrackerPage() {
 
 function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const [more, setMore] = useState(false)
+  const lineTrack = useLineTracking()
   const ffAll = useDataStore((st) => st.ffShipments)
   const fetchFfAll = useDataStore((st) => st.fetchFfShipments)
   useEffect(() => { fetchFfAll() }, [fetchFfAll])
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const isRks = /rks/i.test(company?.name ?? '') || forceFf
   const kind = isRks ? 'ff' : 'booking'
-  const noOwner = useCompanyKind() === 'rks' // F4: RKS has no sales owners; Kinetic keeps the column and the filter
+  const noOwner = useRksLook() // F4: RKS has no sales owners; Kinetic keeps the column and the filter
   const screen = `tracker:${kind}`
   const modeLabel = isRks ? 'Mode' : 'Direction'
   const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road'] : ['Export', 'Import']
@@ -179,7 +197,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
     [isRks, modeLabel, noOwner],
   )
   const allKeys = COLUMNS.map((c) => c.key)
-  const [visible, setVisible] = useSavedColumns(screen, allKeys, allKeys)
+  const [visible, setVisible] = useSavedColumns(screen, allKeys, allKeys.filter((k) => !['cargo', 'last', 'carrier', 'owner'].includes(k))) // SF: the columns that fit at 1366 show first, the rest sit behind Columns
 
   const [f, setF] = useState<Filter>(EMPTY)
   const [applied, setApplied] = useState<Filter>(EMPTY)
@@ -480,6 +498,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
                 {show('ref') && (
                   <td className="px-3 py-2.5 font-mono text-xs font-medium">
                     <Link to={`${r.kind === 'ff' ? '/freight' : '/nvocc'}/${r.ref}`} className="text-link hover:underline">{r.ref}</Link>
+                    {r.kind === 'ff' && (() => { const sh = ffAll.find((x) => x.ref === r.ref); const u = lineTrack(r.carrier ?? sh?.lineName, sh?.mblNo); return u ? <a href={u} target="_blank" rel="noopener noreferrer" className="ml-2 rounded border border-line px-1.5 py-px text-[10px] font-semibold text-link hover:bg-surface-2">Track</a> : null })()}
                   </td>
                 )}
                 {show('customer') && <td className="px-3 py-2.5 text-xs">{r.customer ?? '—'}</td>}

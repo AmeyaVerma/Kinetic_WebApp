@@ -4,9 +4,12 @@ import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import { TextInput, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { ffBookingMoney } from '../../lib/ffBookingMoney'
 import { VENDOR_BILL_TONE as TONE } from '../../lib/statusTone'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { profitTone } from '../../lib/profitTone'
 
 interface Line {
   id: string
@@ -40,8 +43,10 @@ const inr = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 
  */
 export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
   const access = useAccess()
-  const rksBills = useCompanyKind() === 'rks'
+  const rksBills = useRksLook()
   const mayEnter = rksBills ? access.can('rb.vendor_bills.use') : true
+  // 1240: Estimated and Actual GP are Admin only; staff still see the buy lines and bills they enter
+  const seesProfit = useIsAdminView()
   const mayMarkPaid = rksBills ? access.can('rb.vendor_bills.mark_paid.use') : true
   const [lines, setLines] = useState<Line[]>([])
   const [bills, setBills] = useState<Bill[]>([])
@@ -61,11 +66,12 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
     const [l, b, s] = await Promise.all([
       supabase.from('ff_vendor_lines').select('id, role, vendor_name, buy_amount, billed_amount, variance_flag').eq('ff_shipment_id', shipmentDbId),
       supabase.from('vendor_bills').select('*').eq('ff_shipment_id', shipmentDbId).not('vendor_line_id', 'is', null).order('created_at'),
-      supabase.from('ff_shipments').select('sell_amount').eq('id', shipmentDbId).maybeSingle(),
+      // sell is Admin-only in the database (0831): read through the Admin-only money function
+      ffBookingMoney(shipmentDbId),
     ])
     setLines((l.data as Line[]) ?? [])
     setBills((b.data as Bill[]) ?? [])
-    setSell(n(s.data?.sell_amount))
+    setSell(n(s?.sell_amount))
   }, [shipmentDbId])
   useEffect(() => {
     void load()
@@ -87,7 +93,8 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
     })
     setBusy(false)
     if (err) return setError(err.message)
-    setNote('Bill recorded. A bill more than 10% off the buy rate waits in Approvals before it counts.')
+    // M5 (Siddharth 184): on RKS a bill more than 10% off counts at once, flagged as a variance (0839)
+    setNote(rksBills ? 'Bill recorded. A bill more than 10% off the buy rate counts at once and is flagged as a variance.' : 'Bill recorded. A bill more than 10% off the buy rate waits in Approvals before it counts.')
     setOpenLine(null)
     setBillNo('')
     setAmount('')
@@ -105,17 +112,17 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
     <Card className="space-y-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[15px] font-semibold">Vendor bills</h3>
-        <div className="flex flex-wrap gap-4 text-xs">
-          <span>Estimated GP <span className="font-mono font-semibold text-heading">{inr(sell - buy)}</span></span>
+        {seesProfit && <div className="flex flex-wrap gap-4 text-xs">
+          <span>Estimated GP <span className={`font-mono font-semibold ${profitTone(sell - buy)}`}>{inr(sell - buy)}</span></span>
           <span>
             Actual GP{' '}
             {allBilled ? (
-              <span className="font-mono font-semibold text-heading">{inr(sell - billed)}</span>
+              <span className={`font-mono font-semibold ${profitTone(sell - billed)}`}>{inr(sell - billed)}</span>
             ) : (
               <span className="text-muted">pending: every priced line needs a matched bill</span>
             )}
           </span>
-        </div>
+        </div>}
       </div>
       {lines.length === 0 && <p className="text-xs text-muted">No vendor lines on this shipment yet.</p>}
       {lines.map((l) => {
@@ -125,7 +132,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
                 <span className="font-medium text-heading">{l.role}</span> · {l.vendor_name ?? '—'} · buy {inr(n(l.buy_amount))}
-                {l.billed_amount !== null && <> · billed {inr(n(l.billed_amount))}{l.variance_flag ? ' (approved variance)' : ''}</>}
+                {l.billed_amount !== null && <> · billed {inr(n(l.billed_amount))}{l.variance_flag ? (rksBills ? ' (variance)' : ' (approved variance)') : ''}</>}
               </span>
               {lb.length === 0 && mayEnter && (
                 <Button size="sm" variant="ghost" onClick={() => setOpenLine(openLine === l.id ? null : l.id)}>Enter bill</Button>

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
@@ -9,6 +9,7 @@ import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { bookingLocked } from '../../lib/bookingLock'
+import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
 
@@ -20,29 +21,115 @@ import { RksBookingWizard } from './RksBookingWizard'
  *  - Customs and checklist: shipping bill or bill of entry, commercial invoice, packing list (I3)
  */
 
-const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue', 'Other']
-const MAX_BYTES = 10 * 1024 * 1024
+// final decisions 14 Dec: Hold asks one short reason (typed, or one of these picked from the list); the reason shows on the booking
+const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue']
 
-/** The On hold / Cancelled flag, shown in the booking header. */
-export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
+/**
+ * Reuse booking (final decisions 14 Dec: it lives in the booking's More menu). `show` is true only with the access tick and while the
+ * server says nothing blocks it (issued invoice, Zoho, BL, closed ...); `start` opens the wizard; `node` holds the wizard and its message.
+ */
+export function useReuseBooking(shipment: FfShipment): { show: boolean; start: () => void; node: ReactNode } {
+  const access = useAccess()
+  const [open, setOpen] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [blockers, setBlockers] = useState<string[] | null>(null)
+  const canReuse = access.can('rb.reuse.use')
+  useEffect(() => {
+    if (!shipment.dbId || !canReuse) { setBlockers(null); return }
+    let live = true
+    void Promise.resolve(supabase.rpc('booking_reuse_blockers', { p_id: shipment.dbId })).then(({ data }) => { if (live) setBlockers(Array.isArray(data) ? (data as string[]) : null) })
+    return () => { live = false }
+  }, [shipment.dbId, shipment.closedAt, shipment.reusedAt, canReuse])
+  const node = <>
+    {msg && <p className="mt-2 text-xs text-primary" role="status">{msg}</p>}
+    {shipment.dbId && (
+      <RksBookingWizard
+        open={open}
+        reuseOf={{ dbId: shipment.dbId, ref: shipment.ref }}
+        onClose={() => setOpen(false)}
+        onCreated={(r) => { setOpen(false); setMsg(r === 'requested' ? 'Reuse request sent to an Admin. It shows the old and new values side by side in Approvals.' : 'Booking reused. The number is unchanged; the old details are in the history.') }}
+      />
+    )}
+  </>
+  return { show: canReuse && blockers !== null && blockers.length === 0, start: () => { setMsg(''); setOpen(true) }, node }
+}
+
+/**
+ * Hold booking (Ameya, 17 Dec: back in the RKS booking's More menu, so a booking can be parked and picked up or reused later).
+ * Same rules as before: the rb.hold.use tick (an Admin holds every key), a short required reason, set_ff_flag on the server.
+ * `hold` shows while the booking is open and not on hold; `resume` shows while it is on hold. `node` holds the reason box and the message.
+ */
+export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: boolean; startHold: () => void; startResume: () => void; node: ReactNode } {
+  const role = String(useCurrentUser()?.role ?? '')
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const access = useAccess()
+  const [asking, setAsking] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const canHold = access.can('rb.hold.use') && !!shipment.dbId
+  const cancelled = shipment.workflowStatus === 'Cancelled'
+  const locked = bookingLocked(shipment)
+
+  const putOnHold = async () => {
+    const why = reason.trim()
+    if (!why || busy) return
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.rpc('set_ff_flag', { p_id: shipment.dbId, p_flag: 'hold', p_reason: why })
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: error.message }); return }
+    setAsking(false); setReason('')
+    setMsg({ ok: true, text: `${shipment.ref} is on hold. Use More, Resume booking to put it back to work, or Reuse booking to use the number again.` })
+    await fetchFfShipments()
+  }
+  const resume = async () => {
+    if (busy) return
+    setBusy(true); setMsg(null); setAsking(false)
+    // M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); request_booking_resume does the same for them on the server
+    const { error } = role === 'admin'
+      ? await supabase.rpc('set_ff_flag', { p_id: shipment.dbId, p_flag: 'unhold', p_reason: null })
+      : await supabase.rpc('request_booking_resume', { p_id: shipment.dbId, p_note: null })
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: error.message }); return }
+    setMsg({ ok: true, text: `${shipment.ref} is back to work.` })
+    await fetchFfShipments()
+  }
+
+  const node = <>
+    {asking && (
+      <div className="mt-2 flex w-full flex-wrap items-center gap-2" data-testid="hold-reason">
+        <TextInput className="max-w-xs" autoFocus maxLength={120} list="hold-reasons-more" aria-label="Reason for the hold"
+          placeholder="Short reason for the hold (required)" value={reason} onChange={(e) => setReason(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void putOnHold(); if (e.key === 'Escape') setAsking(false) }} />
+        <datalist id="hold-reasons-more">{HOLD_REASONS.map((r) => <option key={r} value={r} />)}</datalist>
+        <Button size="sm" disabled={!reason.trim() || busy} onClick={() => void putOnHold()}>{busy ? 'Saving…' : 'Put on hold'}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { setAsking(false); setReason('') }}>Back</Button>
+      </div>
+    )}
+    {msg && <p className={`mt-2 w-full text-xs ${msg.ok ? 'text-primary' : 'text-accent-coral'}`} role="status">{msg.text}</p>}
+  </>
+  return {
+    hold: canHold && !cancelled && !locked && !shipment.onHold,
+    resume: canHold && !!shipment.onHold,
+    startHold: () => { setMsg(null); setAsking(true) },
+    startResume: () => void resume(),
+    node,
+  }
+}
+
+/**
+ * The On hold / Cancelled flag, shown in the booking header. `withReuse` keeps the old Reuse button (the legacy page); the RKS booking page has it in More.
+ * `holdButtons` false: the RKS booking page puts Hold and Resume in its More menu (useHoldBooking), so the bar shows only the flag.
+ */
+export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: { shipment: FfShipment; withReuse?: boolean; holdButtons?: boolean }) {
   const role = String(useCurrentUser()?.role ?? '')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
   const access = useAccess()
-  const [reuseOpen, setReuseOpen] = useState(false)
-  // Reuse booking: shown only with the tick, and only while the server says nothing blocks it (issued invoice, Zoho, BL, closed ...)
-  const [reuseBlockers, setReuseBlockers] = useState<string[] | null>(null)
-  useEffect(() => {
-    if (!shipment.dbId || !access.can('rb.reuse.use')) { setReuseBlockers(null); return }
-    let live = true
-    void Promise.resolve(supabase.rpc('booking_reuse_blockers', { p_id: shipment.dbId })).then(({ data }) => { if (live) setReuseBlockers(Array.isArray(data) ? (data as string[]) : null) })
-    return () => { live = false }
-  }, [shipment.dbId, shipment.closedAt, shipment.reusedAt, access])
-  const [holdWhy, setHoldWhy] = useState(HOLD_REASONS[0])
+  const reuse = useReuseBooking(shipment)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const cancelled = shipment.workflowStatus === 'Cancelled'
-  const can = access.can('rb.cancel.use')
   const canHold = access.can('rb.hold.use')
   const isAdmin = role === 'admin'
 
@@ -57,36 +144,31 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
     setMsg('')
     const { error } = await supabase.rpc('request_booking_resume', { p_id: shipment.dbId, p_note: reason || null })
     if (error) { setMsg(error.message); return }
-    setReason(''); setMsg('Resume request sent to an Admin.')
+    setReason(''); setMsg('Booking resumed.')
+    await fetchFfShipments()
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
       {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">On hold: {shipment.holdReason}</span>}
       {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-full bg-ers px-2.5 py-[3px] text-[11.5px] font-semibold text-er">Cancelled: {shipment.cancelledReason}</span>}
-      {canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
-      {canHold && shipment.onHold && (isAdmin
-        ? <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Resume</Button>
-        : <Button size="sm" variant="secondary" onClick={() => void requestResume()}>Request resume</Button>)}
-      {access.can('rb.reuse.use') && reuseBlockers !== null && reuseBlockers.length === 0 && <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setReuseOpen(true) }}>Reuse booking</Button>}
-      {can && !cancelled && !shipment.closedAt && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
+      {holdButtons && canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
+      {/* M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); requestResume stays for an older database */}
+      {holdButtons && canHold && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void (isAdmin ? run('unhold', null) : requestResume())}>Resume</Button>}
+      {withReuse && reuse.show && <Button size="sm" variant="secondary" onClick={reuse.start}>Reuse booking</Button>}
+      {/* B13: no Cancel booking button for RKS; Hold with an Admin approval is the way */}
       {!cancelled && <RksCloseBar shipment={shipment} />}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
-          {asking === 'hold' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={holdWhy} onChange={(e) => setHoldWhy(e.target.value)}>{HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}</select>}
-          <TextInput className="max-w-xs" placeholder={asking === 'hold' ? 'Note (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, asking === 'hold' ? `${holdWhy}: ${reason}` : reason)}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
+          <TextInput className="max-w-xs" autoFocus maxLength={asking === 'hold' ? 120 : undefined} list={asking === 'hold' ? 'hold-reasons' : undefined}
+            placeholder={asking === 'hold' ? 'Short reason for the hold (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && reason.trim()) void run(asking, reason.trim()) }} />
+          {asking === 'hold' && <datalist id="hold-reasons">{HOLD_REASONS.map((r) => <option key={r} value={r} />)}</datalist>}
+          <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, reason.trim())}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
           <Button size="sm" variant="ghost" onClick={() => { setAsking(null); setMsg('') }}>Back</Button>
         </div>
       )}
       {msg && <p className="w-full text-xs text-accent-coral">{msg}</p>}
-      {shipment.dbId && (
-        <RksBookingWizard
-          open={reuseOpen}
-          reuseOf={{ dbId: shipment.dbId, ref: shipment.ref }}
-          onClose={() => setReuseOpen(false)}
-          onCreated={(r) => { setReuseOpen(false); setMsg(r === 'requested' ? 'Reuse request sent to an Admin. It shows the old and new values side by side in Approvals.' : 'Booking reused. The number is unchanged; the old details are in the history.') }}
-        />
-      )}
+      {withReuse && reuse.node}
     </div>
   )
 }
@@ -105,6 +187,8 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [blockers, setBlockers] = useState<string[] | null>(null)
   const isAdmin = role === 'admin'
+  // 1016 (Ameya, 14 Dec): on RKS staff close at once (no approval), and only an Admin changes a closed booking
+  const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
   const locked = bookingLocked(shipment)
   const open = !!shipment.closedAt && !locked
 
@@ -138,17 +222,19 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
 
   return (
     <>
-      {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? 'Closed · read-only' : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
-      {!shipment.closedAt && <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? 'Not yet: ' + blockers.join('; ') : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button>}
-      {locked && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>Request edit</Button>}
+      {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? (rksCo ? 'Closed · only an Admin can change it' : 'Closed · read-only') : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
+      {/* the hover sits on a wrapper too, since a disabled button shows no tooltip in some browsers */}
+      {!shipment.closedAt && <span className="inline-flex" title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} data-testid="close-needs">
+        <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button></span>}
+      {locked && (!rksCo || isAdmin) && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>{rksCo ? 'Open for staff to edit' : 'Open for editing'}</Button>}
       {open && <Button size="sm" variant="ghost" onClick={() => void reclose()}>Close again</Button>}
-      {!shipment.closedAt && !!blockers?.length && <span className="text-[11px] text-muted">Close needs: {blockers.join('; ')}.</span>}
+      {/* final decisions 14 Dec: what closing still needs shows on hover over Close booking, so the header stays clean */}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           <TextInput className="max-w-xs" placeholder={asking === 'close' ? 'Note (optional)' : 'Reason for editing (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
           {asking === 'edit' && <TextInput className="w-40" type="number" min={1} max={720} placeholder="Hours (empty = until closed again)" value={hours} onChange={(e) => setHours(e.target.value)} />}
           <Button size="sm" disabled={asking === 'edit' && !note.trim()} onClick={() => void (asking === 'close' ? close() : requestEdit())}>
-            {asking === 'close' ? (isAdmin ? 'Close the booking' : 'Send close request') : (isAdmin ? 'Open for editing' : 'Send edit request')}
+            {asking === 'close' ? (isAdmin || rksCo ? 'Close the booking' : 'Send close request') : 'Open for editing'}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Back</Button>
         </div>
@@ -232,49 +318,37 @@ export function RksExceptions({ shipment }: { shipment: FfShipment }) {
   )
 }
 
-/** One uploaded file on the booking row (MSDS, commercial invoice, packing list): a PDF, JPG or PNG up to 10 MB. */
-function FileSlot({ shipment, column, label, kind }: { shipment: FfShipment; column: 'msds_path' | 'ci_path' | 'pl_path'; label: string; kind: string }) {
+/**
+ * One file on the booking row (MSDS, commercial invoice, packing list). Siddharth 68: files are uploaded only in the Documents tab
+ * (an MSDS uploaded there also fills this slot, so the hazardous-cargo gate still clears). Here the file can be opened, and the
+ * link takes the person to Documents to add or replace it.
+ */
+function FileSlot({ shipment, column, label }: { shipment: FfShipment; column: 'msds_path' | 'ci_path' | 'pl_path'; label: string }) {
   const access = useAccess()
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const path = (shipment as unknown as Record<string, unknown>)[column === 'msds_path' ? 'msdsPath' : column === 'ci_path' ? 'ciPath' : 'plPath'] as string | null | undefined
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
-  const can = access.can('rb.documents.upload.use')
-  const upload = async (file: File) => {
-    setMsg('')
-    if (file.size > MAX_BYTES) { setMsg('The file is over 10 MB.'); return }
-    if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) { setMsg('Use a PDF, JPG or PNG.'); return }
-    setBusy(true)
-    const p = `${shipment.dbId}/${kind}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
-    const { error: up } = await supabase.storage.from('booking-documents').upload(p, file, { contentType: file.type || undefined })
-    if (up) { setBusy(false); setMsg(up.message); return }
-    const { error } = await supabase.from('ff_shipments').update({ [column]: p }).eq('id', shipment.dbId)
-    setBusy(false)
-    if (error) { await supabase.storage.from('booking-documents').remove([p]); setMsg(error.message); return }
-    await fetchFfShipments()
-  }
+  const can = access.can('rb.documents.upload.use') && access.can('rb.documents.view')
   const open = async () => { if (!path) return; await openInTab(async () => (await supabase.storage.from('booking-documents').createSignedUrl(path, 120)).data?.signedUrl) }
   return (
     <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
       <div className="mt-1 flex items-center gap-2 text-xs">
         {path ? <button type="button" className="text-link hover:underline" onClick={() => void open()}>View file</button> : <span className="text-muted">Not attached</span>}
-        {can && <label className="inline-flex cursor-pointer items-center gap-1 text-primary"><Upload size={12} /> {busy ? 'Uploading…' : path ? 'Replace' : 'Attach'}<input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} /></label>}
+        {can && <Link to="?tab=documents" className="text-primary hover:underline">{path ? 'Replace in Documents' : 'Upload in Documents'}</Link>}
       </div>
-      {msg && <p className="mt-1 text-[11px] text-accent-coral">{msg}</p>}
     </div>
   )
 }
 
 /** Hazardous cargo (A9): UN number, IMO class and the MSDS. Raises an Admin approval when switched on. */
-export function RksHazardous({ shipment }: { shipment: FfShipment }) {
+export function RksHazardous({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const haz = shipment.hazmatStatus === 'Haz'
   const [un, setUn] = useState(shipment.unNumber ?? '')
   const [imo, setImo] = useState(shipment.imoClass ?? '')
   const [msg, setMsg] = useState('')
-  const can = access.can('rb.documents.upload.use')
+  // Siddharth 67: on the booking page's Shipment tab these fields change only after Edit, like every other field there
+  const can = access.can('rb.documents.upload.use') && editable
   const save = async (patch: Record<string, unknown>) => {
     setMsg('')
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
@@ -287,28 +361,28 @@ export function RksHazardous({ shipment }: { shipment: FfShipment }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-[11px] text-muted">Hazardous
           <Select className="mt-1" disabled={!can} value={haz ? 'yes' : 'no'} onChange={(e) => void save({ hazmat_status: e.target.value === 'yes' ? 'Haz' : 'Non-Haz' })}>
-            <option value="no">Non-hazardous</option><option value="yes">Hazardous (needs MSDS and an Admin approval)</option>
+            <option value="no">Non-hazardous</option><option value="yes">Hazardous (needs MSDS)</option>
           </Select>
         </label>
         {haz && (
           <>
-            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un !== (shipment.unNumber ?? '')) void save({ un_number: un || null }) }} /></label>
-            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo !== (shipment.imoClass ?? '')) void save({ imo_class: imo || null }) }} /></label>
-            <FileSlot shipment={shipment} column="msds_path" label="MSDS (PDF, up to 10 MB)" kind="msds" />
+            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un.trim() !== (shipment.unNumber ?? '')) void save({ un_number: un.trim() || null }) }} /></label>
+            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo.trim() !== (shipment.imoClass ?? '')) void save({ imo_class: imo.trim() || null }) }} /></label>
+            <FileSlot shipment={shipment} column="msds_path" label="MSDS" />
           </>
         )}
       </div>
-      {haz && !shipment.msdsPath && <p className="text-[11px] text-wa">The booking cannot be confirmed and Shipping instructions cannot be ticked until the MSDS is attached.</p>}
+      {haz && !shipment.msdsPath && <p className="text-[11px] text-wa">The booking cannot be confirmed and Shipping instructions cannot be ticked until the MSDS is uploaded in Documents.</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
     </div>
   )
 }
 
 /** Customs and checklist (I3): the shipping bill (Export) or bill of entry (Import), and the received ticks for the commercial invoice and packing list. */
-export function RksCustoms({ shipment }: { shipment: FfShipment }) {
+export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const can = access.can('rb.shipment.use')
+  const can = access.can('rb.shipment.use') && editable
   const label = shipment.bookingType === 'Import' ? 'Bill of entry' : 'Shipping bill'
   const [no, setNo] = useState(shipment.customsDocNo ?? '')
   const [dt, setDt] = useState(shipment.customsDocDate ?? '')
@@ -323,13 +397,13 @@ export function RksCustoms({ shipment }: { shipment: FfShipment }) {
     <div className="space-y-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Customs and checklist</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no || null }) }} /></label>
+        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no.trim() !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no.trim() || null }) }} /></label>
         <label className="text-[11px] text-muted">{label} date<TextInput type="date" className="mt-1" disabled={!can} value={dt.slice(0, 10)} onChange={(e) => setDt(e.target.value)} onBlur={() => { if (dt !== (shipment.customsDocDate ?? '')) void save({ customs_doc_date: dt || null }) }} /></label>
         <span />
-        <FileSlot shipment={shipment} column="ci_path" label="Commercial invoice" kind="ci" />
+        <FileSlot shipment={shipment} column="ci_path" label="Commercial invoice" />
         <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.ciReceived} onChange={(e) => void save({ ci_received: e.target.checked })} /> Commercial invoice received</label>
         <span />
-        <FileSlot shipment={shipment} column="pl_path" label="Packing list" kind="pl" />
+        <FileSlot shipment={shipment} column="pl_path" label="Packing list" />
         <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.plReceived} onChange={(e) => void save({ pl_received: e.target.checked })} /> Packing list received</label>
       </div>
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
@@ -339,20 +413,25 @@ export function RksCustoms({ shipment }: { shipment: FfShipment }) {
 
 /**
  * Reuse booking: the read-only "Previous use" section. Each reuse is listed with who, when, the reason and what the booking was before
- * (taken from the snapshot the server logged). Old documents and job-order mails stay linked to the booking and are listed here, not deleted.
+ * (taken from the snapshot the server logged). M6 130: the reused booking is clean; the old documents (rks_previous_use_docs, 0811) and the
+ * job-order mails sent before the reuse are listed here, read only, with the old documents downloadable. Before 0811 the old documents stay
+ * in the Documents tab marked OLD SHIPMENT.
  */
 interface ReuseRow { id: string; reason: string | null; approved_by_name: string | null; requested_by_name: string | null; approved_at: string | null; applied_directly: boolean | null; old_values: { shipment?: Record<string, unknown> } | null }
 export function PreviousUse({ shipment }: { shipment: FfShipment }) {
   const [rows, setRows] = useState<ReuseRow[]>([])
-  const [mails, setMails] = useState<{ id: string; subject: string | null; created_at: string }[]>([])
+  const [mails, setMails] = useState<{ id: string; subject: string | null; sent_at: string }[]>([])
+  const [docs, setDocs] = useState<{ id: string; slot: string; version: number; file_name: string; uploaded_at: string; storage_path: string }[] | null>(null)
   const [open, setOpen] = useState(false)
   useEffect(() => {
-    if (!shipment.dbId || !shipment.reusedAt) { setRows([]); setMails([]); return }
+    if (!shipment.dbId || !shipment.reusedAt) { setRows([]); setMails([]); setDocs(null); return }
     let live = true
     void Promise.resolve(supabase.from('ff_reuse_history').select('id, reason, approved_by_name, requested_by_name, approved_at, applied_directly, old_values').eq('ff_shipment_id', shipment.dbId).order('approved_at', { ascending: false }))
       .then(({ data }) => { if (live) setRows((data as ReuseRow[]) ?? []) })
-    void Promise.resolve(supabase.from('ff_mails').select('id, subject, created_at').eq('ff_shipment_id', shipment.dbId).lt('created_at', shipment.reusedAt).order('created_at', { ascending: false }))
+    void Promise.resolve(supabase.from('ff_mails').select('id, subject, sent_at').eq('ff_shipment_id', shipment.dbId).lt('sent_at', shipment.reusedAt).order('sent_at', { ascending: false }))
       .then(({ data }) => { if (live) setMails((data as typeof mails) ?? []) })
+    void Promise.resolve(supabase.rpc('rks_previous_use_docs', { p_ff: shipment.dbId }))
+      .then(({ data, error }) => { if (live) setDocs(error ? null : ((data as NonNullable<typeof docs>) ?? [])) })
     return () => { live = false }
   }, [shipment.dbId, shipment.reusedAt])
   if (!shipment.reusedAt || rows.length === 0) return null
@@ -360,7 +439,7 @@ export function PreviousUse({ shipment }: { shipment: FfShipment }) {
   return (
     <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs text-body" data-testid="previous-use">
       <button type="button" className="font-semibold text-heading" onClick={() => setOpen(!open)}>Previous use ({rows.length}) {open ? '▾' : '▸'}</button>
-      <span className="ml-2 text-muted">Read only. This booking was used for another shipment before; its old documents and mails stay here.</span>
+      <span className="ml-2 text-muted">Read only. This booking was used for another shipment before; its old documents and mails are kept here, not in the current use.</span>
       {open && (
         <div className="mt-2 space-y-2">
           {rows.map((r) => {
@@ -373,8 +452,15 @@ export function PreviousUse({ shipment }: { shipment: FfShipment }) {
               </div>
             )
           })}
-          {mails.length > 0 && <div><p className="font-semibold text-heading">Old mails</p><ul className="list-disc pl-4">{mails.map((m) => <li key={m.id}>{fmtDate(m.created_at)}: {m.subject ?? '(no subject)'}</li>)}</ul></div>}
-          <p className="text-muted">Old documents are listed in the Documents tab and marked OLD SHIPMENT.</p>
+          {mails.length > 0 && <div><p className="font-semibold text-heading">Old mails</p><ul className="list-disc pl-4">{mails.map((m) => <li key={m.id}>{fmtDate(m.sent_at)}: {m.subject ?? '(no subject)'}</li>)}</ul></div>}
+          {docs === null ? <p className="text-muted">Old documents are listed in the Documents tab and marked OLD SHIPMENT.</p>
+            : docs.length > 0 && (
+              <div><p className="font-semibold text-heading">Old documents</p>
+                <ul className="list-disc pl-4">{docs.map((d) => (
+                  <li key={d.id}>{fmtDate(d.uploaded_at)}: {d.slot.replace(/_/g, ' ')} v{d.version} · <button type="button" className="text-primary underline" onClick={() => void openInTab(async () => (await supabase.storage.from('ff-doc-files').createSignedUrl(d.storage_path, 120)).data?.signedUrl)}>{d.file_name}</button></li>
+                ))}</ul>
+              </div>
+            )}
         </div>
       )}
     </div>

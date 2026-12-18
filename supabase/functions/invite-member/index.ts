@@ -7,7 +7,14 @@
 //   3. member_add_finish (service role only): profile (Active, or Pending KYC when the company requires KYC), membership, and the member_adds audit row.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
+/** Copies the company subdomain's x-sd-company header (docs/PORTAL_PLAN.md, 1200) onto the caller's own client. */
+function companyHeaders(req: Request, base: Record<string, string>): Record<string, string> {
+  const company = req.headers.get('x-sd-company')
+  return company && /^[a-z]{2,12}$/.test(company) ? { ...base, 'x-sd-company': company } : base
+}
+
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
 Deno.serve(async (req) => {
@@ -21,7 +28,7 @@ Deno.serve(async (req) => {
   if (!name) return json({ error: 'Enter the person\'s name.' }, 400)
 
   const url = Deno.env.get('SUPABASE_URL')!
-  const asCaller = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } })
+  const asCaller = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: companyHeaders(req, { Authorization: auth }) }, auth: { persistSession: false } })
   const svc = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 
   const pre = await asCaller.rpc('member_add_precheck', { p_email: email, p_role: role })

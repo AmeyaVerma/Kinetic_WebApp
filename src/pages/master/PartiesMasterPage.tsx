@@ -1,6 +1,6 @@
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Database, ShieldCheck, Ban, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { StatKpi } from '../../components/ui/StatKpi'
@@ -11,19 +11,30 @@ import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { Party } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { CustomersPage } from '../CustomersPage'
 
 /** Master Data → Parties (Pass 1). Read-only browse/search; click a row
     to open its full detail page (PartyDetailPage). Add/edit form lands
     once the input format is defined (see kinetic-erp-project memory —
     Masters are being built one at a time: data in → add-format → where
     autofill surfaces). */
+/** 12 Dec (Siddharth 26): on RKS, Parties and Customers are one list with one count, so this page opens that list. Kinetic and Fedrex keep this page. */
 export function PartiesMasterPage() {
+  const rks = useFfKind() === 'rks'
+  // Part E (final decisions): at the RKS company the list lives here (Master Data > Parties); the Customers menu item goes
+  const rksCompany = useFfKind() === 'rks' // KR4
+  if (rksCompany) return <CustomersPage fromMaster />
+  return rks ? <Navigate to="/customers" replace /> : <PartiesMasterList />
+}
+
+function PartiesMasterList() {
   const { parties, fetchParties } = useDataStore()
   const navigate = useNavigate()
   const ffKind = useFfKind() // KP5: Find duplicates follows the RKS rules switch
   const currentUser = useCurrentUser()
   const isRksAdmin = ffKind === 'rks' && currentUser?.role === 'admin'
   const [query, setQuery] = useState('')
+  const [missingTax, setMissingTax] = useState(false) // G5: Indian parties with no PAN or no GSTIN
 
   useEffect(() => {
     fetchParties()
@@ -40,13 +51,14 @@ export function PartiesMasterPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return parties
-    return parties.filter((p) =>
+    const base = missingTax ? parties.filter((p) => /^india$/i.test((p.country ?? '').trim()) && (!p.pan || !p.gstin)) : parties
+    if (!q) return base
+    return base.filter((p) =>
       [p.legalName, p.code, p.gstin, p.pan, p.iec, p.city, p.country, p.accountingCode]
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(q)),
     )
-  }, [parties, query])
+  }, [parties, query, missingTax])
 
   const csvRows = useMemo(
     () =>
@@ -106,6 +118,7 @@ export function PartiesMasterPage() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
+          <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" className="accent-primary" checked={missingTax} onChange={(e) => setMissingTax(e.target.checked)} />Missing PAN / GSTIN (India)</label>
           <CsvButton filename="parties" rows={csvRows} />
         </div>
         <div className="overflow-x-auto">

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useAccess } from '../../lib/access'
+import { blankStandIns } from '../../lib/containerSlots'
+import { canSetContainerDates } from '../../lib/rbac'
+import { useCurrentUser } from '../../store/useAuthStore'
 import { TextInput } from '../ui/Field'
+import { DateBox } from '../ui/DateInput'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
@@ -24,8 +27,8 @@ const PICKED_UP = { field: 'picked_up_on', label: 'Picked up' }
  * (columns on the container), so a date typed here shows on the step and the other way round. A date out of order is a warning, never a block.
  */
 export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: FfShipment; canEdit: boolean }) {
-  const access = useAccess()
-  const canEdit = roleOk && access.can('rb.lifecycle.container_dates.use') // the server decides by the same tick
+  const user = useCurrentUser()
+  const canEdit = roleOk && canSetContainerDates(user?.role) // 1212: any staff login, no tick (the server decides the same way)
   const dir = shipment.bookingType
   const cols = useMemo(() => (dir === 'Import' ? [...IMPORT_COLS, PICKED_UP] : dir === 'Export' ? EXPORT_COLS : []), [dir])
   const [rows, setRows] = useState<Row[]>([])
@@ -34,7 +37,7 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
   const load = useCallback(async () => {
     if (!shipment.dbId) return
     const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at')
-    setRows((data as Row[]) ?? [])
+    setRows(blankStandIns((data as Row[]) ?? []))
   }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
 
@@ -84,10 +87,10 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-line last:border-0">
-                <td className="px-3 py-2 font-mono">{r.container_no}</td>
+                <td className="px-3 py-2 font-mono">{r.container_no || <span className="font-sans text-muted">No number yet{r.size_type ? ` · ${r.size_type}` : ''}</span>}</td>
                 {cols.map((c) => (
                   <td key={c.field} className="px-2 py-1.5">
-                    <input type="date" disabled={!canEdit} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs"
+                    <DateBox disabled={!canEdit} aria-label={`${c.label ?? c.field} for ${r.container_no ?? 'container'}`} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs"
                       value={r[c.field] ?? ''} onChange={(e) => void save(c.field, [{ id: r.id, d: e.target.value || null, old: r[c.field] ?? null }])} />
                   </td>
                 ))}

@@ -4,13 +4,16 @@ import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
+import { forgetAccessCache } from '../../lib/access'
+import { useRksLook, useFfKind } from '../../lib/company'
+import { isProfitKey } from '../../lib/profitKeys'
 
 interface Row { key: string; page: string; label: string; kind: 'view' | 'use'; requires: string | null; sort: number; granted: boolean; set_by: string | null; set_at: string | null }
 interface Change { changed_at: string; actor: string; person: string; key: string; label: string | null; action: string; how: string | null }
 interface Colleague { user_id: string; name: string; role: string }
 
 /** A15: the six folding groups. Sensitive keys (rates, profit, bank match) are Admin only and never open on a tick. */
-const GROUPS = ['Bookings and lifecycle', 'Parties and masters', 'Invoicing and SOA', 'Approvals I can give', 'Reports and Home cards', 'Sensitive (rates, profit, bank match)'] as const
+const GROUPS = ['Bookings and lifecycle', 'Parties and masters', 'Invoicing and SOA', 'Approvals I can give', 'Reports and Home cards', 'Finance', 'Sensitive (rates, profit, bank match)'] as const
 const SENSITIVE = /(^|\.)(rates?|gp|profit|sell|buy|rebate|bank_match|bank)(\.|$)|profit|bank match|rebate/i
 const GROUP_OF_PAGE: Record<string, (typeof GROUPS)[number]> = {
   'Booking (RKS)': GROUPS[0], 'Bookings (RKS)': GROUPS[0], Tracker: GROUPS[0], DSR: GROUPS[0], Detention: GROUPS[0], Everywhere: GROUPS[0],
@@ -18,7 +21,13 @@ const GROUP_OF_PAGE: Record<string, (typeof GROUPS)[number]> = {
   'Accounts / Invoicing': GROUPS[2], 'SOA (statements of account)': GROUPS[2],
   Approvals: GROUPS[3], Home: GROUPS[4], Reports: GROUPS[4], Settings: GROUPS[4],
 }
-const groupOfRow = (r: { key: string; label: string; page: string }): (typeof GROUPS)[number] => (SENSITIVE.test(r.key) || SENSITIVE.test(r.label) ? GROUPS[5] : GROUP_OF_PAGE[r.page] ?? GROUPS[0])
+/** Finance boxes (fin.*) are tickable by Admin, so they go in their own group before the Sensitive test would lock them. */
+/* 1240 (Siddharth, 16 Dec: "no kind of profits or loss should be shown to staff"): every profit, margin, loss or rebate box is
+   locked in the Sensitive group, Finance ones included. The database refuses them for staff too (public.profit_key). */
+const groupOfRow = (r: { key: string; label: string; page: string }): (typeof GROUPS)[number] =>
+  isProfitKey(r.key) ? GROUPS[6]
+    : r.page === 'Finance' || r.key.startsWith('fin.') ? GROUPS[5]
+    : SENSITIVE.test(r.key) || SENSITIVE.test(r.label) ? GROUPS[6] : GROUP_OF_PAGE[r.page] ?? GROUPS[0]
 const stem = (k: string) => k.replace(/\.(view|use)$/, '')
 const baseLabel = (l: string) => l.replace(/: (see|do)$/, '')
 
@@ -35,12 +44,15 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
   const [log, setLog] = useState<Change[] | null>(null)
   const [showLog, setShowLog] = useState(false)
   const [copyFrom, setCopyFrom] = useState('')
+  const rks = useRksLook()
+  const rksCo = useFfKind() === 'rks' // KR5: RKS and Kinetic
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('person_grants', { p_user: person.userId })
     if (error) { setMsg({ ok: false, text: /could not find the function/i.test(error.message) ? 'The permission list is not switched on yet.' : error.message }); setRows([]); return }
-    setRows((data as Row[]) ?? [])
-  }, [person.userId])
+    // RKS final (Finance): the Finance Agents tab is gone (Part D), so its box is no longer offered at RKS
+    setRows(((data as Row[]) ?? []).filter((r) => !(rksCo && r.key.startsWith('fin.agents'))))
+  }, [person.userId, rksCo])
   const loadLog = useCallback(async () => {
     const { data } = await supabase.rpc('access_changes', { p_user: person.userId, p_limit: 100 })
     setLog((data as Change[]) ?? [])
@@ -50,6 +62,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
 
   const tick = async (r: Row, on: boolean) => {
     const { error } = await supabase.rpc('set_grant', { p_user: person.userId, p_key: r.key, p_on: on })
+    if (!error) forgetAccessCache() // the cached my_access() answer would be a minute old
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: `${baseLabel(r.label)} (${r.kind === 'view' ? 'View' : 'Use'}): ${on ? 'ticked' : 'unticked'} for ${person.name}.` })
     await load()
     if (showLog) await loadLog()
@@ -71,12 +84,13 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
     for (const r of rows ?? []) {
       if (s && !`${r.page} ${r.label} ${r.key}`.toLowerCase().includes(s)) continue
       const g = groupOfRow(r)
+      const page = r.page === 'Master Data' ? 'Masters' : r.page // bug 11: one Masters section
       const pages = byGroup.get(g) ?? new Map()
-      const pg = pages.get(r.page) ?? new Map()
+      const pg = pages.get(page) ?? new Map()
       const st = stem(r.key)
       const it = pg.get(st) ?? { label: baseLabel(r.label) }
       if (r.kind === 'view') it.view = r; else it.use = r
-      pg.set(st, it); pages.set(r.page, pg); byGroup.set(g, pages)
+      pg.set(st, it); pages.set(page, pg); byGroup.set(g, pages)
     }
     return GROUPS.filter((g) => byGroup.has(g)).map((g) => [g, [...(byGroup.get(g) as Map<string, Map<string, { view?: Row; use?: Row; label: string }>>).entries()]] as const)
   }, [rows, q])
@@ -89,7 +103,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
       <div className="space-y-3 border-b border-line px-5 py-3">
         <div>
           <p className="text-sm font-semibold text-heading">Detailed access <span className="ml-1 text-xs font-normal text-muted">{granted} of {rows.length} ticked</span></p>
-          <p className="text-xs text-muted">One View and one Use box for every page, tab and button. Use needs View; unticking a View also unticks the Uses that need it. This list is being prepared: it does not change what {person.name} can do yet. Every change is recorded below.</p>
+          <p className="text-xs text-muted">One View and one Use box for every page, tab and button. Use needs View; unticking a View also unticks the Uses that need it. What {person.name} can open today is still decided by the page ticks above; these boxes take over when Admin switches the new access model on. Every change is recorded below.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search a page or function" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -115,6 +129,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
             <span className="text-[11px] text-muted">{sens ? 'Admin only · locked' : `${gTick} of ${gTot}`} {gShut ? '▸' : '▾'}</span>
           </button>
           {sens && !gShut && <p className="px-5 py-2 text-[11px] text-muted">These are Admin only and locked at the database. They never open on a tick. What is shown is the current state.</p>}
+          {gname === 'Finance' && !gShut && <p className="px-5 py-2 text-[11px] text-muted" data-testid="finance-access-note">Finance shows money (sell, cost, profit, receivables, payables). All boxes start unticked; Admin always has all of it. View opens that page or report in the Finance menu (RKS only); Use lets them download its tables as Excel, PDF or CSV. &quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money. The Finance menu item appears once any Finance View is ticked.</p>}
           {!gShut && pages.map(([page, items]) => {
         const isShut = shut[page] ?? false
         const list = [...items.entries()]
@@ -150,7 +165,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
         )
       })}
       {groups.length === 0 && <p className="px-5 py-6 text-sm text-muted">Nothing matches.</p>}
-      <p className="border-t border-line px-5 py-2.5 text-[11px] text-muted">Always Admin only, never tickable: Users &amp; Roles, company access, access changes, Preview as user, the access log, the closing override, and reopening a finalised SOA.</p>
+      <p className="border-t border-line px-5 py-2.5 text-[11px] text-muted">Always Admin only, never tickable: {rksCo ? 'People and Permissions' : rks ? 'Users and Permissions' : 'Users & Roles'}, company access, access changes, Preview as user, the access log, the closing override, and reopening a finalised SOA.</p>
 
       {showLog && (
         <div className="border-t border-line" data-testid="access-log">

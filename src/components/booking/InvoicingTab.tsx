@@ -9,6 +9,11 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import type { Booking, MilestoneDef, MilestoneEntry } from '../../lib/types'
+import { useCompanyKind } from '../../lib/company'
+import { KlDetentionToInvoice } from '../kinetic/KlDetentionToInvoice'
+import { KlInvoiceChain } from '../kinetic/KlInvoiceChain'
+import { KlMnrToInvoice } from '../kinetic/KlMnrToInvoice'
+import { useKlMoney } from '../../lib/klMoney'
 
 /**
  * A booking's Invoicing tab. The invoices themselves (list, editor, Tax Invoice, Zoho, release) are the Invoicing
@@ -17,8 +22,14 @@ import type { Booking, MilestoneDef, MilestoneEntry } from '../../lib/types'
  */
 export function InvoicingTab({
   booking,
+  hideSheet,
+  prefillIn,
 }: {
   booking: Booking
+  /** Kinetic NVOCC (17 Dec): the charge sheet lives on the Rates tab, like RKS, so Invoicing shows invoices only */
+  hideSheet?: boolean
+  /** Lines picked on the Rates tab, opened in the invoice editor here */
+  prefillIn?: { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number }
   /** Kept so existing callers still compile; the old invoice milestones are no longer shown here. */
   milestones?: { defs: MilestoneDef[]; entries: MilestoneEntry[]; onMark: (key: string, completedAt: string) => void; onEditDate: (key: string, completedAt: string) => void }
 }) {
@@ -33,10 +44,16 @@ export function InvoicingTab({
   const currentUser = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
+  const kineticNvocc = useCompanyKind() === 'kinetic' && booking.module === 'nvocc'
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
   // Invoices are for Finance and Admin (Management reads); Operations and Documentation do not see them.
-  const sees = ['admin', 'finance', 'management'].includes(String(viewAsRole ?? currentUser?.role)) || (String(viewAsRole ?? currentUser?.role) === 'staff' && access.can('acc.invoices.view'))
+  const seesRks = ['admin', 'finance', 'management'].includes(String(viewAsRole ?? currentUser?.role)) || (String(viewAsRole ?? currentUser?.role) === 'staff' && access.can('acc.invoices.view'))
+  // Kinetic NVOCC (P6, 1007): invoice amounts need Admin or the amounts tick as well; everyone else sees status only.
+  const { seesAmounts } = useKlMoney()
+  const sees = kineticNvocc ? seesRks && seesAmounts : seesRks
+  // Kinetic NVOCC: the charge sheet is sell rates, so it is Admin only (staff never see sell).
+  const showSheet = !hideSheet && (!kineticNvocc || isAdmin)
   const bookingCharges = charges.filter((c) => c.bookingId === booking.id && c.type === 'sell')
   const pendingCosting = approvals.filter(
     (a) => a.bookingId === booking.id && a.entityType === 'booking_costing' && a.status === 'Pending',
@@ -47,7 +64,8 @@ export function InvoicingTab({
   const [newItem, setNewItem] = useState<{ id: string; name: string } | null>(null)
   const [newAmount, setNewAmount] = useState(0)
   const [newCurrency, setNewCurrency] = useState<'USD' | 'INR'>('USD')
-  const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number } | undefined>()
+  const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number } | undefined>(prefillIn)
+  useEffect(() => { if (prefillIn) setPrefill(prefillIn) }, [prefillIn])
 
   const totals = useMemo(() => {
     const fx = (amount: number, cur: string) => (cur === 'INR' ? amount / 84 : amount)
@@ -59,11 +77,20 @@ export function InvoicingTab({
 
   return (
     <div className="space-y-6">
+      {/* Kinetic K07: chain stepper, Zoho sync and rules; a status-only list for those who may not see amounts */}
+      {kineticNvocc && booking.dbId && <KlInvoiceChain bookingId={booking.dbId} listOnly={!sees} />}
+
       {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
-      {/* Payment, receipts and the portal, for invoices already created */}
-      <InvoiceRecords booking={booking} hideAdd />
+      {/* Kinetic P4: detention bills raised on Free days and D&D, waiting to go on a KLINV */}
+      {kineticNvocc && booking.dbId && sees && <KlDetentionToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
+      {/* Kinetic P7: repairs the user caused, waiting for a KLDN */}
+      {kineticNvocc && booking.dbId && sees && <KlMnrToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
 
+      {/* Payment, receipts and the portal, for invoices already created */}
+      {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd />}
+
+      {showSheet && (<>
       {/* KPI row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-card border border-line bg-surface p-4 shadow-card">
@@ -172,6 +199,7 @@ export function InvoicingTab({
           <p className="text-xs text-muted">Opens the invoice editor with these lines. Nothing is saved until you press Save draft.</p>
         </div>
       </div>
+      </>)}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { decidedStatus } from './bookingFilters'
 import { supabase } from './supabaseClient'
 import { loadRequestDates, compareNewestFirst } from './bookingOrder'
 
@@ -22,6 +23,8 @@ export interface AgentRow {
   is_test?: boolean
   /** The agent's party record in the Parties master (own company only); Invoices & bills uses this link and nothing else. */
   party_id?: string | null
+  /** Part E (1180): the agent's default currency, USD unless set. Undefined until 1180 is applied. */
+  default_currency?: string | null
   created_at: string
   /** Set while a staff add waits for an Admin's approval; only the adder (and approvers) can see the row. */
   pending_by?: string | null
@@ -43,6 +46,10 @@ export interface AgentBooking {
   pod: string
   line: string
   containers: number
+  /** Container rows entered on the booking (what the Agents list counts); `containers` falls back to the typed number. */
+  containerRows: number
+  /** The same Booked / Open / Hold / Closed / Cancelled status as the booking list and the Reports tab. */
+  status: string
   stage: string
   pct: number
   closed: boolean
@@ -58,11 +65,15 @@ export function financialYear(d = new Date()): { start: string; end: string; lab
   return { start: `${y}-04-01`, end: `${y + 1}-03-31`, label: `${y}-${String((y + 1) % 100).padStart(2, '0')}` }
 }
 
-const SELECT = 'id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_done, lc_total, lc_closed, eta, etd, pod_eta, pol_etd, created_at, agent_ref'
+const SELECT = 'id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_done, lc_total, lc_closed, eta, etd, pod_eta, pol_etd, created_at, agent_ref, workflow_status, on_hold'
 
-/** Every RKS booking where the agent is set (one agent), or every booking that has an agent (none given). Test bookings are included. */
+/**
+ * Every RKS booking where the agent is set (one agent), or every booking that has an agent (none given).
+ * 116: test bookings and split (child) bookings are left out, exactly as the Agents list's database functions do, so the
+ * page, its header and the list give the same counts.
+ */
 export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[]> {
-  let q = supabase.from('ff_shipments').select(SELECT).is('deleted_at', null)
+  let q = supabase.from('ff_shipments').select(SELECT).is('deleted_at', null).eq('is_test', false).is('parent_id', null)
   q = agentId ? q.eq('agent_ref', agentId) : q.not('agent_ref', 'is', null)
   const { data } = await q.order('created_at', { ascending: false }).limit(5000)
   // containers: the booking's container rows (Phase 5); the typed number on the booking is only the fallback
@@ -80,7 +91,9 @@ export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[
       id: String(r.id), agentId: String(r.agent_ref), ref: String(r.ref ?? ''), type: String(r.booking_type ?? ''),
       pol: String(r.port_of_loading ?? r.origin ?? ''), pod: String(r.destination ?? ''), line: String(r.line_name ?? ''),
       containers: counts.get(String(r.id)) ?? (parseInt(String(r.number_of_containers ?? '0'), 10) || 0),
-      stage: String(r.lc_stage ?? 'Not started'), pct: total > 0 ? Math.round((Number(r.lc_done ?? 0) / total) * 100) : 0,
+      containerRows: counts.get(String(r.id)) ?? 0,
+      status: decidedStatus({ workflowStatus: ((r.workflow_status as string | null) ?? undefined) as Parameters<typeof decidedStatus>[0]['workflowStatus'], onHold: !!r.on_hold, lcClosed: !!r.lc_closed, lcDone: Number(r.lc_done ?? 0) }),
+      stage: String(r.lc_stage || 'Not started'), pct: total > 0 ? Math.round((Number(r.lc_done ?? 0) / total) * 100) : 0,
       closed: !!r.lc_closed,
       date: ((imp ? (r.pod_eta ?? r.eta) : (r.pol_etd ?? r.etd)) as string | null) ?? null,
       created: String(r.created_at ?? ''),
@@ -91,15 +104,59 @@ export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[
 }
 
 const iso = (s: string) => s.slice(0, 10)
+/** The booking's creation day in India (the database counts the financial year by created_at in Asia/Kolkata). */
+const created = (r: AgentBooking) => r.created ? new Date(new Date(r.created).getTime() + 330 * 60000).toISOString() : ''
+/** 116/117: the date shown and filtered on everywhere for an agent's bookings: the booking request date, else the creation date. */
+export const bookingDate = (r: Pick<AgentBooking, 'requestDate' | 'created'>) => (r.requestDate || r.created || '').slice(0, 10)
 
 /** The four header figures. The Bookings tab lists exactly the rows these are counted from. */
 export function agentStats(rows: AgentBooking[], fy = financialYear()) {
-  const inFy = rows.filter((r) => iso(r.created) >= fy.start && iso(r.created) <= fy.end)
+  const inFy = rows.filter((r) => iso(created(r)) >= fy.start && iso(created(r)) <= fy.end)
   const last = [...rows].sort((a, b) => b.created.localeCompare(a.created))[0] ?? null
   return {
     bookingsFy: inFy.length,
     activeShipments: rows.filter((r) => !r.closed).length,
-    containersFy: inFy.reduce((n, r) => n + r.containers, 0),
+    containersFy: inFy.reduce((n, r) => n + r.containerRows, 0),
     last,
   }
+}
+
+/** Part E (final decisions): the extra Agents list columns, worked out on the page so no new SQL is needed for them. */
+export interface AgentListExtras { teuFy: number; lanes: string[]; docs: number }
+
+/**
+ * Per agent: containers (TEU) on bookings made this financial year, the main load ports (top three by bookings, all years) and
+ * how many documents are uploaded on its Documents tab. TEU comes from rks_booking_volumes (0803); when that cannot be read the
+ * column falls back to container rows, one TEU each.
+ */
+export async function loadAgentListExtras(fy = financialYear()): Promise<Map<string, AgentListExtras>> {
+  const out = new Map<string, AgentListExtras>()
+  const get = (id: string) => { let e = out.get(id); if (!e) { e = { teuFy: 0, lanes: [], docs: 0 }; out.set(id, e) } return e }
+  const { data } = await supabase.from('ff_shipments').select('id, agent_ref, port_of_loading, origin, created_at')
+    .is('deleted_at', null).eq('is_test', false).is('parent_id', null).not('agent_ref', 'is', null).limit(20000)
+  const rows = (data as { id: string; agent_ref: string; port_of_loading: string | null; origin: string | null; created_at: string }[]) ?? []
+  const ports = new Map<string, Map<string, number>>()
+  const fyIds: string[] = []
+  const agentOf = new Map<string, string>()
+  for (const r of rows) {
+    agentOf.set(r.id, r.agent_ref)
+    const pol = (r.port_of_loading || r.origin || '').trim()
+    if (pol) { const m = ports.get(r.agent_ref) ?? new Map<string, number>(); m.set(pol, (m.get(pol) ?? 0) + 1); ports.set(r.agent_ref, m) }
+    const day = new Date(new Date(r.created_at).getTime() + 330 * 60000).toISOString().slice(0, 10)
+    if (day >= fy.start && day <= fy.end) fyIds.push(r.id)
+  }
+  for (const [id, m] of ports) get(id).lanes = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p]) => p)
+  for (let i = 0; i < fyIds.length; i += 500) {
+    const chunk = fyIds.slice(i, i + 500)
+    const v = await supabase.rpc('rks_booking_volumes', { p_ids: chunk })
+    if (!v.error) {
+      for (const r of (v.data as { ff_id: string; teu: number | string | null }[]) ?? []) { const a = agentOf.get(r.ff_id); if (a) get(a).teuFy += Number(r.teu ?? 0) }
+    } else {
+      const { data: cs } = await supabase.from('ff_containers').select('ff_shipment_id').in('ff_shipment_id', chunk).limit(100000)
+      for (const c of (cs as { ff_shipment_id: string }[]) ?? []) { const a = agentOf.get(c.ff_shipment_id); if (a) get(a).teuFy += 1 }
+    }
+  }
+  const d = await supabase.from('agent_doc_files').select('agent_id').limit(20000)
+  for (const r of (d.data as { agent_id: string }[]) ?? []) get(r.agent_id).docs += 1
+  return out
 }

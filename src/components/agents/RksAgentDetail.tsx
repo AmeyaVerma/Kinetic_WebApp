@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { StatementsPanel } from '../../pages/soa/Statements'
 import { AgentReportsTab } from './AgentReportsTab'
 import { Pencil, Plus, Trash2, Upload, Eye, Download, FileText } from 'lucide-react'
@@ -9,20 +10,28 @@ import { Badge } from '../ui/Badge'
 import { Tabs } from '../ui/Tabs'
 import { CsvButton } from '../ui/CsvButton'
 import { Field, Select, TextInput, Textarea } from '../ui/Field'
+import { CountrySelect } from '../ui/GeoPicker'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
-import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
+import { agentStats, agentStatus, bookingDate, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
+import { DateBox } from '../ui/DateInput'
 import { Loading } from '../ui/Loading'
 import { useAccess } from '../../lib/access'
+import { amountIn } from '../finance/shared'
 import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
+import { useCompanyKind, useFfKind } from '../../lib/company'
+import { Bars, VIZ } from '../reports/ops/Charts'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const ROLES = ['Operations', 'Documentation', 'Accounts', 'Management']
+// Part E (final decisions, RKS): each contact is tagged Operations, Accounts or Management; SOAs go to the Accounts contact (nothing is sent automatically)
+const RKS_TAGS = ['Operations', 'Accounts', 'Management']
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'INR', 'SGD', 'CNY', 'JPY', 'AUD', 'CAD', 'SAR', 'HKD']
 const SLOTS = [['AGREEMENT', 'Agency agreement'], ['KYC', 'KYC'], ['CERTIFICATE', 'Certificates'], ['OTHER', 'Other']] as const
 const PAGE = 20
 
@@ -30,7 +39,10 @@ const PAGE = 20
  * An agent's detail (RKS Phase 7), built like the Customers detail: a header with four figures, then short tabs that each load
  * only when opened. Who sees what is enforced by the database; the tabs hidden here are only a convenience.
  */
-export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRow; onChanged: () => void; onDeleted: () => void }) {
+export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { agent: AgentRow; onChanged: () => void; onDeleted: () => void; initialTab?: string }) {
+  // Part E (final decisions): RKS gets six tabs (Overview, Contacts, Bookings, Money, Documents, History); Kinetic keeps its ten
+  const rksFinal = useFfKind() === 'rks' // KR4: RKS and Kinetic
+  const klParty = useCompanyKind() === 'kinetic' // Kinetic keeps 'Linked party' for its NVOCC agents
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const navigate = useNavigate()
@@ -47,28 +59,54 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   const canReports = access.can('agents.reports.view')
   const canSoaTab = access.can('agents.soa_tab.view')
   const tabs = useMemo(() => {
+    if (rksFinal) {
+      const money = canSeeInvoices || canSoaTab || canAgreement
+      if (financeOnly) return [{ key: 'money', label: 'Money' }]
+      return [{ key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(money ? [{ key: 'money', label: 'Money' }] : []),
+        ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), { key: 'history', label: 'History' }]
+    }
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
     return [
-      { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(canReports ? [{ key: 'reports', label: 'Reports' }] : []),
+      { key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(canReports ? [{ key: 'reports', label: 'Reports' }] : []),
       ...(canSeeInvoices ? [{ key: 'invoices', label: 'Invoices & bills' }] : []),
-      ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Agreement & charges' }] : []), { key: 'activity', label: 'Activity' },
+      ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Rebate terms' }] : []), { key: 'activity', label: 'Activity' },
       ...(canSoaTab ? [{ key: 'soa', label: 'SOA' }] : []), ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
-  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab])
-  const [tab, setTab] = useState(tabs[0].key)
+  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal])
+  const firstTab = (initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0].key)
+  const [tab, setTab] = useState(firstTab)
   const [editing, setEditing] = useState(false)
-  useEffect(() => { setTab(tabs[0].key); setEditing(false) }, [agent.id, tabs])
+  useEffect(() => { setTab(firstTab); setEditing(false) }, [agent.id, tabs, firstTab])
 
   // the header figures come from the same rows as the Bookings tab
   const [bookings, setBookings] = useState<AgentBooking[] | null>(null)
   useEffect(() => {
     let live = true
     setBookings(null)
-    if (!financeOnly) void loadAgentBookings(agent.id).then((r) => { if (live) setBookings(r) })
+    // 115: a failed read shows an empty list instead of "…" for ever
+    if (!financeOnly) void loadAgentBookings(agent.id).then((r) => { if (live) setBookings(r) }, () => { if (live) setBookings([]) })
     return () => { live = false }
   }, [agent.id, financeOnly])
   const fy = financialYear()
   const stats = bookings ? agentStats(bookings, fy) : null
+  // Redesign 22: open, containers this year, average transit and (Admin only, cut in the function) the open SOA balance
+  const [ls, setLs] = useState<{ fy: number; open: number; containers: number; transit: number | null; soa: number | null } | null>(null)
+  const [lsDone, setLsDone] = useState(false)
+  useEffect(() => {
+    let live = true
+    setLs(null); setLsDone(false)
+    void Promise.resolve(supabase.rpc('rks_agent_list_stats')).then(({ data, error }) => {
+      if (!live) return
+      setLsDone(true)
+      if (error) return
+      const r = ((data as { agent_id: string; bookings_fy: number; open_bookings: number; containers_fy: number; avg_transit_days: number | null; soa_balance: number | null }[]) ?? []).find((x) => x.agent_id === agent.id)
+      // an agent with no bookings has no row: every figure is then 0, not "…"
+      setLs(r ? { fy: r.bookings_fy, open: r.open_bookings, containers: r.containers_fy, transit: r.avg_transit_days === null ? null : Number(r.avg_transit_days), soa: r.soa_balance === null ? null : Number(r.soa_balance) } : { fy: 0, open: 0, containers: 0, transit: null, soa: null })
+    }, () => { if (live) setLsDone(true) })
+    return () => { live = false }
+  }, [agent.id])
+  // 115/116: the header reads the same counts as the Agents list (one database function); the booking rows are only the fallback
+  const fig = (fromList: number | undefined, fromRows: number | undefined) => fromList !== undefined ? String(fromList) : fromRows !== undefined ? String(fromRows) : lsDone && bookings ? '0' : '…'
   const st = agentStatus(agent)
 
   return (
@@ -76,7 +114,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-xl font-bold text-heading">{agent.name}</h2>
+            <h2 className="text-xl font-bold text-text">{agent.name}</h2>
             <Badge tone={TONE[st]} label={st} />
           </div>
           <p className="mt-1 text-sm text-muted">{[agent.country, agent.code && `Code ${agent.code}`].filter(Boolean).join(' · ') || 'No country or code yet'}</p>
@@ -91,18 +129,33 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
 
       {!financeOnly && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Figure label={`Bookings this FY (${fy.label})`} value={stats ? String(stats.bookingsFy) : '…'} />
-          <Figure label="Active shipments" value={stats ? String(stats.activeShipments) : '…'} />
-          <Figure label="Containers this FY" value={stats ? String(stats.containersFy) : '…'} />
-          <Figure label="Last booking" value={stats ? (stats.last ? `${fmtDate(stats.last.created)} · ${stats.last.ref}` : '—') : '…'} />
+          <Figure label={`Booked FY ${fy.label}`} value={fig(ls?.fy, stats?.bookingsFy)} />
+          {rksFinal ? <Figure label="Last booking date" value={stats?.last ? fmtDate(bookingDate(stats.last)) : bookings ? '—' : '…'} /> : <Figure label="Open now" value={fig(ls?.open, stats?.activeShipments)} />}
+          {isAdmin ? <Figure label="SOA balance" value={ls?.soa != null ? amountIn('USD', ls.soa, 0) : lsDone ? '—' : '…'} /> : <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} />}
+          {isAdmin ? <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} /> : <Figure label="Average transit" value={ls?.transit == null ? (lsDone ? '—' : '…') : `${ls.transit} days`} />}
         </div>
       )}
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
-      {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} />}
-      {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canContacts} />}
+      {tab === 'general' && rksFinal && !editing && <MonthlyChart rows={bookings} />}
+      {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} rksFinal={rksFinal} klParty={klParty} />}
+      {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canContacts} tags={rksFinal ? RKS_TAGS : ROLES} />}
+      {tab === 'bookings' && rksFinal && canReports && <Section title="Summary"><AgentReportsTab agentId={agent.id} /></Section>}
       {tab === 'bookings' && <BookingsTab rows={bookings} />}
+      {tab === 'money' && rksFinal && (
+        <div className="space-y-6">
+          {canSeeInvoices && <Section title="Invoices and bills"><InvoicesTab agentId={agent.id} linked={!!agent.party_id} /></Section>}
+          {canSoaTab && <Section title="SOA"><div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div></Section>}
+          {canAgreement && <Section title="Rebate terms"><AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} /></Section>}
+        </div>
+      )}
+      {tab === 'history' && rksFinal && (
+        <div className="space-y-6">
+          <Section title="Activity"><ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} /></Section>
+          {isAdmin && <Section title="Audit log"><AuditTab agentId={agent.id} /></Section>}
+        </div>
+      )}
       {tab === 'reports' && canReports && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
       {tab === 'agreement' && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
@@ -114,21 +167,56 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   )
 }
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** Part E: bookings per month for the last 12 months, on the agent's Overview (by booking date, as on the Bookings tab). */
+function MonthlyChart({ rows }: { rows: AgentBooking[] | null }) {
+  const data = useMemo(() => {
+    const now = new Date()
+    const months: { key: string; month: string; bookings: number }[] = []
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      months.push({ key, month: d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }), bookings: 0 })
+    }
+    const at = new Map(months.map((m, i) => [m.key, i]))
+    for (const r of rows ?? []) { const i = at.get(bookingDate(r).slice(0, 7)); if (i !== undefined) months[i].bookings++ }
+    return months
+  }, [rows])
+  if (!rows) return null
+  return (
+    <div className="rounded-card border border-border p-3">
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Bookings per month, last 12 months</p>
+      <Bars data={data} x="month" series={[{ key: 'bookings', label: 'Bookings', color: VIZ[0] }]} height={170} />
+    </div>
+  )
+}
+
 function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-btn border border-line bg-surface-2/50 px-4 py-3">
+    <div className="rounded-btn border border-border bg-surface-head/50 px-4 py-3">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-lg font-bold text-heading">{value}</p>
+      <p className="mt-1 text-lg font-bold text-text">{value}</p>
     </div>
   )
 }
 
 /* ── General ───────────────────────────────────────────────────── */
-function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, onDeleted }: {
-  agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void
+function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted, rksFinal, klParty = false }: {
+  agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void; rksFinal: boolean; klParty?: boolean
 }) {
   const mayDelete = useAccess().can('agents.delete.use')
   const [d, setD] = useState(agent)
+  // 113: one status for the user (Active / Needs review / Inactive), mapped onto the two stored columns on save
+  const [one, setOne] = useState<'Active' | 'Needs review' | 'Inactive'>(agentStatus(agent))
+  useEffect(() => { setOne(agentStatus(agent)) }, [agent])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
   const [partyName, setPartyName] = useState('')
@@ -144,7 +232,10 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
     const patch = {
       legal_name: d.legal_name?.trim() || null, code: d.code?.trim() || null, country: d.country?.trim() || null, city: d.city?.trim() || null,
       address: d.address?.trim() || null, website: d.website?.trim() || null, network: d.network?.trim() || null, notes: d.notes?.trim() || null,
-      status: d.status, party_id: d.party_id ?? null, ...(isAdmin ? { review_status: d.review_status } : {}),
+      status: one === 'Inactive' ? 'Inactive' : 'Active', party_id: d.party_id ?? null,
+      // Part E: Default currency (RKS). The column comes with 1180; until then it is left out so the save still works.
+      ...(rksFinal && d.default_currency && d.default_currency !== agent.default_currency ? { default_currency: d.default_currency } : {}),
+      ...(isAdmin && one !== 'Inactive' ? { review_status: one === 'Needs review' ? 'Needs review' : 'Ready' } : {}),
     }
     const { error } = await supabase.from('agents').update(patch).eq('id', agent.id)
     if (error) { setMsg({ ok: false, text: error.message }); return }
@@ -158,7 +249,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
     onDeleted()
   }
   const show = (label: string, v: string | null) => (
-    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p><p className="mt-0.5 min-h-[1.25rem] whitespace-pre-line text-sm text-heading">{v || '—'}</p></div>
+    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p><p className="mt-0.5 min-h-[1.25rem] whitespace-pre-line text-sm text-text">{v || '—'}</p></div>
   )
 
   if (!editing) {
@@ -166,52 +257,59 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           {show('Legal name', agent.legal_name)}{show('Short code', agent.code)}{show('Country', agent.country)}
-          {show('City', agent.city)}{show('Website', agent.website)}{show('Network or membership', agent.network)}
-          {show('Status', agent.status)}{show('Review', agent.review_status)}{show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
+          {show('City', agent.city)}{show('Website', agent.website)}{rksFinal ? show('Default currency', agent.default_currency ?? 'USD') : show('Network or membership', agent.network)}
+          {show('Status', agentStatus(agent))}{(!rksFinal || klParty) && show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
         </div>
         {show('Address', agent.address)}
         {show('Notes', agent.notes)}
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
-        {mayDelete && (
-          <div className="border-t border-line pt-3">
-            {!confirmDel ? <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete this agent</button> : (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span>Delete {agent.name}? An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
-                <Button size="sm" variant="secondary" onClick={() => void del()}>Delete</Button>
+        {/* 115: one Edit (in the header); Delete sits on its own, at the foot of the page, away from Edit. Part E (RKS): Delete moves inside Edit */}
+        {mayDelete && !rksFinal && (
+          <div className="mt-8 rounded-btn border border-border px-4 py-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Remove this agent</p>
+            {!confirmDel ? (
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-text-2">
+                <span>An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
+                <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete agent</button>
+              </div>
+            ) : (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                <span>Delete {agent.name} for good?</span>
+                <Button size="sm" variant="secondary" onClick={() => void del()}>Yes, delete</Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmDel(false)}>Cancel</Button>
               </div>
             )}
           </div>
         )}
-        {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={13} /> Edit</Button>}
       </div>
     )
   }
   return (
     <div className="space-y-4">
-      {!isAdmin && <p className="rounded-btn bg-was px-3 py-2 text-xs text-wa">Your changes go to Approvals and are saved when an Admin approves them.</p>}
+      {!isAdmin && <p className="rounded-btn bg-chip-customs-bg px-3 py-2 text-xs text-warning">Your changes go to Approvals and are saved when an Admin approves them.</p>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Legal name"><TextInput value={d.legal_name ?? ''} onChange={set('legal_name')} /></Field>
         <Field label="Short code"><TextInput value={d.code ?? ''} onChange={set('code')} /></Field>
-        <Field label="Country"><TextInput value={d.country ?? ''} onChange={set('country')} /></Field>
+        <Field label="Country"><CountrySelect value={d.country} onChange={(v) => setD((x) => ({ ...x, country: v }))} /></Field>
         <Field label="City"><TextInput value={d.city ?? ''} onChange={set('city')} /></Field>
         <Field label="Website"><TextInput value={d.website ?? ''} onChange={set('website')} /></Field>
-        <Field label="Network or membership"><TextInput value={d.network ?? ''} onChange={set('network')} /></Field>
-        <Field label="Status">
-          <Select value={d.status} onChange={set('status')}><option>Active</option><option>Inactive</option></Select>
+        {rksFinal
+          ? <Field label="Default currency"><Select value={d.default_currency ?? 'USD'} onChange={set('default_currency')}>{[...new Set([d.default_currency ?? 'USD', ...CURRENCIES])].map((c) => <option key={c}>{c}</option>)}</Select></Field>
+          : <Field label="Network or membership"><TextInput value={d.network ?? ''} onChange={set('network')} /></Field>}
+        <Field label="Status" help={isAdmin ? "Needs review means an Admin has not yet checked this agent. Choosing Active marks it reviewed." : 'Only an Admin can mark an agent as reviewed.'}>
+          <Select value={one} onChange={(e) => setOne(e.target.value as typeof one)}>
+            <option value="Active" disabled={!isAdmin && agentStatus(agent) === 'Needs review'}>Active</option>
+            <option value="Needs review" disabled={!isAdmin && agentStatus(agent) !== 'Needs review'}>Needs review</option>
+            <option value="Inactive">Inactive</option>
+          </Select>
         </Field>
-        {isAdmin && (
-          <Field label="Review">
-            <Select value={d.review_status ?? ''} onChange={set('review_status')}><option value="Needs review">Needs review</option><option value="Ready">Reviewed</option></Select>
-          </Field>
-        )}
       </div>
-      <Field label="Linked party (Parties master)">
+      {(!rksFinal || klParty) && <Field label="Linked party (Parties master)">
         <div className="space-y-1">
-          <PartySearchField value={partyName} roles={['Exporter', 'Importer', 'Forwarder']} placeholder="Search this company's parties…" onSelect={(p) => { setD((x) => ({ ...x, party_id: p.id })); setPartyName(p.name) }} />
+          <PartySearchField value={partyName} roles={['Exporter', 'Importer', 'Forwarder']} placeholder="Search this company's parties…" onSelect={(p) => { setD((x) => ({ ...x, party_id: p.id })); setPartyName(p.name) }} onClear={() => { setD((x) => ({ ...x, party_id: null })); setPartyName('') }} />
           <p className="text-[11px] text-muted">Invoices and bills for this agent are found through this link, never by name. {d.party_id ? <button type="button" className="font-semibold text-accent-coral hover:underline" onClick={() => { setD((x) => ({ ...x, party_id: null })); setPartyName('') }}>Remove the link</button> : null} Not in the list? <Link className="text-link hover:underline" to="/master/parties/new">Add the party in Master Data</Link> first.</p>
         </div>
-      </Field>
+      </Field>}
       <Field label="Address"><Textarea rows={2} value={d.address ?? ''} onChange={set('address')} /></Field>
       <Field label="Notes"><Textarea rows={3} value={d.notes ?? ''} onChange={set('notes')} /></Field>
       <div className="flex gap-2">
@@ -219,13 +317,30 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         <Button size="sm" variant="ghost" onClick={() => { setD(agent); setEditing(false) }}>Cancel</Button>
       </div>
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
+      {mayDelete && rksFinal && (
+        <div className="mt-6 rounded-btn border border-border px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Remove this agent</p>
+          {!confirmDel ? (
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-text-2">
+              <span>An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
+              <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete agent</button>
+            </div>
+          ) : (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span>Delete {agent.name} for good?</span>
+              <Button size="sm" variant="secondary" onClick={() => void del()}>Yes, delete</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmDel(false)}>Cancel</Button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
 
 /* ── Contacts ──────────────────────────────────────────────────── */
 interface Contact { id: string; name: string; role: string | null; email: string | null; phone: string | null; is_primary: boolean }
-function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }) {
+function ContactsTab({ agentId, canEdit, tags }: { agentId: string; canEdit: boolean; tags: string[] }) {
   const [rows, setRows] = useState<Contact[] | null>(null)
   const [edit, setEdit] = useState<Contact | 'new' | null>(null)
   const [d, setD] = useState({ name: '', role: 'Operations', email: '', phone: '', is_primary: false })
@@ -238,7 +353,7 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
   const open = (c: Contact | 'new') => { setEdit(c); setMsg(''); setD(c === 'new' ? { name: '', role: 'Operations', email: '', phone: '', is_primary: false } : { name: c.name, role: c.role ?? 'Operations', email: c.email ?? '', phone: c.phone ?? '', is_primary: c.is_primary }) }
   const save = async () => {
     if (!d.name.trim()) { setMsg('A name is required.'); return }
-    const row = { name: d.name.trim(), role: d.role, email: d.email.trim() || null, phone: d.phone.trim() || null, is_primary: d.is_primary }
+    const row = { name: d.name.trim(), role: tags.includes(d.role) ? d.role : tags[0], email: d.email.trim() || null, phone: d.phone.trim() || null, is_primary: d.is_primary }
     if (d.is_primary) await supabase.from('agent_contacts').update({ is_primary: false }).eq('agent_id', agentId)
     const { error } = edit === 'new' ? await supabase.from('agent_contacts').insert({ agent_id: agentId, ...row }) : await supabase.from('agent_contacts').update(row).eq('id', (edit as Contact).id)
     if (error) { setMsg(error.message); return }
@@ -252,16 +367,16 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Contacts ({rows.length})</p>
         {canEdit && edit === null && <Button size="sm" variant="secondary" onClick={() => open('new')}><Plus size={13} /> Add contact</Button>}
       </div>
-      <div className="overflow-x-auto rounded-card border border-line">
+      <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium">Role</th><th className="px-3 py-2 font-medium">Email</th><th className="px-3 py-2 font-medium">Phone</th><th className="px-3 py-2 font-medium">Primary</th><th className="w-20" /></tr></thead>
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium">{tags === RKS_TAGS ? 'Tag' : 'Role'}</th><th className="px-3 py-2 font-medium">Email</th><th className="px-3 py-2 font-medium">Phone</th><th className="px-3 py-2 font-medium">Primary</th><th className="w-20" /></tr></thead>
           <tbody>
             {rows.map((c) => (
-              <tr key={c.id} className="border-b border-line last:border-0">
-                <td className="px-4 py-2.5 text-[13px] font-medium text-heading">{c.name}</td><td className="px-3 py-2.5 text-xs">{c.role ?? '—'}</td>
+              <tr key={c.id} className="border-b border-border last:border-0">
+                <td className="px-4 py-2.5 text-[13px] font-medium text-text">{c.name}</td><td className="px-3 py-2.5 text-xs">{c.role ?? '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{c.email ?? '—'}</td><td className="px-3 py-2.5 text-xs">{c.phone ?? '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{c.is_primary ? 'Yes' : ''}</td>
-                <td className="px-3 py-2.5 text-right whitespace-nowrap">{canEdit && edit === null && <><button className="mr-2 text-muted hover:text-heading" title="Edit" onClick={() => open(c)}><Pencil size={13} /></button><button className="text-muted hover:text-accent-coral" title="Remove" onClick={() => void remove(c.id)}><Trash2 size={13} /></button></>}</td>
+                <td className="px-3 py-2.5 text-right whitespace-nowrap">{canEdit && edit === null && <><button className="mr-2 text-muted hover:text-text" title="Edit" onClick={() => open(c)}><Pencil size={13} /></button><button className="text-muted hover:text-accent-coral" title="Remove" onClick={() => void remove(c.id)}><Trash2 size={13} /></button></>}</td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">No contacts yet.</td></tr>}
@@ -269,9 +384,9 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
         </table>
       </div>
       {edit !== null && (
-        <div className="grid grid-cols-1 gap-3 rounded-card border border-line bg-surface-2/40 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 rounded-card border border-border bg-surface-head p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Name"><TextInput value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
-          <Field label="Role"><Select value={d.role} onChange={(e) => setD({ ...d, role: e.target.value })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></Field>
+          <Field label={tags === RKS_TAGS ? 'Tag' : 'Role'} help={tags === RKS_TAGS ? 'SOAs go to the Accounts contact. Nothing is sent automatically.' : undefined}><Select value={tags.includes(d.role) ? d.role : tags[0]} onChange={(e) => setD({ ...d, role: e.target.value })}>{tags.map((r) => <option key={r}>{r}</option>)}</Select></Field>
           <Field label="Email"><TextInput value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></Field>
           <Field label="Phone"><TextInput value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={d.is_primary} onChange={(e) => setD({ ...d, is_primary: e.target.checked })} /> Primary contact</label>
@@ -288,44 +403,56 @@ function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
   const [type, setType] = useState('')
+  const [status, setStatus] = useState('')
   const [stage, setStage] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const open = (dbId: string) => ffShipments.find((f) => f.dbId === dbId)?.id ?? dbId
+  // 117: the stage list holds every lifecycle step any of this agent's bookings is at, in lifecycle order (furthest along last)
+  const stages = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const r of rows ?? []) m.set(r.stage, Math.max(m.get(r.stage) ?? 0, r.pct))
+    return [...m.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([k]) => k)
+  }, [rows])
   if (!rows) return <Loading />
-  const stages = [...new Set(rows.map((r) => r.stage))]
-  const shown = rows.filter((r) => (!type || r.type === type) && (!stage || r.stage === stage) && (!from || r.created.slice(0, 10) >= from) && (!to || r.created.slice(0, 10) <= to))
-  const csv = shown.map((r) => ({ 'Booking no.': r.ref, Type: r.type, POL: r.pol, POD: r.pod, Line: r.line, Containers: r.containers, Stage: `${r.stage} (${r.pct}%)`, 'ETA/ETD': r.date ?? '', Created: r.created.slice(0, 10) }))
+  const shown = rows.filter((r) => (!type || r.type === type) && (!status || r.status === status) && (!stage || r.stage === stage) && (!from || bookingDate(r) >= from) && (!to || bookingDate(r) <= to))
+  const filtered = !!(type || status || stage || from || to)
+  const csv = shown.map((r) => ({ 'Booking no.': r.ref, Type: r.type, POL: r.pol, POD: r.pod, Line: r.line, Containers: r.containers, Status: r.status, Stage: `${r.stage} (${r.pct}%)`, 'ETA/ETD': r.date ? fmtDate(r.date) : '', 'Booking date': fmtDate(bookingDate(r)) }))
+  const box = 'w-full rounded-input border border-border bg-surface px-2 py-1.5 text-sm'
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36"><option value="">Import / Export</option><option>Import</option><option>Export</option></Select>
-        <Select value={stage} onChange={(e) => setStage(e.target.value)} className="w-44"><option value="">Any stage</option>{stages.map((s) => <option key={s}>{s}</option>)}</Select>
-        <label className="text-[11px] text-muted">From<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 w-40" /></label>
-        <label className="text-[11px] text-muted">To<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 w-40" /></label>
-        <div className="ml-auto"><CsvButton filename="agent-bookings" rows={csv} label="Export to Excel" /></div>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
+        <Select value={type} onChange={(e) => setType(e.target.value)} className="sm:w-32"><option value="">Import / Export</option><option>Import</option><option>Export</option></Select>
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="sm:w-32"><option value="">Any status</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</Select>
+        <Select value={stage} onChange={(e) => setStage(e.target.value)} className="col-span-2 sm:col-span-1 sm:w-52"><option value="">Any stage</option>{stages.map((s) => <option key={s}>{s}</option>)}</Select>
+        <label className="text-[11px] text-muted">Booked from<DateBox value={from} onChange={(e) => setFrom(e.target.value)} className={`mt-0.5 sm:w-36 ${box}`} /></label>
+        <label className="text-[11px] text-muted">to<DateBox value={to} onChange={(e) => setTo(e.target.value)} className={`mt-0.5 sm:w-36 ${box}`} /></label>
+        {filtered && <button className="text-xs font-semibold text-link hover:underline sm:pb-2" onClick={() => { setType(''); setStatus(''); setStage(''); setFrom(''); setTo('') }}>Clear</button>}
+        <div className="col-span-2 sm:ml-auto"><CsvButton filename="agent-bookings" rows={csv} label="Export to Excel" /></div>
       </div>
-      <div className="overflow-x-auto rounded-card border border-line">
-        <table className="w-full min-w-[52rem] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
+      <p className="text-xs text-muted">{shown.length} of {rows.length} bookings{filtered ? ' match' : ''}. Booking date is the booking request date, else the day the booking was made.</p>
+      <div className="overflow-x-auto rounded-card border border-border">
+        <table className="w-full min-w-[56rem] text-left text-sm">
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted">
             <th className="px-4 py-2 font-medium">Booking no.</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">POL → POD</th><th className="px-3 py-2 font-medium">Line</th>
-            <th className="px-3 py-2 text-right font-medium">Containers</th><th className="px-3 py-2 font-medium">Stage</th><th className="px-3 py-2 font-medium">ETA / ETD</th><th className="px-3 py-2 font-medium">Created</th></tr></thead>
+            <th className="px-3 py-2 text-right font-medium">Containers</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium">Stage</th><th className="px-3 py-2 font-medium">ETA / ETD</th><th className="px-3 py-2 font-medium">Booking date</th></tr></thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
+              <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                 <td className="px-4 py-2.5 font-mono text-xs font-medium"><Link className="text-link hover:underline" to={`/freight/${open(r.id)}`}>{r.ref}</Link></td>
                 <td className="px-3 py-2.5 text-xs">{r.type || '—'}</td><td className="px-3 py-2.5 text-xs">{r.pol || '—'} → {r.pod || '—'}</td><td className="px-3 py-2.5 text-xs">{r.line || '—'}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs">{r.containers}</td><td className="px-3 py-2.5 text-xs">{r.stage} <span className="text-muted">· {r.pct}%</span></td>
-                <td className="px-3 py-2.5 text-xs">{r.date ? fmtDate(r.date) : '—'}</td><td className="px-3 py-2.5 text-xs">{fmtDate(r.created)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs">{r.containers}</td><td className="px-3 py-2.5 text-xs">{r.status}</td><td className="px-3 py-2.5 text-xs">{r.stage} <span className="text-muted">· {r.pct}%</span></td>
+                <td className="px-3 py-2.5 text-xs">{r.date ? fmtDate(r.date) : '—'}</td><td className="px-3 py-2.5 text-xs">{fmtDate(bookingDate(r))}</td>
               </tr>
             ))}
-            {shown.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-sm text-muted">No bookings for this agent{rows.length ? ' with those filters' : ' yet'}.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-sm text-muted">No bookings for this agent{rows.length ? ' with those filters' : ' yet'}.</td></tr>}
           </tbody>
         </table>
       </div>
     </div>
   )
 }
+const STATUSES = ['Booked', 'Open', 'Hold', 'Closed', 'Cancelled']
 
 /* ── Invoices & bills (Admin and Finance; the function refuses everyone else) ─────────────── */
 interface Inv { id: string; doc_kind: string; type: string; reference: string; invoice_date: string; booking_ref: string | null; currency: string; subtotal: number; tax_total: number; grand_total: number; status: string; zoho_status: string | null }
@@ -335,7 +462,7 @@ function InvoicesTab({ agentId, linked }: { agentId: string; linked: boolean }) 
   useEffect(() => {
     void supabase.rpc('agent_invoices', { p_agent: agentId }).then(({ data, error }) => { if (error) setErr(error.message); setRows((data as Inv[]) ?? []) })
   }, [agentId])
-  if (!linked) return <p className="rounded-btn bg-was px-4 py-3 text-sm text-wa">Link this agent to its party to see invoices. Open the General tab, choose Edit and pick the party.</p>
+  if (!linked) return <p className="rounded-btn bg-chip-customs-bg px-4 py-3 text-sm text-warning">Link this agent to its party to see invoices. Open the General tab, choose Edit and pick the party.</p>
   if (!rows) return <Loading />
   const kind = (r: Inv) => (r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Credit Note' ? 'Credit Note' : r.doc_kind === 'Debit Note' ? 'Debit Note' : 'Sales')
   const totals = new Map<string, { t: number; x: number; g: number }>()
@@ -343,21 +470,21 @@ function InvoicesTab({ agentId, linked }: { agentId: string; linked: boolean }) 
   return (
     <div className="space-y-3">
       {err && <p className="text-sm text-accent-coral">{err}</p>}
-      <div className="overflow-x-auto rounded-card border border-line">
+      <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[52rem] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted">
             <th className="px-4 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">Reference</th><th className="px-3 py-2 font-medium">Date</th><th className="px-3 py-2 font-medium">Booking</th>
             <th className="px-3 py-2 text-right font-medium">Taxable</th><th className="px-3 py-2 text-right font-medium">Tax</th><th className="px-3 py-2 text-right font-medium">Total</th><th className="px-3 py-2 font-medium">Status</th></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0">
+              <tr key={r.id} className="border-b border-border last:border-0">
                 <td className="px-4 py-2.5 text-xs font-semibold">{kind(r)}</td><td className="px-3 py-2.5 text-xs">{r.reference}</td><td className="px-3 py-2.5 text-xs">{fmtDate(r.invoice_date)}</td><td className="px-3 py-2.5 text-xs">{r.booking_ref ?? '—'}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{money(Number(r.subtotal))}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{money(Number(r.tax_total))}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{r.currency} {money(Number(r.grand_total))}</td>
                 <td className="px-3 py-2.5 text-xs">{r.zoho_status === 'Paid' || r.status === 'Paid' ? 'Paid' : r.zoho_status ? 'Linked to Zoho' : r.status === 'Draft' ? 'Draft' : r.doc_kind}</td>
               </tr>
             ))}
             {[...totals.entries()].map(([cur, v]) => (
-              <tr key={cur} className="border-t-2 border-line bg-surface-2/40 font-semibold">
+              <tr key={cur} className="border-t-2 border-border bg-surface-head font-semibold">
                 <td className="px-4 py-2 text-xs" colSpan={4}>Total ({cur})</td><td className="px-3 py-2 text-right font-mono text-xs">{money(v.t)}</td><td className="px-3 py-2 text-right font-mono text-xs">{money(v.x)}</td><td className="px-3 py-2 text-right font-mono text-xs">{cur} {money(v.g)}</td><td />
               </tr>
             ))}
@@ -417,16 +544,16 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
         const mine = rows.filter((r) => r.slot === key)
         const latest = mine[0]
         return (
-          <div key={key} className="rounded-card border border-line p-3">
+          <div key={key} className="rounded-card border border-border p-3">
             <div className="flex flex-wrap items-center gap-3">
               <FileText size={15} className="text-muted" />
-              <p className="min-w-[9rem] text-sm font-medium text-heading">{label}</p>
-              <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${latest ? 'bg-oks text-ok' : 'bg-surface-2 text-muted'}`}>{latest ? `v${latest.version}` : 'Nothing yet'}</span>
+              <p className="min-w-[9rem] text-sm font-medium text-text">{label}</p>
+              <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${latest ? 'bg-chip-delivered-bg text-success' : 'bg-surface-head text-muted'}`}>{latest ? `v${latest.version}` : 'Nothing yet'}</span>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
                 {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
                 {canUpload && (
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-btn border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-btn border border-border bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-head">
                     <Upload size={13} /> {busy === key ? 'Uploading…' : 'Upload'}
                     <input type="file" multiple className="hidden" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { void upload(key, Array.from(e.target.files ?? [])); e.target.value = '' }} />
                   </label>
@@ -434,13 +561,13 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
               </div>
             </div>
             {mine.length > 0 && (
-              <div className="mt-2 space-y-1 rounded-btn bg-surface-2/40 p-2.5">
+              <div className="mt-2 space-y-1 rounded-btn bg-surface-head p-2.5">
                 {mine.map((v) => (
                   <div key={v.id} className="flex flex-wrap items-center gap-2 text-[12px]">
                     <span className="w-8 font-mono text-muted">v{v.version}</span>
                     <span className="min-w-0 flex-1 truncate">{v.file_name}</span>
                     <span className="text-muted">{v.uploaded_by_name ?? '—'} · {fmtDateTime(v.uploaded_at)}</span>
-                    <button className="text-muted hover:text-heading" onClick={() => void view(v)} title="View"><Eye size={12} /></button>
+                    <button className="text-muted hover:text-text" onClick={() => void view(v)} title="View"><Eye size={12} /></button>
                     {isAdmin && <button className="text-muted hover:text-accent-coral" onClick={() => setDel({ id: v.id, reason: '' })} title="Delete"><Trash2 size={12} /></button>}
                   </div>
                 ))}
@@ -450,7 +577,7 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
         )
       })}
       {del && (
-        <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-btn border border-border bg-surface-head/50 p-3 text-sm">
           <TextInput value={del.reason} onChange={(e) => setDel({ ...del, reason: e.target.value })} placeholder="Reason for deleting (required)" className="min-w-[16rem] flex-1" />
           <Button size="sm" variant="secondary" disabled={!del.reason.trim()} onClick={() => void remove()}>Delete document</Button>
           <Button size="sm" variant="ghost" onClick={() => setDel(null)}>Cancel</Button>
@@ -501,12 +628,12 @@ function ActivityTab({ agent, bookings, canSeeInvoices }: { agent: AgentRow; boo
         <Button size="sm" disabled={!note.trim()} onClick={() => void add()}>Add note</Button>
       </div>
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
-      <ul className="divide-y divide-line rounded-card border border-line">
+      <ul className="divide-y divide-row-line rounded-card border border-border">
         {shown.map((e, i) => (
           <li key={i} className="flex flex-wrap items-start gap-3 px-4 py-2.5 text-sm">
             <span className="w-36 shrink-0 text-xs text-muted">{fmtDateTime(e.at)}</span>
             <span className="w-24 shrink-0 text-[11px] font-semibold uppercase text-muted">{e.kind}</span>
-            <span className="min-w-0 flex-1 text-[13px] text-heading">{e.text}</span>
+            <span className="min-w-0 flex-1 text-[13px] text-text">{e.text}</span>
           </li>
         ))}
         {events.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted">Nothing yet.</li>}
@@ -552,18 +679,18 @@ function SoaTab({ agentId }: { agentId: string }) {
     <div className="space-y-3">
       {yearEnd && <YearEndDialog agents={yearEnd} agentId={yearEnd[0].id} onClose={() => setYearEnd(null)} />}
       <div className="flex flex-wrap items-center gap-2">
-        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" />
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-input border border-border bg-surface px-3 py-1.5 text-sm" />
         <Button size="sm" onClick={() => void open()}>Open this month</Button>
         <Link to="/soa" className="text-xs text-link hover:underline">All SOA reports</Link>
         <Button size="sm" variant="secondary" onClick={async () => { const { data } = await supabase.from('agents').select('name').eq('id', agentId).maybeSingle(); setYearEnd([{ id: agentId, name: (data as { name: string } | null)?.name ?? 'Agent' }]) }}>Year-end statement</Button>
         {msg && <span className="text-xs text-accent-coral">{msg}</span>}
       </div>
-      <div className="overflow-x-auto rounded-card border border-line">
+      <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Month</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Lines</th><th className="px-3 py-2 text-right font-medium">Brought forward (USD)</th><th className="px-3 py-2 text-right font-medium">Net payable (USD)</th><th className="px-3 py-2" /></tr></thead>
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Month</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Lines</th><th className="px-3 py-2 text-right font-medium">Brought forward (USD)</th><th className="px-3 py-2 text-right font-medium">Net payable (USD)</th><th className="px-3 py-2" /></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
+              <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                 <td className="px-4 py-2.5 text-[13px] font-medium">{r.month.slice(0, 7)}</td><td className="px-3 py-2.5 text-xs">{r.status}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{r.lines}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{r.opening === null ? '—' : money(r.opening)}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">{r.net === null ? '—' : money(r.net)}{r.status === 'Finalised' || r.status === 'Completed' ? '' : ' (so far)'}</td>
@@ -587,14 +714,15 @@ function AuditTab({ agentId }: { agentId: string }) {
   if (!rows) return <Loading />
   const diff = (o: Record<string, unknown> | null, n: Record<string, unknown> | null) => {
     const keys = [...new Set([...Object.keys(o ?? {}), ...Object.keys(n ?? {})])].filter((k) => k !== 'updated_at' && JSON.stringify(o?.[k]) !== JSON.stringify(n?.[k]))
-    return keys.map((k) => `${k}: ${o?.[k] == null ? '—' : String(o[k])} → ${n?.[k] == null ? '—' : String(n[k])}`)
+    const lines = keys.map((k) => ({ k, text: `${k}: ${o?.[k] == null ? '—' : String(o[k])} → ${n?.[k] == null ? '—' : String(n[k])}` }))
+    return hideMoneyDiffs(lines, (d) => d.k, (line) => ({ k: line, text: line })).map((d) => d.text)
   }
   return (
-    <ul className="divide-y divide-line rounded-card border border-line">
+    <ul className="divide-y divide-row-line rounded-card border border-border">
       {rows.map((r) => (
         <li key={r.id} className="px-4 py-2.5 text-sm">
           <p className="text-xs text-muted">{fmtDateTime(r.changed_at)} · {r.action} · {r.actor_role ?? '—'}</p>
-          {r.action === 'UPDATE' ? <ul className="mt-1 space-y-0.5 text-[13px] text-heading">{diff(r.old_data, r.new_data).map((d) => <li key={d}>{d}</li>)}</ul> : <p className="mt-1 text-[13px] text-heading">{r.action === 'INSERT' ? 'Agent created' : 'Agent deleted'}</p>}
+          {r.action === 'UPDATE' ? <ul className="mt-1 space-y-0.5 text-[13px] text-text">{diff(r.old_data, r.new_data).map((d) => <li key={d}>{d}</li>)}</ul> : <p className="mt-1 text-[13px] text-text">{r.action === 'INSERT' ? 'Agent created' : 'Agent deleted'}</p>}
         </li>
       ))}
       {rows.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted">No changes recorded.</li>}

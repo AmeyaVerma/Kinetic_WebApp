@@ -30,6 +30,10 @@ export interface DocCompany {
   tel: string
   email: string
   website: string
+  /** Printed in the letterhead of the revised formats (17 Dec 2026); optional so older saved snapshots still read. */
+  gstin?: string | null
+  pan?: string | null
+  cin?: string | null
 }
 
 export interface DocContainerRow {

@@ -8,7 +8,7 @@ import { useAccess } from '../../lib/access'
 import { useCfsTenant, useRows, fmtDT } from '../../lib/cfs/core'
 import { useAuthStore } from '../../store/useAuthStore'
 import { Card, Chip, ErrorLine, Input, Lab, Note, NoAccess, Select, Table, Td, Tr } from '../../components/cfs/ui'
-import { CfsTariffs } from './CfsTariffs'
+import { CfsChargeMaster, CfsTariffs } from './CfsTariffs'
 
 type Row = Record<string, string | number | null>
 function Browse({ table, cols, search }: { table: string; cols: { k: string; label: string; right?: boolean }[]; search: string[] }) {
@@ -82,18 +82,22 @@ export function CfsMastersPage() {
   const a = useAccess()
   const [tab, setTab] = useState('customers')
   const m = a.can('cfs.masters.view')
-  const tabs = [...(m ? [{ key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
+  const tabs = [...(m ? [{ key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
   const active = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key
   if (!tabs.length) return <NoAccess what="masters" />
   return (
     <>
-      <PageHeader title="Masters and tariffs" subtitle="Customers, vendors and items come from Zoho and keep their Zoho ID. Tariffs are per customer and CFS." />
+      <PageHeader title="Masters and tariffs" subtitle="Customers, vendors and items come from Zoho and keep their Zoho ID. CHA, shipper, consignee, shipping line and vessel are added from the job order. Tariffs are per customer and CFS." />
       <div className="mb-5"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>
       {active === 'customers' && <Browse table="cfs_customers" search={['name', 'gstin', 'city']} cols={[{ k: 'name', label: 'Customer' }, { k: 'gstin', label: 'GSTIN' }, { k: 'city', label: 'City' }, { k: 'state', label: 'State' }, { k: 'zoho_id', label: 'Zoho ID' }, { k: 'status', label: 'Status' }]} />}
       {active === 'vendors' && <Browse table="cfs_vendors" search={['name', 'gstin', 'city']} cols={[{ k: 'name', label: 'Vendor' }, { k: 'gstin', label: 'GSTIN' }, { k: 'tds_pct', label: 'TDS %', right: true }, { k: 'tds_section', label: 'TDS section' }, { k: 'city', label: 'City' }, { k: 'status', label: 'Status' }]} />}
       {active === 'items' && <Browse table="cfs_items" search={['name', 'sac']} cols={[{ k: 'name', label: 'Item' }, { k: 'sac', label: 'SAC' }, { k: 'gst_rate', label: 'GST %', right: true }, { k: 'zoho_id', label: 'Zoho ID' }, { k: 'status', label: 'Status' }]} />}
+      {active === 'parties' && <Browse table="cfs_parties" search={['name', 'kind', 'address']} cols={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind' }, { k: 'address', label: 'Address' }, { k: 'gstin', label: 'GSTIN' }]} />}
+      {active === 'lines' && <Browse table="cfs_lines" search={['name']} cols={[{ k: 'name', label: 'Shipping line' }]} />}
+      {active === 'vessels' && <Browse table="cfs_vessels" search={['name']} cols={[{ k: 'name', label: 'Vessel' }]} />}
       {active === 'lists' && <Lists canEdit={a.can('cfs.masters.use')} />}
       {active === 'tariffs' && <CfsTariffs canEdit={a.can('cfs.tariffs.use')} />}
+      {active === 'charges' && <CfsChargeMaster canEdit={a.can('cfs.tariffs.use')} />}
       {active === 'sync' && <SyncLog canEdit={a.can('cfs.masters.use')} />}
       {a.can('cfs.masters.view') && active === 'lists' && <Note>CHAs are added from the job order when first used.</Note>}
     </>

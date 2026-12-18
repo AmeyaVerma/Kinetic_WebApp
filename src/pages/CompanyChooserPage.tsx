@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Lock, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
-import { ROLE_LABELS } from '../lib/rbac'
 import { companyKindOf } from '../lib/company'
-import { trimMargins } from '../lib/useCompanyBrand'
+import { trimMargins, rksLogoSrc } from '../lib/useCompanyBrand'
 import { supabase } from '../lib/supabaseClient'
 import { takeSignedIn } from '../lib/authTransition'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
 import { reducedMotion } from '../components/ui/motion'
+import { applySavedTheme } from '../lib/themePref'
+import { useUiStore } from '../store/useUiStore'
 
 /**
  * Which company am I working in? (spec A2, K23, brief RKS_LOGIN_CHOOSER_V2)
@@ -17,13 +18,14 @@ import { reducedMotion } from '../components/ui/motion'
  * Kinetic and RKS are separate GST-registered businesses that share a login, so the choice is made deliberately. Someone who belongs to
  * one company never sees this. The Fedrex card is a static placeholder (no company behind it yet).
  * After a fresh sign-in the sign-in page fades out over the cards (0.6 s), the cards rise one after another, and picking one fades the
- * other two and scales the chosen card before the app opens. A page reload shows the cards without the sign-in ghost.
+ * other two and scales the chosen card before the app opens.
+ * Siddharth 39: all three cards wear the same look; only the "Last used" tag tells the last company apart. A page reload shows the cards without the sign-in ghost.
  */
 function WarehouseMark() {
   return (
     <svg width="32" height="32" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <path d="M10 34V18l14-7 14 7v16" stroke="#475569" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M16 34v-9h16v9M16 29h16" stroke="#475569" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M10 34V18l14-7 14 7v16" stroke="var(--text-2)" strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M16 34v-9h16v9M16 29h16" stroke="var(--text-2)" strokeWidth="2" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -32,7 +34,7 @@ function WarehouseMark() {
 function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; isWarehouse?: boolean }) {
   if (isWarehouse) return <WarehouseMark />
   if (mark) return <img src={mark} alt="" className="max-h-full max-w-full object-contain" />
-  return <span className="text-lg font-extrabold tracking-tight text-[#0F3D3A]">{letter}</span>
+  return <span className="text-lg font-extrabold tracking-tight text-accent">{letter}</span>
 }
 const ORDER = { kinetic: 0, rks: 1, fedrex: 2 }
 type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean; locked?: boolean }
@@ -40,9 +42,6 @@ type Card = { key: string; id?: string; name: string; type: string; mark?: strin
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
   const [logos, setLogos] = useState<Map<string, string>>(new Map())
-  // Fedrex card counts (open job orders, in CFS, approvals waiting); only a Fedrex member gets numbers back
-  const [fx, setFx] = useState<{ open_jo: number; in_cfs: number; approvals: number } | null>(null)
-  useEffect(() => { void supabase.rpc('cfs_chooser_counts').then(({ data, error }) => { if (!error && data) setFx((Array.isArray(data) ? data[0] : data) as { open_jo: number; in_cfs: number; approvals: number }) }) }, [companies.length])
   const [picked, setPicked] = useState<string | null>(null)
   // R1c: every company is listed; the ones this person has no membership in are shown locked. Falls back to the member-only list.
   const [all, setAll] = useState<{ id: string; name: string; has_access: boolean }[] | null>(null)
@@ -51,6 +50,12 @@ export function CompanyChooserPage() {
   const [ghost, setGhost] = useState(() => takeSignedIn())
   const row = useRef<HTMLDivElement>(null)
   const still = reducedMotion()
+  // 45: the saved theme is applied here already, so what the chooser shows is what the app opens in
+  const userId = profile?.id
+  useEffect(() => {
+    if (!userId) return
+    applySavedTheme(userId, (m) => { if (m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
+  }, [userId])
 
   useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 700); return () => clearTimeout(t) }, [ghost])
 
@@ -73,16 +78,16 @@ export function CompanyChooserPage() {
   }, [companies.length])
 
   const lastId = lastCompanyId()
-  const hasLast = !!lastId && companies.some((c) => c.id === lastId)
 
   const listed = all && all.length ? all.map((t) => ({ id: t.id, name: t.name, locked: !t.has_access && !companies.some((c) => c.id === t.id) })) : companies.map((c) => ({ id: c.id, name: c.name, locked: false }))
   const cards: Card[] = listed
-    .filter((c) => !(c.locked && companyKindOf(c.name) === 'fedrex')) // a non-member never sees a Fedrex card, not even locked
+    // Final decisions (Company picker): all three companies show to everyone; one without access says "No access"
     .sort((a, b) => ORDER[companyKindOf(a.name)] - ORDER[companyKindOf(b.name)])
     .map((c) => {
       const kind = companyKindOf(c.name)
       return {
-        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: logos.get(c.id), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
+        // Final decisions: only the logos are fixed: the bundled screen logo where there is one (Kinetic, Fedrex), RKS's own stored logo or its kept copy
+        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: kind === 'kinetic' ? '/brand/kinetic-line.png' : kind === 'fedrex' ? '/brand/fedrex.png' : logos.get(c.id) ?? rksLogoSrc(), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
         name: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex' : c.name,
         type: kind === 'kinetic' ? 'NVOCC · Container Liner' : kind === 'rks' ? 'Freight Forwarding · Mumbai' : kind === 'fedrex' ? 'CFS / Warehouse' : '',
       }
@@ -127,7 +132,7 @@ export function CompanyChooserPage() {
       <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--c-line)] bg-[var(--c-card)]/90 px-5 text-sm font-semibold backdrop-blur-md md:px-10">
         <ShippingDeskLogo size={32} className="whitespace-nowrap text-[var(--c-ink)]" />
         <div className="flex items-center gap-3">
-          <span className="hidden truncate font-medium text-[var(--c-mut)] sm:inline">{profile ? `${profile.name} · ${ROLE_LABELS[profile.role] ?? profile.role}` : ''}</span>
+          <span className="hidden truncate font-medium text-[var(--c-mut)] sm:inline">{profile ? profile.name : '' /* final decisions: the name only, no role */}</span>
           <ThemeMoonButton />
           <button type="button" onClick={() => void signOut()} aria-label="Log out" title="Log out" className="text-[var(--c-mut)] hover:text-[var(--c-ink)]"><LogOut size={16} /></button>
         </div>
@@ -139,7 +144,6 @@ export function CompanyChooserPage() {
         <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-7 md:flex-row">
           {cards.map((c, i) => {
             const isLast = !c.locked && !!c.id && c.id === lastId
-            const isHero = c.live && (isLast || (!hasLast && c.letter === 'R'))
             return (
               <button
                 key={c.key}
@@ -147,46 +151,35 @@ export function CompanyChooserPage() {
                 data-last={isLast}
                 aria-disabled={!c.live}
                 onClick={() => open(c)}
-                className={`chooser-card card-rise relative flex min-h-[340px] w-full flex-col overflow-hidden rounded-[24px] p-7 text-left md:h-[390px] md:w-[320px] ${
-                  isHero ? 'chooser-card-hero' : 'chooser-card-pearl'
-                } ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
+                className={`chooser-card chooser-card-pearl card-rise relative flex min-h-[340px] w-full flex-col overflow-hidden rounded-[24px] p-7 text-left md:h-[390px] md:w-[320px] ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
                 style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
                 <div className="relative z-10 flex items-center justify-between gap-2">
-                  <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-[#E2E8F0] bg-white p-2 shadow-sm">
-                    <Tile mark={c.letter === 'F' && c.live ? '/brand/fedrex.png' : c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
+                  <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-border bg-white p-2 shadow-sm">
+                    <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
                   </span>
                   {c.locked && <Lock size={18} className="text-[var(--c-mut)]" aria-label="Locked" />}
                   {isLast && (
-                    <span className="rounded-full border border-[#5EEAD4]/30 bg-[#2DD4BF]/15 px-2.5 py-1 text-[11px] font-bold text-[#5EEAD4]">
+                    <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-bold text-accent">
                       Last used
                     </span>
                   )}
                 </div>
 
                 <div className="relative z-10 mt-6">
-                  <span className={`block text-[22px] font-extrabold tracking-[-0.02em] ${isHero ? 'text-white' : 'text-[var(--c-ink)]'}`}>
+                  <span className="block text-[22px] font-extrabold tracking-[-0.02em] text-[var(--c-ink)]">
                     {c.name}
                   </span>
-                  <span className={`mt-1.5 block text-[13.5px] ${isHero ? 'text-[#CCFBF1]/85' : 'text-[var(--c-mut)]'}`}>
-                    {c.type}
-                  </span>
-                  {c.letter === 'F' && c.live && fx && (
-                    <span className={`mt-3 block text-[12.5px] ${isHero ? 'text-[#CCFBF1]/85' : 'text-[var(--c-mut)]'}`}>{fx.open_jo} open job orders · {fx.in_cfs} in CFS · {fx.approvals} approvals waiting</span>
-                  )}
+                  {/* Final decisions (Company picker): no extra info line on the cards */}
                 </div>
 
                 <span
                   className={`relative z-10 mt-auto block w-full rounded-[12px] py-3 text-center text-[13.5px] ${
-                    isHero
-                      ? 'bg-[#2DD4BF] font-bold text-[#042F2E]'
-                      : c.live
-                        ? 'bg-[#0F172A] font-bold text-white dark:bg-[#1E293B]'
-                        : 'bg-[#EEF2F6] font-semibold text-[#64748B] dark:bg-[#162235] dark:text-[#94A3B8]'
+                    c.live ? 'bg-accent font-bold text-accent-ink' : 'bg-surface-head font-semibold text-text-muted'
                   }`}
                 >
-                  {isHero ? `Open ${c.name} →` : c.locked ? 'No access. Ask Admin' : c.live ? `Open ${c.name}` : 'Coming soon'}
+                  {c.locked ? 'No access' : c.live ? `Open ${c.name}` : 'Coming soon'}
                 </span>
               </button>
             )

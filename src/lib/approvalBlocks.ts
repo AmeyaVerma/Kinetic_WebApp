@@ -14,9 +14,13 @@ export const BLOCKS: { key: BlockKey; label: string }[] = [
   { key: 'portal', label: 'Portal' },
 ]
 
-const MONEY: string[] = ['booking_costing', 'invoice', 'mark_as_paid', 'credit_note', 'invoice_note', 'invoice_release', 'invoice_identity', 'vendor_bill_variance', 'detention_waiver_early', 'agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry', 'credit_hold', 'discount']
+const MONEY: string[] = ['booking_costing', 'invoice', 'mark_as_paid', 'credit_note', 'invoice_note', 'invoice_release', 'invoice_identity', 'vendor_bill_variance', 'detention_waiver_early', 'dnd_waiver', 'do_release', 'agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry', 'credit_hold', 'discount',
+  // P9: a portal waiver or statement dispute is about money, so it sits here and is never bulk-approved
+  'portal_waiver', 'portal_soa_dispute']
 const MNR: string[] = ['repair_estimate']
-const PORTAL: string[] = ['portal_account', 'booking_request', 'document_request']
+const PORTAL: string[] = ['portal_account', 'booking_request', 'document_request',
+  // P9 (SQL 1010): what customers and agents ask for on the Kinetic portal
+  'portal_si', 'portal_vgm', 'portal_bl_approve', 'portal_bl_change', 'portal_waiver', 'portal_do_request', 'portal_payment_proof', 'portal_gate_event', 'portal_survey', 'portal_soa_dispute', 'portal_soa_confirm', 'portal_hbl_change']
 
 /** Removed from the queue for good (the rules no longer allow them). Old rows stay in the database. */
 export const HIDDEN_TYPES: string[] = ['booking_delete', 'quotation_margin']

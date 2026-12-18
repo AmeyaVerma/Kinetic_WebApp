@@ -16,18 +16,21 @@ export function VgmPanel({ booking, canEdit, actor }: { booking: Booking; canEdi
   const nos = (booking.containerDetails ?? []).map((c) => c.containerNo ?? '').filter((n) => n.trim() !== '')
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('booking_vgm').select('*').eq('booking_id', booking.id)
+    // bug 18: the table is keyed on the booking's row id (dbId), not its booking number
+    if (!booking.dbId) { setRows([]); return }
+    const { data } = await supabase.from('booking_vgm').select('*').eq('booking_id', booking.dbId)
     setRows((data ?? []) as VgmRow[])
-  }, [booking.id])
+  }, [booking.dbId])
   useEffect(() => { void load() }, [load])
 
   const save = async (no: string) => {
     const d = draft[no]
     const w = Number(d?.w)
     if (!(w > 0)) { setMsg('Enter the VGM weight in kg.'); return }
+    if (!booking.dbId) { setMsg('Save the booking first.'); return }
     setMsg(null)
     const { error } = await supabase.from('booking_vgm').upsert(
-      { booking_id: booking.id, container_no: no, weight_kg: w, method: d?.m || METHODS[0], declared_by: actor, declared_at: new Date().toISOString() },
+      { booking_id: booking.dbId, container_no: no, weight_kg: w, method: d?.m || METHODS[0], declared_by: actor, declared_at: new Date().toISOString() },
       { onConflict: 'booking_id,container_no' })
     if (error) { setMsg(error.message); return }
     setDraft((x) => { const n = { ...x }; delete n[no]; return n })

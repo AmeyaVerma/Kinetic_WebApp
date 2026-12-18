@@ -1,12 +1,28 @@
 import type { ReactNode } from 'react'
+import { useInTab } from './inTab'
 
-/** Page title (22/700), a quiet subtitle, and the actions on the right. Give at most one primary button in `actions`. */
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+/** Page title (20 / 600), a quiet subtitle, optional tag next to the title (e.g. <AdminOnlyTag />), and the actions on the right.
+ *  Give at most one primary button in `actions`. */
+export function PageHeader({ title, subtitle, actions, tag }: { title: string; subtitle?: ReactNode; actions?: ReactNode; tag?: ReactNode }) {
+  // Inside a tab of a merged page the page title is already shown above the tabs, so only the description and buttons stay
+  const inTab = useInTab()
+  if (inTab) {
+    if (!subtitle && !actions) return null
+    return (
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">{subtitle && <p className="text-fs-body text-text-muted">{subtitle}</p>}</div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    )
+  }
   return (
-    <div className="mb-[22px] flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-[22px] font-bold tracking-[-0.01em] text-ink">{title}</h1>
-        {subtitle && <p className="mt-[3px] text-[13.5px] text-mut">{subtitle}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-sans text-fs-title font-semibold tracking-[-0.01em] text-text">{title}</h1>
+          {tag}
+        </div>
+        {subtitle && <p className="mt-1 text-fs-body text-text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

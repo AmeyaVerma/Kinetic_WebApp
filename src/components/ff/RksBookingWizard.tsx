@@ -1,4 +1,7 @@
-import { useCompanyKind } from '../../lib/company'
+import { PodTerminalPicker } from './PodTerminalPicker'
+import { NewBooking } from '../rks-booking/NewBooking'
+import { uploadFiles } from '../../lib/ffDocs'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Modal } from '../ui/Modal'
@@ -13,8 +16,10 @@ import { useIncoterms } from '../../lib/useMasterCodes'
 import type { FfMode } from '../../lib/types'
 import { upperRef } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
+import { LineBookingNoWarning } from '../rks-booking/LineBookingNoWarning'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { MasterKey } from '../../lib/masterPickers'
+import { profitTone } from '../../lib/profitTone'
 
 /** A picked master value that may still wait for approval: the name is kept, the id only when the master has it. */
 interface Pick { id: string | null; name: string }
@@ -45,7 +50,13 @@ const waitForDbId = async (ref: string): Promise<string | null> => {
  * the shipping line and its booking number; the agent from RKS's own list; HBL and MBL freight terms; and Rates with sell only.
  * Every master-backed field is the one shared MasterPicker, so a value that is not in the master can be added from here.
  */
-export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reuseOf, draft }: { draft?: { id: string; step: number; payload: Record<string, unknown> } | null; open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null; /** Reuse booking: the same form, empty, saved into this existing booking (same number) with a reason. */ reuseOf?: { dbId: string; ref: string } | null }) {
+/** New booking opens the redesigned form (T3, 07 New booking); Reuse booking keeps this form. */
+export function RksBookingWizard(props: Parameters<typeof RksBookingWizardOld>[0]) {
+  if (!props.reuseOf) return <NewBooking open={props.open} onClose={props.onClose} onCreated={props.onCreated} draft={props.draft} initialAgentId={props.initialAgentId} />
+  return <RksBookingWizardOld {...props} />
+}
+
+function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf, draft }: { draft?: { id: string; step: number; payload: Record<string, unknown> } | null; open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null; /** Reuse booking: the same form, empty, saved into this existing booking (same number) with a reason. */ reuseOf?: { dbId: string; ref: string } | null }) {
   const createFfShipment = useDataStore((s) => s.createFfShipment)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [reuseReason, setReuseReason] = useState('')
@@ -61,6 +72,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
 
   const [receipt, setReceipt] = useState<Pick>(NONE)
   const [loading, setLoading] = useState<Pick>(NONE)
+  const [terminal, setTerminal] = useState('') // follows the Port of Destination
   const [destination, setDestination] = useState<Pick>(NONE)
   const [fpod, setFpod] = useState<Pick>(NONE) // Final Destination (optional), the same field as the DSR's FPOD
 
@@ -106,6 +118,8 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [polEta, setPolEta] = useState('')
   const [polEtd, setPolEtd] = useState('')
   const [podEta, setPodEta] = useState('')
+  const [podEtd, setPodEtd] = useState('') // G3: needs migration 0553; only sent when typed
+  const [msdsFile, setMsdsFile] = useState<File | null>(null) // G3: MSDS picked here, uploaded after the booking is saved
 
   const [line, setLine] = useState<Pick>(NONE)
   const [lineBookingNo, setLineBookingNo] = useState('')
@@ -121,13 +135,13 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [special, setSpecial] = useState('')
   const [daysOfCredit, setDaysOfCredit] = useState(0)
   const [rates, setRates] = useState<RateLine[]>([])
-  // A22: smart defaults from this party's last bookings through the same port of loading (RKS only, suggestions only; one click applies them).
+  // A22: smart defaults from this party's last bookings through the same port of loading (RKS and Kinetic KLF, suggestions only; one click applies them).
   type Sug = { n: number; agent?: { id: string; name: string } | null; line?: { id: string; name: string } | null; vessel?: { id: string; name: string } | null; incoterm?: string | null; free_days?: number | null; fpod?: { id: string | null; name: string } | null; commodity?: string | null }
   const [sug, setSug] = useState<Sug | null>(null)
   const [sugGone, setSugGone] = useState(false)
   useEffect(() => {
     setSug(null); setSugGone(false)
-    if (isKinetic || !customer.id || !loading.id) return
+    if (!customer.id || !loading.id) return // 1014: Kinetic's KLF gets the same suggestions as RKS
     let live = true
     void (async () => { const { data } = await supabase.rpc('rks_booking_suggestions', { p_party: customer.id, p_pol: loading.id }); if (live && data && (data as Sug).n >= 2) setSug(data as Sug) })()
     return () => { live = false }
@@ -179,23 +193,17 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [error, setError] = useState('')
   const isAdmin = useCurrentUser()?.role === 'admin'
   const isAdminUser = isAdmin
-  const [waiver, setWaiver] = useState('')
-  const [waiverMsg, setWaiverMsg] = useState('')
-  const approveWithoutIec = async () => {
-    setWaiverMsg('')
-    const { error: e } = await supabase.rpc('waive_iec_gstin', { p_party: customer.id, p_reason: waiver })
-    if (e) { setWaiverMsg(e.message); return }
-    setError(''); setWaiver(''); setWaiverMsg('Approved. Press Confirm booking again.')
-  }
+  // 17 Dec (SQL 1275): the IEC / GSTIN first-booking check and its "add with a reason" waiver are gone; the GSTIN is checked when an invoice is made
   const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
   const [creditInfo, setCreditInfo] = useState<{ limit: number; days: number } | null>(null)
 
   const isAir = mode === 'Air'
-  const isSea = !isAir
+  const isSea = mode.startsWith('Sea') // G3: Road has no vessel
   const kind: LaneKind = laneKindOf(mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   // Kinetic's Final Destination comes from its own city/ICD list (KP0 answer 4); RKS keeps the port list. The id lands in the same fpod_port_id column.
   const isKinetic = useCompanyKind() === 'kinetic'
+  const rksCompany = useFfKind() === 'rks' // 1016: RKS reuse needs no approval; 1020: Kinetic freight too
   const fpodMaster: MasterKey = kind !== 'air' && isKinetic ? 'icd' : portMaster
   // Spec A5/D2: only the commodity is required with the booking party, Import/Export, the mode and the three ports.
   const cargoOk = !!commodity.trim()
@@ -256,13 +264,13 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         mode, booking_type: bookingType, customer_id: customer.id, customer_name: isConsol ? 'Consolidation (multiple shippers)' : customer.name,
         booking_party_id: customer.id,
         shipper: shipper.name, shipper_party_id: shipper.id, consignee: consignee.name, consignee_party_id: consignee.id, notify_party: notify.name, notify_party_id: notify.id,
-        origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id,
-        destination: destination.name, destination_port_id: destination.id, fpod: fpod.name || null, fpod_port_id: fpod.id, incoterm,
+        origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id, terminal: isSea ? terminal || null : null,
+        destination: destination.name, destination_port_id: destination.id, fpod: fpod.name || null, fpod_port_id: fpod.id, incoterm: incoterm || null,
         sell_amount: isConsol ? 0 : Math.round(rateTotalUsd(rates) * 100) / 100, is_consol_parent: isConsol, special_handling: special || null, days_of_credit: daysOfCredit,
         commodity: commodity.trim(), hs_code: hsCode, packages: packages.trim(), package_type: packageType.trim(), net_weight_kg: grossWeight.trim() && Number.isFinite(Number(grossWeight)) ? Number(grossWeight) : null,
         volume_m3: volume ? Number(volume) : null, hazmat_status: hazardous ? 'Haz' : 'Non-Haz',
         vessel_name: isSea ? vessel.name || null : null, voyage_no: isSea ? voyage || null : null, vessel_id: isSea ? vessel.id : null, voyage_id: isSea ? voyageId : null,
-        pol_eta: isSea ? polEta || null : null, pol_etd: isSea ? polEtd || null : null, pod_eta: isSea ? podEta || null : null,
+        pol_eta: isSea ? polEta || null : null, pol_etd: isSea ? polEtd || null : null, pod_eta: isSea ? podEta || null : null, ...(isSea && podEtd ? { pod_etd: podEtd } : {}),
         line_id: line.id, line_name: line.name || null, line_booking_no: lineBookingNo || null,
         agent_ref: agent.id, agent_name: agent.name || null, agent_booking_no: agentBookingNo || null,
         hbl_freight_terms: hblTerms || null, mbl_freight_terms: mblTerms || null,
@@ -345,6 +353,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
     if (rates.length > 0 && dbIdNew) await saveRateLines(dbIdNew, [], rates)
     const conRows = cons.filter((c) => c.no.trim())
     if (conRows.length > 0 && dbIdNew) await supabase.from('ff_containers').insert(conRows.map((c) => ({ ff_shipment_id: dbIdNew, container_no: c.no.trim().toUpperCase(), size_type: c.size || null })))
+    if (hazardous && msdsFile && dbIdNew) { const e = await uploadFiles(dbIdNew, 'MSDS', [msdsFile]); if (e) setError(`Booking saved, but the MSDS was not uploaded: ${e}`) }
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     setBusy(false)
     reset()
@@ -356,7 +365,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
       open={open}
       onClose={() => { reset(); onClose() }}
       title={reuseOf ? `Reuse booking ${reuseOf.ref}` : 'New booking'}
-      subtitle={reuseOf ? 'All fields start empty and are saved into this same booking, keeping its number. The old details are kept in the history and the old documents stay under Previous use.' : "Import or Export first. Required: commodity. Every list below comes from a master; type a missing value and add it to the master from here."}
+      subtitle={reuseOf ? 'All fields start empty and are saved into this same booking, keeping its number. Nothing of the old use is copied: its ticks, documents, draft invoices, mails and to-dos move to Previous use and the history.' : "Import or Export first. Required: commodity. Every list below comes from a master; type a missing value and add it to the master from here."}
       wide
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
@@ -382,7 +391,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         {draftMsg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{draftMsg}</p>}
         {step === 1 && (<>
         {reuseOf && (
-          <Section title="Reason (required)" hint="Why is this booking being reused? It is logged with who and when, and shown to the Admin who approves it.">
+          <Section title="Reason (required)" hint={!rksCompany ? 'Why is this booking being reused? It is logged with who and when, and shown to the Admin who approves it.' : 'Why is this booking being reused? It is logged with who and when in the booking history.'}>
             <TextInput value={reuseReason} onChange={(e) => setReuseReason(e.target.value)} placeholder="For example: customer cancelled, booking given to another customer" />
           </Section>
         )}
@@ -404,7 +413,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Mode">
             <Select value={mode} onChange={(e) => changeMode(e.target.value as FfMode)}>
-              <option>Sea FCL</option><option>Sea LCL</option><option>Air</option>
+              <option>Sea FCL</option><option>Sea LCL</option><option>Air</option><option>Road</option>
             </Select>
           </Field>
           {mode === 'Sea LCL' && (
@@ -417,45 +426,38 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
           )}
         </div>
 
-        {!isAdmin && /IEC and GSTIN are needed|tax or company ID before the first booking/.test(error) && <p className="text-xs font-medium text-wa">Ask Admin to approve this customer. Admin can add the customer without them, with a reason.</p>}
-        {isAdmin && customer.id && /IEC and GSTIN are needed|tax or company ID before the first booking/.test(error) && (
-          <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
-            <p className="text-xs text-heading">IEC and GSTIN (or, for a foreign customer, its country and tax ID) are needed before the first booking. Add with a reason; the reason is kept on the customer and audited.</p>
-            <div className="flex gap-2"><TextInput value={waiver} onChange={(e) => setWaiver(e.target.value)} placeholder="Reason (required)" /><Button size="sm" disabled={!waiver.trim()} onClick={() => void approveWithoutIec()}>Add with a reason</Button></div>
-          </div>
-        )}
-        {waiverMsg && <p className="text-xs text-muted">{waiverMsg}</p>}
         {overdue && (
           <p className="rounded-btn border border-[#FECACA] bg-ers px-4 py-3 text-sm font-medium text-er">
-            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.{creditInfo ? ` Credit limit ${creditInfo.limit.toLocaleString()}, ${creditInfo.days} days.` : ''}
+            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.{creditInfo && isAdmin ? ` Credit limit ${creditInfo.limit.toLocaleString()}, ${creditInfo.days} days.` : ''}
           </p>
         )}
         <Section title="Parties" hint="From the Parties master.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {!isConsol && (
               <Field label="Booking party (customer)" required>
-                <PartySearchField allowAdd value={customer.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer..." onSelect={(p) => setCustomer({ id: p.id, name: p.name })} />
+                <PartySearchField allowAdd value={customer.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer..." onSelect={(p) => setCustomer({ id: p.id, name: p.name })} onClear={() => setCustomer(NONE)} />
               </Field>
             )}
-            <Field label="Shipper"><PartySearchField allowAdd value={shipper.name} roles={['Exporter']} commercialRole="Customer" placeholder="Search shipper..." onSelect={(p) => setShipper({ id: p.id, name: p.name })} /></Field>
-            <Field label="Consignee"><PartySearchField allowAdd value={consignee.name} roles={['Importer']} commercialRole="Customer" placeholder="Search consignee..." onSelect={(p) => setConsignee({ id: p.id, name: p.name })} /></Field>
-            <Field label="Notify party"><PartySearchField allowAdd value={notify.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search notify party..." onSelect={(p) => setNotify({ id: p.id, name: p.name })} /></Field>
+            <Field label="Shipper"><PartySearchField allowAdd value={shipper.name} roles={['Exporter']} commercialRole="Customer" placeholder="Search shipper..." onSelect={(p) => setShipper({ id: p.id, name: p.name })} onClear={() => setShipper(NONE)} /></Field>
+            <Field label="Consignee"><PartySearchField allowAdd value={consignee.name} roles={['Importer']} commercialRole="Customer" placeholder="Search consignee..." onSelect={(p) => setConsignee({ id: p.id, name: p.name })} onClear={() => setConsignee(NONE)} /></Field>
+            <Field label="Notify party"><PartySearchField allowAdd value={notify.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search notify party..." onSelect={(p) => setNotify({ id: p.id, name: p.name })} onClear={() => setNotify(NONE)} /></Field>
           </div>
         </Section>
 
         <Section title="Lane" hint={isAir ? 'From the airport master.' : 'From the ports master.'}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Port of Receipt" required>
-              <MasterPicker master={portMaster} value={receipt.name} onPick={(p) => setReceipt({ id: p.id, name: p.name })} />
+              <MasterPicker master={portMaster} value={receipt.name} onPick={(p) => setReceipt({ id: p.id, name: p.name })} onClear={() => setReceipt(NONE)} />
             </Field>
             <Field label="Port of Loading" required>
-              <MasterPicker master={portMaster} value={loading.name} onPick={(p) => setLoading({ id: p.id, name: p.name })} />
+              <MasterPicker master={portMaster} value={loading.name} onPick={(p) => setLoading({ id: p.id, name: p.name })} onClear={() => setLoading(NONE)} />
             </Field>
             <Field label="Port of Destination" required>
-              <MasterPicker master={portMaster} value={destination.name} onPick={(p) => setDestination({ id: p.id, name: p.name })} />
+              <MasterPicker master={portMaster} value={destination.name} onPick={(p) => { if (p.id !== destination.id) setTerminal(''); setDestination({ id: p.id, name: p.name }) }} onClear={() => { setTerminal(''); setDestination(NONE) }} />
             </Field>
+            {isSea && <Field label="Terminal (Port of destination)"><PodTerminalPicker portId={destination.id} value={terminal} onChange={setTerminal} /></Field>}
             <Field label="Final Destination">
-              <MasterPicker master={fpodMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} />
+              <MasterPicker master={fpodMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} onClear={() => setFpod(NONE)} />
             </Field>
           </div>
         </Section>
@@ -472,24 +474,25 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Commodity" required help="What is being shipped, in plain words, for example Cotton garments. This is the only cargo detail that must be filled in."><TextInput value={commodity} onChange={(e) => setCommodity(e.target.value)} placeholder="e.g. General cargo" /></Field>
             <Field label="Packages"><TextInput value={packages} onChange={(e) => setPackages(e.target.value)} inputMode="numeric" /></Field>
-            <Field label="Package type"><MasterPicker master="package_type" value={packageType} onPick={(p) => setPackageType(p.name)} placeholder="Search package type..." /></Field>
+            <Field label="Package type"><MasterPicker master="package_type" value={packageType} onPick={(p) => setPackageType(p.name)} onClear={() => setPackageType('')} placeholder="Search package type..." /></Field>
             <Field label="Net weight (kg)"><TextInput value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} inputMode="decimal" /></Field>
             <Field label="Volume (cbm)"><TextInput value={volume} onChange={(e) => setVolume(e.target.value)} inputMode="decimal" /></Field>
             <Field label="HS codes"><HsCodesField value={hsCode} onChange={setHsCode} /></Field>
-            <Field label="Incoterm"><Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>{incoterms.map((i) => <option key={i}>{i}</option>)}</Select></Field>
+            <Field label="Incoterm"><Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}><option value="">Not set</option>{incoterms.map((i) => <option key={i}>{i}</option>)}</Select></Field>
             <Field label="Hazardous">
               <Select value={hazardous ? 'yes' : 'no'} onChange={(e) => setHazardous(e.target.value === 'yes')}>
                 <option value="no">Non-hazardous</option>
                 <option value="yes">Hazardous, MSDS required</option>
               </Select>
             </Field>
+            {hazardous && <Field label="MSDS file (PDF, JPG, PNG, DOCX)"><input type="file" accept=".pdf,.jpg,.jpeg,.png,.docx" onChange={(e) => setMsdsFile(e.target.files?.[0] ?? null)} className="text-sm" /></Field>}
           </div>
         </Section>
 
         {isSea && (
           <Section title="Vessel" hint="Vessel from the Vessels master. The dates are the vessel's schedule: arrival and departure at the port of loading, arrival at the port of destination.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field label="Vessel name"><MasterPicker master="vessel" value={vessel.name} onPick={(p) => setVessel({ id: p.id, name: p.name })} /></Field>
+              <Field label="Vessel name"><MasterPicker master="vessel" value={vessel.name} onPick={(p) => setVessel({ id: p.id, name: p.name })} onClear={() => setVessel(NONE)} /></Field>
               <Field label="Voyage">
                 <TextInput
                   list="rks-wiz-voyages"
@@ -520,7 +523,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
                     ))}
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => void addVoyageToMaster()}>{isAdmin ? 'Save to master' : 'Send for approval'}</Button>
+                    <Button size="sm" onClick={() => void addVoyageToMaster()}>Save to master</Button>
                     <Button size="sm" variant="ghost" onClick={() => setAddingVoyage(false)}>Cancel</Button>
                   </div>
                 </div>
@@ -528,6 +531,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
               <Field label="POL ETA"><TextInput type="date" value={polEta} disabled={!!voyageId} onChange={(e) => setPolEta(e.target.value)} /></Field>
               <Field label="POL ETD"><TextInput type="date" value={polEtd} disabled={!!voyageId} onChange={(e) => setPolEtd(e.target.value)} /></Field>
               <Field label="POD ETA"><TextInput type="date" value={podEta} disabled={!!voyageId} onChange={(e) => setPodEta(e.target.value)} /></Field>
+              <Field label="POD ETD"><TextInput type="date" value={podEtd} onChange={(e) => setPodEtd(e.target.value)} /></Field>
               {voyageId && <p className="col-span-full text-[11px] text-muted">The dates come from the vessel master; change them there. A voyage can also be added on the booking after it is saved.</p>}
             </div>
           </Section>
@@ -536,15 +540,15 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         {isSea && (
           <Section title="Line" hint="The shipping line from the Lines master, and the booking number the line gave us.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Shipping line"><MasterPicker master="line" value={line.name} onPick={(p) => setLine({ id: p.id, name: p.name })} /></Field>
-              <Field label="Line's booking number"><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /></Field>
+              <Field label="Shipping line"><MasterPicker master="line" value={line.name} onPick={(p) => setLine({ id: p.id, name: p.name })} onClear={() => setLine(NONE)} /></Field>
+              <Field label="Line booking no."><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /><LineBookingNoWarning value={lineBookingNo} /></Field>
             </div>
           </Section>
         )}
 
-        <Section title="Agent" hint="From RKS's own agent list.">
+        <Section title="Agent" hint="From the company's own agent list.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Agent"><MasterPicker master="agent" value={agent.name} onPick={(p) => setAgent({ id: p.id, name: p.name })} /></Field>
+            <Field label="Agent"><MasterPicker master="agent" value={agent.name} onPick={(p) => setAgent({ id: p.id, name: p.name })} onClear={() => setAgent(NONE)} /></Field>
             <Field label="Agent booking no." help="The agent's own reference for this shipment. Up to 40 characters, saved in capitals."><TextInput value={agentBookingNo} maxLength={40} onChange={(e) => setAgentBookingNo(upperRef(e.target.value))} placeholder="The agent's own reference" /></Field>
           </div>
         </Section>
@@ -583,25 +587,23 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
           </div>
         </Section>
 
-        <Section title="Rates" hint="What the customer is charged. Sell only; there is no buy side here.">
-          <RateLinesEditor lines={rates} onChange={setRates} />
+        <Section title={isAdmin ? 'Rates' : 'Special handling'} hint={isAdmin ? 'What the customer is charged. Sell only; there is no buy side here.' : 'Rates are added by an Admin after you save.'}>
+          {isAdmin && <RateLinesEditor lines={rates} onChange={setRates} />}
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special handling"><TextInput value={special} onChange={(e) => setSpecial(e.target.value)} placeholder="None" /></Field>
-            <Field label="Days of credit">
-              <TextInput type="number" min={0} max={75} value={daysOfCredit || ''} onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(75, +e.target.value || 0)))} placeholder="0" />
-            </Field>
+            {/* final decisions 14 Dec: Days of credit is off the booking (customer master only); a new booking saves 0, as a staff booking always did */}
           </div>
         </Section>
         </>)}
         {step === 3 && (<>
           {est && (
             <div className="rounded-card border border-primary/30 bg-primary/5 px-4 py-3 text-sm" data-testid="cost-estimate">
-              {est.enough ? <><span className="font-semibold text-heading">Expected profit USD {(est.avg_profit_usd ?? 0).toLocaleString('en-US')}</span> <span className="text-muted">based on {est.n} bookings over the last {est.days} days. A hint, not a quote. Admin only.</span></> : <span className="text-muted">Not enough history to estimate (Admin only).</span>}
+              {est.enough ? <><span className={`font-semibold ${profitTone(est.avg_profit_usd ?? 0)}`}>Expected profit USD {(est.avg_profit_usd ?? 0).toLocaleString('en-US')}</span> <span className="text-muted">based on {est.n} bookings over the last {est.days} days. A hint, not a quote. Admin only.</span></> : <span className="text-muted">Not enough history to estimate (Admin only).</span>}
             </div>
           )}
           {[
             { t: 'Parties and lane', to: 1, rows: [['Type', `${bookingType ?? '—'} · ${mode}${isConsol ? ' · consolidation' : ''}`], ['Booking party', customer.name || '—'], ['Shipper', shipper.name || '—'], ['Consignee', consignee.name || '—'], ['Notify', notify.name || '—'], ['Lane', `${receipt.name || '—'} → ${loading.name || '—'} → ${destination.name || '—'}${fpod.name ? ` → ${fpod.name}` : ''}`]] },
-            { t: 'Cargo and containers', to: 2, rows: [['Commodity', commodity || '—'], ['Packages', [packages, packageType].filter(Boolean).join(' ') || '—'], ['Net weight / volume', `${grossWeight || '—'} kg · ${volume || '—'} cbm`], ['Incoterm', incoterm], ['Vessel', isSea ? [vessel.name, voyage].filter(Boolean).join(' ') || '—' : '—'], ['Line / agent', `${line.name || '—'} / ${agent.name || '—'}`], ['Containers', cons.filter((c) => c.no.trim()).map((c) => c.no).join(', ') || 'None yet'], ['Rate lines', String(rates.length)]] },
+            { t: 'Cargo and containers', to: 2, rows: [['Commodity', commodity || '—'], ['Packages', [packages, packageType].filter(Boolean).join(' ') || '—'], ['Net weight / volume', `${grossWeight || '—'} kg · ${volume || '—'} cbm`], ['Incoterm', incoterm], ['Hazardous', hazardous ? 'Yes, MSDS required' : 'No'], ['Vessel', isSea ? [vessel.name, voyage].filter(Boolean).join(' ') || '—' : '—'], ['Line / agent', `${line.name || '—'} / ${agent.name || '—'}`], ['Containers', cons.filter((c) => c.no.trim()).map((c) => c.no).join(', ') || 'None yet'], ['Rate lines', String(rates.length)]] },
           ].map((g) => (
             <Section key={g.t} title={g.t}>
               <div className="mb-2 text-right"><Button size="sm" variant="ghost" onClick={() => setStep(g.to)}>Edit</Button></div>

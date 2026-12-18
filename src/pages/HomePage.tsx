@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApprovalsForMe } from '../lib/useApprovalCount'
-import { KINETIC_ONLY_PATHS, useCompanyKind, useFfKind } from '../lib/company'
+import { KINETIC_ONLY_PATHS, useCompanyKind } from '../lib/company'
 import { Link } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { staffLabel } from '../lib/rbac'
 import type { Role } from '../lib/types'
-import { RksHome } from '../components/home/RksHome'
+import { OpsHome } from '../components/ops/OpsHome'
 import * as kpi from '../lib/kpi'
 import { MyWorkCard } from '../components/work/WorkUi'
+import { KlHomePage } from '../components/home/KlHomePage'
 
 /**
  * A home per role (REQ-051): the handful of numbers that role starts the day
@@ -83,10 +84,10 @@ const TILES: Record<string, Tile[]> = {
 /** RKS has its own Home (counts only, no money); Kinetic keeps the role tiles below, unchanged. */
 export function HomePage() {
   const kind = useCompanyKind()
-  const ff = useFfKind()
-  if (kind === 'rks') return <RksHome />
-  // KP6: Kinetic runs the RKS rules, so it gets the RKS Home cards, with its NVOCC tiles kept as a section below.
-  if (ff === 'rks') return <div className="space-y-8"><RksHome /><div><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">NVOCC</h2><KineticHome embedded /></div></div>
+  if (kind === 'rks') return <OpsHome />
+  // Audit rows 006 and 007 (17 Dec): Kinetic's Home follows its menu: approvals, then NVOCC, then Freight forwarding, each with its own
+  // counts and New button, then the Admin-only money. Built from the RKS Home's pieces; RKS keeps OpsHome unchanged.
+  if (kind === 'kinetic') return <KlHomePage />
   return <KineticHome />
 }
 
@@ -137,7 +138,7 @@ function KineticHome({ embedded = false }: { embedded?: boolean }) {
           {company?.name ?? ''} · {staffLabel(role, kind === 'rks')}. Each number is a list you can open.
         </p>
       </div>}
-      {role === 'admin' && !embedded && <MoneyAtRisk />}
+      {role === 'admin' && !embedded && <><MoneyAtRisk /></>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {tiles.map((t) => (
           <Link key={t.label} to={t.to}>

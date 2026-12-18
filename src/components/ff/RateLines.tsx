@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { Loading } from '../ui/Loading'
 import { AgentRatesSection } from './AgentRatesSection'
+import { fitWidth } from '../../lib/fitWidth'
 
 /**
  * Rates: what the customer is charged for a booking. SELL ONLY: there is no buy field anywhere here (vendor bills hold
@@ -35,8 +36,8 @@ const INR_PER_USD = 84 // only used for the credit-limit figure, never for an in
 export const rateTotalUsd = (lines: RateLine[]) =>
   lines.reduce((a, l) => a + (l.currency === 'USD' ? l.quantity * l.sellRate : (l.quantity * l.sellRate) / INR_PER_USD), 0)
 
-/** Profit of one line or a set of lines: (Sell + Rebate from agent) − Buy (Siddharth, 7 Dec). The one formula used everywhere. */
-export const rateProfit = (sell: number, buy: number, rebate: number) => sell + rebate - buy
+/** Profit of one line or a set of lines: Sell − Buy (Siddharth, 15 Dec; the rebate is not added on top). Same as lib/agentRates agentProfit. */
+export const rateProfit = (sell: number, buy: number) => sell - buy
 
 export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: RateLine[]; onChange: (l: RateLine[]) => void; readOnly?: boolean; /** The booking's containers by type, so a size as Unit fills the quantity */ sizes?: { name: string; count: number }[] }) {
   const patch = (key: string, p: Partial<RateLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...p } : l)))
@@ -63,7 +64,7 @@ export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: R
             {lines.map((l) => (
               <tr key={l.key} className="border-b border-line last:border-0">
                 <td className="px-3 py-2 text-[13px] text-heading">{l.itemName}{l.sac ? <span className="ml-1 text-[11px] text-muted">SAC {l.sac}</span> : null}</td>
-                <td className="px-3 py-2"><TextInput type="number" min={0} className="max-w-[5rem]" disabled={readOnly} value={l.quantity || ''} onChange={(e) => patch(l.key, { quantity: Math.max(0, +e.target.value) })} /></td>
+                <td className="px-3 py-2"><TextInput type="number" min={0} style={fitWidth(l.quantity, 4)} disabled={readOnly} value={l.quantity || ''} onChange={(e) => patch(l.key, { quantity: Math.max(0, +e.target.value) })} /></td>
                 <td className="px-3 py-2"><TextInput className="max-w-[6rem]" list="rate-sizes" disabled={readOnly} value={l.unit} onChange={(e) => setUnit(l, e.target.value)} /></td>
                 <td className="px-3 py-2">
                   <Select disabled={readOnly} value={l.currency} onChange={(e) => patch(l.key, { currency: e.target.value as 'INR' | 'USD' })}>
@@ -71,8 +72,8 @@ export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: R
                     <option>USD</option>
                   </Select>
                 </td>
-                <td className="px-3 py-2 text-right"><TextInput type="number" min={0} className="max-w-[7rem] text-right" disabled={readOnly} value={l.sellRate || ''} onChange={(e) => patch(l.key, { sellRate: Math.max(0, +e.target.value) })} /></td>
-                <td className="px-3 py-2 text-right font-mono text-[13px] text-heading">{money(l.quantity * l.sellRate)}</td>
+                <td className="px-3 py-2 text-right"><TextInput type="number" min={0} className="text-right amt-sell" style={fitWidth(l.sellRate, 8)} disabled={readOnly} value={l.sellRate || ''} onChange={(e) => patch(l.key, { sellRate: Math.max(0, +e.target.value) })} /></td>
+                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-[13px] amt-sell">{money(l.quantity * l.sellRate)}</td>
                 <td className="px-2 py-2 text-right">
                   {!readOnly && <button type="button" onClick={() => onChange(lines.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral" title="Remove"><Trash2 size={14} /></button>}
                 </td>

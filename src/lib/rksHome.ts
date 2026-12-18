@@ -10,7 +10,7 @@ import { addDaysIso, type HomeData, type HomeBooking, type HomeContainer } from 
 export async function loadHomeData(): Promise<HomeData> {
   const [ship, cont, docs, can, steps, exc, track] = await Promise.all([
     supabase.from('ff_shipments')
-      .select('id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_closed, lc_last_at, created_at, pod_eta')
+      .select('id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_closed, lc_last_at, created_at, pod_eta, pol_etd')
       .eq('is_test', false).is('deleted_at', null).limit(20000),
     supabase.from('ff_containers').select('ff_shipment_id, size_type').limit(100000),
     supabase.from('ff_doc_files').select('ff_shipment_id, slot').is('deleted_at', null).in('slot', ['MBL', 'HBL', 'DO', 'CAN']).limit(100000),
@@ -23,7 +23,7 @@ export async function loadHomeData(): Promise<HomeData> {
   const bookings: HomeBooking[] = ((ship.data as Record<string, unknown>[]) ?? []).map((r) => ({
     id: String(r.id), ref: String(r.ref ?? ''), type: r.booking_type === 'Import' ? 'Import' : r.booking_type === 'Export' ? 'Export' : '',
     pol: String(r.port_of_loading ?? r.origin ?? ''), pod: String(r.destination ?? ''), line: String(r.line_name ?? ''),
-    stage: String(r.lc_stage ?? ''), closed: !!r.lc_closed, created: String(r.created_at ?? ''), podEta: (r.pod_eta as string | null) ?? null,
+    stage: String(r.lc_stage ?? ''), closed: !!r.lc_closed, created: String(r.created_at ?? ''), podEta: (r.pod_eta as string | null) ?? null, polEtd: (r.pol_etd as string | null) ?? null,
     lastAt: (r.lc_last_at as string | null) ?? null, containers: parseInt(String(r.number_of_containers ?? '0'), 10) || 0,
   }))
   const ids = new Set(bookings.map((b) => b.id))

@@ -14,14 +14,27 @@ import type { Booking } from '../../lib/types'
  * belongs to the first shipment.
  */
 export function CloneBookingButton({ booking }: { booking: Booking }) {
+  const c = useCloneBooking(booking)
+  if (!c.can) return null
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Button size="sm" variant="secondary" disabled={c.busy} className="disabled:opacity-50" onClick={() => void c.run()}>
+        <Copy size={13} /> {c.busy ? 'Cloning…' : 'Clone booking'}
+      </Button>
+      {c.error && <span className="text-xs text-accent-coral">{c.error}</span>}
+    </span>
+  )
+}
+
+/** The clone itself, for a More menu (K-F25): `can`, `run`, `busy` and the error to show. */
+export function useCloneBooking(booking: Booking): { can: boolean; run: () => Promise<void>; busy: boolean; error: string } {
   const createBooking = useDataStore((s) => s.createBooking)
   const user = useCurrentUser()
   const access = useAccess()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const canClone = access.can('rb.copy.use') || access.can('kb.copy.use')
-  if (!canClone || !booking.dbId) return null
+  const canClone = (access.can('rb.copy.use') || access.can('kb.copy.use')) && !!booking.dbId
 
   const clone = async () => {
     if (!window.confirm(`Create a new booking like ${booking.bookingRef}? Dates, vessel, containers and charges are not copied.`)) return
@@ -75,12 +88,5 @@ export function CloneBookingButton({ booking }: { booking: Booking }) {
     navigate(`/nvocc/${id}`)
   }
 
-  return (
-    <span className="inline-flex items-center gap-2">
-      <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" onClick={() => void clone()}>
-        <Copy size={13} /> {busy ? 'Cloning…' : 'Clone booking'}
-      </Button>
-      {error && <span className="text-xs text-accent-coral">{error}</span>}
-    </span>
-  )
+  return { can: canClone, run: clone, busy, error }
 }

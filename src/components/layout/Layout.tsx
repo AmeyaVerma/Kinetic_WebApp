@@ -8,25 +8,31 @@ import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
-import { Toaster } from '../ui/Toast'
 import { Outlet, useLocation } from 'react-router-dom'
-import { NAV_ITEMS } from './nav'
+import { NAV_ITEMS, KL_NAV, klActivePath } from './nav'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
 import { FedrexSidebar } from './FedrexSidebar'
 import { FedrexTopbar } from './FedrexTopbar'
 import { useUiStore } from '../../store/useUiStore'
-import { loadThemePref } from '../../lib/themePref'
+import { applySavedTheme } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { staffLabel } from '../../lib/rbac'
 import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
 import { loadPackageTypes } from '../../lib/packageTypes'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
+import { OPEN_COMPANY_KEY } from '../../lib/loadingBrand'
+import { KycBanner } from './KycBanner'
+import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
+
+const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
 export function Layout() {
   const user = useCurrentUser()
-  const { pathname } = useLocation()
+  const { pathname, state, search } = useLocation()
+  // full check bug 20: a page the person may not open sends them here with its address, so say why instead of a silent jump
+  const bounced = (state as { noAccess?: string } | null)?.noAccess
 
   // MNR jobs and HR records live in the database; load the ones this role may read.
   // A role the database refuses simply gets nothing back.
@@ -34,10 +40,14 @@ export function Layout() {
   const access = useAccess()
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const kind = useCompanyKind()
+  const rksLook = rksLookOf(kind)
   // The RKS look (spec A13) is scoped by this attribute, so Kinetic screens keep their own look
   useEffect(() => {
     document.documentElement.dataset.company = 'rks' // K4: both companies wear the RKS look; `kind` still decides content
-    return () => { delete document.documentElement.dataset.company }
+    // Final decisions (Shell): RKS's own colours (blue #0A3FB4, red #EC3501, navy rail) apply to RKS alone
+    if (kind === 'rks') document.documentElement.dataset.tenant = 'rks'
+    else delete document.documentElement.dataset.tenant
+    return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant }
   }, [kind])
   const companyId = useAuthStore((s) => s.activeCompanyId)
   useEffect(() => { if (user && kind !== 'fedrex') void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
@@ -54,17 +64,23 @@ export function Layout() {
     const hit = NAV_ITEMS.filter((n) => pathname === n.path || pathname.startsWith(n.path + '/')).sort(
       (a, b) => b.path.length - a.path.length,
     )[0]
-    document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}` : companyName || 'ShippingDesk'
-    if (companyName) { try { localStorage.setItem('sd.companyName', companyName) } catch { /* private mode */ } }
-  }, [pathname, companyName, kind])
+    // #102: Invoicing's tabs name themselves in the browser tab (Invoicing · Payables), so each sub-page has its own title
+    const tab = rksLook && pathname === '/accounts' ? INVOICING_TAB[new URLSearchParams(search).get('tab') ?? ''] : ''
+    // Kinetic names its pages by its own rail (merged pages and their old addresses included)
+    const klHit = kind === 'kinetic' ? KL_NAV.find((n) => n.path === klActivePath(pathname)) : undefined
+    const label = kind === 'kinetic' ? klHit?.label : hit ? hit.labelFor?.[kind] ?? hit.label : undefined
+    document.title = label ? `${companyName ? companyName + ': ' : ''}${label}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
+    if (companyName) { try { localStorage.setItem('sd.companyName', companyName); sessionStorage.setItem(OPEN_COMPANY_KEY, companyName) } catch { /* private mode */ } }
+  }, [pathname, search, companyName, kind, rksLook])
+  // Signed-out pages (login, reset) carry the product name, never the last company used on this browser
+  useEffect(() => () => { document.title = 'ShippingDesk' }, [])
 
-  // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in
+  // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in,
+  // unless they already picked one on the chooser this visit (45: that choice carries into the app)
   const userId = user?.id
   useEffect(() => {
     if (!userId) return
-    let live = true
-    void loadThemePref(userId).then((m) => { if (live && m && m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
-    return () => { live = false }
+    applySavedTheme(userId, (m) => { if (m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
   }, [userId])
 
   const previewAs = useAuthStore((s) => s.previewAs)
@@ -74,29 +90,35 @@ export function Layout() {
   // RKS maintenance mode: everyone except Admins sees the planned-upgrade page; Admins keep working with a banner
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />
   return (
-    <div className="flex min-h-screen bg-bg">
+    <div className="flex min-h-screen bg-bg font-sans text-text">
       <UnreachableOverlay />
       <TopProgress />
-      <Toaster />
       <StartScreen />
       <CompanyIntro />
       {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
         {user && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
-        {maint.on && isAdmin && <div className="bg-was px-4 py-2 text-center text-xs font-semibold text-wa">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
+        {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
+        {rksLook && !previewAs && <KycBanner />}
         {previewAs && (
-          <div className="flex flex-wrap items-center justify-center gap-3 bg-[#FEF3C7] px-4 py-2 text-xs font-semibold text-[#92400E]" data-testid="preview-banner">
-            Previewing as {previewAs.name} ({staffLabel(previewAs.role, kind === 'rks')}). View only. This shows the menus and sections they get, exactly as ticked. Nothing can be saved while you preview.
-            <button className="rounded-btn border border-[#92400E]/40 px-2 py-0.5 hover:bg-white/40" onClick={() => setPreviewAs(null)}>Exit preview</button>
+          <div className="flex flex-wrap items-center justify-center gap-3 bg-chip-customs-bg px-4 py-2 text-fs-table font-semibold text-chip-customs-fg" data-testid="preview-banner">
+            Previewing as {previewAs.name} ({staffLabel(previewAs.role, rksLook)}). View only. This shows the menus and sections they get, exactly as ticked. Nothing can be saved while you preview.
+            <button className="rounded-btn border border-current px-2 py-0.5 hover:bg-surface" onClick={() => setPreviewAs(null)}>Exit preview</button>
           </div>
         )}
-        <main className={`mx-auto w-full max-w-content flex-1 px-4 py-6 lg:px-8 lg:py-8`}>
+        <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 lg:p-page">
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
+            {bounced && bounced !== pathname && (
+              <div role="status" className="mb-4 rounded-card border border-border bg-surface-head px-3 py-2 text-fs-body text-text-muted" data-testid="no-access-note">
+                You don't have access to {bounced}, so you're on your home page instead. Ask an Admin for the tick if you need it.
+              </div>
+            )}
             <div key={pathname} className="page-in">
               <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
             </div>
             <UndoBar />
             <AskTextHost />
+            {rksLook && <><ReportProblemHost /><ReportProblemButton /></>}
           </ErrorBoundary>
         </main>
       </div>

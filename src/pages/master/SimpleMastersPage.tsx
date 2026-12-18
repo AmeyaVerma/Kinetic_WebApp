@@ -8,7 +8,8 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, rksLook } from '../../lib/company'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 /**
  * RKS Phase 8 (I13): the Banks, Payment terms and Incoterms masters. A new or changed record is checked against what is already there
@@ -50,8 +51,10 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
   const isAdmin = user?.role === 'admin'
   const access = useAccess()
   const kind = useCompanyKind()
+  // staff sweep 12 Dec: at RKS a staff change to banks, payment terms or incoterms applies at once (0837), so no "sent for approval" wording
+  const direct = isAdmin || rksLook(kind)
   // A7: at RKS the master's own Use key decides; Kinetic keeps the old role list.
-  const canWrite = kind === 'rks' ? access.can('master.' + (which === 'payment-terms' ? 'payment_terms' : which) + '.use') : ['admin', 'staff', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
+  const canWrite = rksLook(kind) ? access.can('master.' + (which === 'payment-terms' ? 'payment_terms' : which) + '.use') : ['admin', 'staff', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
   const [rows, setRows] = useState<Row[]>([])
   const [edit, setEdit] = useState<Row | 'new' | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
@@ -59,9 +62,11 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from(cfg.table).select('*').order(cfg.nameKey)
+    // 131: payment terms are listed shortest credit first, the order every picker uses
+    const base = supabase.from(cfg.table).select('*')
+    const { data } = await (which === 'payment-terms' ? base.order('days', { ascending: true, nullsFirst: false }).order('name') : base.order(cfg.nameKey))
     setRows((data as Row[]) ?? [])
-  }, [cfg.table, cfg.nameKey])
+  }, [cfg.table, cfg.nameKey, which])
   useEffect(() => { void load(); setEdit(null); setMsg('') }, [load])
 
   const open = (r: Row | 'new') => {
@@ -86,13 +91,13 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
     const res = edit === 'new' ? await supabase.from(cfg.table).insert({ ...body, tenant_id: tenantId }) : await supabase.from(cfg.table).update(body).eq('id', (edit as Row).id)
     setBusy(false)
     if (res.error) { setMsg(res.error.message); return }
-    setMsg(isAdmin ? 'Saved.' : 'Sent to an Admin for approval. It shows here once approved.')
+    setMsg(direct ? 'Saved.' : 'Sent to an Admin for approval. It shows here once approved.')
     setEdit(null)
     await load()
   }
   const toggle = async (r: Row) => {
     const res = await supabase.from(cfg.table).update({ active: !r.active }).eq('id', r.id)
-    setMsg(res.error ? res.error.message : isAdmin ? 'Saved.' : 'Sent to an Admin for approval.')
+    setMsg(res.error ? res.error.message : direct ? 'Saved.' : 'Sent to an Admin for approval.')
     await load()
   }
 
@@ -102,6 +107,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{cfg.title} <span className="font-mono text-sm text-muted">({rows.length})</span></h1>
+          <MasterTableExcel title={cfg.title} table={cfg.table} className="mt-2" />
           <p className="mt-1 max-w-2xl text-sm text-muted">{cfg.blurb}</p>
         </div>
         {canWrite && <Button size="sm" onClick={() => open('new')}><Plus size={14} /> Add</Button>}
@@ -119,9 +125,9 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
             ))}
           </div>
           {similar.length > 0 && <p className="text-xs text-wa">Did you mean: {similar.map((r) => String(r[cfg.nameKey])).join(', ')}? Check before adding another.</p>}
-          {!isAdmin && <p className="text-[11px] text-muted">Your change goes to an Admin for approval first.</p>}
+          {!direct && <p className="text-[11px] text-muted">Your change goes to an Admin for approval first.</p>}
           <div className="flex items-center gap-2">
-            <Button size="sm" disabled={busy || missing.length > 0} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save' : 'Send for approval'}</Button>
+            <Button size="sm" disabled={busy || missing.length > 0} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : direct ? 'Save' : 'Send for approval'}</Button>
             <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
             {missing.length > 0 && <span className="text-[11px] text-muted">Needs: {missing.join(', ')}</span>}
           </div>
@@ -141,7 +147,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
                 <td className="px-4 py-2.5 text-xs">{r.active ? <span className="text-primary">Active</span> : <span className="text-muted">Inactive</span>}</td>
                 <td className="px-4 py-2.5 text-right">
                   {canWrite && <><button type="button" onClick={() => open(r)} className="mr-3 text-muted hover:text-heading" title="Change"><Pencil size={13} /></button>
-                    <button type="button" onClick={() => void toggle(r)} className="text-xs text-link hover:underline">{r.active ? 'Switch off' : 'Switch on'}</button></>}
+                    <button type="button" onClick={() => void toggle(r)} className="text-xs text-link hover:underline">{r.active ? 'Deactivate' : 'Activate'}</button></>}
                   <MasterDeleteButton table={cfg.table} id={r.id} name={String(r[cfg.nameKey] ?? 'this entry')} onDone={() => void load()} />
                 </td>
               </tr>

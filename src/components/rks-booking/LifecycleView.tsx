@@ -1,0 +1,361 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blankStandIns } from '../../lib/containerSlots'
+import { CalendarDays, Check } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import { useAccess } from '../../lib/access'
+import { canSetContainerDates } from '../../lib/rbac'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useFfKind } from '../../lib/company'
+import { useDataStore } from '../../store/useDataStore'
+import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
+import { stepProgress } from '../../lib/stepProgress'
+import { listFiles, type DocFile } from '../../lib/ffDocs'
+import { missingForStep } from '../../lib/docChecklist'
+import type { FfShipment } from '../../lib/types'
+import { useUndo } from '../ui/UndoBar'
+import { LifecycleStepFiles } from '../ff/LifecycleStepFiles'
+import { MailsSent, SendJobOrderButton, useBookingMails } from '../ff/JobOrderDialog'
+import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from '../ff/LifecycleStepExtras'
+import { LC_GROUPS, cleanStepName, ownSteps, stepGroup, type LcGroup } from './lifecycleSpec'
+import type { BkStep } from './useBookingSteps'
+import { DateInput } from '../ui/DateInput'
+import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
+
+/** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
+const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
+
+/** Final decisions 14 Dec: only steps tied to a document keep an upload line, by that document's name (MBL, HBL and their drafts, freight certificate,
+ * arrival notice, DO). The generic "Files: none yet / Upload files" line is gone from every step. */
+const STEP_DOC_SLOTS = new Set(['MBL', 'HBL', 'MBL_DRAFT', 'HBL_DRAFT', 'FREIGHT_CERT', 'CAN', 'DO'])
+const docSlots = (s: BkStep): string[] => (s.invoicing ? [] : (s.doc_slots ?? []).filter((x) => STEP_DOC_SLOTS.has(x)))
+
+/** M5 (Siddharth 162): rates, Zoho push and agent SOA steps are ticked and unticked by an Admin only (the database refuses staff: 0835). */
+const MONEY_STEPS = new Set(['imp_rates_set', 'exp_rates_set', 'imp_zoho_draft', 'exp_zoho_draft', 'imp_agent_soa', 'exp_agent_soa'])
+
+interface Tick {
+  id: string; step_id: string; step_name: string; direction: string; done_on: string; note: string | null
+  ticked_by_name: string | null; ticked_at: string; skipped: boolean; skip_reason: string | null
+  unticked_at: string | null; unticked_by_name: string | null; untick_reason: string | null
+  source?: string | null; source_file?: string | null
+}
+interface Pay { invoices: number; total: number; received: number; balance: number; state: string }
+interface FreeDays { free_days: number; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null; from?: 'POD' | 'FPOD'; ends_on?: string }
+
+/**
+ * 12 Lifecycle (T3). This booking's own list (import 27 / export 25, no stuffing or SI on an import), in three groups, each step with
+ * its date (date icon) and its round tick (no Done button since 14 Dec). "Mark next step done" ticks the first open step. Closing the shipment is Admin's; staff
+ * see "Admin approves". Every tick goes through the same database functions as before (tick_ff_step, save_ff_step, untick_ff_step).
+ * Ameya's ship line is used as it is.
+ */
+export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
+  const access = useAccess()
+  const admin = useIsAdmin()
+  const canTick = access.can('rb.lifecycle.use')
+  const canUntick = access.can('rb.lifecycle.untick.use')
+  // 1212: container dates need no tick, only a staff login (the step itself still ticks by itself once every container has its date)
+  const me = useCurrentUser()
+  const canDates = canSetContainerDates(me?.role) && !f.lcClosed
+  // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed.
+  // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
+  const rks = useFfKind() === 'rks'
+  // 17 Dec: the several-documents list on Invoicing and close steps is RKS's own (Kinetic keeps its steps as they were)
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const version = useLifecycleVersion(f.dbId)
+  const type = f.bookingType ?? null
+  const today = todayIst()
+
+  const [steps, setSteps] = useState<BkStep[]>([])
+  const [ticks, setTicks] = useState<Tick[]>([])
+  const [dates, setDates] = useState<Map<string, StepDate>>(new Map())
+  const [conts, setConts] = useState<Cont[]>([])
+  const [files, setFiles] = useState<DocFile[]>([])
+  const [pay, setPay] = useState<Pay | null>(null)
+  const [free, setFree] = useState<FreeDays | null>(null)
+  const [missingDocs, setMissingDocs] = useState<string[]>([])
+  const [closeNeeds, setCloseNeeds] = useState<string[]>([])
+  const [chas, setChas] = useState<string[]>([])
+  const [ready, setReady] = useState(false)
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  // final decisions 14 Dec: a section whose steps are all ticked folds to one line; tapping it opens it
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
+  // 62: Mark next step done asks once before it ticks
+  const [confirmNext, setConfirmNext] = useState(false)
+  const [form, setForm] = useState<{ id: string; date: string; note: string } | null>(null)
+  const [editDate, setEditDate] = useState<string | null>(null)
+  const [grid, setGrid] = useState<string | null>(null)
+  const [mailTick, setMailTick] = useState(0)
+  const mails = useBookingMails(type === 'Import' ? f.dbId : undefined, mailTick, f.reusedAt)
+
+  const load = useCallback(async () => {
+    if (!f.dbId || !type) { setReady(true); return }
+    const [st, tk, fd, sd, ct, py, md, cb] = await Promise.all([
+      supabase.rpc('ff_steps_for', { p_ff: f.dbId }),
+      supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason, source, source_file').eq('ff_shipment_id', f.dbId).order('ticked_at'),
+      supabase.rpc('ff_free_days', { p_ff: f.dbId }),
+      supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version').eq('ff_shipment_id', f.dbId),
+      supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at'),
+      // payment totals are amounts: asked for only when this person may see invoices (the function refuses anyone else)
+      access.can('acc.invoices.view') || admin ? supabase.rpc('ff_payment_summary', { p_ff: f.dbId }) : Promise.resolve({ data: null }),
+      rks ? Promise.resolve({ data: [] }) : supabase.rpc('ff_missing_mandatory', { p_ff: f.dbId }),
+      rks ? supabase.rpc('booking_close_blockers', { p_ff: f.dbId }) : Promise.resolve({ data: [] }),
+    ])
+    setSteps((st.data as BkStep[] | null) ?? [])
+    setTicks((tk.data as Tick[] | null) ?? [])
+    setFree((fd.data as FreeDays | null) ?? null)
+    setDates(new Map(((sd.data as StepDate[] | null) ?? []).map((d) => [d.step_code, d])))
+    setConts(blankStandIns((ct.data as Cont[] | null) ?? []))
+    setPay((py.data as Pay | null) ?? null)
+    setMissingDocs((md.data as string[] | null) ?? [])
+    setCloseNeeds((cb.data as string[] | null) ?? [])
+    setFiles(await listFiles(f.dbId))
+    if (type === 'Import') {
+      const { data: ch } = await supabase.from('chas').select('name').order('name')
+      setChas(((ch as { name: string }[] | null) ?? []).map((r) => r.name))
+    }
+    setReady(true)
+  }, [f.dbId, type, access, admin, rks])
+  useEffect(() => { void load() }, [load, version])
+
+  const live = useMemo(() => new Map(ticks.filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t])), [ticks, type])
+  // own list: this direction only, no stuffing or SI on an import; a switched-off step this booking already ticked stays visible
+  const rows = useMemo(() => ownSteps(steps, type).filter((s) => s.active !== false || live.has(s.id)), [steps, type, live])
+  const counted = rows.filter((s) => s.active !== false)
+  // 59: the same helper as the header, the Bookings list and the Tracker
+  const count = stepProgress(counted, live)
+  const next = count.next
+  const otherOpen = (s: BkStep) => counted.filter((x) => x.id !== s.id && !x.is_closing && !x.optional && !live.has(x.id)).length
+  const optionalShown = new Set<string>()
+
+  if (!type) return <BkCard><p className="bk-muted text-[13px]">Choose Import or Export on Shipment details to start this booking's lifecycle.</p></BkCard>
+  if (!ready) return <BkCard><div className="space-y-3" aria-busy="true"><Skel h={84} /><Skel h={44} /><Skel h={44} /><Skel h={44} /></div></BkCard>
+
+  const after = async () => { await load(); bumpLifecycle(f.dbId ?? ''); await fetchFfShipments() }
+  const plannedOf = (s: BkStep): string | null => {
+    // a container step with no container date yet shows the planned date from the booking (POD ETA for Discharged at POD, SQL 1122)
+    if (s.container_field) { const ds = conts.map((c) => c[s.container_field!]).filter(Boolean).sort() as string[]; return ds[0] ?? (s.code ? dates.get(s.code)?.step_date ?? null : null) }
+    return (s.code ? dates.get(s.code)?.step_date : null) ?? null
+  }
+  const tick = async (s: BkStep, on: string, note: string | null) => {
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.rpc('tick_ff_step', { p_ff: f.dbId, p_step: s.id, p_date: on, p_note: note })
+    setBusy(false)
+    if (error) { setMsg({ text: error.message, bad: true }); return false }
+    setMsg({ text: `${cleanStepName(s.name)}: done.` })
+    setForm(null)
+    await after()
+    if (!s.is_closing) {
+      useUndo.getState().offer(`${cleanStepName(s.name)} done.`, async () => {
+        const r = await supabase.rpc('undo_ff_tick', { p_ff: f.dbId, p_step: s.id })
+        // bug 35: the green "done" note goes once the tick is undone
+        if (!r.error) { setMsg({ text: `${cleanStepName(s.name)}: undone.` }); await after() }
+        return r.error ? r.error.message : null
+      })
+    }
+    return true
+  }
+  /** Done: ticks with the planned date when that day has come, otherwise today. Closing, or a date the database refuses, opens the small form (date + note). */
+  const done = async (s: BkStep) => {
+    const p = plannedOf(s)
+    const on = p && p <= today ? p : today
+    if (s.is_closing) { setForm({ id: s.id, date: on, note: '' }); setMsg(null); return }
+    const ok = await tick(s, on, null)
+    if (!ok) setForm({ id: s.id, date: on, note: '' })
+  }
+  const pickDate = (s: BkStep) => {
+    setMsg(null)
+    if (s.container_field) setGrid(grid === s.id ? null : s.id)
+    else if (s.code) setEditDate(editDate === s.code ? null : s.code)
+  }
+  const doUntick = async (t: Tick) => {
+    // 12 Dec (Siddharth 17 + 18): pressing the green tick unticks at once, no reason box (the History tab still records who and when)
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.rpc('untick_ff_step', { p_tick: t.id, p_reason: 'Unticked from the lifecycle' })
+    setBusy(false)
+    if (error) { setMsg({ text: error.message, bad: true }); return }
+    setMsg({ text: `${cleanStepName(t.step_name)}: unticked.` })
+    await after()
+  }
+
+  const byGroup = new Map<LcGroup, BkStep[]>(LC_GROUPS.map((g) => [g, []]))
+  rows.forEach((s, i) => byGroup.get(stepGroup(s, i, rows.length))!.push(s))
+  const nextIsClose = next?.is_closing ?? false
+
+  return (
+    <div className="space-y-4">
+      <BkCard
+        title={`${type} lifecycle`}
+        tag={<span className="bk-caption bk-mono">{stepCountText(count.done, count.total, count.optional)}</span>}
+        action={canTick && next && f.workflowStatus !== 'Cancelled' && ((nextIsClose || MONEY_STEPS.has(next.code ?? '')) && !admin
+          ? <span className="bk-caption">Next is {cleanStepName(next.name)}: Admin only</span>
+          : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} aria-expanded={confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
+              <Check size={14} aria-hidden="true" /> Mark next step done
+            </button>)}
+      >
+        {free?.started && (
+          <p className={`mt-2 text-[12px] ${free.over ? 'bk-danger font-semibold' : free.warn ? 'bk-warning font-semibold' : 'bk-muted'}`}>
+            Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}
+          </p>
+        )}
+        {/* final decisions 14 Dec: the help line "Each step has a date and a tick..." is gone */}
+        {confirmNext && next && canTick && (
+          <div className="bk-note mt-3 flex flex-wrap items-center gap-2" role="alertdialog" aria-label="Confirm next step">
+            <span className="flex-1 text-[12px]">Mark "{cleanStepName(next.name)}" done with {(plannedOf(next) ?? '9') <= today ? `its planned date, ${bkDate(plannedOf(next))}` : `today's date, ${bkDate(today)}`}?</span>
+            <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => { setConfirmNext(false); void done(next) }}>Yes, mark done</button>
+            <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setConfirmNext(false)}>Cancel</button>
+          </div>
+        )}
+        {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
+      </BkCard>
+
+      {LC_GROUPS.map((g) => {
+        const list = byGroup.get(g)!
+        if (!list.length) return null
+        const gDone = list.filter((s) => live.has(s.id)).length
+        if (gDone === list.length && !openGroups.has(g)) {
+          return (
+            <button key={g} type="button" className="bk-card flex w-full items-center gap-3 px-4 py-3 text-left" aria-expanded={false}
+              onClick={() => setOpenGroups((o) => new Set(o).add(g))}>
+              <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>
+              <span className="bk-section flex-1 text-[13px]">{g}</span>
+              <span className="bk-caption">{gDone} of {list.length}</span>
+            </button>
+          )
+        }
+        return (
+          <BkCard key={g} title={g} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0"
+            action={gDone === list.length ? <button type="button" className="bk-link text-[12px] font-semibold" onClick={() => setOpenGroups((o) => { const n = new Set(o); n.delete(g); return n })}>Fold</button> : undefined}>
+            <ol className="bk-divide">
+              {list.map((s) => {
+                const t = live.get(s.id)
+                const isNext = next?.id === s.id
+                const name = cleanStepName(s.name)
+                // Siddharth 11 Dec: "DO order raised on Odex" belongs to Documentation, so only Documentation (the documents tick) and Admin tick it
+                const money = MONEY_STEPS.has(s.code ?? '')
+                const mayTick = canTick && (s.code !== 'imp_odex' || admin || access.can('rb.documents.use')) && (!money || admin)
+                const planned = plannedOf(s)
+                const closeBlocked = s.is_closing && (rks ? closeNeeds.length > 0 : otherOpen(s) > 0)
+                const closeTitle = rks ? `Close needs: ${closeNeeds.join('; ')}` : `Close needs every other step done (${otherOpen(s)} open)`
+                // final decisions 14 Dec: no Done button; the round tick in front of the step ticks it
+                const canPress = !t && mayTick && !(s.is_closing && !admin)
+                const late = !t && !!planned && planned < today
+                const showOptional = s.optional && !optionalShown.has('x')
+                if (s.optional) optionalShown.add('x')
+                return (
+                  <li key={s.id} id={`lc-step-${s.id}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {t ? (canUntick && (!money || admin)
+                        ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} aria-hidden="true" /></button>
+                        : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
+                        : canPress
+                          ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy || closeBlocked}
+                              title={closeBlocked ? closeTitle : `Tick ${name} as done`} aria-label={`Tick ${name} as done`} onClick={() => void done(s)} />
+                          : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
+                      <div className="min-w-0 flex-1">
+                        <p className={`text-[13px] ${t ? 'font-medium' : 'bk-text-2'}`}>
+                          {name}
+                          {showOptional && <span className="bk-caption ml-2">optional</span>}
+                          {s.active === false && <span className="bk-caption ml-2">switched off</span>}
+                          {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
+                        </p>
+                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin} />
+                        {s.code === 'imp_job_order' && canTick && f.dbId && !t && (
+                          <div className="mt-1"><SendJobOrderButton shipment={f} onSent={() => { setMailTick((n) => n + 1); void after() }} /><MailsSent mails={mails} /></div>
+                        )}
+                        {rks && f.dbId && s.code && g === 'Invoicing and close' ? (  // KR8: RKS and Kinetic (SQL 1281)
+                          // 17 Dec (Ameya): every Invoicing and close step takes several documents, each with view, download and remove.
+                          // A step with its own document slot (line and customer invoices, payment proof) keeps it, so the files also show on
+                          // Documents; Draft pushed to Zoho Books, Close shipment and any other step keep them as the step's own files (SQL 1279).
+                          (s.doc_slots ?? []).length > 0
+                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
+                            : <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={[]} stepCode={s.code} stepLabel="Documents" files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
+                        ) : rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
+                          docSlots(s).length > 0 && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} canUpload={canTick} onChanged={() => void after()} />
+                        ) : !rks && !s.invoicing && s.doc_slots && s.doc_slots.length > 0 && f.dbId && (
+                          <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
+                        )}
+                      </div>
+                      <span className="bk-mono w-[96px] text-right text-[12px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
+                      <div className="flex w-[96px] justify-end gap-1.5">
+                        {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
+                        {((canPress && (s.container_field || (s.code && !s.is_closing))) || (!t && s.container_field && canDates)) && (
+                          <button type="button" className={`bk-btn bk-btn-ghost bk-btn-sm ${planned ? '' : 'bk-muted'}`} title={planned ? `Change the date of ${name}` : `Set a date for ${name}`}
+                            aria-label={planned ? `Change the date of ${name}` : `Set a date for ${name}`} onClick={() => pickDate(s)}><CalendarDays size={14} aria-hidden="true" /></button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* final decisions 14 Dec: no yellow late bar; a late step's date shows red with "late" */}
+                    {editDate === s.code && s.code && f.dbId && (
+                      <StepDateEditor ffId={f.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
+                        onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg({ text: 'Date saved. Press the tick when the step is done.' }); void after() }} />
+                    )}
+                    {grid === s.id && s.container_field && f.dbId && (
+                      <ContainerDateGrid ffId={f.dbId} field={s.container_field} containers={conts} canEdit={canDates} onSaved={() => { setMsg({ text: 'Container dates saved.' }); void after() }} />
+                    )}
+                    {form?.id === s.id && (
+                      <div className="bk-note mt-3 space-y-2">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <label className="bk-label">Date done<DateInput aria-label="Date done" className="mt-1" value={form.date} onChange={(v) => setForm({ ...form, date: v })} /></label>
+                          <label className="bk-label sm:col-span-2">
+                            {s.is_closing && missingDocs.length ? `Reason to close with ${missingDocs.join(', ')} missing (Admin)` : 'Note (needed when the date is earlier than the step before)'}
+                            <input className="bk-input mt-1" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+                          </label>
+                        </div>
+                        <div className="flex gap-2">
+                          <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || !form.date || (s.is_closing && missingDocs.length > 0 && !form.note.trim())}
+                            onClick={() => void tick(s, form.date, form.note.trim() || null)}>{busy ? 'Saving' : s.is_closing ? 'Close shipment' : 'Done'}</button>
+                          <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setForm(null)}>Cancel</button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          </BkCard>
+        )
+      })}
+
+      <EarlierTicks ticks={ticks.filter((t) => (t.unticked_at && t.untick_reason !== 'Undone within 10 seconds') || (!t.unticked_at && t.direction !== type))} />
+    </div>
+  )
+}
+
+function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, closeNeeds, admin }: {
+  s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; closeNeeds: string[] | null; admin: boolean
+}) {
+  const lines: { text: string; tone?: 'danger' | 'warning' }[] = []
+  if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
+  if (!t) {
+    for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
+    if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
+    else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
+    else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
+    if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }
+    else if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
+  }
+  if (s.container_field && conts.length) lines.push({ text: `${conts.filter((c) => c[s.container_field!]).length} of ${conts.length} containers dated` })
+  if (s.code === 'imp_cha' && dates.get('imp_cha')?.party) lines.push({ text: `CHA: ${dates.get('imp_cha')!.party}` })
+  if (t && s.code && dates.get(s.code)?.choice) lines.push({ text: dates.get(s.code)!.choice! })
+  if (s.code?.endsWith('payment') && pay && pay.invoices > 0) lines.push({ text: `Invoiced ${inr(pay.total)} · received ${inr(pay.received)} · balance ${inr(pay.balance)}${pay.state === 'part paid' ? ' · part paid' : ''}`, tone: pay.state === 'part paid' ? 'warning' : undefined })
+  if (!lines.length) return null
+  return <>{lines.map((l, i) => <p key={i} className={`text-[11px] ${l.tone === 'danger' ? 'bk-danger' : l.tone === 'warning' ? 'bk-warning' : 'bk-muted'}`}>{l.text}</p>)}</>
+}
+
+function EarlierTicks({ ticks }: { ticks: Tick[] }) {
+  if (!ticks.length) return null
+  return (
+    <details className="bk-card px-4 py-3">
+      <summary className="bk-section cursor-pointer text-[13px]">Unticked and earlier steps ({ticks.length})</summary>
+      <ul className="mt-2 space-y-1">
+        {ticks.map((t) => (
+          <li key={t.id} className="bk-caption">
+            <span className="bk-text-2">{cleanStepName(t.step_name)}</span> · {bkDate(t.done_on)} · by {t.ticked_by_name ?? 'someone'}
+            {t.unticked_at ? ` · unticked ${bkDateTime(t.unticked_at, true)} by ${t.unticked_by_name ?? 'someone'}: ${t.untick_reason ?? ''}` : ` · from the ${t.direction} list, not counted`}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}

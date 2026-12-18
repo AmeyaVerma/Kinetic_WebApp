@@ -9,11 +9,15 @@ import { useDataStore } from '../../store/useDataStore'
 import { ffGp } from '../../lib/ff'
 import { mockAgents, mockCustomers } from '../../mocks/masters'
 import type { FfShipment } from '../../lib/types'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { profitTone } from '../../lib/profitTone'
 
 export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
   const { activities, ffShipments } = useDataStore()
   const jobActivities = activities.filter((a) => a.bookingId === f.id)
   const children = ffShipments.filter((c) => c.parentId === f.id)
+  // 1240: profit and loss (GP, P&L) are Admin only
+  const seesProfit = useIsAdminView()
 
   return (
     <Card className="p-5">
@@ -49,7 +53,7 @@ export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
             {!f.isConsolParent && f.stage === 'Financial Close' && <FinClosePanel f={f} />}
             {f.stage === 'Closed' && (
               <p className="rounded-btn border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-primary">
-                <Check size={14} className="mr-1 inline" /> Financially closed — Actual GP locked.
+                <Check size={14} className="mr-1 inline" /> Financially closed{seesProfit ? ' — Actual GP locked' : ''}.
               </p>
             )}
           </>
@@ -78,7 +82,7 @@ export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
               </div>
             ))}
           </div>
-          <GpLine f={f} />
+          {seesProfit && <GpLine f={f} />}
         </div>
       )}
 
@@ -103,7 +107,7 @@ function GpLine({ f }: { f: FfShipment }) {
   return (
     <p className="mt-3 text-sm">
       <span className="text-body">P&L: </span>
-      <span className={`font-mono font-semibold ${gp.value >= 0 ? 'text-primary' : 'text-accent-coral'}`}>
+      <span className={`font-mono font-semibold ${profitTone(gp.value)}`}>
         ${gp.value.toLocaleString()}
       </span>
       <span className={`ml-2 rounded-badge px-2 py-0.5 text-[10px] font-semibold ${gp.actual ? 'bg-oks text-ok' : 'bg-was text-wa'}`}>
@@ -132,7 +136,7 @@ function ConsolPanel({ parent, childHbls }: { parent: FfShipment; childHbls: FfS
           <div key={c.id} className="flex items-center gap-3 rounded-btn border border-line bg-surface px-3 py-2 text-xs">
             <span className="font-mono font-medium text-link">{c.ref}</span>
             <span className="text-body">{c.customerName}</span>
-            <span className="ml-auto font-mono text-body">sell ${c.sellAmount.toLocaleString()}</span>
+            <span className="ml-auto font-mono text-body">sell <span className="amt-sell">${c.sellAmount.toLocaleString()}</span></span>
             <span className="text-muted">{c.stage}</span>
           </div>
         ))}
@@ -212,7 +216,7 @@ function CarrierPanel({ f }: { f: FfShipment }) {
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted">
-        Carrier confirmed against the buy-side vendor from quotation. RKS books with outside carriers and co-loaders only.
+        Carrier confirmed against the buy-side vendor from quotation. We book with outside carriers and co-loaders only.
       </p>
       {!confirmed ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -488,7 +492,7 @@ function FinClosePanel({ f }: { f: FfShipment }) {
     <div className="space-y-3">
       <p className="text-xs text-muted">
         Client invoice off the consolidated sell; vendor bills arrive independently and match to costing lines.
-        Variance &gt;10% routes to the Approvals queue. GP flips Estimated → Actual only when every bill is matched.
+        Variance &gt;10% routes to the Approvals queue.
       </p>
       <div className="flex flex-wrap gap-2">
         {!f.clientInvoiced && (

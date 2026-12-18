@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 interface ZB { zoho_bill_number: string | null; zoho_status: string | null; attachment_note: string | null }
 interface Pick { contact_id: string; contact_name: string; gst_no: string | null }
@@ -14,7 +14,7 @@ interface Pick { contact_id: string; contact_name: string; gst_no: string | null
  */
 export function ZohoBillLink({ billId, vendorName, status }: { billId: string; vendorName: string | null; status: string }) {
   const access = useAccess()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const [row, setRow] = useState<ZB | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')

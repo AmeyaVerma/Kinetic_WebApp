@@ -4,20 +4,24 @@ import { Link } from 'react-router-dom'
 import { useDataStore } from '../../store/useDataStore'
 import * as R from '../reports/reportData'
 import { CsvButton } from '../ui/CsvButton'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { decidedStatus } from '../../lib/bookingFilters'
 import { reportableShipments } from '../../lib/kpi'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { useAccess } from '../../lib/access'
 import { containersLabel } from '../../lib/rksBookingStatus'
+import { DateBox } from '../ui/DateInput'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * R4: an agent's Reports tab. It uses the SAME base and the SAME grouping functions as Reports > By customer / By lane / By month
  * (rksReportableBookings and bookingsBy...), only narrowed to this agent, so the numbers here and there cannot differ.
  * Period control narrows by the booking request date (creation date when empty). Money totals are not shown on this tab.
  */
-const ymd = (d: Date) => d.toISOString().slice(0, 10)
+// 181: a day picked on this screen is the India day (toISOString gave the UTC day, so the 1st of the month read as the day before)
+const ymd = (d: Date) => istDay(d)
+const bookedOn = (f: { dsrBookingRequestSent?: string | null; createdAt?: string | null }) => istDay(f.dsrBookingRequestSent || f.createdAt || '')
 export function AgentReportsTab({ agentId }: { agentId: string }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
@@ -25,7 +29,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   const [to, setTo] = useState('')
   const mine = useMemo(() => sortNewestFirst(ffShipments.filter((f) => f.agentRef === agentId)), [ffShipments, agentId])
   const inPeriod = useMemo(() => mine.filter((f) => {
-    const d = (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10)
+    const d = bookedOn(f)
     return (!from || d >= from) && (!to || d <= to)
   }), [mine, from, to])
   // the same reportable set as Reports > Shipments by customer / agent / POL / POD (kpi.reportableShipments), then the shared grouping functions
@@ -61,14 +65,14 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   const exp = base.filter((b) => b.direction === 'Export').length
   const maxPol = Math.max(1, ...byPol.map((p) => p.bookings))
   const listed = reportable
-  const csv = listed.map((f) => ({ Booking: f.ref, Type: f.bookingType ?? '', Customer: f.customerName, POL: f.portOfLoading || f.origin || '', POD: f.destination ?? '', Containers: containersLabel(f) || '', Status: decidedStatus(f), Requested: (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10) }))
-  const preset = (months: number) => { const t = new Date(); const s = new Date(t.getFullYear(), t.getMonth() - months + 1, 1); setFrom(ymd(s)); setTo(ymd(t)) }
+  const csv = listed.map((f) => ({ Booking: f.ref, Type: f.bookingType ?? '', Customer: f.customerName, POL: f.portOfLoading || f.origin || '', POD: f.destination ?? '', Containers: containersLabel(f) || '', Status: decidedStatus(f), 'Booking date': fmtDate(bookedOn(f)) }))
+  const preset = (months: number) => { const t = ymd(new Date()); const [y, m] = t.split('-').map(Number); const s = new Date(Date.UTC(y, m - months, 1)); setFrom(`${s.getUTCFullYear()}-${String(s.getUTCMonth() + 1).padStart(2, '0')}-01`); setTo(t) }
   const th = 'px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted'
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-2 text-xs">
-        <label className="text-muted">From<input type="date" className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="text-muted">To<input type="date" className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="text-muted">From<DateBox className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="text-muted">To<DateBox className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         {[['3 months', 3], ['6 months', 6], ['12 months', 12]].map(([l, n]) => <button key={String(l)} type="button" className="rounded-input border border-line px-2.5 py-1.5 hover:bg-surface-2" onClick={() => preset(Number(n))}>{l}</button>)}
         <button type="button" className="rounded-input border border-line px-2.5 py-1.5 hover:bg-surface-2" onClick={() => { setFrom(''); setTo('') }}>All time</button>
         <span className="text-muted">{base.length} booking{base.length === 1 ? '' : 's'} (test and child bookings are left out, as in Reports)</span>
@@ -79,7 +83,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       </div>
       {fin && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[['Sell (USD)', sum('sell')], ['Buy (USD)', sum('buy')], ['Rebate (USD)', sum('rebate')], ['Profit (USD)', sum('profit')]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l} · Admin only</p><p className="text-xl font-bold">{money(Number(n))}</p></div>)}
+          {[['Sell (USD)', sum('sell')], ['Buy (USD)', sum('buy')], ['Rebate from agent (USD)', sum('rebate')], ['Profit (USD)', sum('profit')]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l} · Admin only</p><p className={`text-xl font-bold ${l === 'Profit (USD)' ? profitTone(Number(n)) : l === 'Sell (USD)' ? 'amt-sell' : l === 'Buy (USD)' ? 'amt-buy' : 'amt-rebate'}`}>{money(Number(n))}</p></div>)}
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -102,8 +106,8 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       </div>
       <div className="overflow-x-auto rounded-card border border-line">
         <p className="border-b border-line px-3 py-2 text-sm font-semibold">Bookings</p>
-        <table className="w-full min-w-[40rem] text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Status</th><th className={th}>Requested</th>{fin && <th className={`${th} text-right`}>Profit (USD)</th>}</tr></thead>
-          <tbody>{listed.map((f) => <tr key={f.id} className="border-b border-line last:border-0"><td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${f.id}`}>{f.ref}</Link> <span className="text-[10px] text-muted">{f.bookingType}</span></td><td className="px-3 py-2 text-xs">{f.customerName}</td><td className="px-3 py-2 text-xs">{f.portOfLoading || f.origin || '—'} → {f.destination || '—'}</td><td className="px-3 py-2 text-xs">{containersLabel(f) || '—'}</td><td className="px-3 py-2 text-xs">{decidedStatus(f)}</td><td className="px-3 py-2 text-xs">{fmtDate(f.dsrBookingRequestSent || f.createdAt)}</td>{fin && <td className="px-3 py-2 text-right font-mono text-xs">{money(fin.get(f.dbId ?? '')?.profit ?? 0)}</td>}</tr>)}</tbody></table>
+        <table className="w-full min-w-[40rem] text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Status</th><th className={th}>Booking date</th>{fin && <th className={`${th} text-right`}>Profit (USD)</th>}</tr></thead>
+          <tbody>{listed.map((f) => <tr key={f.id} className="border-b border-line last:border-0"><td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${f.id}`}>{f.ref}</Link> <span className="text-[10px] text-muted">{f.bookingType}</span></td><td className="px-3 py-2 text-xs">{f.customerName}</td><td className="px-3 py-2 text-xs">{f.portOfLoading || f.origin || '—'} → {f.destination || '—'}</td><td className="px-3 py-2 text-xs">{containersLabel(f) || '—'}</td><td className="px-3 py-2 text-xs">{decidedStatus(f)}</td><td className="px-3 py-2 text-xs">{fmtDate(f.dsrBookingRequestSent || f.createdAt)}</td>{fin && <td className={`px-3 py-2 text-right font-mono text-xs ${profitTone(fin.get(f.dbId ?? '')?.profit ?? 0)}`}>{money(fin.get(f.dbId ?? '')?.profit ?? 0)}</td>}</tr>)}</tbody></table>
       </div>
     </div>
   )

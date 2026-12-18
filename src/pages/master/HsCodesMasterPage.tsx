@@ -8,6 +8,7 @@ import { TextInput, Select } from '../../components/ui/Field'
 import { Tabs } from '../../components/ui/Tabs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 /**
  * Master Data → HS codes (spec v2).
@@ -190,6 +191,7 @@ export function HsCodesMasterPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">HS codes</h1>
+          <MasterTableExcel title={"HS codes"} table={'hs_codes'} order="code" className="mt-2" />
           <p className="mt-1 max-w-3xl text-sm text-muted">
             The universal six-digit WCO nomenclature, shared by both companies like ports. A
             booking or BL can carry several codes, each with its own cargo line.
@@ -270,7 +272,7 @@ export function HsCodesMasterPage() {
                   {rows.map((r) => (
                     <tr key={r.code} className="border-b border-line last:border-0">
                       <td className="px-4 py-3 font-mono text-xs font-medium">
-                        {r.code_dotted || r.code}
+                        {r.code}
                       </td>
                       <td className="px-3 py-3">{r.description}</td>
                       <td className="px-3 py-3 text-xs text-muted">

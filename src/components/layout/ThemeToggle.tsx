@@ -4,7 +4,7 @@ import { useUiStore, type ThemeMode } from '../../store/useUiStore'
 const OPTIONS: { mode: ThemeMode; label: string; Icon: typeof Sun }[] = [
   { mode: 'light', label: 'Light', Icon: Sun },
   { mode: 'dark', label: 'Dark', Icon: Moon },
-  { mode: 'auto', label: 'Auto (follows this device)', Icon: Monitor },
+  { mode: 'auto', label: 'Same as computer', Icon: Monitor },
 ]
 
 /** Light / Dark / Auto. `compact` is the three-icon switch for the top bar; the full one carries words (profile menu). */
@@ -12,7 +12,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const mode = useUiStore((s) => s.themeMode)
   const setThemeMode = useUiStore((s) => s.setThemeMode)
   return (
-    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-[8px] border border-line bg-card p-0.5">
+    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-card border border-border bg-surface p-0.5">
       {OPTIONS.map(({ mode: m, label, Icon }) => (
         <button
           key={m}
@@ -22,10 +22,10 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
           aria-label={label}
           title={label}
           onClick={() => setThemeMode(m)}
-          className={`press inline-flex items-center justify-center gap-1.5 rounded-[6px] text-xs font-semibold ${compact ? 'h-7 w-7' : 'px-2.5 py-1.5'} ${mode === m ? 'bg-acc text-accink' : 'text-mut hover:bg-hov hover:text-ink'}`}
+          className={`press inline-flex items-center justify-center gap-1.5 rounded-chip text-fs-table font-semibold ${compact ? 'h-7 w-7' : 'px-2.5 py-1.5'} ${mode === m ? 'bg-accent text-accent-ink' : 'text-text-muted hover:bg-surface-head hover:text-text'}`}
         >
           <Icon size={15} />
-          {!compact && <span>{m === 'auto' ? 'Auto' : label}</span>}
+          {!compact && <span>{label}</span>}
         </button>
       ))}
     </div>
@@ -44,7 +44,7 @@ export function ThemeMoonButton() {
       aria-label={label}
       title={label}
       onClick={() => setThemeMode(dark ? 'light' : 'dark')}
-      className="press flex h-9 w-9 items-center justify-center rounded-[8px] text-mut hover:bg-hov hover:text-ink"
+      className="press flex h-9 w-9 items-center justify-center rounded-card text-text-muted hover:bg-surface-head hover:text-text"
     >
       {dark ? <Sun size={18} /> : <Moon size={18} />}
     </button>

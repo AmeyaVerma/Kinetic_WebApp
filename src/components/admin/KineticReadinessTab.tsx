@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Pill } from '../ui/Pill'
+import { GoLiveActions } from './ReadinessTab'
 
 /** K7: go-live readiness for Kinetic. Read only: every row is counted from the live tables, nothing is ticked by hand and nothing here changes or deletes data. */
 interface Row { key: string; label: string; detail: string; ok: boolean; blocking: boolean; link: string }
@@ -53,21 +54,24 @@ export function KineticReadinessTab() {
   useEffect(() => { void run() }, [run])
   const blocking = rows?.filter((r) => r.blocking) ?? []
   return (
-    <Card className="space-y-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-heading">{rows ? `${blocking.filter((r) => r.ok).length} of ${blocking.length} required checks green` : 'Checking…'}{at ? <span className="ml-2 text-xs font-normal text-muted">Last checked {at.toLocaleTimeString()}</span> : null}</p>
-        <Button size="sm" variant="secondary" onClick={() => void run()}>Check again</Button>
-      </div>
-      <p className="text-xs text-muted">Read only. Clearing test data and resetting counters are not offered for Kinetic.</p>
-      {err && <p className="text-xs text-er">{err}</p>}
-      <div className="divide-y divide-line">
-        {(rows ?? []).map((r) => (
-          <div key={r.key} className="flex flex-wrap items-start justify-between gap-2 py-2.5">
-            <div className="min-w-0 flex-1"><p className="text-sm font-medium text-heading">{r.label}{!r.blocking && <span className="ml-1 text-[11px] font-normal text-muted">(not blocking)</span>}</p><p className="text-xs text-muted">{r.detail}</p></div>
-            <div className="flex items-center gap-2"><Pill tone={r.ok ? 'ok' : 'er'}>{r.ok ? 'Green' : 'Not ready'}</Pill>{!r.ok && <Link to={r.link} className="text-xs font-medium text-link hover:underline">Fix →</Link>}</div>
-          </div>
-        ))}
-      </div>
-    </Card>
+    <div className="space-y-4">
+      <Card className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-heading">{rows ? `${blocking.filter((r) => r.ok).length} of ${blocking.length} required checks green` : 'Checking…'}{at ? <span className="ml-2 text-xs font-normal text-muted">Last checked {at.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST</span> : null}</p>
+          <Button size="sm" variant="secondary" onClick={() => void run()}>Check again</Button>
+        </div>
+        <p className="text-xs text-muted">The checks are read only. The go-live tools below run on Kinetic rows only and ask for the code KL.</p>
+        {err && <p className="text-xs text-er">{err}</p>}
+        <div className="divide-y divide-line">
+          {(rows ?? []).map((r) => (
+            <div key={r.key} className="flex flex-wrap items-start justify-between gap-2 py-2.5">
+              <div className="min-w-0 flex-1"><p className="text-sm font-medium text-heading">{r.label}{!r.blocking && <span className="ml-1 text-[11px] font-normal text-muted">(not blocking)</span>}</p><p className="text-xs text-muted">{r.detail}</p></div>
+              <div className="flex items-center gap-2"><Pill tone={r.ok ? 'ok' : 'er'}>{r.ok ? 'Green' : 'Not ready'}</Pill>{!r.ok && <Link to={r.link} className="text-xs font-medium text-link hover:underline">Fix →</Link>}</div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <GoLiveActions code="KL" onDone={() => void run()} />
+    </div>
   )
 }

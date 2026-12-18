@@ -15,6 +15,8 @@ import type { Booking } from '../../lib/types'
 import { BlDocument, BlBackside } from '../../lib/pdf/templates/BlFrontSheet'
 import { ContainerAttachSheet } from '../../lib/pdf/templates/ContainerAttachSheet'
 import { CroDocument } from '../../lib/pdf/templates/CroDocument'
+import { klOpDocBlob, klOpDocElement } from '../../lib/pdf/kinetic/klOpDocs'
+import { useCompanyKind } from '../../lib/company'
 import {
   OnboardDocument,
   CanDocument,
@@ -79,17 +81,18 @@ const CARDS: {
 
 /** Which booking tab a missing value is filled in on. */
 const FIX_IN: Record<string, string> = {
-  'Depot (To)': 'Parties',
-  Surveyor: 'Parties',
-  CHA: 'Parties',
-  Shipper: 'Parties',
-  Consignee: 'Parties',
+  // 17 Dec: the Parties tab is part of Shipment details now (RKS tab set)
+  'Depot (To)': 'Shipment details',
+  Surveyor: 'Shipment details',
+  CHA: 'Shipment details',
+  Shipper: 'Shipment details',
+  Consignee: 'Shipment details',
   'Equipment group': 'Container info',
   'Port of discharge': 'Shipment details',
   Vessel: 'Shipment details',
   'Shipped on board date': 'Shipment details',
   'B/L number': 'Documents — generate the BL first',
-  'Valid upto date': 'Shipment details',
+  'Valid upto date': 'Container info (CRO)',
   'DO number': 'Shipment details',
 }
 
@@ -140,7 +143,14 @@ async function agentBoxText(agentId: string | null | undefined): Promise<string>
   return [a.name, addr].filter(Boolean).join('\n').toUpperCase()
 }
 
-export function DocumentMakerTab({ booking }: { booking: Booking }) {
+export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
+  booking: Booking
+  /** Kinetic NVOCC (audit row 013): an export booking does not show the import-only cards (CAN, DO, Off loading letter), and the other way round */
+  onlyOwnDirection?: boolean
+  /** The one CRO record's line (number, version, state), so the CRO card says the same as Container info (K-F30) */
+  croLine?: string | null
+}) {
+  const kinetic = useCompanyKind() === 'kinetic'
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const role = viewAsRole ?? user?.role
@@ -180,14 +190,14 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
     void (async () => {
       const { data } = await supabase
         .from('booking_hs_lines')
-        .select('cargo_description, hs_codes(code_dotted)')
+        .select('cargo_description, hs_code')
         .eq('booking_id', dbId)
         .order('sort_order')
         .order('created_at')
       if (cancelled) return
       setHsLines(
-        ((data as unknown as { cargo_description: string | null; hs_codes: { code_dotted: string } | null }[]) ?? []).map((r) => ({
-          code: r.hs_codes?.code_dotted ?? '',
+        ((data as unknown as { cargo_description: string | null; hs_code: string | null }[]) ?? []).map((r) => ({
+          code: (r.hs_code ?? '').replace(/\./g, ''),
           cargo: r.cargo_description ?? '',
         })),
       )
@@ -311,6 +321,9 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
             tel: company.tel,
             email: company.email,
             website: company.website,
+            gstin: (company as unknown as { gstin?: string | null }).gstin ?? null,
+            pan: (company as unknown as { pan?: string | null }).pan ?? null,
+            cin: (company as unknown as { cin?: string | null }).cin ?? null,
           }
         : null,
     [company, logoSrc],
@@ -355,6 +368,8 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
     versions.find((v) => v.doc_type === type && (v.equipment_group ?? '') === group)
 
   const renderOp = (snap: OpDocSnapshot) => {
+    // Kinetic Line (17 Dec build): CRO, Onboard, CAN, DO and Off-loading letter on the RKS document look
+    if (kinetic) return klOpDocElement(snap)
     switch (snap.docType) {
       case 'cro':
         return <CroDocument snapshot={snap} />
@@ -490,7 +505,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
     setError(null)
     try {
       const fileName = booking.bookingRef + '_' + codeFor(opSnapshot) + '.pdf'
-      const blob = await pdf(renderOp(opSnapshot)!).toBlob()
+      const blob = kinetic ? await klOpDocBlob(opSnapshot) : await pdf(renderOp(opSnapshot)!).toBlob()
       await storeVersion(opSnapshot.docType, open.group, opSnapshot, fileName, blob)
       download(blob, fileName)
       await load()
@@ -611,7 +626,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {CARDS.map((card) => {
+        {CARDS.filter((card) => !onlyOwnDirection || card.direction === 'Either' || card.direction === booking.direction).map((card) => {
           const mismatch = card.direction !== 'Either' && card.direction !== booking.direction
 
           if (card.key === 'bl') {
@@ -698,8 +713,10 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
               <Card key={type + group} className="space-y-2 p-3">
                 <CardHead card={card} mismatch={mismatch} group={group} direction={booking.direction} />
                 <p className="text-xs text-muted">
-                  {latest
-                    ? 'v' + latest.version + ' · ' + new Date(latest.generated_at).toLocaleDateString()
+                  {type === 'cro' && croLine !== undefined
+                    ? (croLine ?? 'No CRO issued yet. Issue it on Container info.')
+                    : latest
+                    ? 'v' + latest.version + ' · ' + new Date(latest.generated_at).toLocaleDateString('en-GB')
                     : 'Not generated yet'}
                 </p>
                 <div className="flex items-center gap-2">
@@ -950,7 +967,7 @@ function CardHead({
         </span>
       </div>
       {mismatch && (
-        <p className="flex items-start gap-1 text-xs text-amber-700">
+        <p className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-300">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           Usually an {card.direction.toLowerCase()} document; this booking is{' '}
           {String(direction).toLowerCase()}.
@@ -967,18 +984,18 @@ function CardHead({
 function MissingList({ items, blocking = false }: { items: string[]; blocking?: boolean }) {
   if (items.length === 0) return null
   return (
-    <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
-      <p className="flex items-center gap-2 font-medium text-amber-900">
+    <div className="rounded border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm">
+      <p className="flex items-center gap-2 font-medium text-amber-900 dark:text-amber-200">
         <AlertTriangle size={15} />
         {blocking
           ? 'Missing before this BL can be issued'
           : 'Missing — these will print blank'}
       </p>
-      <ul className="mt-1 list-inside list-disc text-amber-900">
+      <ul className="mt-1 list-inside list-disc text-amber-900 dark:text-amber-200">
         {items.map((m) => (
           <li key={m}>
             {m}
-            {FIX_IN[m] ? <span className="text-amber-800"> — fill in on {FIX_IN[m]}</span> : null}
+            {FIX_IN[m] ? <span className="text-amber-800 dark:text-amber-300"> — fill in on {FIX_IN[m]}</span> : null}
           </li>
         ))}
       </ul>

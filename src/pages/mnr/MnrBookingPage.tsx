@@ -1,0 +1,120 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import { daysBetween, groupBookings, leftText, type MnrBox, type Tone } from '../../lib/rksMnr'
+import { Bk, BkCard, Chip, Fact, Skel, bkDate, todayIst, type ChipKind } from '../../components/rks-booking/ui'
+import { MnrContainerEdit } from '../../components/rks-booking/MnrContainerEdit'
+import type { MnrListState } from '../MnrTrackingPage'
+
+/**
+ * MNR booking page (18 Dec, Siddharth: "instead of a drop down make it look like we go inside the booking but keep only the dates there
+ * w respective container info"). Route /mnr-tracking/:id, opened from a row on MNR. Styled like the booking page (header card, facts, cards)
+ * but it holds only what MNR works on: the booking's MNR facts (HBL, MBL, line, vessel, ETD/ETA, free days or cut-off) and every container
+ * with its dates and its own info (seal, packages, weight, depot, transporter, EIR). Dates and numbers save to the booking itself through
+ * MnrContainerEdit (set_ff_container_dates), so the Container info tab and Lifecycle show the same. No amounts anywhere.
+ * Data: rks_mnr_boxes() (SQL 1292 adds HBL, MBL, vessel and the container info columns), filtered to this booking.
+ */
+const TONE_CHIP: Record<Tone, ChipKind> = { red: 'hold', amber: 'customs', green: 'delivered', grey: 'outline' }
+const D = (v: string | null | undefined) => (v ? bkDate(v) : '')
+
+export function MnrBookingPage() {
+  const { id } = useParams<{ id: string }>()
+  const location = useLocation()
+  const st = location.state as { back?: string; mnr?: MnrListState } | null
+  // Back returns to MNR as it was (tab, chip, search); a direct link goes to the MNR list
+  const backTo = st?.back ?? '/mnr-tracking'
+  const today = todayIst()
+  const [boxes, setBoxes] = useState<MnrBox[] | null>(null)
+  const [err, setErr] = useState('')
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('rks_mnr_boxes')
+    if (error) setErr(error.message)
+    else setBoxes(((data as MnrBox[]) ?? []).filter((r) => r.ff_id === id))
+  }, [id])
+  useEffect(() => { void load() }, [load])
+  const b = useMemo(() => (boxes?.length ? groupBookings(boxes, today)[0] : null), [boxes, today])
+
+  const back = (
+    <Link to={backTo} state={st?.mnr ? { mnr: st.mnr } : undefined} className="bk-link inline-flex items-center gap-1 text-[13px]"><ArrowLeft size={14} /> Back to MNR</Link>
+  )
+  if (err) return <Bk className="py-6"><p className="bk-muted text-[13px]">{err}</p><div className="mt-3">{back}</div></Bk>
+  if (boxes === null) return <Bk className="space-y-4 py-2"><div aria-busy="true" className="space-y-4"><Skel h={140} /><Skel h={260} /></div></Bk>
+  if (!b) {
+    return (
+      <Bk className="py-6">
+        <p className="bk-muted py-10 text-center text-[13px]">This booking is not on MNR: it is closed, a test booking, or not an open import or export.{' '}
+          {id && <Link to={`/freight/${id}`} className="bk-link">Open the booking</Link>}</p>
+        <div className="text-center">{back}</div>
+      </Bk>
+    )
+  }
+
+  const imp = b.type === 'Import'
+  const h = b.head
+  const w = b.worst
+  const cutoff = h.cutoff_on
+  const cutoffIn = cutoff ? daysBetween(today, cutoff) : null
+  const status = imp
+    ? (b.noBoxes ? 'No containers added' : b.stageText)
+    : b.exportText
+  const leftChip = imp
+    ? (w ? `Free days: ${leftText(w)}` : null)
+    : b.polStopped ? 'POL free days stopped' : b.polLeft !== null ? `POL free days: ${b.polLeft < 0 ? `${-b.polLeft} over` : `${b.polLeft} left`}` : null
+
+  return (
+    <Bk className="space-y-4 pb-10">
+      <header className="bk-card">
+        <div className="px-5 pt-4 pb-4">
+          <nav className="bk-caption mb-2" aria-label="Breadcrumb">
+            <Link to={backTo} state={st?.mnr ? { mnr: st.mnr } : undefined} className="bk-link">MNR</Link> <span aria-hidden="true">/</span> <span className="bk-text-2">{b.ref}</span>
+          </nav>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="bk-title bk-mono">{b.ref}</h1>
+                <Chip kind={imp ? 'transit' : 'arrived'}>{b.type}</Chip>
+                <Chip kind="outline">{status}</Chip>
+                {leftChip && <Chip kind={TONE_CHIP[b.tone]}>{leftChip}</Chip>}
+              </div>
+              <p className="bk-text-2 mt-1 text-[13px]">{[b.customer, b.route.replace(' → ', ' to '), b.sizes].filter(Boolean).join(' · ')}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {back}
+              <Link to={`/freight/${b.ff_id}?tab=container`} className="rounded-md border border-line px-3 py-1.5 text-sm">Open full booking</Link>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+            <Fact label="HBL no." value={h.hbl_no} mono />
+            <Fact label="MBL no." value={h.mbl_no} mono />
+            <Fact label="Line" value={b.line} />
+            <Fact label="Vessel · voyage" value={[h.vessel_name, h.voyage_no].filter(Boolean).join(' · ')} />
+            <Fact label={imp ? 'Customer' : 'Shipper'} value={b.customer} wrap />
+            <Fact label="ETD" value={D(h.etd)} />
+            <Fact label="ETA" value={D(h.eta)} />
+            <Fact label="Sailed" value={D(h.sailed_on)} />
+            {imp ? (<>
+              <Fact label="Arrived at FPOD" value={D(h.arrived_fpod_on)} />
+              <Fact label="CFS" value={h.cfs_name} />
+              <Fact label="Free days end" value={w ? `${D(w.free_ends_on)}${w.container_no ? ` (${w.container_no})` : ''}` : b.notStarted ? 'Starts at port in' : ''} />
+              <Fact label="Free days from" value={w ? D(w.clock_from) : ''} />
+            </>) : (<>
+              <Fact label="Gate-in cut-off" value={cutoff ? `${D(cutoff)}${cutoffIn === null ? '' : cutoffIn < 0 ? ' (passed)' : cutoffIn === 0 ? ' (today)' : ` (in ${cutoffIn} day${cutoffIn === 1 ? '' : 's'})`}` : ''} />
+              <Fact label="POL free days" value={h.export_free_days_pol === null ? 'No clock' : `${h.export_free_days_pol} days from empty pickup`} />
+            </>)}
+          </div>
+        </div>
+      </header>
+
+      <BkCard title={b.noBoxes ? 'Containers' : `Container dates · ${b.boxes.length} container${b.boxes.length === 1 ? '' : 's'}`}>
+        {b.noBoxes ? (
+          <p className="text-[13px]">No containers are added on this booking yet{b.sizes ? ` (booked as ${b.sizes})` : ''}.{' '}
+            <Link to={`/freight/${b.ff_id}?tab=container`} className="font-medium text-brand underline">Open {b.ref} to add them</Link></p>
+        ) : (
+          <div className="overflow-x-auto"><MnrContainerEdit b={b} onSaved={load} info /></div>
+        )}
+      </BkCard>
+    </Bk>
+  )
+}

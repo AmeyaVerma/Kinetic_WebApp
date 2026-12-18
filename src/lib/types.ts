@@ -99,6 +99,7 @@ export interface Party {
   exporterImporterClass: string | null
   exporterImporterType: string | null
   typeOfFirm: string | null
+  industry?: string | null
   msmeType: string | null
   msmeNo: string | null
   cin: string | null
@@ -107,6 +108,14 @@ export interface Party {
   dobOrIncorporationDate: string | null
   remarks: string | null
   partyRole: PartyRole | null
+  // 1268 (17 Dec): finance side of a party. Optional: before SQL 1268 runs the columns are not there.
+  customerType?: 'Business' | 'Individual' | null
+  /** Zoho Books gst_treatment code, see lib/gstTreatment */
+  gstTreatment?: string | null
+  tdsSection?: string | null
+  /** INR, plus = the party owes us (Dr), minus = we owe the party (Cr) */
+  openingBalance?: number | null
+  openingBalanceDate?: string | null
 }
 
 /** One row of the "HO/Branches" table — a party can have several
@@ -149,6 +158,12 @@ export interface PartyDocument {
   storagePath: string
   uploadedBy: string | null
   uploadedAt: string
+  /** SQL 1209: papers a customer sent from the portal wait for staff to accept or reject them. */
+  fromPortal?: boolean
+  reviewStatus?: 'Waiting' | 'Accepted' | 'Rejected' | null
+  reviewNote?: string | null
+  docKind?: string | null
+  expiresOn?: string | null
 }
 
 /* ── Containers master (Pass 1 — "Container" subfield only) ──────
@@ -474,6 +489,8 @@ export interface Booking {
   bookingRef: string // KINEXP-XXXX / KINIMP-XXXX
   module: 'nvocc' | 'ff' | 'agency'
   direction: Direction
+  /** Kinetic cross-trade: neither port is in India. Stored with direction 'Export' so every box, CRO and D&D rule runs as an export. */
+  crossTrade?: boolean
   // Header (doc §1 field grid)
   bookingPartyId: string
   bookingPartyName: string
@@ -876,6 +893,8 @@ export type ApprovalEntityType =
   | 'statement_reopen'
   | 'soa_no_carry'
   | 'detention_waiver_early'
+  | 'dnd_waiver'
+  | 'do_release'
   | 'hazardous_cargo'
   | 'sanctions_check'
   | 'oog_cargo'
@@ -895,6 +914,19 @@ export type ApprovalEntityType =
   | 'discount'
   | 'invoice_release'
   | 'identity_change'
+  // P9 (SQL 1010): Kinetic portal requests, decided by kl_decide_portal_request
+  | 'portal_si'
+  | 'portal_vgm'
+  | 'portal_bl_approve'
+  | 'portal_bl_change'
+  | 'portal_waiver'
+  | 'portal_do_request'
+  | 'portal_payment_proof'
+  | 'portal_gate_event'
+  | 'portal_survey'
+  | 'portal_soa_dispute'
+  | 'portal_soa_confirm'
+  | 'portal_hbl_change'
 
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected'
 
@@ -912,6 +944,8 @@ export interface Approval {
   decidedBy?: string
   /** Why it was rejected; required when status is Rejected. */
   rejectReason?: string
+  /** When it was decided (K21 "Decided today"). */
+  decidedAt?: string
   /** For bl_edit: proposed field changes awaiting ops approval */
   payload?: Partial<BlFields>
   /** For booking_field_edit: a single non-admin field-level change awaiting
@@ -1234,7 +1268,7 @@ export interface FfShipment {
   podCaptured: boolean
   // Financials
   sellAmount: number
-  /** Payment terms extended to the customer, capped at 75 days in the
+  /** Payment terms extended to the customer, capped at 180 days in the
       wizard. Any nonzero value holds the booking for Admin approval —
       same credit-gate mechanism as the sell-amount check, just a second
       trigger for it (see creditHold). Optional/missing on legacy/seed
@@ -1312,6 +1346,8 @@ export interface FfShipment {
   // Container yard tab
   emptyContainerYardOrigin?: string
   croValidTill?: string
+  /** Import: the date the delivery order stops being valid (0681). The bell warns 2 days before. */
+  doValidUpto?: string
   /** Real Supabase row id, once persisted — see Booking.dbId for the same pattern. */
   dbId?: string
 }
@@ -1383,6 +1419,23 @@ export interface CustomerRecord {
   legalName: string
   displayName: string
   roles: CustomerRole[]
+  /** 12 Dec (Siddharth 26): the party's own role tags (parties.roles: Customer, Shipper, Consignee, Notify, Agent ...). */
+  tags?: string[]
+  /** PAN / GSTIN / country, for the "missing tax id" filter on the one Parties = Customers list. */
+  pan?: string | null
+  gstin?: string | null
+  /** Part E: IEC. 17 Dec: feeds the missing-details chips and column (lib/partyMissing). */
+  iec?: string | null
+  country?: string | null
+  /** The party's own city (parties.city), for the City column on the Customers list. */
+  city?: string | null
+  /** 17 Dec (SQL 1275): for the missing-details warnings on Parties (lib/partyMissing) */
+  state?: string | null
+  email?: string | null
+  customerType?: string | null
+  gstTreatment?: string | null
+  gstNoneConfirmedAt?: string | null
+  partyType?: string | null
   industry: string
   parentId: string | null // customer group
   taxId: string

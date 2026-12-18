@@ -20,13 +20,15 @@ import { BookingFilterPanel } from '../components/list/BookingFilterPanel'
 import { parseSort, sortBookings, SORT_LABEL, type SortMode } from '../lib/bookingOrder'
 import { applyFilters, decidedStatus, emptyFilters, filtersFromParams, filtersToParams, hasFilters, polOf, type BookingFilters } from '../lib/bookingFilters'
 import { useLastFilter } from '../components/list/useLastFilter'
+import { readReportIds } from '../components/reports/ops/openBookings'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
-import { useFfKind } from '../lib/company'
+import { useFfKind, useRksLook } from '../lib/company'
+import { OpsBookings } from '../components/ops/OpsBookings'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../lib/lifecycleVessel'
@@ -34,6 +36,7 @@ import { DsrPage } from '../components/dsr/DsrPage'
 import { RksBookingWizard } from '../components/ff/RksBookingWizard'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ffGp, INCOTERMS } from '../lib/ff'
+import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { VendorSearchField } from '../components/masters/VendorSearchField'
 import { LanePortField, laneKindOf, type LaneKind } from '../components/ff/LanePortField'
@@ -41,11 +44,19 @@ import { useOptionList } from '../lib/optionLists'
 import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
+import { profitTone } from '../lib/profitTone'
 
 const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold'], ['dsr', 'DSR']] as const
 
+/** T2: the RKS company gets the redesigned list (04 Bookings); Kinetic keeps this page. */
 export function FreightPage() {
+  return useRksLook() ? <OpsBookings /> : <LegacyFreightPage /> // P0 + K19: Kinetic's KLF runs on the RKS list (one code path)
+}
+
+function LegacyFreightPage() {
   const kind = useFfKind()
+  // 1240: GP, P&L and margin are Admin only
+  const seesProfit = useIsAdminView()
   const navigate = useNavigate()
   const [wizardOpen, setWizardOpen] = useState(false)
   const [draft, setDraft] = useState<BookingDraft | null>(null)
@@ -78,7 +89,8 @@ export function FreightPage() {
   const [riskOnly, setRiskOnly] = useState(false)
   const canEditRows = access.can('rb.shipment.use')
   const canHoldRows = access.can('rb.hold.use')
-  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>('all')
+  // Part E: /freight?view=dsr opens on the DSR chip (the party page's Customer sheet button links here)
+  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>(() => params.get('view') === 'dsr' ? 'dsr' : 'all')
   const [showFilters, setShowFilters] = useState(false)
   const RKS_COLS = [{ key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Route' }, { key: 'containers', label: 'Containers' }, { key: 'stage', label: 'Status' }, { key: 'etd', label: 'ETD' }, { key: 'remark', label: 'Remark' }]
   const allCols = RKS_COLS.map((c) => c.key)
@@ -102,6 +114,8 @@ export function FreightPage() {
   const [kpiIds, setKpiIds] = useState<Set<string> | null>(null)
   useEffect(() => {
     if (!kpiKey) { setKpiIds(null); return }
+    // a tile on the Reports page: the ids it counted were kept in the session (final decisions D)
+    if (kpiKey === 'report') { setKpiIds(new Set(readReportIds()?.ids ?? [])); return }
     let live = true
     void import('../lib/rksHome').then(({ loadHomeData }) => loadHomeData()).then((d) => { if (live) { const rows = kpi.homeKpiRows(kpiKey, d); setKpiIds(rows ? new Set(rows.map((r) => r.id)) : null) } })
     return () => { live = false }
@@ -159,11 +173,11 @@ export function FreightPage() {
         Customer: f.customerName,
         Origin: f.origin,
         Destination: f.destination,
-        Sell: f.sellAmount, GP: ffGp(f).value,
+        Sell: f.sellAmount, ...(seesProfit ? { GP: ffGp(f).value } : {}),
         Stage: f.stage,
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [parents, rksRows, kind, cols],
+    [parents, rksRows, kind, cols, seesProfit],
   )
 
   return (
@@ -191,7 +205,7 @@ export function FreightPage() {
           <p className="mt-1 text-sm text-muted">
             {kind === 'rks'
               ? 'We arrange carriage: House and Master documents for every booking, with its lifecycle and containers.'
-              : 'We arrange carriage — House + Master documents, multi-vendor buy vs one consolidated sell. GP = client sell − sum of every vendor bill.'}
+              : `We arrange carriage — House + Master documents, multi-vendor buy vs one consolidated sell.${seesProfit ? ' GP = client sell − sum of every vendor bill.' : ''}`}
           </p>
         </div>
         <Button onClick={() => setWizardOpen(true)}>
@@ -201,7 +215,7 @@ export function FreightPage() {
 
       {kpiKey && (
         <p className="flex flex-wrap items-center gap-2 rounded-btn bg-primary/10 px-3 py-2 text-sm text-heading">
-          Showing: <b>{kpi.HOME_KPI_LABEL[kpiKey] ?? kpiKey}</b>{kpiIds ? ` (${kpiIds.size})` : ' …'}
+          Showing: <b>{kpiKey === 'report' ? (readReportIds()?.label ?? 'Bookings from Reports') : kpi.HOME_KPI_LABEL[kpiKey] ?? kpiKey}</b>{kpiIds ? ` (${kpiIds.size})` : ' …'}
           <button className="ml-auto text-xs font-semibold text-primary hover:underline" onClick={() => setParams({}, { replace: true })}>Show all bookings</button>
         </p>
       )}
@@ -219,23 +233,25 @@ export function FreightPage() {
         <StatKpi label="Open" value={kind === 'rks' ? kpis.openLc : kpis.open} icon={<ClipboardCheck size={17} />} tint="#EFF6FF" color="#3B82F6" />
         <StatKpi label={kind === 'rks' ? 'Not started' : 'In Transit'} value={kind === 'rks' ? kpis.notStarted : kpis.inTransit} icon={<Ship size={17} />} tint="#F5F3FF" color="#8B5CF6" />
         <StatKpi label={kind === 'rks' ? 'In progress' : 'In Documentation'} value={kind === 'rks' ? kpis.inProgress : kpis.docs} icon={<Link2 size={17} />} tint="#FEFCE8" color="#F59E0B" />
-        {kind !== 'rks' && <StatKpi
+        {kind !== 'rks' && seesProfit && <StatKpi
           label={`Estimated GP (${kpis.gp.estimatedCount})`}
           value={`$${Math.round(kpis.gp.estimated).toLocaleString()}`}
+          valueClassName={profitTone(kpis.gp.estimated)}
           icon={<DollarSign size={17} />}
           tint="#FFF7ED"
           color="#F97316"
         />}
-        {kind !== 'rks' && <StatKpi
+        {kind !== 'rks' && seesProfit && <StatKpi
           label={`Actual GP (${kpis.gp.actualCount})`}
           value={`$${Math.round(kpis.gp.actual).toLocaleString()}`}
+          valueClassName={profitTone(kpis.gp.actual)}
           icon={<DollarSign size={17} />}
           tint="#ECFDF5"
           color="#10B981"
         />}
       </div>
 
-      {kind !== 'rks' && <p className="text-xs text-muted">
+      {kind !== 'rks' && seesProfit && <p className="text-xs text-muted">
         Estimated GP covers shipments still carrying quoted buy figures; actual GP covers
         those whose vendor bills have all arrived. They are never added together.
       </p>}
@@ -309,7 +325,7 @@ export function FreightPage() {
                 ...(show('containers') ? [{ key: 'containers', header: 'Containers', render: (f: FfShipment) => containersLabel(f) || '—' }] : []),
                 ...(show('stage') ? [{ key: 'stage', header: 'Status', render: (f: FfShipment) => <InlineStatus f={f} canHold={canHoldRows} /> }] : []),
                 ...(show('etd') ? [{ key: 'etd', header: 'ETD', align: 'n' as const, render: (f: FfShipment) => (f.polEtd ? fmtDate(f.polEtd) : '—') }] : []),
-                ...(show('remark') ? [{ key: 'remark', header: 'Remark', render: (f: FfShipment) => <InlineRemark f={f} canEdit={canEditRows} /> }] : []),
+                ...(show('remark') ? [{ key: 'remark', header: 'Remark', cellOpens: true, render: (f: FfShipment) => <InlineRemark f={f} canEdit={canEditRows} /> }] : []),
               ]}
             />
           </div>
@@ -323,7 +339,7 @@ export function FreightPage() {
                 {show('customer') && <th className="px-3 py-3 font-medium">Customer</th>}
                 {show('lane') && <th className="px-3 py-3 font-medium">Lane</th>}
                 {kind !== 'rks' && <th className="px-3 py-3 font-medium">Sell</th>}
-                {kind !== 'rks' && <th className="px-3 py-3 font-medium">GP</th>}
+                {kind !== 'rks' && seesProfit && <th className="px-3 py-3 font-medium">GP</th>}
                 {show('stage') && <th className="px-3 py-3 font-medium">Stage</th>}
               </tr>
             </thead>
@@ -343,7 +359,7 @@ export function FreightPage() {
                 )
               })}
               {parents.length === 0 && (
-                <tr><td colSpan={12}><EmptyState title={kind === 'rks' ? 'No bookings yet' : 'No bookings yet'} hint={kind === 'rks' ? 'Bookings you create appear here with their lifecycle stage.' : 'Bookings you create appear here with their lifecycle stage and profit.'} action={<Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> {kind === 'rks' ? 'Create booking' : 'New FF booking'}</Button>} /></td></tr>
+                <tr><td colSpan={12}><EmptyState title={kind === 'rks' ? 'No bookings yet' : 'No bookings yet'} hint={kind === 'rks' ? 'Bookings you create appear here with their lifecycle stage.' : (seesProfit ? 'Bookings you create appear here with their lifecycle stage and profit.' : 'Bookings you create appear here with their lifecycle stage.')} action={<Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> {kind === 'rks' ? 'Create booking' : 'New FF booking'}</Button>} /></td></tr>
               )}
             </tbody>
           </table>
@@ -384,6 +400,8 @@ function FfRow({
   onClick: () => void
 }) {
   const kind = useFfKind()
+  // 1240: GP, P&L and margin are Admin only
+  const seesProfit = useIsAdminView()
   return (
     <tr
       onClick={onClick}
@@ -406,15 +424,15 @@ function FfRow({
       {show('mode') && <td className="px-3 py-3 text-xs text-body">{f.bookingType ? <span className="mr-1.5 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{f.bookingType}</span> : null}{f.mode}</td>}
       {show('customer') && <td className="px-3 py-3 text-xs text-body">{f.customerName}</td>}
       {show('lane') && <td className="px-3 py-3 text-xs text-body">{f.portOfLoading || f.origin} → {f.destination} · {f.incoterm}</td>}
-      {kind !== 'rks' && <td className="px-3 py-3 font-mono text-xs text-body">
+      {kind !== 'rks' && <td className={`px-3 py-3 font-mono text-xs ${f.isConsolParent ? 'text-body' : 'amt-sell'}`}>
         {f.isConsolParent ? '—' : `$${f.sellAmount.toLocaleString()}`}
       </td>}
-      {kind !== 'rks' && <td className="px-3 py-3 font-mono text-xs">
+      {kind !== 'rks' && seesProfit && <td className="px-3 py-3 font-mono text-xs">
         {f.isConsolParent ? (
           <span className="text-muted">per child</span>
         ) : (
           <>
-            <span className={gp.value >= 0 ? 'text-primary' : 'text-accent-coral'}>
+            <span className={profitTone(gp.value)}>
               ${gp.value.toLocaleString()}
             </span>
             <span className={`ml-1.5 rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${gp.actual ? 'bg-oks text-ok' : 'bg-was text-wa'}`}>
@@ -511,6 +529,7 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
 
   const buy = lines.reduce((a, l) => a + l.buyAmount, 0)
   const margin = sell > 0 ? ((sell - buy) / sell) * 100 : 0
+  const seesProfit = useIsAdminView()
   const isMulti = mode === 'Multimodal'
   const legsOk = !isMulti || (legs.length > 0 && legs.every((l) => l.originPortId && l.destinationPortId))
   const valid = (!!customerId || isConsol) && !!originId && !!destinationId && legsOk && (isConsol || sell > 0)
@@ -789,9 +808,9 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
               <TextInput
                 type="number"
                 min={0}
-                max={75}
+                max={60}
                 value={daysOfCredit || ''}
-                onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(75, +e.target.value || 0)))}
+                onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(60, +e.target.value || 0)))}
                 placeholder="0"
               />
             </Field>
@@ -849,10 +868,10 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
             <Plus size={13} /> Add vendor line
           </Button>
 
-          {!isConsol && sell > 0 && (
+          {!isConsol && sell > 0 && seesProfit && (
             <div className="mt-4 rounded-btn border border-line bg-surface-2/60 p-3 text-sm">
               <span className="text-body">Estimated GP: </span>
-              <span className="font-mono font-semibold text-primary">
+              <span className={`font-mono font-semibold ${profitTone(sell - buy)}`}>
                 ${(sell - buy).toLocaleString()} ({margin.toFixed(0)}%)
               </span>
             </div>

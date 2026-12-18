@@ -1,5 +1,5 @@
 import { useEffect, useState, lazy, Suspense } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Check, Container as ContainerIcon } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -33,6 +33,19 @@ const DocumentMakerTab = lazy(() =>
   import('../components/booking/DocumentMakerTab').then((m) => ({ default: m.DocumentMakerTab })),
 )
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
+import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
+import { KlReleaseGate } from '../components/kinetic/KlReleaseGate'
+import { KlHazGate } from '../components/kinetic/KlHazGate'
+import { useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
+import { BkCard, Skel } from '../components/rks-booking/ui'
+import { KlBoxDatesGrid, KlHeaderShip, KlLifecycleView } from '../components/kinetic/KlLifecycle'
+import { useAllocatedNos } from '../components/kinetic/klLifecycleSteps'
+import { KlAgentsDepotCard } from '../components/kinetic/KlAgentsDepotCard'
+import { useCompanyKind } from '../lib/company'
+import { useKlBookingFacts } from '../components/kinetic/useKlBookingFacts'
+import { KlPartiesCard } from '../components/kinetic/KlPartiesCard'
+import { KlRatesTab } from '../components/kinetic/KlRatesTab'
+import { KlDocChecklist } from '../components/kinetic/KlDocChecklist'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
@@ -107,9 +120,17 @@ const TABS = [
   { key: 'documents', label: 'Documents' },
 ]
 
+/** Kinetic NVOCC booking (Siddharth 18 Dec): the RKS tabs and order. Containers & CRO, Container info and Container yard are one
+    Container info tab; Parties and Product info sit on Shipment; Rates is Admin only; the activity log is History. */
+const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', yard: 'container', activities: 'container', rates: 'rates' }
+
 export function BookingDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const [tab, setTab] = useState('overview')
+  // Kinetic K13 "Raise selected" links here with ?tab=invoicing so Accounts lands on the bills to put on a KLINV
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => params.get('tab') || 'overview')
+  const kinetic = useCompanyKind() === 'kinetic'
+  const [boxCount, setBoxCount] = useState<number | undefined>(undefined)
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
   const currentUser = useCurrentUser()
   const {
@@ -136,6 +157,13 @@ export function BookingDetailPage() {
 
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const booking = bookings.find((b) => b.id === id)
+  const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc')
+  const klOn = kinetic && !!kl.status
+  // bug 19 and 22: a Kinetic NVOCC booking waits for its box-based status instead of showing the old status and roadmap first
+  const klWait = kinetic && booking?.module === 'nvocc' && !!booking?.dbId && !kl.loaded
+  const klNvocc = kinetic && booking?.module === 'nvocc'
+  // box numbers allocated to the booking: the Lifecycle, the box dates and the header ship count these with the typed ones
+  const allocated = useAllocatedNos(klNvocc ? booking?.dbId : undefined, boxCount ?? 0)
   if (!booking) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -168,6 +196,7 @@ export function BookingDetailPage() {
             <BackToListLink />
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-mono text-xl font-bold">{booking.bookingRef}</h1>
+              {klWait ? <span className="inline-block w-24"><Skel h={22} /></span> : klOn ? <Badge tone={kl.status === 'Hold' || kl.status === 'Cancelled' ? 'danger' : 'info'} label={kl.status ?? ''} /> : (
               <div className="flex items-center gap-2">
                 <Badge tone={WORKFLOW_STATUS_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
@@ -186,6 +215,7 @@ export function BookingDetailPage() {
                   </select>
                 </label>
               </div>
+              )}
             </div>
             <p className="mt-1 text-sm text-body">
               {booking.bookingPartyName} · {booking.pol} → {booking.pod} · {booking.vesselName} / {booking.voyageNo}
@@ -209,14 +239,14 @@ export function BookingDetailPage() {
             </span>
           )}
         </div>
-        {/* Cycle progress (doc §6 — computed, never manual) */}
-        <div className="mt-4 flex items-center gap-3">
+        {/* Cycle progress (doc §6 — computed, never manual). Kinetic NVOCC shows its box-based strip instead (bug 22). */}
+        {!klNvocc && <div className="mt-4 flex items-center gap-3">
           <div className="flex-1">
             <ProgressBar pct={pct} color="#10B981" height={7} />
           </div>
           <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
           <span className="text-[11px] text-muted">cycle — computed from milestones</span>
-        </div>
+        </div>}
         <CutoffFlag booking={booking} entries={entries} />
         {/* Latest update (Workflow v3 §9) */}
         <p className="mt-1.5 text-[11px] text-muted">
@@ -232,13 +262,15 @@ export function BookingDetailPage() {
           )}
         </p>
 
-        {/* Lifecycle roadmap (Workflow §12 — relocated from FF) */}
-        <div className="mt-4 border-t border-line pt-4">
+        {/* Kinetic (1004): status worked out from the boxes; otherwise the milestone roadmap */}
+        {/* Siddharth 18 Dec: the RKS lifecycle ship replaces the dot strip on a Kinetic NVOCC booking */}
+        {klNvocc && <KlHeaderShip booking={booking} allocated={allocated} onHold={kl.status === 'Hold' || workflowStatus === 'Hold'} />}
+        {!klNvocc && <div className="mt-4 border-t border-line pt-4">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
             {booking.direction} lifecycle roadmap — computed from milestones
           </p>
           <StageStepper stages={roadmap} currentIndex={roadmapIndex} />
-        </div>
+        </div>}
       </div>
 
       {booking.demo && (
@@ -259,6 +291,11 @@ export function BookingDetailPage() {
         <SalesOwnerPicker table="bookings" id={booking.dbId} />
         <CloneBookingButton booking={booking} />
       </div>
+      {kinetic && booking.module === 'nvocc' && booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
+      {klNvocc ? (
+        <KlNvoccTabs booking={booking} tab={tab} setTab={setTab} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
+          entries={entries} activitiesCount={activities.length} />
+      ) : (<>
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
       <Card className="p-5">
@@ -266,12 +303,14 @@ export function BookingDetailPage() {
         {tab === 'overview' && (
           <div className="space-y-6">
             <BookingOverviewTab booking={booking} />
-            <MilestonesTab
+            {/* Bug list 13 Dec #22 (retest): a Kinetic NVOCC booking keeps one lifecycle view, the box-based strip above.
+                Its milestones are still marked and shown on the tabs each one names. */}
+            {!klOn && !klWait && <MilestonesTab
               booking={booking}
               entries={entries}
               onMark={(key, completedAt) => markMilestone(booking.id, key, 'Ops', completedAt)}
               onEditDate={(key, completedAt) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin')}
-            />
+            />}
             {/* Activity log: append-only audit, read straight from Postgres. Names, not ids; rapid toggles collapse into one line. */}
             <div>
               <h3 className="text-[15px] font-semibold">Activity log</h3>
@@ -280,6 +319,8 @@ export function BookingDetailPage() {
             </div>
           </div>
         )}
+        {tab === 'boxes' && <KlBoxesTabWired booking={booking} onCount={setBoxCount} />}
+        {tab === 'rates' && <KlRatesTab booking={booking} />}
         {tab === 'container' && <ContainerInfoTab booking={booking} />}
         {tab === 'product' && (
           <div className="space-y-5">
@@ -299,7 +340,7 @@ export function BookingDetailPage() {
         )}
         {tab === 'agents' && (
           <div className="space-y-5">
-            <AgentDetailsTab booking={booking} />
+            {kinetic && booking.module === 'nvocc' ? <KlPartiesCard booking={booking} /> : <AgentDetailsTab booking={booking} />}
             <DocumentFieldsSection
               booking={booking}
               section="agents"
@@ -324,6 +365,7 @@ export function BookingDetailPage() {
           </div>
         )}
         {tab === 'invoicing' && (
+          <>
           <InvoicingTab
             booking={booking}
             milestones={{
@@ -334,9 +376,13 @@ export function BookingDetailPage() {
                 updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin'),
             }}
           />
+          </>
         )}
         {tab === 'documents' && (
           <div className="space-y-6">
+            {/* Kinetic NVOCC (1006): the release gate for the Original BL and the DO, K06 */}
+            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
+            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlDocChecklistWired booking={booking} />}
             {/* Documents this booking can produce, from the booking's own
                 data. The BL is created here too — there is no separate BL
                 section. */}
@@ -367,8 +413,115 @@ export function BookingDetailPage() {
         )}
        </ErrorBoundary>
       </Card>
+      </>)}
     </div>
     </BookingEditProvider>
+  )
+}
+
+/**
+ * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Documents, Lifecycle,
+ * Rates (Admin), Invoicing, History. Old tab names in links (?tab=boxes, agents, product, yard) open the tab that holds them now.
+ */
+function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount }: {
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string) => void; isAdmin: boolean; allocated: string[]
+  boxCount: number | undefined; setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
+}) {
+  const { markMilestone, updateShipmentPorts, updateVesselLegs, updateMilestoneDate } = useDataStore()
+  const currentUser = useCurrentUser()
+  const tabs = [
+    { key: 'overview', label: 'Overview' },
+    { key: 'shipment', label: 'Shipment' },
+    { key: 'container', label: 'Container info', badge: boxCount },
+    { key: 'documents', label: 'Documents' },
+    { key: 'lifecycle', label: 'Lifecycle' },
+    ...(isAdmin ? [{ key: 'rates', label: 'Rates' }] : []),
+    { key: 'invoicing', label: 'Invoicing' },
+    { key: 'history', label: 'History' },
+  ]
+  const aliased = KL_TAB_ALIAS[raw] ?? raw
+  const tab = tabs.some((t) => t.key === aliased) ? aliased : 'overview'
+  const docMilestones = {
+    defs: milestoneDefs(booking.direction).filter((d) => MILESTONE_TAB_MAP[d.key] === 'documents'),
+    entries,
+    onMark: (key: string, completedAt: string) => markMilestone(booking.id, key, 'Ops', completedAt),
+    onEditDate: (key: string, completedAt: string) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin'),
+  }
+  return (
+    <>
+      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${booking.id}:${tab}`}>
+        {tab === 'overview' && (
+          <div className="space-y-4">
+            <Card className="p-5"><BookingOverviewTab booking={booking} /></Card>
+            <KlAgentsDepotCard booking={booking} onEdit={() => setTab('shipment')} />
+          </div>
+        )}
+        {tab === 'shipment' && (
+          <div className="space-y-4">
+            <KlPartiesCard booking={booking} />
+            <DocumentFieldsSection booking={booking} section="agents" title="Depot, surveyor and CHA" />
+            <BkCard title="Shipment details (O+D)">
+              <ShipmentDetailsTab
+                booking={booking}
+                onPortsChange={(fields) => updateShipmentPorts(booking.id, fields, 'Ops')}
+                onVesselLegsChange={(legs) => updateVesselLegs(booking.id, legs, 'Ops')}
+              />
+            </BkCard>
+            <DocumentFieldsSection booking={booking} section="shipment" />
+            <BkCard title="Product info"><ProductInfoTab booking={booking} /></BkCard>
+            <DocumentFieldsSection booking={booking} section="product" />
+          </div>
+        )}
+        {tab === 'container' && (
+          <div className="space-y-4">
+            <Card className="p-5"><KlBoxesTabWired booking={booking} onCount={setBoxCount} /></Card>
+            <BkCard title="Boxes: numbers, seals and weights"><ContainerInfoTab booking={booking} /></BkCard>
+            <BkCard title="Box activity dates">
+              <p className="bk-caption mb-3">The same dates as the Lifecycle's container steps and MNR tracking. Set one box in its cell, or the whole lot or chosen boxes with the bar.</p>
+              <KlBoxDatesGrid booking={booking} allocated={allocated} />
+            </BkCard>
+          </div>
+        )}
+        {tab === 'documents' && (
+          <Card className="p-5">
+            <div className="space-y-6">
+              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
+              {booking.dbId && <KlDocChecklistWired booking={booking} />}
+              <Suspense fallback={<p className="p-4 text-sm text-muted">Loading document engine…</p>}>
+                <DocumentMakerTab booking={booking} />
+              </Suspense>
+              <DocumentsTab booking={booking} showBlPanel={false} milestones={docMilestones} />
+              <div>
+                <h3 className="mb-2 text-[15px] font-semibold">File register</h3>
+                <DocumentCentre bookingDbId={booking.dbId} />
+              </div>
+            </div>
+          </Card>
+        )}
+        {tab === 'lifecycle' && <KlLifecycleView booking={booking} allocated={allocated} />}
+        {tab === 'rates' && isAdmin && <Card className="p-5"><KlRatesTab booking={booking} /></Card>}
+        {tab === 'invoicing' && (
+          <Card className="p-5">
+            <InvoicingTab
+              booking={booking}
+              milestones={{
+                defs: milestoneDefs(booking.direction).filter((d) => MILESTONE_TAB_MAP[d.key] === 'invoicing'),
+                entries,
+                onMark: (key, completedAt) => markMilestone(booking.id, key, 'Ops', completedAt),
+                onEditDate: (key, completedAt) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin'),
+              }}
+            />
+          </Card>
+        )}
+        {tab === 'history' && (
+          <BkCard title="History">
+            <p className="bk-caption mb-2">Every save on this booking, with the old and new value and who made it.</p>
+            <BookingAuditLog dbId={booking.dbId} key={booking.dbId + String(activitiesCount)} />
+          </BkCard>
+        )}
+      </ErrorBoundary>
+    </>
   )
 }
 
@@ -402,6 +555,19 @@ function PortPill({
 /** Back to the list, but not at the cost of an unfinished edit. Leaving the
     page throws the draft away, and the browser's own beforeunload prompt
     never fires for an in-app link, so this one asks. */
+/** Kinetic Boxes & CRO tab: reads the shared booking facts and the page's Edit state (K-F20, K-F38) */
+function KlBoxesTabWired({ booking, onCount }: { booking: import('../lib/types').Booking; onCount: (n: number) => void }) {
+  const { editing } = useBookingEdit()
+  const facts = useKlBookingFacts(booking, true)
+  return <KlContainersCroTab booking={booking} onCount={onCount} editing={editing} facts={{ surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId }} onChanged={facts.reload} />
+}
+
+/** Kinetic documents needed for this booking, one list per direction (audit row 013) */
+function KlDocChecklistWired({ booking }: { booking: import('../lib/types').Booking }) {
+  const facts = useKlBookingFacts(booking, true)
+  return <KlDocChecklist booking={booking} facts={facts} />
+}
+
 function BackToListLink() {
   const { dirtyCount } = useBookingEdit()
   return (
@@ -451,7 +617,6 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
   } = useDataStore()
   const currentUser = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
 
   useEffect(() => {
@@ -467,9 +632,9 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
   // Every field here goes through the booking's Edit session: an Admin's
   // change collects in the draft and reaches the database only on Save, so
   // Cancel really discards it. Non-admins keep the approval-request path.
-  const { editing, valueOf, setField } = useBookingEdit()
+  const { editing, canEdit, valueOf, setField } = useBookingEdit() // 1020: canEdit = Admin, or on Kinetic an NVOCC booking editor
   const binding = useFieldBinding(booking, (field, label, value) =>
-    isAdmin
+    canEdit
       ? updateContainerInfoField(
           booking.id,
           field as Parameters<typeof updateContainerInfoField>[1],
@@ -478,7 +643,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
         )
       : requestBookingFieldChange(booking.id, field, label, value, actor),
   )
-  const draftEditing = editing && isAdmin
+  const draftEditing = editing && canEdit
 
   // "Number of containers" drives how many rows show in the table below —
   // resizing keeps whatever's already filled in and pads/truncates rather
@@ -774,17 +939,15 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
     approvals,
   } = useDataStore()
   const currentUser = useCurrentUser()
-  const viewAsRole = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
 
   // Same Edit session as the rest of the booking: an Admin's change lives in
   // the draft until Save, so Cancel discards it. Non-admins keep the
   // approval-request path they had.
-  const { editing, valueOf, setField } = useBookingEdit()
+  const { editing, canEdit, valueOf, setField } = useBookingEdit() // 1020: canEdit = Admin, or on Kinetic an NVOCC booking editor
   const blLocked = useHasIssuedBl(booking.dbId)
   const binding = useFieldBinding(booking, (field, label, v) =>
-    isAdmin
+    canEdit
       ? updateContainerInfoField(
           booking.id,
           field as Parameters<typeof updateContainerInfoField>[1],
@@ -793,7 +956,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
         )
       : requestBookingFieldChange(booking.id, field, label, v, actor),
   )
-  const draftEditing = editing && isAdmin
+  const draftEditing = editing && canEdit
 
   const hazStatus: HazmatStatus = (binding.value('hazmatStatus') || 'Non-Haz') as HazmatStatus
   const details =
@@ -1000,6 +1163,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
     refuses to issue a BL or CRO while a class's required details are blank, or
     to issue a BL while costing is marked later. */
 function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useFieldBinding> }) {
+  const oogNeedsApproval = useCompanyKind() !== 'kinetic' // 1020: no out-of-gauge approval on Kinetic
   const cls = binding.value('cargoClass') || 'General'
   const num = (field: string, label: string, unit: string) => (
     <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
@@ -1087,7 +1251,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
         </div>
       )}
       {cls !== 'General' && (
-        <p className="text-[11px] text-muted">Documents cannot be issued until these details are filled in.{cls === 'Oversize' ? ' Out-of-gauge cargo also needs an Admin approval (it appears on the Approvals page).' : ''}</p>
+        <p className="text-[11px] text-muted">Documents cannot be issued until these details are filled in.{cls === 'Oversize' && oogNeedsApproval ? ' Out-of-gauge cargo also needs an Admin approval (it appears on the Approvals page).' : ''}</p>
       )}
       <div className="space-y-2 rounded-btn border border-line p-3">
         {tick('afRequired', 'Advance filing required (US, EU, Canada or another lane that needs it)')}
@@ -1310,8 +1474,6 @@ function AgentDetailsTab({ booking }: { booking: import('../lib/types').Booking 
     fetchParties,
   } = useDataStore()
   const currentUser = useCurrentUser()
-  const viewAsRole = useAuthStore((st) => st.viewAsRole)
-  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
 
   useEffect(() => {
@@ -1327,9 +1489,10 @@ function AgentDetailsTab({ booking }: { booking: import('../lib/types').Booking 
      Container info: an Admin edits directly, anyone else raises an approval.
      They were previously read-only here, which meant a wrong consignee could
      only be fixed by rebuilding the booking. */
+  const { canEdit, approvalPath } = useBookingEdit() // 1020: Kinetic booking editors save directly, no approval
   const blLocked = useHasIssuedBl(booking.dbId)
   const binding = useFieldBinding(booking, (field, label, value) =>
-    isAdmin
+    canEdit
       ? updateContainerInfoField(
           booking.id,
           field as Parameters<typeof updateContainerInfoField>[1],
@@ -1349,12 +1512,12 @@ function AgentDetailsTab({ booking }: { booking: import('../lib/types').Booking 
 
   return (
     <div className="space-y-3">
-      {!isAdmin && (
+      {approvalPath && (
         <p className="text-xs text-muted">
           Changes here need Admin approval — your edit is raised as a request.
         </p>
       )}
-      {isAdmin && !binding.canType && (
+      {canEdit && !binding.canType && (
         <p className="text-xs text-muted">
           Read-only. Press “Edit booking” above to make changes.
         </p>

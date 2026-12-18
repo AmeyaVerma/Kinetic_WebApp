@@ -7,6 +7,9 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { VesselRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { useFfKind } from '../../lib/company'
+import { VesselsByEta, loadVesselBookingCounts } from '../../components/masters/VesselsByEta'
+import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 const PAGE_SIZE = 50
 
@@ -46,7 +49,7 @@ export function VesselsMasterPage() {
   const [vessels, setVessels] = useState<VesselRecord[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
+  const [, setLoadingMore] = useState(false)
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   // Most of the 3,794 legacy rows are near-empty duplicate stub entries
@@ -54,6 +57,12 @@ export function VesselsMasterPage() {
   // but purely a view filter: nothing is deleted from Supabase, and
   // toggling this back on reveals every row again.
   const [showBlankStubs, setShowBlankStubs] = useState(false)
+  const [page, setPage] = useState(0) // G5: a real pager instead of Load more
+  // Part E (final decisions): at the RKS company the list opens sorted by next ETA, with booking counts; "All vessels" is the full list
+  const rksFinal = useFfKind() === 'rks' // KR4
+  const [view, setView] = useState<'eta' | 'all'>('eta')
+  const [vesselCounts, setVesselCounts] = useState<Map<string, number> | null>(null)
+  useEffect(() => { if (rksFinal) void loadVesselBookingCounts().then((c) => setVesselCounts(c.byVessel)) }, [rksFinal])
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 300)
@@ -83,19 +92,20 @@ export function VesselsMasterPage() {
     if (!error && data) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const mapped = (data as any[]).map(rowToVessel)
-      setVessels((prev) => (replace ? mapped : [...prev, ...mapped]))
+      setVessels(mapped)
       setTotalCount(count ?? 0)
     }
     setLoading(false)
     setLoadingMore(false)
   }
 
+  useEffect(() => { setPage(0) }, [debouncedQuery, showBlankStubs])
   useEffect(() => {
-    fetchPage(0, true)
+    fetchPage(page * PAGE_SIZE, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery, showBlankStubs])
+  }, [debouncedQuery, showBlankStubs, page])
 
-  const hasMore = vessels.length < totalCount
+  const pages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
   return (
     <div className="space-y-5">
@@ -109,6 +119,15 @@ export function VesselsMasterPage() {
         </Link>
       </div>
 
+      {rksFinal && (
+        <div className="flex gap-1.5">
+          {([['eta', 'By next ETA'], ['all', 'All vessels']] as const).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium ${view === k ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>{l}</button>
+          ))}
+        </div>
+      )}
+      {rksFinal && view === 'eta' ? <Card className="overflow-hidden"><VesselsByEta /></Card> : (
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -128,10 +147,14 @@ export function VesselsMasterPage() {
               {showBlankStubs ? 'Showing blank stubs' : 'Blank stubs hidden'}
             </Button>
           </div>
-          <p className="text-xs text-muted">
-            Showing <span className="font-medium text-body">{vessels.length}</span> of{' '}
-            <span className="font-medium text-body">{totalCount}</span> vessels
-          </p>
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-muted">
+              Showing <span className="font-medium text-body">{vessels.length}</span> of{' '}
+              <span className="font-medium text-body">{totalCount}</span> vessels
+            </p>
+            {rksFinal && <MasterExcelButton title="Vessels" headers={['Name', 'Code', 'IMO', 'Type', 'Nationality', 'Owner', 'Bookings']}
+              rows={() => vessels.map((v) => [v.name, v.code ?? '', v.imoCode ?? '', v.vesselType ?? '', v.nationality ?? '', v.owner ?? '', vesselCounts?.get(v.id) ?? 0])} disabled={vessels.length === 0} />}
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -143,11 +166,12 @@ export function VesselsMasterPage() {
                 <th className="px-3 py-3 font-medium">Type</th>
                 <th className="px-3 py-3 font-medium">Nationality</th>
                 <th className="px-5 py-3 font-medium">Owner</th>
+                {rksFinal && <th className="px-5 py-3 font-medium">Bookings</th>}
               </tr>
             </thead>
             <tbody>
               {vessels.map((v) => (
-                <VesselRow key={v.id} vessel={v} onClick={() => navigate(`/master/vessels/${v.id}`)} />
+                <VesselRow key={v.id} vessel={v} onClick={() => navigate(`/master/vessels/${v.id}`)} bookings={rksFinal ? (vesselCounts?.get(v.id) ?? 0) : undefined} />
               ))}
             </tbody>
           </table>
@@ -157,19 +181,20 @@ export function VesselsMasterPage() {
             </div>
           )}
         </div>
-        {hasMore && (
-          <div className="flex justify-center border-t border-line px-4 py-3">
-            <Button size="sm" variant="secondary" disabled={loadingMore} onClick={() => fetchPage(vessels.length, false)}>
-              {loadingMore ? <Loading rows={2} /> : 'Load more'}
-            </Button>
+        {pages > 1 && (
+          <div className="flex items-center justify-center gap-3 border-t border-line px-4 py-3 text-xs text-muted">
+            <Button size="sm" variant="secondary" disabled={page === 0 || loading} onClick={() => setPage((x) => x - 1)}>Previous</Button>
+            <span>Page {page + 1} of {pages} · {totalCount.toLocaleString()} vessels</span>
+            <Button size="sm" variant="secondary" disabled={page + 1 >= pages || loading} onClick={() => setPage((x) => x + 1)}>Next</Button>
           </div>
         )}
       </Card>
+      )}
     </div>
   )
 }
 
-function VesselRow({ vessel: v, onClick }: { vessel: VesselRecord; onClick: () => void }) {
+function VesselRow({ vessel: v, onClick, bookings }: { vessel: VesselRecord; onClick: () => void; bookings?: number }) {
   return (
     <tr onClick={onClick} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60">
       <td className="px-5 py-3 text-xs font-medium text-link">
@@ -182,6 +207,7 @@ function VesselRow({ vessel: v, onClick }: { vessel: VesselRecord; onClick: () =
       <td className="px-3 py-3 text-xs text-body">{v.vesselType || <span className="text-muted">—</span>}</td>
       <td className="px-3 py-3 text-xs text-body">{v.nationality || <span className="text-muted">—</span>}</td>
       <td className="px-5 py-3 text-xs text-body">{v.owner || <span className="text-muted">—</span>}</td>
+      {bookings !== undefined && <td className="px-5 py-3 font-mono text-xs text-body">{bookings}</td>}
     </tr>
   )
 }

@@ -13,6 +13,7 @@ import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthSto
 import { supabase } from '../lib/supabaseClient'
 import { PORTAL_REQUEST_TONE as TONE } from '../lib/statusTone'
 import { Loading } from '../components/ui/Loading'
+import { useInTab } from '../components/ui/inTab'
 
 interface BookingRequest {
   id: string
@@ -63,6 +64,7 @@ const DOC_STAGES = ['Submitted', 'Under review', 'Approved', 'Invoice sent', 'Pa
  * database refuses a blank one rather than trusting this screen to ask.
  */
 export function RequestsPage() {
+  const inTab = useInTab() // shown as a tab of a merged Kinetic page: the title is above the tabs
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
@@ -173,10 +175,10 @@ export function RequestsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <div className="flex items-center gap-2">
+        {!inTab && <div className="flex items-center gap-2">
           <Inbox size={20} className="text-primary" />
           <h1 className="text-2xl font-bold">Requests</h1>
-        </div>
+        </div>}
         <p className="mt-1 max-w-3xl text-sm text-muted">
           What customers and agents have asked for through the portal. Nothing here is live yet
           — approving a booking request is what creates the booking and allocates its reference.

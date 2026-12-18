@@ -9,6 +9,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { PackageTypeRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToPackageType(row: any): PackageTypeRecord {
@@ -84,6 +85,7 @@ export function PackageTypesMasterPage() {
           <ArrowLeft size={13} /> Miscellaneous
         </Link>
         <h1 className="mt-2 text-2xl font-bold">Package types</h1>
+          <MasterTableExcel title={"Package types"} table={'package_types'} className="mt-2" />
         <p className="mt-1 text-sm text-muted">
           The package types used on bookings and documents: the official international list (UN/ECE Recommendation 21) plus our own Custom types. A type is never deleted: make it inactive and it leaves the dropdown, while old bookings keep showing it.
           {!isAdmin && ' Only an Admin can add types or switch them off.'}
@@ -127,7 +129,7 @@ export function PackageTypesMasterPage() {
                 {t.isCustom && <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">Custom</span>}
                 {!t.active && <span className="ml-1 text-[10px] text-muted">inactive{t.mapsTo ? ` · use ${t.mapsTo}` : ''}</span>}</span>
               {isAdmin && (
-                <button type="button" onClick={() => void handleActive(t)} className="text-[11px] text-link hover:underline">{t.active ? 'Make inactive' : 'Make active'}</button>
+                <button type="button" onClick={() => void handleActive(t)} className="text-[11px] text-link hover:underline">{t.active ? 'Deactivate' : 'Activate'}</button>
               )}
               <MasterDeleteButton table="package_types" id={t.id} name={t.name} onDone={() => load()} />
             </div>

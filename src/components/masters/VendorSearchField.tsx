@@ -150,6 +150,7 @@ export function VendorSearchField({
         onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
         onFocus={() => { setQuery(''); setOpen(true); setNote(null) }}
         onBlur={() => setTimeout(() => setOpen(false), 160)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} // 51: Esc closes the list
       />
       {note && !open && <p className="mt-0.5 text-[11px] text-primary">{note}</p>}
 

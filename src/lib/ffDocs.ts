@@ -1,4 +1,5 @@
 import { loadPrintIdentity } from './identity'
+import { blankStandIns } from './containerSlots'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
@@ -13,6 +14,7 @@ import type { CompanyBlock } from './pdf/templates/docKit'
 /** Every document slot on an RKS booking. Some are generated here (Generate), the rest are uploaded. */
 export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL' | 'SI' | 'MSDS' | 'AWB' | 'HBL_DRAFT' | 'DO_REQUEST' | 'JOB_ORDER'
   | 'MBL_DRAFT' | 'LEO' | 'BOOKING_COPY' | 'PRE_ALERT' | 'LINE_FREIGHT_INV' | 'LINE_LOCAL_INV' | 'CUST_FREIGHT_INV' | 'CUST_LOCAL_INV' | 'PAYMENT_PROOF'
+  | 'BOOKING_REQUEST_MAIL' | 'INSURANCE_CERT' | 'COO' | 'PHYTO_CERT' | 'LC' | 'CRO_FILE' | 'STEP_FILE'
 export interface SlotDef { key: SlotKey; label: string; generate?: DocKind; importOnly?: boolean; exportOnly?: boolean; internal?: boolean }
 /**
  * Every document slot of the shared store (Documents tab, Lifecycle steps and Invoicing read the same rows). R5e: the Documents tab shows only the
@@ -45,6 +47,14 @@ export const SLOTS: SlotDef[] = [
   { key: 'CUST_FREIGHT_INV', label: 'Freight invoice to customer' },
   { key: 'CUST_LOCAL_INV', label: 'Local invoice to customer' },
   { key: 'PAYMENT_PROOF', label: 'Payment proof' },
+  { key: 'BOOKING_REQUEST_MAIL', label: 'Booking request mail' },
+  { key: 'INSURANCE_CERT', label: 'Insurance certificate' },
+  { key: 'COO', label: 'Certificate of origin' },
+  { key: 'PHYTO_CERT', label: 'Phytosanitary / fumigation certificate' },
+  { key: 'LC', label: 'Letter of credit (LC)' },
+  { key: 'CRO_FILE', label: 'CRO file', exportOnly: true },
+  // 1018 (RKS): any number of files kept on a lifecycle step; payload.step_code names the step. Not on the Documents tab list.
+  { key: 'STEP_FILE', label: 'Step file', internal: true },
 ]
 /** An Export booking's SI comes from the shipper, an Import booking's from the customer. */
 export const slotLabel = (key: SlotKey, bookingType?: string | null) => (key === 'SI' && bookingType === 'Export' ? 'SI from shipper' : SLOTS.find((s) => s.key === key)?.label ?? key)
@@ -112,6 +122,22 @@ export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: Fi
   return null
 }
 
+/** 1018 (RKS): add files to one lifecycle step (any number; each is kept, none replaces another). */
+export async function uploadStepFiles(shipmentDbId: string, stepCode: string, files: File[]): Promise<string | null> {
+  for (const file of files) {
+    if (!typeOf(file)) return `${file.name}: only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.`
+    if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 15 MB.`
+  }
+  for (const file of files) {
+    const path = `${tenantId()}/${shipmentDbId}/STEP_FILE/${Date.now()}-${safeName(file.name)}`
+    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
+    if (up.error) return up.error.message
+    const { error } = await supabase.rpc('add_ff_step_file', { p_ff: shipmentDbId, p_step_code: stepCode, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
+    if (error) return error.message
+  }
+  return null
+}
+
 export async function deleteFile(id: string, reason: string): Promise<string | null> {
   const { error } = await supabase.rpc('delete_ff_doc_file', { p_id: id, p_reason: reason })
   return error?.message ?? null
@@ -149,10 +175,10 @@ export async function loadParty(id: string | null | undefined): Promise<PartyRow
 export const addressOf = (p: PartyRow | null) => (p ? (p.address_raw || [p.address_line, p.city, p.state, p.country].filter(Boolean).join(', ')) : '')
 export const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.legal_name || p.display_name || '') : fallback ?? '')
 
-export interface ContainerRow { id: string; container_no: string; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; description: string | null }
+export interface ContainerRow { id: string; /** Blank until the number is known (12 Dec). */ container_no: string | null; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; description: string | null }
 export async function loadContainers(shipmentDbId: string): Promise<ContainerRow[]> {
   const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, custom_seal_no, empty_yard_name, packages, gross_weight_kg, net_weight_kg, vgm_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
-  return (data as ContainerRow[]) ?? []
+  return blankStandIns((data as ContainerRow[]) ?? [])
 }
 
 /** The date a lifecycle step shows (earliest container date, else the booking date), read by step code from the step dates. */
@@ -211,7 +237,7 @@ export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, '
   const est = !discharged
   const ends = base && days !== null ? addDays(base, days - 1) : ''
   const cs: CanContainer[] = containers.map((c) => ({
-    no: c.container_no, size: c.size_type ?? '', seal: c.seal_no ?? '',
+    no: c.container_no ?? '', size: c.size_type ?? '', seal: c.seal_no ?? '',
     description: c.description || f.commodity || '', packages: c.packages ?? '',
     gross: c.gross_weight_kg !== null ? fmt3(Number(c.gross_weight_kg)) : '', net: c.net_weight_kg !== null ? fmt3(Number(c.net_weight_kg)) : '',
   }))
@@ -254,7 +280,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
     f.dbId ? stepDate(f.dbId, 'exp_sailed') : Promise.resolve(null),
     f.dbId ? supabase.from('ff_rate_lines').select('item_name, quantity, unit, currency, sell_rate, amount').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
   ])
-  const cs = containers.map((c) => ({ no: c.container_no, size: c.size_type ?? '' }))
+  const cs = containers.map((c) => ({ no: c.container_no ?? '', size: c.size_type ?? '' }))
   const sizes = new Set(cs.map((c) => c.size.trim()).filter(Boolean))
   const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).filter((r) => r.currency === 'USD').map((r) => ({ // the Freight Certificate is always in USD (C8): an ocean freight line in another currency does not appear on it
     description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,

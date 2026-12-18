@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Pencil, Plus } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight, Pencil, Plus } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { toast } from '../ui/Toast'
@@ -7,6 +7,8 @@ import { MasterPicker } from './MasterPicker'
 import { MasterDeleteButton } from './MasterDeleteButton'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
+import { useRksLook } from '../../lib/company'
+import { VoyageBookings } from './VoyageBookings'
 
 interface Voy {
   id: string; voyage: string | null; pol: string | null; pod: string | null; pol_port_id: string | null; pod_port_id: string | null
@@ -31,6 +33,8 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
   const [draft, setDraft] = useState<Draft>(empty)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const rks = useRksLook()
+  const [openId, setOpenId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('vessel_voyages').select('*').eq('vessel_id', vesselId).order('pol_etd', { ascending: false, nullsFirst: false }).order('etd', { ascending: false, nullsFirst: false })
@@ -61,7 +65,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
     }
     setBusy(false)
     if (error) { setErr(error.message); return }
-    toast(editId ? 'Voyage saved' : canWrite ? 'Voyage added' : 'Voyage sent to Admin for approval')
+    toast(editId ? 'Voyage saved' : canWrite || rks ? 'Voyage added' : 'Voyage sent to Admin for approval')
     setAdding(false); setEditId(null); setDraft(empty)
     await load()
   }
@@ -70,19 +74,20 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
     <div className="mb-3 rounded-btn border border-line bg-surface-2/60 p-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="block text-[11px] text-muted">Voyage *<TextInput className="mt-0.5" value={draft.voyage} onChange={(e) => setDraft((d) => ({ ...d, voyage: e.target.value }))} /></label>
-        <div className="text-[11px] text-muted">POL (port of loading)<MasterPicker master="sea_port" value={draft.pol} placeholder="Search the Ports master" onPick={(p) => setDraft((d) => ({ ...d, pol: p.name, polId: p.id }))} /></div>
-        <div className="text-[11px] text-muted">POD (port of discharge)<MasterPicker master="sea_port" value={draft.pod} placeholder="Search the Ports master" onPick={(p) => setDraft((d) => ({ ...d, pod: p.name, podId: p.id }))} /></div>
+        <div className="text-[11px] text-muted">POL (port of loading)<MasterPicker master="sea_port" value={draft.pol} placeholder="Search the Ports master" onPick={(p) => setDraft((d) => ({ ...d, pol: p.name, polId: p.id }))} onClear={() => setDraft((d) => ({ ...d, pol: '', polId: null }))} /></div>
+        <div className="text-[11px] text-muted">POD (port of discharge)<MasterPicker master="sea_port" value={draft.pod} placeholder="Search the Ports master" onPick={(p) => setDraft((d) => ({ ...d, pod: p.name, podId: p.id }))} onClear={() => setDraft((d) => ({ ...d, pod: '', podId: null }))} /></div>
         {([['pol_eta', 'POL ETA'], ['pol_etd', 'POL ETD'], ['pod_eta', 'POD ETA'], ['igm_date', 'IGM date']] as const).map(([k, l]) => (
           <label key={k} className="block text-[11px] text-muted">{l}<TextInput className="mt-0.5" type="date" value={draft[k]} onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))} /></label>
         ))}
         <label className="block text-[11px] text-muted">IGM no<TextInput className="mt-0.5" value={draft.igm_no} onChange={(e) => setDraft((d) => ({ ...d, igm_no: e.target.value }))} /></label>
         <label className="block text-[11px] text-muted">Terminal<TextInput className="mt-0.5" value={draft.terminal} onChange={(e) => setDraft((d) => ({ ...d, terminal: e.target.value }))} /></label>
       </div>
-      {!canWrite && !editId && <p className="mt-2 text-xs text-muted">This voyage goes to an Admin for approval. Until then only you can use it.</p>}
+      {rks && editId && <p className="mt-2 text-xs text-muted">New POL ETA, POL ETD or POD ETA dates here also change every open booking on this voyage. To see that list first, open the voyage and use Change dates for all.</p>}
+      {!canWrite && !rks && !editId && <p className="mt-2 text-xs text-muted">This voyage goes to an Admin for approval. Until then only you can use it.</p>}
       {err && <p className="mt-2 text-xs text-er">{err}</p>}
       <div className="mt-3 flex justify-end gap-2">
         <Button size="sm" variant="secondary" onClick={() => { setAdding(false); setEditId(null); setErr('') }}>Cancel</Button>
-        <Button size="sm" onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : editId ? 'Save changes' : canWrite ? 'Save voyage' : 'Send for approval'}</Button>
+        <Button size="sm" onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : editId ? 'Save changes' : canWrite || rks ? 'Save voyage' : 'Send for approval'}</Button>
       </div>
     </div>
   )
@@ -108,8 +113,13 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
             </thead>
             <tbody>
               {rows.map((v) => (
-                <tr key={v.id} className="border-b border-line text-xs text-body last:border-0">
-                  <td className="px-3 py-2 font-mono">{v.voyage || dash}{v.pending_by && <span className="ml-1 text-[10px] font-semibold text-muted">WAITING FOR APPROVAL</span>}</td>
+                <Fragment key={v.id}>
+                <tr className="border-b border-line text-xs text-body last:border-0">
+                  <td className="px-3 py-2 font-mono">{rks ? (
+                    <button type="button" className="inline-flex items-center gap-0.5 font-mono text-link hover:underline" onClick={() => setOpenId((o) => (o === v.id ? null : v.id))} title="Show the bookings on this voyage">
+                      {openId === v.id ? <ChevronDown size={12} /> : <ChevronRight size={12} />}{v.voyage || 'Voyage'}
+                    </button>
+                  ) : (v.voyage || dash)}{v.pending_by && <span className="ml-1 text-[10px] font-semibold text-muted">WAITING FOR APPROVAL</span>}</td>
                   <td className="px-3 py-2">{v.pol || dash}</td>
                   <td className="px-3 py-2">{v.pod || dash}</td>
                   <td className="px-3 py-2">{v.pol_eta ? fmtDate(v.pol_eta) : v.eta ? <span title="Imported ETA, not yet placed as POL ETA">{fmtDate(v.eta)}*</span> : dash}</td>
@@ -123,9 +133,14 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
                     <MasterDeleteButton table="vessel_voyages" id={v.id} name={`voyage ${v.voyage ?? ''}`} onDone={() => void load()} />
                   </td>
                 </tr>
+                {rks && openId === v.id && (
+                  <tr className="border-b border-line last:border-0"><td colSpan={10} className="p-0"><VoyageBookings voyage={v} canChange={canWrite} onChanged={() => void load()} /></td></tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
+          {rks && rows.length > 0 && <p className="px-3 py-1.5 text-[10px] text-muted">Open a voyage to see its bookings and change its dates for all of them at once.</p>}
           {rows.some((v) => !v.pol_eta && v.eta) && <p className="px-3 py-1.5 text-[10px] text-muted">* imported ETA / ETD from the old vessel list, not yet placed as POL ETA / POL ETD. Edit the voyage to place them.</p>}
         </div>
       )}

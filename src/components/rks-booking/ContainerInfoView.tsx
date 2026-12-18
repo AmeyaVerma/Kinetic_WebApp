@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blankStandIns } from '../../lib/containerSlots'
+import { supabase } from '../../lib/supabaseClient'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { canSetContainerDates } from '../../lib/rbac'
+import { bumpLifecycle } from '../../lib/lifecycleProgress'
+import type { FfShipment } from '../../lib/types'
+import { DateInput } from '../ui/DateInput'
+import { FfContainersEditor } from '../ff/FfContainersEditor'
+import { RksCroSection } from '../ff/RksBookingTabs'
+import { BkCard, bkDate } from './ui'
+import { ContainerPanel } from './ContainerPanel'
+
+type Row = { id: string; container_no: string | null; [k: string]: string | null }
+interface Col { field: string; label: string }
+/** Import dates (MNR panel, 16 Dec): Port in, Port out, CFS in, CFS out, Empty return. "Port in" is the existing discharged_on column
+ *  (free days and the lifecycle step still read it); Picked up is no longer shown (its data stays). Export keeps its own. */
+const IMPORT: Col[] = [
+  { field: 'discharged_on', label: 'Port in' }, { field: 'port_out_on', label: 'Port out' },
+  { field: 'cfs_in_on', label: 'CFS in' }, { field: 'cfs_out_on', label: 'CFS out' }, { field: 'empty_dropoff_on', label: 'Empty return' },
+]
+const EXPORT: Col[] = [
+  { field: 'empty_pickup_on', label: 'Empty pickup' }, { field: 'stuffed_on', label: 'Stuffed' }, { field: 'gate_in_on', label: 'Gate-in' },
+  { field: 'sailed_on', label: 'On board / sailed' }, { field: 'empty_return_on', label: 'Empty return' },
+]
+
+/**
+ * 10 Container info (T3). Containers table (no., type, packages, line seal, custom seal, net and gross weight, VGM), then the
+ * dates per container. Final decisions (15 Dec): an "Apply to all" row on top fills one date on every container, and each
+ * container stays editable. DO valid upto moved to the Arrival card on the Shipment tab (DoValidNote below warns 2 days before).
+ * The dates are the same ones the Lifecycle container steps use (set_ff_container_dates).
+ */
+export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
+  return (
+    <div className="space-y-4">
+      <BkCard title="Containers">
+        <div className="space-y-4">
+          <FfContainersEditor shipment={f} hideDates />
+          {f.bookingType === 'Export' && <RksCroSection />}
+        </div>
+      </BkCard>
+      <ContainerDates shipment={f} />
+    </div>
+  )
+}
+
+function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
+  const user = useCurrentUser()
+  const canEdit = canSetContainerDates(user?.role) && !f.lcClosed // 1212: any staff login, no tick
+  const cols = useMemo(() => (f.bookingType === 'Import' ? IMPORT : f.bookingType === 'Export' ? EXPORT : []), [f.bookingType])
+  const [rows, setRows] = useState<Row[] | null>(null)
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [panel, setPanel] = useState<number | null>(null) // MNR M2: the One container panel (index into rows)
+  const load = useCallback(async () => {
+    if (!f.dbId) return
+    const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at')
+    setRows(blankStandIns((data as Row[]) ?? []))
+  }, [f.dbId])
+  // reload when the booking reloads (a container added or removed above refreshes the booking)
+  // reload when the container figures on the booking change (not on every new copy of the booking object)
+  const conKey = `${f.numberOfContainers ?? ''}|${(f.containerTypes ?? []).map((t) => `${t.t}:${t.n}`).join(',')}`
+  useEffect(() => { void load() }, [load, conKey])
+
+  const save = async (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string) => {
+    if (!f.dbId || !changes.length) return
+    setBusy(true); setMsg('')
+    const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: f.dbId, p_field: field, p_rows: changes })
+    setBusy(false)
+    setMsg(error ? error.message : changes.length > 1 ? `${label} set on ${changes.length} containers.` : '')
+    await load()
+    bumpLifecycle(f.dbId)
+  }
+
+  const warnings: string[] = []
+  const order = cols
+  for (const r of rows ?? []) {
+    const dated = order.filter((c) => r[c.field])
+    for (let i = 1; i < dated.length; i++) {
+      if ((r[dated[i].field] as string) < (r[dated[i - 1].field] as string)) warnings.push(`${r.container_no ?? 'A container'}: ${dated[i].label} (${bkDate(r[dated[i].field])}) is before ${dated[i - 1].label} (${bkDate(r[dated[i - 1].field])}).`)
+    }
+    // a blank date before a later one that is filled (MNR 16 Dec): a warning only, it never stops the save; CFS in/out are skipped because direct-delivery (DPD) boxes have none
+    const lastIdx = order.reduce((m, c, i) => (r[c.field] ? i : m), -1)
+    for (let i = 0; i < lastIdx; i++) if (!r[order[i].field] && !order[i].field.startsWith('cfs_')) warnings.push(`${order[i].label} is blank on ${r.container_no ?? 'a container'}. It does not stop the save.`)
+  }
+
+  return (
+    <BkCard title={`Container dates${f.bookingType ? ` (${f.bookingType})` : ''}`}>
+      {!cols.length ? <p className="bk-muted text-[13px]">Set Import or Export on the booking to record container dates.</p>
+        : rows === null ? <p className="bk-caption">Loading</p>
+        : !rows.length ? <p className="bk-muted text-[13px]">Add the containers first, then their dates appear here.</p>
+        : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="bk-table min-w-[44rem]">
+                <thead>
+                  <tr>
+                    <th>Container</th>
+                    {cols.map((c) => <th key={c.field}>{c.label}<span className="bk-caption block font-normal normal-case">{rows.filter((r) => r[c.field]).length} of {rows.length}</span></th>)}
+                    <th>EIR</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {canEdit && rows.length > 1 && (
+                    <tr className="bg-surface-2/40">
+                      <td className="whitespace-nowrap text-[12px] font-semibold">Apply to all</td>
+                      {cols.map((c) => {
+                        const all = rows.every((x) => x[c.field] && x[c.field] === rows[0][c.field]) ? (rows[0][c.field] ?? '') : ''
+                        return (
+                          <td key={c.field} className="py-1.5 align-top">
+                            <DateInput aria-label={`${c.label} for every container`} value={all} className="w-32" disabled={busy}
+                              onChange={(v) => { if (v) void save(c.field, rows.filter((x) => x[c.field] !== v).map((x) => ({ id: x.id, d: v, old: x[c.field] ?? null })), c.label) }} />
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  )}
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="bk-mono whitespace-nowrap">{r.container_no || <span className="bk-muted">No number yet{r.size_type ? ` · ${r.size_type}` : ''}</span>}</td>
+                      {cols.map((c) => (
+                        <td key={c.field} className="py-1.5 align-top">
+                          {canEdit
+                            ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} className="w-32" onChange={(v) => void save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
+                            : <span className="bk-mono">{bkDate(r[c.field], true) || '-'}</span>}
+                        </td>
+                      ))}
+                      <td className="whitespace-nowrap py-1.5 align-top">
+                        <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(rows.indexOf(r))}>{r.eir_file ? 'EIR' : 'Add EIR'}</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : 'Company staff change container dates.'}</p>
+            {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
+          </>
+        )}
+      {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
+      {panel !== null && rows && f.dbId && rows[panel] && (
+        <ContainerPanel ffId={f.dbId} rows={rows} cols={cols} index={panel} canEdit={canEdit} onIndex={setPanel} onClose={() => setPanel(null)} onChanged={load} />
+      )}
+    </BkCard>
+  )
+}
+
+/**
+ * Final decisions (15 Dec): "DO valid upto" sits on the Arrival card of the Shipment tab, with a warning on the page from 2 days
+ * before the delivery order runs out (the bell already warns from 2 days before, SQL 0681).
+ */
+export function DoValidNote({ value }: { value?: string | null }) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return null
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const until = new Date(`${value.slice(0, 10)}T00:00:00`)
+  const days = Math.round((until.getTime() - today.getTime()) / 86400000)
+  if (days > 2) return null
+  const text = days < 0 ? `The delivery order ran out on ${bkDate(value)}.` : days === 0 ? 'The delivery order runs out today.' : `The delivery order runs out in ${days} day${days === 1 ? '' : 's'}, on ${bkDate(value)}.`
+  return <p className="bk-note bk-note-warn mt-2" role="alert">{text}</p>
+}

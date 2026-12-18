@@ -1,4 +1,7 @@
 import { RecordHistory } from '../components/admin/RecordHistory'
+import { RatesTab } from '../components/finance/RatesTab'
+import { BookingInvoicingTab } from '../components/finance/BookingInvoicingTab'
+import { RksBookingPage } from '../components/rks-booking/RksBookingPage'
 import { DirectionBadge } from '../components/ui/DirectionBadge'
 import { RecordComments } from '../components/work/RecordComments'
 import { CostingSheet } from '../components/ff/CostingSheet'
@@ -23,7 +26,7 @@ import { MasterPicker } from '../components/masters/MasterPicker'
 import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
 import { PreviousUse, RksCustoms, RksExceptions, RksFlagBar, RksHazardous } from '../components/ff/RksBookingExtras'
-import { RatesPanel, type RateLine } from '../components/ff/RateLines'
+import { type RateLine } from '../components/ff/RateLines'
 import { LaneMemory } from '../components/ff/LaneMemory'
 import { AgentRatesSection } from '../components/ff/AgentRatesSection'
 import { RksCargoSection, RksCroSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
@@ -43,7 +46,7 @@ import { FfDocumentsTab } from '../components/booking/FfDocumentsTab'
 import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
-import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
+import { ReleaseStrip } from '../components/invoicing/InvoicingPanel'
 import { useAccess } from '../lib/access'
 import { AtRiskBadge, useAtRisk } from '../components/list/InlineCells'
 import { OnSoaChip } from '../components/ff/OnSoaChip'
@@ -53,7 +56,6 @@ import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
 import { useDataStore } from '../store/useDataStore'
-import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import {
   FF_STAGES,
@@ -90,7 +92,13 @@ const TABS = [
   { key: 'documents', label: 'Documents' },
 ]
 
+/** RKS bookings use the redesigned page (track T3); Kinetic keeps the page below unchanged. */
 export function FfDetailPage() {
+  const kind = useFfKind()
+  return kind === 'rks' ? <RksBookingPage /> : <FfDetailPageClassic />
+}
+
+function FfDetailPageClassic() {
   const { id } = useParams<{ id: string }>()
   const kind = useFfKind()
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
@@ -102,23 +110,16 @@ export function FfDetailPage() {
     const asked = params.get('tab')
     return TABS.concat(RKS_TABS).some((t) => t.key === asked) ? (asked as string) : 'overview'
   })
-  // F3b: staff no longer see the Rates tab, but Sell still prefills their sales invoice (Sell is not secret; Buy and Rebate are never read here).
-  useEffect(() => {
-    if (kind !== 'rks' || String(me0?.role) === 'admin' || tab !== 'invoicing' || prefill) return
-    const dbId = (useDataStore.getState().ffShipments as { id: string; dbId?: string }[]).find((x) => x.id === id)?.dbId
-    if (!dbId) return
-    void supabase.from('ff_rate_lines').select('item_id, item_name, quantity, unit, currency, sell_rate').eq('ff_shipment_id', dbId).order('created_at').then(({ data }) => {
-      const rows = (data as { item_id: string | null; item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
-      if (rows.length) setPrefill({ lines: rows.map((r) => ({ name: r.item_name, chargeCodeId: r.item_id, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity), unit: r.unit })), nonce: Date.now() })
-    })
-  }, [kind, me0?.role, tab, prefill, id])
+  // Ameya (Dec 12): staff must not see sell rates, so nothing prefills a staff invoice from the rates.
   const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments } = useDataStore()
 
+  // bug 52: do not flash "not found" while the list is still loading
+  const [ffLoaded, setFfLoaded] = useState(false)
   useEffect(() => {
-    fetchFfShipments()
+    void Promise.resolve(fetchFfShipments()).finally(() => setFfLoaded(true))
   }, [fetchFfShipments])
 
-  const shipment = ffShipments.find((f) => f.id === id)
+  const shipment = ffShipments.find((f) => f.id === id || f.dbId === id)
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
@@ -128,6 +129,7 @@ export function FfDetailPage() {
   const canEditBooking = access.can('rb.shipment.use')
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('acc.invoices.view'))
   const docCount = useDocCount(shipment?.dbId, shipment)
+  if (!shipment && !ffLoaded) return <div className="py-16 text-center text-sm text-muted">Loading…</div>
   if (!shipment) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -178,7 +180,7 @@ export function FfDetailPage() {
               {kind === 'rks' && <DirectionBadge type={shipment.bookingType} />}
               {kind === 'rks' && shipment.dbId && <AtRiskBadge reasons={atRisk.get(shipment.dbId)} />}
               {kind === 'rks' && <Pill tone={bookingStatus(shipment).tone}>{bookingStatus(shipment).label}</Pill>}
-              {kind === 'rks' && <RksFlagBar shipment={shipment} />}
+              {kind === 'rks' && <RksFlagBar shipment={shipment} withReuse />}
               {kind === 'rks' && <OnSoaChip shipmentId={shipment.dbId ?? null} />}
               {kind === 'rks' && <StatementChip shipmentId={shipment.dbId ?? undefined} />}
               {kind === 'rks' && <FromQuoteChip shipmentId={shipment.dbId ?? null} />}
@@ -215,7 +217,7 @@ export function FfDetailPage() {
           )}
         </div>
         {kind === 'rks' && <div className="mt-3"><PreviousUse shipment={shipment} /></div>}
-        {kind === 'rks' && !canEditBooking && (
+        {kind === 'rks' && access.loaded && !canEditBooking && (
           <div className="mt-3 rounded-btn border border-line bg-surface-2 px-3 py-2 text-[12px] text-muted" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</div>
         )}
         {kind === 'rks' && (shipment.masterRepick?.length ?? 0) > 0 && (
@@ -272,17 +274,18 @@ export function FfDetailPage() {
       <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices)).filter((t) => !(t.key === 'history' && (kind === 'rks' ? !access.can('rb.history.view') : String(me0?.role) !== 'admin'))).filter((t) => !(t.key === 'rates' && kind === 'rks' && !access.can('rb.rates.view') && !access.can('rb.rates.agent.view') && !access.can('rb.costing.view'))).filter((t) => !(kind === 'rks' && (t.key === 'documents' || t.key === 'lifecycle') && !hasTab(t.key)))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
+      {/* W1: Rates and Invoicing hold money, so an Admin enters the two-step code first */}
+      <>
       {activeTab !== 'invoicing' && <Card className="p-5">
         {activeTab === 'overview' && <div className="space-y-6"><FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />{kind === 'rks' && hasTab('lifecycle') && <LifecycleTab shipment={shipment} />}</div>}
         {activeTab === 'container' && (kind === 'rks' ? <div className="space-y-6"><RksCroSection /><FfContainersEditor shipment={shipment} /></div> : <FfContainerInfoTab shipment={shipment} />)}
         {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><RksHazardous shipment={shipment} /></div> : <FfProductInfoTab shipment={shipment} />)}
         {activeTab === 'shipment' && (kind === 'rks' ? <div className="space-y-6"><RksShipmentSections /><RksCargoSection /><RksHazardous shipment={shipment} /><RksCustoms shipment={shipment} /><RksExceptions shipment={shipment} /></div> : <FfShipmentDetailsTab shipment={shipment} />)}
         {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}
-        {activeTab === 'rates' && kind === 'rks' && access.can('rb.rates.view') && (
-          <RatesPanel
+        {activeTab === 'rates' && kind === 'rks' && (access.can('rb.rates.view') || String(me0?.role) === 'admin') && (
+          <RatesTab
             shipmentDbId={shipment.dbId}
             canEdit={canEditRates}
-            admin={access.can('rb.rates.agent.view')}
             agentId={shipment.agentRef ?? null}
             agentName={shipment.agentName ?? null}
             direction={shipment.bookingType ?? null}
@@ -303,7 +306,7 @@ export function FfDetailPage() {
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (
         <div className="space-y-5">
-          {shipment.dbId && canSeeInvoices && <InvoicingPanel onHold={!!shipment.onHold} ff={{ id: shipment.dbId, ref: shipment.ref }} prefill={prefill} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
+          {shipment.dbId && (canSeeInvoices || kind === 'rks') && <BookingInvoicingTab onHold={!!shipment.onHold} ff={{ id: shipment.dbId, ref: shipment.ref }} prefill={prefill} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
           {/* RKS: the tab is the mockup and nothing else (no milestones, no charge sheet, no extra panels). Kinetic keeps its own. */}
           {kind !== 'rks' && (
             <>
@@ -315,6 +318,7 @@ export function FfDetailPage() {
           )}
         </div>
       )}
+      </>
       </ErrorBoundary>
     </div>
   )
@@ -334,7 +338,7 @@ function FfContainerInfoTab({ shipment: f }: { shipment: FfShipment }) {
       {rks ? (
         <div className="rounded-btn border border-line bg-surface-2/60 px-3 py-2">
           <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Container type</p>
-          <MasterPicker master="container_type" value={f.containerType ?? ''} onPick={(p) => setField('containerType')(p.name)} placeholder="Search container type..." />
+          <MasterPicker master="container_type" value={f.containerType ?? ''} onPick={(p) => setField('containerType')(p.name)} onClear={() => setField('containerType')('')} placeholder="Search container type..." />
         </div>
       ) : (
         <EditableTextPill label="Container type" value={f.containerType ?? ''} onChange={setField('containerType')} />

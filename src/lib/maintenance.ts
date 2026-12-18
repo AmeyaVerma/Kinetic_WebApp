@@ -20,7 +20,8 @@ export function useMaintenance(enabled: boolean): Maintenance {
       const on = !!row?.maintenance_on
       if (was.current && !on) { window.location.reload(); return }
       was.current = on
-      setM({ on, message: row?.message ?? null, endsAt: row?.ends_at ?? null })
+      const message = row?.message ?? null, endsAt = row?.ends_at ?? null
+      setM((c) => (c.on === on && c.message === message && c.endsAt === endsAt ? c : { on, message, endsAt }))
     }
     void check()
     const t = setInterval(() => void check(), 30000)
@@ -35,6 +36,7 @@ export function useMaintenance(enabled: boolean): Maintenance {
 let unreachable = false
 const subs = new Set<(v: boolean) => void>()
 export const setUnreachable = (v: boolean) => { if (unreachable !== v) { unreachable = v; subs.forEach((f) => f(v)) } }
+export const isUnreachableNow = () => unreachable
 export function useUnreachable(): boolean {
   const [v, setV] = useState(unreachable)
   useEffect(() => { subs.add(setV); return () => { subs.delete(setV) } }, [])

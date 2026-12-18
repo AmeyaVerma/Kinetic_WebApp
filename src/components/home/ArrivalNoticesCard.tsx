@@ -17,11 +17,13 @@ const bodyOf = (g: Group) =>
 /** A3: one arrival notice per customer per vessel. Preview, then Queue. Sending is OFF: queued notices wait in the outbox. */
 export function ArrivalNoticesCard() {
   const [groups, setGroups] = useState<Group[] | null>(null)
+  // Wave 3: imports arriving soon whose documents are not all in yet; their notice stays locked (0680)
+  const [blocked, setBlocked] = useState<{ ff_id: string; ref: string; customer: string | null; eta: string | null; missing: string[] }[]>([])
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const load = useCallback(() => { void Promise.resolve(supabase.rpc('rks_arrival_groups')).then(({ data }) => setGroups(Array.isArray(data) ? (data as Group[]) : []), () => setGroups([])) }, [])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load(); void Promise.resolve(supabase.rpc('rks_arrival_blocked')).then(({ data, error }) => setBlocked(!error && Array.isArray(data) ? (data as typeof blocked) : []), () => setBlocked([])) }, [load])
   const key = (g: Group) => `${g.party_id}|${g.vessel}|${g.voyage}`
   const queue = async (g: Group) => {
     setBusy(key(g)); setMsg(null)
@@ -42,6 +44,14 @@ export function ArrivalNoticesCard() {
       <Modal open={open} onClose={() => setOpen(false)} wide title="Arrival notices" subtitle={`Sending is switched off. Notices are kept ready from ${FROM}.`}>
         {msg && <p className="mb-3 rounded-btn bg-surface-2 px-3 py-2 text-[13px]">{msg}</p>}
         {groups && groups.length === 0 && <p className="py-6 text-center text-sm text-muted">No imports arriving in the next 14 days without an arrival notice.</p>}
+        {blocked.length > 0 && (
+          <div className="mb-3 rounded-card border border-wa/40 bg-wa/10 p-3">
+            <p className="text-sm font-semibold text-heading">Locked: documents missing ({blocked.length})</p>
+            <ul className="mt-1 space-y-1 text-[12px]">
+              {blocked.map((b) => <li key={b.ff_id}><a className="font-mono font-medium text-link hover:underline" href={`/freight/${b.ref}`}>{b.ref}</a> <span className="text-muted">{b.customer ?? ''}{b.eta ? ` · ETA ${fmtDate(b.eta)}` : ''} · missing {b.missing.join(', ')}</span></li>)}
+            </ul>
+          </div>
+        )}
         <ul className="space-y-3">
           {(groups ?? []).map((g) => (
             <li key={key(g)} className="rounded-card border border-line p-3">

@@ -1,3 +1,4 @@
+import { iso6346Valid } from './docRead'
 /** Data-entry rules shared by every booking and party form (spec D1). The server enforces the same rules; these give the message as the person types. */
 
 /** Upper case with no spaces: Agent booking no., MBL no., HBL no. */
@@ -10,12 +11,31 @@ export const CONTAINER_NO_RE = /^[A-Z]{4}\d{7}$/
 export const CONTAINER_NO_MESSAGE = 'A container number is 4 letters then 7 digits, for example CSQU3054383.'
 export const containerNoFormatProblem = (raw: string): string | null => {
   const no = cleanContainerNo(raw)
-  return !no || CONTAINER_NO_RE.test(no) ? null : CONTAINER_NO_MESSAGE
+  if (!no) return null
+  if (!CONTAINER_NO_RE.test(no)) return CONTAINER_NO_MESSAGE
+  // S2: ISO 6346 check digit, so a mistyped number turns red before it is saved
+  return iso6346Valid(no) ? null : `${no} fails the ISO 6346 check digit. Check the number against the container.`
 }
 
-export const MAX_NET_KG_WARNING = 30000
+/** Final decisions 14 Dec (Siddharth): warn only above 30,080 kg per container. */
+export const MAX_NET_KG_WARNING = 30080
 export const netWeightProblem = (netKg: number): string | null => (netKg > 0 ? null : 'Net weight must be above 0.')
-export const netWeightWarning = (netKg: number): string | null => (netKg > MAX_NET_KG_WARNING ? 'Net weight is above 30,000 kg for one container. Check it.' : null)
+/** `containers` is how many containers the weight is spread over (the booking's total weight over its containers); 1 for one container's own weight. */
+export const netWeightWarning = (netKg: number, containers = 1): string | null => {
+  const n = Number.isFinite(containers) && containers > 1 ? Math.floor(containers) : 1
+  const per = netKg / n
+  if (!(per > MAX_NET_KG_WARNING)) return null
+  return n > 1
+    ? `Net weight is about ${Math.round(per).toLocaleString('en-IN')} kg per container (${n} containers), above 30,080 kg. Check it.`
+    : 'Net weight is above 30,080 kg for one container. Check it.'
+}
+/** How many containers a booking has: the types breakdown first, else the number of containers, else 1. */
+export const containerCount = (f: { numberOfContainers?: string | number | null; containerTypes?: { n: number }[] | null }): number => {
+  const byType = (f.containerTypes ?? []).reduce((a, t) => a + (Number(t.n) || 0), 0)
+  if (byType > 0) return byType
+  const n = Number(f.numberOfContainers)
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1
+}
 
 const GSTIN_RE = /^(0[1-9]|[1-2]\d|3[0-8])[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 export const gstinProblem = (v: string): string | null => (!v || GSTIN_RE.test(v.toUpperCase()) ? null : 'A GSTIN is 15 characters, for example 27ABCDE1234F1Z5.')

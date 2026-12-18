@@ -61,11 +61,11 @@ export function HsCodeRequestForm({
     let cancelled = false
     void supabase
       .from('hs_codes')
-      .select('code_dotted, description')
+      .select('code, description')
       .eq('code', digits)
       .maybeSingle()
       .then(({ data }) => {
-        if (!cancelled) setFound(data ? `${data.code_dotted} is already in the master: ${data.description}` : null)
+        if (!cancelled) setFound(data ? `${data.code} is already in the master: ${data.description}` : null)
       })
     return () => {
       cancelled = true

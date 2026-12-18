@@ -11,14 +11,16 @@ export function CutoffFlag({ booking, entries }: { booking: Booking; entries: Mi
   useEffect(() => {
     let live = true
     void (async () => {
-      const { data } = await supabase.from('booking_vgm').select('container_no').eq('booking_id', booking.id)
+      // bug 18: keyed on the booking's row id (dbId), not its booking number
+      if (!booking.dbId) { setVgmAll(false); return }
+      const { data } = await supabase.from('booking_vgm').select('container_no').eq('booking_id', booking.dbId)
       if (!live) return
       const have = new Set((data ?? []).map((r) => String((r as { container_no: string }).container_no).replace(/\s/g, '').toUpperCase()))
       const nos = (booking.containerDetails ?? []).map((c) => (c.containerNo ?? '').replace(/\s/g, '').toUpperCase()).filter(Boolean)
       setVgmAll(nos.length > 0 && nos.every((n) => have.has(n)))
     })()
     return () => { live = false }
-  }, [booking.id, booking.containerDetails])
+  }, [booking.dbId, booking.containerDetails])
   const missed = missedCutoffs(booking, entries, vgmAll)
   if (missed.length === 0) return null
   return (

@@ -14,6 +14,13 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
+/** Copies the company subdomain's x-sd-company header (docs/PORTAL_PLAN.md, 1200) onto the caller's own client. */
+function companyHeaders(req: Request, base: Record<string, string>): Record<string, string> {
+  const company = req.headers.get('x-sd-company')
+  return company && /^[a-z]{2,12}$/.test(company) ? { ...base, 'x-sd-company': company } : base
+}
+
+
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -22,7 +29,7 @@ const LINK_SECONDS = 60
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
@@ -34,7 +41,8 @@ Deno.serve(async (req) => {
     if (!authHeader) return fail(401, 'Not signed in')
 
     const asUser = createClient(SUPABASE_URL, ANON_KEY, {
-      global: { headers: { Authorization: authHeader } },
+      // Portal pack: the company subdomain's x-sd-company header goes on, so the caller's reads stay in that company (1200).
+      global: { headers: companyHeaders(req, { Authorization: authHeader }) },
     })
     const { data: userData, error: userErr } = await asUser.auth.getUser()
     if (userErr || !userData?.user) return fail(401, 'Not signed in')
@@ -59,6 +67,51 @@ Deno.serve(async (req) => {
       // forcing a download. A browser can still save what it shows; the draft
       // carries its own DRAFT marking.
       return await sign(userData.user.id, d.tenant_id, 'bl_draft_inputs', draftId, d.file_path, d.file_name, 'generated-documents', true)
+    }
+
+    // An RKS HBL draft sent to the customer for approval (W3, migration 0650). The
+    // function rks_portal_hbl_draft_file answers only for the booking party's own
+    // login, and only while the draft is still on the portal; read with their token.
+    if (body.hbl_draft_review_id !== undefined) {
+      const reviewId = String(body.hbl_draft_review_id ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(reviewId)) return fail(400, 'A draft id is needed')
+      const { data: rows, error: rowErr } = await asUser.rpc('rks_portal_hbl_draft_file', { p_review: reviewId })
+      if (rowErr) return fail(500, rowErr.message)
+      const d = (rows as { tenant_id: string; storage_path: string; file_name: string }[] | null)?.[0]
+      if (!d) return fail(404, 'That draft is no longer on the portal.')
+      return await sign(userData.user.id, d.tenant_id, 'ff_hbl_draft_reviews', reviewId, d.storage_path, d.file_name, 'ff-doc-files', true)
+    }
+
+    // An RKS document published to the customer portal (portal pack R04 and R06, migration 1201).
+    // rks_portal_document_file answers only for the customer's own shipments and only while the file is shown on the
+    // portal; read with the caller's own token.
+    if (body.ff_doc_file_id !== undefined) {
+      const fileId = String(body.ff_doc_file_id ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(fileId)) return fail(400, 'A document id is needed')
+      const { data: rows, error: rowErr } = await asUser.rpc('rks_portal_document_file', { p_file: fileId })
+      if (rowErr) return fail(500, rowErr.message)
+      const d = (rows as { tenant_id: string; storage_path: string; file_name: string }[] | null)?.[0]
+      if (!d) return fail(404, 'That document is no longer on the portal.')
+      return await sign(userData.user.id, d.tenant_id, 'ff_doc_files', fileId, d.storage_path, d.file_name, 'ff-doc-files')
+    }
+
+    // A booking document Kinetic attached (CRO, HBL, arrival notice, DO and the like), for a customer or an agent on
+    // that booking. The row is read with the caller's own token, so the policy "portal reads its booking documents"
+    // (portal_can_see_booking) decides; the file sits in the private booking-documents bucket. Invoices never go out
+    // this way: they have their own branch, which reads only what was published to that customer (portal pack KA08).
+    if (body.booking_document_id !== undefined) {
+      const docId = String(body.booking_document_id ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(docId)) return fail(400, 'A document id is needed')
+      const { data: d } = await asUser
+        .from('booking_documents')
+        .select('id, tenant_id, doc_type, storage_path')
+        .eq('id', docId)
+        .maybeSingle()
+      if (!d) return fail(404, 'That document is not on your portal.')
+      if (/invoice/i.test(String(d.doc_type ?? ''))) return fail(403, 'Invoices are opened from the invoice list.')
+      if (!d.storage_path) return fail(404, 'That document has no file yet.')
+      const name = `${d.doc_type ?? 'document'}${String(d.storage_path).match(/\.[a-z0-9]{1,5}$/i)?.[0] ?? ''}`
+      return await sign(userData.user.id, d.tenant_id, 'booking_documents', docId, d.storage_path, name, 'booking-documents')
     }
 
     // An invoice PDF, or the receipt for a paid invoice. The invoice row is read

@@ -1,3 +1,4 @@
+import { PodTerminalPicker } from './PodTerminalPicker'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -9,11 +10,12 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
-import { bookingLocked } from '../../lib/bookingLock'
+import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
+import { useFfKind } from '../../lib/company'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
-import { upperRef, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
+import { upperRef, netWeightProblem, netWeightWarning, containerCount } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
 import { sectorOf } from '../../lib/dsr'
@@ -28,6 +30,8 @@ interface Ctx {
   shipment: FfShipment
   editing: boolean
   canEdit: boolean
+  /** 1016: RKS, where only an Admin changes a closed booking (the read-only note says so). */
+  rksClosedNote: boolean
   /** The value shown: the draft's while editing, the saved one otherwise. */
   val: <K extends keyof FfShipment>(k: K) => FfShipment[K]
   set: (patch: Partial<FfShipment>) => void
@@ -77,8 +81,10 @@ const DATE_FIELDS = new Set(['polEta', 'polEtd', 'podEta'])
 export function RksEditProvider({ shipment, children }: { shipment: FfShipment; children: ReactNode }) {
   const user = useCurrentUser()
   // 7 Dec (Phase 35): a closed booking is read-only for everyone until an Admin opens it (the server refuses too).
-  const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLocked(shipment)
-  const isAdminUser = user?.role === 'admin'
+  // 1016 (Ameya, 14 Dec): on RKS an Admin can change a closed booking without opening it; staff cannot.
+  const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
+  const rksAdmin = rksCo && String(user?.role) === 'admin'
+  const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLockedFor(shipment, rksAdmin)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
   const [busy, setBusy] = useState(false)
@@ -105,7 +111,9 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
     const patch: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(draft)) {
       const before = (shipment as unknown as Record<string, unknown>)[k] ?? null
-      const after = v === '' ? null : v
+      // 153: every text value is saved without spaces at the start or end (a value of only spaces is saved as empty)
+      const trimmed = typeof v === 'string' ? v.trim() : v
+      const after = trimmed === '' ? null : trimmed
       if ((before ?? null) === (after ?? null)) continue
       patch[toColumn(k)] = DATE_FIELDS.has(k) && after ? after : after
     }
@@ -130,6 +138,28 @@ It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps alr
 The change is kept in the booking history.`)
       if (!ok) return
     }
+    // Redesign rule: POD can never equal POL.
+    {
+      const polId = 'port_of_loading_id' in patch ? patch.port_of_loading_id : shipment.portOfLoadingId
+      const podId = 'destination_port_id' in patch ? patch.destination_port_id : shipment.destinationPortId
+      const polName = String(('port_of_loading' in patch ? patch.port_of_loading : shipment.portOfLoading) ?? '').trim().toLowerCase()
+      const podName = String(('destination' in patch ? patch.destination : shipment.destination) ?? '').trim().toLowerCase()
+      if ((polId && podId && polId === podId) || (polName && podName && polName === podName)) { setMsg('Not saved: POD cannot be the same as POL. Pick another POD.'); return }
+      // 44: POL must match the origin (port of receipt). A POL change (Admin or, since 0837, RKS staff) takes the origin with it when the two were the same;
+      // an origin set by hand to another port than the POL is refused.
+      const oldOrigin = String(shipment.origin ?? '').trim().toLowerCase()
+      const oldPol = String(shipment.portOfLoading ?? '').trim().toLowerCase()
+      if ('port_of_loading' in patch && !('origin' in patch) && (!oldOrigin || oldOrigin === oldPol)) {
+        patch.origin = patch.port_of_loading
+        if ('port_of_loading_id' in patch) patch.origin_port_id = patch.port_of_loading_id
+      }
+      if ('origin' in patch) {
+        const originName = String(patch.origin ?? '').trim().toLowerCase()
+        const originId = 'origin_port_id' in patch ? patch.origin_port_id : shipment.originPortId
+        const sameAsPol = (originId && polId && originId === polId) || originName === polName
+        if (originName && polName && !sameAsPol) { setMsg('Not saved: POL must match the origin (port of receipt). Set both to the same port.'); return }
+      }
+    }
     // Spec A5: only the commodity is required.
     if ('commodity' in patch && !patch.commodity && !shipment.isConsolParent) { setMsg('Required: commodity.'); return }
     if ('net_weight_kg' in patch && patch.net_weight_kg != null) {
@@ -143,15 +173,15 @@ The change is kept in the booking history.`)
     if (PRINT.some((k) => k in patch)) {
       const { data: gate } = await supabase.rpc('ff_edit_gate', { p_ff: shipment.dbId })
       if (gate === 'released' || gate === 'draft approved') {
-        const why = await askText(gate === 'released' ? 'The HBL is released. Only an Admin can change what prints on it.' : 'The HBL draft is approved.', { label: gate === 'released' ? 'Reason for the change' : 'Reason for changing what prints on it', okLabel: 'Save' })
+        const why = await askText(gate === 'released' ? 'The HBL is released. The change and its reason are logged.' : 'The HBL draft is approved.', { label: gate === 'released' ? 'Reason for the change' : 'Reason for changing what prints on it', okLabel: 'Save' })
         if (!why) { setMsg('Not saved: a reason is required.'); return }
         patch.edit_reason = why
       }
     }
-    // Days of credit is whole days 0 to 75 and is never empty (the column is not null).
+    // Days of credit is whole days 0 to 60 and is never empty (the column is not null).
     if ('days_of_credit' in patch) {
       const d = Number(patch.days_of_credit ?? 0)
-      if (!Number.isInteger(d) || d < 0 || d > 75) { setMsg('Days of credit must be a whole number from 0 to 75.'); return }
+      if (!Number.isInteger(d) || d < 0 || d > 60) { setMsg('Days of credit must be a whole number from 0 to 60.'); return }
       patch.days_of_credit = d
     }
     // Issued documents are snapshots: changing the booking does not change them. Say so before saving (Ameya, 6 Dec 2026).
@@ -170,19 +200,7 @@ Save these changes?`)
       if (!why) { setMsg('Not saved: a reason is required for a closed booking.'); return }
       patch.edit_reason = why
     }
-    // F3d: a key field changed by anyone but an Admin becomes a "Booking change" approval; the old value stays until it is approved.
-    const KEY_COLS = ['booking_type', 'incoterm', 'customer_name', 'booking_party_id', 'port_of_loading', 'port_of_loading_id', 'destination', 'destination_port_id', 'line_name', 'line_id']
-    let requested = ''
-    let keyPatch: Record<string, unknown> = {}
-    let keyWhy = ''
-    if (!isAdminUser) {
-      for (const k of KEY_COLS) if (k in patch) { keyPatch[k] = patch[k]; delete patch[k] }
-      if (Object.keys(keyPatch).length) {
-        const why = await askText('Booking party, POL, POD, Import/Export, Incoterm and Shipping line need Admin approval.', { label: 'Reason for the change', okLabel: 'Send' })
-        if (!why) { setMsg('Not sent: a reason is required for these fields.'); return }
-        keyWhy = why
-      }
-    }
+    // M5 (Siddharth 184, 129): RKS staff change booking party, POL, POD, Import/Export, Incoterm and line directly; no approval (0837).
     setBusy(true)
     setMsg('')
     let error: { message: string } | null = null
@@ -194,30 +212,16 @@ Save these changes?`)
       }
       error = res.error
     }
-    // All or nothing: the request for the key fields is created only after the rest has saved; if it fails, the rest is put back.
-    if (!error && Object.keys(keyPatch).length) {
-      const { error: re } = await supabase.rpc('request_booking_change', { p_id: shipment.dbId, p_changes: keyPatch, p_reason: keyWhy })
-      if (re) {
-        error = re
-        if (Object.keys(patch).length) {
-          const back: Record<string, unknown> = {}
-          const row = shipment as unknown as Record<string, unknown>
-          let known = true
-          for (const k of Object.keys(patch)) { const ck = k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase()); if (ck in row) back[k] = row[ck] ?? null; else known = false }
-          if (known) await supabase.from('ff_shipments').update({ ...back, edit_reason: 'Change undone: the request for the key fields was refused' }).eq('id', shipment.dbId)
-        }
-      } else requested = 'Change requested: the old value stays until an Admin approves.'
-    }
     setBusy(false)
     if (error) { setMsg(`Nothing was saved. ${error.message}`); return }
     await fetchFfShipments()
     setEditing(false)
     setDraft({})
-    setMsg(requested ? `Saved. ${requested}` : 'Saved.')
+    setMsg('Saved.')
   }
 
   const value: Ctx = {
-    shipment, editing, canEdit, val, set, busy, msg, pending,
+    shipment, editing, canEdit, rksClosedNote: rksCo, val, set, busy, msg, pending,
     startEdit: () => { setDraft({}); setMsg(''); setEditing(true) },
     cancel: () => { setEditing(false); setDraft({}); setMsg('') },
     save: () => void save(),
@@ -239,7 +243,7 @@ export function RksEditBar(_props: { shipment: FfShipment }) {
           </>
         )}
       </div>
-      {!c.canEdit && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? 'Closed: read-only.' : 'Read-only for your role.'}</p>}
+      {!c.canEdit && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? (c.rksClosedNote ? 'Closed. Only an Admin can change it.' : 'Closed: read-only.') : 'Read-only for your role.'}</p>}
       {c.msg && <p className="max-w-xs text-right text-[11px] text-muted">{c.msg}</p>}
     </div>
   )
@@ -270,7 +274,7 @@ function Pend({ col, children }: { col: string; children: ReactNode }) {
   )
 }
 
-function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number'; /** Upper case with no spaces (MBL, HBL, agent booking no.) */ upper?: boolean; max?: number; /** Warn when another booking has the same number */ dup?: 'mbl' | 'hbl' }) {
+export function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number'; /** Upper case with no spaces (MBL, HBL, agent booking no.) */ upper?: boolean; max?: number; /** Warn when another booking has the same number */ dup?: 'mbl' | 'hbl' }) {
   const c = useRksEdit()
   const [other, setOther] = useState('')
   const raw = c.val(k)
@@ -285,28 +289,30 @@ function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof Ff
         onChange={(e) => { setOther(''); c.set({ [k]: upper ? upperRef(e.target.value) : e.target.value } as Partial<FfShipment>) }}
         onBlur={() => { if (dup && value) void supabase.rpc('ff_duplicate_ref', { p_kind: dup, p_value: value, p_exclude: c.shipment.dbId }).then(({ data }) => setOther(typeof data === 'string' ? data : '')) }}
       />
-      {other && <p className="mt-0.5 text-[11px] font-medium text-wa">Also on booking {other}.</p>}
+      {/* N7: the same words as the container number warning; Save is refused on an ongoing booking once 0901 is applied */}
+      {other && <p className="mt-0.5 text-[11px] font-medium text-wa" role="status">{dup === 'mbl' ? 'MBL' : 'HBL'} no. {value} is also on the booking {other}.</p>}
       {max ? <p className="mt-0.5 text-right text-[10px] text-muted">{value.length}/{max}</p> : null}
     </Box>
   )
 }
 
 /** Incoterm: a pick from the Incoterms master, never typed freely. */
-function IncotermF() {
+export function IncotermF() {
   const options = useIncoterms()
   const c = useRksEdit()
   const cur = String(c.val('incoterm') ?? '')
   return <SelectF label="Incoterm" k="incoterm" options={cur && !options.includes(cur) ? [cur, ...options] : options} blank="" />
 }
 
-function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string }) {
+export function SelectF({ label, k, options, blank, noBlank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string; /** a field the booking can never be without (Mode: sea or air decides the whole form) */ noBlank?: boolean }) {
   const c = useRksEdit()
   const value = String(c.val(k) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(k))}><FieldPill label={label} value={value} /></Pend>
   return (
     <Box label={label}>
       <Select value={value} onChange={(e) => c.set({ [k]: e.target.value || null } as Partial<FfShipment>)}>
-        {blank !== undefined && <option value="">{blank}</option>}
+        {/* 15 Dec (Siddharth): every dropdown can go back to blank (saved as empty); a field the save needs is flagged by the save check */}
+        {!noBlank && <option value="">{blank || 'Not set'}</option>}
         {options.map((o) => <option key={o}>{o}</option>)}
       </Select>
     </Box>
@@ -318,7 +324,7 @@ interface Voyage { id: string; voyage: string | null; pol: string | null; pod: s
 /** 7 Dec (Phase 6): the vessel is picked from the vessel master and the voyage from that vessel's voyages. Each voyage holds one POL and one POD
  *  with their dates, so POL ETA, POL ETD and POD ETA come from the voyage and are not typed on the booking; a change in the master reaches the
  *  booking (0232). A missing voyage is added here and is usable at once (an Admin approves it afterwards). */
-function VesselVoyageF() {
+export function VesselVoyageF() {
   const c = useRksEdit()
   const vesselId = (c.val('vesselId') ?? null) as string | null
   const voyageId = (c.val('voyageId') ?? null) as string | null
@@ -361,6 +367,13 @@ function VesselVoyageF() {
     const { error } = await supabase.rpc('set_voyage_dates', { p_voyage: voyageId, p_pol_eta: dateDraft.polEta || null, p_pol_etd: dateDraft.polEtd || null, p_pod_eta: dateDraft.podEta || null })
     setDateBusy(false)
     if (error) { setMsg(error.message); return }
+    // bug 39: a pending voyage may only queue the change for approval, so read it back before saying Saved
+    const { data: back } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', voyageId).maybeSingle()
+    const same = (x: string | null | undefined, y: string) => String(x ?? '').slice(0, 10) === String(y ?? '').slice(0, 10)
+    if (back && !(same(back.pol_eta as string | null, dateDraft.polEta) && same(back.pol_etd as string | null, dateDraft.polEtd) && same(back.pod_eta as string | null, dateDraft.podEta))) {
+      setMsg('Not saved yet: this voyage is waiting for an Admin, so the new dates need approval first. Ask an Admin to approve it in Approvals.')
+      return
+    }
     setMsg('Dates saved on the voyage. Every booking on this voyage now shows them.')
     c.set({ polEta: dateDraft.polEta, polEtd: dateDraft.polEtd, podEta: dateDraft.podEta } as Partial<FfShipment>)
     setTick((t) => t + 1)
@@ -382,7 +395,7 @@ function VesselVoyageF() {
   return (
     <>
       <Box label="Vessel name">
-        <MasterPicker master="vessel" value={String(c.val('vesselName') ?? '')} onPick={(p) => c.set({ vesselName: p.name, vesselId: p.id, voyageId: null, voyageNo: '' } as Partial<FfShipment>)} />
+        <MasterPicker master="vessel" value={String(c.val('vesselName') ?? '')} onPick={(p) => c.set({ vesselName: p.name, vesselId: p.id, voyageId: null, voyageNo: '' } as Partial<FfShipment>)} onClear={() => c.set({ vesselName: null, vesselId: null, voyageId: null, voyageNo: '' } as unknown as Partial<FfShipment>)} />
       </Box>
       <Box label="Voyage">
         {/* R0: typed freely, with the vessel's known voyages as suggestions. A known voyage fills its dates; anything else is kept as typed. */}
@@ -435,7 +448,13 @@ function VesselVoyageF() {
 }
 
 /** A master-backed field. `nameKey` holds the name, `idKey` the master row's id (null while pending approval). */
-function MasterF({ label, master, nameKey, idKey }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment }) {
+export function TerminalF() {
+  const c = useRksEdit()
+  const val = String(c.val('terminal') ?? '')
+  if (!c.editing) return <Pend col="terminal"><FieldPill label="Terminal (Port of destination)" value={val} /></Pend>
+  return <Box label="Terminal (Port of destination)"><PodTerminalPicker portId={(c.val('destinationPortId') ?? null) as string | null} value={val} onChange={(v) => c.set({ terminal: v } as Partial<FfShipment>)} /></Box>
+}
+export function MasterF({ label, master, nameKey, idKey, error, clearOnChange }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment; /** A problem shown under the box while editing (Save refuses it too) */ error?: string; /** A field emptied when another master row is picked (the POD's terminal) */ clearOnChange?: keyof FfShipment }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
@@ -444,25 +463,29 @@ function MasterF({ label, master, nameKey, idKey }: { label: string; master: Mas
       <MasterPicker
         master={master}
         value={name}
-        onPick={(p) => c.set({ [nameKey]: p.name, ...(idKey ? { [idKey]: p.id } : {}) } as Partial<FfShipment>)}
+        onPick={(p) => c.set({ [nameKey]: p.name, ...(idKey ? { [idKey]: p.id } : {}), ...(clearOnChange && idKey && p.id !== c.val(idKey) ? { [clearOnChange]: '' } : {}) } as Partial<FfShipment>)}
+        onClear={() => c.set({ [nameKey]: null, ...(idKey ? { [idKey]: null } : {}), ...(clearOnChange ? { [clearOnChange]: '' } : {}) } as unknown as Partial<FfShipment>)}
       />
+      {error && <p className="mt-1 text-[11px] font-medium text-er" role="alert">{error}</p>}
     </Box>
   )
 }
 
-function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyof FfShipment; idKey: keyof FfShipment; roles: string[] }) {
+// 12 Dec (Siddharth 26): the role a party is picked or added as on a booking is tagged on it in the one Parties = Customers list
+const PARTY_TAG: Record<string, string[] | undefined> = { Shipper: ['Shipper'], Consignee: ['Consignee'], 'Notify party': ['Notify'] }
+export function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyof FfShipment; idKey: keyof FfShipment; roles: string[] }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
   return (
     <Box label={label}>
-      <PartySearchField allowAdd value={name} roles={roles as never} commercialRole="Customer" placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} />
+      <PartySearchField allowAdd value={name} roles={roles as never} commercialRole="Customer" tagAs={PARTY_TAG[label]} placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} onClear={() => c.set({ [nameKey]: null, [idKey]: null } as unknown as Partial<FfShipment>)} />
     </Box>
   )
 }
 
 /** DSR sector: the country of the port of loading, shown upper case. Derived from the port master, never typed or stored. */
-function SectorPill() {
+export function SectorPill() {
   const c = useRksEdit()
   const portId = String(c.val('portOfLoadingId') ?? '')
   const portName = String(c.val('portOfLoading') ?? '')
@@ -484,12 +507,12 @@ function SectorPill() {
 
 
 /** R6: Send job order (Import) and the mails already sent, inside the Destination block. */
-function JobOrderRow() {
+export function JobOrderRow() {
   const c = useRksEdit()
   const user = useCurrentUser()
   const fetchFfShipments = useDataStore((st) => st.fetchFfShipments)
   const [tick, setTick] = useState(0)
-  const mails = useBookingMails(c.shipment.dbId, tick)
+  const mails = useBookingMails(c.shipment.dbId, tick, c.shipment.reusedAt)
   if (!['admin', 'staff', 'ops', 'documentation'].includes(String(user?.role)) || !c.shipment.dbId) return null
   return (
     <div className="sm:col-span-3">
@@ -508,7 +531,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-const warn = (net: unknown) => { const w = netWeightWarning(Number(net ?? 0)); return w ? <p key="w" className="col-span-full text-[11px] text-wa">{w}</p> : null }
+const warn = (net: unknown, boxes = 1) => { const w = netWeightWarning(Number(net ?? 0), boxes); return w ? <p key="w" className="col-span-full text-[11px] text-wa">{w}</p> : null }
 
 /** Product info: the cargo block. Freight terms are NOT here any more; they sit in Shipment details. */
 export function RksCargoSection() {
@@ -525,7 +548,7 @@ export function RksCargoSection() {
       <TextF label="Gross weight (kg)" k="grossWeightKg" type="number" />
       <TextF label="Volume (cbm)" k="volumeM3" type="number" />
       {c.editing && <p className="col-span-full text-[11px] text-muted">Required: commodity. Packages, package type and weight are optional; a document that needs them shows a warning.</p>}
-      {warn(c.val('netWeightKg'))}
+      {warn(c.val('netWeightKg'), containerCount({ numberOfContainers: c.val('numberOfContainers') as string | undefined, containerTypes: c.val('containerTypes') as { n: number }[] | undefined }))}
     </Group>
   )
 }
@@ -533,6 +556,7 @@ export function RksCargoSection() {
 /** Shipment details: everything about the move itself. */
 export function RksShipmentSections() {
   const c = useRksEdit()
+  const isAdminRole = useCurrentUser()?.role === 'admin' // credit days are Admin only
   const kind = laneKindOf(c.shipment.mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const isSea = kind === 'sea'
@@ -540,14 +564,14 @@ export function RksShipmentSections() {
     <div className="space-y-6">
       <Group title="Booking">
         <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
-        <SelectF label="Mode" k="mode" options={MODES.includes(String(c.shipment.mode ?? '')) || !c.shipment.mode ? MODES : [String(c.shipment.mode), ...MODES]} />
+        <SelectF label="Mode" k="mode" noBlank options={MODES.includes(String(c.shipment.mode ?? '')) || !c.shipment.mode ? MODES : [String(c.shipment.mode), ...MODES]} />
         <IncotermF />
-        <FieldPill label="Job number (never changes)" value={c.shipment.ref} />
+        <FieldPill label="Booking no." value={c.shipment.ref} />
         <FieldPill label="Created (never changes)" value={fmtDate(c.shipment.createdAt)} />
       </Group>
       <Group title="Booking numbers">
         <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
-        {isSea && <TextF label="Line's booking no." k="lineBookingNo" />}
+        {isSea && <TextF label="Line booking no." k="lineBookingNo" />}
       </Group>
       <Group title="Parties">
         <PartyF label="Booking party" nameKey="customerName" idKey="bookingPartyId" roles={['Importer', 'Exporter']} />
@@ -559,7 +583,8 @@ export function RksShipmentSections() {
         <MasterF label="Port of Receipt" master={portMaster} nameKey="origin" idKey="originPortId" />
         <MasterF label="Port of Loading" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
         {isSea && <SectorPill />}
-        <MasterF label="Port of Destination" master={portMaster} nameKey="destination" idKey="destinationPortId" />
+        <MasterF label="Port of Destination" master={portMaster} nameKey="destination" idKey="destinationPortId" clearOnChange={isSea ? 'terminal' : undefined} />
+        {isSea && <TerminalF />}
         <MasterF label="Final Destination" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
       </Group>
       {isSea && (
@@ -622,9 +647,9 @@ export function RksShipmentSections() {
           <TextF label="Chargeable weight (kg)" k="chargeableWeightKg" type="number" />
         </Group>
       )}
-      <Group title="Handling and credit">
+      <Group title={isAdminRole ? 'Handling and credit' : 'Handling'}>
         <TextF label="Special handling" k="specialHandling" />
-        <TextF label="Days of credit (0 to 75)" k="daysOfCredit" type="number" />
+        {isAdminRole && <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />}
       </Group>
     </div>
   )
@@ -646,6 +671,15 @@ export function RksContainerInfoSection() {
 
 /** 7 Dec (Phase 9): the CRO section keeps only the CRO validity date (Surveyor and Container yard are gone). The bell warns while the CRO is
  *  within 2 days of expiry and "Empty container picked up" is not ticked. */
+/** Wave 3 (idea 2): the delivery order's validity date, so the bell can warn 2 days before it ends. Import only. */
+export function RksDoSection() {
+  return (
+    <Group title="Delivery order">
+      <TextF label="DO valid upto" k="doValidUpto" type="date" />
+    </Group>
+  )
+}
+
 export function RksCroSection() {
   return (
     <Group title="CRO">

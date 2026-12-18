@@ -1,5 +1,8 @@
+import { useFfKind } from '../../lib/company'
+import { blankStandIns } from '../../lib/containerSlots'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
+import { canSetContainerDates } from '../../lib/rbac'
 import { Check, Circle, FileText } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
@@ -48,6 +51,8 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const role = String(user?.role ?? '')
   const access = useAccess()
   const canTick = access.can('rb.lifecycle.use')
+  // 1212: container dates need no tick, only a staff login
+  const canDates = canSetContainerDates(user?.role) && !shipment.lcClosed
   const canUntick = access.can('rb.lifecycle.untick.use')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [steps, setSteps] = useState<Step[]>([])
@@ -61,6 +66,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [free, setFree] = useState<FreeDays | null>(null)
+  const ffKind = useFfKind() // RKS: no Not applicable, one date and Done per step
   const [skipping, setSkipping] = useState<string | null>(null)
   const [skipWhy, setSkipWhy] = useState('')
   const type = shipment.bookingType ?? null
@@ -75,7 +81,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const [openGrid, setOpenGrid] = useState<string | null>(null)
   const [chas, setChas] = useState<string[]>([])
   const [mailTick, setMailTick] = useState(0)
-  const mails = useBookingMails(type === 'Import' ? shipment.dbId : undefined, mailTick)
+  const mails = useBookingMails(type === 'Import' ? shipment.dbId : undefined, mailTick, shipment.reusedAt)
   const load = useCallback(async () => {
     if (!shipment.dbId || !type) { setLoading(false); return }
     const [{ data: st }, { data: tk }, { data: fd }, { data: sd }, { data: ct }, { data: py }, { data: md }] = await Promise.all([
@@ -88,7 +94,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
       supabase.rpc('ff_missing_mandatory', { p_ff: shipment.dbId }),
     ])
     setDates(new Map(((sd as StepDate[]) ?? []).map((d) => [d.step_code, d])))
-    setConts((ct as Cont[]) ?? [])
+    setConts(blankStandIns((ct as Cont[]) ?? []))
     setPay((py as Pay | null) ?? null)
     setMissingDocs((md as string[]) ?? [])
     setFiles(await listFiles(shipment.dbId))
@@ -264,7 +270,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   )}
                   {!t && canTick && plannedOf(s) && plannedOf(s)! <= today && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 rounded-btn border border-wa/40 bg-wa/10 px-2.5 py-1.5">
-                      <span className="text-[12px] font-medium text-heading">Did the {s.name.toLowerCase()} get completed?</span>
+                      <span className="text-[12px] font-medium text-heading">Is “{s.name}” done?</span>
                       <Button size="sm" disabled={busy || closedBlocked} onClick={() => void markDone(s)}>Done</Button>
                       <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Change date</Button>
                     </div>
@@ -298,8 +304,8 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   )}
                 </div>
                 {t && canUntick && unticking !== t.id && <Button size="sm" variant="ghost" onClick={() => { setUnticking(t.id); setReason(''); setMsg('') }}>Untick</Button>}
-                {canTick && (s.container_field || (s.code && !s.is_closing && editDate !== s.code)) && <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Date</Button>}
-                {!t && canTick && !s.is_closing && skipping !== s.id && ticking !== s.id && <Button size="sm" variant="ghost" onClick={() => { setSkipping(s.id); setSkipWhy(''); setMsg('') }}>Not applicable</Button>}
+                {((canTick && (s.container_field || (s.code && !s.is_closing && editDate !== s.code))) || (s.container_field && canDates)) && <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Date</Button>}
+                {ffKind !== 'rks' && !t && canTick && !s.is_closing && skipping !== s.id && ticking !== s.id && <Button size="sm" variant="ghost" onClick={() => { setSkipping(s.id); setSkipWhy(''); setMsg('') }}>Not applicable</Button>}
                 {!t && canTick && ticking !== s.id && (
                   <Button size="sm" variant={isCurrent ? 'primary' : 'secondary'} disabled={closedBlocked || busy} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : 'Ticks the step with its date (today if no date was chosen) and moves the progress'}
                     onClick={() => void markDone(s)}>Done</Button>
@@ -311,7 +317,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg('Date saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
               )}
               {openGrid === s.id && s.container_field && shipment.dbId && (
-                <ContainerDateGrid ffId={shipment.dbId} field={s.container_field} containers={conts} canEdit={canTick}
+                <ContainerDateGrid ffId={shipment.dbId} field={s.container_field} containers={conts} canEdit={canDates}
                   onSaved={() => { setMsg('Container dates saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
               )}
               {ticking === s.id && (

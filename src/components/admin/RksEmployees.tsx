@@ -10,6 +10,8 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { KycContactEditor } from './KycContactEditor'
 import { PersonPermissions } from './PersonPermissions'
 import type { Role } from '../../lib/types'
+import { useCompanyKind, useCompanyShortName, useRksLook } from '../../lib/company'
+import { AddPersonButton, LicenceBadge, NoLoginPersonPage, SalaryCard, designationOf, isNoLogin, licenceDays, loadEmployees, type EmpRow } from './RksPeopleSalary'
 
 /**
  * 7 Dec (Phases 30 and 32), RKS: Users lists every employee; clicking one opens their own page with Profile, KYC, Access and Status.
@@ -20,6 +22,14 @@ const SLOT_NAME: Record<string, string> = { PAN: 'PAN card', AADHAAR: 'Aadhaar c
 
 interface Person { user_id: string; name: string; email: string; role: string; status: string; last_sign_in: string | null; kyc_status: string | null; username: string | null }
 type Msg = { ok: boolean; text: string } | null
+/** 1015 (RKS): a staff member's request to replace or remove one KYC document, waiting for an Admin. Empty before 1015 is applied. */
+interface KycChange { id: string; user_id: string; slot: string; action: 'replace' | 'remove'; file_name: string | null; storage_path: string | null; reason: string; requested_at: string }
+async function loadKycChanges(userId?: string): Promise<KycChange[]> {
+  let q = supabase.from('employee_kyc_change_requests').select('id, user_id, slot, action, file_name, storage_path, reason, requested_at').eq('status', 'Pending').order('requested_at')
+  if (userId) q = q.eq('user_id', userId)
+  const { data, error } = await q
+  return error ? [] : ((data as KycChange[] | null) ?? [])
+}
 const roleName = (r: string) => (r === 'admin' ? 'Admin' : r === 'management' ? 'Admin (read-only)' : r === 'customer' ? 'Customer' : r === 'agent' ? 'Agent' : 'Staff')
 
 export function RksEmployees() {
@@ -27,43 +37,85 @@ export function RksEmployees() {
   const [open, setOpen] = useState<string | null>(null)
   const [msg, setMsg] = useState<Msg>(null)
   const [q, setQ] = useState('')
+  // Siddharth 34: People lists every RKS user and says whether they have an employee row (SQL 0911 fills the gaps).
+  const [empEmails, setEmpEmails] = useState<Set<string> | null>(null)
+  const [changes, setChanges] = useState<KycChange[]>([])
+  // RKS final (People and salary): People also lists employees without an ERP login, shows two-factor, and opens salary.
+  // KR1 (16 Dec): Kinetic gets the same People list (no-login people, two-factor, licence); salary stays RKS only (PM answer 3: Kinetic keeps /hr).
+  const isRks = useCompanyKind() === 'rks'
+  const rksLook = useRksLook()
+  const short = useCompanyShortName()
+  const [emps, setEmps] = useState<EmpRow[]>([])
+  const [mfa, setMfa] = useState<Map<string, boolean> | null>(null)
+  const [openEmp, setOpenEmp] = useState<string | null>(null)
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('access_people')
+    const [{ data, error }, empRows, ch] = await Promise.all([supabase.rpc('access_people'), loadEmployees(), loadKycChanges()])
+    setChanges(ch)
+    setEmps(empRows ?? [])
+    setEmpEmails(empRows === null ? null : new Set(empRows.map((e) => (e.email ?? '').trim().toLowerCase()).filter(Boolean)))
+    void supabase.rpc('mfa_overview').then(({ data: m, error: me }) => setMfa(me ? null : new Map(((m as { user_id: string; has_2fa: boolean }[] | null) ?? []).map((r) => [r.user_id, r.has_2fa]))))
     if (error) { setMsg({ ok: false, text: error.message }); setPeople([]); return }
     setPeople((data as Person[]) ?? [])
   }, [])
   useEffect(() => { void load() }, [load])
 
   if (!people) return <Loading />
+  const hasEmp = (p: Person) => !empEmails || empEmails.has((p.email ?? '').trim().toLowerCase())
+  const missing = people.filter((p) => !hasEmp(p)).length
   const person = people.find((p) => p.user_id === open)
-  if (person) return <EmployeePage person={person} colleagues={people} onBack={() => setOpen(null)} reload={load} />
-  const shown = people.filter((p) => !q.trim() || `${p.name} ${p.email} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const empOf = (p: Person) => emps.find((e) => (e.email ?? '').trim().toLowerCase() === (p.email ?? '').trim().toLowerCase() && !!p.email) ?? null
+  if (person) return <EmployeePage person={person} colleagues={people} onBack={() => setOpen(null)} reload={load} emp={isRks ? empOf(person) : null} />
+  const loginEmails = new Set(people.map((p) => (p.email ?? '').trim().toLowerCase()).filter(Boolean))
+  // people without a login: rows marked so, or rows whose email belongs to no ERP login
+  const noLogin = rksLook ? emps.filter((e) => isNoLogin(e) || !e.email || !loginEmails.has(e.email.trim().toLowerCase())) : []
+  const emp = noLogin.find((e) => e.id === openEmp)
+  if (emp) return <NoLoginPersonPage emp={emp} onBack={() => setOpenEmp(null)} reload={load} />
+  const match = (t: string) => !q.trim() || t.toLowerCase().includes(q.trim().toLowerCase())
+  const shown = people.filter((p) => match(`${p.name} ${p.email} ${p.username ?? ''}`))
+  const shownEmp = noLogin.filter((e) => match(`${e.name ?? ''} ${designationOf(e)} ${e.code ?? ''}`))
+  const licenceSoon = rksLook ? emps.filter((e) => licenceDays(e) != null && (e.status ?? 'Active') === 'Active') : []
   return (
     <Card className="overflow-x-auto" data-testid="rks-employees">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <div><p className="text-sm font-semibold text-heading">Employees ({people.length})</p><p className="text-xs text-muted">Open a person to change their profile, KYC, access and status.</p></div>
-        <input className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div><p className="text-sm font-semibold text-heading">People ({people.length + noLogin.length})</p><p className="text-xs text-muted">{rksLook ? `Everyone who works for ${short}, with or without an ERP login. Open a person for their profile, KYC, access${isRks ? ', salary' : ''} and status.` : 'Every RKS user. Open a person to change their profile, KYC, access and status.'}{empEmails && missing > 0 ? ` ${missing} ${missing === 1 ? 'has' : 'have'} no employee record yet (SQL 0911 creates them).` : ''}</p></div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
+          {rksLook && <AddPersonButton onAdded={(id) => { void load().then(() => setOpenEmp(id)) }} />}
+        </div>
       </div>
+      {licenceSoon.length > 0 && <p className="mx-5 mt-3 rounded-btn bg-ers px-3 py-2 text-[13px] text-er" data-testid="licence-banner">Driving licence running out within 30 days: {licenceSoon.map((e) => e.name).join(', ')}.</p>}
       {msg && <p className={`px-5 pt-3 text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
       <table className="w-full min-w-[40rem] text-left text-sm">
-        <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-3 font-medium">Name</th><th className="px-3 py-3 font-medium">Role</th><th className="px-3 py-3 font-medium">Status</th><th className="px-3 py-3 font-medium">Last sign-in</th></tr></thead>
+        <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-3 font-medium">Name</th><th className="px-3 py-3 font-medium">Role</th><th className="px-3 py-3 font-medium">Status</th><th className="px-3 py-3 font-medium">Last sign-in</th>{rksLook && <th className="px-3 py-3 font-medium">Two-factor</th>}</tr></thead>
         <tbody>
           {shown.map((p) => (
             <tr key={p.user_id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpen(p.user_id)}>
               <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p></td>
-              <td className="px-3 py-3 text-xs">{roleName(p.role)}</td>
-              <td className="px-3 py-3 text-xs font-semibold">{p.status}{p.kyc_status === 'Rejected' ? ' · KYC rejected' : p.kyc_status === 'Submitted' ? ' · KYC waiting' : ''}</td>
-              <td className="px-3 py-3 text-xs text-muted">{p.last_sign_in ? fmtDateTime(p.last_sign_in) : 'Never'}</td>
+              <td className="px-3 py-3 text-xs">{roleName(p.role)}{!hasEmp(p) && <span className="ml-1.5 rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">No employee record</span>}</td>
+              <td className="px-3 py-3 text-xs font-semibold">{p.status}{p.kyc_status === 'Rejected' ? ' · KYC rejected' : p.kyc_status === 'Submitted' ? ' · KYC waiting' : ''}{changes.some((c) => c.user_id === p.user_id) ? ' · KYC change waiting' : ''}</td>
+              <td className="px-3 py-3 text-xs text-muted">{p.last_sign_in ? fmtDateTime(p.last_sign_in) : <span className="rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">Never signed in</span>}</td>
+              {rksLook && <td className="px-3 py-3 text-xs" data-testid="mfa-status">{mfa ? (mfa.get(p.user_id) ? <span className="font-semibold text-primary">On</span> : <span className="text-muted">Off</span>) : '-'}</td>}
             </tr>
           ))}
-          {shown.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-sm text-muted">No people to show.</td></tr>}
+          {shownEmp.map((e) => (
+            <tr key={e.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpenEmp(e.id)} data-testid="no-login-row">
+              <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{e.name}</p><p className="text-[11px] text-muted">{e.code ?? ''}</p></td>
+              <td className="px-3 py-3 text-xs">{designationOf(e) || 'Employee'}<LicenceBadge e={e} /></td>
+              <td className="px-3 py-3 text-xs font-semibold">{(e.status ?? 'Active') === 'Inactive' ? 'Left' : e.status ?? 'Active'}</td>
+              <td className="px-3 py-3 text-xs text-muted">No ERP login</td>
+              {rksLook && <td className="px-3 py-3 text-xs text-muted">-</td>}
+            </tr>
+          ))}
+          {shown.length + shownEmp.length === 0 && <tr><td colSpan={rksLook ? 5 : 4} className="px-5 py-8 text-center text-sm text-muted">No people to show.</td></tr>}
         </tbody>
       </table>
     </Card>
   )
 }
 
-function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Person; colleagues: Person[]; onBack: () => void; reload: () => Promise<void> }) {
+function EmployeePage({ person: p, colleagues, onBack, reload, emp }: { person: Person; colleagues: Person[]; onBack: () => void; reload: () => Promise<void>; emp?: EmpRow | null }) {
+  const isRks = useCompanyKind() === 'rks'
+  const rksLook = useRksLook()
   const me = useCurrentUser()
   const sendPasswordReset = useAuthStore((s) => s.sendPasswordReset)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
@@ -73,14 +125,18 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
   const [kyc, setKyc] = useState<{ status: string; pan: string | null; aadhaar_last4: string | null; reject_reason: string | null } | null>(null)
   const [files, setFiles] = useState<{ slot: string; file_name: string; storage_path: string; version: number }[]>([])
   const [editKyc, setEditKyc] = useState(false)
+  const [changes, setChanges] = useState<KycChange[]>([])
 
   const loadKyc = useCallback(async () => {
     const { data } = await supabase.from('employee_kyc').select('status, pan, aadhaar_last4, reject_reason').eq('user_id', p.user_id).maybeSingle()
     setKyc(data as typeof kyc)
+    setChanges(await loadKycChanges(p.user_id))
     const { data: fs } = await supabase.from('employee_kyc_files').select('slot, file_name, storage_path, version').eq('user_id', p.user_id).order('version', { ascending: false })
     setFiles(((fs as typeof files) ?? []).filter((f, i, a) => a.findIndex((x) => x.slot === f.slot) === i))
   }, [p.user_id])
   useEffect(() => { void loadKyc() }, [loadKyc])
+  const [lock, setLock] = useState<{ locked: boolean; retry_after_seconds: number } | null>(null)
+  useEffect(() => { void supabase.rpc('login_lock_of', { p_user: p.user_id }).then(({ data, error }) => { if (!error && data) setLock(data as { locked: boolean; retry_after_seconds: number }) }) }, [p.user_id])
 
   const call = async (fn: string, args: Record<string, unknown>, ok: string) => {
     const { error } = await supabase.rpc(fn, args)
@@ -99,7 +155,7 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
 
   return (
     <div className="space-y-4" data-testid="employee-page">
-      <button className="flex items-center gap-1 text-sm text-link hover:underline" onClick={onBack}><ArrowLeft size={14} /> All employees</button>
+      <button className="flex items-center gap-1 text-sm text-link hover:underline" onClick={onBack}><ArrowLeft size={14} /> All people</button>
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
 
       <Card className="space-y-3 p-5">
@@ -139,6 +195,20 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
             })}
           </div>
           <p className="text-[11px] text-muted">The employee uploads these from their own KYC screen. PAN (number and card) and Aadhaar (number and card) are both required: KYC cannot be approved without them.</p>
+          {changes.length > 0 && (
+            <div className="space-y-2 rounded-btn border border-line p-3" data-testid="kyc-changes">
+              <p className="text-xs font-semibold text-heading">Waiting for your approval</p>
+              {changes.map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <p className="min-w-[14rem] flex-1">{c.action === 'replace' ? 'Replace' : 'Remove'} the {SLOT_NAME[c.slot] ?? c.slot}: <span className="text-muted">{c.reason}</span> <span className="text-[11px] text-muted">({fmtDateTime(c.requested_at)})</span></p>
+                  {c.action === 'replace' && c.storage_path && <button className="text-xs text-link hover:underline" onClick={() => void viewFile(c.storage_path!)}>See new file</button>}
+                  {files.find((f) => f.slot === c.slot) && <button className="text-xs text-link hover:underline" onClick={() => void viewFile(files.find((f) => f.slot === c.slot)!.storage_path)}>See current file</button>}
+                  <Button size="sm" onClick={() => { if (window.confirm(c.action === 'replace' ? `Replace ${p.name}'s ${SLOT_NAME[c.slot] ?? c.slot} with the new file? The old file stays in the history.` : `Remove ${p.name}'s ${SLOT_NAME[c.slot] ?? c.slot} from their KYC?`)) void call('kyc_decide_change', { p_id: c.id, p_approve: true, p_reason: null }, c.action === 'replace' ? 'Approved. The new file is on the KYC.' : 'Approved. The document is removed from the KYC.') }}>Approve</Button>
+                  <Button size="sm" variant="secondary" onClick={() => { void askText('Reason for rejecting', { label: 'The employee sees this reason.' }).then((r) => { if (r) void call('kyc_decide_change', { p_id: c.id, p_approve: false, p_reason: r }, 'Rejected. The KYC stays as it was.') }) }}>Reject…</Button>
+                </div>
+              ))}
+            </div>
+          )}
           {kyc?.status === 'Submitted' && (
             <div className="flex gap-2">
               <Button size="sm" disabled={!kycReady} title={kycReady ? undefined : 'PAN and Aadhaar are both needed'} onClick={() => void call('kyc_decide', { p_user: p.user_id, p_approve: true, p_reason: null }, 'Approved. The person is Active.')}>Approve KYC</Button>
@@ -157,12 +227,19 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
 
       {!admin && p.role !== 'customer' && p.role !== 'agent' && <PersonPermissions person={{ userId: p.user_id, name: p.name }} colleagues={colleagues} />}
 
+      {/* RKS final (People and salary): salary on the person's page, Admin only; needs their employee record (SQL 0911 makes it) */}
+      {isRks && p.role !== 'customer' && p.role !== 'agent' && (emp
+        ? <>{licenceDays(emp) != null && <p className="text-sm"><LicenceBadge e={emp} /></p>}<SalaryCard employeeId={emp.id} /></>
+        : <Card className="p-5 text-sm text-muted">Salary needs an employee record for {p.name}. SQL 0911 creates one for every RKS login.</Card>)}
+
       <Card className="space-y-3 p-5">
         <p className="text-sm font-semibold text-heading">Status <span className="ml-1 text-xs font-normal text-muted">{p.status} · last sign-in {p.last_sign_in ? fmtDateTime(p.last_sign_in) : 'never'}</span></p>
         <div className="flex flex-wrap gap-2">
-          {!admin && !isSelf && p.status === 'Active' && <Button size="sm" variant="secondary" className="text-accent-coral" onClick={() => { if (window.confirm(`Suspend ${p.name}? Their access stops at once.`)) void call('set_person_status', { p_user: p.user_id, p_status: 'Suspended' }, `${p.name} is suspended.`) }}>Suspend</Button>}
+          {!admin && !isSelf && p.status === 'Active' && <Button size="sm" variant="secondary" className="text-accent-coral" onClick={() => { if (window.confirm(rksLook ? `Deactivate ${p.name}? Their sign-in stops at once. Their history and bookings stay.` : `Suspend ${p.name}? Their access stops at once.`)) void call('set_person_status', { p_user: p.user_id, p_status: 'Suspended' }, rksLook ? `${p.name} is deactivated.` : `${p.name} is suspended.`) }}>{isRks ? 'Deactivate' : 'Suspend'}</Button>}
           {!admin && p.status === 'Suspended' && <Button size="sm" onClick={() => void call('set_person_status', { p_user: p.user_id, p_status: 'Active' }, `${p.name} is active again with the same access.`)}>Reactivate</Button>}
           <Button size="sm" variant="ghost" onClick={() => void resetPassword()}><KeyRound size={14} /> Reset password</Button>
+          {/* Final decisions (Login): after 5 wrong passwords the sign-in locks for 15 minutes; an Admin can lift it early (SQL 1100) */}
+          {lock?.locked && <Button size="sm" variant="secondary" data-testid="unlock-login" onClick={() => void call('admin_unlock_login', { p_user: p.user_id }, `${p.name} can sign in again.`).then((ok) => { if (ok) setLock({ locked: false, retry_after_seconds: 0 }) })}>Unlock sign-in (locked {Math.ceil(lock.retry_after_seconds / 60)} more min)</Button>}
         </div>
       </Card>
     </div>

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { plainStepName } from '../../lib/stepProgress'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
-import { fmtDateTime } from '../../lib/dates'
+import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { Skeleton } from '../ui/Skeleton'
 import type { FfShipment } from '../../lib/types'
 
@@ -11,6 +12,14 @@ interface Tick { step_name: string; ticked_by_name: string | null; ticked_at: st
 export function BookingActivity({ shipment }: { shipment: FfShipment }) {
   const activities = useDataStore((s) => s.activities)
   const [ticks, setTicks] = useState<Tick[] | null>(null)
+  // 11 Dec (C4): plain-word changes ("Chitra changed Voyage from empty to DD648R") from the audit log; ignored if the function is not there yet
+  const [changes, setChanges] = useState<{ at: string; who: string; what: string }[]>([])
+  useEffect(() => {
+    if (!shipment.dbId) return
+    let live = true
+    void Promise.resolve(supabase.rpc('rks_booking_history', { p_ff: shipment.dbId })).then(({ data, error }) => { if (live && !error) setChanges((data as { at: string; who: string; what: string }[]) ?? []) })
+    return () => { live = false }
+  }, [shipment.dbId, shipment.lcDone])
   useEffect(() => {
     if (!shipment.dbId) { setTicks([]); return }
     let live = true
@@ -19,10 +28,11 @@ export function BookingActivity({ shipment }: { shipment: FfShipment }) {
     return () => { live = false }
   }, [shipment.dbId, shipment.lcDone])
   const rows = useMemo(() => {
-    const t = (ticks ?? []).map((x) => ({ at: x.ticked_at, who: x.ticked_by_name ?? '—', what: `${x.skipped ? 'Skipped' : 'Done'}: ${x.step_name}${x.source === 'document' ? ` (ticked by document upload: ${x.source_file ?? ''})` : ''}${x.unticked_at ? ' (later unticked)' : ''}` }))
+    const t = (ticks ?? []).map((x) => ({ at: x.ticked_at, who: x.ticked_by_name ?? '—', what: `${x.skipped ? 'Skipped' : 'Done'}: ${plainStepName(x.step_name)}${x.source === 'document' ? ` (ticked by document upload: ${x.source_file ?? ''})` : ''}${x.unticked_at ? ' (later unticked)' : ''}` }))
     const a = activities.filter((x) => x.bookingId === shipment.id).map((x) => ({ at: x.at, who: x.actor, what: x.action }))
-    return [...t, ...a].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 12)
-  }, [ticks, activities, shipment.id])
+    const c = changes.map((x) => ({ at: x.at, who: x.who, what: x.what.replace(/\d{4}-\d{2}-\d{2}T[\d:.+\-Z]+/g, (m) => fmtDate(m)) }))
+    return [...t, ...a, ...c].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 12)
+  }, [ticks, activities, changes, shipment.id])
   return (
     <div>
       {ticks === null ? <div className="space-y-2"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
@@ -30,7 +40,7 @@ export function BookingActivity({ shipment }: { shipment: FfShipment }) {
         : <ul className="space-y-2.5">{rows.map((r, i) => (
           <li key={i} className="flex gap-3 text-[13px]">
             <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-acc" />
-            <span className="min-w-0 flex-1"><span className="text-ink">{r.what}</span><span className="block text-xs text-mut">{r.who} · {fmtDateTime(r.at)}</span></span>
+            <span className="min-w-0 flex-1"><span className="text-ink">{r.what.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '').replace(/\b([a-z]+)_([a-z_]+)\b/g, (_m, a, b) => `${a} ${b.replace(/_/g, ' ')}`)}</span><span className="block text-xs text-mut">{r.who} · {fmtDateTime(r.at)}</span></span>
           </li>))}</ul>}
     </div>
   )

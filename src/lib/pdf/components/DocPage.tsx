@@ -1,6 +1,7 @@
 import { Page, Text, View, StyleSheet } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import { A4, FONT_SIZE, palette } from '../theme'
+import { FitText } from './FitText'
 
 /**
  * The A4 page every document sheet is built on.
@@ -79,9 +80,14 @@ export function DocPage({
       {children}
 
       {explicitFooter ? (
+        // Each side keeps to its own share of the line, wrapping rather than running into the other.
         <View style={styles.footer}>
-          <Text>{footerLeft ?? ''}</Text>
-          <Text>{footerRight ?? ''}</Text>
+          <FitText bw={(A4.width - 2 * padding) * 0.6 - 8} style={{ maxWidth: '60%', paddingRight: 8 }}>
+            {footerLeft ?? ''}
+          </FitText>
+          <FitText bw={(A4.width - 2 * padding) * 0.4} style={{ maxWidth: '40%', textAlign: 'right' }}>
+            {footerRight ?? ''}
+          </FitText>
         </View>
       ) : (
         (numbered || continuedNote) && (

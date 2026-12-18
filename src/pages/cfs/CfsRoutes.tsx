@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { NoAccess } from '../../components/cfs/ui'
+import { PageLoading } from '../../components/ui/Loading'
 
 const SettingsPage = lazy(() => import('./CfsSettingsPage').then((m) => ({ default: m.CfsSettingsPage })))
 const JobOrdersPage = lazy(() => import('./CfsJobOrdersPage').then((m) => ({ default: m.CfsJobOrdersPage })))
@@ -25,8 +26,9 @@ const UsersPage = lazy(() => import('./CfsUsersPage').then((m) => ({ default: m.
 function Need({ any, admin, children }: { any?: string[]; admin?: boolean; children: ReactNode }) {
   const a = useAccess()
   const user = useCurrentUser()
-  if (!a.loaded) return null
-  if (admin) return user?.role === 'admin' ? <>{children}</> : <NoAccess what="this page" />
+  // Full check #15: an Admin-only page is decided by the role alone, so it never waits on the ticks; while anything is still loading the page shows a loading row, not a blank screen.
+  if (admin) return !user ? <PageLoading /> : user.role === 'admin' ? <>{children}</> : <NoAccess what="this page" />
+  if (!a.loaded) return <PageLoading />
   return !any || any.some((k) => a.can(k)) ? <>{children}</> : <NoAccess what="this page" />
 }
 

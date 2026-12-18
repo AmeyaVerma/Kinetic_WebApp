@@ -232,6 +232,7 @@ export interface HomeBooking {
   closed: boolean
   created: string
   podEta: string | null
+  polEtd?: string | null
   lastAt: string | null
   containers: number
 }
@@ -305,9 +306,11 @@ export function homeDocsPending(d: HomeData): HomeBooking[] {
 /** Free time ending in the next 3 days (today included), from the CAN's end of free time. */
 export const homeFreeTimeEnding = (d: HomeData, today: string): HomeBooking[] =>
   d.bookings.filter((b) => { const e = d.freeEnds.get(b.id); return !b.closed && !!e && e >= today && e <= addDaysIso(today, 3) })
-/** F1: open bookings whose last ticked step (or creation date, if none is ticked) is MORE than 7 days old. */
+/** F1: open bookings whose last ticked step (or creation date, if none is ticked) is MORE than 7 days old, or whose ETD has passed with nothing ticked. */
 export const homeStale = (b: HomeBooking[], today: string): HomeBooking[] =>
-  b.filter((x) => !x.closed && istDay(x.lastAt ?? x.created) < addDaysIso(today, -7))
+  b.filter((x) => !x.closed && (istDay(x.lastAt ?? x.created) < addDaysIso(today, -7)
+    // 11 Dec (Siddharth): also an open booking whose ETD has passed with nothing ticked, even if it is newer than 7 days
+    || (!x.lastAt && !!x.polEtd && istDay(x.polEtd) < today)))
 /** A6: this month's TEU. A 20' container = 1 TEU, a 40' (or 45') = 2. Counts the containers of the bookings made in month `ym`; test bookings are already out of HomeData. */
 export function homeTeu(d: HomeData, ym: string): { teu: number; n20: number; n40: number } {
   const ids = new Set(homeBookingsIn(d.bookings, ym).map((b) => b.id))
@@ -319,6 +322,20 @@ export function homeTeu(d: HomeData, ym: string): { teu: number; n20: number; n4
     else if (size === '40' || size === '45') n40++
   }
   return { teu: n20 + n40 * 2, n20, n40 }
+}
+/** This month's TEU split by booking direction (Import vs Export), same 20' = 1, 40'/45' = 2 rule. */
+export function homeTeuByDirection(d: HomeData, ym: string): { imp: number; exp: number } {
+  const dir = new Map(homeBookingsIn(d.bookings, ym).map((b) => [b.id, b.type]))
+  let imp = 0, exp = 0
+  for (const c of d.containers) {
+    const t = dir.get(c.shipmentId)
+    if (!t) continue
+    const size = (c.size.match(/\d{2}/) ?? [''])[0]
+    const teu = size === '20' ? 1 : size === '40' || size === '45' ? 2 : 0
+    if (t === 'Import') imp += teu
+    else if (t === 'Export') exp += teu
+  }
+  return { imp, exp }
 }
 /** Open bookings. */
 export const homeOpen = (b: HomeBooking[]): HomeBooking[] => b.filter((x) => !x.closed)

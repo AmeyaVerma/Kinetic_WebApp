@@ -1,0 +1,154 @@
+import type { CompanyKind } from './company'
+import { hostCompanyKind } from './hostCompany'
+
+/**
+ * Portal dev pack (Siddharth, 14 Dec 2026), section 2: every company lives on its own subdomain and the subdomain decides
+ * the company. This file holds the plain rules (no Supabase, no React) so tests/portal can run them in node.
+ *
+ * The header below is sent with every database call while a portal user is signed in on a company subdomain.
+ * SQL 1200 makes auth_tenant_id() read it first and return that company only if the person has a login there.
+ * Staff do not send it yet: that is the two-device fix (docs/PORTAL_PLAN.md, section 4).
+ */
+export const COMPANY_HEADER = 'x-sd-company'
+
+export type PortalKind = 'customer' | 'agent'
+
+/** Which outside portals each company runs. Fedrex has none: fedrex.shippingdesk.in is for staff and Admins only. */
+export const PORTAL_KINDS: Record<CompanyKind, PortalKind[]> = { kinetic: ['customer', 'agent'], rks: ['customer'], fedrex: [] }
+
+export interface PortalSite {
+  kind: CompanyKind
+  name: string
+  host: string
+  /** Main colour, dark and light tints (pack section 5; open decision Q6). */
+  colour: string
+  colourDark: string
+  colourLight: string
+  logo: string
+  favicon: string
+}
+
+export const PORTAL_SITES: Record<CompanyKind, PortalSite> = {
+  kinetic: { kind: 'kinetic', name: 'Kinetic Line', host: 'kinetic.shippingdesk.in', colour: '#4B50C8', colourDark: '#3A3EA6', colourLight: '#ECEDFB', logo: '/brand/kinetic-line.png', favicon: '/brand/kinetic-line.png' },
+  rks: { kind: 'rks', name: 'RKS Global Logistics', host: 'rks.shippingdesk.in', colour: '#0E8C80', colourDark: '#0B6F66', colourLight: '#E3F3F1', logo: '/brand/rks.png', favicon: '/favicon.svg?v=2' },
+  fedrex: { kind: 'fedrex', name: 'Fedrex Terminals', host: 'fedrex.shippingdesk.in', colour: '#B45309', colourDark: '#92400E', colourLight: '#FEF3C7', logo: '/brand/fedrex.png', favicon: '/brand/fedrex.png' },
+}
+
+/** The company cards on the picker, in this order. The Fedrex card is for staff. */
+export const PICKER_ORDER: CompanyKind[] = ['kinetic', 'rks', 'fedrex']
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Switches set in Vercel once the matching DEV step is done (docs/PORTAL_PLAN.md, section 6). All off by default.
+// ---------------------------------------------------------------------------------------------------------------------
+type Env = Record<string, string | undefined>
+const env = (): Env => ((import.meta as unknown as { env?: Env }).env ?? {})
+/** shippingdesk.in shows the company cards and no login form (step 6). Moves staff sign-in to the subdomains. */
+export const rootPickerOn = (e: Env = env()) => e.VITE_ROOT_PICKER === '1'
+/** Password reset links go back to the subdomain they were asked from (step 3: Supabase redirect URLs added). */
+export const subdomainRedirectsOn = (e: Env = env()) => e.VITE_SUBDOMAIN_REDIRECTS === '1'
+/** Edge functions get the company header too (step 5: functions redeployed with the new CORS list). */
+export const functionsHeaderOn = (e: Env = env()) => e.VITE_FUNCTIONS_COMPANY_HEADER === '1'
+
+/** shippingdesk.in itself or www: the address that shows the picker once rootPickerOn is set. */
+export function isRootHost(host: string): boolean {
+  const h = host.toLowerCase()
+  return h === 'shippingdesk.in' || h === 'www.shippingdesk.in'
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The company this tab speaks for. Set once the signed-in person is known to be a portal user on a company subdomain.
+// ---------------------------------------------------------------------------------------------------------------------
+let tabCompany: CompanyKind | null = null
+export function setTabCompany(kind: CompanyKind | null) { tabCompany = kind }
+export function tabCompanyKind(): CompanyKind | null { return tabCompany }
+
+/**
+ * The header to add to one request, or null. Database calls (/rest/v1/) always carry it while a company is set;
+ * edge functions only once they are redeployed to accept it (a header they do not list fails the browser's check).
+ */
+export function companyHeaderFor(url: string, kind: CompanyKind | null = tabCompany, functionsOn: boolean = functionsHeaderOn()): string | null {
+  if (!kind) return null
+  if (url.includes('/rest/v1/')) return kind
+  if (functionsOn && url.includes('/functions/v1/')) return kind
+  return null
+}
+
+/** Adds the company header to fetch options, keeping every header already set. */
+export function withCompanyHeader(url: string, init: RequestInit | undefined, kind: CompanyKind | null = tabCompany, functionsOn: boolean = functionsHeaderOn()): RequestInit | undefined {
+  const code = companyHeaderFor(url, kind, functionsOn)
+  if (!code) return init
+  const headers = new Headers(init?.headers ?? undefined)
+  headers.set(COMPANY_HEADER, code)
+  return { ...(init ?? {}), headers }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Login on a company subdomain
+// ---------------------------------------------------------------------------------------------------------------------
+/** The plain message for a login that does not belong to this company. Never says where else the email exists. */
+export function notRecognisedMessage(kind: CompanyKind): string {
+  return `Email or password not recognised for ${PORTAL_SITES[kind].name}.`
+}
+export const isNotRecognised = (msg: string | null | undefined) => !!msg && /^Email or password not recognised for /.test(msg)
+
+/**
+ * The sign-in error shown on a company subdomain. A wrong password reads exactly like a login from another company,
+ * so the page cannot be used to find out whether an email and password are right somewhere else.
+ */
+export function signInErrorFor(host: string, authMessage: string): string {
+  const kind = hostCompanyKind(host)
+  if (kind && /invalid login credentials/i.test(authMessage)) return notRecognisedMessage(kind)
+  return authMessage
+}
+
+/** Pack KA01: /agent/login (and anything under /agent) shows the agent sign-in wording. */
+export function isAgentLoginPath(path: string): boolean {
+  return /^\/agent(\/|$)/.test(path)
+}
+
+/** What portal_login_check (SQL 1200) answered for this company. */
+export type LoginCheck = 'customer' | 'agent' | 'staff' | null
+
+/**
+ * May this portal user stay signed in on this host?
+ *  - no company host (shippingdesk.in, a preview, localhost): yes, as before the pack.
+ *  - check not available (1200 not applied yet): yes, as before.
+ *  - otherwise only a customer or agent login of a kind this company offers.
+ */
+export function portalLoginAllowed(hostKind: CompanyKind | null, check: LoginCheck | 'unavailable'): boolean {
+  if (!hostKind || check === 'unavailable') return true
+  if (check !== 'customer' && check !== 'agent') return false
+  return PORTAL_KINDS[hostKind].includes(check)
+}
+
+/** Browser tab title per portal page: "RKS Global Logistics · Customer portal". */
+export function portalTitle(kind: CompanyKind, portal: PortalKind, page?: string): string {
+  const base = `${PORTAL_SITES[kind].name} · ${portal === 'agent' ? 'Agent portal' : 'Customer portal'}`
+  return page ? `${page} · ${base}` : base
+}
+
+/** Reset links: back to the company subdomain once allowed, else the old canonical address. */
+export function resetRedirectFor(origin: string, host: string, redirectsOn: boolean = subdomainRedirectsOn()): string {
+  const h = host.toLowerCase()
+  if (redirectsOn && hostCompanyKind(h) && h.endsWith('.shippingdesk.in')) return origin
+  if (h === 'shippingdesk.in' || h.endsWith('.shippingdesk.in')) return 'https://shippingdesk.in'
+  return origin
+}
+
+/** Picker link on a subdomain's login page. */
+export function pickerUrl(host: string, rootOn: boolean = rootPickerOn()): string {
+  const h = host.toLowerCase()
+  if (h.endsWith('.shippingdesk.in')) return rootOn ? 'https://shippingdesk.in/' : 'https://shippingdesk.in/companies'
+  return '/companies'
+}
+
+/** Tab title and icon for a portal page on a company subdomain (pack 2.1). No-op elsewhere, so staff tabs are untouched. */
+export function applyPortalTab(hostKind: CompanyKind | null, portal: PortalKind, page?: string): void {
+  if (!hostKind || typeof document === 'undefined') return
+  document.title = portalTitle(hostKind, portal, page)
+  const href = PORTAL_SITES[hostKind].favicon
+  document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]').forEach((l) => {
+    l.href = href
+    l.removeAttribute('type')
+  })
+}

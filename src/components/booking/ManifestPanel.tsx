@@ -12,9 +12,10 @@ export function ManifestPanel({ booking, canEdit, actor }: { booking: Booking; c
   const kind = booking.direction === 'Export' ? 'EGM' : 'IGM'
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('bls').select('id, role, bl_number, manifest_kind, manifest_ref, manifest_date, manifest_filed_by, manifest_status').eq('booking_id', booking.id)
+    if (!booking.dbId) { setRows([]); return } // bug 18: keyed on the row id, not the booking number
+    const { data } = await supabase.from('bls').select('id, role, bl_number, manifest_kind, manifest_ref, manifest_date, manifest_filed_by, manifest_status').eq('booking_id', booking.dbId)
     setRows((data ?? []) as BlRow[])
-  }, [booking.id])
+  }, [booking.dbId])
   useEffect(() => { void load() }, [load])
 
   const patch = async (id: string, fields: Partial<BlRow>) => {

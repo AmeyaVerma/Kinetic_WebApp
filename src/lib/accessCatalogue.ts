@@ -74,7 +74,7 @@ U('Detention', 'detention.export', 'Export free days and detention', 'mx:tracker
 U('Detention', 'detention.waive_request', 'Ask for a detention waiver', 'mxF:tracker&fn:can_write_ff', 'detention.page.view')
 E('DSR', 'dsr.import', 'Import DSR tab', { r: 'mx:freight&fn:can_read_ff', k: '-' }, null)
 E('DSR', 'dsr.export', 'Export DSR tab', { r: 'mx:freight&fn:can_read_ff', k: '-' }, null)
-E('DSR', 'dsr.sheets', 'Customer arrival sheets', { r: 'mx:freight&fn:can_read_ff', k: '-' }, null)
+E('DSR', 'dsr.sheets', 'Customer sheet (DSR)', { r: 'mx:freight&fn:can_read_ff', k: '-' }, null)
 U('DSR', 'dsr.download_xlsx', 'Download a DSR as Excel', { r: 'mx:freight&fn:can_read_ff', k: '-' }, 'dsr.import.view')
 U('DSR', 'dsr.download_pdf', 'Download a DSR or arrival sheet as PDF', { r: 'mx:freight&fn:can_read_ff', k: '-' }, 'dsr.import.view')
 
@@ -294,7 +294,7 @@ const APPROVAL_TYPES: [string, string, 'both' | 'rks' | 'kinetic'][] = [
   ['master_change', 'Master changes', 'both'], ['booking_close', 'Close booking', 'rks'], ['booking_reopen', 'Edit closed booking', 'rks'],
   ['master_addition', 'New master entries', 'rks'], ['invoice_identity', 'Invoice identity (name, tax, bank)', 'both'], ['portal_account', 'Portal logins', 'both'],
   ['invoice', 'Invoices', 'kinetic'], ['mark_as_paid', 'Mark as paid (payments)', 'both'], ['credit_note', 'Invoice changes (credit note)', 'kinetic'],
-  ['detention_waiver_early', 'Detention waivers', 'kinetic'], ['agent_charges', 'Agent charges', 'both'], ['soa_no_carry', 'SOA no carry-forward', 'both'],
+  ['detention_waiver_early', 'Detention waivers', 'kinetic'], ['dnd_waiver', 'Detention waiver (days)', 'kinetic'], ['do_release', 'Release before payment', 'kinetic'], ['agent_charges', 'Agent charges', 'both'], ['soa_no_carry', 'SOA no carry-forward', 'both'],
   ['discount', 'Discounts', 'both'], ['credit_hold', 'Credit hold', 'kinetic'], ['booking_request', 'Booking requests (portal)', 'kinetic'],
   ['document_request', 'Document requests (portal)', 'kinetic'], ['bl_edit', 'BL edits', 'kinetic'], ['amendment_request', 'BL amendments', 'kinetic'],
   ['repair_estimate', 'Repair estimates (MNR)', 'kinetic'], ['booking_field_edit', 'Booking field edits', 'kinetic'], ['ff_field_edit', 'Freight forwarding field edits', 'kinetic'],
@@ -346,9 +346,9 @@ E(ST, 'settings.security_policy', 'Security policy', { r: '-', k: 'admin' }, { r
 E(ST, 'settings.workspace', 'Workspace settings', { r: '-', k: 'admin' }, { r: '-', k: 'admin' })
 E(ST, 'settings.safety_readiness', 'Bin and year close: Readiness', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E(ST, 'settings.safety_bin', 'Bin and year close: Bin (list, restore, purge)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
-E(ST, 'settings.safety_close', 'Bin and year close: Financial year close and period reopen', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E(ST, 'settings.safety_close', 'Bin and year close: Year close and reopen', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E(ST, 'settings.safety_export', 'Bin and year close: Monthly export', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
-E(ST, 'settings.safety_email', 'Bin and year close: Email jobs', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E(ST, 'settings.safety_email', 'Bin and year close: Emails', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E(ST, 'settings.restricted_lanes', 'Restricted lanes', { r: 'admin', k: 'admin' }, { r: 'admin', k: 'admin' })
 E(ST, 'settings.maintenance', 'Maintenance mode', { r: 'admin', k: 'admin' }, { r: 'admin', k: 'admin' })
 E(ST, 'settings.export_log', 'Export log (who exported what)', { r: 'admin', k: 'admin' }, null)
@@ -379,6 +379,29 @@ E(MN, 'mnr.position', 'Container position report', { r: '-', k: 'mx:mnr&fn:can_r
 U(MN, 'mnr.export', 'Export an MNR list or report', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, 'mnr.fleet.view')
 
 // ───────────────────────── Everywhere ─────────────────────────
+// ───────────────────────── Finance (RKS, 12 Dec, SQL 0940): one View and one Use box per Finance page and report. Today: Admin only; all start unticked. ─────────────────────────
+E('Finance', 'fin.home', 'Home: owner dashboard (month\'s GP, overdue, payables due, GP per TEU), profit trend, overdue by customer', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.unmatched_bills', 'Home: Bills not yet matched in Zoho list', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.overview', 'Overview: profit and loss, profit by month', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.booking_profit', 'Booking profit: estimated and actual GP per booking and per month', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.sales', 'Sales: by customer, service and lane, billed on proforma', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.receivables', 'Receivables: open invoices and ageing', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.payables', 'Payables: open vendor bills by vendor', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.purchases', 'Purchases and expenses: vendor bills per month, other expenses', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.agents', 'Agents: agent profit and rebate, rebate by booking', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.taxes', 'Taxes (GST, TDS from Zoho)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.drill', 'Click a figure to open the bookings behind it and one booking\'s money (invoices, bills, profit)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.gp_per_teu', 'Report: GP per TEU', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.fx_gain_loss', 'Report: Exchange gain/loss', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.leakage', 'Report: Leakage', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.cash_forecast', 'Report: Cash forecast', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.tds', 'Report: TDS', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.unbilled_jobs', 'Report: Unbilled jobs', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.margin_alerts', 'Report: Margin alerts', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.cash_collections', 'Report: Cash and collections (overdue invoices)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.agent_scorecard', 'Report: Agent scorecard', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.customer_profit', 'Report: Customer profitability', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+
 const EV = 'Everywhere'
 V(EV, 'search.global', 'Global search (bookings, parties, containers)', { r: 'any', k: 'any' })
 E(EV, 'comments.record', 'Comments on records (add, mention)', { r: 'any', k: 'any' }, { r: 'any', k: 'any' })

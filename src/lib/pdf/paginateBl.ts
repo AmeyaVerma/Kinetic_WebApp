@@ -46,25 +46,74 @@ export function paginateBlCargo(snapshot: BlSnapshot): BlPagination {
   const markLines = splitLines(snapshot.marksAndNumbers)
   const descLines = splitLines(snapshot.packagesAndDescription)
 
-  const sheets = Math.max(
-    1,
-    Math.ceil(markLines.length / CARGO_LINES_PER_SHEET),
-    Math.ceil(descLines.length / CARGO_LINES_PER_SHEET),
-  )
+  // 17 Dec: count PRINTED lines, not typed ones. A container line wraps in the
+  // narrow marks column and a long consignor or consignee grows its box and
+  // pushes the cargo body down; counted as typed lines, either one ran the
+  // frame onto a spill page that held only the foot of the form.
+  const budget = Math.max(8, CARGO_LINES_PER_SHEET - headerOverflow(snapshot))
+  const markRows = markLines.map((l) => wrappedRows(l, MARKS_CHARS))
+  const descRows = descLines.map((l) => wrappedRows(l, DESC_CHARS))
+  const total = Math.max(markLines.length, descLines.length)
 
-  const pages: BlCargoPage[] = []
-  for (let i = 0; i < sheets; i++) {
-    const from = i * CARGO_LINES_PER_SHEET
-    const to = from + CARGO_LINES_PER_SHEET
-    pages.push({
-      marks: markLines.slice(from, to).join('\n'),
-      description: descLines.slice(from, to).join('\n'),
-      pageNumber: i + 1,
-      isLast: i === sheets - 1,
-    })
+  const ranges: [number, number][] = []
+  let from = 0
+  while (from < total || ranges.length === 0) {
+    let to = from
+    let m = 0
+    let d = 0
+    while (to < total) {
+      const nm = m + (markRows[to] ?? 0)
+      const nd = d + (descRows[to] ?? 0)
+      if (to > from && (nm > budget || nd > budget)) break
+      m = nm
+      d = nd
+      to++
+    }
+    ranges.push([from, Math.max(to, from)])
+    if (to <= from) break
+    from = to
   }
 
+  const sheets = ranges.length
+  const pages: BlCargoPage[] = ranges.map(([a, b], i) => ({
+    marks: markLines.slice(a, b).join('\n'),
+    description: descLines.slice(a, b).join('\n'),
+    pageNumber: i + 1,
+    isLast: i === sheets - 1,
+  }))
+
   return { pages, totalFrontSheets: sheets }
+}
+
+/**
+ * Characters of the BL's typewriter face (Courier, 0.6 em, 7pt) that fit on one
+ * printed line of each column: marks 22% and description 53% of the 557.9pt
+ * frame, less the cell padding; a party box is half the frame.
+ */
+const MARKS_CHARS = Math.floor((0.22 * 557.9 - 6.7) / (0.6 * 7))
+const DESC_CHARS = Math.floor((0.53 * 557.9 - 6.7) / (0.6 * 7))
+const PARTY_CHARS = Math.floor((0.5 * 557.9 - 6.7) / (0.6 * 7))
+
+/** Printed lines a typed line takes in a column `chars` wide (words wrap; a word wider than the column breaks). */
+export function wrappedRows(line: string, chars: number): number {
+  if (!line.trim()) return 1
+  let rows = 1
+  let used = 0
+  for (const word of line.split(/\s+/).filter(Boolean)) {
+    let w = word.length
+    const need = used === 0 ? w : used + 1 + w
+    if (need <= chars) { used = need; continue }
+    if (used > 0) { rows++; used = 0 }
+    while (w > chars) { rows++; w -= chars }
+    used = w
+  }
+  return rows
+}
+
+/** Cargo lines lost on every sheet because a party box grew past its printed height (88 / 84 / 84pt: 9, 8 and 8 lines). */
+function headerOverflow(s: BlSnapshot): number {
+  const rows = (v: string) => splitLines(v).reduce((a, l) => a + wrappedRows(l, PARTY_CHARS), 0)
+  return Math.max(0, rows(s.consignor) - 9) + Math.max(0, rows(s.consignee) - 8) + Math.max(0, rows(s.notifyAddress) - 8)
 }
 
 function splitLines(value: string): string[] {

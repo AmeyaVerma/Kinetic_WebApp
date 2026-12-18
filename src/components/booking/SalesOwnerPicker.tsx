@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { ffBookingMoney } from '../../lib/ffBookingMoney'
 import { assertActiveCompany, useCurrentUser } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 /**
  * Who sold this booking or shipment (REQ-149). The choices are the company's members
@@ -9,7 +10,7 @@ import { useCompanyKind } from '../../lib/company'
  */
 export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipments'; id?: string }) {
   const role = useCurrentUser()?.role
-  const hidden = useCompanyKind() === 'rks' // F4: RKS has no sales owners
+  const hidden = useRksLook() // F4: RKS has no sales owners
   const canEdit = role === 'admin' || role === 'staff' || role === 'ops' || role === 'sales'
   const [owners, setOwners] = useState<{ id: string; name: string }[]>([])
   const [value, setValue] = useState('')
@@ -21,7 +22,10 @@ export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipme
       await assertActiveCompany({ throttleMs: 15000 })
       const [o, r] = await Promise.all([
         supabase.rpc('sales_owners'),
-        supabase.from(table).select('sales_owner_id').eq('id', id).maybeSingle(),
+        // on RKS bookings the sales owner is Admin-only in the database (0831): read it through the Admin-only money function
+        table === 'ff_shipments'
+          ? ffBookingMoney(id).then((m) => ({ data: m }))
+          : supabase.from(table).select('sales_owner_id').eq('id', id).maybeSingle(),
       ])
       setOwners((o.data as { id: string; name: string }[]) ?? [])
       setValue(((r.data as { sales_owner_id?: string | null } | null)?.sales_owner_id as string | null) ?? '')

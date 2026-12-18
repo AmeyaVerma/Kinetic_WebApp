@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { fillContainerSlots } from '../lib/containerSlots'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { useAccess } from '../lib/access'
@@ -113,11 +114,11 @@ function Reader({ canUse }: { canUse: boolean }) {
     const chosen = (sg?.containers ?? []).filter((c) => tick[`c:${c.no}`])
     const out: string[] = []
     if (chosen.length) {
-      const { data: have } = await supabase.from('ff_containers').select('container_no').eq('ff_shipment_id', ff)
-      const has = new Set(((have as { container_no: string }[]) ?? []).map((r) => r.container_no.toUpperCase()))
-      const add = chosen.filter((c) => !has.has(c.no))
-      if (add.length) { const { error } = await supabase.from('ff_containers').insert(add.map((c) => ({ ff_shipment_id: ff, container_no: c.no }))); out.push(error ? error.message : `${add.length} container(s) added`) }
-      else out.push('containers already on the booking')
+      // numbers go into the booking's blank container slots first (booked count × type, numbered later)
+      const r = await fillContainerSlots(ff, chosen.map((c) => ({ no: c.no })))
+      if (r.error) out.push(r.error)
+      else if (r.filled + r.added === 0) out.push('containers already on the booking')
+      else out.push([r.filled && `${r.filled} container number(s) filled in`, r.added && `${r.added} container(s) added`].filter(Boolean).join(', '))
     }
     if (slot) { const e = await uploadFiles(ff, slot as SlotKey, [file]); out.push(e ?? `file filed under ${slotLabel(slot as SlotKey, null)}`) }
     setMsg(out.length ? `${out.join('; ')}.` : 'Nothing ticked.')

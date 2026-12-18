@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { fmtDate } from '../../lib/dates'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import type { Booking } from '../../lib/types'
 
-const d = (s?: string | null) => (s ? new Date(s).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const d = (s?: string | null) => (s ? fmtDate(s) : '—')
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string)
 
 /** K14: booking confirmation for the customer (prints / saves as PDF from the browser) and a pre-alert email draft for the destination agent. Nothing is sent from here. */
@@ -38,7 +39,7 @@ export function LettersPanel({ booking }: { booking: Booking }) {
   const printConfirmation = () => {
     const w = window.open('', '_blank')
     if (!w) return
-    w.document.write(`<!doctype html><title>Booking confirmation ${esc(booking.bookingRef)}</title><style>body{font:14px Arial;margin:40px;color:#111}h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:16px}td{border:1px solid #ccc;padding:8px}td:first-child{background:#f3f4f6;width:35%;font-weight:600}p{margin-top:24px;font-size:12px;color:#555}</style><h1>Booking confirmation</h1><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table><p>Please deliver the cargo within the cut-off dates above. Late arrival may mean the container is rolled to the next sailing.</p><script>setTimeout(()=>window.print(),300)</script>`)
+    w.document.write(`<!doctype html><title>Booking confirmation ${esc(booking.bookingRef)}</title><style>body{font:14px Arial;margin:40px;color:#111;overflow-wrap:anywhere}h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:16px}td{border:1px solid #ccc;padding:8px}td:first-child{background:#f3f4f6;width:35%;font-weight:600}p{margin-top:24px;font-size:12px;color:#555}</style><h1>Booking confirmation</h1><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table><p>Please deliver the cargo within the cut-off dates above. Late arrival may mean the container is rolled to the next sailing.</p><script>setTimeout(()=>window.print(),300)</script>`)
     w.document.close()
   }
 

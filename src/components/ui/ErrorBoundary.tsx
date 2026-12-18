@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { reportRenderError } from '../../lib/errorTracking'
+import { isChunkError, reloadForNewVersion } from '../../lib/appVersion'
 
 interface Props {
   /** Shown in the card and in the error log, e.g. "Booking tab: shipment". */
@@ -30,11 +31,20 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error) {
+    // A deploy replaced this screen's file: load the new version once instead of showing an error.
+    if (isChunkError(error) && reloadForNewVersion()) return
     reportRenderError(error, this.props.where)
   }
 
   render() {
     if (!this.state.error) return this.props.children
+    if (isChunkError(this.state.error)) return (
+      <div role="alert" className="rounded-card border border-border bg-surface p-5">
+        <p className="text-sm font-semibold text-heading">A new version of the app was put live</p>
+        <p className="mt-1 text-xs text-muted">Reload to open this screen in the new version.</p>
+        <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-btn border border-line bg-surface px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Reload</button>
+      </div>
+    )
     return (
       <div role="alert" className="rounded-card border border-accent-coral/40 bg-accent-coral/5 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold text-heading">

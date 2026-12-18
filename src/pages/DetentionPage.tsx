@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blankStandIns } from '../lib/containerSlots'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, Plus, Trash2 } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -10,7 +11,8 @@ import { Select, TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
 import { useCurrentUser } from '../store/useAuthStore'
 import { fmtDate } from '../lib/dates'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, rksLook } from '../lib/company'
+import { OpsFreeDays } from '../components/ops/OpsFreeDays'
 import { money } from '../lib/invoiceCalc'
 
 /**
@@ -28,7 +30,15 @@ interface Slab { id: string; line_name: string; size: string; from_day: number; 
 
 const TONE: Record<string, BadgeTone> = { 'Over free time': 'danger', 'Ends within 1 day': 'critical', 'Ends within 3 days': 'attention', Running: 'success', 'No free days set': 'warn', 'Not started': 'neutral', Returned: 'done' }
 
+/** T2: the RKS company gets the redesigned board (06 Free days), with the line rates below it for an Admin; Kinetic keeps this page. */
 export function DetentionPage() {
+  const kind = useCompanyKind()
+  const isAdmin = String(useCurrentUser()?.role) === 'admin'
+  if (!rksLook(kind)) return <LegacyDetentionPage /> // P0: KLF free days use the RKS board; NVOCC boxes are on K13 (/dnd)
+  return <div className="space-y-5"><OpsFreeDays />{isAdmin && <SlabRates isAdmin onChanged={() => undefined} />}</div>
+}
+
+function LegacyDetentionPage() {
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
   const kind = useCompanyKind()
   // A9: the detention charged to the customer is not shown to RKS staff as a figure; the Admin sees it.
@@ -49,7 +59,7 @@ export function DetentionPage() {
     setErr('')
     const { data, error } = await supabase.rpc('rks_detention_tracker', { p_include_test: showTest })
     if (error) { setErr(error.message); setRows([]); return }
-    setRows((data as Row[]) ?? [])
+    setRows(blankStandIns((data as Row[]) ?? []))
   }, [showTest])
   useEffect(() => { void load() }, [load])
 
@@ -114,7 +124,7 @@ export function DetentionPage() {
                   <td className="px-3 py-2.5 text-xs">{r.discharged_on ? fmtDate(r.discharged_on) : '—'}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-xs">{r.free_days ?? '—'}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-xs">{r.days_used ?? '—'}</td>
-                  <td className="px-3 py-2.5 text-right"><span className={`inline-block min-w-[2.25rem] rounded-full px-2 py-0.5 text-center font-mono text-xs font-semibold ${r.days_left === null ? 'text-muted' : r.days_left <= 2 ? 'bg-[#FEE2E2] text-[#B91C1C]' : r.days_left <= 5 ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#DCFCE7] text-[#166534]'}`} data-testid="days-left">{r.days_left ?? '—'}</span></td>
+                  <td className="px-3 py-2.5 text-right"><span className={`inline-block min-w-[2.25rem] rounded-full px-2 py-0.5 text-center font-mono text-xs font-semibold ${r.days_left === null ? 'text-muted' : r.days_left <= 2 ? 'bg-[#FEE2E2] text-[#B91C1C]' : r.days_left <= 5 ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#DCFCE7] text-[#166534]'}`} data-testid="days-left">{r.days_left ?? '—'}</span>{r.free_ends_on && <span className="ml-2 whitespace-nowrap text-[11px] text-muted" title="Last free day">to {fmtDate(r.free_ends_on)}</span>}</td>
                   <td className="px-3 py-2.5 text-xs">{r.free_ends_on ? fmtDate(r.free_ends_on) : '—'}</td>
                   {showMoney && <td className="px-3 py-2.5 text-right font-mono text-xs">{r.over_days > 0 ? (r.expected !== null ? `${r.currency ?? ''} ${money(r.expected)}` : <span className="text-muted" title="No slab rates for this line yet">no rates</span>) : '—'}</td>}
                 </tr>

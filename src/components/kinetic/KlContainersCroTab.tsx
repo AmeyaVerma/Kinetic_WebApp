@@ -1,0 +1,298 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Card, CardHeader } from '../ui/Card'
+import { Chip, type ChipVariant } from '../ui/Chip'
+import { Button } from '../ui/Button'
+import { Modal } from '../ui/Modal'
+import { DateInput } from '../ui/DateInput'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { useAccess } from '../../lib/access'
+import { fmtDate } from '../../lib/dates'
+import { supabase } from '../../lib/supabaseClient'
+import { displayContainerNo } from '../../lib/klDomain'
+import { NotSwitchedOn } from '../../pages/kinetic/KlState'
+import { loadFleet, type KlBox } from '../../pages/kinetic/klFleet'
+import { bookingSizeGroup, klRpc, loadBookingBoxes, type KlBookingBox, type KlCro } from '../../pages/kinetic/klBookings'
+import type { Booking } from '../../lib/types'
+import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, freeDaysOf, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
+
+/**
+ * K05 CRO and box allocation on a Kinetic NVOCC booking (inside Container info since 17 Dec). Allocation, CRO versions and pick-up all go through the 1004 functions,
+ * which hold every check (one live booking per box, available and sound, CSC, reefer PTI, CRO quantity and validity).
+ * Nothing on this tab is money, so staff see it as Admin does.
+ */
+const cls = 'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text focus:border-accent focus:outline-none'
+
+function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } {
+  if (b.releaseReason === 'swapped') return { label: 'Swapped', tone: 'hold' }
+  if (b.releaseReason === 'unallocated') return { label: 'Taken off', tone: 'booked' }
+  if (b.releaseReason === 'handed_to_import') return { label: 'Handed to import', tone: 'booked' }
+  if (b.releasedAt) return { label: 'Returned', tone: 'delivered' }
+  if (!b.pickedAt) return { label: 'Allocated', tone: 'booked' }
+  switch (b.fleetStatus) {
+    case 'full_in': return { label: 'Gated in', tone: 'arrived' }
+    case 'on_vessel': case 'in_transshipment': return { label: 'On water', tone: 'transit' }
+    case 'discharged': return { label: 'At POD', tone: 'arrived' }
+    case 'full_out': return { label: 'With consignee', tone: 'transit' }
+    default: return { label: 'Empty out', tone: 'transit' }
+  }
+}
+const GATED = new Set(['full_in', 'on_vessel', 'in_transshipment', 'discharged', 'full_out'])
+
+export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged }: {
+  booking: Booking
+  onCount?: (n: number) => void
+  /** K-F35: every control stays locked until Edit is pressed */
+  editing: boolean
+  /** The page's shared facts (surveyor, pickup depot), so the CRO rule reads the same as the header */
+  facts: { surveyorId: string | null; emptyYardId: string | null }
+  onChanged?: () => void
+}) {
+  const admin = useIsAdminView()
+  const { can } = useAccess()
+  const mayWrite = admin || can('kb.shipment.use') || can('kbookings.nvocc_new.use') || can('kb.overview.use') || can('kl.equipment.use')
+  const live = mayWrite && editing
+  const id = booking.dbId
+  const [data, setData] = useState<Awaited<ReturnType<typeof loadBookingBoxes>> | null>(null)
+  const [tick, setTick] = useState(0)
+  const reload = useCallback(() => { setTick((n) => n + 1); onChanged?.() }, [onChanged])
+  useEffect(() => {
+    if (!id) return
+    let on = true
+    void loadBookingBoxes(id).then((r) => { if (on) setData(r) })
+    return () => { on = false }
+  }, [id, tick])
+  const open = useMemo(() => (data?.boxes ?? []).filter((b) => !b.releasedAt || b.releaseReason === 'returned'), [data])
+  useEffect(() => { onCount?.(open.length) }, [open.length, onCount])
+  const today = todayIstDay()
+  const cro = useMemo(() => currentCro(data?.cros ?? []), [data])
+  const state = cro && data ? croState(cro, data.boxes, today) : null
+  const oldCros = useMemo(() => (data?.cros ?? []).filter((c) => c.id !== cro?.id), [data, cro])
+  const [modal, setModal] = useState<'' | 'cro' | 'allocate' | 'attach'>('')
+  const [msg, setMsg] = useState<string | null>(null)
+
+  if (!id) return <p className="text-fs-body text-text-muted">Save the booking first.</p>
+  if (data?.missing) return <NotSwitchedOn what="Containers and CRO" file="1004_kl_booking_boxes_cro_status.sql" />
+  if (!data) return <p className="text-fs-body text-text-muted">Loading…</p>
+  const isImport = booking.direction === 'Import'
+  const qty = boxCountOf(booking.numberOfContainers, booking.containerQty)
+  const allocated = data.boxes.filter((b) => !b.releasedAt).length
+
+  const saveField = async (b: KlBookingBox, patch: Record<string, unknown>) => {
+    const { error } = await supabase.from('booking_containers').update(patch).eq('id', b.id)
+    setMsg(error ? error.message : null); if (!error) reload()
+  }
+
+  return (
+    <div className="space-y-4">
+      {mayWrite && !editing && <p className="text-fs-caption text-text-muted">Press Edit to issue the CRO, allocate boxes or change a seal.</p>}
+      {live && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {isImport ? <Button onClick={() => setModal('attach')}>Attach box from manifest</Button> : <>
+            <Button variant="secondary" onClick={() => setModal('allocate')}>Allocate boxes</Button>
+            <Button onClick={() => setModal('cro')}>{cro ? 'Re-issue CRO' : 'Issue CRO'}</Button>
+          </>}
+        </div>
+      )}
+      {msg && <p role="alert" className="rounded-card bg-chip-hold-bg px-3 py-2 text-fs-body text-chip-hold-fg">{msg}</p>}
+      {data.error && <p role="alert" className="text-fs-body text-chip-hold-fg">{data.error}</p>}
+
+      {!isImport && (
+        <Card>
+          <CardHeader title="CRO" tag={state ? <Chip variant={CRO_TONE[state]}>{CRO_LABEL[state]}</Chip> : undefined} />
+          <p className="-mt-2 px-5 pb-3 text-fs-caption text-text-muted">One CRO for the booking. Re-issuing makes the next version and voids the old one.</p>
+          {!cro ? <p className="px-5 pb-5 text-fs-body text-text-2">No CRO issued yet.</p> : <CroBlock c={cro} />}
+          {state === 'Expired' && <p className="mx-5 mb-4 rounded-card bg-chip-hold-bg px-3 py-2 text-fs-body text-chip-hold-fg">The valid-till date has passed and no box was picked up on it. Re-issue the CRO.</p>}
+          {oldCros.length > 0 && (
+            <details className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">
+              <summary className="cursor-pointer">Earlier versions ({oldCros.length})</summary>
+              <ul className="mt-2 space-y-1">{oldCros.map((c) => <li key={c.id}>{c.croNo} · version {c.version}{c.voidedAt ? ` · void ${fmtDate(c.voidedAt)}` : ''}{c.voidReason ? ` · ${c.voidReason}` : ''}</li>)}</ul>
+            </details>
+          )}
+        </Card>
+      )}
+
+      <Card className="overflow-hidden">
+        <CardHeader title={isImport ? 'Boxes on this booking' : 'Box allocation'} tag={<span className="text-fs-caption text-text-muted">{allocated} of {qty || '—'}</span>} />
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-fs-body">
+            <thead className="bg-surface-head text-fs-caption uppercase tracking-wide text-text-muted">
+              <tr><th className="px-4 py-2.5">Container</th><th className="px-3 py-2.5">Type</th><th className="px-3 py-2.5">{isImport ? 'Attached' : 'Empty out (EIR)'}</th>
+                <th className="px-3 py-2.5">Gate in full</th><th className="px-3 py-2.5">Seal</th><th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5" /></tr>
+            </thead>
+            <tbody>
+              {data.boxes.map((b) => {
+                const s = boxState(b)
+                const bad = isoContainerProblem(b.containerNo)
+                return (
+                  <tr key={b.id} className="border-t border-border text-text">
+                    <td className="px-4 py-2"><Link className="text-accent" to={`/fleet/${encodeURIComponent(b.containerNo)}`}>{displayContainerNo(b.containerNo)}</Link>
+                      {bad && <span className="block text-fs-caption text-chip-hold-fg">{bad}</span>}</td>
+                    <td className="px-3 py-2">{b.sizeGroup}</td>
+                    <td className="px-3 py-2">{b.pickedAt ? fmtDate(b.pickedAt) : <span className="text-text-muted">Not yet</span>}</td>
+                    <td className="px-3 py-2">{b.fleetStatus && GATED.has(b.fleetStatus) && !b.releasedAt ? 'Yes' : <span className="text-text-muted">Not yet</span>}</td>
+                    <td className="px-3 py-2">{live && !b.releasedAt
+                      ? <input className={`${cls} w-28 py-1`} defaultValue={b.sealNo ?? ''} aria-label={`Seal for ${b.containerNo}`}
+                          onBlur={(e) => { const v = e.target.value.trim(); if ((b.sealNo ?? '') !== v) void saveField(b, { seal_no: v || null }) }} />
+                      : b.sealNo ?? '—'}</td>
+                    <td className="px-3 py-2"><Chip variant={s.tone}>{s.label}</Chip></td>
+                    <td className="px-3 py-2 text-right">{live && !b.pickedAt && !b.releasedAt &&
+                      <button type="button" className="text-fs-caption text-accent" onClick={async () => { setMsg(await klRpc('kl_unallocate_box', { p_booking_container: b.id })); reload() }}>Take off</button>}</td>
+                  </tr>
+                )
+              })}
+              {!data.boxes.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-text-muted">{isImport ? 'No boxes attached yet.' : 'No boxes allocated yet.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p className="border-t border-border px-4 py-2.5 text-fs-caption text-text-muted">
+          {isImport ? 'Import boxes are attached from the manifest or arrival notice; discharge and the other box dates are set in Box activity dates below or on the Lifecycle.'
+            : 'Box dates (empty pickup, gate-in and the rest) are set in Box activity dates below or on the Lifecycle. The VGM is declared once, in the VGM section below.'}
+        </p>
+      </Card>
+
+      <Modal open={modal === 'cro'} onClose={() => setModal('')} title={cro ? 'Re-issue CRO' : 'Issue CRO'} subtitle={booking.bookingRef}>
+        <CroForm booking={booking} existing={cro ?? undefined} facts={facts} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
+      </Modal>
+      <Modal open={modal === 'allocate'} onClose={() => setModal('')} title="Allocate boxes" subtitle={booking.bookingRef} wide>
+        <AllocateForm booking={booking} depotId={cro?.depotId ?? booking.depotId ?? null} room={Math.max(0, qty - allocated)} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
+      </Modal>
+      <Modal open={modal === 'attach'} onClose={() => setModal('')} title="Attach box from manifest" subtitle={booking.bookingRef}>
+        <AttachForm booking={booking} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
+      </Modal>
+    </div>
+  )
+}
+
+const CRO_LABEL: Record<CroState, string> = { Live: 'Issued', Expired: 'Expired', Used: 'Box picked up', Void: 'Void' }
+const CRO_TONE: Record<CroState, ChipVariant> = { Live: 'arrived', Expired: 'hold', Used: 'delivered', Void: 'booked' }
+
+function CroBlock({ c }: { c: KlCro }) {
+  return (
+    <dl className="grid grid-cols-1 gap-x-6 gap-y-2 border-t border-border px-5 py-4 text-fs-body sm:grid-cols-2">
+      <div className="flex gap-3"><dt className="w-28 text-text-muted">CRO number</dt><dd className="text-text">{c.croNo ?? '—'}{c.version > 1 ? ` (version ${c.version})` : ''}</dd></div>
+      <div className="flex gap-3"><dt className="w-28 text-text-muted">Valid till</dt><dd className="text-text">{c.validUntil ? fmtDate(c.validUntil) : '—'}</dd></div>
+      <div className="flex gap-3"><dt className="w-28 text-text-muted">Depot</dt><dd className="text-text">{c.depotName ?? '—'}</dd></div>
+      <div className="flex gap-3"><dt className="w-28 text-text-muted">Free days</dt><dd className="text-text">{c.freeDays ?? '—'}</dd></div>
+      <div className="flex gap-3"><dt className="w-28 text-text-muted">Released to</dt><dd className="text-text">{c.releasedTo ?? '—'}</dd></div>
+      <div className="flex gap-3"><dt className="w-28 text-text-muted">Boxes</dt><dd className="text-text">{c.sizeGroup ? `${c.qty} x ${c.sizeGroup}` : `${c.qty} · size not recorded on this older CRO`}</dd></div>
+    </dl>
+  )
+}
+
+function CroForm({ booking, existing, facts, onDone }: { booking: Booking; existing?: KlCro; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
+  const [depots, setDepots] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => { void supabase.from('empty_depots').select('id, name').order('name').then(({ data }) => setDepots((data as { id: string; name: string }[] | null) ?? [])) }, [])
+  const defSize = existing?.sizeGroup ?? (sizeGroupOf(null, booking.containerType) || bookingSizeGroup(booking.sizeOfContainer ?? null, booking.containerType))
+  const [size, setSize] = useState(defSize)
+  const [qty, setQty] = useState(String(existing?.qty ?? (boxCountOf(booking.numberOfContainers, booking.containerQty) || '')))
+  // The CRO goes out from the booking's empty pickup depot unless another is picked here
+  const [depot, setDepot] = useState(existing?.depotId ?? booking.depotId ?? '')
+  // No made-up default date: the gate close or cut-off when the vessel has one, otherwise staff type it
+  const [valid, setValid] = useState(existing?.validUntil ?? (booking.plannedGateClose || booking.plannedCyCutoff || '').slice(0, 10))
+  const [to, setTo] = useState(existing?.releasedTo ?? '')
+  const [free, setFree] = useState(String(existing?.freeDays ?? freeDaysOf(booking.freeDaysOrigin, booking.freeDaysDest).origin))
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const problem = croIssueProblem({ depotId: depot || null, validUntil: valid || null, qty: Number(qty), surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId ?? (depot || null), today: todayIstDay() })
+  const preview = `${booking.bookingRef}_CRO_${Number(qty) || 'n'}X${(size.match(/\d+/)?.[0]) ?? ''}_V${existing ? existing.version + 1 : 1}`
+  const go = async () => {
+    if (problem) { setErr(problem); return }
+    setBusy(true); setErr(null)
+    // The server voids the old version when size and depot stay the same (1330 widens that to any depot).
+    // Before 1330, a new depot voids the old version here first, so there is still only one CRO.
+    if (existing && existing.depotId && existing.depotId !== depot) {
+      const v = await klRpc('kl_void_cro', { p_cro: existing.id, p_reason: 'Replaced: depot changed' })
+      if (v) { setBusy(false); setErr(v); return }
+    }
+    const e = await klRpc('kl_issue_cro', { p_booking: booking.dbId, p_size_group: size.toUpperCase(), p_qty: Number(qty), p_depot: depot || null,
+      p_valid_until: valid || null, p_released_to: to || null, p_free_days: free ? Number(free) : null })
+    setBusy(false)
+    if (e) { setErr(e); return }
+    onDone(null)
+  }
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Size *</span><input className={`${cls} uppercase`} value={size} onChange={(e) => setSize(e.target.value)} aria-label="Size" /></label>
+        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">How many *</span><input className={cls} value={qty} inputMode="numeric" onChange={(e) => setQty(e.target.value)} aria-label="How many boxes" /></label>
+      </div>
+      <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Depot *</span>
+        <select className={cls} value={depot} onChange={(e) => setDepot(e.target.value)} aria-label="Depot"><option value="">Choose a depot</option>{depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Valid till *</span><DateInput value={valid} onChange={setValid} aria-label="Valid till" /></label>
+        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Free days printed</span><input className={cls} value={free} inputMode="numeric" onChange={(e) => setFree(e.target.value)} aria-label="Free days" /></label>
+      </div>
+      <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Released to (transporter)</span><input className={cls} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Released to" /></label>
+      <p className="text-fs-caption text-text-muted">CRO number: {preview} (made from the booking number when it is issued).</p>
+      {existing && <p className="text-fs-caption text-text-muted">This voids {existing.croNo} and issues version {existing.version + 1}.</p>}
+      {(!facts.surveyorId) && <p className="text-fs-caption text-chip-hold-fg">The surveyor is not set. Add it on Shipment details (Edit) before the CRO goes out.</p>}
+      {(err || problem) && <p role="alert" className="text-fs-body text-chip-hold-fg">{err ?? problem}</p>}
+      <div className="flex justify-end"><Button onClick={go} disabled={busy || !!problem}>{existing ? 'Re-issue CRO' : 'Issue CRO'}</Button></div>
+    </div>
+  )
+}
+
+function AllocateForm({ booking, depotId, room, onDone }: { booking: Booking; depotId: string | null; room: number; onDone: (err: string | null) => void }) {
+  const want = sizeGroupOf(null, booking.containerType) || bookingSizeGroup(booking.sizeOfContainer ?? null, booking.containerType)
+  const [boxes, setBoxes] = useState<KlBox[] | null>(null)
+  const [mnr, setMnr] = useState<Set<string>>(new Set())
+  const [q, setQ] = useState('')
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    void Promise.all([
+      loadFleet(),
+      supabase.from('mnr_estimates').select('container_id').is('closed_at', null),
+    ]).then(([f, m]) => {
+      const ids = new Set(((m.data ?? []) as { container_id: string | null }[]).map((x) => x.container_id).filter(Boolean) as string[])
+      setMnr(new Set(f.boxes.filter((b) => ids.has(b.id)).map((b) => b.containerNo)))
+      setBoxes(f.boxes)
+    })
+  }, [])
+  const list = useMemo(() => {
+    const s = q.trim().toUpperCase().replace(/\s+/g, '')
+    return boxPickerFilter(boxes ?? [], { depotId, sizeGroup: want, inMnr: mnr })
+      .filter((b) => !s || b.containerNo.includes(s))
+      .sort((a, b) => a.containerNo.localeCompare(b.containerNo))
+  }, [boxes, q, want, depotId, mnr])
+  const go = async () => {
+    setBusy(true)
+    const errs: string[] = []
+    for (const no of picked) { const e = await klRpc('kl_allocate_box', { p_booking: booking.dbId, p_container_no: no }); if (e) errs.push(e) }
+    setBusy(false); onDone(errs.length ? errs.join(' · ') : null)
+  }
+  const fleetEmpty = boxes !== null && boxes.length === 0
+  return (
+    <div className="space-y-3">
+      <p className="text-fs-caption text-text-muted">Kinetic's own {want || ''} boxes that are free at {depotId ? 'the pickup depot' : 'any depot (set the pickup depot to narrow this)'} and not in repair. {room > 0 ? `${room} more can be allocated.` : 'Every box on this booking is already allocated.'}</p>
+      <input className={cls} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search container" aria-label="Search container" />
+      <div className="max-h-80 overflow-y-auto rounded-card border border-border">
+        {boxes === null ? <p className="p-3 text-fs-body text-text-muted">Loading…</p>
+          : fleetEmpty ? <p className="p-3 text-fs-body text-text-muted">The fleet list is empty. Boxes appear here once the fleet sheet is loaded.</p>
+          : !list.length ? <p className="p-3 text-fs-body text-text-muted">No free {want} box at this depot.</p>
+          : list.slice(0, 200).map((b) => (
+            <label key={b.id} className="flex cursor-pointer items-center gap-3 border-b border-border px-3 py-2 text-fs-body last:border-0">
+              <input type="checkbox" checked={picked.has(b.containerNo)} disabled={!picked.has(b.containerNo) && picked.size >= room}
+                onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(b.containerNo); else n.delete(b.containerNo); return n })} />
+              <span className="text-text">{displayContainerNo(b.containerNo)}</span><span className="text-text-muted">{b.sizeGroup} · {[b.depot, b.port].filter(Boolean).join(', ') || '—'}</span>
+            </label>))}
+      </div>
+      <div className="flex items-center justify-between"><span className="text-fs-caption text-text-muted">{picked.size} picked</span>
+        <Button onClick={go} disabled={busy || !picked.size}>Allocate {picked.size || ''}</Button></div>
+    </div>
+  )
+}
+
+function AttachForm({ booking, onDone }: { booking: Booking; onDone: (err: string | null) => void }) {
+  const [no, setNo] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="space-y-3">
+      <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Container *</span><input className={`${cls} uppercase`} value={no} onChange={(e) => setNo(e.target.value)} aria-label="Container" /></label>
+      <p className="text-fs-caption text-text-muted">The box must be on the water (loaded abroad under the agent's export).</p>
+      {no.trim() && isoContainerProblem(no) && <p className="text-fs-caption text-chip-hold-fg">{isoContainerProblem(no)}</p>}
+      <div className="flex justify-end"><Button disabled={busy || !no.trim() || !!isoContainerProblem(no)} onClick={async () => { setBusy(true); const e = await klRpc('kl_attach_import_box', { p_booking: booking.dbId, p_container_no: no }); setBusy(false); onDone(e) }}>Attach</Button></div>
+    </div>
+  )
+}

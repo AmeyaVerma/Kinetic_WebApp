@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useAccess } from '../../lib/access'
+import { PageLoading } from '../../components/ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -56,30 +58,52 @@ export function CfsBankPage() {
 }
 
 export function CfsHome() {
-  const y = useYard(); const can = useCan()
+  const y = useYard(); const can = useCan(); const access = useAccess()
   const appr = useRows<Appr>('cfs_approvals', { limit: 500 })
   const pend = appr.rows.filter((a) => a.status === 'pending').length
   const portRed = y.port.filter((r) => (daysBetween(r.c.port_in_date, y.today) ?? 0) > y.redDays)
   const month = y.today.slice(0, 7)
   const inM = y.rows.filter((r) => r.c.cfs_in_date?.slice(0, 7) === month).length; const outM = y.out.filter((r) => r.c.cfs_out_date?.slice(0, 7) === month).length
-  const work = [
+  // Full check #16 and #17: a tile, a work line or the chart shows only when the person holds the tick of the screen it opens (the same ticks CfsRoutes checks).
+  // Staff with no ticks see Home with a line saying so, not every number.
+  const may = (to: string): boolean => {
+    const keys: Record<string, string[]> = {
+      '/cfs/job-orders': ['cfs.jo.view'], '/cfs/pipeline': ['cfs.pipeline.view'], '/cfs/port': ['cfs.port.view'], '/cfs/in-cfs': ['cfs.incfs.view'],
+      '/cfs/customs': ['cfs.customs.view'], '/cfs/out': ['cfs.out.view'], '/cfs/reports': ['cfs.reports.view', 'cfs.unbilled.view'], '/cfs/approvals': ['cfs.approvals.view'],
+    }
+    return (keys[to] ?? []).some((k) => can(k))
+  }
+  const work = ([
     [y.notMailed.length, 'job orders ready but not mailed to the CFS', '/cfs/job-orders'], [portRed.length, `containers at the port over ${y.redDays} days`, '/cfs/port'],
-    [y.freeEnding.length, 'containers with free days ending', '/cfs/in-cfs'], [y.customsPending.length, 'containers with customs pending', '/cfs/customs'], [y.outNotInvoiced.length, 'containers out but not invoiced', '/cfs/reports'], [pend, 'approvals waiting', '/cfs/approvals'],
-  ] as [number, string, string][]
+    [y.freeEnding.length, 'containers with free days ending', '/cfs/in-cfs'], [y.customsPending.length, 'containers with customs pending', '/cfs/customs'], [can('cfs.unbilled.view') ? y.outNotInvoiced.length : 0, 'containers out but not invoiced', '/cfs/reports'], [pend, 'approvals waiting', '/cfs/approvals'],
+  ] as [number, string, string][]).filter((w) => may(w[2]))
+  const tiles: ReactNode[] = [
+    may('/cfs/job-orders') && <Tile key="jo" label="Job orders open" value={y.list.filter((j) => !j.invoiced).length} to="/cfs/job-orders" />,
+    may('/cfs/pipeline') && <Tile key="pipe" label="Pipeline" value={y.pipeline.length} sub={`${y.arriving.length} arriving this week`} to="/cfs/pipeline" />,
+    may('/cfs/port') && <Tile key="port" label="At the port" value={y.port.length} tone={portRed.length ? 'red' : undefined} to="/cfs/port" />,
+    may('/cfs/in-cfs') && <Tile key="in" label="In CFS" value={y.inCfs.length} sub={`${y.teu} TEU`} to="/cfs/in-cfs" />,
+    may('/cfs/in-cfs') && <Tile key="free" label="Free days ending" value={y.freeEnding.length} tone="amber" to="/cfs/in-cfs" />,
+    may('/cfs/customs') && <Tile key="customs" label="Customs pending" value={y.customsPending.length} to="/cfs/customs" />,
+    can('cfs.unbilled.view') && <Tile key="unbilled" label="Out, not invoiced" value={y.outNotInvoiced.length} to="/cfs/reports" />,
+    may('/cfs/in-cfs') && <Tile key="long" label="Long outstanding" value={y.longOut.length} tone="red" to="/cfs/in-cfs" />,
+    may('/cfs/out') && <Tile key="cleared" label="Cleared, awaiting delivery" value={y.cleared.length} to="/cfs/out" />,
+    may('/cfs/approvals') && <Tile key="appr" label="Approvals" value={pend} to="/cfs/approvals" />,
+  ].filter(Boolean)
+  const gate = may('/cfs/in-cfs') || may('/cfs/out')
+  if (!access.loaded) return <><PageHeader title="Home" subtitle="Fedrex Terminals" /><PageLoading /></>
   return (
     <>
       <PageHeader title="Home" subtitle="Fedrex Terminals · every number opens its list" />
-      <ErrorLine msg={y.error} />
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile label="Job orders open" value={y.list.filter((j) => !j.invoiced).length} to="/cfs/job-orders" /><Tile label="Pipeline" value={y.pipeline.length} sub={`${y.arriving.length} arriving this week`} to="/cfs/pipeline" />
-        <Tile label="At the port" value={y.port.length} tone={portRed.length ? 'red' : undefined} to="/cfs/port" /><Tile label="In CFS" value={y.inCfs.length} sub={`${y.teu} TEU`} to="/cfs/in-cfs" />
-        <Tile label="Free days ending" value={y.freeEnding.length} tone="amber" to="/cfs/in-cfs" /><Tile label="Customs pending" value={y.customsPending.length} to="/cfs/customs" />
-        {can('cfs.unbilled.view') && <Tile label="Out, not invoiced" value={y.outNotInvoiced.length} to="/cfs/reports" />}<Tile label="Long outstanding" value={y.longOut.length} tone="red" to="/cfs/in-cfs" /><Tile label="Cleared, awaiting delivery" value={y.cleared.length} to="/cfs/out" /><Tile label="Approvals" value={pend} to="/cfs/approvals" />
-      </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Work to do today">{work.filter((w) => w[0] > 0).map(([n, t, to]) => <a key={t} href={to} className="flex justify-between border-b border-line py-2 text-[13.5px] hover:bg-hov"><span>{t}</span><b>{n}</b></a>)}{!work.some((w) => w[0] > 0) && <p className="text-sm text-mut">Nothing needs attention.</p>}</Card>
-        <Card title="Gate in and out this month"><div className="flex items-end gap-8 pt-2">{[['Gate in', inM, 'bg-acc'], ['Gate out', outM, 'bg-oks']].map(([l, v, c]) => <div key={l as string} className="flex-1 text-center text-[13px]"><div className="mx-auto flex h-[120px] items-end"><div className={`w-full rounded-t ${c}`} style={{ height: `${Math.max(4, (Number(v) / Math.max(inM, outM, 1)) * 120)}px` }} /></div><b>{v}</b><br />{l}</div>)}</div></Card>
-      </div>
+      {tiles.length === 0 && !gate ? (
+        <Note>No screens are open to you yet. An Admin gives you ticks in Users and roles; each tick opens its screen and its numbers here.</Note>
+      ) : (<>
+        <ErrorLine msg={y.error} />
+        {tiles.length > 0 && <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{tiles}</div>}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Card title="Work to do today">{work.filter((w) => w[0] > 0).map(([n, t, to]) => <a key={t} href={to} className="flex justify-between border-b border-line py-2 text-[13.5px] hover:bg-hov"><span>{t}</span><b>{n}</b></a>)}{!work.some((w) => w[0] > 0) && <p className="text-sm text-mut">Nothing needs attention.</p>}</Card>
+          {gate && <Card title="Gate in and out this month"><div className="flex items-end gap-8 pt-2">{[['Gate in', inM, 'bg-acc'], ['Gate out', outM, 'bg-oks']].map(([l, v, c]) => <div key={l as string} className="flex-1 text-center text-[13px]"><div className="mx-auto flex h-[120px] items-end"><div className={`w-full rounded-t ${c}`} style={{ height: `${Math.max(4, (Number(v) / Math.max(inM, outM, 1)) * 120)}px` }} /></div><b>{v}</b><br />{l}</div>)}</div></Card>}
+        </div>
+      </>)}
     </>
   )
 }

@@ -15,6 +15,7 @@ import { SECTION_SPECS, checkLabel } from '../../lib/soaSections'
 import { AgreementPanel, DdTab, SectionTab, UnmatchedTab, type RowValues } from './SoaSectionsUi'
 import { SoaBookingsTab, useSoaBookings } from './SoaBookingsTab'
 import { useDataStore } from '../../store/useDataStore'
+import { profitTone } from '../../lib/profitTone'
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[44px] rounded-[10px] border border-line bg-surface px-6 text-[15px] font-medium text-heading disabled:opacity-50'
@@ -205,10 +206,10 @@ export function SoaMonthPage() {
         <div className={`${card} p-8`}>
           <div className="mb-6 flex flex-wrap gap-8 rounded-[14px] bg-surface-2 p-5">
             <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Bookings this month</p><p className="mt-1 text-[22px] font-bold">{bk.totals.bookings} <span className="text-sm font-medium text-muted">· {bk.totals.containers} containers</span></p></div>
-            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Sell</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.sell)}</p></div>
-            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Buy</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.buy)}</p></div>
-            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Rebate from agent</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.rebate)}</p></div>
-            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Profit</p><p className={`mt-1 text-[22px] font-bold ${bk.totals.profit < 0 ? 'text-er' : 'text-ok'}`}>{money(bk.totals.profit)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Sell</p><p className="mt-1 text-[22px] font-bold amt-sell">{money(bk.totals.sell)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Buy</p><p className="mt-1 text-[22px] font-bold amt-buy">{money(bk.totals.buy)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Rebate from agent</p><p className="mt-1 text-[22px] font-bold amt-rebate">{money(bk.totals.rebate)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Profit</p><p className={`mt-1 text-[22px] font-bold ${profitTone(bk.totals.profit)}`}>{money(bk.totals.profit)}</p></div>
             <button className="self-end text-sm font-semibold text-acc hover:underline" onClick={() => setTab('bookings')}>See the bookings</button>
           </div>
           <table className="w-full text-left">
@@ -256,7 +257,7 @@ export function SoaMonthPage() {
               onAccept={(id, why, on) => call('soa_accept_line', { p_line: id, p_reason: why, p_on: on }, on ? 'Difference accepted.' : 'Acceptance undone.')}
               onDelete={(id) => call('soa_delete_line', { p_line: id }, 'Line deleted.')} />
           )}
-          {tab === 'bookings' && <SoaBookingsTab rows={bk.rows} totals={bk.totals} error={bk.error} open={openFf} />}
+          {tab === 'bookings' && <SoaBookingsTab agentId={agentId} agentName={agent} monthStart={monthStart} month={m} editable={!m || editable} onChanged={() => void load()} rows={bk.rows} totals={bk.totals} error={bk.error} open={openFf} />}
           {tab === 'bills' && <PurchaseBillsTab agentId={agentId} month={monthStart} />}
           {tab === 'giveback' && <GivebackTab month={m} agentName={agent} rows={gbs} refs={refs} onChanged={load} onMsg={(ok, text) => setMsg({ ok, text })} />}
           {tab === 'D' && <DdTab dd={dd} refs={refs} editable={editable} busy={busy} onRefresh={() => void call('soa_refresh', { p_month: m.id }, 'Containers refreshed from the bookings.')} onSave={(id, slabs, c) => call('soa_set_dd_slabs', { p_id: id, p_slabs: slabs, p_commission: c }, 'Slabs saved.')} />}

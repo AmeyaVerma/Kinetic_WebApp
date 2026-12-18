@@ -1,7 +1,8 @@
 import { useAuthStore } from '../store/useAuthStore'
+import { companyKindOf, type CompanyKind } from './companyKind'
 
-/** The two companies the ERP runs. Everything company-specific (menu, brand, wording) keys off this one value. */
-export type CompanyKind = 'kinetic' | 'rks' | 'fedrex'
+/** The two companies the ERP runs. Everything company-specific (menu, brand, wording) keys off this one value (see companyKind.ts). */
+export { companyKindOf, type CompanyKind }
 
 export const BRAND: Record<CompanyKind, { name: string; tagline: string; short: string }> = {
   kinetic: { name: 'KINETIC LINE', tagline: 'LOGISTICS ERP', short: 'Kinetic Line' },
@@ -9,7 +10,6 @@ export const BRAND: Record<CompanyKind, { name: string; tagline: string; short: 
   fedrex: { name: 'FEDREX TERMINALS', tagline: 'CFS OPERATIONS', short: 'Fedrex Terminals' },
 }
 
-export const companyKindOf = (name: string | null | undefined): CompanyKind => (/^rks/i.test(name ?? '') ? 'rks' : /^fedrex/i.test(name ?? '') ? 'fedrex' : 'kinetic')
 
 /** The active company's kind. Before a company is chosen this reads as Kinetic (the chooser and login are shown then). */
 export function useCompanyKind(): CompanyKind {
@@ -46,11 +46,31 @@ export function useTicksOn(): boolean {
   })
 }
 
+/**
+ * Kinetic parity (P0, 12 Dec): Kinetic Line = RKS + the NVOCC module. Every RKS screen, field, rule and access check is shared with Kinetic;
+ * only the brand name, logo, company code (KL), colours and RKS business data (letterhead, RKS-only masters) stay per company.
+ * Use this for every "RKS screen or rule" gate. Keep useCompanyKind() === 'rks' only for what is truly RKS's own (see docs/kinetic/KINETIC_NOTES.md, P0 list).
+ */
+export const rksLook = (k: CompanyKind): boolean => k === 'rks' || k === 'kinetic'
+export function useRksLook(): boolean {
+  return useAuthStore((s) => rksLook(companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name)))
+}
+/** Non-hook form of useRksLook() for plain functions. */
+export function rksLookOn(companyId?: string | null): boolean {
+  const s = useAuthStore.getState()
+  return rksLook(companyKindOf(s.companies.find((c) => c.id === (companyId ?? s.activeCompanyId))?.name))
+}
+
 /** Modules that exist only for Kinetic (NVOCC carrier work, containers, HR, agents). RKS never shows or opens them. */
-export const KINETIC_ONLY_PATHS = ['/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers']
+export const KINETIC_ONLY_PATHS = ['/free-days', '/documents', '/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers', '/fleet', '/dnd', '/bl', '/do', '/agreements']
 /** Pages RKS no longer has (K8: Quotations is gone from the sidebar and its route). Kinetic keeps them. */
 export const KINETIC_ONLY_EXACT = ['/freight/quotations', '/bookings']
 
 /** The short code printed wherever a company's initials show (chooser, collapsed sidebar, switcher, intro). Set per company, never derived from the name. */
 export const COMPANY_CODE: Record<CompanyKind, string> = { kinetic: 'KL', rks: 'RKS', fedrex: 'FT' }
 export const companyCode = (name: string | null | undefined): string => COMPANY_CODE[companyKindOf(name)]
+/** Full check #5: the company's name as it reads in a sentence ("Kinetic's agents"), so a page shared by both companies never names the other one. */
+export const COMPANY_SHORT: Record<CompanyKind, string> = { kinetic: 'Kinetic', rks: 'RKS', fedrex: 'Fedrex' }
+export function useCompanyShortName(): string {
+  return COMPANY_SHORT[useCompanyKind()]
+}

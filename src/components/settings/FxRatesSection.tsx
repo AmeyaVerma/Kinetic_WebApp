@@ -6,6 +6,8 @@ import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
+import { DateBox } from '../ui/DateInput'
+import { fxSisterName } from '../../lib/fxShared'
 
 interface Rate {
   id: string
@@ -32,6 +34,9 @@ const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
 export function FxRatesSection() {
   const rks = useFfKind() === 'rks'
   const tenant = useAuthStore((s) => s.activeCompanyId)
+  // 1380: RKS and Kinetic share one set of rates and proofs, so Kinetic gets the same proof + history screen as RKS.
+  const sister = fxSisterName(tenant)
+  const proofs = rks || !!sister
   const access = useAccess()
   const canEdit = access.can(rks ? 'home.fx_rate.use' : 'acc.fx_rate_k.use')
   const [rows, setRows] = useState<Rate[]>([])
@@ -46,7 +51,7 @@ export function FxRatesSection() {
   const [fMonth, setFMonth] = useState('')
 
   const load = useCallback(async () => {
-    let q = supabase.from('fx_rates').select(rks ? 'id, rate_date, currency, rate_inr, entered_by, proof_path, proof_name, proof_uploaded_by, proof_uploaded_at' : 'id, rate_date, currency, rate_inr, entered_by').order('rate_date', { ascending: false }).limit(rks ? 400 : 15)
+    let q = supabase.from('fx_rates').select(proofs ? 'id, rate_date, currency, rate_inr, entered_by, proof_path, proof_name, proof_uploaded_by, proof_uploaded_at' : 'id, rate_date, currency, rate_inr, entered_by').order('rate_date', { ascending: false }).limit(proofs ? 400 : 15)
     if (fCur) q = q.eq('currency', fCur)
     if (fMonth) {
       const [y, m] = fMonth.split('-').map(Number)
@@ -54,11 +59,11 @@ export function FxRatesSection() {
     }
     const { data } = await q
     setRows(((data as unknown as Rate[]) ?? []))
-    if (rks) {
+    if (proofs) {
       const { data: ch } = await supabase.from('fx_rate_changes').select('id, rate_date, currency, old_rate, new_rate, old_proof_path, old_proof_name, changed_by, changed_at').order('changed_at', { ascending: false }).limit(200)
       setChanges((ch as Change[]) ?? [])
     }
-  }, [rks, fCur, fMonth])
+  }, [proofs, fCur, fMonth])
   useEffect(() => { void load() }, [load])
 
   const openProof = async (path: string, name: string | null) => {
@@ -72,7 +77,7 @@ export function FxRatesSection() {
     if (!(Number(rate) > 0)) { setMsg('Type the rate (INR for 1 unit).'); return }
     let proof_path: string | null = null
     let proof_name: string | null = null
-    if (rks) {
+    if (proofs) {
       if (!proof) { setMsg('Attach the proof of the rate (PDF, JPG or PNG).'); return }
       if (!PROOF_TYPES.includes(proof.type)) { setMsg('The proof must be a PDF, JPG or PNG.'); return }
       if (proof.size > 10 * 1024 * 1024) { setMsg('The proof must be under 10 MB.'); return }
@@ -85,10 +90,10 @@ export function FxRatesSection() {
     }
     setBusy(true)
     const existing = rows.find((r) => r.rate_date === date && r.currency === currency)
-    if (existing && rks && !window.confirm(`A ${currency} rate for ${fmtDate(date)} already exists (${Number(existing.rate_inr)}). Replace it? The old rate and proof stay in the history.`)) { setBusy(false); return }
+    if (existing && proofs && !window.confirm(`A ${currency} rate for ${fmtDate(date)} already exists (${Number(existing.rate_inr)}). Replace it? The old rate and proof stay in the history.`)) { setBusy(false); return }
     const { error } = await supabase
       .from('fx_rates')
-      .upsert({ rate_date: date, currency, rate_inr: Number(rate), entered_by: 'staff', ...(rks ? { proof_path, proof_name } : {}) }, { onConflict: 'tenant_id,rate_date,currency' })
+      .upsert({ rate_date: date, currency, rate_inr: Number(rate), entered_by: 'staff', ...(proofs ? { proof_path, proof_name } : {}) }, { onConflict: 'tenant_id,rate_date,currency' })
     setBusy(false)
     setMsg(error ? error.message : 'Saved.')
     if (!error) {
@@ -104,26 +109,27 @@ export function FxRatesSection() {
         <Landmark size={16} className="text-primary" /> Exchange rates to INR
       </h2>
       <p className="mt-1 text-xs text-muted">
-        {rks ? 'Finance and Admin enter the day’s rate with its proof (stored privately). Admin, Finance and anyone an Admin has ticked for “Daily exchange rate on Home” can see the rates and open the proofs.' : 'Admin, Finance and Operations enter the day’s rate.'} The latest rate on or before a date is used.
+        {proofs ? 'Finance and Admin enter the day’s rate with its proof (stored privately). Admin, Finance and anyone an Admin has ticked for “Daily exchange rate on Home” can see the rates and open the proofs.' : 'Admin, Finance and Operations enter the day’s rate.'} The latest rate on or before a date is used.
+        {sister && <> Shared with {sister}: a rate saved here, with its proof and history, shows the same in {sister}, and theirs shows here.</>}
       </p>
       {canEdit && (
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
+          <DateBox value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
           <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputCls}>
             {['USD', 'EUR', 'AED', 'GBP', 'SGD'].map((c) => <option key={c}>{c}</option>)}
           </select>
           <input type="number" step="any" placeholder="Rate" value={rate} onChange={(e) => setRate(e.target.value)} className={`${inputCls} w-28`} />
-          {rks && (
+          {proofs && (
             <label className="text-xs text-muted">
               Proof (PDF, JPG, PNG) *
               <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="mt-1 block text-xs" onChange={(e) => setProof(e.target.files?.[0] ?? null)} />
             </label>
           )}
-          <Button type="button" onClick={() => void save()} disabled={!rate || busy || (rks && !proof)} className="disabled:opacity-50">{busy ? 'Saving…' : 'Save rate'}</Button>
+          <Button type="button" onClick={() => void save()} disabled={!rate || busy || (proofs && !proof)} className="disabled:opacity-50">{busy ? 'Saving…' : 'Save rate'}</Button>
         </div>
       )}
       {msg && <p className="mt-2 text-xs text-heading">{msg}</p>}
-      {rks && (
+      {proofs && (
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted">History:</span>
           <select value={fCur} onChange={(e) => setFCur(e.target.value)} className={inputCls}><option value="">All currencies</option>{['USD', 'EUR', 'AED', 'GBP', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select>
@@ -133,7 +139,7 @@ export function FxRatesSection() {
       )}
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="py-1.5 pr-4 font-medium">Date</th><th className="pr-4 font-medium">Currency</th><th className="pr-4 font-medium">Rate</th><th className="pr-4 font-medium">Entered by</th>{rks && <th className="font-medium">Proof</th>}</tr></thead>
+          <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="py-1.5 pr-4 font-medium">Date</th><th className="pr-4 font-medium">Currency</th><th className="pr-4 font-medium">Rate</th><th className="pr-4 font-medium">Entered by</th>{proofs && <th className="font-medium">Proof</th>}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-line last:border-0">
@@ -141,14 +147,14 @@ export function FxRatesSection() {
                 <td className="pr-4 font-medium text-heading">{r.currency}</td>
                 <td className="pr-4 font-mono">{Number(r.rate_inr)}</td>
                 <td className="pr-4 text-muted">{r.entered_by ?? '—'}{r.proof_uploaded_at ? <span className="block text-[10px]">proof {r.proof_uploaded_by ?? ''} · {fmtDateTime(r.proof_uploaded_at)}</span> : null}</td>
-                {rks && <td>{r.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(r.proof_path as string, r.proof_name)}>View proof</button> : <span className="text-muted">none (before 7 Dec)</span>}</td>}
+                {proofs && <td>{r.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(r.proof_path as string, r.proof_name)}>View proof</button> : <span className="text-muted">none (before 7 Dec)</span>}</td>}
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={5} className="py-2 text-muted">No rates entered yet.</td></tr>}
           </tbody>
         </table>
       </div>
-      {rks && changes.length > 0 && (
+      {proofs && changes.length > 0 && (
         <details className="mt-3 text-xs">
           <summary className="cursor-pointer text-muted">Corrected rates ({changes.length})</summary>
           <ul className="mt-2 space-y-1">

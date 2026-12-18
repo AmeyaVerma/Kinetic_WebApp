@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from 'react'
 
+/** A surface with a 1 px border and the 6 px card radius. `hover` lifts it with an accent border (clickable cards). */
 export function Card({
   className = '',
   children,
@@ -8,7 +9,7 @@ export function Card({
 }: HTMLAttributes<HTMLDivElement> & { /** lifts 2 px with an accent border on hover (clickable cards) */ hover?: boolean }) {
   return (
     <div
-      className={`rounded-card border border-line bg-surface shadow-card ${hover ? 'lift cursor-pointer' : ''} ${className}`}
+      className={`rounded-card border border-border bg-surface shadow-card ${hover ? 'lift cursor-pointer' : ''} ${className}`}
       {...rest}
     >
       {children}
@@ -16,16 +17,22 @@ export function Card({
   )
 }
 
+/** Section title (14 / 600) with an optional tag and an action on the right. */
 export function CardHeader({
   title,
   action,
+  tag,
 }: {
   title: ReactNode
   action?: ReactNode
+  tag?: ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between px-5 pt-5 pb-3">
-      <h3 className="text-[15px] font-semibold">{title}</h3>
+    <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <h3 className="font-sans text-fs-section font-semibold text-text">{title}</h3>
+        {tag}
+      </div>
       {action}
     </div>
   )

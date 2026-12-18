@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
-import { useCompanyKind } from './company'
+import { useCompanyKind, rksLook } from './company'
 import { waitingForMe } from './approvalBlocks'
 import type { Approval } from './types'
 
@@ -17,7 +17,7 @@ export function useApprovalsForMe(): Approval[] {
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const realAdmin = (viewAs ?? user?.role) === 'admin'
   return useMemo(
-    () => (kind === 'rks' ? approvals.filter((a) => a.status === 'Pending') : waitingForMe(approvals, { name: user?.name ?? '', canDecide, realAdmin })),
+    () => (rksLook(kind) ? approvals.filter((a) => a.status === 'Pending') : waitingForMe(approvals, { name: user?.name ?? '', canDecide, realAdmin })),
     [approvals, kind, user?.name, canDecide, realAdmin],
   )
 }

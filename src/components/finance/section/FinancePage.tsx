@@ -1,0 +1,151 @@
+import { lazy, Suspense, type ReactNode } from 'react'
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { PageHeader } from '../../ui/PageHeader'
+import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
+import { Loading } from '../../ui/Loading'
+import { DateInput } from '../../ui/DateInput'
+import { fmtDay } from '../../ui/format'
+import { VIZ } from '../../reports/ops/Charts'
+import { useCurrentUser } from '../../../store/useAuthStore'
+import { useCompanyKind, rksLook } from '../../../lib/company'
+import { FinanceAccessProvider, FIN_PATH_STEM, FIN_REPORT_KEYS, FinRoute, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
+import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
+
+const FinanceHome = lazy(() => import('./FinanceHome').then((m) => ({ default: m.FinanceHome })))
+const BookingProfit = lazy(() => import('./screens').then((m) => ({ default: m.BookingProfit })))
+const Sales = lazy(() => import('./screens').then((m) => ({ default: m.Sales })))
+const Receivables = lazy(() => import('./screens').then((m) => ({ default: m.Receivables })))
+const Payables = lazy(() => import('./screens').then((m) => ({ default: m.Payables })))
+const Purchases = lazy(() => import('./screens').then((m) => ({ default: m.Purchases })))
+const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZoho })))
+const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
+const ReportsIndex = lazy(() => import('./reports').then((m) => ({ default: m.ReportsIndex })))
+const FinanceReport = lazy(() => import('./reports').then((m) => ({ default: m.FinanceReport })))
+const BookingsBehind = lazy(() => import('./drill').then((m) => ({ default: m.BookingsBehind })))
+const BookingMoney = lazy(() => import('./drill').then((m) => ({ default: m.BookingMoney })))
+
+/**
+ * RKS Finance section (change 185 + Siddharth's P&L review). Admin has all of it; staff see only the pages, reports and downloads an Admin
+ * ticked for them in Detailed access (Finance group, SQL 0940-0942). With no Finance box: no menu item, route or data.
+ * Kept apart from Reports (operations only). Laid out like Zoho Books: Home, Overview, Booking profit, Sales, Receivables,
+ * Payables, Purchases and expenses, Agents, Taxes and Reports.
+ */
+export const FINANCE_MENU: { path: string; label: string }[] = [
+  { path: '', label: 'Home' },
+  { path: 'booking-profit', label: 'Booking profit' },
+  { path: 'sales', label: 'Sales' },
+  { path: 'receivables', label: 'Receivables' },
+  { path: 'payables', label: 'Payables' },
+  { path: 'purchases', label: 'Purchases and expenses' },
+  { path: 'taxes', label: 'Taxes' },
+  { path: 'bank', label: 'Bank (Zoho)' },
+  { path: 'reports', label: 'Reports' },
+]
+
+/** Route guard: RKS only; Admin, or someone holding at least one Finance View box (a preview shows the previewed person's boxes). */
+export function FinanceGuard({ children }: { children: ReactNode }) {
+  const user = useCurrentUser()
+  const kind = useCompanyKind()
+  const a = useFinanceAccess()
+  const location = useLocation()
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />
+  // P0: Kinetic shares the Finance section (its own company's figures by default)
+  if (rksLook(kind) && !a.loaded) return <div className="py-10"><Loading /></div>
+  if (!rksLook(kind) || !a.any || !firstFinancePath(a)) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+  return <>{children}</>
+}
+
+/** The Reports list opens when at least one report is ticked. */
+function ReportsRoute({ children }: { children: ReactNode }) {
+  const a = useFinanceAccess()
+  const { search } = useLocation()
+  if (!FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))) return <Navigate to={{ pathname: firstFinancePath(a) ?? '/home', search }} replace />
+  return <>{children}</>
+}
+
+export function FinancePage() {
+  const { full } = useFinanceAccess()
+  return (
+    <div className="space-y-4" data-testid="finance-section">
+      {/* final decisions: no subtitle line */}
+      <PageHeader title="Finance" tag={full ? <AdminOnlyTag /> : undefined} />
+      <FinanceMenu />
+      <FilterBar />
+      <Suspense fallback={<div className="py-10"><Loading /></div>}>
+        <Routes>
+          <Route index element={<FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
+          {/* final decisions: Overview is part of Home; Agents moved to the SOA page */}
+          <Route path="overview" element={<KeepSearch to="/finance" />} />
+          <Route path="booking-profit" element={<FinRoute stem="fin.booking_profit"><BookingProfit /></FinRoute>} />
+          <Route path="sales" element={<FinRoute stem="fin.sales"><Sales /></FinRoute>} />
+          <Route path="receivables" element={<FinRoute stem="fin.receivables"><Receivables /></FinRoute>} />
+          <Route path="payables" element={<FinRoute stem="fin.payables"><Payables /></FinRoute>} />
+          <Route path="purchases" element={<FinRoute stem="fin.purchases"><Purchases /></FinRoute>} />
+          <Route path="agents" element={<Navigate to="/soa" replace />} />
+          <Route path="bank" element={<BankZoho />} />
+          <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
+          <Route path="reports" element={<ReportsRoute><ReportsIndex /></ReportsRoute>} />
+          <Route path="reports/:key" element={<FinanceReport />} />
+          <Route path="bookings" element={<FinRoute stem="fin.drill"><BookingsBehind /></FinRoute>} />
+          <Route path="booking/:id" element={<FinRoute stem="fin.drill"><BookingMoney /></FinRoute>} />
+          <Route path="*" element={<Navigate to="/finance" replace />} />
+        </Routes>
+      </Suspense>
+    </div>
+  )
+}
+
+function FinanceMenu() {
+  const { qs } = useFinanceFilters()
+  const a = useFinanceAccess()
+  const items = FINANCE_MENU.filter((m) => m.path === 'bank' ? a.full : m.path === 'reports' ? FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))
+    : m.path === '' ? a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview') : a.see(FIN_PATH_STEM[m.path]))
+  return (
+    <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Finance">
+      {items.map((m, i) => (
+        <NavLink key={m.path} end={m.path === ''} to={{ pathname: m.path ? `/finance/${m.path}` : '/finance', search: qs }}
+          className={({ isActive }) => `inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[13px] font-medium ${isActive ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: VIZ[i % VIZ.length] }} />{m.label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
+/** Period and INR/USD on every Finance page (the company is the one open at the top). */
+function FilterBar() {
+  const f = useFinanceFilters()
+  const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
+  const pill = (on: boolean) => `px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent text-accent-ink' : 'text-text-2 hover:bg-surface-head'}`
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="finance-filters">
+      {/* final decisions: no company dropdown; Finance follows the company switch at the top */}
+      <select aria-label="Period" value={f.period} onChange={(e) => f.set({ period: e.target.value as PeriodKey })} className={sel}>
+        {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+      </select>
+      {f.period === 'custom' && (
+        <>
+          <DateInput aria-label="From" value={f.query.from} onChange={(v) => { if (v) f.set({ from: v }) }} className="w-[9.5rem]" inputClassName={sel} />
+          <span className="text-[12px] text-text-muted">to</span>
+          <DateInput aria-label="To" value={f.query.to} onChange={(v) => { if (v) f.set({ to: v }) }} className="w-[9.5rem]" inputClassName={sel} />
+        </>
+      )}
+      {/* Admin test 12 Dec: the period showed as 2026-12-01 to 2026-12-31; dates are dd/mm/yyyy, and the custom boxes are the shared date box */}
+      {f.period !== 'custom' && <span className="text-[12px] text-text-muted">{fmtDay(f.query.from)} to {fmtDay(f.query.to)}</span>}
+      <span className="ml-auto inline-flex overflow-hidden rounded-btn border border-border" role="group" aria-label="Show amounts in">
+        <button type="button" className={pill(f.showIn === 'INR')} aria-pressed={f.showIn === 'INR'} onClick={() => f.set({ showIn: 'INR' })}>₹ INR</button>
+        <button type="button" className={pill(f.showIn === 'USD')} aria-pressed={f.showIn === 'USD'} onClick={() => f.set({ showIn: 'USD' })}>$ USD</button>
+      </span>
+    </div>
+  )
+}
+
+function KeepSearch({ to }: { to: string }) {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: to, search }} replace />
+}
+
+/** The /finance/* route: guard and page together, so App.tsx lazy-loads one thing. */
+export function FinanceSection() {
+  return <FinanceAccessProvider><FinanceGuard><FinancePage /></FinanceGuard></FinanceAccessProvider>
+}

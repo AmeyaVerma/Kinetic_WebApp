@@ -131,6 +131,7 @@ export function rowToApproval(row: any): Approval {
     status: row.status,
     decidedBy: row.decided_by ?? undefined,
     rejectReason: row.reject_reason ?? undefined,
+    decidedAt: row.decided_at ?? undefined,
     payload: row.payload ?? undefined,
     fieldChange: row.field_change ?? undefined,
     chargePayload: row.charge_payload ?? undefined,

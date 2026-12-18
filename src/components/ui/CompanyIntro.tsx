@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
+import { KineticLogo } from '../brand/KineticLogo'
 
 /**
  * Company launch intro: plays on sign-in and every time a company is selected or switched.
- * - Kinetic Line: 2.0 s Laser Convergence & Shockwave (twin teal & coral beams collide into shockwaves + chevrons).
- * - RKS Global Logistics: 2.1 s Dual Ember Ribbon Trace & Pillar Flash (crossing orange & teal ribbons + flash).
+ * - Kinetic Line: 2.0 s Laser Convergence & Shockwave (twin teal & coral beams collide into shockwaves, then the real logo: its three arrows slide in, then the wordmark).
+ * - RKS Global Logistics: 2.1 s Dual Ember Ribbon Trace & Pillar Flash (crossing RKS blue & red ribbons + flash).
  * CSS only (see .intro-* in index.css). A click or Esc skips it. With "reduce motion" it never shows.
  */
 const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
@@ -78,22 +79,20 @@ export function CompanyIntro() {
           <div className="intro-kl-ring intro-kl-ring-1" />
           <div className="intro-kl-ring intro-kl-ring-2" />
           <div className="intro-kl-core">
-            <svg className="intro-kl-mark" width="92" height="64" viewBox="0 0 88 64" fill="none">
-              <path d="M40 8 L14 32 L40 56" stroke="#2DD4BF" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M68 8 L42 32 L68 56" stroke="#F97316" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <p className="intro-kl-name">KINETIC <span>LINE</span></p>
+            {/* Row 002 (Kinetic audit): the real logo (three arrows and the wordmark), wordmark in white on the dark intro */}
+            <KineticLogo play={go} tone="light" width={420} className="intro-kl-mark" />
           </div>
         </div>
       ) : isRks ? (
         <div className="intro-rks-stage">
           <svg className="intro-rks-svg" viewBox="0 0 420 240" fill="none">
-            <path className="intro-rks-path intro-rks-path-o" d="M 10 30 Q 140 20 210 120 T 410 210" stroke="#F97316" strokeWidth="3.2" strokeLinecap="round" />
-            <path className="intro-rks-path intro-rks-path-t" d="M 410 30 Q 280 20 210 120 T 10 210" stroke="#2DD4BF" strokeWidth="2.8" strokeLinecap="round" />
+            <path className="intro-rks-path intro-rks-path-o" d="M 10 30 Q 140 20 210 120 T 410 210" stroke="#0A3FB4" strokeWidth="3.2" strokeLinecap="round" />
+            <path className="intro-rks-path intro-rks-path-t" d="M 410 30 Q 280 20 210 120 T 10 210" stroke="#EC3501" strokeWidth="2.8" strokeLinecap="round" />
           </svg>
           <div className="intro-rks-pillar" />
           <div className="intro-rks-core">
-            <p className="intro-rks-name">RKS <span>GLOBAL</span></p>
+            {/* Final decisions (Shell): the original RKS logo on a white tile; the lettering shows only until the logo is known */}
+            {brand.logoUrl ? <div className="intro-rks-logo"><img src={brand.logoUrl} alt="RKS Global Logistics" /></div> : <p className="intro-rks-name">RKS <span>GLOBAL</span></p>}
             <div className="intro-rks-line" />
           </div>
         </div>

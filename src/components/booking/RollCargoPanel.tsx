@@ -18,14 +18,16 @@ export function RollCargoPanel({ booking, canRoll }: { booking: Booking; canRoll
   const [msg, setMsg] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('booking_rolls').select('*').eq('booking_id', booking.id).order('rolled_at', { ascending: false })
+    if (!booking.dbId) { setRows([]); return } // bug 18: keyed on the row id, not the booking number
+    const { data } = await supabase.from('booking_rolls').select('*').eq('booking_id', booking.dbId).order('rolled_at', { ascending: false })
     setRows((data ?? []) as RollRow[])
-  }, [booking.id])
+  }, [booking.dbId])
   useEffect(() => { void load() }, [load])
 
   const roll = async () => {
+    if (!booking.dbId) { setMsg('Save the booking first.'); return }
     setMsg(null)
-    const { error } = await supabase.rpc('nvocc_roll_cargo', { p_booking: booking.id, p_reason: reason, p_new_etd: etd ? new Date(etd).toISOString() : null, p_new_eta: eta ? new Date(eta).toISOString() : null })
+    const { error } = await supabase.rpc('nvocc_roll_cargo', { p_booking: booking.dbId, p_reason: reason, p_new_etd: etd ? new Date(etd).toISOString() : null, p_new_eta: eta ? new Date(eta).toISOString() : null })
     if (error) { setMsg(error.message); return }
     setOpen(false); setReason(''); setEtd(''); setEta('')
     await Promise.all([load(), fetchBookings()])

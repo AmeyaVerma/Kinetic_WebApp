@@ -8,7 +8,11 @@
    inside their own records, not here (design §4).                  */
 
 import { setPreviewGuard } from '../lib/previewGuard'
+import { holdDataCalls, setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
+import { hostCompanyKind } from '../lib/hostCompany'
+import { forgetOpenCompany } from '../lib/loadingBrand'
+import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setTabCompany, signInErrorFor, type LoginCheck } from '../lib/portalHost'
 import { disablePush } from '../lib/push'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
@@ -96,12 +100,24 @@ export async function assertActiveCompany(opts?: { throttleMs?: number }): Promi
   await realignTenant(session.user.id, activeCompanyId)
 }
 
-/** Called when the tab comes back to the front: another tab may have switched company in the meantime. If the
-    saved value moved, put it back and reload so nothing on screen belongs to the wrong company. */
-export async function guardCompanyWall(): Promise<void> {
+// When a call is refused because another tab or device moved the saved company, the tracked fetch asks this to put
+// the saved company back to this browser's choice (true when it had to) and then tries the call once more.
+setCompanyRealigner(async () => {
   const { session, activeCompanyId } = useAuthStore.getState()
-  if (!session || !activeCompanyId) return
-  if (await realignTenant(session.user.id, activeCompanyId)) window.location.reload()
+  if (!session || !activeCompanyId) return false
+  return realignTenant(session.user.id, activeCompanyId)
+})
+
+/** Called when the tab comes back to the front: another tab may have switched company in the meantime. The saved value
+    is put back to this tab's company, and every data call waits for that first (holdDataCalls), so the next read is
+    this company's. Nothing on screen was read while the tab was hidden (polls skip hidden tabs), so the page is kept as
+    it was: no reload (Siddharth 18 Dec: switching tabs must not reload the page). */
+export function guardCompanyWall(): Promise<void> {
+  const { session, activeCompanyId } = useAuthStore.getState()
+  if (!session || !activeCompanyId) return Promise.resolve()
+  const p = realignTenant(session.user.id, activeCompanyId).then(() => undefined, () => undefined)
+  holdDataCalls(p)
+  return p
 }
 
 export interface PendingSignup {
@@ -232,6 +248,26 @@ async function checkLockout(email: string): Promise<string | null> {
   return lockMessage(data as LockState | null)
 }
 
+/**
+ * Portal pack, section 2: on a company subdomain a customer or agent login must belong to THAT company.
+ * Sets the company header first (so even the first data call is fenced by SQL 1200), then asks the server.
+ * Returns false when the login does not belong here; the caller signs out and the login page shows the plain message.
+ * Staff are untouched: no header, no check (the two-device fix will add the header for staff).
+ */
+async function portalGate(row: ProfileRow | null): Promise<boolean> {
+  // Only the real company addresses (kinetic.shippingdesk.in and so on) fence a portal login. kinetic-web-app.vercel.app
+  // also starts with "kinetic-", and a customer of either company who signs in there must keep working as before.
+  const onCompanySite = typeof window !== 'undefined' && window.location.hostname.toLowerCase().endsWith('.shippingdesk.in')
+  const hostKind = onCompanySite ? hostCompanyKind() : null
+  if (!row || !hostKind || (row.role !== 'customer' && row.role !== 'agent')) { setTabCompany(null); return true }
+  setTabCompany(hostKind)
+  const { data, error } = await supabase.rpc('portal_login_check', { p_company: hostKind })
+  // Before 1200 is applied the function is missing: keep today's behaviour. Any other failure: the database still
+  // fences every read by the header, so nothing from another company can show.
+  const check: LoginCheck | 'unavailable' = error ? 'unavailable' : ((data as LoginCheck) ?? null)
+  return portalLoginAllowed(hostKind, check)
+}
+
 /** Records one wrong password; returns the lock message if that tripped the lock. */
 async function reportFailure(email: string, authMessage: string): Promise<string | null> {
   // Only a wrong password counts; a network or server error is not an attempt.
@@ -280,6 +316,7 @@ function reportLogin(session: Session) {
 /** Two logouts (spec A1): plain Logout keeps the remembered device; Logout and forget this device deletes its record. Both are logged. */
 async function endSession(forget: boolean) {
   try { sessionStorage.removeItem('kinetic.pickedCompany') } catch { /* nothing to clear */ }
+  forgetOpenCompany() // shippingdesk.in: the next sign-in shows the plain loader until a company is picked
   // Free any invoice draft this person was editing, while the session is still live (else others wait 3 minutes).
   await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)
   if (forget) { await disablePush(); await forgetThisDevice() }
@@ -292,8 +329,9 @@ async function endSession(forget: boolean) {
 // Redirect URLs list, Supabase silently falls back to the Site URL (an old vercel link).
 function resetRedirectUrl(): string {
   const host = window.location.hostname
-  if (host === 'shippingdesk.in' || host.endsWith('.shippingdesk.in')) return 'https://shippingdesk.in'
-  return window.location.origin
+  // Portal pack 2.4: once the subdomains are in Supabase's list (VITE_SUBDOMAIN_REDIRECTS), a reset asked on
+  // rks.shippingdesk.in comes back to rks.shippingdesk.in. Until then, the canonical address as before.
+  return resetRedirectFor(window.location.origin, host)
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -319,12 +357,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   usersLoading: true,
 
   initAuth: () => {
-    const applyRow = (row: ProfileRow | null) =>
-      set({ profile: row ? rowToAppUser(row) : null, profileStatus: row?.status ?? null, profileLoaded: true })
+    const applyRow = async (row: ProfileRow | null) => {
+      if (!(await portalGate(row))) {
+        // Not a login of this company: same words as a wrong password, then back to the login page.
+        const kind = hostCompanyKind()
+        set({ authError: kind ? notRecognisedMessage(kind) : null })
+        await endSession(false)
+        setTabCompany(null)
+        return
+      }
+      // Keep the same profile object when nothing changed, so screens that depend on it do not reload their data.
+      const next = row ? rowToAppUser(row) : null
+      const cur = get().profile
+      const same = !!cur && !!next && JSON.stringify(cur) === JSON.stringify(next)
+      set({ profile: same ? cur : next, profileStatus: row?.status ?? null, profileLoaded: true })
+    }
 
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       const row = session ? await fetchProfileRow(session.user.id) : null
-      applyRow(row)
+      await applyRow(row)
       set({ session, authLoading: false })
       if (session) {
         reportLogin(session)
@@ -337,15 +388,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Arriving via a reset-email link: show the set-new-password screen
       // rather than dropping the user straight into the app.
       if (event === 'PASSWORD_RECOVERY') set({ recoveryMode: true })
+      // Siddharth 18 Dec ("if i leave the page and go on another tab for 10 seconds, and come back it reloads"): Supabase
+      // announces SIGNED_IN again every time the tab is shown, and TOKEN_REFRESHED about once an hour. For the person
+      // already on screen that is not a new sign-in, so nothing on screen is replaced: the session object changes only
+      // when the token did, and the profile and company list are re-read quietly (they keep their objects when unchanged).
+      const st = get()
+      if (event !== 'PASSWORD_RECOVERY' && session && st.session?.user.id === session.user.id
+          && st.profileLoaded && st.profile?.id === session.user.id) {
+        if (st.session.access_token !== session.access_token || st.authLoading) set({ session, authLoading: false })
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+          void fetchProfileRow(session.user.id).then(applyRow)
+          void get().loadCompanies()
+        }
+        return
+      }
       set({ session, authLoading: false })
       if (session) {
         // A different person just signed in: hold the neutral loader until their profile AND companies are read, so
         // "Awaiting Admin approval" / "No company access" never flash while they load (BUG-050).
         if (get().profile?.id !== session.user.id) set({ profile: null, profileStatus: null, profileLoaded: false, companiesLoading: true })
         reportLogin(session)
-        fetchProfileRow(session.user.id).then(applyRow)
+        void fetchProfileRow(session.user.id).then(applyRow)
         void get().loadCompanies()
       } else {
+        forgetOpenCompany() // signed out (or the session ended): no company is open in this tab any more
         set({
           profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null,
           companies: [], activeCompanyId: null, companiesLoading: false,
@@ -451,6 +517,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
     }
 
+    const hostKind = hostCompanyKind()
     // Only one company means there is nothing to choose: go straight in.
     const active =
       companies.length === 1
@@ -459,12 +526,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // remembers it across the reload the switch itself causes, nothing longer.
           companies.some((c) => c.id === pickedThisSession())
           ? pickedThisSession()
-          : null
+          : // Final decisions (Company picker): rks.shippingdesk.in opens straight into RKS (any company address into its company); the picker stays on shippingdesk.in
+            (hostKind ? companies.find((c) => (/^rks/i.test(c.name) ? 'rks' : /^fedrex/i.test(c.name) ? 'fedrex' : 'kinetic') === hostKind)?.id ?? null : null)
     // The database decides what the rules return (auth_tenant_id reads profiles.active_tenant_id), and that
     // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
     // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).
     if (active) await realignTenant(uid, active)
-    set({ companies, activeCompanyId: active, companiesLoading: false })
+    // Same list as before (a quiet re-read when the tab is shown again): keep the same array so nothing re-renders.
+    const cur = get().companies
+    set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, companiesLoading: false })
   },
 
   setActiveCompany: async (companyId) => {
@@ -510,7 +580,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
       const locked = await reportFailure(email, error.message)
-      const msg = locked ?? error.message
+      const msg = locked ?? signInErrorFor(window.location.hostname, error.message)
       set({ authError: msg })
       return { error: msg }
     }
@@ -722,4 +792,10 @@ export function useIsApprover(): boolean {
   if ((viewAsRole ?? user?.role) === 'admin') return true
   if (viewAsRole) return false
   return !!companies.find((c) => c.id === activeCompanyId)?.isApprover
+}
+
+// Registered when this file loads, so it runs before any screen's own "tab shown again" refresh and those refreshes wait
+// for the company to be put back (they used to read first, and the page was then reloaded to be safe).
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void guardCompanyWall() })
 }

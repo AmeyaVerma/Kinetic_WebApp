@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -8,16 +8,14 @@ import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
-import { useCfsTenant, useConfig, usePartners, useRows, daysBetween, fmtDate, inr, todayIso, type Container } from '../../lib/cfs/core'
-import { draftCharges, draftFromCounts, inWords, type TAddon, type TLine } from '../../lib/cfs/charges'
+import { useCfsTenant, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { profitTone } from '../../lib/profitTone'
 
 export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string }
-interface InvLine { id: string; invoice_id: string; sr: number; description: string; container_no: string | null; sac: string | null; qty: number; rate: number; amount: number; tariff_note: string | null }
 interface Note_ { id: string; kind: 'credit' | 'debit'; note_no: string; note_date: string; invoice_id: string | null; bill_id: string | null; partner_code: string | null; amount: number; gst: number; reason: string; status: 'pending' | 'approved' | 'rejected'; decided_by_name: string | null; created_by_name: string | null }
 interface Bill { id: string; bill_no: string; bill_date: string; vendor_name: string; vendor_id: string | null; job_order_id: string | null; partner_code: string | null; description: string | null; subtotal: number; gst: number; total: number; paid_amount: number; paid_on: string | null; due_date: string | null }
 
-const tail = (no: string) => { const m = no.match(/(\d+)\D*$/); return m ? Number(m[1]) : null }
 const bucket = (d: number) => (d <= 30 ? 0 : d <= 60 ? 1 : d <= 90 ? 2 : 3)
 const BUCKETS = ['0-30', '31-60', '61-90', '90+']
 
@@ -92,7 +90,7 @@ export function CfsInvoicesPage() {
         <>
           <Note>Margin = invoiced amount before GST minus purchase bills linked to the job order. Per container is the job order margin split evenly. Admin only.</Note>
           <Table head={['Job order', 'Customer', 'Invoiced', 'Bills', 'Margin', 'Boxes', 'Per container']} empty="No invoices or bills linked to job orders yet.">
-            {margin.map((m) => <Tr key={m.j.id} onClick={() => nav(`/cfs/job-orders/${m.j.id}`)}><Td bold>{m.j.jo_no}</Td><Td>{m.j.customer_name}</Td><Td right>{inr(m.rev)}</Td><Td right>{inr(m.cost)}</Td><Td right><span className={m.margin < 0 ? 'text-er' : ''}>{inr(m.margin)}</span></Td><Td right>{m.n}</Td><Td right>{m.n ? inr(m.margin / m.n) : ''}</Td></Tr>)}
+            {margin.map((m) => <Tr key={m.j.id} onClick={() => nav(`/cfs/job-orders/${m.j.id}`)}><Td bold>{m.j.jo_no}</Td><Td>{m.j.customer_name}</Td><Td right>{inr(m.rev)}</Td><Td right>{inr(m.cost)}</Td><Td right><span className={profitTone(m.margin)}>{inr(m.margin)}</span></Td><Td right>{m.n}</Td><Td right>{m.n ? <span className={profitTone(m.margin / m.n)}>{inr(m.margin / m.n)}</span> : ''}</Td></Tr>)}
           </Table>
         </>
       )}
@@ -124,160 +122,6 @@ function NoteModal({ tenant, me, invs, onClose, onDone }: { tenant: string; me: 
   )
 }
 
-// =============================================================== one invoice: new or view
-interface DLine { description: string; container_no: string; container_id: string | null; qty: string; rate: string; note: string }
-export function CfsInvoicePage() {
-  const { id } = useParams(); const isNew = !id || id === 'new'
-  const nav = useNavigate(); const can = useCan(); const tenant = useCfsTenant(); const me = useAuthStore((s) => s.profile?.name ?? null)
-  const cfg = useConfig(); const partners = usePartners(); const y = useYard()
-  const invs = useRows<Inv>('cfs_invoices', { limit: 5000 })
-  const tariffs = useRows<{ id: string; storage_rate: number | null }>('cfs_tariffs', { select: 'id, storage_rate', limit: 2000 })
-  const tLines = useRows<TLine>('cfs_tariff_lines', { limit: 5000 }); const tAdd = useRows<TAddon>('cfs_tariff_addons', { limit: 5000 })
-  const customers = useRows<{ id: string; name: string; gstin: string | null; address: string | null }>('cfs_customers', { select: 'id, name, gstin, address', order: 'name', asc: true, limit: 2000 })
-  const [inv, setInv] = useState<Inv | null>(null); const [saved, setSaved] = useState<InvLine[]>([])
-  const [err, setErr] = useState<string | null>(null)
-  const [f, setF] = useState({ partner_code: '', invoice_no: '', invoice_date: todayIso(), jo: '', lot: '', gst_mode: 'intra', place: 'Maharashtra (27)', irn: '', remarks: '', sac: '996521' })
-  const [lines, setLines] = useState<DLine[]>([])
-  const [lots, setLots] = useState<{ id: string; lot_no: number }[]>([])
-  const [editing, setEditing] = useState(false); const [rev, setRev] = useState(0)
-
-  useEffect(() => { if (isNew) return; void (async () => {
-    const a = await supabase.from('cfs_invoices').select('*').eq('id', id).maybeSingle(); setInv(a.data as Inv | null)
-    const b = await supabase.from('cfs_invoice_lines').select('*').eq('invoice_id', id).order('sr'); setSaved((b.data as InvLine[]) ?? [])
-  })() }, [id, isNew, rev])
-  const jo = y.list.find((j) => j.id === f.jo)
-  useEffect(() => { if (jo) void supabase.from('cfs_lots').select('id, lot_no').eq('job_order_id', jo.id).order('lot_no').then((r) => setLots((r.data as { id: string; lot_no: number }[]) ?? [])) }, [jo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const last = invs.rows.filter((i) => i.partner_code === f.partner_code).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.invoice_no
-  const gap = (() => { const a = tail(f.invoice_no), b = last ? tail(last) : null; return a != null && b != null && a !== b + 1 ? `Last number for ${f.partner_code} is ${last}. This one is not the next in order.` : null })()
-  const dup = invs.rows.some((i) => i.partner_code === f.partner_code && i.id !== inv?.id && i.invoice_no.trim().toLowerCase() === f.invoice_no.trim().toLowerCase())
-
-  const draft = () => {
-    if (!jo) return
-    const boxes: Container[] = y.rows.filter((r) => r.jo.id === jo.id && (!f.lot || r.c.lot_id === f.lot)).map((r) => r.c)
-    const out: DLine[] = []
-    boxes.forEach((c) => {
-      const over = c.cfs_in_date ? Math.max(0, (daysBetween(c.cfs_in_date, c.cfs_out_date ?? todayIso()) ?? 0) + 1 - (c.free_days ?? 0)) : 0
-      const useCounts = jo.cu_rms_n + jo.cu_below25_n + jo.cu_above25_n + jo.cu_destuff_n + jo.cu_load_n + jo.cu_scan_n > 0
-      const d = draftCharges(useCounts ? { ...c, rms: false, below25: false, above25: false, scanning: false, destuff_load: null } : c, jo, tLines.rows, tAdd.rows, c.free_days != null ? over : 0, tariffs.rows.find((t) => t.id === jo.tariff_id)?.storage_rate ?? null)
-      d.rows.forEach((r) => out.push({ description: r.label, container_no: c.container_no, container_id: c.id, qty: '1', rate: r.amount == null ? '' : String(r.amount), note: r.amount == null ? 'no price in tariff' : '' }))
-    })
-    if (jo.cu_rms_n + jo.cu_below25_n + jo.cu_above25_n + jo.cu_destuff_n + jo.cu_load_n + jo.cu_scan_n > 0) {
-      draftFromCounts({ rms: jo.cu_rms_n, below25: jo.cu_below25_n, above25: jo.cu_above25_n, destuff: jo.cu_destuff_n, load: jo.cu_load_n, scan: jo.cu_scan_n }, boxes[0]?.size ?? null, jo.tariff_id, tAdd.rows)
-        .forEach((r) => out.push({ description: r.label, container_no: '', container_id: null, qty: '1', rate: r.amount == null ? '' : String(r.amount), note: r.amount == null ? 'no price in tariff: type it' : '' }))
-    }
-    setLines(out)
-  }
-  const sub = lines.reduce((s, l) => s + Number(l.qty || 0) * Number(l.rate || 0), 0)
-  const half = Math.round(sub * 9) / 100
-  const cg = f.gst_mode === 'intra' ? half : 0; const sg = cg; const ig = f.gst_mode === 'inter' ? Math.round(sub * 18) / 100 : 0
-  const total = Math.round((sub + cg + sg + ig) * 100) / 100
-
-  const save = async () => {
-    setErr(null)
-    if (!tenant || !jo) { setErr('Choose a CFS and a job order.'); return }
-    if (!f.invoice_no.trim()) { setErr('Type the invoice number.'); return }
-    if (dup) { setErr(`Invoice number ${f.invoice_no} already exists for ${f.partner_code}.`); return }
-    if (!lines.length) { setErr('The invoice has no lines.'); return }
-    if (lines.some((l) => !l.description.trim())) { setErr('Every line needs a description.'); return }
-    const cu = customers.rows.find((c) => c.name === jo.customer_name)
-    const { data, error } = await supabase.rpc('cfs_save_invoice', {
-      p_invoice: { id: editing ? inv?.id : undefined, partner_code: f.partner_code, invoice_no: f.invoice_no.trim(), invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: jo.customer_id, customer_name: jo.customer_name ?? '', customer_gstin: cu?.gstin ?? null, customer_address: cu?.address ?? null, place_of_supply: f.place, bl_no: jo.bl_no, sac: f.sac, gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, created_by_name: me },
-      p_lines: lines.map((l) => ({ description: l.description, container_id: l.container_id, container_no: l.container_no, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
-    })
-    if (error) { setErr(error.message.includes('duplicate') ? `Invoice number ${f.invoice_no} already exists for ${f.partner_code}.` : error.message); return }
-    toast('Draft saved: review it, then issue it'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
-    nav(`/cfs/invoices/${data as string}`, { replace: true })
-  }
-  const cancel = async () => {
-    if (!inv) return
-    const why = await askText('Reason for cancelling this invoice')
-    if (!why) return
-    const { error } = await supabase.from('cfs_invoices').update({ status: 'cancelled', cancel_reason: why }).eq('id', inv.id)
-    if (error) setErr(error.message); else { toast('Invoice cancelled'); nav('/cfs/invoices') }
-  }
-  const issue = async () => {
-    if (!inv) return
-    const { error } = await supabase.rpc('cfs_issue_invoice', { p_id: inv.id })
-    if (error) setErr(error.message); else { toast('Invoice issued and frozen'); setInv({ ...inv, status: 'issued' }) }
-  }
-  const pay = async () => {
-    if (!inv) return
-    const v = await askText(`Amount received (due ${inr(inv.total - inv.paid_amount)})`)
-    if (!v || !Number(v)) return
-    const { error } = await supabase.from('cfs_invoices').update({ paid_amount: inv.paid_amount + Number(v), paid_on: todayIso() }).eq('id', inv.id)
-    if (error) setErr(error.message); else { toast('Payment noted'); setInv({ ...inv, paid_amount: inv.paid_amount + Number(v) }) }
-  }
-
-  const startEdit = () => {
-    if (!inv) return
-    setF({ partner_code: inv.partner_code, invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, jo: inv.job_order_id ?? '', lot: inv.lot_id ?? '', gst_mode: inv.gst_mode, place: inv.place_of_supply ?? '', irn: inv.irn ?? '', remarks: inv.remarks ?? '', sac: inv.sac })
-    setLines(saved.map((l) => ({ description: l.description, container_no: l.container_no ?? '', container_id: null, qty: String(l.qty), rate: String(l.rate), note: l.tariff_note ?? '' })))
-    setEditing(true)
-  }
-  if (!isNew && inv && !editing) {
-    const p = partners.rows.find((x) => x.code === inv.partner_code)
-    return (
-      <>
-        <div className="mb-1 text-[13px] text-mut print:hidden"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / {inv.invoice_no}</div>
-        <PageHeader title={`Invoice ${inv.invoice_no}`} subtitle={`${inv.customer_name} · ${inv.partner_code}`} actions={<>{inv.status === 'draft' && can('cfs.invoices.use') && <><Button variant="secondary" onClick={startEdit}>Edit draft</Button><Button onClick={issue}>Issue invoice</Button></>}{inv.status === 'issued' && can('cfs.invoices.use') && <Button variant="secondary" onClick={pay}>Record payment</Button>}{inv.status !== 'cancelled' && can('cfs.invoices.use') && <Button variant="secondary" onClick={cancel}>{inv.status === 'draft' ? 'Cancel draft' : 'Cancel invoice'}</Button>}<Button variant="secondary" onClick={() => window.print()}>Print / PDF</Button></>} />
-        <ErrorLine msg={err} />
-        {inv.status === 'draft' && <Note tone="amber">Draft: not yet issued. Check the lines, then press Issue invoice. After issue the invoice is frozen.{inv.needs_refresh ? ' Customs counts changed after this draft was made: edit the draft and re-draft the lines so they match.' : ''}</Note>}
-        {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
-        <Card>
-          <div className="grid gap-4 sm:grid-cols-2 text-[13.5px]">
-            <div><b className="text-[16px]">{cfg.map.legal_name || 'Fedrex Terminals'}</b><p className="text-mut">{cfg.map.head_office}</p><p className="text-mut">GSTIN {cfg.map.gstin || '(set in Settings)'} · PAN {cfg.map.pan || '(set in Settings)'}</p></div>
-            <div className="sm:text-right"><b>TAX INVOICE</b><p>No. {inv.invoice_no}</p><p>Date {fmtDate(inv.invoice_date)}</p>{inv.irn && <p className="text-mut">IRN {inv.irn}</p>}</div>
-            <div><span className="text-mut">Billed to</span><p className="font-semibold">{inv.customer_name}</p><p className="text-mut">{inv.customer_address}</p><p className="text-mut">GSTIN {inv.customer_gstin || '-'} · Place of supply {inv.place_of_supply}</p></div>
-            <div className="sm:text-right"><span className="text-mut">BL no</span><p>{inv.bl_no}</p><span className="text-mut">CFS</span><p>{p?.name ?? inv.partner_code}</p></div>
-          </div>
-          <div className="mt-4 overflow-x-auto"><table className="w-full text-[13.5px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="py-2">Sr</th><th>Description</th><th>Container</th><th>SAC</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">Amount</th></tr></thead>
-            <tbody>{saved.map((l) => <tr key={l.id} className="border-b border-line"><td className="py-2">{l.sr}</td><td>{l.description}</td><td className="font-mono">{l.container_no}</td><td>{l.sac}</td><td className="text-right">{l.qty}</td><td className="text-right">{inr(l.rate)}</td><td className="text-right">{inr(l.amount)}</td></tr>)}</tbody></table></div>
-          <div className="mt-3 ml-auto max-w-[320px] space-y-1 text-[13.5px]"><Row l="Taxable value" v={inv.subtotal} />{inv.cgst > 0 && <Row l="CGST 9%" v={inv.cgst} />}{inv.sgst > 0 && <Row l="SGST 9%" v={inv.sgst} />}{inv.igst > 0 && <Row l="IGST 18%" v={inv.igst} />}<Row l="Total" v={inv.total} bold />{inv.paid_amount > 0 && <Row l="Received" v={inv.paid_amount} />}</div>
-          <p className="mt-3 text-[13px]"><b>Amount in words:</b> {inWords(inv.total)}</p>
-          {inv.remarks && <p className="mt-2 text-[13px] text-mut">{inv.remarks}</p>}
-          <p className="mt-4 text-[12.5px] text-mut">Bank: {cfg.map.bank_name || '(set in Settings)'}</p>
-        </Card>
-      </>
-    )
-  }
-
-  const partnerList = partners.rows.filter((x) => x.active)
-  const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && (!j.invoiced || j.id === f.jo))
-  return (
-    <>
-      <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
-      <PageHeader title="New sales invoice" subtitle="Choose the CFS and the job order, draft the lines from the tariff, check the prices, then type the invoice number." actions={<Button onClick={save}>Save as draft</Button>} />
-      <ErrorLine msg={err} />
-      {gap && <Note tone="amber">{gap}</Note>}
-      {dup && <Note tone="red">Invoice number {f.invoice_no} already exists for {f.partner_code}.</Note>}
-      <Card title="Invoice" right={f.partner_code ? `Last number for ${f.partner_code}: ${last ?? 'none yet'}` : ''}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Lab label="CFS"><Select value={f.partner_code} onChange={(e) => setF({ ...f, partner_code: e.target.value, jo: '' })}><option value="">Choose…</option>{partnerList.map((p) => <option key={p.code} value={p.code}>{p.code}</option>)}</Select></Lab>
-          <Lab label="Invoice number (typed)"><Input value={f.invoice_no} onChange={(e) => setF({ ...f, invoice_no: e.target.value })} placeholder="FTM/26-27/0885" /></Lab>
-          <Lab label="Invoice date"><Input type="date" value={f.invoice_date} onChange={(e) => setF({ ...f, invoice_date: e.target.value })} /></Lab>
-          <Lab label="Job order"><Select value={f.jo} onChange={(e) => { setF({ ...f, jo: e.target.value, lot: '' }); setLines([]) }}><option value="">Choose…</option>{candidates.map((j) => <option key={j.id} value={j.id}>{j.jo_no} · {j.customer_name}</option>)}</Select></Lab>
-          <Lab label="Lot (partial delivery)"><Select value={f.lot} onChange={(e) => setF({ ...f, lot: e.target.value })}><option value="">Whole job order</option>{lots.map((l) => <option key={l.id} value={l.id}>Lot {l.lot_no}</option>)}</Select></Lab>
-          <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST 9% + SGST 9%</option><option value="inter">IGST 18%</option><option value="none">No GST</option></Select></Lab>
-          <Lab label="SAC"><Input value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} /></Lab>
-          <Lab label="Place of supply"><Input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Lab>
-          <Lab label="IRN (optional)"><Input value={f.irn} onChange={(e) => setF({ ...f, irn: e.target.value })} /></Lab>
-        </div>
-        <div className="mt-4"><Button variant="secondary" onClick={draft} disabled={!jo}>Draft lines from the tariff</Button></div>
-      </Card>
-      {lines.length > 0 && (
-        <Card className="mt-5" title="Lines" pad={false}>
-          <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-[13.5px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-3">Description</th><th>Container</th><th>Qty</th><th>Rate</th><th className="text-right">Amount</th><th /></tr></thead>
-            <tbody>{lines.map((l, i) => { const up = (k: keyof DLine, v: string) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
-              return <tr key={i} className="border-b border-line"><td className="px-4 py-2"><Input value={l.description} onChange={(e) => up('description', e.target.value)} />{l.note && <span className="text-[12px] text-wa">{l.note}</span>}</td><td className="font-mono text-[12.5px]">{l.container_no}</td><td className="px-1"><Input className="w-[70px]" value={l.qty} onChange={(e) => up('qty', e.target.value)} /></td><td className="px-1"><Input className="w-[110px]" value={l.rate} onChange={(e) => up('rate', e.target.value)} /></td><td className="px-4 text-right">{inr(Number(l.qty || 0) * Number(l.rate || 0))}</td><td className="px-2"><button className="text-[12px] text-mut hover:underline" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button></td></tr> })}</tbody></table></div>
-          <div className="space-y-1 border-t border-line p-4 text-[13.5px] sm:ml-auto sm:max-w-[340px]"><Row l="Taxable value" v={sub} />{cg > 0 && <Row l="CGST 9%" v={cg} />}{sg > 0 && <Row l="SGST 9%" v={sg} />}{ig > 0 && <Row l="IGST 18%" v={ig} />}<Row l="Total" v={total} bold /><p className="pt-1 text-[12px] text-mut">{inWords(total)}</p></div>
-        </Card>
-      )}
-    </>
-  )
-}
-const Row = ({ l, v, bold }: { l: string; v: number; bold?: boolean }) => <div className={`flex justify-between ${bold ? 'border-t border-line pt-1 font-semibold' : ''}`}><span>{l}</span><span>{inr(v)}</span></div>
-
 // =============================================================== purchase bills
 export function CfsBillsPage() {
   const tenant = useCfsTenant(); const can = useCan(); const me = useAuthStore((s) => s.profile?.name ?? null)
@@ -285,13 +129,25 @@ export function CfsBillsPage() {
   const vendors = useRows<{ id: string; name: string }>('cfs_vendors', { select: 'id, name', order: 'name', asc: true, limit: 2000 })
   const y = useYard()
   const [open, setOpen] = useState(false); const [err, setErr] = useState<string | null>(null)
-  const [f, setF] = useState({ bill_no: '', bill_date: todayIso(), vendor: '', jo: '', desc: '', sub: '', gst: '' })
+  const defs = useRows<{ id: string; code: string; name: string; sac: string; gst_rate: number; active: boolean }>('cfs_charges', { order: 'sort', asc: true })
+  interface BL { charge_id: string; charge_code: string; description: string; container_id: string; qty: string; rate: string; gst_rate: string; sac: string }
+  const blankLine = (): BL => ({ charge_id: '', charge_code: '', description: '', container_id: '', qty: '1', rate: '', gst_rate: '18', sac: '996711' })
+  const [f, setF] = useState({ bill_no: '', bill_date: todayIso(), vendor: '', jo: '', desc: '', gst_mode: 'intra' })
+  const [ls, setLs] = useState<BL[]>([blankLine()])
+  const boxes = y.rows.filter((r) => r.jo.id === f.jo).map((r) => r.c)
+  const sub = ls.reduce((t, l) => t + Number(l.qty || 0) * Number(l.rate || 0), 0)
+  const gstAmt = f.gst_mode === 'none' ? 0 : ls.reduce((t, l) => t + Math.round(Number(l.qty || 0) * Number(l.rate || 0) * Number(l.gst_rate || 0)) / 100, 0)
+  const pickCharge = (i: number, id: string) => { const d = defs.rows.find((x) => x.id === id); setLs(ls.map((l, j) => (j === i ? (d ? { ...l, charge_id: d.id, charge_code: d.code, description: d.name, gst_rate: String(d.gst_rate), sac: d.sac } : { ...blankLine(), qty: l.qty, rate: l.rate }) : l))) }
   const save = async () => {
-    if (!tenant || !f.bill_no.trim() || !f.vendor.trim() || !Number(f.sub)) { setErr('Bill number, vendor and amount are needed.'); return }
+    if (!tenant || !f.bill_no.trim() || !f.vendor.trim()) { setErr('The vendor and the vendor\'s bill number are needed.'); return }
+    if (ls.some((l) => !l.description.trim() || !Number(l.rate))) { setErr('Every line needs a charge and a rate.'); return }
     const v = vendors.rows.find((x) => x.name === f.vendor); const j = y.list.find((x) => x.id === f.jo)
-    const { error } = await supabase.from('cfs_bills').insert({ tenant_id: tenant, bill_no: f.bill_no.trim(), bill_date: f.bill_date, vendor_id: v?.id ?? null, vendor_name: f.vendor.trim(), job_order_id: j?.id ?? null, partner_code: j?.partner_code ?? null, description: f.desc || null, subtotal: Number(f.sub), gst: Number(f.gst || 0), total: Number(f.sub) + Number(f.gst || 0), created_by_name: me })
+    const { error } = await supabase.rpc('cfs_save_bill', {
+      p_bill: { bill_no: f.bill_no.trim(), bill_date: f.bill_date, vendor_id: v?.id ?? null, vendor_name: f.vendor.trim(), job_order_id: j?.id ?? null, description: f.desc || null, gst_mode: f.gst_mode, created_by_name: me },
+      p_lines: ls.map((l) => ({ charge_id: l.charge_id || null, charge_code: l.charge_code || null, description: l.description, container_id: l.container_id || null, container_no: boxes.find((c) => c.id === l.container_id)?.container_no ?? null, sac: l.sac, qty: Number(l.qty || 1), rate: Number(l.rate), gst_rate: Number(l.gst_rate || 0) })),
+    })
     if (error) { setErr(error.message.includes('duplicate') ? 'That vendor already has a bill with this number.' : error.message); return }
-    toast('Bill saved'); setOpen(false); setErr(null); setF({ ...f, bill_no: '', sub: '', gst: '', desc: '' }); bills.reload()
+    toast('Bill saved'); setOpen(false); setErr(null); setF({ ...f, bill_no: '', desc: '' }); setLs([blankLine()]); bills.reload()
   }
   const pay = async (b: Bill) => {
     const v = await askText(`Amount paid (due ${inr(b.total - b.paid_amount)})`)
@@ -309,17 +165,27 @@ export function CfsBillsPage() {
       {open && (
         <Modal open onClose={() => setOpen(false)} title="New purchase bill" footer={<div className="flex gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={save}>Save</Button></div>}>
           <ErrorLine msg={err} />
-          <div className="grid gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Lab label="Vendor"><Input list="cfs-vend" value={f.vendor} onChange={(e) => setF({ ...f, vendor: e.target.value })} /><datalist id="cfs-vend">{vendors.rows.map((v) => <option key={v.id} value={v.name} />)}</datalist></Lab>
-            <Lab label="Bill number"><Input value={f.bill_no} onChange={(e) => setF({ ...f, bill_no: e.target.value })} /></Lab>
-            <Lab label="Bill date"><Input type="date" value={f.bill_date} onChange={(e) => setF({ ...f, bill_date: e.target.value })} /></Lab>
-            <Lab label="Job order (for margin)"><Select value={f.jo} onChange={(e) => setF({ ...f, jo: e.target.value })}><option value="">Not linked</option>{y.list.map((j) => <option key={j.id} value={j.id}>{j.jo_no} · {j.customer_name}</option>)}</Select></Lab>
-            <Lab label="Description"><Input value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} /></Lab>
-            <Lab label="Amount before GST"><Input inputMode="decimal" value={f.sub} onChange={(e) => setF({ ...f, sub: e.target.value })} /></Lab>
-            <Lab label="GST"><Input inputMode="decimal" value={f.gst} onChange={(e) => setF({ ...f, gst: e.target.value })} /></Lab>
+            <Lab label="Vendor's bill number"><Input value={f.bill_no} onChange={(e) => setF({ ...f, bill_no: e.target.value })} /></Lab>
+            <Lab label="Vendor's bill date"><Input type="date" value={f.bill_date} onChange={(e) => setF({ ...f, bill_date: e.target.value })} /></Lab>
+            <Lab label="Job order (for margin)"><Select value={f.jo} onChange={(e) => { setF({ ...f, jo: e.target.value }); setLs(ls.map((l) => ({ ...l, container_id: '' }))) }}><option value="">Not linked</option>{y.list.map((j) => <option key={j.id} value={j.id}>{j.jo_no} · {j.customer_name}</option>)}</Select></Lab>
+            <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST + SGST</option><option value="inter">IGST</option><option value="none">No GST</option></Select></Lab>
+            <Lab label="Note"><Input value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} /></Lab>
           </div>
+          <b className="mt-5 mb-2 block text-[13px]">Charges</b>
+          <div className="space-y-2">{ls.map((l, i) => { const up = (k: keyof BL, v: string) => setLs(ls.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+            return <div key={i} className="grid items-end gap-2 sm:grid-cols-[2fr_1.2fr_60px_90px_60px_auto]">
+              <Select value={l.charge_id} onChange={(e) => pickCharge(i, e.target.value)}><option value="">Charge…</option>{defs.rows.filter((d) => d.active).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
+              <Select value={l.container_id} disabled={!f.jo} onChange={(e) => up('container_id', e.target.value)}><option value="">{f.jo ? 'All / no container' : 'Container (pick a job order)'}</option>{boxes.map((c) => <option key={c.id} value={c.id}>{c.container_no}</option>)}</Select>
+              <Input aria-label="Qty" placeholder="Qty" value={l.qty} onChange={(e) => up('qty', e.target.value)} /><Input aria-label="Rate" placeholder="Rate" inputMode="decimal" value={l.rate} onChange={(e) => up('rate', e.target.value)} /><Input aria-label="GST %" placeholder="GST %" value={l.gst_rate} onChange={(e) => up('gst_rate', e.target.value)} />
+              {ls.length > 1 ? <button className="text-[12px] text-mut hover:underline" onClick={() => setLs(ls.filter((_, j) => j !== i))}>Remove</button> : <span />}</div> })}</div>
+          <div className="mt-2"><Button size="sm" variant="secondary" onClick={() => setLs([...ls, blankLine()])}>+ Add charge</Button></div>
+          <div className="mt-4 space-y-0.5 text-right text-[13.5px]"><div>Before GST: {inr(sub)}</div><div>GST: {inr(gstAmt)}</div><div className="font-semibold">Total: {inr(sub + gstAmt)}</div></div>
         </Modal>
       )}
     </>
   )
 }
+
+export { CfsInvoicePage } from './CfsInvoice'

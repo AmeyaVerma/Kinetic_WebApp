@@ -5,10 +5,15 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { TextInput, Select } from '../../components/ui/Field'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
+import { StagedSelect } from '../../components/ui/Staged'
+import { CountrySelect } from '../../components/ui/GeoPicker'
 import { Tabs } from '../../components/ui/Tabs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../../components/ui/Loading'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 /**
  * The shared screen for the masters spec v2 added as a group: Agents, CFS and
@@ -207,20 +212,14 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
     setAdding(false); setDraft({ name: '', code: '', country: '' }); setTab('all'); await load()
   }
 
+  // Dec 17: Status, sanctions and Review wait for the Save bar, which shows "Saved at" or why it failed.
   const patch = async (id: string, changes: Partial<GroupRecord>) => {
-    setSaving(true)
-    setError(null)
-    const { error: err } = await supabase.from(config.table).update(changes).eq('id', id)
-    setSaving(false)
-    if (err) {
-      setError(err.message)
-      return
-    }
+    savedRows(await supabase.from(config.table).update(changes).eq('id', id).select('id'))
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...changes } : r)))
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <Link
         to={config.backTo ?? '/master'}
         className="inline-flex items-center gap-1.5 text-sm text-link hover:underline"
@@ -231,6 +230,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{config.title}</h1>
+          <MasterTableExcel title={config.title} table={config.table} className="mt-2" />
           <p className="mt-1 max-w-3xl text-sm text-muted">{config.description}</p>
         </div>
         <Button size="sm" onClick={() => setAdding((v) => !v)}>
@@ -241,7 +241,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
         <Card className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-4">
           <label className="text-xs text-muted sm:col-span-2">Name<TextInput className="mt-1" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
           <label className="text-xs text-muted">Code (optional)<TextInput className="mt-1" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></label>
-          <label className="text-xs text-muted">Country (optional)<TextInput className="mt-1" value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })} /></label>
+          <label className="text-xs text-muted">Country (optional)<CountrySelect className="mt-1" value={draft.country} onChange={(v) => setDraft({ ...draft, country: v })} /></label>
           <div className="sm:col-span-4"><Button size="sm" disabled={saving || !draft.name.trim()} onClick={() => void addRecord()}>Save</Button></div>
         </Card>
       )}
@@ -336,6 +336,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
                     {open && (
                       <tr key={`${r.id}-detail`} className="border-b border-line bg-surface-2/40">
                         <td colSpan={config.compliance ? 7 : 6} className="px-5 py-4">
+                          <div className="mb-2 flex justify-end"><MasterDeleteButton table={config.table} id={r.id} name={r.name} onDone={() => { setOpenId(null); void load() }} /></div>
                           <Detail
                             record={r}
                             branches={branches}
@@ -343,7 +344,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
                             compliance={!!config.compliance}
                             isAdmin={isAdmin}
                             saving={saving}
-                            onPatch={(changes) => void patch(r.id, changes)}
+                            onPatch={(changes) => patch(r.id, changes)}
                             onClear={() => void clearReview(r.id)}
                             mergeTargets={config.mergeRpc ? rows.filter((o) => o.id !== r.id && o.review_status !== 'Merged') : []}
                             onMerge={config.mergeRpc ? (keepId) => void merge(keepId, r.id) : undefined}
@@ -384,7 +385,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
           </table>
         </div>
       </Card>
-    </div>
+    </SaveScope>
   )
 }
 
@@ -406,7 +407,7 @@ function Detail({
   compliance: boolean
   isAdmin: boolean
   saving: boolean
-  onPatch: (changes: Partial<GroupRecord>) => void
+  onPatch: (changes: Partial<GroupRecord>) => Promise<void>
   mergeTargets: GroupRecord[]
   onMerge?: (keepId: string) => void
   onClear?: () => void
@@ -482,27 +483,31 @@ function Detail({
       <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">
         <label className="text-xs text-muted">
           Status
-          <Select
-            className="mt-1"
+          <StagedSelect
+            className="w-full rounded-btn border border-line bg-surface px-3.5 py-2.5 text-sm text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary mt-1"
             value={record.status}
+            label={`Status, ${record.name}`}
+            persistKey={`vg-${record.id}-status`}
             disabled={!isAdmin || saving}
-            onChange={(e) => onPatch({ status: e.target.value })}
+            onSave={(v) => onPatch({ status: v })}
           >
             <option value="Inactive">Inactive</option>
             <option value="Active">Active</option>
-          </Select>
+          </StagedSelect>
         </label>
 
         {compliance && (
           <label className="text-xs text-muted">
             Sanctions screening
-            <Select
-              className="mt-1"
+            <StagedSelect
+              className="w-full rounded-btn border border-line bg-surface px-3.5 py-2.5 text-sm text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary mt-1"
               value={record.compliance_status ?? 'Not screened'}
+              label={`Sanctions screening, ${record.name}`}
+              persistKey={`vg-${record.id}-compliance`}
               disabled={!isAdmin || saving}
-              onChange={(e) =>
+              onSave={(v) =>
                 onPatch({
-                  compliance_status: e.target.value,
+                  compliance_status: v,
                   compliance_checked_at: new Date().toISOString().slice(0, 10),
                 })
               }
@@ -510,7 +515,7 @@ function Detail({
               <option value="Not screened">Not screened</option>
               <option value="Cleared">Cleared</option>
               <option value="Blocked">Blocked</option>
-            </Select>
+            </StagedSelect>
           </label>
         )}
 
@@ -526,11 +531,13 @@ function Detail({
         ) : (
         <label className="text-xs text-muted">
           Review
-          <Select
-            className="mt-1"
+          <StagedSelect
+            className="w-full rounded-btn border border-line bg-surface px-3.5 py-2.5 text-sm text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary mt-1"
             value={record.review_status}
+            label={`Review, ${record.name}`}
+            persistKey={`vg-${record.id}-review`}
             disabled={!isAdmin || saving}
-            onChange={(e) => onPatch({ review_status: e.target.value })}
+            onSave={(v) => onPatch({ review_status: v })}
           >
             <option value="Needs review">Needs review</option>
             <option value="Ready">Ready</option>
@@ -539,7 +546,7 @@ function Detail({
                 Merged
               </option>
             )}
-          </Select>
+          </StagedSelect>
         </label>
         )}
 

@@ -3,16 +3,17 @@
 // grant code into Settings > Zoho; action "connect" exchanges the code at once, finds the organisation, stores the client id,
 // client secret and refresh token in Supabase Vault (server side only, never returned, never logged), then loads taxes,
 // currencies, items and contacts. Credentials are read from Vault by company (zoho_<co>_*); ZOHO_<CO>_* edge secrets, if set,
-// are used only when Vault holds nothing. ZOHO_CRON_KEY (optional) lets the hourly job call "status_sweep".
+// are used only when Vault holds nothing. The scheduled jobs (status_sweep, nightly money_check) authenticate with zoho_cron_key
+// from Vault (or the optional ZOHO_CRON_KEY edge secret); see cronAllowed.
 // verify_jwt is off because this function authenticates every request itself: user actions through the caller's own token and
-// the database role check; status_sweep only with the service key or ZOHO_CRON_KEY.
+// the database role check; the scheduled jobs only with the cron key (see cronAllowed) or the service key.
 //
 // Rules this keeps: Zoho is only ever READ or CREATED in (never updated or deleted); a draft is created only after
 // public.zoho_begin_push approves it AS THE SIGNED-IN USER (the hard rule is in the database); before creating, Zoho is searched
 // for the ERP reference so a retry after a timeout cannot make a second draft; results are written only through the
 // service-role-only functions record_zoho_push, record_zoho_status, record_zoho_connection, record_zoho_mapping, record_zoho_item.
 //
-// Actions: connect, disconnect, test, sync, contacts, push, refresh, status_sweep.
+// Actions: connect, disconnect, test, sync, contacts, ledger, push, refresh, status_sweep.
 // UNTESTED against a live Zoho organisation: the request shapes follow the Zoho Books v3 API and must be checked on connect day.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
@@ -20,7 +21,9 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const fail = (status: number, error: string) => json({ error }, status)
 
-type Co = 'KINETIC' | 'RKS'
+// The company's own slot for its Zoho logins (zoho_<co>_* in Vault, ZOHO_<CO>_* edge secrets): 'RKS', 'KINETIC', or for any other
+// company T + the first 8 characters of its tenant id (Fedrex: T20A3E5DF), so no two companies ever share one. See companyOf.
+type Co = string
 const HOSTS: Record<string, { accounts: string; api: string }> = {
   com: { accounts: 'https://accounts.zoho.com', api: 'https://www.zohoapis.com' },
   in: { accounts: 'https://accounts.zoho.in', api: 'https://www.zohoapis.in' },
@@ -69,6 +72,20 @@ async function zoho(c: Cfg, tok: string, method: 'GET' | 'POST' | 'PUT', path: s
   return b
 }
 
+/** Zoho data: a database write that failed is reported, never swallowed (before, a missing ingest function left "Loaded …" on screen and nothing saved). */
+async function saved<T = unknown>(p: PromiseLike<{ data: T; error: { message: string } | null }>, what: string, problems: string[]): Promise<T | null> {
+  const { data, error } = await p
+  if (error) { if (!problems.some((x) => x.startsWith(what))) problems.push(`${what} (${error.message})`); return null }
+  return data
+}
+
+/** Same as saved(), but for database functions that return nothing (void): true when the write worked. 16 Dec: Reload said "0 tax mappings, 0 currencies" though all were saved, because void comes back as null. */
+async function wrote(p: PromiseLike<{ error: { message: string } | null }>, what: string, problems: string[]): Promise<boolean> {
+  const { error } = await p
+  if (error) { if (!problems.some((x) => x.startsWith(what))) problems.push(`${what} (${error.message})`); return false }
+  return true
+}
+
 const BILL_STATUS: Record<string, string> = { draft: 'Draft', open: 'Open', overdue: 'Overdue', partially_paid: 'Part paid', paid: 'Paid', void: 'Void' }
 const STATUS: Record<string, string> = { draft: 'Draft', sent: 'Sent', viewed: 'Sent', partially_paid: 'Sent', paid: 'Paid', overdue: 'Overdue', void: 'Void' }
 
@@ -83,8 +100,7 @@ Deno.serve(async (req) => {
 
     // The hourly job: authorised by the service key or ZOHO_CRON_KEY, never by a user.
     if (action === 'status_sweep') {
-      const key = auth.replace(/^Bearer\s+/i, '')
-      if (!key || (key !== Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') && key !== Deno.env.get('ZOHO_CRON_KEY'))) return fail(401, 'Not allowed.')
+      if (!(await cronAllowed(svc, auth))) return fail(401, 'Not allowed.')
       let read = 0
       const { data: conns } = await svc.from('zoho_connections').select('tenant_id').eq('connected', true)
       for (const cn of conns ?? []) {
@@ -105,8 +121,7 @@ Deno.serve(async (req) => {
 
     // Z4 (UNTESTED LIVE): the nightly money check, same authorisation as the hourly sweep. Read-only on Zoho.
     if (action === 'money_check' && String(body.source ?? '') === 'nightly') {
-      const key = auth.replace(/^Bearer\s+/i, '')
-      if (!key || (key !== Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') && key !== Deno.env.get('ZOHO_CRON_KEY'))) return fail(401, 'Not allowed.')
+      if (!(await cronAllowed(svc, auth))) return fail(401, 'Not allowed.')
       const out: string[] = []
       const { data: conns } = await svc.from('zoho_connections').select('tenant_id').eq('connected', true)
       for (const cn of conns ?? []) {
@@ -123,7 +138,21 @@ Deno.serve(async (req) => {
     const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
     const { data: tenantId } = await asUser.rpc('auth_tenant_id')
     const { data: role } = await asUser.rpc('auth_role')
-    if (!tenantId || !['admin', 'finance'].includes(String(role))) return fail(403, 'Only Finance or an Admin can use the Zoho link.')
+    if (!tenantId) return fail(403, 'Sign in first.')
+    // 16 Dec: access is Admin + Staff with personal ticks (there is no Finance role now). An Admin may do everything; Staff by tick:
+    // acc.zoho.use (push, refresh, bank, bills, contacts), acc.zoho.view (Check now), master.parties.zoho_link.use (contact lookup).
+    // Connect, disconnect, test and sync stay Admin only. The database functions below still check the person again.
+    const isAdminRole = String(role) === 'admin' || String(role) === 'finance'
+    const tick = async (key: string) => isAdminRole || (await asUser.rpc('can', { p_key: key })).data === true
+    const noTick = () => fail(403, "You don't have the Zoho tick. Ask an Admin to give it in Users.")
+    // 16 Dec (ZF1): live Zoho reads for the Finance screens show money, so they are Admin only (staff never see money).
+    if (['bank_balances', 'bank_transactions', 'report'].includes(action) && String(role) !== 'admin') return fail(403, 'Only an Admin can read these figures from Zoho.')
+    const needed = action === 'money_check' ? ['acc.zoho.view', 'acc.zoho.use'] : action === 'contacts' ? ['master.parties.zoho_link.use', 'acc.zoho.use'] : action === 'ledger' ? ['cust.statement.view', 'acc.zoho.use'] : ['acc.zoho.use']
+    if (!['connect', 'disconnect', 'test', 'sync', 'bank_balances', 'bank_transactions', 'report'].includes(action)) {
+      let ok = isAdminRole
+      for (const k of needed) if (!ok && (await tick(k))) ok = true
+      if (!ok) return noTick()
+    }
     const co = await companyOf(svc, tenantId as string)
     const c = await loadCfg(svc, co)
 
@@ -153,10 +182,130 @@ Deno.serve(async (req) => {
 
     if (action === 'sync') return json(await loadEverything(svc, c, tok, tenantId as string, co))
 
+    // ZF1 (UNTESTED LIVE). Read-only: every Zoho bank account with its balance, as Zoho shows it now.
+    if (action === 'bank_balances') {
+      const r = await zoho(c, tok, 'GET', '/bankaccounts')
+      const accounts = ((r.bankaccounts ?? []) as Record<string, unknown>[]).filter((a) => a.is_active !== false).map((a) => ({
+        account_id: String(a.account_id), name: String(a.account_name ?? ''), type: String(a.account_type ?? ''), currency: String(a.currency_code ?? 'INR'),
+        balance: Number(a.balance ?? 0), bank_balance: a.bank_balance == null ? null : Number(a.bank_balance),
+      }))
+      return json({ accounts, read_at: new Date().toISOString() })
+    }
+
+    // ZB1 (UNTESTED LIVE). Read-only: ALL transactions (matched and unmatched) of every active bank account, for a period of at most 100 days.
+    // Zoho is asked per account; the dates are applied here as well, so the answer is right whatever the Zoho filter does. Nothing is written.
+    if (action === 'bank_transactions') {
+      const from = String(body.from ?? ''), to = String(body.to ?? '')
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail(400, 'Pick a period.')
+      if ((Date.parse(to) - Date.parse(from)) / 86400000 > 100) return fail(400, 'Ask for 100 days or less.')
+      const accts = ((await zoho(c, tok, 'GET', '/bankaccounts')).bankaccounts ?? []) as Record<string, unknown>[]
+      const transactions: Record<string, unknown>[] = []
+      for (const a of accts) {
+        if (a.is_active === false) continue
+        for (let page = 1; page < 6; page++) {
+          const r = await zoho(c, tok, 'GET', '/banktransactions', { account_id: String(a.account_id), sort_column: 'date', sort_order: 'D', page: String(page), per_page: '200' })
+          const list = (r.banktransactions ?? []) as Record<string, unknown>[]
+          for (const x of list) {
+            const d = String(x.date ?? '')
+            if (d < from || d > to) continue
+            transactions.push({
+              txn_id: String(x.transaction_id), account_id: String(x.account_id ?? a.account_id), account_name: String(x.account_name ?? a.account_name ?? ''), date: d, amount: Math.abs(Number(x.amount ?? 0)),
+              direction: String(x.debit_or_credit ?? 'credit').toLowerCase() === 'debit' ? 'out' : 'in', status: String(x.status ?? '').toLowerCase(),
+              description: String(x.description ?? ''), payee: String(x.payee ?? ''), reference: String(x.reference_number ?? ''), currency: String(x.currency_code ?? a.currency_code ?? 'INR'),
+            })
+          }
+          const oldest = list.length ? String(list[list.length - 1].date ?? '') : ''
+          if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page || (oldest && oldest < from)) break
+        }
+      }
+      return json({ transactions, from, to, read_at: new Date().toISOString() })
+    }
+
+    // ZF1/ZF2 (UNTESTED LIVE). Read-only: a Zoho report for a period. kinds: pnl (Profit and Loss), balancesheet, cashflow.
+    // The answer is the report's top-level sections (name, total, and the lines under each, one level), plus net_profit for pnl,
+    // found by its name. Nothing is written anywhere.
+    if (action === 'report') {
+      const kind = String(body.kind ?? '')
+      const from = String(body.from ?? ''), to = String(body.to ?? '')
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail(400, 'Pick a period.')
+      const spec: Record<string, { path: string; params: Record<string, string>; key: string }> = {
+        pnl: { path: '/reports/profitandloss', params: { from_date: from, to_date: to, cash_based: 'false' }, key: 'profit_and_loss' },
+        balancesheet: { path: '/reports/balancesheet', params: { date: to, cash_based: 'false' }, key: 'balance_sheet' },
+        cashflow: { path: '/reports/cashflow', params: { from_date: from, to_date: to }, key: 'cash_flow' },
+      }
+      const sp = spec[kind]
+      if (!sp) return fail(400, 'Unknown report.')
+      const r = await zoho(c, tok, 'GET', sp.path, sp.params)
+      const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+      let list: unknown = r[sp.key]
+      if (!Array.isArray(list)) list = Object.values(r).find((v) => Array.isArray(v) && v.length && typeof (v as Record<string, unknown>[])[0] === 'object' && 'name' in ((v as Record<string, unknown>[])[0] ?? {}))
+      const sections = ((Array.isArray(list) ? list : []) as Record<string, unknown>[]).map((x) => ({
+        name: String(x.name ?? ''), total: num(x.total),
+        lines: (Array.isArray(x.account_transactions) ? (x.account_transactions as Record<string, unknown>[]) : []).slice(0, 40).map((y) => ({ name: String(y.name ?? ''), total: num(y.total) })),
+      }))
+      const net = sections.find((x) => /^net\s*(profit|loss|income)/i.test(x.name.trim()))?.total ?? null
+      return json({ kind, from, to, sections, net_profit: kind === 'pnl' ? net : null, read_at: new Date().toISOString() })
+    }
+
     if (action === 'contacts') {
       const gst = String(body.gstin ?? '').trim()
       const r = await zoho(c, tok, 'GET', '/contacts', gst ? { gst_no: gst } : { contact_name_contains: String(body.name ?? '') })
       return json({ contacts: (r.contacts ?? []).slice(0, 10).map((x: Record<string, string>) => ({ contact_id: x.contact_id, contact_name: x.contact_name, gst_no: x.gst_no })) })
+    }
+
+    // 1268 (UNTESTED LIVE). Read-only: a party's ledger as Zoho Books holds it, for the Parties > Ledger tab. The database decides first,
+    // as the signed-in user, whether this person may see the ledger (Admin, or the Customer statement tick) and which Zoho contact the
+    // party is linked to. Then Zoho is only read: invoices and debit notes, credit notes, customer payments, bills, vendor credits and
+    // vendor payments of that one contact, plus the contact's own GST treatment and outstanding amounts. Nothing is written anywhere.
+    if (action === 'ledger') {
+      const { data: led, error: lerr } = await asUser.rpc('party_ledger', { p_party: body.party_id })
+      if (lerr) return fail(403, lerr.message)
+      const cid = String(((led ?? {}) as { party?: { zoho_contact_id?: string | null } }).party?.zoho_contact_id ?? '')
+      if (!cid) return fail(404, 'This party is not linked to a Zoho contact. Link it in the Parties master first.')
+      const all = async (path: string, keys: string[], params: Record<string, string>) => {
+        const out: Record<string, unknown>[] = []
+        for (let page = 1; page <= 10; page++) {
+          const r = await zoho(c, tok, 'GET', path, { ...params, page: String(page), per_page: '200' })
+          const k = keys.find((x) => Array.isArray(r[x]))
+          out.push(...((k ? r[k] : []) as Record<string, unknown>[]))
+          if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
+        }
+        return out
+      }
+      const live = (x: Record<string, unknown>) => !['draft', 'void'].includes(String(x.status ?? '').toLowerCase())
+      // INR: the base-currency figure when Zoho gives it, else the document total at its own rate
+      const inr = (x: Record<string, unknown>, tot: string, bcy: string) => {
+        const b = Number(x[bcy]); if (x[bcy] != null && !Number.isNaN(b)) return Math.round(b * 100) / 100
+        const rate = Number(x.exchange_rate) || 1
+        return Math.round(Number(x[tot] ?? 0) * rate * 100) / 100
+      }
+      const doc = (kind: string, x: Record<string, unknown>, no: string, tot = 'total', bcy = 'bcy_total') => ({
+        kind, date: String(x.date ?? '').slice(0, 10), ref: String(x[no] ?? kind), booking: (x.reference_number as string) || null,
+        currency: String(x.currency_code ?? 'INR'), amount: Number(x[tot] ?? 0), amount_inr: inr(x, tot, bcy), utr: null as string | null,
+      })
+      const contact = ((await zoho(c, tok, 'GET', `/contacts/${cid}`)).contact ?? {}) as Record<string, unknown>
+      const [invs, cns, cps, bills, vcs, vps] = await Promise.all([
+        all('/invoices', ['invoices'], { customer_id: cid }),
+        all('/creditnotes', ['creditnotes'], { customer_id: cid }),
+        all('/customerpayments', ['customerpayments'], { customer_id: cid }),
+        all('/bills', ['bills'], { vendor_id: cid }),
+        all('/vendorcredits', ['vendor_credits', 'vendorcredits'], { vendor_id: cid }),
+        all('/vendorpayments', ['vendorpayments'], { vendor_id: cid }),
+      ])
+      const docs = [
+        ...invs.filter(live).map((x) => doc(/debit/i.test(String(x.invoice_type ?? x.type ?? '')) ? 'Debit note' : 'Sales invoice', x, 'invoice_number')),
+        ...cns.filter(live).map((x) => doc('Credit note', x, 'creditnote_number')),
+        ...cps.map((x) => ({ ...doc('Receipt', x, 'payment_number', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
+        ...bills.filter(live).map((x) => doc('Vendor bill', x, 'bill_number')),
+        ...vcs.filter(live).map((x) => doc('Vendor credit', x, 'vendor_credit_number')),
+        ...vps.map((x) => ({ ...doc('Payment made', x, 'payment_number', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
+      ].filter((d) => d.date && d.amount_inr)
+      const n = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+      return json({
+        docs, read_at: new Date().toISOString(),
+        contact: { name: contact.contact_name ?? null, gst_treatment: contact.gst_treatment ?? null, gst_no: contact.gst_no ?? null, currency: contact.currency_code ?? null,
+          outstanding_receivable: n(contact.outstanding_receivable_amount), outstanding_payable: n(contact.outstanding_payable_amount) },
+      })
     }
 
     // "Check now": anyone the database lets read the Zoho check (Admin, or the Zoho tick) may run it. Read-only on Zoho.
@@ -172,6 +321,14 @@ Deno.serve(async (req) => {
       const { error: gate } = await asUser.rpc('zoho_bank_queue')
       if (gate) return fail(403, 'You are not allowed to match bank lines.')
       return json({ message: await readBankLines(svc, c, tok, tenantId as string) })
+    }
+
+    // 1163 (UNTESTED LIVE). Read the vendor bills Zoho holds and let the database SUGGEST the booking for each (line booking number or BL).
+    // Read-only on Zoho: nothing is created, changed or matched there. A person confirms each suggestion in the ERP.
+    if (action === 'bills_sync') {
+      const { error: gate } = await asUser.rpc('zoho_bill_feed_queue')
+      if (gate) return fail(403, 'You are not allowed to match Zoho bills.')
+      return json({ message: await readBills(svc, c, tok, tenantId as string) })
     }
 
     // Z5 (UNTESTED LIVE). The ONE place a payment is written into Zoho: one approved match, on the user's own click.
@@ -239,6 +396,10 @@ Deno.serve(async (req) => {
         const ids = lines.map((l) => l.item_id).filter(Boolean)
         const { data: items } = await svc.from('invoice_items').select(`id, name, ${col}`).in('id', ids as string[])
         const rksInr = !!inv.ff_shipment_id // RKS invoices are pushed in INR (C8)
+        // 17 Dec: the bill-to party's GST treatment (Parties master, SQL 1268) goes to Zoho with the invoice; blank = Zoho keeps the contact's own
+        const { data: pt } = await svc.from('parties').select('gst_treatment').eq('id', String(inv.party_id ?? '')).maybeSingle()
+        const gstTreat = (pt as { gst_treatment?: string | null } | null)?.gst_treatment ?? null
+        const sez = gstTreat === 'business_sez' || gstTreat === 'sez_developer'
         const lineItems = []
         for (const l of lines) {
           const it = items?.find((x) => x.id === l.item_id) as Record<string, string> | undefined
@@ -246,18 +407,23 @@ Deno.serve(async (req) => {
           if (!zid) return fail(409, `The item "${it?.name ?? l.particulars}" has no Zoho item id for ${co}. Run Reload (Settings > Zoho).`)
           const treat = String(inv.tax_treatment)
           const gst = Number(l.gst_rate)
-          const taxId = treat === 'ZERO_RATED_LUT' ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
-          if (treat !== 'ZERO_RATED_LUT' && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
+          // an SEZ line at 0% is a zero-rated supply under LUT: no Zoho tax on the line
+          const noTax = treat === 'ZERO_RATED_LUT' || (sez && gst === 0)
+          const taxId = noTax ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
+          if (!noTax && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
           const qty = Number(l.qty)
+          // 17 Dec: a name changed on this invoice only goes to Zoho as the line's name; the Zoho item and the ERP item master keep theirs
+          const nm = String(l.particulars ?? '').trim()
+          const ownName = nm && nm !== String(it?.name ?? '').trim() ? { name: nm } : {}
           if (rksInr) {
             // RKS (C8): a Zoho invoice has ONE currency, so it goes in as an INR invoice. Each line is converted at its own rate; the original currency and rate stay in the line description.
             const inrAmt = l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100
             const pct = Number(l.discount_pct) || 0
             const orig = String(l.currency) !== 'INR' ? `${l.currency} ${Number(l.rate).toFixed(2)} x ${qty} @ ${Number(l.ex_rate)} INR` : ''
             const desc = [l.narration, orig].filter(Boolean).join(' | ')
-            lineItems.push({ item_id: zid, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+            lineItems.push({ item_id: zid, ...ownName, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
           } else {
-            lineItems.push({ item_id: zid, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+            lineItems.push({ item_id: zid, ...ownName, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
           }
         }
         const curId = rksInr ? undefined : m('currency', String(inv.currency))
@@ -266,11 +432,19 @@ Deno.serve(async (req) => {
           line_items: lineItems, notes: [ship.booking_ref ? `Booking ${ship.booking_ref}` : '', inv.notes ?? ''].filter(Boolean).join('\n') || undefined, ...(curId ? { currency_id: curId } : {}), ...(!rksInr && inv.currency !== 'INR' ? { exchange_rate: Number(inv.fx_rate) } : {}),
         }
         // Custom fields only where an Admin stored the Zoho field id (Settings); a field with no mapping is not sent. Payment terms are on hold and not sent.
+        if (gstTreat) {
+          payload.gst_treatment = gstTreat
+          if (gstTreat !== 'overseas' && gstTreat !== 'consumer' && gstTreat !== 'business_none' && inv.party_gstin) payload.gst_no = String(inv.party_gstin)
+        }
         const cf = (key: string, value: unknown) => { const id = m('custom_field', key); return id && value != null && String(value) !== '' ? [{ customfield_id: id, value: String(value) }] : [] }
         const fields = [...cf('booking_number', ship.booking_ref), ...cf('direction', ship.booking_type ?? ship.mode), ...cf('containers', ship.containers), ...cf('pol', ship.pol ?? ship.origin), ...cf('pod', ship.fpod ?? ship.destination)]
         if (fields.length) payload.custom_fields = fields
         // POST creates a DRAFT; PUT (only after Zoho was just seen showing Draft) updates that same draft. Nothing here sends, issues or deletes anything.
-        z = mode === 'update' ? (await zoho(c, tok, 'PUT', `/invoices/${zInvId}`, {}, payload)).invoice : (await zoho(c, tok, 'POST', '/invoices', {}, payload)).invoice
+        // 17 Dec: an RKS tax invoice keeps its ERP number in Zoho too (RKS2627056 ...), so Zoho's own auto number is not used for it
+        const ownNo = /^RKS\d{7,}$/.test(erpRef)
+        if (ownNo) payload.invoice_number = erpRef
+        const q: Record<string, string> = ownNo ? { ignore_auto_number_generation: 'true' } : {}
+        z = mode === 'update' ? (await zoho(c, tok, 'PUT', `/invoices/${zInvId}`, q, payload)).invoice : (await zoho(c, tok, 'POST', '/invoices', q, payload)).invoice
       }
       const { data: me } = await asUser.from('profiles').select('name').eq('id', (await asUser.auth.getUser()).data.user?.id ?? '').maybeSingle()
       await svc.rpc('record_zoho_push', { p_id: body.invoice_id, p_zoho_id: z!.invoice_id, p_zoho_number: z!.invoice_number, p_status: STATUS[String(z!.status)] ?? 'Draft', p_by: me?.name ?? null })
@@ -332,25 +506,51 @@ Deno.serve(async (req) => {
   }
 })
 
+/**
+ * The scheduled jobs (hourly status sweep, nightly money check) are allowed with the service key, the ZOHO_CRON_KEY edge secret,
+ * or the zoho_cron_key held in Supabase Vault (the same Vault entry the database cron sends). Keeping the key in Vault means the
+ * database and this function read one value and nobody has to copy it into an edge secret by hand. Compared in constant time.
+ */
+async function cronAllowed(svc: Svc, auth: string): Promise<boolean> {
+  const key = auth.replace(/^Bearer\s+/i, '').trim()
+  if (!key) return false
+  const same = (a: string, b: string) => {
+    if (!a || !b || a.length !== b.length) return false
+    let d = 0
+    for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i)
+    return d === 0
+  }
+  if (same(key, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '') || same(key, Deno.env.get('ZOHO_CRON_KEY') ?? '')) return true
+  const { data } = await svc.rpc('zoho_secret_get', { p_name: 'zoho_cron_key' })
+  return same(key, String(data ?? ''))
+}
+
 async function companyOf(svc: ReturnType<typeof createClient>, tenantId: string): Promise<Co> {
   const { data } = await svc.from('company_settings').select('legal_name').eq('tenant_id', tenantId).maybeSingle()
-  return /^rks/i.test(String(data?.legal_name ?? '')) ? 'RKS' : 'KINETIC'
+  const name = String(data?.legal_name ?? '')
+  if (/^rks/i.test(name)) return 'RKS'
+  if (/^kinetic/i.test(name)) return 'KINETIC'
+  // 17 Dec: every other company (Fedrex, and any added later) gets its own slot from its tenant id. Before, all of them were
+  // 'KINETIC' and would have read, overwritten or deleted Kinetic's Zoho logins.
+  return 'T' + tenantId.replace(/[^0-9a-f]/gi, '').slice(0, 8).toUpperCase()
 }
 
 /** Taxes, currencies, items and contacts, read from Zoho and matched into the ERP. Returns the figures for the result screen. */
 async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, co: Co) {
   let taxes = 0, currencies = 0, itemsMatched = 0, itemsTotal = 0, contactsMatched = 0, contactsUnmatched = 0
+  const problems: string[] = []
   for (const t of (await zoho(c, tok, 'GET', '/settings/taxes')).taxes ?? []) {
     const pct = Number(t.tax_percentage)
     const name = String(t.tax_name ?? '').toUpperCase()
     if (pct !== 5 && pct !== 18) continue
     const key = name.includes('IGST') ? `IGST${pct}` : t.tax_type === 'tax_group' || name.includes('GST') ? `GST${pct}` : null
-    if (key) { await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'tax', p_key: key, p_zoho_id: t.tax_id, p_name: t.tax_name }); taxes++ }
+    if (key && (await wrote(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'tax', p_key: key, p_zoho_id: t.tax_id, p_name: t.tax_name }), 'tax mappings', problems))) taxes++
   }
   for (const cu of (await zoho(c, tok, 'GET', '/settings/currencies')).currencies ?? []) {
-    if (['INR', 'USD'].includes(cu.currency_code)) { await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }); currencies++ }
+    if (['INR', 'USD'].includes(cu.currency_code) && (await wrote(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }), 'currency mappings', problems))) currencies++
   }
-  // Items (UNTESTED LIVE, Z2): name, SAC and unit only, never a rate. RKS's ids came from the workbook, so they are CONFIRMED against Zoho; Kinetic's are matched by exact name.
+  // Items (UNTESTED LIVE, Z2): name, SAC and unit only, never a rate. RKS's ids came from the workbook, so they are CONFIRMED against Zoho.
+  // KR7 (SQL 1276): every other company (Kinetic) takes its whole Invoice Items list from its own Zoho: zoho_ingest_items adds, renames and retires them.
   const zItems = new Map<string, string>()
   const zIds = new Set<string>()
   const itemRows: Record<string, unknown>[] = []
@@ -358,17 +558,25 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
     const r = await zoho(c, tok, 'GET', '/items', { page: String(page), per_page: '200' })
     for (const it of r.items ?? []) {
       zItems.set(String(it.name).trim().toLowerCase(), it.item_id); zIds.add(String(it.item_id))
-      itemRows.push({ item_id: it.item_id, name: it.name, sku: it.sku ?? null, sac: it.hsn_or_sac ?? null, unit: it.unit ?? null, status: it.status ?? null, purchase_account_id: it.purchase_account_id ?? null, purchase_account_name: it.purchase_account_name ?? null })
+      itemRows.push({ item_id: it.item_id, name: it.name, tax_percentage: it.tax_percentage ?? null, sku: it.sku ?? null, sac: it.hsn_or_sac ?? null, unit: it.unit ?? null, status: it.status ?? null, purchase_account_id: it.purchase_account_id ?? null, purchase_account_name: it.purchase_account_name ?? null })
     }
     if (!r.page_context?.has_more_page) break
   }
-  await svc.rpc('zoho_ingest_items', { p_tenant: tenantId, p_company: co.toLowerCase(), p_rows: itemRows, p_full: true })
-  const { data: mine } = await svc.from('invoice_items').select('id, name, zoho_item_id_rks').eq('active', true)
+  await saved(svc.rpc('zoho_ingest_items', { p_tenant: tenantId, p_company: co.toLowerCase(), p_rows: itemRows, p_full: true }), 'items', problems)
+  const { data: mine } = await svc.from('invoice_items').select('id, name, zoho_item_id_rks, zoho_item_id_kinetic').eq('tenant_id', tenantId).eq('active', true) // KR7: this company's own items only
   itemsTotal = mine?.length ?? 0
   for (const it of mine ?? []) {
-    if (co === 'RKS') { if (it.zoho_item_id_rks && zIds.has(String(it.zoho_item_id_rks))) itemsMatched++; continue }
-    const id = zItems.get(String(it.name).trim().toLowerCase())
-    if (id) { await svc.rpc('record_zoho_item', { p_item: it.id, p_company: 'kinetic', p_zoho_id: id }); itemsMatched++ }
+    if (co === 'RKS') {
+      if (it.zoho_item_id_rks && zIds.has(String(it.zoho_item_id_rks))) { itemsMatched++; continue }
+      // 16 Dec: the ids first loaded from the item workbook belonged to another Zoho organisation (kept in zoho_item_id_source).
+      // An item whose id is not in this organisation is linked on an EXACT name match only (case and outer spaces ignored);
+      // anything looser is left for Accounts (see docs/SIDD_NOTES_ZOHO.md).
+      const exact = zItems.get(String(it.name).trim().toLowerCase())
+      if (exact) { await svc.rpc('record_zoho_item', { p_item: it.id, p_company: 'rks', p_zoho_id: exact }); itemsMatched++ }
+      continue
+    }
+    // KR7: Kinetic's items were made from its own Zoho by zoho_ingest_items, so they are already linked; nothing is matched by name.
+    if (it.zoho_item_id_kinetic && zIds.has(String(it.zoho_item_id_kinetic))) itemsMatched++
   }
   // Contacts (UNTESTED LIVE, Z2): the rows go to the database, which matches by GSTIN / Zoho id (never by name), makes SUGGESTED links for an Admin to approve,
   // and lets Zoho's GSTIN replace the ERP's on a linked party (logged). Nothing is written to Zoho.
@@ -378,12 +586,15 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
     for (const x of r.contacts ?? []) contactRows.push({ contact_id: x.contact_id, name: x.contact_name, gstin: x.gst_no ?? null, gst_treatment: x.gst_treatment ?? null, place_of_supply: x.place_of_contact ?? null, email: x.email ?? null, phone: x.phone ?? x.mobile ?? null, contact_type: x.contact_type ?? null, status: x.status ?? null })
     if (!r.page_context?.has_more_page) break
   }
-  const { data: ing } = await svc.rpc('zoho_ingest_contacts', { p_tenant: tenantId, p_rows: contactRows, p_full: true })
+  const ing = await saved(svc.rpc('zoho_ingest_contacts', { p_tenant: tenantId, p_rows: contactRows, p_full: true }), 'contacts', problems)
   const sug = Number((ing as { new_suggestions?: number } | null)?.new_suggestions ?? 0)
   contactsMatched = contactRows.length
   contactsUnmatched = sug
-  await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: c.dc, p_org: null, p_error: null, p_matched: itemsMatched, p_unmatched: itemsTotal - itemsMatched })
-  return { message: `Loaded: ${taxes} tax mappings, ${currencies} currencies, items ${itemsMatched}/${itemsTotal}, contacts read ${contactsMatched} (${contactsUnmatched} new links waiting for an Admin to approve).`, taxes, currencies, itemsMatched, itemsTotal, contactsMatched, contactsUnmatched }
+  // Reload used to send p_org null, which blanked the organisation name on Settings > Zoho. Read it once and keep it.
+  const orgName = await zoho(c, tok, 'GET', `/organizations/${c.orgId}`).then((o) => (o.organization?.name as string | undefined) ?? null).catch(() => null)
+  await saved(svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: c.dc, p_org: orgName, p_error: null, p_matched: itemsMatched, p_unmatched: itemsTotal - itemsMatched }), 'connection status', problems)
+  const notSaved = problems.length ? ` Read from Zoho but NOT saved in ShippingDesk: ${problems.join('; ')}. The database part for this is probably not installed yet.` : ''
+  return { message: `Loaded: ${taxes} tax mappings, ${currencies} currencies, items ${itemsMatched}/${itemsTotal}, contacts read ${contactsMatched} (${contactsUnmatched} new links waiting for an Admin to approve).${notSaved}`, taxes, currencies, itemsMatched, itemsTotal, contactsMatched, contactsUnmatched, notSaved: problems }
 }
 
 /**
@@ -459,33 +670,59 @@ async function runMoneyCheck(svc: Svc, c: Cfg, tok: string, tenantId: string, so
       if (/does not exist|not found|invalid/i.test(msg)) rows.push({ invoice_id: i.id, found: false }); else throw e
     }
   }
-  const { data: res } = await svc.rpc('zoho_ingest_check', { p_tenant: tenantId, p_rows: rows, p_source: source, p_by: by })
+  const { data: res, error: checkErr } = await svc.rpc('zoho_ingest_check', { p_tenant: tenantId, p_rows: rows, p_source: source, p_by: by })
+  if (checkErr) throw new Error(`Zoho was read, but the check could not be saved in ShippingDesk (${checkErr.message})`)
   const open: Record<string, unknown>[] = []
   for (let page = 1; page < 200; page++) {
     const r = await zoho(c, tok, 'GET', '/invoices', { status: 'unpaid', page: String(page), per_page: '200' })
     for (const x of r.invoices ?? []) open.push({ invoice_id: x.invoice_id, contact_id: x.customer_id, contact_name: x.customer_name, number: x.invoice_number, date: x.date, due_date: x.due_date, total: x.total, balance: x.balance, currency: x.currency_code, status: x.status })
     if (!r.page_context?.has_more_page) break
   }
-  await svc.rpc('zoho_ingest_receivables', { p_tenant: tenantId, p_rows: open })
+  const { error: recErr } = await svc.rpc('zoho_ingest_receivables', { p_tenant: tenantId, p_rows: open })
+  if (recErr) throw new Error(`Zoho's ${open.length} open invoice(s) were read but could not be saved in ShippingDesk (${recErr.message})`)
   const k = (res ?? {}) as { checked?: number; mismatches?: number; new_payment_suggestions?: number }
   let bank = ''
-  try { bank = ' ' + await readBankLines(svc, c, tok, tenantId) } catch { bank = ' Bank lines could not be read.' }
+  try { bank = ' ' + await readBankLines(svc, c, tok, tenantId) } catch (e) { bank = ` Bank lines could not be read (${e instanceof Error ? e.message : 'error'}).` }
   return `Checked ${k.checked ?? 0} invoice(s): ${k.mismatches ?? 0} differ, ${k.new_payment_suggestions ?? 0} new payment suggestion(s); ${open.length} open invoice(s) read.${bank}`
 }
 
 // Z5 (UNTESTED LIVE): unmatched bank credits as Zoho lists them. Read-only.
+// 16 Dec: Zoho answers "The account does not exist." when uncategorized lines are asked for without an account, so each active
+// bank account is read in turn (GET /bankaccounts, then GET /banktransactions per account).
 async function readBankLines(svc: Svc, c: Cfg, tok: string, tenantId: string): Promise<string> {
   const rows: Record<string, unknown>[] = []
-  for (let page = 1; page < 50; page++) {
-    const r = await zoho(c, tok, 'GET', '/banktransactions', { status: 'uncategorized', page: String(page), per_page: '200' })
-    for (const x of (r.banktransactions ?? []) as Record<string, unknown>[]) {
-      if (String(x.debit_or_credit ?? 'credit').toLowerCase() !== 'credit') continue
-      rows.push({ txn_id: x.transaction_id, account_id: x.account_id, account_name: x.account_name, date: x.date, amount: x.amount, currency: x.currency_code ?? null, description: x.description ?? null, reference: x.reference_number ?? null, payee: x.payee ?? null })
+  const accts = ((await zoho(c, tok, 'GET', '/bankaccounts')).bankaccounts ?? []) as Record<string, unknown>[]
+  for (const a of accts) {
+    if (a.is_active === false || String(a.account_type ?? 'bank').toLowerCase() !== 'bank') continue
+    for (let page = 1; page < 50; page++) {
+      const r = await zoho(c, tok, 'GET', '/banktransactions', { account_id: String(a.account_id), status: 'uncategorized', page: String(page), per_page: '200' })
+      for (const x of (r.banktransactions ?? []) as Record<string, unknown>[]) {
+        if (String(x.debit_or_credit ?? 'credit').toLowerCase() !== 'credit') continue
+        rows.push({ txn_id: x.transaction_id, account_id: x.account_id ?? a.account_id, account_name: x.account_name ?? a.account_name, date: x.date, amount: x.amount, currency: x.currency_code ?? null, description: x.description ?? null, reference: x.reference_number ?? null, payee: x.payee ?? null })
+      }
+      if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
     }
-    if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
   }
   const { data: res, error } = await svc.rpc('zoho_ingest_bank_lines', { p_tenant: tenantId, p_rows: rows })
   if (error) throw new Error(error.message)
   const k = (res ?? {}) as { lines?: number; proposals?: number }
   return `Read ${k.lines ?? 0} unmatched bank line(s); ${k.proposals ?? 0} new proposal(s).`
+}
+
+/** 1163: the last 180 days of vendor bills from Zoho (read only), handed to zoho_ingest_bill_feed, which suggests a booking for each. */
+async function readBills(svc: Svc, c: Cfg, tok: string, tenantId: string): Promise<string> {
+  const rows: Record<string, unknown>[] = []
+  const from = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10)
+  for (let page = 1; page < 50; page++) {
+    const r = await zoho(c, tok, 'GET', '/bills', { date_start: from, page: String(page), per_page: '200' })
+    for (const x of (r.bills ?? []) as Record<string, unknown>[]) {
+      if (String(x.status ?? '').toLowerCase() === 'void') continue
+      rows.push({ bill_id: x.bill_id, bill_number: x.bill_number ?? null, reference_number: x.reference_number ?? null, notes: x.notes ?? null, vendor_name: x.vendor_name ?? null, vendor_id: x.vendor_id ?? null, date: x.date ?? null, total: x.total ?? null, currency: x.currency_code ?? null, status: x.status ?? null })
+    }
+    if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
+  }
+  const { data: res, error } = await svc.rpc('zoho_ingest_bill_feed', { p_tenant: tenantId, p_rows: rows })
+  if (error) throw new Error(error.message)
+  const k = (res ?? {}) as { bills?: number; suggestions?: number }
+  return `Read ${k.bills ?? 0} Zoho bill(s); ${k.suggestions ?? 0} with a suggested booking.`
 }

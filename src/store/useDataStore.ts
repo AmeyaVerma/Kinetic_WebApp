@@ -3,6 +3,9 @@
    mirroring the actions the Supabase layer will expose later.
    State resets on refresh (same contract as the v5 prototype).  */
 
+import { coalesce } from '../lib/coalesce'
+import { isStandInNo } from '../lib/containerSlots'
+import { plainStepName } from '../lib/stepProgress'
 import { loadContainerTypes, loadRequestDates, sortNewestFirst } from '../lib/bookingOrder'
 import { numbersInDetails, withContainerNumber } from '../lib/containerNo'
 import { create } from 'zustand'
@@ -18,6 +21,11 @@ function forCompany(q: any): any {
   return id ? q.eq('tenant_id', id) : q
 }
 import { syncApprovals, markSynced, rowToApproval } from './approvalSync'
+import { ffRulesOn } from '../lib/company'
+/** Ameya 14 Dec: RKS asks for no approval when a document is uploaded. KR2: the same at Kinetic (RKS rules company). */
+function rksDocsFree(): boolean {
+  return ffRulesOn(useAuthStore.getState().activeCompanyId)
+}
 import type {
   ActivityEntry,
   AgentRecord,
@@ -156,6 +164,7 @@ function rowToParty(row: any): Party {
     exporterImporterClass: row.exporter_importer_class,
     exporterImporterType: row.exporter_importer_type,
     typeOfFirm: row.type_of_firm,
+    industry: row.industry ?? null,
     msmeType: row.msme_type,
     msmeNo: row.msme_no,
     cin: row.cin,
@@ -164,6 +173,11 @@ function rowToParty(row: any): Party {
     dobOrIncorporationDate: row.dob_or_incorporation_date,
     remarks: row.remarks,
     partyRole: row.party_role,
+    customerType: row.customer_type ?? null,
+    gstTreatment: row.gst_treatment ?? null,
+    tdsSection: row.tds_section ?? null,
+    openingBalance: row.opening_balance == null ? null : Number(row.opening_balance),
+    openingBalanceDate: row.opening_balance_date ?? null,
   }
 }
 
@@ -190,6 +204,18 @@ function toCustomerRecord(party: any, acct: any | undefined): CustomerRecord {
     legalName: party.legal_name ?? '',
     displayName: party.display_name ?? party.legal_name ?? '',
     roles: customerRolesOf(party.party_role ?? null),
+    tags: (party.roles as string[] | null) ?? [],
+    pan: party.pan ?? null,
+    gstin: party.gstin ?? null,
+    iec: party.iec ?? null,
+    country: party.country ?? null,
+    city: party.city ?? null,
+    state: party.state ?? null,
+    email: party.email ?? null,
+    customerType: party.customer_type ?? null,
+    gstTreatment: party.gst_treatment ?? null,
+    gstNoneConfirmedAt: party.gst_none_confirmed_at ?? null,
+    partyType: party.party_type ?? null,
     industry: a.industry ?? '',
     parentId: null,
     taxId: party.gstin ?? party.tax_id ?? '',
@@ -309,6 +335,11 @@ function rowToPartyDocument(row: any): PartyDocument {
     storagePath: row.storage_path,
     uploadedBy: row.uploaded_by,
     uploadedAt: row.uploaded_at,
+    fromPortal: row.from_portal === true,
+    reviewStatus: row.review_status ?? null,
+    reviewNote: row.review_note ?? null,
+    docKind: row.doc_kind ?? null,
+    expiresOn: row.expires_on ?? null,
   }
 }
 
@@ -354,6 +385,7 @@ function rowToBooking(row: any): Booking {
     bookingRef: row.booking_ref,
     module: row.module,
     direction: row.direction,
+    crossTrade: row.cross_trade ?? false,
     bookingPartyId: row.booking_party_id,
     bookingPartyName: row.booking_party_name,
     bookingDate: row.booking_date,
@@ -392,7 +424,7 @@ function rowToBooking(row: any): Booking {
     vesselLegs: row.vessel_legs ?? undefined,
     containerType: row.container_type,
     containerQty: row.container_qty,
-    containerNos: row.container_nos ?? [],
+    containerNos: ((row.container_nos ?? []) as string[]).filter((n) => !isStandInNo(n)),
     commodity: row.commodity,
     hsCode: row.hs_code,
     packages: row.packages,
@@ -469,6 +501,7 @@ function bookingToInsertRow(b: Booking) {
     booking_ref: b.bookingRef,
     module: b.module,
     direction: b.direction,
+    cross_trade: !!b.crossTrade,
     booking_party_id: b.bookingPartyId,
     booking_party_name: b.bookingPartyName,
     booking_date: b.bookingDate || null,
@@ -797,12 +830,13 @@ function rowToFfShipment(row: any): FfShipment {
     ciReceived: !!row.ci_received,
     plPath: row.pl_path ?? null,
     plReceived: !!row.pl_received,
-    lcNext: row.lc_next ?? null,
-    lcStage: row.lc_stage ?? null,
+    // 40 / 53 / 152: stage and step labels never carry "(optional)"
+    lcNext: row.lc_next ? plainStepName(row.lc_next) : null,
+    lcStage: row.lc_stage ? plainStepName(row.lc_stage) : null,
     lcDone: row.lc_done ?? 0,
     lcTotal: row.lc_total ?? 0,
     lcClosed: row.lc_closed ?? false,
-    lcLastStep: row.lc_last_step ?? null,
+    lcLastStep: row.lc_last_step ? plainStepName(row.lc_last_step) : null,
     lcLastDate: row.lc_last_date ?? null,
     lcLastBy: row.lc_last_by ?? null,
     portOfLoading: row.port_of_loading ?? null,
@@ -873,7 +907,7 @@ function rowToFfShipment(row: any): FfShipment {
     ddOutcome: row.dd_outcome,
     doIssued: row.do_issued,
     podCaptured: row.pod_captured,
-    sellAmount: row.sell_amount,
+    sellAmount: row.sell_amount ?? 0, // blank for staff since 0831
     daysOfCredit: row.days_of_credit ?? undefined,
     vendorLines: [], // fetched/merged separately (ff_vendor_lines)
     clientInvoiced: row.client_invoiced,
@@ -913,6 +947,7 @@ function rowToFfShipment(row: any): FfShipment {
     surveyorName: row.surveyor_name ?? undefined,
     emptyContainerYardOrigin: row.empty_container_yard_origin ?? undefined,
     croValidTill: row.cro_valid_till ?? undefined,
+    doValidUpto: row.do_valid_upto ?? undefined,
     vesselId: row.vessel_id ?? null,
     voyageId: row.voyage_id ?? null,
     masterRepick: row.master_repick ?? [],
@@ -946,6 +981,7 @@ function ffShipmentToInsertRow(s: FfShipment) {
     ...(s.netWeightKg !== undefined ? { net_weight_kg: s.netWeightKg } : {}),
     ...(s.hazmatStatus ? { hazmat_status: s.hazmatStatus } : {}),
     vessel_name: s.vesselName ?? null,
+    ...(s.terminal !== undefined ? { terminal: s.terminal } : {}),
     ...(s.vesselId !== undefined ? { vessel_id: s.vesselId } : {}),
     ...(s.voyageId !== undefined ? { voyage_id: s.voyageId } : {}),
     voyage_no: s.voyageNo ?? null,
@@ -1169,7 +1205,7 @@ interface DataState {
       no approval gate, since only Admin can reach this (UI-gated in
       ContainerDetailPage). Numeric fields are passed as strings and
       coerced by Postgres on write / by rowToContainer on read. */
-  updateContainer: (containerId: string, field: keyof ContainerRecord, value: string, actor: string) => void
+  updateContainer: (containerId: string, field: keyof ContainerRecord, value: string, actor: string) => Promise<{ error: string | null }>
 
   /** Pulls the Parties master (supabase/migrations/0015) from Supabase.
       Replaces local state wholesale — unlike fetchBookings/fetchFfShipments
@@ -1186,7 +1222,7 @@ interface DataState {
       Admin can reach this (UI-gated in PartyDetailPage). `roles` is passed
       as a comma-separated string and split before writing, same value type
       as every other field so the caller doesn't need a special case. */
-  updateParty: (partyId: string, field: keyof Party, value: string, actor: string) => void
+  updateParty: (partyId: string, field: keyof Party, value: string, actor: string) => Promise<{ error: string | null }>
   /** Pulls branches/authorized persons/documents for one party — call when
       opening a party for edit (the "new party" flow already has them local). */
   fetchPartyChildren: (partyId: string) => Promise<void>
@@ -1513,6 +1549,8 @@ interface DataState {
   /** Pulls real FF shipments from Supabase and merges them into local
       state — additive, same pattern as fetchBookings. */
   fetchFfShipments: () => Promise<void>
+  /** The real read; fetchFfShipments shares one read between simultaneous callers (lib/coalesce). */
+  fetchFfShipmentsImpl: () => Promise<void>
   createFfShipment: (
     s: Pick<FfShipment, 'mode' | 'customerId' | 'customerName' | 'origin' | 'destination' | 'incoterm' | 'sellAmount' | 'isConsolParent' | 'specialHandling' | 'daysOfCredit'> &
        Partial<Pick<FfShipment,
@@ -1570,7 +1608,8 @@ interface DataState {
   /** Builds the customer list from the single Parties master joined to each
       party's commercial account for this company (spec M3). Replaces the
       separate eight-record customer list that used to disagree with it. */
-  fetchCustomers: () => Promise<void>
+  /** allParties (RKS, 12 Dec Siddharth 26): every party not merged away, one list; otherwise only parties tagged Customer. */
+  fetchCustomers: (opts?: { allParties?: boolean }) => Promise<void>
   updateCustomer: (id: string, patch: Partial<CustomerRecord>, auditNote: string) => void
   requestCreditLimit: (id: string, amount: number) => void
   requestBlacklist: (id: string, reason: string) => void
@@ -1684,6 +1723,9 @@ function stopBooking(
   return null
 }
 
+// simultaneous callers share one read of the shipments (ten effects on one page used to cause ten)
+const fetchFfShipmentsOnce: () => Promise<void> = coalesce<void>(() => useDataStore.getState().fetchFfShipmentsImpl())
+
 export const useDataStore = create<DataState>((set, get) => ({
   bookings: mockBookings,
   charges: mockCharges,
@@ -1776,8 +1818,11 @@ export const useDataStore = create<DataState>((set, get) => ({
       .select('*'))
       .order('container_no', { ascending: true })
     if (error || !data) return
+    // P1 (Kinetic money): per diem is a lease cost, Admin only. A staff session never keeps it in the store (the screens and exports read from here).
+    const a = useAuthStore.getState()
+    const admin = String(a.previewAs?.role ?? a.viewAsRole ?? a.profile?.role ?? '') === 'admin'
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    set({ containers: (data as any[]).map(rowToContainer) })
+    set({ containers: (data as any[]).map(rowToContainer).map((c) => (admin ? c : { ...c, perDiem: null, perDiemCurrency: null })) })
   },
 
   fetchCharges: async () => {
@@ -1820,10 +1865,11 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchApprovals: async () => {
-    const { data, error } = await forCompany(supabase
-      .from('approvals')
-      .select('*'))
-      .order('requested_at', { ascending: false })
+    // W5: anyone but an Admin reads the cut copy (money differences become "Changed rates · Admin only"); before migration 0656 is applied, fall back to the table.
+    const asAdmin = String(useAuthStore.getState().profile?.role ?? '') === 'admin'
+    const read = (t: string) => forCompany(supabase.from(t).select('*')).order('requested_at', { ascending: false })
+    let { data, error } = asAdmin ? await read('approvals') : await read('approvals_staff')
+    if (error && !asAdmin) ({ data, error } = await read('approvals'))
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fetched = (data as any[]).map(rowToApproval)
@@ -1976,6 +2022,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         exporter_importer_class: fields.exporterImporterClass,
         exporter_importer_type: fields.exporterImporterType,
         type_of_firm: fields.typeOfFirm,
+        ...(fields.industry !== undefined ? { industry: fields.industry } : {}),
         msme_type: fields.msmeType,
         msme_no: fields.msmeNo,
         cin: fields.cin,
@@ -1996,49 +2043,63 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   updateParty: (partyId, field, value, actor) => {
     const p = get().parties.find((x) => x.id === partyId)
-    if (!p) return
+    if (!p) return Promise.resolve({ error: 'This party is not loaded; reload the page.' })
     const column = String(field).replace(/([A-Z])/g, '_$1').toLowerCase()
     const isRoles = field === 'roles'
     const rolesArr = isRoles ? value.split(',').map((r) => r.trim()).filter(Boolean) : null
     const before = (p as unknown as Record<string, unknown>)[String(field)]
-    supabase
+    // Dec 17: the result comes back to the caller, so the master Save bar can say Saved or show why it failed.
+    const done = Promise.resolve(supabase
       .from('parties')
       .update({ [column]: isRoles ? rolesArr : value })
       .eq('id', partyId)
-      .select('id')
+      .select('id'))
       .then(({ data, error }) => {
         // A save that the database refused (or that changed no row because of access) is shown and undone, never silent.
         if (error || !data || data.length === 0) {
           console.error('updateParty failed', error)
-          toast(error ? error.message : 'Not saved: you do not have access to change this party.')
+          const why = error ? error.message : 'Not saved: you do not have access to change this party.'
+          toast(why)
           set((s) => ({ parties: s.parties.map((x) => (x.id === partyId ? { ...x, [field]: before } as typeof x : x)) }))
-        } else toast('Saved')
+          return { error: why }
+        }
+        return { error: null }
       })
     set((s) => ({
       parties: s.parties.map((x) => (x.id === partyId ? { ...x, [field]: isRoles ? rolesArr : value } : x)),
       activities: log(s.activities, partyId, actor, `${String(field)} updated`),
     }))
+    return done
   },
 
   updateContainer: (containerId, field, value, actor) => {
     const c = get().containers.find((x) => x.id === containerId)
-    if (!c) return
+    if (!c) return Promise.resolve({ error: 'This container is not loaded; reload the page.' })
     const column = String(field).replace(/([A-Z])/g, '_$1').toLowerCase()
     const numericFields = new Set(['maxGrossWt', 'tareWeight', 'capacity', 'freeDays', 'manufactureYear', 'perDiem'])
     const isNumeric = numericFields.has(field)
     const dbValue = isNumeric ? (value === '' ? null : Number(value)) : value === '' ? null : value
     const localValue = isNumeric ? (value === '' ? null : Number(value)) : value === '' ? null : value
-    supabase
+    if (isNumeric && dbValue !== null && Number.isNaN(dbValue)) return Promise.resolve({ error: 'type a number.' })
+    const before = (c as unknown as Record<string, unknown>)[String(field)]
+    const done = Promise.resolve(supabase
       .from('containers')
       .update({ [column]: dbValue })
       .eq('id', containerId)
-      .then(({ error }) => {
-        if (error) console.error('updateContainer failed', error)
+      .select('id'))
+      .then(({ data, error }) => {
+        if (error || !data || data.length === 0) {
+          console.error('updateContainer failed', error)
+          set((s) => ({ containers: s.containers.map((x) => (x.id === containerId ? { ...x, [field]: before } as typeof x : x)) }))
+          return { error: error ? error.message : 'Not saved: you do not have access to change this container.' }
+        }
+        return { error: null }
       })
     set((s) => ({
       containers: s.containers.map((x) => (x.id === containerId ? { ...x, [field]: localValue } : x)),
       activities: log(s.activities, containerId, actor, `${String(field)} updated`),
     }))
+    return done
   },
 
   fetchPartyChildren: async (partyId) => {
@@ -2134,6 +2195,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (insertErr || !data) return { error: insertErr?.message ?? 'Upload succeeded but saving the record failed.' }
 
     const party = get().parties.find((p) => p.id === partyId)
+    // Ameya 14 Dec: on RKS an upload never asks for an approval, so no "Party document" entry is added to Approvals there.
+    if (rksDocsFree()) {
+      set((s) => ({ partyDocuments: [rowToPartyDocument(data), ...s.partyDocuments] }))
+      return { error: null }
+    }
     set((s) => ({
       partyDocuments: [rowToPartyDocument(data), ...s.partyDocuments],
       // Notify Admin — same Approvals-queue mechanism every other
@@ -2145,7 +2211,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           entityType: 'party_document' as const,
           entityId: partyId,
           bookingId: null,
-          summary: `${documentName} uploaded for ${party?.legalName ?? 'a party'} (${party?.code ?? partyId})`,
+          summary: `${documentName} uploaded for ${party?.legalName ?? 'a party'}${party?.code ? ` (${party.code})` : ''}`,
           requestedBy: actor,
           requestedAt: now(),
           status: 'Pending' as const,
@@ -2763,7 +2829,7 @@ export const useDataStore = create<DataState>((set, get) => ({
             entityType: 'bl_edit' as const,
             entityId: bookingId,
             bookingId,
-            summary: `Customer edit on ${booking?.bookingRef ?? bookingId}: ${Object.keys(changes).join(', ')}`,
+            summary: `Customer edit on ${booking?.bookingRef ?? 'a booking'}: ${Object.keys(changes).join(', ')}`,
             requestedBy: actor,
             requestedAt: now(),
             status: 'Pending' as const,
@@ -3608,14 +3674,18 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   ffShipments: mockFfShipments,
 
-  fetchFfShipments: async () => {
+  fetchFfShipments: () => fetchFfShipmentsOnce(),
+  // (the body lives in fetchFfShipmentsImpl below so that simultaneous callers share one read)
+  fetchFfShipmentsImpl: async () => {
     // The saved active company is one value per login: if another tab or test run moved it, this read would come back with the OTHER company's rows
     // and replace the list ("Booking not found" on a row that was just clicked). Put it back first.
     await assertActiveCompany({ throttleMs: 15000 })
-    const { data, error } = await forCompany(supabase
-      .from('ff_shipments')
-      .select('*'))
+    // Read through ff_shipments_read (0831): the same rows, with sell / quoted sell / sales owner blank unless the reader is Admin
+    let { data, error } = await forCompany(supabase
+      .rpc('ff_shipments_read'))
       .order('created_at', { ascending: false })
+    // until 0831 is applied the function does not exist yet: fall back to the plain table read
+    if (error) ({ data, error } = await forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }))
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const reqDates = await loadRequestDates()
@@ -3734,7 +3804,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const { data, error } = await supabase
         .from('ff_shipments')
         .insert(ffShipmentToInsertRow(shipment))
-        .select()
+        .select('id, ref')
         .single()
       if (error || !data) {
         console.error('createFfShipment: failed to persist to Supabase', error)
@@ -3824,7 +3894,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         const { data, error } = await supabase
           .from('ff_shipments')
           .insert({ ...ffShipmentToInsertRow(shipment), parent_id: parent.dbId })
-          .select()
+          .select('id, ref')
           .single()
         if (error || !data) {
           console.error('addChildHbl: failed to persist to Supabase', error)
@@ -4251,12 +4321,10 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   customers: [],
 
-  fetchCustomers: async () => {
+  fetchCustomers: async (opts) => {
+    const base = forCompany(supabase.from('parties').select('*'))
     const [parties, accounts] = await Promise.all([
-      forCompany(supabase
-        .from('parties')
-        .select('*'))
-        .contains('roles', ['Customer'])
+      (opts?.allParties ? base.is('merged_into', null).neq('party_type', 'Control') : base.contains('roles', ['Customer']))
         .order('legal_name', { ascending: true }),
       supabase.from('customer_accounts').select('*'),
     ])

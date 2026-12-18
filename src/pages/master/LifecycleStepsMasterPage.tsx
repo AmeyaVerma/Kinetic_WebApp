@@ -4,9 +4,13 @@ import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
+import { SaveScope } from '../../components/ui/SaveScope'
+import { StagedInput, StagedSelect } from '../../components/ui/Staged'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
+import { useFfKind } from '../../lib/company'
+import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 interface StepRow { id: string; direction: 'Import' | 'Export'; mode: string | null; seq: number; name: string; active: boolean; is_closing: boolean; owner_role: string | null }
 /** One list per Import/Export and mode. "Older bookings" is the list bookings made before the Spec v3 lists still follow. */
@@ -26,6 +30,9 @@ export function LifecycleStepsMasterPage() {
   const [rows, setRows] = useState<StepRow[]>([])
   const [msg, setMsg] = useState('')
   const [newName, setNewName] = useState<Record<string, string>>({})
+  // Part E (final decisions): Export and Import tabs at the RKS company ("Arrived at FPOD" is added by SQL 1184)
+  const rksFinal = useFfKind() === 'rks' // KR4
+  const [dir, setDir] = useState<'Export' | 'Import'>('Export')
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, active, is_closing, owner_role').order('seq')
@@ -39,6 +46,13 @@ export function LifecycleStepsMasterPage() {
     if (error) setMsg(error.message)
     else report(true)
     await load()
+  }
+  /** A renamed step or a new owner waits for the Save bar (Dec 17); Activate, reorder and Add still act at once. */
+  const stagedPatch = async (id: string, p: Partial<StepRow>) => {
+    const { error } = await supabase.from('lifecycle_steps').update(p).eq('id', id)
+    if (error) throw new Error(error.message)
+    await load()
+    return isAdmin ? 'Bookings are recounted.' : 'Sent to Approvals; it changes once approved.'
   }
   const move = async (list: StepRow[], i: number, dir: -1 | 1) => {
     const a = list[i]
@@ -65,7 +79,7 @@ export function LifecycleStepsMasterPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
         <h1 className="mt-2 text-2xl font-bold">Lifecycle steps</h1>
@@ -75,7 +89,21 @@ export function LifecycleStepsMasterPage() {
       </div>
       {msg && <p className="text-xs text-muted">{msg}</p>}
 
-      {GROUPS.map(({ direction, mode, key }) => {
+      {rksFinal && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-1.5">
+            {(['Export', 'Import'] as const).map((d) => (
+              <button key={d} type="button" aria-pressed={dir === d} onClick={() => setDir(d)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium ${dir === d ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>{d}</button>
+            ))}
+          </div>
+          <MasterExcelButton title="Lifecycle steps" headers={['Direction', 'List', 'Order', 'Step', 'Owner', 'Active', 'Closing step']}
+            rows={() => GROUPS.flatMap(({ direction, mode }) => rows.filter((r) => r.direction === direction && (r.mode ?? null) === mode).sort((a, b) => a.seq - b.seq)
+              .map((r, i) => [direction, modeLabel(mode), i + 1, r.name, r.owner_role ?? 'Operations', r.active ? 'Yes' : 'No', r.is_closing ? 'Yes' : '']))} disabled={rows.length === 0} />
+        </div>
+      )}
+
+      {GROUPS.filter((g) => !rksFinal || g.direction === dir).map(({ direction, mode, key }) => {
         const list = rows.filter((r) => r.direction === direction && (r.mode ?? null) === mode).sort((a, b) => a.seq - b.seq)
         if (mode === null && list.length === 0) return null
         return (
@@ -87,15 +115,16 @@ export function LifecycleStepsMasterPage() {
               {list.map((s, i) => (
                 <li key={s.id} className={`flex items-center gap-3 px-4 py-2.5 ${s.active ? '' : 'opacity-60'}`}>
                   <span className="w-6 font-mono text-xs text-muted">{i + 1}</span>
-                  <TextInput className="max-w-sm flex-1" defaultValue={s.name} key={s.id + s.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== s.name) void patch(s.id, { name: v }) }} />
-                  <select aria-label="Owner of this step" value={s.owner_role ?? 'Operations'} onChange={(e) => void patch(s.id, { owner_role: e.target.value })} className="rounded-input border border-line bg-surface px-2 py-1 text-xs text-heading" title="Who owns this step (shown in the job file's Next action bar)">
+                  <StagedInput className="max-w-sm flex-1" value={s.name} label={`Step name, ${direction} ${modeLabel(mode)}`} persistKey={`step-${s.id}-name`}
+                    onSave={(v) => { const name = v.trim(); if (!name) throw new Error('a step needs a name.'); return name === s.name ? undefined : stagedPatch(s.id, { name }) }} />
+                  <StagedSelect aria-label="Owner of this step" value={s.owner_role ?? 'Operations'} label={`Owner of ${s.name}`} persistKey={`step-${s.id}-owner`} onSave={(v) => stagedPatch(s.id, { owner_role: v })} className="rounded-input border border-line bg-surface px-2 py-1 text-xs text-heading" title="Who owns this step (shown in the job file's Next action bar)">
                     {['Operations', 'Documentation', 'Finance', 'Admin'].map((o) => <option key={o}>{o}</option>)}
-                  </select>
+                  </StagedSelect>
                   {s.is_closing && <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">closing step</span>}
                   <div className="ml-auto flex items-center gap-1">
                     <button type="button" disabled={i === 0 || s.is_closing} onClick={() => void move(list, i, -1)} className="rounded p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30" title="Move up"><ArrowUp size={14} /></button>
                     <button type="button" disabled={i === list.length - 1 || list[i + 1]?.is_closing || s.is_closing} onClick={() => void move(list, i, 1)} className="rounded p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30" title="Move down"><ArrowDown size={14} /></button>
-                    <Button size="sm" variant="ghost" onClick={() => void patch(s.id, { active: !s.active })}>{s.active ? 'Switch off' : 'Switch on'}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => void patch(s.id, { active: !s.active })}>{s.active ? 'Deactivate' : 'Activate'}</Button>
                   </div>
                 </li>
               ))}
@@ -107,6 +136,6 @@ export function LifecycleStepsMasterPage() {
           </Card>
         )
       })}
-    </div>
+    </SaveScope>
   )
 }

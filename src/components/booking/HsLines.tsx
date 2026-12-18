@@ -86,7 +86,7 @@ export function HsLines({ bookingDbId, disabled }: { bookingDbId: string | undef
       .from('booking_hs_lines')
       .insert({ booking_id: bookingDbId, hs_code: h.code, sort_order: lines.length })
     if (err) {
-      setError(err.code === '23505' ? `${h.code_dotted} is already on this booking.` : err.message)
+      setError(err.code === '23505' ? `${h.code} is already on this booking.` : err.message)
       return
     }
     setQuery('')
@@ -127,7 +127,7 @@ export function HsLines({ bookingDbId, disabled }: { bookingDbId: string | undef
         {lines.map((l) => (
           <li key={l.id} className="grid gap-2 rounded-btn border border-line p-2.5 sm:grid-cols-[1fr_2fr_90px_110px_auto]">
             <div>
-              <p className="font-mono text-xs">{l.hs_codes?.code_dotted ?? l.hs_code}</p>
+              <p className="font-mono text-xs">{l.hs_code.replace(/\./g, '')}</p>
               <p className="line-clamp-2 text-[11px] text-muted">{l.hs_codes?.description}</p>
             </div>
             <TextInput
@@ -178,7 +178,7 @@ export function HsLines({ bookingDbId, disabled }: { bookingDbId: string | undef
                     className="block w-full px-3 py-1.5 text-left text-xs hover:bg-surface-2"
                     onClick={() => void add(h)}
                   >
-                    <span className="font-mono">{h.code_dotted}</span>
+                    <span className="font-mono">{h.code}</span>
                     <span className="ml-2 text-muted">{h.description.slice(0, 90)}</span>
                   </button>
                 </li>

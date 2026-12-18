@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { saveThemePref } from '../lib/themePref'
+import { markThemePicked, saveThemePref } from '../lib/themePref'
 
 type Theme = 'light' | 'dark'
 /** What the person chose: Auto follows the device. */
@@ -64,7 +64,7 @@ export const useUiStore = create<UiState>((set) => ({
   setThemeMode: (m, remember = true) => {
     const t = applyTheme(m)
     set({ theme: t, themeMode: m })
-    if (remember) void saveThemePref(m)
+    if (remember) { markThemePicked(); void saveThemePref(m) }
   },
   setReduceMotion: (v) => {
     applyReduceMotion(v)

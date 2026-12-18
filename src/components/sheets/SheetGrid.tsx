@@ -13,12 +13,12 @@ export function SheetGrid({ value, onChange, readOnly }: { value: SheetData; onC
     <div>
       <div className="max-h-[60vh] overflow-auto rounded-card border border-line">
         <table className="min-w-full border-collapse text-[13px]">
-          <thead className="sticky top-0 bg-surface-2">
+          <thead className="sticky top-0 z-[1] border-b-2 border-line bg-surface-head">
             <tr>
               <th className="w-10 border-b border-line px-2 py-1.5 text-right text-[11px] font-normal text-muted">#</th>
               {columns.map((c, j) => (
                 <th key={j} className="border-b border-l border-line p-0">
-                  <input disabled={readOnly} value={c} onChange={(e) => setCol(j, e.target.value)} className="w-full min-w-[120px] bg-transparent px-2 py-1.5 text-left text-[12px] font-semibold text-heading outline-none" />
+                  <input disabled={readOnly} value={c} onChange={(e) => setCol(j, e.target.value)} aria-label={`Column ${j + 1} name`} placeholder={`Column ${j + 1}`} title={readOnly ? undefined : 'Click to rename this column'} className="w-full min-w-[120px] bg-transparent px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-heading outline-none placeholder:text-muted focus:bg-surface" />
                 </th>
               ))}
             </tr>

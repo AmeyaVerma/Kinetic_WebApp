@@ -12,3 +12,4 @@ export const MFA_REQUIRED_ROLES: Role[] = ['admin', 'staff', 'finance', 'hr']
 export function roleRequiresMfa(role: Role | null | undefined): boolean {
   return !!role && MFA_REQUIRED_ROLES.includes(role)
 }
+

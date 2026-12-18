@@ -6,6 +6,11 @@ import { BL_STRINGS as S, BL_TYPE_LABEL, numberOfOriginals, printsBackside } fro
 import type { BlSnapshot } from '../blSnapshot'
 import { paginateBlCargo, type BlCargoPage } from '../paginateBl'
 import { ContainerAttachPages } from './ContainerAttachSheet'
+import { FitText } from '../components/FitText'
+import { contentWidth } from '../components/Letterhead'
+
+/** Inner width of the BL frame: the page's 18pt margins and the frame's 0.7pt border on each side. */
+const BL_FRAME_W = contentWidth(18) - 1.4
 
 /**
  * The Kinetic Line Multi-Modal Transport Document front sheet, matching
@@ -79,6 +84,11 @@ export function BlFrontSheet({
   // Column widths as fractions of the frame. The cargo body must line up with
   // the header row above it, so both read from here.
   const COL = { marks: '22%', desc: '53%', gross: '12.5%', meas: '12.5%' }
+  // Widths in points, so every typed value wraps inside its own box (and a word too long for the box breaks inside it)
+  // rather than printing over the next box: the frame, its two halves, and the text width of a cell `share` of the frame.
+  const F = BL_FRAME_W
+  const H = F / 2
+  const inCell = (share: number) => share * F - 6.7
 
   const Field = ({
     label,
@@ -86,18 +96,24 @@ export function BlFrontSheet({
     width,
     last = false,
     minHeight = 26,
+    pw = F,
   }: {
     label: string
     value?: string
     width: string
     last?: boolean
     minHeight?: number
-  }) => (
-    <View style={[last ? s.lastCell : s.cell, { width, minHeight }]}>
-      <Text style={s.label}>{label}</Text>
-      {value ? <Text style={s.value}>{value}</Text> : null}
-    </View>
-  )
+    /** Width in points of the box the field is a share of. */
+    pw?: number
+  }) => {
+    const bw = (parseFloat(width) / 100) * pw - (last ? 6 : 6.7)
+    return (
+      <View style={[last ? s.lastCell : s.cell, { width, minHeight }]}>
+        <FitText bw={bw} style={s.label}>{label}</FitText>
+        {value ? <FitText bw={bw} style={s.value}>{value}</FitText> : null}
+      </View>
+    )
+  }
 
   return (
     <>
@@ -111,9 +127,9 @@ export function BlFrontSheet({
         {/* Header block: parties on the left, company and clauses on the right */}
         <View style={s.row}>
           <View style={{ width: '50%' }}>
-            <Field label={S.labels.consignor} value={snapshot.consignor} width="100%" minHeight={88} />
-            <Field label={S.labels.consignee} value={snapshot.consignee} width="100%" minHeight={84} />
-            <Field label={S.labels.notify} value={snapshot.notifyAddress} width="100%" minHeight={84} />
+            <Field label={S.labels.consignor} value={snapshot.consignor} width="100%" minHeight={88} pw={H} />
+            <Field label={S.labels.consignee} value={snapshot.consignee} width="100%" minHeight={84} pw={H} />
+            <Field label={S.labels.notify} value={snapshot.notifyAddress} width="100%" minHeight={84} pw={H} />
           </View>
 
           <View style={{ width: '50%' }}>
@@ -121,17 +137,17 @@ export function BlFrontSheet({
               <Text style={{ width: '45%', padding: 3, textAlign: 'right', fontSize: FONT_SIZE.small }}>
                 {S.labels.mtdNumber}
               </Text>
-              <Text style={{ width: '55%', padding: 3, border: rule, fontSize: FONT_SIZE.small }}>
+              <FitText pw={H} style={{ width: '55%', padding: 3, border: rule, fontSize: FONT_SIZE.small }}>
                 {snapshot.blNumber}
-              </Text>
+              </FitText>
             </View>
             <View style={[s.row, { borderBottom: rule }]}>
               <Text style={{ width: '45%', padding: 3, textAlign: 'right', fontSize: FONT_SIZE.small }}>
                 {S.labels.shipmentRef}
               </Text>
-              <Text style={{ width: '55%', padding: 3, border: rule, fontSize: FONT_SIZE.small }}>
+              <FitText pw={H} style={{ width: '55%', padding: 3, border: rule, fontSize: FONT_SIZE.small }}>
                 {snapshot.shipmentReference}
-              </Text>
+              </FitText>
             </View>
 
             {/* Logo artwork has not been supplied, so the brand renders
@@ -150,15 +166,15 @@ export function BlFrontSheet({
                   <Text style={s.tagline}>{snapshot.company.tagline}</Text>
                 </>
               )}
-              <Text style={s.companyLine}>{snapshot.company.legalName}</Text>
+              <FitText bw={H - 8} style={s.companyLine}>{snapshot.company.legalName}</FitText>
               {snapshot.company.addressLines.map((l, i) => (
-                <Text key={i} style={s.companyLine}>
+                <FitText bw={H - 8} key={i} style={s.companyLine}>
                   {l}
-                </Text>
+                </FitText>
               ))}
-              <Text style={s.companyLine}>{snapshot.company.telEmailLine}</Text>
-              <Text style={s.companyLine}>{snapshot.company.webLine}</Text>
-              <Text style={s.companyLine}>{snapshot.company.mtoRegistration}</Text>
+              <FitText bw={H - 8} style={s.companyLine}>{snapshot.company.telEmailLine}</FitText>
+              <FitText bw={H - 8} style={s.companyLine}>{snapshot.company.webLine}</FitText>
+              <FitText bw={H - 8} style={s.companyLine}>{snapshot.company.mtoRegistration}</FitText>
             </View>
 
             <Text style={[s.clause, { borderBottom: rule }]}>{S.clauseTakenInCharge}</Text>
@@ -170,8 +186,8 @@ export function BlFrontSheet({
         <View style={s.row}>
           <View style={{ width: '50%' }}>
             <View style={s.row}>
-              <Field label={S.labels.preCarriage} value={snapshot.preCarriageBy} width="50%" />
-              <Field label={S.labels.portOfReceipt} value={snapshot.portOfReceipt} width="50%" />
+              <Field label={S.labels.preCarriage} value={snapshot.preCarriageBy} width="50%" pw={H} />
+              <Field label={S.labels.portOfReceipt} value={snapshot.portOfReceipt} width="50%" pw={H} />
             </View>
             <View style={s.row}>
               <View style={[s.cell, { width: '50%', minHeight: 26 }]}>
@@ -179,11 +195,11 @@ export function BlFrontSheet({
                   <Text style={[s.label, { flex: 1 }]}>{S.labels.oceanVessel}</Text>
                   <Text style={s.label}>{S.labels.voyNo}</Text>
                 </View>
-                <Text style={s.value}>
+                <FitText bw={H / 2 - 6.7} style={s.value}>
                   {[snapshot.oceanVessel, snapshot.voyageNo].filter(Boolean).join('  /  ')}
-                </Text>
+                </FitText>
               </View>
-              <Field label={S.labels.portOfLoading} value={snapshot.portOfLoading} width="50%" />
+              <Field label={S.labels.portOfLoading} value={snapshot.portOfLoading} width="50%" pw={H} />
             </View>
           </View>
           <Field
@@ -228,12 +244,12 @@ export function BlFrontSheet({
                 which hid the very numbers the consignee needs to read off the
                 face of the BL. The sheet still follows as an extra page for
                 the per-container seal and weight detail. */}
-            <Text style={s.value}>{page ? page.marks : snapshot.marksAndNumbers}</Text>
+            <FitText bw={inCell(0.22)} style={s.value}>{page ? page.marks : snapshot.marksAndNumbers}</FitText>
           </View>
           <View style={[s.cell, { width: COL.desc }]}>
-            <Text style={s.value}>
+            <FitText bw={inCell(0.53)} style={s.value}>
               {page ? page.description : snapshot.packagesAndDescription}
-            </Text>
+            </FitText>
             {page && !page.isLast && (
               <Text style={[s.value, { marginTop: 'auto', fontFamily: 'Helvetica-Bold' }]}>
                 {S.continuedOnNextPage}
@@ -245,18 +261,18 @@ export function BlFrontSheet({
             {snapshot.grossWeightKgs ? (
               <>
                 <Text style={s.value}>GROSS WEIGHT</Text>
-                <Text style={s.value}>{snapshot.grossWeightKgs} KGS</Text>
+                <FitText bw={inCell(0.125)} style={s.value}>{snapshot.grossWeightKgs} KGS</FitText>
               </>
             ) : null}
             {snapshot.netWeightKgs ? (
               <>
                 <Text style={[s.value, { marginTop: 4 }]}>NET WEIGHT</Text>
-                <Text style={s.value}>{snapshot.netWeightKgs} KGS</Text>
+                <FitText bw={inCell(0.125)} style={s.value}>{snapshot.netWeightKgs} KGS</FitText>
               </>
             ) : null}
           </View>
           <View style={[s.lastCell, { width: COL.meas }]}>
-            <Text style={s.value}>{snapshot.measurementM3}</Text>
+            <FitText bw={inCell(0.125) + 0.7} style={s.value}>{snapshot.measurementM3}</FitText>
           </View>
         </View>
 
@@ -278,13 +294,13 @@ export function BlFrontSheet({
         <View style={s.row}>
           <View style={[s.cell, { width: '50%', minHeight: 74, borderBottom: 'none' }]}>
             <Text style={s.label}>{S.labels.otherParticulars}</Text>
-            <Text style={s.value}>{snapshot.otherParticulars}</Text>
+            <FitText bw={inCell(0.5)} style={s.value}>{snapshot.otherParticulars}</FitText>
             <Text style={s.footNote}>{S.weightNotIncluded}</Text>
             <Text style={s.footNote}>{S.termsContinued}</Text>
           </View>
           <View style={{ width: '50%', padding: 3, minHeight: 74 }}>
             <Text style={[s.agent, { color: c.bandBg }]}>{S.asAgent}</Text>
-            <Text style={[s.agent, { color: c.bandBg }]}>{snapshot.company.legalName}</Text>
+            <FitText bw={H - 6} style={[s.agent, { color: c.bandBg }]}>{snapshot.company.legalName}</FitText>
             <Text style={[s.value, { marginTop: 'auto', textAlign: 'right', fontFamily: 'Helvetica' }]}>
               {S.labels.authorisedSignatory}
             </Text>

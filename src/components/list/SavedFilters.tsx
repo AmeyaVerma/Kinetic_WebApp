@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bookmark, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
@@ -30,6 +30,20 @@ export function SavedFilters<T>({ screen, current, onApply }: { screen: string; 
   useEffect(() => {
     void load()
   }, [load])
+
+  // Siddharth 158: "Open" on My page arrives as ?savedView=<name>; load that view once, then drop it from the address.
+  const applied = useRef(false)
+  useEffect(() => {
+    if (applied.current || rows.length === 0) return
+    const url = new URL(window.location.href)
+    const want = url.searchParams.get('savedView')
+    if (!want) return
+    const hit = rows.find((r) => r.name === want)
+    applied.current = true
+    if (hit) onApply(hit.config as T)
+    url.searchParams.delete('savedView')
+    window.history.replaceState(window.history.state, '', url.pathname + (url.search ? url.search : '') + url.hash)
+  }, [rows, onApply])
 
   const save = async () => {
     const n = name.trim()

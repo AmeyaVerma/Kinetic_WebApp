@@ -5,6 +5,7 @@ import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
+import { DateBox } from '../ui/DateInput'
 
 interface H {
   id: string
@@ -44,7 +45,7 @@ export function HolidaysTab() {
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">Company holidays</p>
         {canEdit && (
           <div className="flex flex-wrap items-end gap-2">
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none" />
+            <DateBox value={date} onChange={(e) => setDate(e.target.value)} className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none" />
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Holiday name" className="w-56 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none" />
             <Button size="sm" disabled={!date || !name.trim()} className="disabled:opacity-50" onClick={() => void add()}>Add holiday</Button>
             {error && <span className="text-xs text-accent-coral">{error}</span>}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Circle } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import { LifecycleVesselLine } from './LifecycleVesselLine'
 import type { FfShipment } from '../../lib/types'
@@ -31,14 +31,14 @@ export function TrackerMilestones({ shipment }: { shipment: FfShipment }) {
     let live = true
     void Promise.all([
       supabase.rpc('ff_step_eff', { p_ff: shipment.dbId }),
-      supabase.from('ff_containers').select('container_no, empty_pickup_on, stuffed_on, gate_in_on, port_in_on, empty_dropoff_on, empty_return_on').eq('ff_shipment_id', shipment.dbId),
+      supabase.from('ff_containers').select('id, container_no, empty_pickup_on, stuffed_on, gate_in_on, port_in_on, empty_dropoff_on, empty_return_on').eq('ff_shipment_id', shipment.dbId),
     ]).then(([t, m]) => {
       if (!live) return
       setDates(new Map(((t.data as { step_code: string; eff: string | null }[]) ?? []).filter((x) => x.eff).map((x) => [x.step_code, x.eff as string])))
-      // the container dates (R5d) read as the same kind of marks this screen always used
+      // the container dates (R5d) read as the same kind of marks this screen always used; keyed by the row, since a container may have no number yet
       const keyed: [string, string][] = [['empty_pickup', 'empty_pickup_on'], ['loaded', 'stuffed_on'], ['port_in', 'port_in_on'], ['port_in', 'gate_in_on'], ['empty_return', 'empty_dropoff_on'], ['empty_return', 'empty_return_on']]
       const cs = (m.data as Record<string, string | null>[] | null) ?? []
-      setMarks(cs.flatMap((c) => keyed.filter(([, col]) => c[col]).map(([k, col]) => ({ container_no: String(c.container_no), step_key: k, done_on: c[col] }))))
+      setMarks(cs.flatMap((c) => keyed.filter(([, col]) => c[col]).map(([k, col]) => ({ container_no: String(c.id ?? c.container_no), step_key: k, done_on: c[col] }))))
       setLoaded(true)
     })
     return () => { live = false }
@@ -48,7 +48,7 @@ export function TrackerMilestones({ shipment }: { shipment: FfShipment }) {
   const air = shipment.mode === 'Air'
   const containers = new Set(marks.map((m) => m.container_no)).size
   const ms: Milestone[] = [
-    { key: 'booked', label: 'Booking confirmed', actual: shipment.createdAt?.slice(0, 10) },
+    { key: 'booked', label: 'Booking confirmed', actual: istDay(shipment.createdAt) || undefined },
     ...(!imp && !air ? [
       { key: 'empty', label: 'Empty picked up', actual: firstMark(marks, 'empty_pickup') ?? stepOn(dates, 'exp_empty_pickup') },
       { key: 'gate', label: 'Gate-in / Loaded', actual: firstMark(marks, 'loaded') ?? firstMark(marks, 'port_in') ?? stepOn(dates, 'exp_gate_in') },

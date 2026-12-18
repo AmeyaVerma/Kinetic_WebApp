@@ -10,6 +10,7 @@ import { MONTH_NAMES, cardTotals, filterGivebacks, filterLines, givebacksByAgent
 import { loadReportInput } from '../../lib/soaData'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { AgentsToSettle, YearEndDialog } from './SoaExtras'
+import { profitColor, profitTone } from '../../lib/profitTone'
 
 const BLUE = 'var(--acc)'
 const DONUT = [BLUE, '#2FA79B', '#F2A33A', '#B8C2D6']
@@ -20,7 +21,7 @@ const select = 'h-[46px] w-full rounded-[10px] border border-line bg-surface px-
  * Statement of Account, Screen 1 (Admin only): pick an agent, a month and a year and go to that agent's SOA, or read the SOA
  * reports below. Figures come from the SOA lines of the months that have been opened; the filters narrow every card and chart.
  */
-export function SoaPage() {
+export function SoaPage({ embedded }: { embedded?: boolean } = {}) {
   const kind = useCompanyKind()
   const ticks = useTicksOn() // KP5: Kinetic opens the SOA by its tick like RKS
   // K11: Kinetic runs the same SOA but with no give-backs (Siddharth, WA C9): the cards, chart and table columns are left out.
@@ -42,7 +43,7 @@ export function SoaPage() {
   const [busy, setBusy] = useState(false)
   const [yearEnd, setYearEnd] = useState(false)
 
-  useEffect(() => { void supabase.from('agents').select('id, name').order('name').limit(2000).then(({ data }) => setAgents((data as { id: string; name: string }[]) ?? [])) }, [])
+  useEffect(() => { void supabase.from('agents').select('id, name').eq('is_test', false).order('name').limit(2000).then(({ data }) => setAgents((data as { id: string; name: string }[]) ?? [])) }, [])
   const range = useMemo(() => periodRange(period, year, month), [period, year, month])
   useEffect(() => { setInp(null); void loadReportInput(`${Number(year) - 1}-01`, `${Number(year) + 1}-12`).then(setInp) }, [year])
 
@@ -85,10 +86,12 @@ export function SoaPage() {
 
   return (
     <div className="-m-1 space-y-6 rounded-[18px] bg-surface-2 p-6 text-heading">
-      <div>
-        <h1 className="text-2xl font-bold text-heading">Statement of Account</h1>
-        <p className="mt-1 text-[17px] text-muted">Admin only · {company?.name ?? BRAND[kind].short}</p>
-      </div>
+      {!embedded && (
+        <div>
+          <h1 className="text-2xl font-bold text-heading">Statement of Account</h1>
+          <p className="mt-1 text-[17px] text-muted">Admin only · {company?.name ?? BRAND[kind].short}</p>
+        </div>
+      )}
 
       <StatementsPanel />
 
@@ -115,8 +118,8 @@ export function SoaPage() {
       {empty && <p className={`${card} px-6 py-8 text-center text-sm text-muted`}>No SOA lines for this selection yet. Open an agent's month with Go and its lines appear here.</p>}
 
       <div className={`grid grid-cols-1 gap-5 sm:grid-cols-2 ${gbOn ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
-        {([['Collections (USD)', money(tot.collections).replace(/\.00$/, '')], ['Expenses (USD)', money(tot.expenses).replace(/\.00$/, '')], ...(gbOn ? [['Give-backs this period (USD)', money(tot.giveback).replace(/\.00$/, '')]] : []), ['Profit (USD)', money(tot.profit).replace(/\.00$/, '')], ['Average profit per container', avg === null ? '—' : `$${avg.toFixed(1)}`]] as const).map(([l, v]) => (
-          <button key={l} onClick={() => setDetail(true)} className={`${card} p-6 text-left`}><p className="text-[14px] text-muted">{l}</p><p className="mt-3 text-[40px] font-bold leading-none text-heading">{v}</p></button>
+        {([['Collections (USD)', money(tot.collections).replace(/\.00$/, ''), ''], ['Expenses (USD)', money(tot.expenses).replace(/\.00$/, ''), ''], ...(gbOn ? [['Give-backs this period (USD)', money(tot.giveback).replace(/\.00$/, ''), '']] : []), ['Profit (USD)', money(tot.profit).replace(/\.00$/, ''), profitTone(tot.profit)], ['Average profit per container', avg === null ? '—' : `$${avg.toFixed(1)}`, profitTone(avg)]] as const).map(([l, v, tone]) => (
+          <button key={l} onClick={() => setDetail(true)} className={`${card} p-6 text-left`}><p className="text-[14px] text-muted">{l}</p><p className={`mt-3 text-[40px] font-bold leading-none ${tone || 'text-heading'}`}>{v}</p></button>
         ))}
       </div>
 
@@ -129,8 +132,8 @@ export function SoaPage() {
             {byAgent.map(([name, v]) => (
               <button key={name} onClick={() => setDetail(true)} className="flex w-full items-center gap-4 text-left">
                 <span className="w-36 shrink-0 truncate text-[15px]">{name}</span>
-                <span className="h-[18px] flex-1 rounded-full bg-surface-2"><span className="block h-[18px] rounded-full" style={{ width: `${(Math.abs(v) / maxAgent) * 100}%`, background: BLUE }} /></span>
-                <span className="w-16 text-right text-[15px] font-medium">{money(v).replace(/\.00$/, '')}</span>
+                <span className="h-[18px] flex-1 rounded-full bg-surface-2"><span className="block h-[18px] rounded-full" style={{ width: `${(Math.abs(v) / maxAgent) * 100}%`, background: profitColor(v) }} /></span>
+                <span className={`w-16 text-right text-[15px] font-medium ${profitTone(v)}`}>{money(v).replace(/\.00$/, '')}</span>
               </button>
             ))}
             {byAgent.length === 0 && <p className="py-8 text-center text-sm text-muted">No profit to show yet</p>}
@@ -141,7 +144,7 @@ export function SoaPage() {
           <div className="mt-6 flex h-48 items-end justify-between gap-3 border-b border-line">
             {byMonth.map(([ym, v]) => (
               <button key={ym} onClick={() => setDetail(true)} className="flex flex-1 flex-col items-center justify-end" title={`${ym}: ${money(v)}`}>
-                <span className="w-full max-w-[60px] rounded-t-[8px]" style={{ height: `${(Math.abs(v) / maxMonth) * 100}%`, minHeight: v === 0 ? 0 : 4, background: v < 0 ? 'var(--er)' : BLUE }} />
+                <span className="w-full max-w-[60px] rounded-t-[8px]" style={{ height: `${(Math.abs(v) / maxMonth) * 100}%`, minHeight: v === 0 ? 0 : 4, background: profitColor(v) }} />
               </button>
             ))}
           </div>
@@ -164,7 +167,7 @@ export function SoaPage() {
           {dots.length === 0 ? <p className="py-12 text-center text-sm text-muted">No shipments yet</p> : (
             <svg viewBox="0 0 560 230" className="mt-3 w-full" onClick={() => setDetail(true)} role="img" aria-label="Profit per container by shipment">
               {avg !== null && <><line x1="10" x2="550" y1={115 - (avg / dotMax) * 90} y2={115 - (avg / dotMax) * 90} stroke={BLUE} strokeDasharray="6 5" /><text x="14" y={108 - (avg / dotMax) * 90} fill={BLUE} fontSize="15">average ${Math.round(avg)}</text></>}
-              {dots.map((d, i) => <circle key={d.key} cx={30 + (dots.length === 1 ? 250 : (i / (dots.length - 1)) * 500)} cy={115 - ((d.perContainer ?? 0) / dotMax) * 90} r="7" fill={BLUE}><title>{`${d.ref}: ${money(d.perContainer ?? 0)} per container`}</title></circle>)}
+              {dots.map((d, i) => <circle key={d.key} cx={30 + (dots.length === 1 ? 250 : (i / (dots.length - 1)) * 500)} cy={115 - ((d.perContainer ?? 0) / dotMax) * 90} r="7" fill={profitColor(d.perContainer)}><title>{`${d.ref}: ${money(d.perContainer ?? 0)} per container`}</title></circle>)}
             </svg>
           )}
         </div>
@@ -197,9 +200,9 @@ export function SoaPage() {
             <table className="w-full min-w-[56rem] text-left text-sm">
               <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted"><th className="px-6 py-3">Shipment</th><th className="px-3 py-3">Agent</th><th className="px-3 py-3">POL</th><th className="px-3 py-3 text-right">Containers</th><th className="px-3 py-3 text-right">Collections</th><th className="px-3 py-3 text-right">Expenses</th>{gbOn && <th className="px-3 py-3 text-right">Give-back</th>}<th className="px-3 py-3 text-right">Profit</th><th className="px-6 py-3 text-right">Profit per container</th></tr></thead>
               <tbody>
-                {rows.map((r) => <tr key={r.key} className="border-b border-line last:border-0"><td className="px-6 py-2.5 font-mono text-xs">{r.ref}</td><td className="px-3 py-2.5">{r.agent}</td><td className="px-3 py-2.5">{r.pol}</td><td className="px-3 py-2.5 text-right font-mono">{r.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.expenses)}</td>{gbOn && <td className="px-3 py-2.5 text-right font-mono">{money(r.giveback)}</td>}<td className="px-3 py-2.5 text-right font-mono font-semibold">{money(r.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{r.perContainer === null ? '—' : money(r.perContainer)}</td></tr>)}
+                {rows.map((r) => <tr key={r.key} className="border-b border-line last:border-0"><td className="px-6 py-2.5 font-mono text-xs">{r.ref}</td><td className="px-3 py-2.5">{r.agent}</td><td className="px-3 py-2.5">{r.pol}</td><td className="px-3 py-2.5 text-right font-mono">{r.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.expenses)}</td>{gbOn && <td className="px-3 py-2.5 text-right font-mono">{money(r.giveback)}</td>}<td className={`px-3 py-2.5 text-right font-mono font-semibold ${profitTone(r.profit)}`}>{money(r.profit)}</td><td className={`px-6 py-2.5 text-right font-mono ${profitTone(r.perContainer)}`}>{r.perContainer === null ? '—' : money(r.perContainer)}</td></tr>)}
                 {rows.length === 0 && <tr><td colSpan={gbOn ? 9 : 8}><EmptyState title="No matched shipments yet" hint="Open an agent's month with Go, add or upload its SOA lines, and the matched shipments appear here." /></td></tr>}
-                {rows.length > 0 && <tr className="border-t-2 border-line bg-surface-2 font-bold"><td className="px-6 py-2.5" colSpan={3}>Total (matched shipments)</td><td className="px-3 py-2.5 text-right font-mono">{rowTot.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.expenses)}</td>{gbOn && <td className="px-3 py-2.5 text-right font-mono">{money(rowTot.giveback)}</td>}<td className="px-3 py-2.5 text-right font-mono">{money(rowTot.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{avg === null ? '—' : money(avg)}</td></tr>}
+                {rows.length > 0 && <tr className="border-t-2 border-line bg-surface-2 font-bold"><td className="px-6 py-2.5" colSpan={3}>Total (matched shipments)</td><td className="px-3 py-2.5 text-right font-mono">{rowTot.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.expenses)}</td>{gbOn && <td className="px-3 py-2.5 text-right font-mono">{money(rowTot.giveback)}</td>}<td className={`px-3 py-2.5 text-right font-mono ${profitTone(rowTot.profit)}`}>{money(rowTot.profit)}</td><td className={`px-6 py-2.5 text-right font-mono ${profitTone(avg)}`}>{avg === null ? '—' : money(avg)}</td></tr>}
               </tbody>
             </table>
           </div>

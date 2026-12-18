@@ -8,6 +8,7 @@ import { TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../../components/ui/Loading'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 interface FeeRow {
   id: string
@@ -115,6 +116,7 @@ export function DocumentFeesMasterPage() {
 
       <div>
         <h1 className="text-2xl font-bold">Document fees</h1>
+          <MasterTableExcel title={"Document fees"} table={'document_fees'} className="mt-2" />
         <p className="mt-1 max-w-3xl text-sm text-muted">
           What each document costs when a customer requests it. The portal&rsquo;s release flow
           raises a separate invoice per document, and this is where that amount comes from.

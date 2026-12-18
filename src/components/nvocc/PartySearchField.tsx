@@ -1,13 +1,17 @@
 import { useAuthStore } from '../../store/useAuthStore'
 import { useEffect, useRef, useState } from 'react'
 import { TextInput } from '../ui/Field'
+import { CountrySelect } from '../ui/GeoPicker'
+import { ClearX, NoneRow } from '../ui/ClearPick'
+import { backspaceClears } from '../../lib/clearPick'
 import { Plus } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, rksLook } from '../../lib/company'
 import { supabase } from '../../lib/supabaseClient'
 import type { PartyRole } from '../../lib/types'
+import { isTickName } from './nvoccRules'
 
 export type PartyOption = { id: string; name: string; code: string | null }
 
@@ -35,6 +39,9 @@ export function PartySearchField({
   placeholder,
   onSelect,
   allowAdd,
+  tagAs,
+  onClear,
+  onAddNew,
 }: {
   value: string
   roles: PartyRole[]
@@ -45,6 +52,13 @@ export function PartySearchField({
   onSelect: (party: PartyOption) => void
   /** RKS booking forms: offer "Add to master" when the typed name is not there (usable at once, an Admin approves it afterwards). */
   allowAdd?: boolean
+  /** 12 Dec (Siddharth 26): extra role tags for the party picked or added here (Shipper, Consignee, Notify), on top of commercialRole. */
+  tagAs?: string[]
+  /** 15 Dec (Siddharth): puts the field back to blank (× in the box, Backspace in the empty box, "None" at the top of the list). */
+  onClear?: () => void
+  /** 17 Dec (Ameya): the invoice Bill to offers "Add to Master" with its own form (GSTIN needed). Given by the caller only when the
+      person may add a party; called with the typed name. */
+  onAddNew?: (typed: string) => void
 }) {
   void roles // kept for callers; a party's role is per booking now and no longer filters the list
   const [query, setQuery] = useState('')
@@ -54,7 +68,8 @@ export function PartySearchField({
   const user = useCurrentUser()
   const isAdmin = user?.role === 'admin'
   const access = useAccess()
-  const canAdd = !!allowAdd && useCompanyKind() === 'rks' && (isAdmin || access.can('rb.shipment.add_master.use'))
+  const kind = useCompanyKind()
+  const canAdd = !!allowAdd && rksLook(kind) && (isAdmin || access.can('rb.shipment.add_master.use'))
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ name: '', country: '' })
   const [busy, setBusy] = useState(false)
@@ -71,6 +86,8 @@ export function PartySearchField({
     const r = data as { id: string; name?: string; display_name?: string; code?: string | null; pending?: boolean }
     const name = r.display_name || r.name || form.name.trim()
     onSelect({ id: r.id, name, code: r.code ?? null })
+    // a party added to master from a booking is a Customer too, tagged with the role it was added as
+    void tagParty(r.id)
     setPendingName(r.pending ? name : '')
     setAdding(false); setOpen(false); setQuery('')
   }
@@ -85,6 +102,7 @@ export function PartySearchField({
           .from('parties')
           .select('id,legal_name,display_name,code,roles,party_role')
           .eq('tenant_id', useAuthStore.getState().activeCompanyId ?? '')
+          .is('merged_into', null) // 12 Dec (Siddharth 26): a party merged into another is never picked again
           // R0: a party's role is per booking (importer on an import, shipper on an export), so no fixed party role hides anyone here.
         if (safe) {
           req = req.or(`display_name.ilike.%${safe}%,legal_name.ilike.%${safe}%,code.ilike.%${safe}%`)
@@ -92,6 +110,9 @@ export function PartySearchField({
         return req.order('display_name', { ascending: true })
       }
 
+      // Kinetic (audit row 012): "TO ORDER" and "SAME AS CONSIGNEE" are ticks on the form, never parties to pick
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const keep = (rows: any[]) => (kind === 'kinetic' ? rows.filter((p) => !isTickName(p.display_name || p.legal_name)) : rows)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const toOption = (p: any): PartyOption => ({
         id: p.id,
@@ -104,7 +125,7 @@ export function PartySearchField({
           .limit(q ? 8 : 12)
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           .then(({ data }) => {
-            setTagged(((data as any[]) ?? []).map(toOption))
+            setTagged(keep((data as any[]) ?? []).map(toOption))
             setOthers([])
           })
         return
@@ -116,9 +137,9 @@ export function PartySearchField({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ]).then(([withRole, without]) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        setTagged((((withRole.data as any[]) ?? [])).map(toOption))
+        setTagged(keep(((withRole.data as any[]) ?? [])).map(toOption))
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        setOthers((((without.data as any[]) ?? [])).map(toOption))
+        setOthers(keep(((without.data as any[]) ?? [])).map(toOption))
       })
     }, 150)
     return () => clearTimeout(t)
@@ -129,14 +150,16 @@ export function PartySearchField({
       straight away. Failure is logged, never blocking: the booking matters
       more than the tag. */
   const tagParty = async (id: string) => {
-    if (!commercialRole) return
+    const want = [...(commercialRole ? [commercialRole] : []), ...(tagAs ?? [])]
+    if (!want.length) return
     const { data, error } = await supabase.from('parties').select('roles').eq('id', id).single()
     if (error || !data) return
     const current: string[] = (data.roles as string[]) ?? []
-    if (current.includes(commercialRole)) return
+    const add = want.filter((r) => !current.includes(r))
+    if (!add.length) return
     const { error: updateError } = await supabase
       .from('parties')
-      .update({ roles: [...current, commercialRole] })
+      .update({ roles: [...current, ...add] })
       .eq('id', id)
     if (updateError) console.error('PartySearchField: could not tag party', updateError)
   }
@@ -149,26 +172,37 @@ export function PartySearchField({
   }
 
   const nothingFound = tagged.length === 0 && others.length === 0
+  const canClear = !!onClear && !!value
+  const clear = () => { onClear?.(); setQuery(''); setPendingName('') }
 
   return (
     <div className="relative">
-      <TextInput
-        value={open ? query : value}
-        placeholder={placeholder}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => {
-          if (addingRef.current) return
-          setQuery('')
-          setOpen(true)
-        }}
-        onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
-      />
+      <div className="relative">
+        <TextInput
+          value={open ? query : value}
+          placeholder={open && value ? value : placeholder}
+          className={canClear ? 'pr-8' : undefined}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setOpen(true)
+          }}
+          onFocus={() => {
+            if (addingRef.current) return
+            setQuery('')
+            setOpen(true)
+          }}
+          onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
+          onKeyDown={(e) => {
+            // 51: Esc closes the list. Kinetic: an Esc that closes an open list does not also close the form around it.
+            if (e.key === 'Escape') { if (kind === 'kinetic' && open) e.preventDefault(); setOpen(false) } else backspaceClears(e, query, !!value, clear)
+          }}
+        />
+        <ClearX show={canClear} onClear={clear} label="party" />
+      </div>
       {!!pendingName && value === pendingName && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
       {open && !adding && (
         <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
+          <NoneRow show={canClear && !query.trim()} onClear={() => { clear(); setOpen(false) }} />
           {nothingFound && (
             <p className="px-3 py-2.5 text-[12px] text-muted">
               {query.trim() ? `No party matches “${query.trim()}”.` : 'No parties in the master yet.'}
@@ -179,7 +213,7 @@ export function PartySearchField({
             <button
               key={p.id}
               type="button"
-              onMouseDown={() => choose(p, false)}
+              onMouseDown={() => choose(p, !!tagAs?.length)}
               className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2"
             >
               {p.name}
@@ -187,9 +221,14 @@ export function PartySearchField({
             </button>
           ))}
 
-          {canAdd && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
+          {onAddNew && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); const t = query.trim(); setOpen(false); setQuery(''); onAddNew(t) }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+              <Plus size={12} /> Add “{query.trim()}” to master
+            </button>
+          )}
+          {!onAddNew && canAdd && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
             <button type="button" onMouseDown={(e) => { e.preventDefault(); addingRef.current = true; setForm({ name: query.trim(), country: '' }); setMsg(''); setAdding(true) }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
-              <Plus size={12} /> Add “{query.trim()}” to master{isAdmin ? '' : ' (needs approval)'}
+              <Plus size={12} /> Add new “{query.trim()}”{isAdmin ? '' : ' (needs approval)'}
             </button>
           )}
           {allowAdd && !canAdd && query.trim() && nothingFound && <p className="border-t border-line px-3 py-2 text-[11px] text-muted">Not in the master. You have not been given permission to add new entries; ask an Admin.</p>}
@@ -222,7 +261,7 @@ export function PartySearchField({
           <p className="text-[12px] font-semibold text-heading">Add party to master</p>
           {!isAdmin && <p className="text-[11px] text-muted">It will go to Approvals; the booking can still be saved meanwhile.</p>}
           <label className="block text-[11px] text-muted">Name *<TextInput className="mt-0.5" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
-          <label className="block text-[11px] text-muted">Country (blank = India)<TextInput className="mt-0.5" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} /></label>
+          <label className="block text-[11px] text-muted">Country (blank = India)<CountrySelect className="mt-0.5" placeholder="India (blank)" value={form.country} onChange={(v) => setForm((f) => ({ ...f, country: v }))} /></label>
           {msg && <p className="text-[11px] text-accent-coral">{msg}</p>}
           <div className="flex gap-2">
             <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save to master' : 'Send for approval'}</Button>

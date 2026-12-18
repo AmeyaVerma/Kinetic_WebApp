@@ -31,7 +31,7 @@ const d = (v: string | null | undefined) => (v ? fmtDate(v) : '')
 /** The starting values of a Delivery Order request, a Job order or an HBL draft, taken from the booking. */
 export async function buildGenericBody(kind: 'DO_REQUEST' | 'JOB_ORDER' | 'HBL_DRAFT', s: FfShipment): Promise<GenBody> {
   const [shipper, consignee, cons] = await Promise.all([loadParty(s.shipperPartyId), loadParty(s.consigneePartyId ?? s.bookingPartyId), s.dbId ? loadContainers(s.dbId) : Promise.resolve([])])
-  const containers = cons.map((c) => ({ no: c.container_no, size: c.size_type ?? '', seal: c.seal_no ?? '' }))
+  const containers = cons.map((c) => ({ no: c.container_no ?? '', size: c.size_type ?? '', seal: c.seal_no ?? '' }))
   const vv = [s.vesselName, s.voyageNo].filter(Boolean).join(' / ')
   const terms = s.hblFreightTerms || s.mblFreightTerms || ''
   if (kind === 'DO_REQUEST') {
