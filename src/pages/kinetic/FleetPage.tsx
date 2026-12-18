@@ -78,8 +78,14 @@ export function FleetPage() {
   const total = boxes.length
   const tabs = [{ key: 'all', label: 'All', badge: total }, ...GROUPS.filter((g) => counts.get(g)).map((g) => ({ key: g, label: g, badge: counts.get(g) })),
     ...(counts.get('Unknown') ? [{ key: 'Unknown', label: 'State not known', badge: counts.get('Unknown') }] : [])]
+  // sweep item 15: the Booking column shows only once some box has a current booking; a box on a vessel reads "On vessel to <port>"
+  const hasBooking = boxes.some((b) => !!b.bookingRef)
+  const whereOf = (b: KlBox) => b.fleetStatus === 'on_vessel'
+    ? `On vessel${(b.pod || b.port) ? ` to ${b.pod || b.port}` : ''}`
+    : [b.depot, b.port].filter(Boolean).join(', ')
   const csv = rows.map((b) => ({ Container: b.containerNo, Type: b.sizeGroup, State: b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known', Group: b.group,
-    Where: [b.depot, b.port].filter(Boolean).join(', '), Booking: b.bookingRef ?? '', 'Days in state': daysInState(b, now) ?? '' }))
+    Where: whereOf(b), ...(hasBooking ? { Booking: b.bookingRef ?? '' } : {}), 'Days in state': daysInState(b, now) ?? '' }))
+  const cols = hasBooking ? 7 : 6
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-fs-body text-text'
 
   return (
@@ -125,11 +131,11 @@ export function FleetPage() {
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-fs-body">
           <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">
-            <tr><th className="px-4 py-2.5 font-medium">Container</th><th className="px-3 py-2.5 font-medium">Type</th><th className="px-3 py-2.5 font-medium">State</th><th className="px-3 py-2.5 font-medium">Where</th><th className="px-3 py-2.5 font-medium">Booking</th><th className="px-3 py-2.5 text-right font-medium">Days in state</th><th className="px-3 py-2.5 font-medium">Next</th></tr>
+            <tr><th className="px-4 py-2.5 font-medium">Container</th><th className="px-3 py-2.5 font-medium">Type</th><th className="px-3 py-2.5 font-medium">State</th><th className="px-3 py-2.5 font-medium">Where</th>{hasBooking && <th className="px-3 py-2.5 font-medium">Booking</th>}<th className="px-3 py-2.5 text-right font-medium">Days in state</th><th className="px-3 py-2.5 font-medium">Next</th></tr>
           </thead>
           <tbody>
-            {data === null && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
-            {data && rows.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">{total === 0 ? 'No boxes in the fleet yet.' : 'No boxes match.'}</td></tr>}
+            {data === null && <tr><td colSpan={cols} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
+            {data && rows.length === 0 && <tr><td colSpan={cols} className="px-4 py-6 text-center text-text-muted">{total === 0 ? 'No boxes in the fleet yet.' : 'No boxes match.'}</td></tr>}
             {rows.slice(0, shown).map((b) => {
               const d = daysInState(b, now)
               const late = (b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && d !== null && b.freeDays > 0 && d > b.freeDays
@@ -138,8 +144,8 @@ export function FleetPage() {
                   <td className="px-4 py-2.5"><Link to={`/fleet/${encodeURIComponent(b.containerNo)}`} className="font-medium text-text hover:text-accent">{displayContainerNo(b.containerNo)}</Link></td>
                   <td className="px-3 py-2.5 text-text-2">{b.sizeGroup}</td>
                   <td className="px-3 py-2.5"><Chip variant={GROUP_CHIP[b.group]} title={b.fromOldStatus ? 'From the old status typed on the box; no move recorded yet' : undefined}>{b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known'}</Chip></td>
-                  <td className="px-3 py-2.5 text-text-2">{[b.depot, b.port].filter(Boolean).join(', ') || '—'}</td>
-                  <td className="px-3 py-2.5 text-text-2">{b.bookingRef ?? ''}</td>
+                  <td className="px-3 py-2.5 text-text-2">{whereOf(b) || '—'}</td>
+                  {hasBooking && <td className="px-3 py-2.5 text-text-2">{b.bookingRef ?? ''}</td>}
                   <td className={`px-3 py-2.5 text-right tabular-nums ${late ? 'font-semibold text-chip-hold-fg' : 'text-text'}`}>{d ?? '—'}</td>
                   <td className="px-3 py-2.5 text-text-2">{nextStep(b, d)}</td>
                 </tr>

@@ -18,9 +18,11 @@ export interface KlBox {
   fromOldStatus: boolean
   /** The current booking's vessel, voyage and port of discharge (for boxes on the water). */
   vessel: string | null; voyage: string | null; pod: string | null
+  /** When the box was added to the ERP (containers.created_at). */
+  importedAt?: string | null
 }
 
-const BASE = 'id, container_no, size, container_type, status, hire_status, port, depot, owner, tare_weight, max_gross_wt, manufacture_year, csc_expiry, free_days, last_activity_date'
+const BASE = 'id, container_no, size, container_type, status, hire_status, port, depot, owner, tare_weight, max_gross_wt, manufacture_year, csc_expiry, free_days, last_activity_date, created_at'
 const NEW = ', fleet_status, current_booking_id, current_port, current_depot_id, last_event_at'
 
 /** The 1003 preview mapping, used only while 1002 is not applied. */
@@ -62,6 +64,7 @@ function toBox(r: any, live: boolean, refs: Map<string, BookingBits>, depots: Ma
     tare: r.tare_weight == null ? null : Number(r.tare_weight), maxGross: r.max_gross_wt == null ? null : Number(r.max_gross_wt),
     built: r.manufacture_year == null ? null : Number(r.manufacture_year), cscExpiry: r.csc_expiry ?? null, freeDays: Number(r.free_days ?? 0),
     fromOldStatus: !recorded && fs !== null, vessel: bk?.vessel ?? null, voyage: bk?.voyage ?? null, pod: bk?.pod ?? null,
+    importedAt: r.created_at ?? null,
   }
 }
 
@@ -125,6 +128,9 @@ export async function loadEvents(opts: { containerId?: string; since?: string; l
 export function daysInState(b: KlBox, now = Date.now()): number | null {
   const at = b.lastEventAt ?? b.lastActivity
   if (!at) return null
+  // sweep item 15: with no move recorded, a sheet date older than the day the box was added to the ERP does not say when this state
+  // began (BSIU2427350 read 610 days), so the days are left blank
+  if (!b.lastEventAt && b.importedAt && Date.parse(at) < Date.parse(b.importedAt.slice(0, 10))) return null
   return Math.max(0, Math.floor((now - Date.parse(at)) / 86_400_000))
 }
 

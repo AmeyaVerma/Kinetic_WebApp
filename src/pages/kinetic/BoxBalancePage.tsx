@@ -14,6 +14,7 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import { inr, money, sizeWord, suggest, type BalanceRow, type EmptyMove, type Lease } from './klBalance'
+import { lastMoveGroup, loadFleet } from './klFleet'
 
 /**
  * K11 Box balance and leasing (Kinetic, SQL 1011). Admin only.
@@ -66,10 +67,30 @@ export function BoxBalancePage() {
   const [moveFrom, setMoveFrom] = useState({ from: '', to: '' })
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
 
+  // sweep item 17: while no box move is recorded the database plan has no rows; the plan then counts the available boxes per port
+  // from the box list itself (the same reading as Fleet and Home), and says that due back and booked out wait for box moves
+  const [fromFleet, setFromFleet] = useState(false)
   const reload = useCallback(async () => {
     const r = await loadBalance(14)
     setMissing(r.missing); setError(r.missing ? null : r.error)
-    setRows(r.rows); setMoves(r.moves); setLeases(r.leases)
+    let plan = r.rows
+    let fleetRead = false
+    if (!r.missing && !r.error && plan.length === 0) {
+      const f = await loadFleet()
+      const m = new Map<string, BalanceRow>()
+      for (const b of f.boxes) {
+        const g = lastMoveGroup(b)
+        if (!b.port || g === 'Out of fleet') continue
+        const k = `${b.port}|${b.sizeGroup}`
+        const row = m.get(k) ?? { port: b.port, size_group: b.sizeGroup, available: 0, due_back: 0, booked_out: 0, balance: 0 }
+        if (g === 'Available') { row.available += 1; row.balance += 1 }
+        m.set(k, row)
+      }
+      plan = [...m.values()]
+      fleetRead = plan.length > 0
+    }
+    setFromFleet(fleetRead)
+    setRows(plan); setMoves(r.moves); setLeases(r.leases)
   }, [])
   useEffect(() => { if (admin) void reload() }, [admin, reload])
 
@@ -157,6 +178,7 @@ export function BoxBalancePage() {
                 </tbody>
               </table>
             </div>
+            {fromFleet && <p className="border-t border-border px-4 py-2.5 text-fs-caption text-text-2">No box moves are recorded yet, so this plan counts the boxes available per port from the box list. Due back and booked out fill in once box moves are recorded.</p>}
             <p className="border-t border-border px-4 py-2.5 text-fs-caption text-text-muted">Balance = available + due back − booked out. Due back counts empties waiting survey, import boxes at or past the port, empty moves arriving and leases ending in the 14 days. Counts only on this table.</p>
           </Card>
 

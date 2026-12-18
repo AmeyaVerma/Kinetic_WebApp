@@ -152,7 +152,7 @@ export function BoxPage() {
       {money.seesProfit && (
         <Card>
           <CardHeader title="This box this year" tag={<AdminOnlyTag />} />
-          <p className="px-5 pb-5 text-fs-body text-text-2">Earnings, per diem and repair cost for this box will show here once invoices, M&amp;R and hire costs are linked (P6, P7, P10).</p>
+          <p className="px-5 pb-5 text-fs-body text-text-2">Earnings, per diem and repair cost for this box will show here once invoices, M&amp;R and hire costs are linked to it.</p>
         </Card>
       )}
       <Modal open={open} onClose={() => setOpen(false)} title="Record a move" subtitle={displayContainerNo(box.containerNo)}>
