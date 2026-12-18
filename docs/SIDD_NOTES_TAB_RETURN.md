@@ -1,5 +1,7 @@
 # Tab return keeps the page (18 Dec 2026)
 
+PUSHED to main 33e0b95 (18 Dec 2026).
+
 Siddharth: "if i leave the page and go on another tab for 10 seconds, and come back it reloads. Things like this shouldnt happen."
 
 ## Cause
