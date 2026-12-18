@@ -149,6 +149,9 @@ export const trackedFetch: typeof fetch = async (input, init) => {
     // so it is not recorded and does not pop up for Admins as a page error.
     if (await isAccessRefusal(res)) return res
     if (await isRuleRefusal(res, url)) return res
+    // Sweep item 11: the Zoho function answers 503 when Zoho is not connected for the company. The screen shows that note itself;
+    // it is not a fault, so it is not recorded (it used to pop up for Admins as "Page error ... zoho-invoice -> 503").
+    if (res.status === 503 && url.includes('/functions/v1/zoho-invoice')) return res
     // Every refusal or fault is recorded, not only 5xx: the HTTP 400 on vessel pages (C18) went unseen because 4xx was ignored. 401 is an expired sign-in, not a fault.
     if (!skip && res.status >= 400 && res.status !== 401) {
       const u = new URL(url)

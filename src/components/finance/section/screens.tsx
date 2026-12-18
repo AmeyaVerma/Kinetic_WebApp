@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../../lib/supabaseClient'
 import { Link, useNavigate } from 'react-router-dom'
 import { ExternalLink, FileSpreadsheet } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
@@ -438,11 +439,19 @@ export function UnmatchedBillsList() {
   const f = useFinanceFilters()
   const nav = useNavigate()
   const bills = useFeed(() => unmatchedBills({ ...f.query, from: '2000-01-01', to: f.today }), [f.query.company, f.today])
+  // sweep item 11: with Zoho not connected nothing can be matched, so the empty list says that instead of "everything is matched"
+  const [zohoOn, setZohoOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    void Promise.resolve(supabase.from('zoho_connections').select('connected').maybeSingle())
+      .then(({ data }) => { if (live) setZohoOn(!!(data as { connected: boolean | null } | null)?.connected) }, () => undefined)
+    return () => { live = false }
+  }, [f.query.company])
   return (
     <FeedView feed={bills}>
       {(rows) => (
         <FinTable title="Bills not yet matched in Zoho" subtitle={['Left out of actual cost until matched in Zoho', 'All dates']} rows={rows} initialSort={{ col: 'date', desc: false }}
-          empty="Every vendor bill is matched in Zoho."
+          empty={zohoOn === false ? 'Zoho is not connected for this company, so no bill is matched yet.' : 'Every vendor bill is matched in Zoho.'}
           toolbar={<RuleNote>Cost counts only from bills matched in Zoho. Each line opens the bill on its booking.</RuleNote>}
           onRow={(b) => b.bookingRef && nav(`/freight/${encodeURIComponent(b.bookingRef)}?tab=invoicing`)}
           cols={[
