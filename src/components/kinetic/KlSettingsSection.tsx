@@ -7,6 +7,15 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { fyCode } from '../../lib/klDomain'
 import { NotSwitchedOn, isMissing } from '../../pages/kinetic/KlState'
 
+/** Sweep 18 Dec: the saved notes carry working labels ("Decision 1:", "Row 017 (17 Dec, assumed yes):", "P5:", file numbers); the screen shows the rule only, starting with a capital. */
+function plainNote(n: string): string {
+  const t = n
+    .replace(/^(Decision \d+( \([^)]*\))?|Row \d+( \([^)]*\))?|P\d+)\s*:\s*/i, '')
+    .replace(/\s*\(files? [\d\s,-]+\)/i, '')
+    .trim()
+  return t ? t[0].toUpperCase() + t.slice(1) : ''
+}
+
 /** K20 / P1: the Kinetic NVOCC rules (kl_settings, file 1000) as plain choices. Admin only. A pending decision is marked. */
 interface Row { key: string; value: unknown; note: string | null; pending_decision: boolean }
 const CHOICES: Record<string, { label: string; options: { v: unknown; l: string }[] }> = {
@@ -51,7 +60,7 @@ export function KlSettingsSection() {
       <Card>
         <CardHeader tag={<AdminOnlyTag />} title={<span className="flex items-center gap-2"><SlidersHorizontal size={16} className="text-accent" />NVOCC rules</span>} />
         <div className="px-5 pb-5">
-          <p className="mb-3 text-fs-body text-text-2">The decisions Siddharth settled on 11 Dec. Changing one changes how the NVOCC screens and the database behave for Kinetic only.</p>
+          <p className="mb-3 text-fs-body text-text-2">How Kinetic's NVOCC work runs. Changing a rule changes the NVOCC screens and checks for Kinetic only.</p>
           {rows === null ? <p className="text-fs-body text-text-muted">Loading…</p> : (
             <ul className="divide-y divide-border">
               {rows.map((r) => {
@@ -61,7 +70,7 @@ export function KlSettingsSection() {
                   <li key={r.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                       <p className="text-fs-body font-medium text-text">{c?.label ?? r.key}{r.pending_decision && <span className="ml-2 rounded-chip bg-surface-head px-1.5 py-0.5 text-fs-caption text-text-muted">waiting for a decision</span>}</p>
-                      {r.note && <p className="text-fs-caption text-text-muted">{r.note}</p>}
+                      {r.note && plainNote(r.note) && <p className="text-fs-caption text-text-muted">{plainNote(r.note)}</p>}
                     </div>
                     {c ? (
                       <select aria-label={c.label} className="rounded-input border border-border bg-surface px-2 py-1.5 text-fs-body text-text" value={cur} disabled={busy === r.key}
