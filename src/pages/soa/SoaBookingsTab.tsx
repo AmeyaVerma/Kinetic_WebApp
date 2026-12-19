@@ -5,7 +5,7 @@ import { money } from '../../lib/invoiceCalc'
 import { todayIst } from '../../lib/kpi'
 import { fmtDate } from '../../lib/dates'
 import { monthTitle, saveCsv, type SoaMonth } from '../../lib/soa'
-import { agentProfit, agentSideRebate, isPrepaidTerms, loadAgentRateRows, savedAgentRate } from '../../lib/agentRates'
+import { agentProfit, agentSideRebate, freightKind, isPrepaidTerms, loadAgentRateRows, savedAgentRate, type FreightKind } from '../../lib/agentRates'
 import { useIsAdmin } from '../../components/finance/shared'
 import { profitTone } from '../../lib/profitTone'
 
@@ -208,6 +208,26 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
   const others = totals.filter((t) => t.currency !== 'USD' && (t.debitNote || t.paidToAgent))
   const bookings = useMemo(() => rows.filter((r) => r.kind === 'Booking' || r.kind === 'Prepaid booking'), [rows])
 
+  // 20 Dec (Ameya): every booking shows Prepaid or Collect, and the month counts them (HBL and MBL collect = Collect; MBL prepaid = Prepaid)
+  const [terms, setTerms] = useState<Map<string, FreightKind>>(new Map())
+  const bookingIds = useMemo(() => [...new Set(bookings.map((b) => b.bookingId).filter((x): x is string => !!x))].sort().join(','), [bookings])
+  useEffect(() => {
+    if (!bookingIds) { setTerms(new Map()); return }
+    let live = true
+    void supabase.from('ff_shipments').select('id, hbl_freight_terms, mbl_freight_terms, freight_terms').in('id', bookingIds.split(',')).then(({ data }) => {
+      if (live) setTerms(new Map(((data as { id: string; hbl_freight_terms: string | null; mbl_freight_terms: string | null; freight_terms: string | null }[] | null) ?? []).map((t) => [t.id, freightKind(t)])))
+    })
+    return () => { live = false }
+  }, [bookingIds])
+  const kindOf = (r: AgentSoaRow): FreightKind => (r.kind === 'Prepaid booking' ? 'Prepaid' : (r.bookingId && terms.get(r.bookingId)) || 'Collect')
+  const termCount = (cur: string) => {
+    const seen = new Map<string, FreightKind>()
+    for (const r of bookings) if (r.currency === cur) seen.set(r.bookingId ?? r.ref, kindOf(r))
+    const v = [...seen.values()]
+    return [v.filter((k) => k === 'Collect').length && `${v.filter((k) => k === 'Collect').length} collect`, v.filter((k) => k === 'Prepaid').length && `${v.filter((k) => k === 'Prepaid').length} prepaid`, v.filter((k) => k === 'Not set').length && `${v.filter((k) => k === 'Not set').length} terms not set`].filter(Boolean).join(', ')
+  }
+  const tagCls: Record<FreightKind, string> = { Collect: 'bg-chip-transit-bg text-chip-transit-fg', Prepaid: 'bg-chip-customs-bg text-chip-customs-fg', 'Not set': 'bg-chip-booked-bg text-chip-booked-fg' }
+
   const dnId = month?.debit_note_id ?? null
   useEffect(() => {
     if (!dnId) { setDn(null); return }
@@ -279,7 +299,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
               <tr key={r.lineNo} className="border-b border-line last:border-0">
                 <td className="px-4 py-2.5 font-mono text-xs">
                   {r.bookingId ? <Link className="text-link hover:underline" to={`/freight/${open(r.bookingId)}`}>{r.ref}</Link> : r.ref}
-                  {r.kind === 'Prepaid booking' && <span className="ml-2 rounded-full border border-line px-2 py-0.5 font-sans text-[11px] text-muted">Prepaid</span>}
+                  <span className={`ml-2 rounded-full px-2 py-0.5 font-sans text-[11px] font-semibold ${tagCls[kindOf(r)]}`} title={kindOf(r) === 'Not set' ? 'MBL freight terms not filled: counted as collect' : undefined}>{kindOf(r) === 'Not set' ? 'Terms not set' : kindOf(r)}</span>
                 </td>
                 <td className={`${td} font-mono text-xs`}>{r.bl || '—'}</td>
                 <td className={`${td} text-xs`}>{r.lane || '—'}</td>
@@ -312,7 +332,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
           {totals.length > 0 && (
             <tfoot>{totals.map((t) => (
               <tr key={t.currency} className="border-t-2 border-line font-semibold">
-                <td className="px-4 py-3" colSpan={3}>Total {t.currency}: {t.bookings} booking{t.bookings === 1 ? '' : 's'}</td><td className="px-3 py-3 text-xs">{t.containers} containers</td><td className="px-3 py-3 text-xs">{t.currency}</td>
+                <td className="px-4 py-3" colSpan={3}>Total {t.currency}: {t.bookings} booking{t.bookings === 1 ? '' : 's'}{termCount(t.currency) ? <span className="ml-1 font-normal text-muted">({termCount(t.currency)})</span> : null}</td><td className="px-3 py-3 text-xs">{t.containers} containers</td><td className="px-3 py-3 text-xs">{t.currency}</td>
                 <td className="px-3 py-3 text-right font-mono amt-sell">{t.sell === null ? '—' : money(t.sell)}</td><td className="px-3 py-3 text-right font-mono amt-buy">{money(t.buy)}</td><td className={`px-3 py-3 text-right font-mono ${profitTone(t.profit)}`}>{t.profit === null ? '—' : money(t.profit)}</td>
                 <td className="px-3 py-3 text-right font-mono amt-line">{money(t.paidToLine)}</td><td className="px-3 py-3 text-right font-mono amt-rebate">{money(t.rebate)}</td>
                 <td className="px-3 py-3 text-right font-mono amt-buy">{money(t.paidToAgent)}</td><td className="px-3 py-3 text-right font-mono amt-rebate">{money(t.debitNote)}</td><td />
