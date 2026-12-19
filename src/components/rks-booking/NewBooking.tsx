@@ -12,7 +12,7 @@ import { DateInput } from '../ui/DateInput'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } from './ui'
-import { agentProfit, agentRebate, buyMismatch } from '../../lib/agentRates'
+import { agentProfit, agentRebate, buyMismatch, rebateLabel, type RebateDir } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 import { AMT } from '../../lib/amountTone'
 import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
@@ -50,6 +50,8 @@ interface Form {
   grossWeight: string
   cons: ContRow[]
   rates: RateRow[]
+  /** 19 Dec (Ameya, SQL 1975): the rebate's direction and party (any party in the master); no party on From = the agent. Optional so an older draft still opens. */
+  rebate?: { dir: RebateDir; party: Pick }
   /** RKS change 6 (19 Dec): set when the form was opened by an enquiry's Convert to booking; the booking is linked back on Confirm. */
   enquiryId: string
 }
@@ -226,7 +228,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       if (admin) {
         const rates = form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate)))
         if (rates.length) {
-          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid) })), p_expected: null })
+          const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
+          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), rebate_direction: rb.dir, rebate_party_id: rb.party.id })), p_expected: null })
           if (r.error) warn.push(`rates: ${r.error.message}`)
         }
       }
@@ -438,13 +441,30 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
   const qty = (t: string) => form.cons.filter((c) => c.type.trim() === t).length
   const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.]/g, '') } : r)))
   const tot = (k: 'sell' | 'buy' | 'paid' | 'rebate') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
-  const expected = (r: RateRow) => buyMismatch(optNum(r.buy), optNum(r.paid), optNum(r.rebate), false)
+  const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
+  const expected = (r: RateRow) => buyMismatch(optNum(r.buy), optNum(r.paid), optNum(r.rebate), false, rb.dir)
+  const rebHead = rebateLabel(rb.dir, rb.party.name || (rb.dir === 'from' ? form.agent.name || 'agent' : ''))
+  const sign = rb.dir === 'to' ? '+' : '−'
   return (
     <BkCard title="Rates" tag={<AdminOnlyTag />}>
       {!rows.length ? <p className="bk-muted text-[13px]">Add containers first, or set the rates on the booking's Rates tab after saving.</p> : (
         <>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <span className="bk-label">Rebate</span>
+            <div className="inline-flex overflow-hidden rounded-btn border border-line" role="radiogroup" aria-label="Rebate direction">
+              {(['from', 'to'] as const).map((d) => (
+                <button key={d} type="button" role="radio" aria-checked={rb.dir === d}
+                  className={`px-3 py-1 text-[12px] font-semibold transition-colors ${rb.dir === d ? 'bg-primary text-white' : 'text-muted hover:text-heading'}`}
+                  onClick={() => set('rebate', { ...rb, dir: d })}>{d === 'from' ? 'From' : 'To'}</button>
+              ))}
+            </div>
+            <div className="min-w-[16rem] flex-1 sm:max-w-sm">
+              <PartySearchField value={rb.party.name} roles={[]} placeholder={rb.dir === 'from' ? `${form.agent.name || 'The agent'} (the agent)` : 'Pick who gets the rebate'}
+                onSelect={(p) => set('rebate', { ...rb, party: { id: p.id, name: p.name } })} onClear={() => set('rebate', { ...rb, party: NONE })} />
+            </div>
+          </div>
           <table className="bk-table">
-            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">Rebate from agent (USD)</th></tr></thead>
+            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">{rebHead} (USD)</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.type}>
@@ -463,7 +483,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
               ))}
             </tbody>
           </table>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell">{usd(tot('sell'))}</b>, buy <b className="amt-buy">{usd(tot('buy'))}</b>, payable to line <b className="amt-line">{usd(tot('paid'))}</b>, rebate from agent <b className="amt-rebate">{usd(tot('rebate'))}</b>, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only.</p>
+          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell">{usd(tot('sell'))}</b>, buy <b className="amt-buy">{usd(tot('buy'))}</b>, payable to line <b className="amt-line">{usd(tot('paid'))}</b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate">{usd(tot('rebate'))}</b>, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line {sign} rebate (collect); a prepaid booking uses sell and buy only.</p>
         </>
       )}
     </BkCard>
@@ -525,7 +545,7 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
             {rows.map((r) => (
               <li key={r.ff_id} className="py-2">
                 <Link to={`/freight/${r.ref}`} className="bk-link bk-mono text-[12px]">{r.ref}</Link> <span className="bk-caption">{bkDate(r.created_on, true)}</span>
-                <p className="bk-mono text-[11px] bk-text-2">Sell <b className="amt-sell">{usd(r.sell_usd)}</b> · Buy <b className="amt-buy">{usd(r.buy_usd)}</b> · Rebate from agent <b className="amt-rebate">{usd(r.rebate_usd ?? 0)}</b></p>
+                <p className="bk-mono text-[11px] bk-text-2">Sell <b className="amt-sell">{usd(r.sell_usd)}</b> · Buy <b className="amt-buy">{usd(r.buy_usd)}</b> · Rebate <b className="amt-rebate">{usd(r.rebate_usd ?? 0)}</b></p>
               </li>
             ))}
           </ul>

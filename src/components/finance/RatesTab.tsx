@@ -6,17 +6,17 @@ import { RatesPanel, type RateLine } from '../ff/RateLines'
 import { LaneMemory } from '../ff/LaneMemory'
 import { amountIn, AdminTag, inr, LockPage, thCls, useIsAdmin } from './shared'
 import { useAccess } from '../../lib/access'
-import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate } from '../../lib/agentRates'
+import { agentProfit, bookingRebate, loadAgentRateRows, loadBookingPrepaid, loadPartyNames, rebateLabel, savedAgentRate } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 
 /**
- * Screen 14, Rates: sell, buy, rebate from agent and profit per charge. 15 Dec: profit = sell − buy; rebate = payable to line − buy, collect only. Admin only; the database returns nothing to staff, and staff get the lock page here.
+ * Screen 14, Rates: sell, buy, rebate (from or to its party, SQL 1975) and profit per charge. 15 Dec: profit = sell − buy; rebate = payable to line − buy, collect only. Admin only; the database returns nothing to staff, and staff get the lock page here.
  * Top: one table (charge, basis, qty, currency, sell, buy, rebate, profit) with totals in INR at the booking-date rate.
  * Below: the existing editors, opened by Add charge, and Use lane rates (the last bookings for this customer and lane).
  * Drop-in for the Rates tab of the booking (T3 passes the same values it gives <RatesPanel>).
  */
 interface Ctx { fx_rate: number | null; fx_date: string | null }
-interface AgentRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null }
+interface AgentRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null; rebate_direction: 'from' | 'to'; rebate_party_id: string | null }
 interface Charge { item_name: string; unit: string; quantity: number; currency: string; sell_rate: number }
 
 export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean; agentId?: string | null; agentName?: string | null; direction?: 'Import' | 'Export' | null; onPrefill?: (lines: RateLine[]) => void }) {
@@ -33,6 +33,8 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
   const [editing, setEditing] = useState(false)
   const [lanes, setLanes] = useState(false)
   const [tick, setTick] = useState(0)
+  // 1975: the rebate column says who it is from or to
+  const [rebHead, setRebHead] = useState('Rebate from agent')
 
   const load = useCallback(async () => {
     if (!p.shipmentDbId || !mayView) { setLoading(false); return }
@@ -45,9 +47,12 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
     ])
     const m = new Map<string, number>()
     for (const x of (cn.data as { size_type: string | null }[]) ?? []) if (x.size_type) m.set(x.size_type, (m.get(x.size_type) ?? 0) + 1)
+    const br = bookingRebate(a)
+    const names = await loadPartyNames([br.partyId])
+    setRebHead(rebateLabel(br.dir, br.partyId ? names.get(br.partyId) : p.agentName))
     setQty(m); setCtx((c.data as Ctx) ?? null); setAgent(a as AgentRow[]); setPrepaid(pp); setCharges((r.data as Charge[]) ?? [])
     setLoading(false)
-  }, [p.shipmentDbId, mayView])
+  }, [p.shipmentDbId, mayView, p.agentName])
   useEffect(() => { void load() }, [load, tick])
 
   const fx = ctx?.fx_rate ? Number(ctx.fx_rate) : null
@@ -91,7 +96,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
 
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th>{admin && <><th className={`${thCls} text-right`}>Rebate from agent</th><th className={`${thCls} text-right`}>Profit</th></>}</tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th>{admin && <><th className={`${thCls} text-right`}>{rebHead}</th><th className={`${thCls} text-right`}>Profit</th></>}</tr></thead>
           <tbody>
             {rows.map((r, i) => {
               const profit = r.buy === null ? null : agentProfit(r.sell, r.buy)
