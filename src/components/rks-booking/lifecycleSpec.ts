@@ -86,6 +86,8 @@ const CODE_META: Record<string, { role: LcRole; group: LcGroup }> = {
   imp_on_board: { role: 'Operations', group: A },
   imp_pol_eta: { role: 'Operations', group: A },
   imp_job_order: { role: 'Operations', group: A },
+  // RKS change 11 (19 Dec, SQL 1590): optional, ticked from Bookings > BL pending
+  imp_obl_received: { role: 'Documentation', group: A },
   imp_odex: { role: 'Documentation', group: A },
   imp_arrival_notice: { role: 'Documentation', group: A },
   imp_do_received: { role: 'Documentation', group: A },
