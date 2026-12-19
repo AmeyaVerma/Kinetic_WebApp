@@ -31,6 +31,18 @@ export const agentProfit = (sell: number | null | undefined, buy: number | null 
 export const isPrepaidTerms = (mblTerms: string | null | undefined, freightTerms: string | null | undefined) =>
   ((mblTerms ?? '').trim() || (freightTerms ?? '')) === 'Prepaid'
 
+/**
+ * Prepaid or collect for one booking, as the SOA shows it (Ameya, 20 Dec): HBL and MBL collect = Collect; HBL collect and MBL prepaid = Prepaid.
+ * Same test as the money (isPrepaidTerms: MBL terms, else the booking's terms), so a Prepaid tag always means Sell and Buy only.
+ * MBL terms (and the booking's terms) blank: 'Not set', even when the HBL is filled, because the MBL decides the money.
+ */
+export type FreightKind = 'Prepaid' | 'Collect' | 'Not set'
+export const freightKind = (t: { hbl_freight_terms?: string | null; mbl_freight_terms?: string | null; freight_terms?: string | null }): FreightKind => {
+  if (isPrepaidTerms(t.mbl_freight_terms, t.freight_terms)) return 'Prepaid'
+  // the MBL decides (with the booking's own terms when the MBL is blank), as for the money
+  return ((t.mbl_freight_terms ?? '').trim() || (t.freight_terms ?? '').trim()) === 'Collect' ? 'Collect' : 'Not set'
+}
+
 /** Payable to line of a saved row: the saved figure, else (older rows) buy + rebate when a rebate was saved, else blank. */
 export const savedPayableToLine = (row: { buy_rate: number | null; rebate_rate: number | null; line_paid_rate?: number | null }) =>
   row.line_paid_rate !== null && row.line_paid_rate !== undefined
