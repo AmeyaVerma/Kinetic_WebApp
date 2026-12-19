@@ -18,7 +18,7 @@ import { useDismiss } from '../../lib/useDismiss'
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
  * Rows are made by the server and read through the person's own rows only; new ones arrive over Supabase Realtime. Read state is kept on the server.
  */
-interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
+interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string; times?: number }
 
 /** Staff sweep 12 Dec: a decision on your own request showed a green tick even when it was rejected. */
 const isRejected = (n: Pick<Note, 'type' | 'title' | 'body'>) => n.type === 'request_decided' && /\b(rejected|declined|refused)\b/i.test(`${n.title} ${n.body ?? ''}`)
@@ -28,6 +28,8 @@ const STALE_WAIT = /\s*\((?:waiting for|pending) (?:an admin(?:'s)? )?approval[^
 const tidyDecided = (n: Note): Note => (n.type !== 'request_decided' || isRejected(n) ? n : { ...n, title: n.title.replace(STALE_WAIT, ''), body: n.body ? n.body.replace(STALE_WAIT, '') : n.body })
 
 const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue'], ['free_days_ending', 'Free days ending'], ['step_confirm', 'Lifecycle step to confirm'], ['detention_started', 'Detention has started'], ['eta_changed', 'ETA changed'], ['lifecycle_stale', 'Lifecycle step not updated for 7 days'], ['document_missing', 'Document missing for the next step'], ['quote_expiring', 'Quote about to expire']]
+// 2190 (bell clean-up): at RKS "Payment marked paid" is no longer sent, and a page error reaches the bell only when it keeps happening
+const RKS_ADMIN_LABEL: Record<string, string> = { page_error: 'A page error keeps happening (5 times in an hour or for 3 people)' }
 const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened'], ['invoice_unpaid', 'An invoice is unpaid (due, +7, +15, +30 days)'], ['zoho_failed', 'A Zoho push failed']]
 // 1520 (change 2): Form 16A from a customer not received 15 days after the quarter's TDS return date (Finance and Admin, weekly)
 // 1550 (change 3): no-dues certificate asked on mail 15+ days ago and not received (Admin and the No-dues do box, weekly)
@@ -164,8 +166,9 @@ export function RksNotifications() {
   const load = useCallback(async () => {
     const [{ data }, { data: pf }] = await Promise.all([
       (company
-        ? supabase.from('notifications').select('id, type, title, body, link, read_at, created_at').eq('tenant_id', company)
-        : supabase.from('notifications').select('id, type, title, body, link, read_at, created_at')).order('created_at', { ascending: false }).limit(40),
+        // '*' so the bell still loads before or after SQL 2190 adds the times column (how often a grouped alert repeated)
+        ? supabase.from('notifications').select('*').eq('tenant_id', company)
+        : supabase.from('notifications').select('*')).order('created_at', { ascending: false }).limit(40),
       supabase.from('notification_prefs').select('type, enabled, email_enabled'),
     ])
     // final decisions: read notifications clear after 30 days (SQL 1162 deletes them nightly; hidden here until that is applied)
@@ -192,6 +195,11 @@ export function RksNotifications() {
       setToasts((cur) => [n, ...cur].slice(0, 3))
       setRing(true); setTimeout(() => setRing(false), 900)
       setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
+    }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
+      // 2190: a repeat of an unread BL check, page error or Zoho difference updates that alert (newest text, times + 1) instead of adding one; no pop-up for a repeat
+      const n = payload.new as Note & { tenant_id?: string }
+      if (company && n.tenant_id && n.tenant_id !== company) return
+      setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur.map((x) => (x.id === n.id ? { ...x, ...n } : x)) : cur))
     }).subscribe()
     return () => { void supabase.removeChannel(ch) }
   }, [user?.id, fetchApprovals, company])
@@ -218,7 +226,8 @@ export function RksNotifications() {
     const { error } = await supabase.rpc('set_notification_pref', { p_type: type, p_enabled: enabled, p_email: email })
     if (error) { window.alert(error.message); void load() }
   }
-  const typeRows = [...MEMBER_TYPES, ...(isAdmin ? ADMIN_TYPES : []), ...(isAdmin || finance ? FINANCE_TYPES : [])]
+  const adminTypes: [string, string][] = kl ? ADMIN_TYPES : ADMIN_TYPES.filter(([k]) => k !== 'payment_paid').map(([k, l]) => [k, RKS_ADMIN_LABEL[k] ?? l])
+  const typeRows = [...MEMBER_TYPES, ...(isAdmin ? adminTypes : []), ...(isAdmin || finance ? FINANCE_TYPES : [])]
 
   return (
     <>
@@ -334,7 +343,7 @@ function NoteRow({ n, onOpen, kl = false }: { n: Note; onOpen: (n: Note) => void
     <li>
       <button className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
         <NoteIcon n={n} kl={kl} />
-        <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{fmtDayTime(n.created_at)}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{fmtDayTime(n.created_at)}{(n.times ?? 1) > 1 && ` · ${n.times} times`}</span></span>
         {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />}
       </button>
     </li>
