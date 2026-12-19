@@ -7,10 +7,38 @@
  * - Only required steps count. Optional steps are listed apart and never in the total.
  * - A step marked Not applicable (a skipped tick) leaves the total.
  * - Done = required steps with a live tick that is not skipped.
- * - Next action = the first required step, in lifecycle order, with no live tick at all.
+ * - Next action = the first required step, in lifecycle order, with no live tick at all. On a list with phases (SQL 2215) it is
+ *   taken by phase instead: see phasedNext.
  * - Current step = the last required step, in lifecycle order, that is done.
  */
-export interface ProgStep { id: string; seq: number; name: string; optional?: boolean | null }
+export interface ProgStep { id: string; seq: number; name: string; optional?: boolean | null; phase?: number | null; is_closing?: boolean | null }
+
+/** SQL 2215 (Ameya 20 Dec, 8 phases): Billing runs alongside the other phases; Close is the last. Same numbers as ff_lc_next_step. */
+export const BILLING_PHASE = 7
+export const CLOSE_PHASE = 8
+
+/** Each step's phase in list order. A step with no phase of its own (one added later in the master) takes the phase of the step before it. */
+export function stepPhases<T extends ProgStep>(ordered: readonly T[]): Map<string, number> {
+  const out = new Map<string, number>()
+  let last = 0
+  for (const s of ordered) { if (s.phase != null) last = Math.max(last, Number(s.phase)); out.set(s.id, s.phase != null ? Number(s.phase) : last || 1) }
+  return out
+}
+export const hasPhases = (steps: readonly ProgStep[]) => steps.some((s) => s.phase != null)
+
+/**
+ * SQL 2215: the next step by phase. The furthest phase reached (any tick outside Billing and Close) decides where the booking stands;
+ * the next step is the first open required step in that phase or a later one, then Billing, then Close shipment, then a step left open
+ * in an earlier phase. A booking that has arrived no longer shows "Booking request received". Same rule as ff_lc_next_step.
+ */
+export function phasedNext<T extends ProgStep>(ordered: readonly T[], live: ReadonlyMap<string, ProgTick>): T | null {
+  const ph = stepPhases(ordered)
+  const reached = ordered.filter((s) => (ph.get(s.id) ?? 1) < BILLING_PHASE && live.has(s.id) && !live.get(s.id)!.skipped).map((s) => ph.get(s.id) ?? 1)
+  const cur = reached.length ? Math.max(...reached) : Math.min(...ordered.map((s) => ph.get(s.id) ?? 1))
+  const rank = (s: T) => { const p = ph.get(s.id) ?? 1; return s.is_closing || p >= CLOSE_PHASE ? 3 : p === BILLING_PHASE ? 2 : p >= cur ? 1 : 4 }
+  const open = ordered.filter((s) => !s.optional && !live.has(s.id))
+  return open.reduce<T | null>((best, s) => (!best || rank(s) < rank(best) ? s : best), null)
+}
 export interface ProgTick { skipped: boolean }
 
 export interface StepProgress<T extends ProgStep> {
@@ -34,7 +62,8 @@ export function stepProgress<T extends ProgStep>(steps: readonly T[], live: Read
   const required = ordered.filter((s) => !s.optional)
   const total = required.filter((s) => !live.get(s.id)?.skipped).length
   const doneList = required.filter((s) => live.has(s.id) && !live.get(s.id)!.skipped)
-  const next = required.find((s) => !live.has(s.id)) ?? null
+  // SQL 2215: a list with phases (RKS) takes the next step by phase; a list without (Kinetic) keeps the first open required step
+  const next = hasPhases(ordered) ? phasedNext(ordered, live) : required.find((s) => !live.has(s.id)) ?? null
   const current = doneList.length ? doneList[doneList.length - 1] : null
   return {
     done: doneList.length,

@@ -147,7 +147,19 @@ export interface StepLike {
   is_closing?: boolean
   owner_role?: string | null
   invoicing?: boolean
+  /** SQL 2215: 1 to 8 on RKS's lists; none on Kinetic's (old three groups there) */
+  phase?: number | null
 }
+
+/**
+ * SQL 2215 (Ameya 20 Dec: "proceed with the 8 phases thingy, just dont remove any steps"): RKS's steps in 8 phases, in time order.
+ * The phase number is on each step in the master; these are the names shown. Billing runs alongside the other phases.
+ */
+export const PHASE_NAMES: Record<'Import' | 'Export', string[]> = {
+  Import: ['Booking', 'Documents', 'Sailing', 'Arrival', 'DO and CHA', 'Containers out', 'Billing', 'Close'],
+  Export: ['Booking', 'Containers', 'Documents', 'Customs and gate-in', 'Sailing', 'BL release', 'Billing', 'Close'],
+}
+export const phaseName = (type: string | null | undefined, n: number) => PHASE_NAMES[type === 'Export' ? 'Export' : 'Import'][n - 1] ?? `Phase ${n}`
 
 /** This booking's own list: its direction only, and on an import no SI step (Stuffing done is shown since 12 Dec). */
 /**
@@ -164,7 +176,8 @@ export function ownSteps<T extends StepLike>(steps: T[], type: string | null | u
     .filter((s) => !s.direction || !type || s.direction === type)
     // 12 Dec (Siddharth 20): imports do show "Stuffing done" (imp_stuffing); the other export-only steps stay off
     .filter((s) => type !== 'Import' || s.code === 'imp_stuffing' || !(EXPORT_ONLY_ON_IMPORT.test(s.code ?? '') || EXPORT_ONLY_ON_IMPORT.test(s.name)))
-    .map((s) => (s.code && (DISPLAY_NAME[s.code] || DISPLAY_SEQ[s.code]) ? { ...s, name: stepDisplayName(s.code, s.name), seq: DISPLAY_SEQ[s.code] ?? s.seq } : s))
+    // SQL 2215: a step with a phase (RKS) is already named and placed in the master ("Containers discharged at POD", On board after POL ETA)
+    .map((s) => (s.phase == null && s.code && (DISPLAY_NAME[s.code] || DISPLAY_SEQ[s.code]) ? { ...s, name: stepDisplayName(s.code, s.name), seq: DISPLAY_SEQ[s.code] ?? s.seq } : s))
     .sort((a, b) => a.seq - b.seq)
 }
 
