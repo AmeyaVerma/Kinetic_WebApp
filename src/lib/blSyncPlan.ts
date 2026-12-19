@@ -16,7 +16,8 @@ import { agreedText, agreedWeight, compareHblMbl, compareWithBooking, sameParty,
 import type { BlRead } from './blParse'
 import { issueText, ownDetailIssues, type OwnDetails } from './blOwnDetails.ts'
 
-export interface Issue { area: string; text: string }
+/** 19 Dec: slot is the BL the issue shows beside on the Documents tab ('both' for HBL against MBL); key is the compared field. */
+export interface Issue { area: string; text: string; slot?: 'HBL' | 'MBL' | 'both'; key?: string }
 
 /** Booking fields the BLs can fill (also the only fields the server's bl_sync_apply accepts, SQL 1370). */
 export const SYNC_FIELDS = [
@@ -48,13 +49,13 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
       // 18 Dec: a detail printed anywhere on that BL counts as there (the box can run on beside or below where the reader stopped)
       if (!box || !String(box).trim()) {
         if (read._text && !ownDetailIssues(null, own, read._text).length) continue
-        unconfirmed.push({ area, text: `could not be read, so the ${own.name} details are not confirmed` }); continue
+        unconfirmed.push({ area, text: `could not be read, so the ${own.name} details are not confirmed`, slot: read === mbl ? 'MBL' : 'HBL', key: 'own' }); continue
       }
       // 18 Dec: the box the reader took is not ours (a neighbouring box), but our name is printed on the BL: check the whole BL
       const tk = String(box).toUpperCase().replace(/[^A-Z0-9]/g, '')
       const wk = String(read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
       const useBox = tk.includes(own.nameKey) || !wk.includes(own.nameKey)
-      for (const i of ownDetailIssues(useBox ? box : null, own, read._text)) issues.push({ area, text: issueText(i) })
+      for (const i of ownDetailIssues(useBox ? box : null, own, read._text)) issues.push({ area, text: issueText(i), slot: read === mbl ? 'MBL' : 'HBL', key: 'own' })
     }
   }
 
@@ -62,7 +63,7 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
   const parties = [['shipper', 'Shipper', facts.shipper, hbl.shipper_block], ['consignee', 'Consignee', facts.consignee, hbl.consignee_block], ['notify_party', 'Notify party', facts.notifyParty, hbl.notify_block]] as const
   for (const [key, label, mine, box] of parties) {
     const v = hbl[key]
-    if (!v) { if (mine) unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: 'could not be read' }); continue }
+    if (!v) { if (mine) unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: 'could not be read', slot: 'HBL', key }); continue }
     if (!mine) continue
     if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(v) && (/SAME AS CONSIGNEE/i.test(mine) || sameParty(mine, facts.consignee))) continue
     if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(mine) && sameParty(v, facts.consignee)) continue
@@ -70,23 +71,23 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     if (sameParty(v, mine) || (box && sameParty(box, mine))) continue
     // a scanned HBL (read by OCR): a name that does not match is a reading to check by eye, not a discrepancy (18 Dec, 0001: the scan
     // lost the consignee's first line and read the box's small print instead)
-    if (hbl._method === 'ocr') { unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: `scanned BL, read as "${v}"; check it shows "${mine}"` }); continue }
-    issues.push({ area: `HBL ${label.toLowerCase()}`, text: `HBL says "${v}", the booking has "${mine}"` })
+    if (hbl._method === 'ocr') { unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: `scanned BL, read as "${v}"; check it shows "${mine}"`, slot: 'HBL', key }); continue }
+    issues.push({ area: `HBL ${label.toLowerCase()}`, text: `HBL says "${v}", the booking has "${mine}"`, slot: 'HBL', key })
   }
 
   // 3. HBL against MBL
   for (const r of compareHblMbl(hbl, mbl)) {
     if (r.status !== 'differs') continue
-    issues.push({ area: 'HBL against MBL', text: `${r.label}: HBL ${r.bl} / MBL ${r.other}` })
+    issues.push({ area: 'HBL against MBL', text: `${r.label}: HBL ${r.bl} / MBL ${r.other}`, slot: 'both', key: r.key })
   }
-  if (!hbl.containers.length && !mbl.containers.length) unconfirmed.push({ area: 'Containers', text: 'no container number could be read on either BL' })
-  else if (!hbl.containers.length || !mbl.containers.length) unconfirmed.push({ area: 'Containers', text: `no container number could be read on the ${hbl.containers.length ? 'MBL' : 'HBL'}, so they are not cross-checked` })
+  if (!hbl.containers.length && !mbl.containers.length) unconfirmed.push({ area: 'Containers', text: 'no container number could be read on either BL', slot: 'both', key: 'containers' })
+  else if (!hbl.containers.length || !mbl.containers.length) unconfirmed.push({ area: 'Containers', text: `no container number could be read on the ${hbl.containers.length ? 'MBL' : 'HBL'}, so they are not cross-checked`, slot: hbl.containers.length ? 'MBL' : 'HBL', key: 'containers' })
 
   // 4. each BL against what the booking already has (parties are checked above, on the HBL only)
   for (const [slot, read] of [['HBL', hbl], ['MBL', mbl]] as const) {
     for (const r of compareWithBooking(slot, read, facts)) {
       if (r.status !== 'differs' || ['shipper', 'consignee', 'notify_party'].includes(r.key)) continue
-      issues.push({ area: `${slot} against the booking`, text: `${r.label}: ${slot} ${r.bl} / booking ${r.other}` })
+      issues.push({ area: `${slot} against the booking`, text: `${r.label}: ${slot} ${r.bl} / booking ${r.other}`, slot, key: r.key })
     }
   }
 

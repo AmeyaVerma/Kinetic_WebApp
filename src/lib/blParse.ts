@@ -33,8 +33,17 @@ export interface BlRead {
   _method?: 'text' | 'ocr'
   /** 18 Dec: each line's y and its cells' x, so a check can be read again exactly as the browser read it (support only) */
   _layout?: string
+  /** 19 Dec: the reader's version (a read made by an older reader is read again by itself), and the BL layout (the issuer's heading) */
+  _v?: number
+  _layout_key?: string
+  _layout_name?: string
+  /** 19 Dec: values a person showed on the page, or read at a place a person showed on an earlier BL of the same layout */
+  _taught?: { field: string; text: string; hint?: string }[]
 }
-export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
+
+/** 19 Dec: raise by one whenever the reading changes, so every booking's HBL and MBL are read again by the new reader on their own. */
+export const READER_VERSION = 7
+export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | '_v' | '_layout_key' | '_layout_name' | '_taught' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
 /** Every field the reader looks for, in the order the BL check card lists them. */
 export const BL_FIELDS: { key: BlField; label: string }[] = [
   { key: 'bl_no', label: 'BL number' }, { key: 'bl_date', label: 'BL date' }, { key: 'shipper', label: 'Shipper' }, { key: 'consignee', label: 'Consignee' },
@@ -65,6 +74,23 @@ const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package
   gross_weight_kg: ['GROSS WEIGHT', 'GROSS WT', 'G.W.', 'CARGO WEIGHT'],
   delivery_agent: ['APPLICATION OF DELIVERY MUST BE MADE TO', 'APPLICATION OFDELIVERY MUST BE MADE TO', 'APPLICATION FOR DELIVERY MUST BE MADE TO', 'APPLICATION FOR DELIVERY', 'FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY OF THE GOODS APPLY TO', 'FOR DELIVERY OF GOODS APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'PLEASE DELIVERY APPLY TO', 'PLEASE APPLY FOR DELIVERY TO', 'APPLY FOR DELIVERY TO', 'DELIVERY APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE', 'AGENT AT THE PORT OF DESTINATION', 'AGENT AT THE PORT OF DISCHARGE', 'AGENT AT PORT OF DESTINATION'],
   origin_agent: ['ORIGIN AGENT', 'AGENT AT ORIGIN', 'AGENT AT PORT OF LOADING', 'FORWARDING AGENT', 'FORWARDER', 'FREIGHT FORWARDER'],
+}
+
+/**
+ * The BL's layout: the letters of its top printed lines on page 1 (the carrier's or forwarder's own heading), words with a digit left out
+ * (BL numbers, dates). The same issuer prints the same heading on every BL.
+ */
+export function layoutKeyOf(lines: Line[]): { key: string; name: string } {
+  const first = lines.filter((l) => l.y > -20000)
+  const words: string[] = []
+  const shown: string[] = []
+  for (const l of first) {
+    const w = l.text.split(/\s+/).filter((t) => t && !/\d/.test(t)).map((t) => t.toUpperCase().replace(/[^A-Z]/g, '')).filter((t) => t.length >= 2)
+    if (!w.length) continue
+    words.push(...w); shown.push(l.text.trim())
+    if (words.join('').length >= 28) break
+  }
+  return { key: words.join('').slice(0, 40), name: shown.join(' / ').slice(0, 120) }
 }
 
 export interface Cell { x: number; text: string }
@@ -587,6 +613,8 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   }
   // 18 Dec: the whole BL as read, and every number on it, so a weight or a detail printed anywhere is found
   read._text = lines.map((l) => l.text).join('\n').slice(0, 40000)
+  read._v = READER_VERSION
+  { const lk = layoutKeyOf(lines); read._layout_key = lk.key; read._layout_name = lk.name }
   read._layout = lines.map((l) => `${Math.round(l.y)}|${l.cells.map((c) => `${Math.round(c.x)}:${c.text}`).join('\t')}`).join('\n').slice(0, 60000)
   // a BL with one container: the BL's own packages and weights are that container's
   if (read.containers.length === 1) {

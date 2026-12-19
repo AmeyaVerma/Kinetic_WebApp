@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { Button } from '../ui/Button'
+import { loadBlSource, pageCanvas, readBox, teachBl, type BlCheck, type BlSource } from '../../lib/blReader'
+import { TEACH_LABEL, type Box, type TeachField } from '../../lib/blTeach'
+import type { DocFile } from '../../lib/ffDocs'
+
+/**
+ * 19 Dec (Siddharth): "an option to solve it by showing the system where it exists should be there so the system gets smarter at matching
+ * things". The BL's page is shown; the person drags a box around the value (our GST, the consignee's box, the voyage...). What is printed
+ * inside is read (the PDF's text, else OCR of that part of the page), shown to check or correct, and saved: this booking's check is read
+ * again with it, and the place is kept for the BL's layout, so the next HBL or MBL printed the same way is read there first.
+ */
+export function BlShowWhere({ file, check, slot, field, issue, ffId, onDone, onClose }: {
+  file: DocFile; check: BlCheck; slot: 'HBL' | 'MBL'; field: TeachField; issue: string; ffId: string; onDone: (c: BlCheck | null, msg: string) => void; onClose: () => void
+}) {
+  const [src, setSrc] = useState<BlSource | null>(null)
+  const [page, setPage] = useState(1)
+  const [pages, setPages] = useState(1)
+  const [img, setImg] = useState('')
+  const [box, setBox] = useState<Box | null>(null)
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
+  const [text, setText] = useState<string | null>(null)
+  const [busy, setBusy] = useState('Opening the BL…')
+  const [err, setErr] = useState('')
+  const area = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => { void loadBlSource(file).then((s) => { if (!s) { setErr('Could not open the BL file.'); setBusy(''); return } setSrc(s) }).catch(() => { setErr('Could not open the BL file.'); setBusy('') }) }, [file])
+  useEffect(() => {
+    if (!src) return
+    setBusy('Drawing the page…'); setBox(null); setText(null)
+    void pageCanvas(src, page, 1400).then(({ canvas, pages: n }) => { setImg(canvas.toDataURL('image/png')); setPages(n); setBusy('') }).catch(() => { setErr('Could not draw this page.'); setBusy('') })
+  }, [src, page])
+
+  const at = (e: React.PointerEvent) => {
+    const r = area.current!.getBoundingClientRect()
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }
+  }
+  const down = (e: React.PointerEvent) => { if (busy) return; (e.target as Element).setPointerCapture?.(e.pointerId); const p = at(e); setDrag(p); setBox({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); setText(null) }
+  const move = (e: React.PointerEvent) => { if (!drag) return; const p = at(e); setBox({ x0: Math.min(drag.x, p.x), y0: Math.min(drag.y, p.y), x1: Math.max(drag.x, p.x), y1: Math.max(drag.y, p.y) }) }
+  const up = async () => {
+    if (!drag || !box || !src) return
+    setDrag(null)
+    if (box.x1 - box.x0 < 0.01 || box.y1 - box.y0 < 0.005) { setBox(null); return }
+    setBusy('Reading the box…'); setErr('')
+    try { setText(await readBox(src, page, box, (m) => setBusy(m))) } catch { setErr('Could not read that box. Draw it again a little larger.') }
+    setBusy('')
+  }
+  const save = async () => {
+    if (!src || !box || text == null) return
+    if (!text.trim()) { setErr('Nothing to save: type what the box shows, or draw it again.'); return }
+    setBusy('Saving…'); setErr('')
+    const r = await teachBl({ file, check, slot, field, page, box, text, src, ffId })
+    setBusy('')
+    if (r.error && !r.check) { setErr(r.error); return }
+    onDone(r.check ?? null, r.error ?? `Saved. The ${slot} now reads the ${TEACH_LABEL[field] ?? field} from the place you showed, and every ${slot} printed the same way will be read there first.`)
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3" role="dialog" aria-modal="true" data-testid="bl-show-where">
+      <div className="w-full max-w-4xl space-y-3 rounded-card bg-surface p-4 shadow-xl">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-heading">Show where the {TEACH_LABEL[field] ?? field} is on the {slot}</p>
+            <p className="text-[12px] text-muted">{issue}</p>
+            <p className="mt-1 text-[12px] text-body">Drag a box around it on the page. What is printed inside is read for you to check before it is saved.</p>
+          </div>
+          <button type="button" className="text-muted hover:text-heading" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </div>
+        {pages > 1 && (
+          <div className="flex items-center gap-2 text-[12px]">
+            <Button size="sm" variant="ghost" disabled={page <= 1 || !!busy} onClick={() => setPage(page - 1)}><ChevronLeft size={13} /> Page {page - 1}</Button>
+            <span className="text-muted">Page {page} of {pages}</span>
+            <Button size="sm" variant="ghost" disabled={page >= pages || !!busy} onClick={() => setPage(page + 1)}>Page {page + 1} <ChevronRight size={13} /></Button>
+          </div>
+        )}
+        {busy && <p className="text-[12px] text-muted" role="status">{busy}</p>}
+        {err && <p className="text-[12px] text-accent-coral">{err}</p>}
+        {img && (
+          <div ref={area} className="relative w-full touch-none select-none border border-line" onPointerDown={down} onPointerMove={move} onPointerUp={() => void up()} style={{ cursor: 'crosshair' }}>
+            <img src={img} alt={`${slot} page ${page}`} className="block w-full" draggable={false} />
+            {box && <div className="pointer-events-none absolute border-2 border-primary bg-primary/10" style={{ left: `${box.x0 * 100}%`, top: `${box.y0 * 100}%`, width: `${(box.x1 - box.x0) * 100}%`, height: `${(box.y1 - box.y0) * 100}%` }} />}
+          </div>
+        )}
+        {text != null && (
+          <div className="space-y-2 rounded-btn border border-line p-3">
+            <p className="text-[12px] font-medium text-heading">Read inside the box{text.trim() ? '' : ' (nothing could be read: type what it shows)'}</p>
+            <textarea className="w-full rounded-btn border border-line bg-surface p-2 font-mono text-[12px]" rows={Math.min(8, Math.max(2, text.split('\n').length + 1))} value={text} onChange={(e) => setText(e.target.value)} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" disabled={!!busy} onClick={() => void save()} data-testid="bl-show-where-save">Use this</Button>
+              <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => { setBox(null); setText(null) }}>Draw again</Button>
+              <span className="text-[11px] text-muted">Correct the text if a letter was misread. The place is kept for every {slot} printed the same way.</span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

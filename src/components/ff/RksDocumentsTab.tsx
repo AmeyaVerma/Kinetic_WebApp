@@ -16,6 +16,13 @@ import type { FfShipment } from '../../lib/types'
 import { runBlCheck } from '../../lib/blReader'
 import { useAccess } from '../../lib/access'
 import { hideHblDraftFromPortal, sendHblDraftToPortal } from '../../lib/hblDraftReview'
+import { blState, fillIfClean, latestBl, readStale, type BlState } from '../../lib/blAuto'
+import { outcomeText } from '../../lib/blSync'
+import { teachFieldOf, type TeachField } from '../../lib/blTeach'
+import type { Issue } from '../../lib/blSyncPlan'
+import { useCompanyKind } from '../../lib/company'
+import { BlShowWhere } from './BlShowWhere'
+import { AlertTriangle, CheckCircle2, HelpCircle, MapPin } from 'lucide-react'
 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
@@ -63,6 +70,29 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const dropInput = useRef<HTMLInputElement | null>(null)
   // removing an uploaded file: anyone with the upload tick (1141); an issued, numbered document: the remove tick (Admin)
   const canRemove = (v: DocFile) => (v.kind === 'issued' ? isAdmin : canUpload || isAdmin)
+  // 19 Dec (Siddharth: "the sync should be automatic, and discrepancies should be available on the documents page beside the document"):
+  // the HBL and MBL are read (again, when the reader has improved) and the booking is filled by itself; each BL's discrepancies show on
+  // its own row, each with "Show where" to point the reader at the right place on the page (blAuto.ts, blTeach.ts, BlShowWhere)
+  const rks = useCompanyKind() === 'rks'
+  const [bl, setBl] = useState<BlState | null>(null)
+  const [blBusy, setBlBusy] = useState<Partial<Record<'HBL' | 'MBL', string>>>({})
+  const [teach, setTeach] = useState<{ slot: 'HBL' | 'MBL'; field: TeachField; issue: Issue } | null>(null)
+  const blRun = useRef(0)
+  const refreshBl = useCallback(async () => {
+    if (!shipment.dbId || !files.some((x) => x.slot === 'HBL' || x.slot === 'MBL')) { setBl(null); return }
+    const run = ++blRun.current
+    let st = await blState(shipment, files, rks)
+    if (run !== blRun.current) return
+    setBl(st)
+    if (await readStale(shipment, files, st, (slot, m) => setBlBusy((b) => ({ ...b, [slot]: m })))) {
+      st = await blState(shipment, files, rks)
+      if (run !== blRun.current) return
+      setBl(st); onChanged?.()
+    }
+    const o = await fillIfClean(shipment, st)
+    if (o && run === blRun.current) { setMsg(`Booking filled from the HBL and MBL by itself: ${outcomeText(o)}.`); setBl(await blState(shipment, files, rks)); onChanged?.() }
+  }, [shipment, files, rks]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void refreshBl() }, [refreshBl])
 
   const load = useCallback(async () => {
     if (!shipment.dbId) return
@@ -90,7 +120,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const r = await runBlCheck(f, shipment)
     setBusy('')
     if (r.error) setMsg(`${f.slot} check: ${r.error}`)
-    else if (r.check) setMsg(`${f.slot} read: ${r.check.status === 'ok' ? 'matches the booking.' : r.check.status === 'mismatch' ? 'differences found, see the BL check card.' : 'some fields could not be read, see the BL check card.'}`)
+    else if (r.check) setMsg(`${f.slot} read. Anything that disagrees is listed on its row below.`)
     await load()
     onChanged?.()
   }
@@ -223,8 +253,42 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       )}
       {!canUpload && <p className="text-[11px] text-muted">You do not have the tick to upload documents. Ask an Admin.</p>}
       {issuing && <IssueDocumentDialog kind={issuing} shipment={shipment} onClose={() => setIssuing(null)} onIssued={() => void changed()} />}
+      {teach && shipment.dbId && latestBl(files, teach.slot) && bl?.last[teach.slot] && (
+        <BlShowWhere file={latestBl(files, teach.slot)!} check={bl.last[teach.slot]!} slot={teach.slot} field={teach.field} issue={`${teach.issue.area}: ${teach.issue.text}`} ffId={shipment.dbId}
+          onClose={() => setTeach(null)} onDone={(_c, m) => { setTeach(null); setMsg(m); void refreshBl(); onChanged?.() }} />
+      )}
     </div>
   )
+
+  /** 19 Dec: this BL's discrepancies and what could not be confirmed, beside the document, each with Show where. */
+  function BlRowChecks({ slot }: { slot: 'HBL' | 'MBL' }) {
+    const busyMsg = blBusy[slot]
+    const mine = bl?.last[slot]
+    const other = slot === 'HBL' ? 'MBL' : 'HBL'
+    const plan = bl?.plan
+    const pick = (list: Issue[]) => list.filter((x) => x.slot === slot || x.slot === 'both')
+    const issues = plan ? pick(plan.issues) : []
+    const unconf = plan ? pick(plan.unconfirmed) : []
+    const line = (x: Issue, kind: 'issue' | 'unconf', i: number) => {
+      const field = teachFieldOf(x.area, x.key)
+      return (
+        <li key={`${kind}${i}`} className={`flex flex-wrap items-start gap-2 ${kind === 'issue' ? 'text-accent-coral' : 'text-wa'}`}>
+          {kind === 'issue' ? <AlertTriangle size={13} className="mt-0.5 shrink-0" /> : <HelpCircle size={13} className="mt-0.5 shrink-0" />}
+          <span className="min-w-0 flex-1"><b>{x.area}:</b> {x.text}</span>
+          {field && mine && canUpload && <button type="button" className="inline-flex items-center gap-1 rounded-btn border border-line px-2 py-0.5 text-[11px] text-heading hover:bg-surface-2" onClick={() => setTeach({ slot, field, issue: x })} data-testid="bl-show-where-open"><MapPin size={11} /> Show where</button>}
+        </li>
+      )
+    }
+    return (
+      <div className="mt-2 pl-8 text-[12px]" data-testid={`bl-row-checks-${slot}`}>
+        {busyMsg ? <p className="text-muted" role="status">{busyMsg}</p>
+          : !mine ? <p className="text-muted">Not read yet.</p>
+          : !plan ? <p className="text-muted">{mine.read._scanned ? 'No text could be read on this file, even by OCR. Check it by eye.' : `Read. The checks run once the ${other} is in too.`}</p>
+          : !issues.length && !unconf.length ? <p className="flex items-center gap-1.5 text-ok"><CheckCircle2 size={13} /> Checked: nothing on this {slot} disagrees.</p>
+          : <ul className="space-y-1">{issues.map((x, i) => line(x, 'issue', i))}{unconf.map((x, i) => line(x, 'unconf', i))}</ul>}
+      </div>
+    )
+  }
 
   function renderRow({ slot, item, legacy: isOld }: { slot: SlotDef; item?: CheckItem; legacy?: boolean }) {
           const mine = files.filter((x) => x.slot === slot.key)
@@ -248,6 +312,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 {(state !== 'Missing' || item?.mandatory || item?.blocks) && <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>}
                 {item?.mandatory && <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er" title={item.either ? `Mandatory before closing: ${slotLabel(item.slot)} or ${slotLabel(item.either)}` : 'Mandatory before closing'}>{item.either ? 'Mandatory (either)' : 'Mandatory'}</span>}
                 {latest && <span className="text-[11px] text-muted">{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
+                {(slot.key === 'HBL' || slot.key === 'MBL') && latest && bl?.plan && (() => { const n = bl.plan.issues.filter((x) => x.slot === slot.key || x.slot === 'both').length; return n ? <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">{n} discrepanc{n === 1 ? 'y' : 'ies'}</span> : null })()}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}
                 {draftAt && <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
                 {slot.internal && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[10px] text-muted">Internal</span>}
@@ -266,6 +331,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 </div>
               </div>
               {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
+              {(slot.key === 'HBL' || slot.key === 'MBL') && latest && BlRowChecks({ slot: slot.key })}
 
               {expanded && (
                 <div className="mt-3 space-y-1.5 rounded-btn bg-surface-2/40 p-3">

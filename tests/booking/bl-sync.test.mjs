@@ -4,6 +4,7 @@ import { linesFromItems, parseBl, junk, weightNum } from '../../src/lib/blParse.
 import { containerAgreement, sameCType, compareHblMbl, agreedWeight, sameParty, printedOn, agreedText } from '../../src/lib/blCompare.ts'
 import { ownDetailIssues, RKS_DETAILS, fixOcrOwn } from '../../src/lib/blOwnDetails.ts'
 import { planBlSync } from '../../src/lib/blSyncPlan.ts'
+import { applyShown, layoutKeyOf, sameLayout, teachFieldOf } from '../../src/lib/blTeach.ts'
 
 let bad = 0
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error('FAIL', m, '=>', JSON.stringify(a), 'expected', JSON.stringify(b)); bad++ } }
@@ -303,6 +304,27 @@ eq(g.freight_terms, 'Collect', 'FREIGHT COLLECT beats the "prepaid or collect" h
 eq([g.vessel, g.voyage], ['MSC AURORA', 'IS645R'], 'vessel and OCR voyage in one cell')
 eq(g.containers.map((c) => [c.seal, c.gross_kg]), [['FJ21507587', '27900'], ['FJ21507589', '27800']], 'GCS seals and weights')
 eq(parseBl([{ y: 900, cells: [{ x: 20, text: 'Collect' }], text: 'Collect' }, { y: 880, cells: [{ x: 20, text: 'Freight prepaid shipments will be released to consignee' }], text: 'Freight prepaid shipments will be released to consignee' }]).read.freight_terms, 'Collect', 'terms sentence is not the freight term')
+}
+
+// 19 Dec: showing the reader where a value is (blTeach.ts)
+{
+  const mk = (rows) => rows.map((t, i) => ({ y: -10000 + 800 - i * 12, cells: [{ x: 20, text: t }], text: t }))
+  const a = layoutKeyOf(mk(['MEDITERRANEAN SHIPPING COMPANY S.A. SEA WAYBILL No. MEDUOG453766', 'NOT NEGOTIABLE - COPY']))
+  const b = layoutKeyOf(mk(['MEDITERRANEAN SHIPPING COMPANY S.A. SEA WAYBILL No. MEDUOG999999', 'NOT NEGOTIABLE - COPY']))
+  eq(a.key, b.key, 'same issuer heading, different BL number: same layout')
+  eq(sameLayout(a.key, a.key.replace('SHIPPING', 'SHIPP1NG').replace(/1/g, 'I').replace('MEDITERRANEAN', 'MEDITERRANEAM')), true, 'an OCR slip still matches the layout')
+  eq(sameLayout(a.key, layoutKeyOf(mk(['GLOBAL CARGO SYSTEM EXPRESS BILL OF LADING'])).key), false, 'another issuer is another layout')
+  eq([teachFieldOf('MBL consignee'), teachFieldOf('HBL notify party'), teachFieldOf('HBL against MBL', 'voyage'), teachFieldOf('HBL against MBL', 'c:MSKU1234565'), teachFieldOf('Containers', 'containers')], ['own', 'notify_party', 'voyage', null, null], 'which field a discrepancy teaches')
+  const base = { containers: [], consignee: 'RKS GLOBAL LOGISTICS PVT LTD.', consignee_block: 'RKS GLOBAL LOGISTICS PVT LTD.\nMOB : +91 86559 44515', _text: 'RKS GLOBAL LOGISTICS PVT LTD.' }
+  const shown = applyShown(base, 'MBL', 'own', 'RKS GLOBAL LOGISTICS PVT LTD.\nCRESCENT BUSINESS SQUARE, 1009, 10TH FLOOR, KHERANI ROAD, SAKI NAKA, ANDHERI EAST, MUMBAI 400072\nMOB : +91 86559 44515 MAIL: pricing@rks-global.com\nGST: 27AAOCR7670N1ZE PAN: AAOCR7670N')
+  eq(ownDetailIssues(shown.consignee_block, RKS_DETAILS, shown._text), [], 'our box shown on the page: every detail found')
+  const plan2 = planBlSync({ containers: [], delivery_agent_block: shown.consignee_block, _text: shown._text }, shown, { bookingType: 'Import', containers: [] }, {}, RKS_DETAILS)
+  eq(plan2.issues.filter((x) => x.key === 'own'), [], 'no own-details discrepancy after it is shown')
+  eq(applyShown({ containers: [] }, 'HBL', 'voyage', 'MSC AURORA IS645R').voyage, 'IS645R', 'voyage from a shown cell')
+  eq(applyShown({ containers: [] }, 'HBL', 'gross_weight_kg', '55,700.000 KGS').gross_weight_kg, '55700', 'weight from a shown cell')
+  eq(applyShown({ containers: [] }, 'HBL', 'freight_terms', 'FREIGHT COLLECT').freight_terms, 'Collect', 'freight terms from a shown cell')
+  const p3 = planBlSync({ containers: [], shipper: 'X CO' }, { containers: [] }, { bookingType: 'Export', shipper: 'Y LTD', containers: [] }, {}, null)
+  eq(p3.issues.map((x) => [x.slot, x.key]), [['HBL', 'shipper']], 'an issue says which BL and field it is about')
 }
 
 if (bad) { console.error(`${bad} failed`); process.exit(1) }

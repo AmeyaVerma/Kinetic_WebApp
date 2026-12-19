@@ -40,7 +40,20 @@ export async function hasSomethingToSync(ffId: string, hbl: BlRead, mbl: BlRead,
 }
 
 /** Fills the booking from its HBL and MBL as the plan says. source: auto (clean), manual (Fill anyway), backfill (Check and sync all). */
+const autoDone = new Map<string, Promise<SyncOutcome>>()
 export async function applyBlSync(ffId: string, hbl: BlCheck, mbl: BlCheck, plan: SyncPlan, source: 'auto' | 'manual' | 'backfill'): Promise<SyncOutcome> {
+  // 19 Dec: the fill runs by itself from the Documents tab and the BL check card; one pair of reads is filled once
+  if (source === 'auto') {
+    const key = `${ffId}:${hbl.id}:${mbl.id}`
+    const had = autoDone.get(key)
+    if (had) return had.then((o) => ({ ...o, nothing: true }))
+    const p = applyNow(ffId, hbl, mbl, plan, source)
+    autoDone.set(key, p)
+    return p
+  }
+  return applyNow(ffId, hbl, mbl, plan, source)
+}
+async function applyNow(ffId: string, hbl: BlCheck, mbl: BlCheck, plan: SyncPlan, source: 'auto' | 'manual' | 'backfill'): Promise<SyncOutcome> {
   const before = await boxes(ffId)
   const issues: Issue[] | null = source === 'manual' ? plan.unconfirmed : null
   const { data, error } = await supabase.rpc('bl_sync_apply', {
