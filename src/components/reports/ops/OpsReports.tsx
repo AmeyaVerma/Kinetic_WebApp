@@ -15,6 +15,7 @@ import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
 import { EnquiryReports } from '../../enquiries/EnquiryReports'
 import { KlEnquiryReports } from '../../kinetic/KlEnquiryReports'
 import { RolloverReport } from './RolloverReport'
+import { TransitReport } from './TransitReport'
 
 /**
  * RKS Reports (changes 28 and 185): operations only. Volumes, lanes, customers, agents, month on month, arrivals and sailings,
@@ -28,7 +29,7 @@ import { RolloverReport } from './RolloverReport'
  * Agents; Open exceptions (the warnings bell lists them) and Team (no booking belongs to one person) are gone. Old links to those
  * tabs land on the tab that now holds them.
  */
-type View = 'overview' | 'lanes' | 'customers' | 'agents' | 'arrivals' | 'status' | 'builder' | 'group' | 'nvocc' | 'enquiries' | 'rollovers'
+type View = 'overview' | 'lanes' | 'customers' | 'agents' | 'arrivals' | 'status' | 'builder' | 'group' | 'nvocc' | 'enquiries' | 'rollovers' | 'transit'
 const OLD_VIEW: Record<string, View> = { volume: 'overview', mom: 'customers', exceptions: 'overview', team: 'overview' }
 
 export function OpsReports() {
@@ -58,6 +59,8 @@ export function OpsReports() {
     { key: 'status', label: 'Handling & lifecycle' },
     // RKS change 7 (19 Dec): roll-overs by agent, line, port and reason, with days added; RKS only
     ...(!kineticCo ? [{ key: 'rollovers' as View, label: 'Roll-overs' }] : []),
+    // RKS 19 Dec: transit time per shipping line, POL ETD to POD ETA, actual dates where filled in; RKS only
+    ...(!kineticCo ? [{ key: 'transit' as View, label: 'Transit time' }] : []),
     { key: 'builder', label: 'Report builder' },
     // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only (Kinetic too since 19 Dec)
     ...(admin ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
@@ -157,6 +160,7 @@ export function OpsReports() {
           {view === 'enquiries' && admin && !kineticCo && <EnquiryReports rows={data.rows} scope={scope} />}
           {view === 'enquiries' && admin && kineticCo && <KlEnquiryReports rows={data.rows} scope={scope} />}
           {view === 'rollovers' && <RolloverReport rows={data.rows} scope={scope} />}
+          {view === 'transit' && <TransitReport rows={data.rows} scope={scope} />}
         </>
       )}
     </div>
