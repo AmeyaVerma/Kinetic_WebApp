@@ -3,9 +3,14 @@ import { Link } from 'react-router-dom'
 import { ShieldAlert, ShieldOff } from 'lucide-react'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
+import { useFfKind } from '../../lib/company'
 import { blockReason, endOverride, grantOverride, setKycBlock, useFfGate, useKycBlockSettings, useOverrides, usePartyGate } from '../../lib/kycBlock'
 
-const partyLink = (id: string) => `/master/parties/${id}?tab=documents`
+/** Same place as the KYC badge's link: RKS customer page "Documents and KYC" tab, else the party master's Documents tab. */
+function useChecklistLink(): (id: string) => string {
+  const rks = useFfKind() === 'rks'
+  return (id) => (rks ? `/customers/${id}?tab=compliance` : `/master/parties/${id}?tab=documents`)
+}
 
 /**
  * 1510 (change 5): an Admin allows one party past the KYC block for 30 days, with a reason. Shown beside every block and on
@@ -44,6 +49,7 @@ export function KycOverrideForm({ partyId, compact }: { partyId: string; compact
 
 /** The red line beside a greyed button: why it is grey, a link to the checklist, and (Admin) Allow 30 days. */
 export function KycBlockedLine({ partyId, partyName, status, missing, what }: { partyId: string; partyName?: string | null; status: string; missing: string[]; what: string }) {
+  const partyLink = useChecklistLink()
   return (
     <div role="alert" data-testid="kyc-blocked" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-btn border border-red-300 bg-ers px-3 py-2 text-sm font-medium text-er">
       <ShieldOff size={14} aria-hidden="true" />
@@ -68,6 +74,7 @@ export function PartyKycBlockLine({ partyId, partyName, what }: { partyId: strin
  */
 export function FfKycBanner({ ffDbId, className = '' }: { ffDbId: string | null | undefined; className?: string }) {
   const g = useFfGate(ffDbId)
+  const partyLink = useChecklistLink()
   if (!g || !(g.banner || g.blocked)) return null
   return (
     <div role="alert" data-testid="kyc-booking-banner" className={`${className} flex flex-wrap items-center gap-x-2 gap-y-1 rounded-btn border border-red-300 bg-ers px-3 py-2 text-sm font-medium text-er`}>
@@ -126,6 +133,7 @@ export function KycOverridesCard() {
   const s = useKycBlockSettings()
   const { rows } = useOverrides(admin)
   const [err, setErr] = useState('')
+  const partyLink = useChecklistLink()
   if (!admin || !rows || (!s?.on && rows.length === 0)) return null
   const live = rows.filter((r) => r.active)
   const past = rows.filter((r) => !r.active)
