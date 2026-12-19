@@ -27,7 +27,7 @@ import { OverviewCards } from './OverviewCards'
 import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
-import { Bk, BkCard, Skel, useIsAdmin } from './ui'
+import { AdminOnlyTag, Bk, BkCard, Skel, useIsAdmin } from './ui'
 import { MarkTestDialog } from './MarkTestDialog'
 import { useCompanyKind } from '../../lib/company'
 
@@ -177,6 +177,15 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
+              {/* 19 Dec (Ameya): the Rates section on the overview too, for Admins only. Staff never get it; the database also refuses
+                  them the rate lines (rks_money_admin_only) and, from SQL 1630, the approved sell lines. */}
+              {admin && (
+                <div data-testid="overview-rates">
+                  <BkCard title="Rates" tag={<AdminOnlyTag />}>
+                    <RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} />
+                  </BkCard>
+                </div>
+              )}
               {/* final decisions 14 Dec: "Work on this booking" and its Assign to button are removed (everyone owns every booking) */}
             </div>
           )}
