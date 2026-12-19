@@ -87,3 +87,22 @@ export function containerFillOps(rows: BoxRow[], both: BothBox[]): BoxOp[] {
   }
   return ops
 }
+
+/** A container number printed on one document only (never added to Container info). */
+export interface OneDocBox { no: string; on: string; missing: string }
+
+/**
+ * 19 Dec (Ameya: "if a container is just on one bl Flag it"): the valid container numbers printed on one document only, with the document
+ * they are on and the one they are missing from. They are never added to Container info; the booking shows them as a flag.
+ */
+export function oneDocOnly(on: OnBoth, secondName: 'MBL' | 'SI'): OneDocBox[] {
+  return [
+    ...on.onlyFirst.map((no) => ({ no, on: 'HBL', missing: secondName })),
+    ...on.onlySecond.map((no) => ({ no, on: secondName, missing: 'HBL' })),
+  ]
+}
+
+/** The flag's line for one such container. */
+export function oneDocText(b: OneDocBox, inContainerInfo: boolean): string {
+  return `${b.no} is on the ${b.on} but not on the ${b.missing}${inContainerInfo ? ' (it is already in Container info)' : ', so it was not added to Container info'}`
+}

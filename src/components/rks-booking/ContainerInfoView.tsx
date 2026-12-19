@@ -10,6 +10,7 @@ import { FfContainersEditor } from '../ff/FfContainersEditor'
 import { RksCroSection } from '../ff/RksBookingTabs'
 import { BkCard, bkDate } from './ui'
 import { ContainerPanel } from './ContainerPanel'
+import { OneDocFlagFor } from './OneDocFlag'
 import { samePlace } from '../../lib/rksPendency'
 import { useCompanyKind } from '../../lib/company'
 
@@ -33,10 +34,12 @@ const EXPORT: Col[] = [
  * The dates are the same ones the Lifecycle container steps use (set_ff_container_dates).
  */
 export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
+  const isRks = useCompanyKind() === 'rks' // the BL checker is RKS only; Kinetic's screen stays as it was
   return (
     <div className="space-y-4">
       <BkCard title="Containers">
         <div className="space-y-4">
+          {isRks && <OneDocFlagFor ffId={f.dbId} />}
           <FfContainersEditor shipment={f} hideDates />
           {f.bookingType === 'Export' && <RksCroSection />}
         </div>

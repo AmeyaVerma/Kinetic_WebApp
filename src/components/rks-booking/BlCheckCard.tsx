@@ -17,6 +17,8 @@ import { shownNo } from '../../lib/containerSlots'
 import type { DocFile } from '../../lib/ffDocs'
 import type { FfShipment } from '../../lib/types'
 import { Button } from '../ui/Button'
+import { containersOnBoth, oneDocOnly } from '../../lib/blPair'
+import { OneDocFlag } from './OneDocFlag'
 import { BkCard, bkDateTime } from './ui'
 
 /**
@@ -82,6 +84,11 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
     if (!h || !m || h._scanned || m._scanned || !now) return null
     return secondName === 'SI' ? planHblSi(h, m, facts, now, rks ? RKS_DETAILS : null) : planBlSync(h, m, facts, now, rks ? RKS_DETAILS : null)
   }, [last, second, secondName, facts, now, rks])
+  // 19 Dec (Ameya): a container on one BL only is never added to Container info; it is flagged here
+  const oneDoc = useMemo(() => {
+    const h = last.HBL?.read; const m = second?.read
+    return h && m && !h._scanned && !m._scanned ? oneDocOnly(containersOnBoth(h, m), secondName) : []
+  }, [last, second, secondName])
   const sync = useCallback(async (source: 'auto' | 'manual') => {
     const h = last.HBL; const m = second
     if (!f.dbId || !h || !m || !plan) return
@@ -125,6 +132,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
       <div className="space-y-3" data-testid="bl-check-card">
         {!last.HBL && !last.MBL && <p className="text-[12.5px] text-muted">Upload the HBL or MBL (PDF, scan or photo) and it is read here by itself. Nothing has been read yet.</p>}
         {plan && <SyncBlock plan={plan} second={secondName} outcome={outcome} synced={synced} syncing={syncing} onFill={() => void sync('manual')} />}
+        <OneDocFlag boxes={oneDoc} have={boxes.map((b) => String(b.no ?? '').replace(/\s+/g, '').toUpperCase()).filter(Boolean)} />
         {failing.length > 0 && (
           <div className="space-y-1 rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-[12.5px] text-accent-coral" data-testid="bl-rule-flag">
             {failing.map((r, i) => <div key={i} className="flex items-start gap-2"><ShieldAlert size={14} className="mt-0.5 shrink-0" /><span><b>{r.rule.label}</b> ({r.slot}): {r.detail}</span></div>)}

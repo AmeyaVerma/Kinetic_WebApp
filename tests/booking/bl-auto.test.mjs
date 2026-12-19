@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs'
 import { linesFromItems, parseBl, containersAnywhere } from '../../src/lib/blParse.ts'
 import { compareHblSi } from '../../src/lib/blCompare.ts'
-import { containersOnBoth, containerFillOps, ctypeCode } from '../../src/lib/blPair.ts'
+import { containersOnBoth, containerFillOps, ctypeCode, oneDocOnly, oneDocText } from '../../src/lib/blPair.ts'
+import { decide } from '../../supabase/functions/bl-auto-check/work.ts'
 import { planHblSi, planBlSync } from '../../src/lib/blSyncPlan.ts'
 import { RKS_DETAILS } from '../../src/lib/blOwnDetails.ts'
 
@@ -35,6 +36,18 @@ eq([tg.seal, tg.left.map((d) => d.field)], [null, ['seal']], 'seal printed diffe
 eq(tg.packages, '400', 'packages both agree on are kept')
 const ms = on.both.find((b) => b.no === 'MSCU1234566')
 eq([ms.seal, ms.type, ms.gross_kg], ['ML778899', '40HC', '12500'], 'details both agree on')
+// 19 Dec (Ameya: "containers on both bls only, if a container is just on one bl Flag it")
+eq(oneDocOnly(on, 'MBL'), [{ no: 'FCIU5566773', on: 'MBL', missing: 'HBL' }], 'one-BL-only container is flagged with where it is and where it is missing')
+eq(oneDocText(oneDocOnly(on, 'MBL')[0], false), 'FCIU5566773 is on the MBL but not on the HBL, so it was not added to Container info', 'flag wording')
+eq(oneDocOnly(containersOnBoth(m, h), 'SI'), [{ no: 'FCIU5566773', on: 'HBL', missing: 'SI' }], 'on the HBL only, against an SI')
+{
+  const d = decide(h, m, 'MBL', { id: 'x', tenant_id: 't', ref: 'R', booking_type: 'Export' }, [])
+  eq(d.ops.some((o) => o.no === 'FCIU5566773'), false, 'server: a one-BL-only container is never written')
+  eq(d.detail.includes('Container on one document only: FCIU5566773 is on the MBL but not on the HBL, so it was not added to Container info'), true, 'server: the flag is recorded on the booking check')
+  const d2 = decide(h, m, 'MBL', { id: 'x', tenant_id: 't', ref: 'R', booking_type: 'Export' }, [{ id: 'r', container_no: 'FCIU5566773', size_type: null, seal_no: null, packages: null, net_weight_kg: null, gross_weight_kg: null }])
+  eq(d2.detail.some((x) => x.includes('FCIU5566773') && x.includes('already in Container info')), true, 'server: flagged also when it is already in Container info')
+  eq(d2.ops.some((o) => o.no === 'FCIU5566773'), false, 'server: its row is left alone')
+}
 const ca = on.both.find((b) => b.no === 'CAIU1234509')
 eq([ca.seal, ca.type, ca.left], [null, null, []], 'a number in the text of both: the number alone')
 

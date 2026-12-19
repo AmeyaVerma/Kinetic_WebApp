@@ -4,7 +4,7 @@ import { READER_VERSION, type BlRead } from '../_shared/bl/blParse.ts'
 import { RKS_DETAILS } from '../_shared/bl/blOwnDetails.ts'
 import type { BookingFacts } from '../_shared/bl/blCompare.ts'
 import { planBlSync, planHblSi, type BookingNow, type SyncPlan } from '../_shared/bl/blSyncPlan.ts'
-import { containerFillOps, containersOnBoth, type BoxOp, type BoxRow } from '../_shared/bl/blPair.ts'
+import { containerFillOps, containersOnBoth, oneDocOnly, oneDocText, type BoxOp, type BoxRow } from '../_shared/bl/blPair.ts'
 
 export { READER_VERSION }
 
@@ -48,14 +48,19 @@ export function decide(hbl: BlRead, second: BlRead, secondSlot: 'MBL' | 'SI', sh
   const on = containersOnBoth(hbl, second)
   const ops = containerFillOps(rows, on.both)
   const list = (xs: SyncPlan['issues']) => xs.map((x) => `${x.area}: ${x.text}`)
+  // 19 Dec (Ameya: "if a container is just on one bl Flag it"): never added, always recorded with the booking's check
+  const have = new Set(rows.map((r) => String(r.container_no ?? '').replace(/\s+/g, '').toUpperCase()))
+  const oneDoc = oneDocOnly(on, secondSlot)
+  const flags = oneDoc.map((b) => `Container on one document only: ${oneDocText(b, have.has(b.no))}`)
+  const flagIssues: SyncPlan['issues'] = oneDoc.map((b) => ({ area: 'Container on one document only', text: oneDocText(b, have.has(b.no)), slot: b.on === 'HBL' ? 'HBL' : b.on === 'MBL' ? 'MBL' : 'both', key: `one_doc:${b.no}` }))
   if (plan.ready) {
     const patch = plan.patch
     const any = Object.keys(patch).length > 0 || ops.length > 0
-    return { plan, patch, ops, issues: null, status: any ? 'synced' : 'nothing new', detail: any ? [] : ['the booking already has everything the documents give'] }
+    return { plan, patch, ops, issues: any && flagIssues.length ? flagIssues : null, status: any ? 'synced' : 'nothing new', detail: [...flags, ...(any ? [] : ['the booking already has everything the documents give'])] }
   }
   const status: Status = plan.issues.length ? 'discrepancies' : 'not confirmed'
-  const detail = [...list(plan.issues), ...list(plan.unconfirmed)]
-  return { plan, patch: {}, ops, issues: ops.length ? [...plan.issues, ...plan.unconfirmed] : null, status: ops.length ? 'containers added' : status, detail }
+  const detail = [...flags, ...list(plan.issues), ...list(plan.unconfirmed)]
+  return { plan, patch: {}, ops, issues: ops.length ? [...flagIssues, ...plan.issues, ...plan.unconfirmed] : null, status: ops.length ? 'containers added' : status, detail }
 }
 
 /** A file read by the server: whether our details must still be found by OCR (an import's HBL or MBL whose text lacks our GST or PAN). */
