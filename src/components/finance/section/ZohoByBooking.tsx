@@ -74,7 +74,7 @@ export function ZohoByBooking() {
   const margin = totals.sales - totals.purchases
   return (
     <div className="space-y-4" data-testid="finance-zoho-bookings">
-      <RuleNote>Sales invoices and purchase bills from Zoho Books, matched to each booking by the booking number, BL or line booking number written on them in Zoho. Amounts are before tax, in INR. Nothing is written to Zoho.</RuleNote>
+      <RuleNote>Sales invoices and purchase bills from Zoho Books, matched to each booking: invoices sent from the ERP by their ERP link, bills by the booking no. or HBL no. typed in Zoho's Order Number box (or written in their notes or lines). Amounts are before tax, in INR. Nothing is written to Zoho.</RuleNote>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="inline-flex items-center gap-1.5 rounded-btn border border-border px-3 py-1.5 text-[12px] hover:bg-surface-head disabled:opacity-60"
           disabled={syncing} onClick={() => void syncNow()}>

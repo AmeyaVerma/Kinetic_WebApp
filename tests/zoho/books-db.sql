@@ -81,12 +81,14 @@ select public.zoho_books_ingest(:rks, '[
   {"kind":"invoice","zoho_id":"I3","number":"RKS2627030","reference":"misc","party_name":"X","date":"2026-11-01","status":"paid","currency":"INR","total":1000,"balance":0,"last_modified":"t1"},
   {"kind":"invoice","zoho_id":"I3","number":"RKS2627030","reference":"misc","party_name":"X","date":"2026-11-01","status":"paid","currency":"INR","total":1000,"balance":0,"last_modified":"t1"},
   {"kind":"bill","zoho_id":"B1","number":"MSC/123","reference":"MEDUOG514229","party_name":"MSC","date":"2026-12-02","status":"open","currency":"USD","exchange_rate":84,"total":500,"balance":500,"last_modified":"t1"},
+  {"kind":"bill","zoho_id":"B4","number":"CHA-7","reference":"HBL: EMIVINDMUM276096","party_name":"CHA","date":"2026-12-04","status":"open","currency":"INR","total":3000,"balance":3000,"last_modified":"t1"},
   {"kind":"bill","zoho_id":"B2","number":"T-9","reference":"","party_name":"Transporter","date":"2026-12-03","status":"open","currency":"INR","total":20000,"balance":20000,"last_modified":"t1"},
   {"kind":"bill","zoho_id":"B3","number":"D-1","reference":"","party_name":"Draft vendor","date":"2026-12-03","status":"draft","currency":"INR","total":5000,"balance":5000,"last_modified":"t1"}
 ]', array['invoice', 'bill'], 3) r \gset
-insert into results select 'first ingest: 6 new, duplicate counted once', (:'r'::jsonb)->>'docs_new' = '6';
+insert into results select 'first ingest: 7 new, duplicate counted once', (:'r'::jsonb)->>'docs_new' = '7';
+insert into results select 'bill with HBL in the Order Number box matched by BL', (select match_state = 'auto' and match_on = 'BL' and ff_shipment_id = 'aaaaaaaa-0000-0000-0000-000000000019' from public.zoho_books_docs where zoho_id = 'B4');
 insert into results select 'detail list capped at 3, newest first', jsonb_array_length((:'r'::jsonb)->'need_detail') = 3 and (:'r'::jsonb)->'need_detail'->0->>'zoho_id' = 'Z-ERP-1';
-insert into results select 'detail pending counts all 6', ((:'r'::jsonb)->>'detail_pending')::int = 6;
+insert into results select 'detail pending counts all 7', ((:'r'::jsonb)->>'detail_pending')::int = 7;
 insert into results select 'invoice with booking no. in reference matched', (select match_state = 'auto' and match_on = 'Booking no.' and ff_shipment_id = 'aaaaaaaa-0000-0000-0000-000000000018' from public.zoho_books_docs where zoho_id = 'I1');
 insert into results select 'invoice the ERP pushed matched by ERP', (select match_on = 'ERP' and ff_shipment_id = 'aaaaaaaa-0000-0000-0000-000000000019' from public.zoho_books_docs where zoho_id = 'Z-ERP-1');
 insert into results select 'bill with MBL matched by BL, Kinetic booking with same MBL ignored', (select match_state = 'auto' and match_on = 'BL' and ff_shipment_id = 'aaaaaaaa-0000-0000-0000-000000000018' from public.zoho_books_docs where zoho_id = 'B1');
@@ -106,7 +108,7 @@ select public.zoho_books_ingest_detail(:rks, '[
 insert into results select 'details saved', (:'r'::jsonb)->>'details_saved' = '4';
 insert into results select 'container in two words is found, one booking: suggestion only', (select match_state = 'suggested' and match_on = 'Container' and ff_shipment_id is null and candidates = array['aaaaaaaa-0000-0000-0000-000000000020'::uuid] from public.zoho_books_docs where zoho_id = 'B2');
 insert into results select 'container on two bookings: pick one', (select match_state = 'ambiguous' and cardinality(candidates) = 2 from public.zoho_books_docs where zoho_id = 'I3');
-insert into results select 'detail read no longer pending for those', public.zoho_books_detail_pending(:rks) = 2;
+insert into results select 'detail read no longer pending for those', public.zoho_books_detail_pending(:rks) = 3;
 
 -- screens: who may see
 select set_config('t.tenant', :rks, false), set_config('t.uid', :staff, false), set_config('t.admin', 'no', false) \gset
@@ -154,6 +156,7 @@ insert into results select 'RKS admin: access yes', (public.zoho_books_access())
 -- removal on a complete read: B3 gone from Zoho
 select public.zoho_books_run_finish((select id from public.zoho_books_runs where finished_at is null limit 1), 7, null, '{}') \gset
 select public.zoho_books_ingest(:rks, '[{"kind":"bill","zoho_id":"B1","number":"MSC/123","reference":"MEDUOG514229","party_name":"MSC","date":"2026-12-02","status":"open","currency":"USD","exchange_rate":84,"total":500,"balance":500,"last_modified":"t1"},
+  {"kind":"bill","zoho_id":"B4","number":"CHA-7","reference":"HBL: EMIVINDMUM276096","party_name":"CHA","date":"2026-12-04","status":"open","currency":"INR","total":3000,"balance":3000,"last_modified":"t1"},
   {"kind":"bill","zoho_id":"B2","number":"T-9","reference":"RKSF2627000021","party_name":"Transporter","date":"2026-12-03","status":"paid","currency":"INR","total":20000,"balance":0,"last_modified":"t2"}]', array['bill'], 0) r \gset
 insert into results select 'bill no longer in Zoho marked removed', (:'r'::jsonb)->>'docs_removed' = '1' and (select removed_at is not null from public.zoho_books_docs where zoho_id = 'B3');
 
@@ -165,7 +168,7 @@ insert into results select 'shared ceiling: bank 1590 + mine 7 leaves 3', public
 select set_config('t.bank', '1600', false) \gset
 insert into results select 'no run past the shared ceiling', public.zoho_books_run_start(:rks, false) is null;
 select set_config('t.bank', '0', false) \gset
-insert into results select 'next run is quick? no: last full just now, so detail (2 waiting)', (public.zoho_books_run_start(:rks, false))->>'kind' = 'detail';
+insert into results select 'next run is quick? no: last full just now, so detail (some waiting)', (public.zoho_books_run_start(:rks, false))->>'kind' = 'detail';
 select public.zoho_books_run_finish((select id from public.zoho_books_runs where finished_at is null limit 1), 2, null, '{}') \gset
 
 -- 1951: schedule and tick

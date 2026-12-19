@@ -24,7 +24,8 @@ export const PATHS: Record<Kind, { list: string; key: string; one: string; id: s
   bill: { list: '/bills', key: 'bills', one: 'bill', id: 'bill_id', number: 'bill_number', party: 'vendor_name', contact: 'vendor_id' },
 }
 
-/** One row of GET /invoices or GET /bills, as it is saved. */
+/** One row of GET /invoices or GET /bills, as it is saved. On a bill, reference_number is the "Order Number" box in Zoho: RKS types
+    the booking no. or HBL no. there (Ameya, 19 Dec), so a bill is matched from the list row alone, before its detail is read. */
 export function mapListRow(kind: Kind, x: Z): ListDoc {
   const p = PATHS[kind]
   return {
