@@ -14,7 +14,7 @@ import type { CompanyBlock } from './pdf/templates/docKit'
 /** Every document slot on an RKS booking. Some are generated here (Generate), the rest are uploaded. */
 export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL' | 'SI' | 'MSDS' | 'AWB' | 'HBL_DRAFT' | 'DO_REQUEST' | 'JOB_ORDER'
   | 'MBL_DRAFT' | 'LEO' | 'BOOKING_COPY' | 'PRE_ALERT' | 'LINE_FREIGHT_INV' | 'LINE_LOCAL_INV' | 'CUST_FREIGHT_INV' | 'CUST_LOCAL_INV' | 'PAYMENT_PROOF'
-  | 'BOOKING_REQUEST_MAIL' | 'INSURANCE_CERT' | 'COO' | 'PHYTO_CERT' | 'LC' | 'CRO_FILE' | 'STEP_FILE'
+  | 'BOOKING_REQUEST_MAIL' | 'INSURANCE_CERT' | 'COO' | 'PHYTO_CERT' | 'LC' | 'CRO_FILE' | 'STEP_FILE' | 'TDS_LETTER'
 export interface SlotDef { key: SlotKey; label: string; generate?: DocKind; importOnly?: boolean; exportOnly?: boolean; internal?: boolean }
 /**
  * Every document slot of the shared store (Documents tab, Lifecycle steps and Invoicing read the same rows). R5e: the Documents tab shows only the
@@ -55,6 +55,8 @@ export const SLOTS: SlotDef[] = [
   { key: 'CRO_FILE', label: 'CRO file', exportOnly: true },
   // 1018 (RKS): any number of files kept on a lifecycle step; payload.step_code names the step. Not on the Documents tab list.
   { key: 'STEP_FILE', label: 'Step file', internal: true },
+  // 1520 (change 2): the customer's TDS letter, uploaded from the Invoicing tab when they cut TDS. Not on the Documents tab list.
+  { key: 'TDS_LETTER', label: 'TDS letter from customer', internal: true },
 ]
 /** An Export booking's SI comes from the shipper, an Import booking's from the customer. */
 export const slotLabel = (key: SlotKey, bookingType?: string | null) => (key === 'SI' && bookingType === 'Export' ? 'SI from shipper' : SLOTS.find((s) => s.key === key)?.label ?? key)

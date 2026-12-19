@@ -14,6 +14,7 @@ import { BillToAddForm, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from 
 import { ItemSearch, type InvoiceItem } from './ItemSearch'
 import { ZohoPaymentSuggestions } from './ZohoPaymentSuggestions'
 import { ZohoControls } from './ZohoControls'
+import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
@@ -98,6 +99,8 @@ export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine[
  * type; the database recalculates them on save and that is what is kept. A saved invoice is a Proforma; Create Tax
  * Invoice (Finance or Admin) is one-way and locks every figure.
  */
+const isNoteDoc = (k?: string | null) => k === 'Credit Note' || k === 'Debit Note'
+
 export function InvoiceEditor({
   invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, onClose,
 }: {
@@ -159,6 +162,11 @@ export function InvoiceEditor({
   const delReason = delPick ? (delNote.trim() ? `${delPick}: ${delNote.trim()}` : delPick) : ''
   const delReady = !!delPick && (delPick !== 'Other' || delNote.trim().length >= 3)
   const locked = !!row?.locked_at || !!heldBy
+  // 1520 (change 2, 19 Dec 2026): the customer cut TDS on this booking and their TDS letter is not in. Then no Tax Invoice is created
+  // (the button is off and says why; the database refuses it too), and a created Tax Invoice is not shown or printed until it is in.
+  const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? null)
+  const tdsWait = !!tds?.pending && docType === 'sales' && !isNoteDoc(row?.doc_kind)
+  const tdsHeld = tdsWait && row?.doc_kind === 'Tax Invoice'
   // 17 Dec (Ameya): Bill to "Add to Master" (GSTIN needed) and filling a missing GSTIN / state, both saved in the Parties master (SQL 1267)
   const canAddBillTo = useCanAddBillTo()
   const canFillBillTo = useCanFillBillTo(canEdit)
@@ -393,6 +401,20 @@ export function InvoiceEditor({
   const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
   const chip = !row || !locked ? ['DRAFT', 'bg-was text-wa'] : [row.doc_kind.toUpperCase(), 'bg-oks text-ok']
 
+  // 1520: a created Tax Invoice on a booking that waits for the customer's TDS letter is not shown (no lines, no PDF) until it is in
+  if (tdsHeld && row) {
+    return (
+      <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card" data-testid="tax-invoice-held">
+        <div>
+          <button onClick={onClose} className="text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-heading">← Invoicing</button>
+          <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">Tax Invoice {row.erp_ref ?? row.invoice_no ?? ''}<span className="rounded-badge bg-was px-2.5 py-0.5 text-[10px] font-bold text-wa">WAITING FOR TDS LETTER</span></h2>
+          <p className="mt-1 text-sm text-body">{row.party_name ?? 'The customer'} cut TDS on this booking, so this Tax Invoice cannot be viewed or downloaded until their TDS letter is uploaded.</p>
+        </div>
+        <TdsLetterStrip ff={ff ?? (row.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => void reloadTds()} />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -420,7 +442,7 @@ export function InvoiceEditor({
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button>}
+          {!locked && canCreate && <span title={tdsWait ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : undefined}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsWait || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
           {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
@@ -585,6 +607,7 @@ export function InvoiceEditor({
           {row.discount_approved_by && <span className="text-primary">Discount approved by {row.discount_approved_by}</span>}
         </div>
       )}
+      {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => void reloadTds()} />}
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-red-600'}`}>{msg.text}</p>}
 
       <Modal

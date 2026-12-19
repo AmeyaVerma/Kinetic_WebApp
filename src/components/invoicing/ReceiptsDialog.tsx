@@ -17,12 +17,18 @@ import { openInTab } from '../../lib/openFile'
  * Receipts on one Tax Invoice (E1.5). Finance records each receipt (part-payments allowed): date, amount, mode, reference, the TDS amount
  * and certificate reference, and a proof file. The balance shown is the invoice total less cash and TDS received. The database refuses a
  * receipt that is dated in the future, before the invoice, or larger than the balance; this screen only explains it. Admin can void one.
+ * 1520 (change 2, 19 Dec 2026): receipts can also go on a Proforma. When cash is entered with no TDS and the rest is about the TDS rate on the
+ * taxable amount (party's TDS section, +/- Rs 10), the database records the rest as "TDS deducted"; this screen shows that before saving.
+ * Then the job waits for the customer's TDS letter before the Tax Invoice can be made, viewed or downloaded.
  */
 export interface ReceiptInvoice { id: string; ref: string; currency: string; total: number; party: string | null }
 interface Receipt extends ReceiptLike {
   id: string; received_on: string; currency: string; mode: string; reference: string | null; tds_cert_ref: string | null
   proof_path: string | null; proof_name: string | null; note: string | null; created_by_name: string | null; void_reason: string | null; voided_by_name: string | null
+  tds_auto?: boolean | null
 }
+/** What tds_short_check (SQL 1520) says about the rest left unpaid after this cash. */
+interface TdsHint { short: number; section: string; taxable: number; match_rate: number | null; tds: number | null; expected: { rate: number; tds: number }[] }
 const MODES = ['Bank transfer', 'Cheque', 'Cash', 'UPI', 'Other']
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -46,15 +52,27 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
   const [msg, setMsg] = useState('')
   const [voiding, setVoiding] = useState<string | null>(null)
   const [why, setWhy] = useState('')
+  const [hint, setHint] = useState<TdsHint | null>(null)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, currency, mode, reference, tds_cert_ref, proof_path, proof_name, note, created_by_name, voided_at, void_reason, voided_by_name').eq('invoice_id', invoice.id).order('received_on').order('created_at')
+    const { data } = await supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, tds_auto, currency, mode, reference, tds_cert_ref, proof_path, proof_name, note, created_by_name, voided_at, void_reason, voided_by_name').eq('invoice_id', invoice.id).order('received_on').order('created_at')
     setRows((data as Receipt[]) ?? [])
   }, [invoice.id])
   useEffect(() => { void load() }, [load])
 
   const balance = balanceOf(invoice.total, rows ?? [])
   const settled = settledOf(rows ?? [])
+
+  // 1520: with cash typed and no TDS, ask the database whether the rest counts as TDS (same rule record_receipt uses)
+  useEffect(() => {
+    const cash = Number(amount || 0)
+    if (!cash || Number(tds || 0) || cash >= balance - 0.005) { setHint(null); return }
+    let live = true
+    const t = setTimeout(() => {
+      void supabase.rpc('tds_short_check', { p_invoice: invoice.id, p_cash: cash }).then(({ data }) => { if (live) setHint((data as TdsHint | null) ?? null) })
+    }, 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [amount, tds, balance, invoice.id])
 
   const record = async () => {
     setMsg('')
@@ -67,13 +85,15 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
       const up = await supabase.storage.from('ff-doc-files').upload(path, file, { upsert: false })
       if (up.error) { setBusy(false); setMsg(up.error.message); return }
     }
-    const { error } = await supabase.rpc('record_receipt', { p_invoice: invoice.id, p_on: on, p_amount: Number(amount || 0), p_mode: mode, p_reference: reference, p_tds: Number(tds || 0), p_tds_cert: tdsCert, p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note })
+    const { data: res, error } = await supabase.rpc('record_receipt', { p_invoice: invoice.id, p_on: on, p_amount: Number(amount || 0), p_mode: mode, p_reference: reference, p_tds: Number(tds || 0), p_tds_cert: tdsCert, p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note })
     setBusy(false)
     if (error) { setMsg(error.message); return }
     setAmount(''); setReference(''); setTds(''); setTdsCert(''); setNote(''); setFile(null)
     await load()
     onChanged()
-    setMsg('Receipt recorded.')
+    const r = (res ?? {}) as { tds?: number; tds_auto?: boolean; tds_letter_pending?: boolean }
+    setMsg(r.tds_auto ? `Receipt recorded. The rest, ${invoice.currency} ${money(Number(r.tds))}, was recorded as TDS deducted.${r.tds_letter_pending ? ' Waiting for TDS letter: upload it on the booking before the Tax Invoice.' : ''}`
+      : r.tds_letter_pending ? 'Receipt recorded. TDS deducted: waiting for TDS letter on the booking before the Tax Invoice.' : 'Receipt recorded.')
   }
 
   const voidIt = async (id: string) => {
@@ -108,7 +128,7 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
                   {rows.map((r) => (
                     <tr key={r.id} className={`border-b border-line last:border-0 ${r.voided_at ? 'text-muted line-through' : ''}`}>
                       <td className="py-2 pr-3">{fmtDate(r.received_on)}</td><td className="pr-3">{r.mode}</td><td className="pr-3 font-mono">{r.reference ?? '—'}</td>
-                      <td className="pr-3 text-right font-mono">{money(Number(r.amount))}</td><td className="pr-3 text-right font-mono">{Number(r.tds_amount) ? money(Number(r.tds_amount)) : '—'}</td>
+                      <td className="pr-3 text-right font-mono">{money(Number(r.amount))}</td><td className="pr-3 text-right font-mono">{Number(r.tds_amount) ? <>{money(Number(r.tds_amount))}{r.tds_auto && <span className="ml-1 rounded bg-amber-100 px-1 font-sans text-[10px] text-amber-800" title="Found from a short payment: the rest matched the TDS rate on the taxable amount">TDS deducted</span>}</> : '—'}</td>
                       <td className="pr-3 font-mono">{Number(r.tds_amount) ? r.tds_cert_ref ?? 'pending' : '—'}</td>
                       <td className="pr-3">{r.proof_path ? <button className="text-link hover:underline" onClick={() => void open(r.proof_path as string)}>{r.proof_name ?? 'View'}</button> : '—'}</td>
                       <td className="pr-3">{r.created_by_name ?? '—'}</td>
@@ -137,6 +157,17 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
                 <Field label="Proof (PDF, JPG, PNG)"><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" /></Field>
                 <Field label="Note"><TextInput value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} /></Field>
               </div>
+              {hint && (hint.match_rate != null ? (
+                <p className="mt-3 rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  The rest, {invoice.currency} {money(Number(hint.tds))}, is {hint.match_rate}% of the taxable amount ({invoice.currency} {money(Number(hint.taxable))}, TDS section {hint.section}).
+                  It will be recorded as <b>TDS deducted</b>, and the booking will wait for the customer's TDS letter before the Tax Invoice.
+                </p>
+              ) : (
+                <p className="mt-3 text-xs text-muted">
+                  The rest, {invoice.currency} {money(Number(hint.short))}, does not match TDS for section {hint.section}
+                  {hint.expected.length ? ` (${hint.expected.map((e) => `${e.rate}% = ${money(Number(e.tds))}`).join(', ')}, within Rs 10)` : ''}, so it stays a part payment.
+                </p>
+              ))}
               <div className="mt-3 flex items-center gap-3">
                 <Button size="sm" disabled={busy || (!Number(amount) && !Number(tds))} className="disabled:opacity-50" onClick={() => void record()}>{busy ? 'Saving…' : 'Record receipt'}</Button>
                 <span className="text-xs text-muted">The balance is {invoice.currency} {money(balance)}; a receipt cannot be more than that.</span>

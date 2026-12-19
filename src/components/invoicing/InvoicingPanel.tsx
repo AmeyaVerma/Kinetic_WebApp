@@ -17,6 +17,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { ZohoLastRun } from './ZohoLastRun'
 import { pushInvoiceToZoho } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
+import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
 const TABS: { key: Tab; label: string }[] = [
@@ -120,6 +121,8 @@ export function InvoicingPanel({
   // RKS: balance due on each issued Tax Invoice and Debit Note, and the Receipts dialog (record a payment from the booking)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
+  // 1520 (change 2): TDS deducted on this booking, and is the customer's TDS letter in?
+  const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? null, booking?.id ?? null)
 
   const load = useCallback(async () => {
     const col = booking ? 'booking_id' : 'ff_shipment_id'
@@ -129,12 +132,16 @@ export function InvoicingPanel({
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
     const ids = isRksPanel
-      ? list.filter((r) => r.type === 'AR' && (r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note') && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? '')) && !!r.locked_at).map((r) => r.id)
+      ? list.filter((r) => r.type === 'AR' && (((r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note') && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? '')) && !!r.locked_at)
+          // 1520 (change 2): customers pay against the proforma, so a saved Proforma takes receipts too
+          || (r.doc_kind === 'Proforma' && !!r.made_in_erp && !['Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
       : []
     if (ids.length) {
       const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
     } else setBal(new Map())
+    void reloadTds()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.id, ff?.id, isRksPanel])
   useEffect(() => { void load() }, [load])
   // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has
@@ -234,6 +241,7 @@ export function InvoicingPanel({
         {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
       {msgZ && <p className="text-xs text-muted">{msgZ}</p>}
+      <TdsLetterStrip ff={ff} booking={booking} state={tds} onChanged={() => void load()} />
       {fromRatesMsg && <p className="text-xs text-warning">{fromRatesMsg}</p>}
       {mayAdd && isRksPanel && sellAdmin && ff?.id && onHold && <p className="text-xs text-muted" data-testid="from-rates-hint">Start from approved rates is off while the booking is on hold. Resume it to raise an invoice.</p>}
       {choosing && (
@@ -316,7 +324,7 @@ export function InvoicingPanel({
                         {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
-                            Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : ' · paid'}
+                            Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}
                           </button>
                         )}
                         {i.zoho_invoice_id

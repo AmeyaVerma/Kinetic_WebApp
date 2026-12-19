@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Bell, CheckCheck, Settings2, X, MessageSquare, HelpCircle, Pin, CheckCircle2, XCircle, Clock, AlertCircle, UserPlus, UserX, Trash2, Unlock, CreditCard, Ship, Hourglass, Timer, CalendarClock, Moon, Wallet, FileWarning, RefreshCw, FileClock, AlertTriangle, Circle, type LucideIcon } from 'lucide-react'
@@ -28,13 +29,15 @@ const tidyDecided = (n: Note): Note => (n.type !== 'request_decided' || isReject
 
 const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue'], ['free_days_ending', 'Free days ending'], ['step_confirm', 'Lifecycle step to confirm'], ['detention_started', 'Detention has started'], ['eta_changed', 'ETA changed'], ['lifecycle_stale', 'Lifecycle step not updated for 7 days'], ['document_missing', 'Document missing for the next step'], ['quote_expiring', 'Quote about to expire']]
 const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened'], ['invoice_unpaid', 'An invoice is unpaid (due, +7, +15, +30 days)'], ['zoho_failed', 'A Zoho push failed']]
-const MONEY_TYPES = ['invoice_unpaid', 'payment_paid', 'payment_received', 'payment_confirmed', 'soa_reopened', 'soa_disputed', 'zoho_failed', 'credit_hold', 'credit_note', 'collection', 'vendor_bill_pending']
+// 1520 (change 2): Form 16A from a customer not received 15 days after the quarter's TDS return date (Finance and Admin, weekly)
+const FINANCE_TYPES: [string, string][] = [['tds_form16a', 'Form 16A not received from a customer']]
+const MONEY_TYPES = ['tds_form16a', 'invoice_unpaid', 'payment_paid', 'payment_received', 'payment_confirmed', 'soa_reopened', 'soa_disputed', 'zoho_failed', 'credit_hold', 'credit_note', 'collection', 'vendor_bill_pending']
 const APPROVAL_TYPES = ['approval_waiting', 'approval_overdue', 'request_decided']
 const CRITICAL = ['approval_waiting', 'page_error', 'invoice_unpaid', 'zoho_failed']
-const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️' }
+const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️', tds_form16a: '🧾' }
 
 /** Row 005c (Kinetic audit): Kinetic shows plain line icons in the bell, no emoji. RKS keeps ICON above. */
-const KL_ICON: Record<string, LucideIcon> = { mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle }
+const KL_ICON: Record<string, LucideIcon> = { mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle, tds_form16a: FileWarning }
 function NoteIcon({ n, kl, size = 16 }: { n: Pick<Note, 'type' | 'title' | 'body'>; kl: boolean; size?: number }) {
   if (!kl) return <span className="text-base leading-5" aria-hidden="true">{iconOf(n)}</span>
   const Icon = isRejected(n) ? XCircle : KL_ICON[n.type] ?? Circle
@@ -49,6 +52,8 @@ export function RksNotifications() {
   const { pathname } = useLocation()
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
+  // 1520: Finance (the receipts tick) sees and can switch off the Form 16A reminder; the database sends it only to Finance and Admin
+  const finance = useAccess().can('acc.receipts.use')
   // bug 16: the bell shows the open company only (a person in two companies saw the other company's page errors)
   const company = useAuthStore((s) => s.activeCompanyId)
   const kind = useCompanyKind()
@@ -110,7 +115,7 @@ export function RksNotifications() {
   const isMoneyNote = (n: Note) => MONEY_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')) || /[₹$€]\s?\d/.test(`${n.title} ${n.body ?? ''}`)
   // page errors are an Admin-only System item, and they are written in plain words (no stack or file names)
   const plain = (n: Note): Note => (n.type !== 'page_error' ? tidyDecided(n) : { ...n, title: 'A page had a problem', body: `${(n.title || '').replace(/^.*?:\s*/, '').slice(0, 90)}${n.body ? ` · ${n.body.split('\n')[0].slice(0, 80)}` : ''}`.trim() || 'Something went wrong on a page.' })
-  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (isAdmin || !isMoneyNote(n)) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (isAdmin || !isMoneyNote(n) || (finance && n.type === 'tds_form16a')) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
   const inFilter = (n: Note) => nf === '' ? true : nf === 'work' ? ['work_assigned', 'request_decided', 'work_due_soon', 'work_overdue', 'step_confirm'].includes(n.type)
     : nf === 'cutoffs' ? n.type === 'cutoff_near' : nf === 'alerts' ? n.id.startsWith('al-') : nf === 'money' ? isMoneyNote(n) : n.type === 'page_error'
@@ -212,7 +217,7 @@ export function RksNotifications() {
     const { error } = await supabase.rpc('set_notification_pref', { p_type: type, p_enabled: enabled, p_email: email })
     if (error) { window.alert(error.message); void load() }
   }
-  const typeRows = [...MEMBER_TYPES, ...(isAdmin ? ADMIN_TYPES : [])]
+  const typeRows = [...MEMBER_TYPES, ...(isAdmin ? ADMIN_TYPES : []), ...(isAdmin || finance ? FINANCE_TYPES : [])]
 
   return (
     <>

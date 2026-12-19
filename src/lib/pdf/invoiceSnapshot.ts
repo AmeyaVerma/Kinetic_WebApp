@@ -67,9 +67,18 @@ export function fullAddress(saved: string | null | undefined, p?: Record<string,
   return out
 }
 
+/** Thrown when a Tax Invoice is held back until the customer's TDS letter is uploaded (SQL 1520). Its message is for the user. */
+export class TdsLetterBlock extends Error { constructor(msg: string) { super(msg); this.name = 'TdsLetterBlock' } }
+
 export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSnapshot> {
   const { data: inv, error } = await supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
+  // 1520 (change 2, 19 Dec 2026): the customer cut TDS on this job and their TDS letter is not on the booking yet, so the Tax Invoice
+  // is not built, viewed or downloaded anywhere (every invoice PDF is built from this snapshot)
+  if (inv.type === 'AR' && inv.doc_kind === 'Tax Invoice') {
+    const { data: why } = await supabase.rpc('invoice_tds_block', { p_invoice: invoiceId })
+    if (typeof why === 'string' && why) throw new TdsLetterBlock(why)
+  }
   const [{ data: ls }, { data: cs }] = await Promise.all([
     supabase.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('line_no'),
     supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, logo_path').maybeSingle(),

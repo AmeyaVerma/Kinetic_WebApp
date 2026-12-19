@@ -73,6 +73,8 @@ export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, un
       else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000) }
     } catch (e) {
       tab?.close()
+      // 1520: a Tax Invoice waiting for the customer's TDS letter is held back on purpose; say why instead of logging an error
+      if (e instanceof Error && e.name === 'TdsLetterBlock') { setErr(e.message); setBusy(null); return }
       // a clear message with a retry, and the failure is logged with the invoice id
       reportRenderError(e instanceof Error ? e : new Error(String(e)), `${purchase ? 'Purchase' : 'Invoice'} PDF ${invoiceId}`)
       setErr('The PDF could not be made. Press the button again to retry; if it keeps failing, tell your Admin (it has been logged).')

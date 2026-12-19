@@ -75,6 +75,7 @@ export function PartyFinanceCard({ partyId, canEdit, canMoney, zohoTreatment }: 
   const suggested = suggestGstTreatment({ country: row.country, gstin: row.gstin, customerType: row.customer_type })
   const problem = gstTreatmentProblem(treat, row.gstin, row.country)
   const isVendor = (row.roles ?? []).some((r) => /vendor|agent|line|transport|cha|cfs/i.test(r))
+  const isCustomer = (row.roles ?? []).length === 0 || (row.roles ?? []).some((r) => /customer|shipper|consignee|notify|import|export|local/i.test(r))
   const posCode = (row.gstin ?? '').trim().slice(0, 2).match(/^\d{2}$/) ? (row.gstin ?? '').trim().slice(0, 2) : gstStateCodeFromName(row.state)
   const overseas = treat === 'overseas'
   const placeOfSupply = overseas ? 'Outside India' : posCode ? `${gstStateName(posCode) ?? row.state ?? ''} (${posCode})` : 'Add a GSTIN or a state'
@@ -116,15 +117,16 @@ export function PartyFinanceCard({ partyId, canEdit, canMoney, zohoTreatment }: 
               : <p className="mt-1 text-[11px] text-accent-coral">No GSTIN and not confirmed as unregistered, so no invoice can be made yet.</p>)}
         </div>
         <FieldPill label="Place of supply (from GSTIN or state)" value={placeOfSupply} />
-        {isVendor || row.tds_section ? (
-          <div>
-            <p className="mb-1 text-xs font-medium text-body">TDS on this vendor's bills</p>
-            <select className={sel} disabled={!canEdit} value={row.tds_section ?? ''} onChange={(e) => void save({ tds_section: e.target.value || null })}>
-              <option value="">Not set</option>
-              {TDS_SECTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-            </select>
-          </div>
-        ) : null}
+        {/* 1520 (change 2, 19 Dec 2026): the same section is what a customer cuts on our invoices. A receipt short by about that rate on
+            the taxable amount (+/- Rs 10) is recorded as TDS deducted, and the booking waits for their TDS letter. Not set = 194C (1% or 2%). */}
+        <div>
+          <p className="mb-1 text-xs font-medium text-body">{isVendor && !isCustomer ? "TDS on this vendor's bills" : isVendor ? 'TDS section (their bills, and what they cut on our invoices)' : 'TDS this customer cuts on our invoices'}</p>
+          <select className={sel} disabled={!canEdit} value={row.tds_section ?? ''} onChange={(e) => void save({ tds_section: e.target.value || null })} data-testid="party-tds-section">
+            <option value="">Not set{isVendor && !isCustomer ? '' : ' (taken as 194C, 1% or 2%)'}</option>
+            {TDS_SECTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+          {!(isVendor && !isCustomer) && <p className="mt-1 text-[11px] text-muted">A payment short by about this rate on the taxable amount is recorded as TDS deducted, and the booking waits for their TDS letter before the Tax Invoice.</p>}
+        </div>
         {canMoney && (
           <div className="sm:col-span-2">
             <p className="mb-1 text-xs font-medium text-body">Opening balance (INR) {obSaved !== 0 && <span className="font-normal text-muted">· saved {drCr(obSaved)}{row.opening_balance_date ? ` as on ${fmtDate(row.opening_balance_date)}` : ''}</span>}</p>

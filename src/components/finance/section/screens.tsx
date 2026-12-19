@@ -11,6 +11,7 @@ import {
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
+import { Form16aPanel } from './Form16aPanel'
 import { FeedNote, FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
@@ -427,8 +428,12 @@ export function Taxes() {
     { t: 'TDS deducted and payable', where: 'Reports, then TDS or Taxes, then TDS' },
   ], [])
   return (
-    <div className="grid gap-3 lg:grid-cols-3" data-testid="finance-taxes">
-      {items.map(({ t, where }, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><OpenInZoho what={t} where={where} /></Panel>)}
+    <div className="space-y-4">
+      <div className="grid gap-3 lg:grid-cols-3" data-testid="finance-taxes">
+        {items.map(({ t, where }, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><OpenInZoho what={t} where={where} /></Panel>)}
+      </div>
+      {/* 1520 (change 2): Form 16A from customers who cut TDS, tracked each quarter */}
+      <Form16aPanel />
     </div>
   )
 }
