@@ -25,7 +25,7 @@ export const IMPORT_STEPS: SpecStep[] = [
   { n: 9, name: 'Sailed from load port', role: 'Operations', group: A },
   { n: 10, name: 'ETA confirmed and updated on the booking', role: 'Operations', group: A },
   { n: 11, name: 'Job order sent to CFS', role: 'Operations', group: A },
-  { n: 12, name: 'DO raised on Odex', role: 'Documentation', group: A },
+  { n: 12, name: 'DO request raised', role: 'Documentation', group: A },
   { n: 13, name: 'Document checklist complete', role: 'Documentation', group: A },
   { n: 14, name: 'Arrival notice (CAN) sent', role: 'Documentation', group: A },
   { n: 15, name: 'DO received from line', role: 'Documentation', group: A },
