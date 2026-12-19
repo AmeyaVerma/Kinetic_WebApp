@@ -45,6 +45,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const role = String(viewAs ?? user?.role ?? '')
   const access = useAccess()
   const rksStrip = useRksLook()
+  const rksCoStrip = useCompanyKind() === 'rks'
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
@@ -58,7 +59,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
     <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
       <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>
       {/* 20 Dec (page plan, Ameya's pick): RKS shows no Zoho wording outside Finance, so "not paid in Zoho yet" reads "not paid yet" (same check) */}
-      <p className="text-accent-orange">{useCompanyKind() === 'rks' ? blocked.replace(/ paid in Zoho yet/i, ' paid yet') : blocked}</p>
+      <p className="text-accent-orange">{rksCoStrip ? blocked.replace(/ paid in Zoho yet/i, ' paid yet') : blocked}</p>
       {(rksStrip ? access.can('acc.invoice.override_release.use') : role === 'admin') && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
