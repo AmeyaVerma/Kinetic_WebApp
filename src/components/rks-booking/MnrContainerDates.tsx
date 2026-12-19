@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { shownNo } from '../../lib/containerSlots'
 import { cleanContainerNo } from '../../lib/entryRules'
@@ -71,8 +72,14 @@ function ColHead({ label, done, total }: { label: string; done: number; total: n
   )
 }
 
-export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () => Promise<void> }) {
-  const { canEdit, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = useMnrDates(b, onSaved)
+/**
+ * 20 Dec (page plan, Ameya "Build it"): container dates are changed in one place, the booking's Container info tab. With `readOnly` (RKS MNR
+ * page) this table shows the same dates with a link there; the saves stay in useMnrDates for any caller that still edits.
+ */
+export function MnrContainerDates({ b, onSaved, readOnly = false }: { b: MnrBooking; onSaved: () => Promise<void>; readOnly?: boolean }) {
+  const dates = useMnrDates(b, onSaved)
+  const canEdit = dates.canEdit && !readOnly
+  const { locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = dates
   const [allWarnings, setAllWarnings] = useState(false)
   const n = b.boxes.length
   const filled = cols.reduce((s, c) => s + b.boxes.filter((x) => val(x, c)).length, 0)
@@ -94,7 +101,9 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
             {[plural(n, 'container'), b.sizes, route, `${filled} of ${n * cols.length} dates in`].filter(Boolean).join(' · ')}
           </p>
         </div>
-        <p className="text-[12px] text-text-muted" role="status" aria-live="polite">{busy ? 'Saving…' : msg}</p>
+        {readOnly
+          ? <Link to={`/freight/${b.ff_id}?tab=container`} className="text-[12.5px] font-semibold text-link hover:underline" data-testid="mnr-dates-link">Change dates in Container info</Link>
+          : <p className="text-[12px] text-text-muted" role="status" aria-live="polite">{busy ? 'Saving…' : msg}</p>}
       </div>
 
       <div className="cd-scroll border-t border-border">
@@ -175,7 +184,7 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
       )}
 
       <div className="cd-foot border-t border-border px-5 py-3 text-[11.5px] text-text-muted">
-        {canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}
+        {readOnly ? 'These are the booking\'s own container dates. They are changed on the booking\'s Container info tab, and the Lifecycle steps show the same.' : canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}
       </div>
     </section>
   )

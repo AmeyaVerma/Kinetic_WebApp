@@ -352,6 +352,23 @@ export function OpsBookings() {
         {notUpdated7(b) && <span className="ops-cap ops-warn block">{lateText(pr.nextName)}</span>}</> })() },
   ]
 
+  // Show: the scopes on All, then (RKS) the three working lists that used to be tabs
+  const showValue = view === 'all' ? scope : view
+  const showPick = (
+    <label className="ops-cap flex items-center gap-2">Show
+      <select className="ops-input" data-testid="show-pick" value={showValue} onChange={(e) => {
+        const v = e.target.value
+        if (v === 'all' || SCOPES.includes(v as Scope)) { setView('all'); setScope(v as Scope) } else setView(v as View)
+        setDocsOnly(false)
+      }}>
+        {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
+        {rksCo && <optgroup label="Working lists">
+          <option value="bl">BL pending{blN ? ` (${blN})` : ''}</option>
+          <option value="release">Release BL / on hold{releaseN ? ` (${releaseN})` : ''}</option>
+          <option value="line">Booking pending{rows ? ` (${counts.get('line') ?? 0})` : ''}</option>
+        </optgroup>}
+      </select></label>
+  )
   return (
     <OpsPage title={pageTitle}
       sub={rows ? <span className="inline-flex flex-wrap items-center gap-x-1.5" data-testid="heading-counts">
@@ -366,13 +383,16 @@ export function OpsBookings() {
         {view !== 'dsr' && view !== 'bl' && view !== 'release' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>{klCo ? 'New freight job' : 'New booking'}</button>
       </>}>
-      <Tabs tabs={VIEWS.filter((v) => !RKS_ONLY.includes(v.id) || rksCo).map((v) => ({ id: v.id, label: v.label, n: v.id === 'bl' ? blN : v.id === 'release' ? releaseN : v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={view} onChange={(v) => { setView(v); setDocsOnly(false) }} />
+      {/* 20 Dec (page plan, Ameya "Build it"): on RKS the working lists BL pending, Release BL / on hold and Booking pending are choices
+          in the Show menu, so the tab row is just All, Arriving this week and DSR view. Links like ?view=bl still open them. */}
+      <Tabs tabs={VIEWS.filter((v) => !RKS_ONLY.includes(v.id)).map((v) => ({ id: v.id, label: v.label, n: v.id === 'bl' ? blN : v.id === 'release' ? releaseN : v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={RKS_ONLY.includes(view) ? 'all' : view} onChange={(v) => { setView(v); setDocsOnly(false) }} />
       {savedNote && <p className="ops-note">{savedNote}</p>}
       {view === 'line' && <p className="ops-cap" data-testid="line-pending-rule">Open sea bookings with no line booking number yet. Closed and cancelled bookings are left out. A booking leaves this list once its Line booking no. is saved in Shipment details.</p>}
       {view === 'arriving' && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is this week, {fmtDay(weekOf().from)} to {fmtDay(weekOf().to)}.</p>}
       {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
       {err && <p className="ops-err">{err}</p>}
 
+      {(view === 'bl' || view === 'release') && <div className="flex items-center">{showPick}</div>}
       {view === 'dsr' ? <OpsDsr /> : view === 'bl' ? <OpsBlPending onCount={setBlN} /> : view === 'release' ? <OpsReleaseHold onCount={setReleaseN} /> : <>
         {docsOnly && (
           <p className="ops-note flex items-center gap-2">
@@ -405,10 +425,7 @@ export function OpsBookings() {
             // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, POL, POD, Line, Agent, Status and ETA in the
             // middle (the Filters button hides these); Columns and Clear all on the right.
             toolbar={<>
-              {view === 'all' && <label className="ops-cap flex items-center gap-2">Show
-                <select className="ops-input" value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
-                  {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
-                </select></label>}
+              {(view === 'all' || view === 'line') && showPick}
               <label className="ops-cap flex items-center gap-2">Sort
                 <select className="ops-input" value={normSort(sort)} onChange={(e) => changeSort(e.target.value as Sort)}>
                   {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}

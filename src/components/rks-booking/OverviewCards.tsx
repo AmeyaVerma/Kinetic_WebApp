@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
-import { AlertTriangle, ArrowRight, FileWarning } from 'lucide-react'
+import { AlertTriangle, FileWarning } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useLineTracking } from '../../lib/lineTracking'
 import { containersLabel } from '../../lib/rksBookingStatus'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
-import { agentProfit, bookingRebate, loadAgentRateRows, loadBookingPrepaid, loadPartyNames, rebateLabel, savedAgentRate, type AgentRateRow } from '../../lib/agentRates'
-import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
+import { BkCard, Chip, Fact, Skel, bkDate, todayIst } from './ui'
 import type { BookingSteps } from './useBookingSteps'
-import { profitTone } from '../../lib/profitTone'
 import { useCompanyKind } from '../../lib/company'
 import { useZohoBooksAccess } from '../../lib/zohoBooks'
 import { ZohoBooksCard } from './ZohoBooksCard'
@@ -22,16 +20,15 @@ export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[]
 ]
 
 /**
- * 08 Overview: next step, parties, route and vessel, MBL, containers, then money (Admin only), invoices and documents. The Activity log lives on History (12 Dec, Siddharth 5).
+ * 08 Overview: next step, parties, route and vessel, MBL, containers and documents (money and invoices are on the Invoicing tab, 20 Dec). The Activity log lives on History (12 Dec, Siddharth 5).
  * No sales owner and no credit limit anywhere on the booking.
  */
-export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
+export function OverviewCards({ shipment: f, steps, go }: {
   shipment: FfShipment
   steps: BookingSteps
-  canSeeInvoices: boolean
+  canSeeInvoices?: boolean
   go: (tab: string) => void
 }) {
-  const admin = useIsAdmin()
   // sweep item 14: at Kinetic the next action shows once, in the header (with its Open lifecycle button), not again here
   const kinetic = useCompanyKind() === 'kinetic'
   // 19 Dec (Ameya): Zoho sales and purchases on the booking, for Admins and Sudarshan only (the server decides; RKS only)
@@ -48,13 +45,8 @@ export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
         <ContainersCard f={f} onOpen={() => go('container')} />
         <DocumentsCard f={f} onOpen={() => go('documents')} />
       </div>
-      {/* Siddharth 69: the last row is drawn only when it has a card, and one card on its own takes the full width (no half-empty row for staff) */}
-      {(admin || canSeeInvoices) && (
-        <div className={`grid gap-4 ${admin && canSeeInvoices ? 'lg:grid-cols-2' : ''}`}>
-          {admin && <MoneyCard f={f} />}
-          {canSeeInvoices && <InvoicesCard f={f} onOpen={() => go('invoicing')} />}
-        </div>
-      )}
+      {/* 20 Dec (page plan, Ameya "Build it"): the Money and Invoices cards left the Overview. Money and invoices live on the Invoicing
+          tab only (profit was shown up to five times on one booking); the Admin Rates section stays below, where Ameya put it on 19 Dec. */}
       {zoho.show && f.dbId && <ZohoBooksCard ffId={f.dbId} />}
     </div>
   )
@@ -244,93 +236,6 @@ function DocumentsCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
             <p className="bk-note bk-note-danger flex items-start gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Needed before close: {missing.map((m) => m.label).join(', ')}.</p>
           ) : <p className="bk-note bk-note-ok">Every document needed to close is in.</p>}
         </div>
-      )}
-    </BkCard>
-  )
-}
-
-type RateRow = AgentRateRow
-
-/** Admin only. The component is not mounted for staff, so ff_agent_rates is never queried for them (the database also returns no rows). */
-function MoneyCard({ f }: { f: FfShipment }) {
-  const [m, setM] = useState<{ sell: number; buy: number; rebate: number; rebateLabel: string; fx: number | null; fxDate: string | null; usdOnly: boolean } | null>(null)
-  useEffect(() => {
-    if (!f.dbId) return
-    let live = true
-    void Promise.all([
-      supabase.rpc('agent_rates_context', { p_ship: f.dbId }),
-      loadAgentRateRows([f.dbId]),
-      loadBookingPrepaid(f.dbId),
-      supabase.from('fx_rates').select('rate_inr, rate_date').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle(),
-    ]).then(async ([ctx, rates, prepaid, fx]) => {
-      // 1975: who the rebate is from or to (blank party on From = the agent)
-      const br = bookingRebate(rates as RateRow[])
-      const names = await loadPartyNames([br.partyId])
-      if (!live) return
-      const qty = new Map(((ctx.data as { types?: { type: string; qty: number }[] } | null)?.types ?? []).map((t) => [t.type, Number(t.qty)]))
-      const rate = fx.data ? Number((fx.data as { rate_inr: number }).rate_inr) : null
-      const toInr = (n: number, cur: string) => (cur === 'INR' ? n : rate ? n * rate : 0)
-      let sell = 0, buy = 0, rebate = 0
-      for (const r of rates as RateRow[]) {
-        const q = qty.get(r.container_type) ?? Number(r.saved_qty ?? 0)
-        const u = savedAgentRate(r, prepaid)   // 16 Dec: every figure as typed; rebate 0 on prepaid
-        sell += toInr(q * u.sell, r.currency)
-        buy += toInr(q * u.buy, r.currency)
-        rebate += toInr(q * u.rebate, r.currency)
-      }
-      const usdOnly = !rate && (rates as RateRow[]).some((r) => r.currency !== 'INR')
-      setM({ sell, buy, rebate, rebateLabel: rebateLabel(br.dir, br.partyId ? names.get(br.partyId) : f.agentName), fx: rate, fxDate: fx.data ? (fx.data as { rate_date: string }).rate_date : null, usdOnly })
-    })
-    return () => { live = false }
-  }, [f.dbId, f.agentName])
-  const profit = m ? agentProfit(m.sell, m.buy) : 0
-  const margin = m && m.sell ? Math.round((profit / m.sell) * 1000) / 10 : null
-  return (
-    <BkCard title="Money" tag={<AdminOnlyTag />}>
-      {!m ? <Skel h={60} /> : (
-        <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <Fact label="Sell" value={<span className="amt-sell">{inr(m.sell)}</span>} mono />
-            <Fact label="Buy" value={<span className="amt-buy">{inr(m.buy)}</span>} mono />
-            <Fact label={m.rebateLabel} value={<span className="amt-rebate">{inr(m.rebate)}</span>} mono />
-            <Fact label="Profit" value={<span className={profitTone(profit)}>{inr(profit)}</span>} mono />
-            <Fact label="Margin" value={margin == null ? '' : <span className={profitTone(margin)}>{margin}%</span>} mono />
-          </div>
-          <p className="bk-caption mt-2">
-            {m.usdOnly ? 'No USD rate entered yet, so USD lines are left out.' : m.fx ? `In INR at today's USD rate ${amount(m.fx, 'INR')} (rate of ${bkDate(m.fxDate)}).` : 'All lines are in INR.'}
-          </p>
-        </>
-      )}
-    </BkCard>
-  )
-}
-
-interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; invoice_date: string }
-
-function InvoicesCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
-  const [inv, setInv] = useState<Inv[] | null>(null)
-  useEffect(() => {
-    if (!f.dbId) return
-    void supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, currency, grand_total, invoice_date').eq('ff_shipment_id', f.dbId).order('created_at', { ascending: false })
-      .then(({ data }) => setInv((data as Inv[]) ?? []))
-  }, [f.dbId])
-  return (
-    <BkCard title="Invoices" action={<button type="button" className="bk-link flex items-center gap-1 text-[12px] font-semibold" onClick={onOpen}>Open invoicing <ArrowRight size={12} aria-hidden="true" /></button>}>
-      {inv === null ? <Skel h={40} /> : inv.length === 0 ? <p className="bk-muted text-[13px]">Nothing invoiced yet.</p> : (
-        <table className="bk-table">
-          <thead><tr><th>Number</th><th>Kind</th><th>Date</th><th>Status</th><th className="text-right">Total</th></tr></thead>
-          <tbody>
-            {inv.slice(0, 6).map((r) => (
-              <tr key={r.id}>
-                <td className="bk-mono">{r.erp_ref ?? r.invoice_no ?? 'Draft'}</td>
-                <td>{r.doc_kind}</td>
-                <td>{bkDate(r.invoice_date, true)}</td>
-                <td>{r.status}</td>
-                <td className="bk-mono text-right">{r.grand_total == null ? '' : amount(Number(r.grand_total), r.currency)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       )}
     </BkCard>
   )

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { CalendarDays, Check } from 'lucide-react'
@@ -326,7 +327,11 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg({ text: 'Date saved. Press the tick when the step is done.' }); void after() }} />
                     )}
                     {grid === s.id && s.container_field && f.dbId && (
-                      <ContainerDateGrid ffId={f.dbId} field={s.container_field} containers={conts} canEdit={canDates} onSaved={() => { setMsg({ text: 'Container dates saved.' }); void after() }} />
+                      <div>
+                        {/* 20 Dec (page plan, Ameya "Build it"): on RKS container dates are changed in one place, Container info; here they show read-only */}
+                        <ContainerDateGrid ffId={f.dbId} field={s.container_field} containers={conts} canEdit={rks ? false : canDates} onSaved={() => { setMsg({ text: 'Container dates saved.' }); void after() }} />
+                        {rks && canDates && <Link to={{ search: '?tab=container' }} className="bk-link mt-2 inline-block text-[12.5px] font-semibold" data-testid="lifecycle-dates-link">Change dates in Container info</Link>}
+                      </div>
                     )}
                     {form?.id === s.id && (
                       <div className="bk-note mt-3 space-y-2">

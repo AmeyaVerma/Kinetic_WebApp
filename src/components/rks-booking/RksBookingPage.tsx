@@ -125,7 +125,6 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   }, [params, setParams])
 
   const [prefill, setPrefill] = useState<Prefill | undefined>()
-  const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])
 
   const [markTest, setMarkTest] = useState(false)
   const reuse = useReuseBooking(f)
@@ -176,16 +175,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         <div role="tabpanel" aria-label={tabs.find((t) => t.key === tab)?.label}>
           {tab === 'overview' && (
             <div className="space-y-4">
-              <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
-              {/* 19 Dec (Ameya): the Rates section on the overview too, for Admins only. Staff never get it; the database also refuses
-                  them the rate lines (rks_money_admin_only) and, from SQL 1630, the approved sell lines. */}
-              {admin && (
-                <div data-testid="overview-rates">
-                  <BkCard title="Rates" tag={<AdminOnlyTag />}>
-                    <RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} />
-                  </BkCard>
-                </div>
-              )}
+              <OverviewCards shipment={f} steps={steps} go={setTab} />
               {/* final decisions 14 Dec: "Work on this booking" and its Assign to button are removed (everyone owns every booking) */}
             </div>
           )}
@@ -198,8 +188,17 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
           {tab === 'lifecycle' && <LifecycleView shipment={f} />}
           {tab === 'invoicing' && (
-            // 19 Dec (Ameya): Rates left Invoicing; it lives on the Overview (Admin only). Invoicing keeps the money line, invoices and costing.
-            <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />
+            // 20 Dec (page plan, Ameya "Build it"): all money on one tab. Admin sees the profit line, then Rates, then the invoices and the
+            // costing; staff see the invoices only. The Overview no longer carries Money, Invoices or Rates (19 Dec it held Rates).
+            // Staff never get Rates; the database also refuses them the rate lines (rks_money_admin_only) and the approved sell lines (SQL 1630).
+            <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill}
+              rates={admin ? (
+                <div data-testid="invoicing-rates">
+                  <BkCard title="Rates" tag={<AdminOnlyTag />}>
+                    <RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? setPrefill : undefined} />
+                  </BkCard>
+                </div>
+              ) : undefined} />
           )}
           {tab === 'comments' && f.dbId && <CommentsView shipment={f} onCount={setCommentCount} />}
           {/* 15 Dec: the separate Activity list is gone; the History table keeps its search and filters */}

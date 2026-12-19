@@ -57,7 +57,8 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   return (
     <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
       <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>
-      <p className="text-accent-orange">{blocked}</p>
+      {/* 20 Dec (page plan, Ameya's pick): RKS shows no Zoho wording outside Finance, so "not paid in Zoho yet" reads "not paid yet" (same check) */}
+      <p className="text-accent-orange">{rksStrip ? blocked.replace(/ paid in Zoho yet/i, ' paid yet') : blocked}</p>
       {(rksStrip ? access.can('acc.invoice.override_release.use') : role === 'admin') && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
@@ -108,8 +109,11 @@ export function InvoicingPanel({
   const mayPush = isRksKind && access.can('acc.zoho.use')
   const [pushing, setPushing] = useState('')
   const [msgZ, setMsgZ] = useState('')
+  // 20 Dec (page plan, Ameya "i dont want zoho data to be shown anywhere else other than finance"): on RKS no Zoho status, push or link here;
+  // pushing and linking live in Finance > Zoho sync. Other companies keep their Zoho bits.
+  const noZoho = isRksKind
   const zohoState = (i: InvoiceRow): { word: 'Pushed' | 'Failed' | 'Waiting'; why?: string } | null => {
-    if (!isRksKind || !i.made_in_erp || !i.locked_at || i.status === 'Cancelled') return null
+    if (noZoho || !isRksKind || !i.made_in_erp || !i.locked_at || i.status === 'Cancelled') return null
     const err = (i as { zoho_last_error?: string | null }).zoho_last_error
     if (err) return { word: 'Failed', why: err }
     return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting' }
@@ -226,7 +230,7 @@ export function InvoicingPanel({
   }
   const status = (i: InvoiceRow): [string, string] => {
     if (i.status === 'Cancelled') return ['Cancelled', 'text-muted']
-    if (i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid' : 'Linked to Zoho', 'text-ok']
+    if (!noZoho && i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid' : 'Linked to Zoho', 'text-ok']
     if (i.status === 'Paid') return ['Paid', 'text-ok']
     if (i.made_in_erp && !i.locked_at) return ['Draft', 'text-wa']
     return [i.doc_kind === 'Proforma' ? 'Draft' : i.doc_kind, 'text-heading']
@@ -347,12 +351,12 @@ export function InvoicingPanel({
                         )}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid / Payments, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
-                        {i.zoho_invoice_id
+                        {!noZoho && (i.zoho_invoice_id
                           ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="text-heading hover:underline">Zoho ↗</a>
-                          : i.locked_at && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
+                          : i.locked_at && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>)}
                         {mayAdminDelete && i.locked_at && i.type === 'AR' && <button type="button" data-testid="admin-delete-invoice" className="font-semibold text-red-600 hover:underline" title="Admin: delete this invoice (with a reason)" onClick={() => setDeleteFor(i.id)}>Delete</button>}
                       </span>
-                    ) : <span className="text-xs text-muted">{i.zoho_invoice_id ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="hover:underline">Zoho ↗</a> : '—'}</span>}
+                    ) : <span className="text-xs text-muted">{!noZoho && i.zoho_invoice_id ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="hover:underline">Zoho ↗</a> : '—'}</span>}
                   </td>
                 </tr>
               )

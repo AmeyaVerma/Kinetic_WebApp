@@ -130,6 +130,8 @@ export function InvoiceEditor({
   const access = useAccess()
   // KP4: an NVOCC booking's invoice keeps Kinetic's own editor rules; only freight-forwarding shipments follow the RKS rules
   const isRksEd = useFfKind() === 'rks' && !booking
+  // 20 Dec: RKS (booking page or Invoicing list) shows no Zoho data on the invoice; Finance > Zoho sync holds these tools
+  const rksNoZoho = useFfKind() === 'rks'
   const canCreate = isRksEd ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (access.can('acc.invoice.create.use') || access.can('kb.invoicing.use'))
   const canEdit = isRksEd ? (access.can('acc.invoice.edit.use') || access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : canCreate // Management reads only
   const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
@@ -487,8 +489,8 @@ export function InvoiceEditor({
             {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.erp_ref ?? row.invoice_no ?? '') : row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
             <span className={`rounded-badge px-2.5 py-0.5 text-[10px] font-bold ${chip[1]}`}>{chip[0]}</span>
           </h2>
-          {against && <p className="text-xs text-muted">Against invoice {against.erp_ref ?? against.invoice_no}{against.zoho_invoice_number ? ` · Zoho ${against.zoho_invoice_number}` : ''}</p>}
-          {row && row.zoho_invoice_number && row.doc_kind !== 'Proforma' && <p className="text-xs text-muted">Zoho reference {row.zoho_invoice_number}</p>}
+          {against && <p className="text-xs text-muted">Against invoice {against.erp_ref ?? against.invoice_no}{!rksNoZoho && against.zoho_invoice_number ? ` · Zoho ${against.zoho_invoice_number}` : ''}</p>}
+          {row && !rksNoZoho && row.zoho_invoice_number && row.doc_kind !== 'Proforma' && <p className="text-xs text-muted">Zoho reference {row.zoho_invoice_number}</p>}
           {isNote && !locked && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <select aria-label="Reason" value={noteReason || row?.note_reason || ''} onChange={(e) => setNoteReason(e.target.value)} className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading">
@@ -509,8 +511,9 @@ export function InvoiceEditor({
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
           {!locked && canCreate && (payFirst ? rksBlocked : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" className={payFirst ? PAID_GREEN : undefined} data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? 'Paid' : 'Mark paid'}</Button>}
           {!locked && canCreate && <span data-testid="create-tax-invoice-why" title={!payFirst && dmBlock && dm ? missingText(dm.missing) : payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsBlocked || payBlocked || kycBlocked || (!payFirst && dmBlock) || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
-          {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
-          {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
+          {/* 20 Dec (page plan): on RKS the Zoho suggestions and controls are in Finance > Zoho sync, not on the invoice (Zoho data only in Finance) */}
+          {row && !rksNoZoho && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
+          {row && !rksNoZoho && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
       </div>
 
