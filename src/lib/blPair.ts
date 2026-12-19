@@ -131,6 +131,8 @@ export interface OneDocPlan {
   boxes: BothBox[]
   /** with two documents: numbers printed on one of them only (never added) */
   flags: { no: string; on: string; missing: string }[]
+  /** how many valid container numbers each document used prints (Ameya: the count must match the booking's) */
+  counts: { slot: DocSlot; n: number }[]
 }
 
 /**
@@ -149,9 +151,11 @@ export function oneDocPlan(reads: Partial<Record<DocSlot, BlRead | null | undefi
     return {
       from: [hs, ms], boxes: on.both,
       flags: [...on.onlyFirst.map((no) => ({ no, on: DOC_NAME[hs], missing: DOC_NAME[ms] })), ...on.onlySecond.map((no) => ({ no, on: DOC_NAME[ms], missing: DOC_NAME[hs] }))],
+      counts: [{ slot: hs, n: containersAnywhere(ok(hs)!).length }, { slot: ms, n: containersAnywhere(ok(ms)!).length }],
     }
   }
   const one = hs ?? ms
   if (!one) return null
-  return { from: [one], boxes: containersOnOne(ok(one)!), flags: [] }
+  const boxes = containersOnOne(ok(one)!)
+  return { from: [one], boxes, flags: [], counts: [{ slot: one, n: boxes.length }] }
 }

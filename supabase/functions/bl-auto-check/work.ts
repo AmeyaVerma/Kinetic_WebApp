@@ -77,8 +77,16 @@ export interface OneDocDecision {
   /** what each write puts in Container info, for the preview and the log */
   boxes: { no: string; seal: string | null; type: string | null; packages: string | null; gross_kg: string | null; net_kg: string | null; how: 'add' | 'fill empty details' }[]
   flags: string[]
-  status: 'would add' | 'nothing new'
+  /** 19 Dec (Ameya): a document whose container count differs from the booking's number of containers; nothing is written then */
+  countIssue: string | null
+  status: 'would add' | 'nothing new' | 'count differs'
   detail: string[]
+}
+
+/** The booking's number of containers as a whole number (it is typed as text, e.g. "2"), or null when it is not set. */
+export function bookedCount(v: unknown): number | null {
+  const n = Number(String(v ?? '').match(/\d+/)?.[0])
+  return Number.isFinite(n) && n > 0 ? n : null
 }
 
 /**
@@ -87,7 +95,7 @@ export interface OneDocDecision {
  * an MBL where one or both are drafts give the containers printed on both. Only Container info is touched: no booking field is filled
  * from a draft. Nothing already in Container info is overwritten, and a number already there is never added again.
  */
-export function decideOneDoc(reads: Partial<Record<DocSlot, BlRead | null>>, rows: BoxRow[]): OneDocDecision | null {
+export function decideOneDoc(reads: Partial<Record<DocSlot, BlRead | null>>, rows: BoxRow[], booked: unknown = null): OneDocDecision | null {
   const p = oneDocPlan(reads)
   if (!p) return null
   const ops = containerFillOps(rows, p.boxes)
@@ -103,5 +111,12 @@ export function decideOneDoc(reads: Partial<Record<DocSlot, BlRead | null>>, row
     ...boxes.map((b) => `${b.no} ${b.how === 'add' ? 'added' : 'empty details filled'} ${from}`),
     ...flags.map((f) => `Container on one document only: ${f}`),
   ]
-  return { from: p.from, ops, boxes, flags, status: ops.length ? 'would add' : 'nothing new', detail: detail.length ? detail : [`Container info already has every container ${from}`] }
+  // 19 Dec (Ameya: "make sure that the document we are taking containers from, has the same no. of containers as stated in the respective
+  // booking, if not, inform us"): a count that differs holds the fill and is reported; a booking with no number of containers is noted
+  const want = bookedCount(booked)
+  const off = want == null ? [] : p.counts.filter((c) => c.n !== want)
+  const countIssue = off.length ? `${off.map((c) => `the ${DOC_NAME[c.slot]} has ${c.n} container${c.n === 1 ? '' : 's'}`).join(' and ')}, the booking says ${want}, so nothing was added` : null
+  if (countIssue) return { from: p.from, ops: [], boxes, flags, countIssue, status: 'count differs', detail: [`Container count differs: ${countIssue}`, ...flags.map((f) => `Container on one document only: ${f}`)] }
+  if (want == null) detail.push('the booking has no number of containers, so the count was not checked')
+  return { from: p.from, ops, boxes, flags, countIssue: null, status: ops.length ? 'would add' : 'nothing new', detail: detail.length ? detail : [`Container info already has every container ${from}`] }
 }

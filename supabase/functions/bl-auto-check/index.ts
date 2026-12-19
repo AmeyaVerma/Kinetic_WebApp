@@ -191,11 +191,11 @@ async function checkOne(db: SupabaseClient, b: BookingTodo): Promise<{ status: s
 async function oneDocOne(db: SupabaseClient, b: OneDocTodo, mode: 'preview' | 'on'): Promise<{ status: string; wrote: boolean; ref: string }> {
   const one = (table: string, id: string | null) => (id ? db.from(table).select('read').eq('id', id).maybeSingle() : Promise.resolve({ data: null }))
   const [{ data: ship }, { data: boxes }, h, m, hd, md] = await Promise.all([
-    db.from('ff_shipments').select('id, ref, deleted_at, lc_closed').eq('id', b.ff_shipment_id).maybeSingle(),
+    db.from('ff_shipments').select('id, ref, deleted_at, lc_closed, number_of_containers').eq('id', b.ff_shipment_id).maybeSingle(),
     db.from('ff_containers').select(BOX_COLS).eq('ff_shipment_id', b.ff_shipment_id).order('created_at'),
     one('bl_checks', b.hbl_check_id), one('bl_checks', b.mbl_check_id), one('bl_auto_reads', b.hbl_draft_read_id), one('bl_auto_reads', b.mbl_draft_read_id),
   ])
-  const s = ship as { ref: string | null; deleted_at: string | null; lc_closed: boolean | null } | null
+  const s = ship as { ref: string | null; deleted_at: string | null; lc_closed: boolean | null; number_of_containers: string | null } | null
   const ref = s?.ref ?? b.ff_shipment_id
   const save = async (row: { status: string; docs: string[]; boxes: unknown[]; flags: string[]; detail: string[]; log_id?: string | null }) => {
     const { error } = await db.from('bl_auto_one_doc').upsert({ ff_shipment_id: b.ff_shipment_id, tenant_id: b.tenant_id, source_key: b.source_key, mode, log_id: null, ...row, checked_at: new Date().toISOString() }, { onConflict: 'ff_shipment_id' })
@@ -205,7 +205,7 @@ async function oneDocOne(db: SupabaseClient, b: OneDocTodo, mode: 'preview' | 'o
   const readOf = (x: { data: unknown }) => ((x.data as { read?: BlRead } | null)?.read ?? null)
   const reads: Partial<Record<DocSlot, BlRead | null>> = { HBL: readOf(h), MBL: readOf(m), HBL_DRAFT: readOf(hd), MBL_DRAFT: readOf(md) }
   const rows = (boxes as BoxRow[] | null) ?? []
-  const d = decideOneDoc(reads, rows)
+  const d = decideOneDoc(reads, rows, s.number_of_containers)
   if (!d) { await save({ status: 'nothing new', docs: [], boxes: [], flags: [], detail: ['no document with readable text'] }); return { status: 'nothing new', wrote: false, ref } }
   if (mode === 'preview' || !d.ops.length) { await save({ status: d.status, docs: d.from, boxes: d.boxes, flags: d.flags, detail: d.detail }); return { status: d.status, wrote: false, ref } }
 

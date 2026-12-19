@@ -43,5 +43,16 @@ eq(decideOneDoc({}, []), null, 'no document: nothing')
 const fl = decideOneDoc({ HBL_DRAFT: hd, MBL_DRAFT: md }, [])
 eq(fl.detail.some((x) => x.includes('TGHU3970206 is on the HBL draft but not on the MBL draft')), true, 'the flag is in the detail')
 
+// 4. Ameya: the document's container count must match the booking's number of containers, else nothing is added and it is reported
+const ok2 = decideOneDoc({ HBL_DRAFT: hd }, [], '2')
+eq([ok2.status, ok2.ops.length, ok2.countIssue], ['would add', 2, null], 'two on the draft, booking says 2: added')
+const off = decideOneDoc({ HBL_DRAFT: hd }, [], '3')
+eq([off.status, off.ops.length], ['count differs', 0], 'two on the draft, booking says 3: held')
+eq(off.countIssue, 'the HBL draft has 2 containers, the booking says 3, so nothing was added', 'the count line')
+const pair = decideOneDoc({ HBL_DRAFT: hd, MBL_DRAFT: md }, [], '1')
+eq([pair.status, pair.countIssue], ['count differs', 'the HBL draft has 2 containers, the booking says 1, so nothing was added'], 'each of two documents is counted')
+eq(decideOneDoc({ MBL: md }, [], '1 X 40HC').status, 'would add', 'a count typed with its type still reads as 1')
+eq(decideOneDoc({ MBL: md }, [], null).detail.some((x) => x.includes('no number of containers')), true, 'no booked count: added and noted')
+
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('bl-one-doc: all passed')
