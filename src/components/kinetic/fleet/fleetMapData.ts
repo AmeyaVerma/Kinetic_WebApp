@@ -16,7 +16,7 @@ export type MapGroup = 'Available' | 'Out with customer' | 'Laden at port' | 'On
 export const MAP_GROUPS: MapGroup[] = ['Available', 'Out with customer', 'Laden at port', 'On water', 'M&R', 'On hold', 'Leased out', 'Out of fleet', 'Unknown']
 /** Plain words for the map legend (same groups as the Fleet tabs). */
 export const MAP_GROUP_LABEL: Record<MapGroup, string> = {
-  Available: 'Empty, available', 'Out with customer': 'With customer', 'Laden at port': 'Full at port', 'On water': 'On the water',
+  Available: 'Empty, available', 'Out with customer': 'With customer', 'Laden at port': 'Full at port', 'On water': 'On board',
   'M&R': 'In M&R', 'On hold': 'On hold', 'Leased out': 'Leased out', 'Out of fleet': 'Out of the fleet', Unknown: 'State not known',
 }
 /** Colours, the same tokens as the Fleet bar. */

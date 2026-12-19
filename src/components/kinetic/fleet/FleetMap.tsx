@@ -90,7 +90,7 @@ export function FleetMap({ boxes, onShowInList }: { boxes: KlBox[]; onShowInList
           <h2 className="text-fs-section font-semibold text-text">Where the boxes are</h2>
           <p className="mt-0.5 text-fs-body text-text-muted">
             {plural(data.shown, 'box', 'boxes')} in {plural(data.pins.length, 'place')}
-            {onWater > 0 && ` · ${onWater.toLocaleString('en-IN')} on the water`}
+            {onWater > 0 && ` · ${onWater.toLocaleString('en-IN')} on board`}
             {notOnMap > 0 && ` · ${notOnMap.toLocaleString('en-IN')} not on the map`}
           </p>
         </div>
@@ -152,7 +152,7 @@ export function FleetMap({ boxes, onShowInList }: { boxes: KlBox[]; onShowInList
           </SlippyMap>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-fs-caption text-text-muted">
             <li className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-full border-2 border-text-muted" />Ring split by {colourBy === 'state' ? 'state' : colourBy === 'grade' ? 'grade' : 'age'}, size by count</li>
-            <li className="flex items-center gap-1.5"><Ship size={12} aria-hidden="true" />Boxes on the water heading there</li>
+            <li className="flex items-center gap-1.5"><Ship size={12} aria-hidden="true" />Boxes on board heading there</li>
             <li>Drag to move, + and − to zoom</li>
           </ul>
         </div>
@@ -399,7 +399,7 @@ function SidePanel({ data, pick, setPick, pinById, byId, onShowInList, colourBy 
 function VesselList({ vessels, onPick }: { vessels: VesselGroup[]; onPick: (key: string) => void }) {
   return (
     <>
-      <p className="mt-4 text-fs-caption font-semibold uppercase tracking-wide text-text-muted">On the water</p>
+      <p className="mt-4 text-fs-caption font-semibold uppercase tracking-wide text-text-muted">On board</p>
       <ul className="mt-1 space-y-0.5">{vessels.map((v) => (
         <li key={v.key}><button type="button" onClick={() => onPick(v.key)} className="flex w-full items-center justify-between gap-2 rounded-btn px-2 py-1 text-left text-fs-body hover:bg-surface-head">
           <span className="min-w-0"><span className="block truncate text-text">{v.vessel}{v.voyage ? ` ${v.voyage}` : ''}</span><span className="block truncate text-fs-caption text-text-muted">to {v.nextPort}</span></span>

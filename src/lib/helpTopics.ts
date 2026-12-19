@@ -57,7 +57,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     ] },
   { slug: 'fleet-moves', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'Fleet and box moves', summary: 'Where each Kinetic box is and how its moves are recorded.',
     steps: [
-      { title: 'See the fleet', body: 'Open Fleet. Every Kinetic box is listed with its type, where it is now and what it is doing: available, out with a customer, on water, in M&R and so on.' },
+      { title: 'See the fleet', body: 'Open Fleet. Every Kinetic box is listed with its type, where it is now and what it is doing: available, out with a customer, on board, in M&R and so on.' },
       { title: 'Record a move', body: 'A box moves when a date is set on a booking: gate out, loaded, discharged, empty returned. Set the dates on the booking\'s Lifecycle or on MNR tracking, for one box or many at once.\nMoves with no booking (a box sent to a depot, for example) are recorded on the box\'s own page in Fleet.' },
       { title: 'Open one box', body: 'Click a box number to see its history: every booking it went on and every move, with the date and who recorded it.' },
     ] },

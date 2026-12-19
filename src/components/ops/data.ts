@@ -5,6 +5,7 @@ import { checklistFor } from '../../lib/docChecklist'
 import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
 import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
+import { onBoard } from '../../lib/onBoard'
 
 /**
  * T2 data: the rows behind Home, Bookings, Tracker, Free days and DSR. No money column is ever selected here
@@ -220,7 +221,7 @@ async function loadStages(): Promise<Map<string, { engine: OpsEngine; etd: strin
     const chip = CHIP_KINDS.includes(r.chip as ChipKind) ? (r.chip as ChipKind) : 'booked'
     out.set(s(r.ff_id), {
       engine: {
-        stageNo: Number(r.stage_no) || 0, status: s(r.status), chip, chipLabel: s(r.chip_label) || s(r.status),
+        stageNo: Number(r.stage_no) || 0, status: onBoard(s(r.status)), chip, chipLabel: onBoard(s(r.chip_label) || s(r.status)),
         onWater: !!r.on_water, byDate: !!r.by_date, etdPassedNotSailed: !!r.etd_passed_not_sailed, etaPassedNotArrived: !!r.eta_passed_not_arrived,
       },
       etd: (r.etd ?? null) as string | null, eta: (r.eta ?? null) as string | null,
@@ -368,7 +369,7 @@ export function chipOf(b: OpsBooking): { kind: ChipKind; label: string } {
   if (has(t, 'customs', 'bill of entry', 'shipping bill', 'leo', 'out of charge', 'examination')) return { kind: 'customs', label: 'At customs' }
   if (has(t, 'delivered', 'empty container returned', 'empty returned', 'job closed', 'delivery')) return { kind: 'delivered', label: 'Delivered' }
   if (has(t, 'discharged', 'arrived', 'arrival', 'cfs', 'do received', 'port out', 'igm')) return { kind: 'arrived', label: 'Arrived' }
-  if (has(t, 'sailed', 'on board', 'in transit', 'pre-alert', 'bl released', 'transhipment')) return { kind: 'transit', label: 'On the water' }
+  if (has(t, 'sailed', 'on board', 'in transit', 'pre-alert', 'bl released', 'transhipment')) return { kind: 'transit', label: 'On board' }
   return { kind: 'booked', label: 'Booked' }
 }
 

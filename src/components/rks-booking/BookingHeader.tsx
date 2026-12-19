@@ -19,12 +19,12 @@ const STATUS_CHIP: Record<string, ChipKind> = {
   Cancelled: 'booked', 'On hold': 'hold', Delivered: 'delivered', 'Check route': 'hold', Booked: 'booked',
   Arrived: 'arrived', 'In transit': 'transit', 'Docs pending': 'customs', 'In progress': 'transit',
   // M6 40/53/152: the status words of the database stage (0800)
-  'On the water': 'transit', Sailed: 'transit', Closed: 'delivered',
+  'On board': 'transit', 'On the water': 'transit', Sailed: 'transit', Closed: 'delivered',
 }
 
 /**
  * 08 header: number, import/export, mode, status, at-risk flag, next action, More and Hold, then the stage strip
- * Booked · Sailed · On the water · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
+ * Booked · Sailed · On board · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
  */
 export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, notes, below, onOpenLifecycle }: {
   shipment: FfShipment

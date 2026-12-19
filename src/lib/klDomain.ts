@@ -66,6 +66,8 @@ export const FLEET_STATUS_LABEL: Record<FleetStatus, string> = {
 
 /** Tiles on K08 Fleet and the agent portal P03. Same as SQL kl_fleet_group(). */
 export type FleetGroup = 'Available' | 'Out with customer' | 'Laden at port' | 'On water' | 'M&R' | 'On hold' | 'Leased out' | 'Out of fleet';
+/** Change 9 (19 Dec): the group's value stays 'On water' (matches SQL kl_fleet_group); screens show it as "On board". */
+export const fleetGroupLabel = (g: string): string => (g === 'On water' ? 'On board' : g);
 export function fleetGroup(s: FleetStatus | null): FleetGroup | 'Unknown' {
   switch (s) {
     case 'available': return 'Available';

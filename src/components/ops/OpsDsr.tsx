@@ -22,7 +22,7 @@ import { OpsCustomerSheet } from './OpsCustomerSheet'
 
 /** Ameya 14 Dec (RKS): a closed booking (Close booking, or every step ticked) stays in the DSR and its status reads CLOSED. Cancelled stays out. */
 const isClosed = (b: OpsBooking) => b.closed && !b.cancelled
-/** M6: the DSR status. The database stage's status word (Booked, Sailed, On the water, Arrived, Delivered, Closed, Cancelled, On hold) once 0800 is applied. */
+/** M6: the DSR status. The database stage's status word (Booked, Sailed, On board (the database says On the water), Arrived, Delivered, Closed, Cancelled, On hold) once 0800 is applied. */
 const dsrStatus = (b: OpsBooking): string => (isClosed(b) ? 'CLOSED' : b.engine && !b.onHold ? b.engine.status : chipOf(b).label)
 
 interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean; sort?: (b: OpsBooking) => string | number | null }

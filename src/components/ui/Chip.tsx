@@ -24,7 +24,7 @@ export function chipFor(status: string | null | undefined): ChipVariant {
   if (/hold|reject|overdue|fail|block|detention|danger/.test(s)) return 'hold'
   if (/deliver|closed|done|complete|approved|paid|settled|returned/.test(s)) return 'delivered'
   if (/custom|pending|waiting|draft|due|warn|ending|review/.test(s)) return 'customs'
-  if (/transit|sail|on the water|moving|shipped|loaded/.test(s)) return 'transit'
+  if (/transit|sail|on the water|on board|moving|shipped|loaded/.test(s)) return 'transit'
   if (/arriv|discharg|berth|accent|live/.test(s)) return 'arrived'
   return 'booked'
 }

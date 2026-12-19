@@ -137,7 +137,7 @@ export function TeuRing({ teu, one }: { teu: Base['teu'] | undefined; one?: bool
 export function ByStage({ bookings, rks }: { bookings: OpsBooking[] | undefined; rks?: boolean }) {
   const nav = useNavigate()
   const order: { kind: ChipKind; label: string }[] = [
-    { kind: 'booked', label: 'Booked' }, { kind: 'transit', label: 'On the water' }, { kind: 'arrived', label: 'Arrived' },
+    { kind: 'booked', label: 'Booked' }, { kind: 'transit', label: 'On board' }, { kind: 'arrived', label: 'Arrived' },
     { kind: 'customs', label: 'At customs' }, { kind: 'delivered', label: 'Delivered' }, { kind: 'hold', label: 'On hold' },
   ]
   const counts = useMemo(() => {
@@ -315,7 +315,7 @@ function AdminHome() {
       {err && <p className="ops-err">{err}</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
-        <Stat label="On the water" value={ready ? transit : undefined} note="On board, not yet discharged" to={'/freight?view=all&stage=transit'} />
+        <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/freight?view=all&stage=transit'} />
         <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
         <button type="button" className="block w-full text-left" onClick={() => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS))} aria-label="Open the close requests in the bell">
           <Stat label="Close requests" value={ready ? approvals : undefined} tone={ready && approvals ? 'accent' : undefined} note="Waiting for your decision" />
@@ -352,7 +352,7 @@ function AdminHome() {
       {err && <p className="ops-err">{err}</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=all'} />
-        <Stat label="On the water" value={ready ? transit : undefined} note="On board, not yet discharged" to={'/tracker?view=live'} />
+        <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/tracker?view=live'} />
         <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
         <Stat label="Approvals" value={ready ? approvals : undefined} tone={ready && approvals ? 'accent' : undefined} note="Waiting for your decision" to={'/approvals'} />
       </div>

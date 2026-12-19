@@ -31,7 +31,7 @@ export function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } 
   if (!b.pickedAt) return { label: 'Allocated', tone: 'booked' }
   switch (b.fleetStatus) {
     case 'full_in': return { label: 'Gated in', tone: 'arrived' }
-    case 'on_vessel': case 'in_transshipment': return { label: 'On water', tone: 'transit' }
+    case 'on_vessel': case 'in_transshipment': return { label: 'On board', tone: 'transit' }
     case 'discharged': return { label: 'At POD', tone: 'arrived' }
     case 'full_out': return { label: 'With consignee', tone: 'transit' }
     default: return { label: 'Empty out', tone: 'transit' }
@@ -292,7 +292,7 @@ function AttachForm({ booking, onDone }: { booking: Booking; onDone: (err: strin
   return (
     <div className="space-y-3">
       <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Container *</span><input className={`${cls} uppercase`} value={no} onChange={(e) => setNo(e.target.value)} aria-label="Container" /></label>
-      <p className="text-fs-caption text-text-muted">The box must be on the water (loaded abroad under the agent's export).</p>
+      <p className="text-fs-caption text-text-muted">The box must be on board (loaded abroad under the agent's export).</p>
       {no.trim() && isoContainerProblem(no) && <p className="text-fs-caption text-chip-hold-fg">{isoContainerProblem(no)}</p>}
       <div className="flex justify-end"><Button disabled={busy || !no.trim() || !!isoContainerProblem(no)} onClick={async () => { setBusy(true); const e = await klRpc('kl_attach_import_box', { p_booking: booking.dbId, p_container_no: no }); setBusy(false); onDone(e) }}>Attach</Button></div>
     </div>

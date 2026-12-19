@@ -74,7 +74,7 @@ export function boxState(b: AgentBox): { label: string; tone: 'transit' | 'arriv
   if (b.move_not_matched) return { label: 'Move not matched', tone: 'customs' }
   if (b.free_left !== null && b.free_left < 0 && b.fleet_status === 'full_out') return { label: 'Past free days', tone: 'hold' }
   switch (b.fleet_status) {
-    case 'on_vessel': case 'in_transshipment': return { label: 'On the water', tone: 'transit' }
+    case 'on_vessel': case 'in_transshipment': return { label: 'On board', tone: 'transit' }
     case 'discharged': return { label: 'Discharged', tone: 'arrived' }
     case 'full_out': return { label: 'With consignee', tone: 'transit' }
     case 'empty_out': return { label: 'With shipper', tone: 'transit' }

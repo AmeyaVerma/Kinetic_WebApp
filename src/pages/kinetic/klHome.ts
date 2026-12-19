@@ -255,7 +255,7 @@ export const nvIsOpen = (b: HomeNvBooking) => !b.cancelled && !CLOSED_STATUSES.h
 
 /** Sweep item 4: the Home cards open the NVOCC list showing the same bookings they count (?show=open|water|arriving). */
 export type NvHomeView = 'open' | 'water' | 'arriving'
-export const NV_HOME_VIEWS: Record<NvHomeView, string> = { open: 'Open bookings', water: 'On the water', arriving: 'Arriving in 7 days' }
+export const NV_HOME_VIEWS: Record<NvHomeView, string> = { open: 'Open bookings', water: 'On board', arriving: 'Arriving in 7 days' }
 export const isNvHomeView = (v: string | null): v is NvHomeView => v === 'open' || v === 'water' || v === 'arriving'
 export function nvInHomeView(view: NvHomeView, b: { status: string; cancelled: boolean; eta: string | null }, today: string): boolean {
   if (b.cancelled || CLOSED_STATUSES.has(b.status)) return false

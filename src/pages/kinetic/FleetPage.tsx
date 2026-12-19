@@ -7,7 +7,7 @@ import { Card } from '../../components/ui/Card'
 import { Chip } from '../../components/ui/Chip'
 import { CsvButton } from '../../components/ui/CsvButton'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
-import { displayContainerNo, FLEET_STATUS_LABEL } from '../../lib/klDomain'
+import { displayContainerNo, FLEET_STATUS_LABEL, fleetGroupLabel } from '../../lib/klDomain'
 import { loadFleet, daysInState, GROUPS, GROUP_CHIP, type KlBox } from './klFleet'
 import { FleetMap } from '../../components/kinetic/fleet/FleetMap'
 import { FleetHealth } from '../../components/kinetic/fleet/FleetHealth'
@@ -86,7 +86,7 @@ export function FleetPage() {
   }
 
   const total = boxes.length
-  const tabs = [{ key: 'all', label: 'All', badge: total }, ...GROUPS.filter((g) => counts.get(g)).map((g) => ({ key: g, label: g, badge: counts.get(g) })),
+  const tabs = [{ key: 'all', label: 'All', badge: total }, ...GROUPS.filter((g) => counts.get(g)).map((g) => ({ key: g, label: fleetGroupLabel(g), badge: counts.get(g) })),
     ...(counts.get('Unknown') ? [{ key: 'Unknown', label: 'State not known', badge: counts.get('Unknown') }] : [])]
   // sweep item 15: the Booking column shows only once some box has a current booking; a box on a vessel reads "On vessel to <port>"
   const hasBooking = boxes.some((b) => !!b.bookingRef)
@@ -119,7 +119,7 @@ export function FleetPage() {
           </div>
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-fs-body text-text-2">
             {[...GROUPS, 'Unknown' as const].filter((g) => counts.get(g)).map((g) => (
-              <li key={g} className="flex items-center gap-1.5"><span className={`inline-block h-2.5 w-2.5 rounded-full ${BAR[g]}`} />{g === 'Unknown' ? 'Not known' : g} <span className="font-medium text-text">{counts.get(g)}</span></li>
+              <li key={g} className="flex items-center gap-1.5"><span className={`inline-block h-2.5 w-2.5 rounded-full ${BAR[g]}`} />{g === 'Unknown' ? 'Not known' : fleetGroupLabel(g)} <span className="font-medium text-text">{counts.get(g)}</span></li>
             ))}
           </ul>
         </Card>

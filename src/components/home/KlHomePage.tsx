@@ -102,7 +102,7 @@ function BookingTiles({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   const note = [nv.nvOk ? `${nvN} NVOCC` : '', ff.ffOk ? `${ffN} freight` : '', missing ? `ETA not set on ${missing}` : ''].filter(Boolean).join(' · ')
   return (
     <>
-      {nv.nvOk && <Stat label="Open NVOCC bookings" value={nv.nv ? nv.nv.open : undefined} note={nv.nv ? `${nv.nv.madeThisMonth} made this month · ${nv.nv.onWater} on the water` : ''} to="/nvocc?show=open" />}
+      {nv.nvOk && <Stat label="Open NVOCC bookings" value={nv.nv ? nv.nv.open : undefined} note={nv.nv ? `${nv.nv.madeThisMonth} made this month · ${nv.nv.onWater} on board` : ''} to="/nvocc?show=open" />}
       {ff.ffOk && <Stat label="Open freight bookings" value={ff.loaded ? ff.liveB.length : undefined} note={ff.loaded ? `${ff.madeThisMonth} made this month` : ''} to="/freight?view=open" />}
       {(nv.nvOk || ff.ffOk) && (
         <Stat label="Arriving in 7 days" value={read ? (none ? 'Not set' : nvN + ffN) : undefined} tone={read && none ? 'warn' : undefined} note={read ? note : ''}
@@ -136,7 +136,7 @@ function BoxTiles({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
       )}
       {nv.fleetOk && (
         <Stat label="Boxes out" value={bc ? bc.outWithCustomer + bc.ladenAtPort + bc.onWater : undefined} to="/fleet"
-          note={bc ? `${bc.outWithCustomer} with customers · ${bc.ladenAtPort} laden at port · ${bc.onWater} on water` : ''} />
+          note={bc ? `${bc.outWithCustomer} with customers · ${bc.ladenAtPort} laden at port · ${bc.onWater} on board` : ''} />
       )}
       {showFree && (
         <Stat label="Free days ending" value={read ? nvEnding + ffEnding : undefined} tone={read && nvEnding + ffEnding ? 'warn' : undefined}
