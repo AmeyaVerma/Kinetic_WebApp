@@ -10,6 +10,7 @@ import type { FfMode, FfShipment } from '../../lib/types'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
+import { VoyageModal, VoyageSelect, draftFromBooking, useVesselVoyages, type VoyageRow } from '../masters/VoyagePick'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } from './ui'
 import { agentProfit, agentRebate, buyMismatch, rebateLabel, type RebateDir } from '../../lib/agentRates'
@@ -44,6 +45,8 @@ interface Form {
   line: Pick
   vessel: Pick
   voyage: string
+  /** Ameya 20 Dec: the voyage picked from the vessel's voyages in master data (or added in the pop-up). Optional so an older draft still opens. */
+  voyageId?: string | null
   polEtd: string
   podEta: string
   /** Ameya 20 Dec: the gate-in cut-off, exports only, entered with the vessel. Optional so an older draft still opens. */
@@ -60,7 +63,7 @@ interface Form {
 }
 const empty = (): Form => ({
   bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), customerRef: '', notes: '',
-  loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', polEtd: '', podEta: '',
+  loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', voyageId: null, polEtd: '', podEta: '',
   commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '',
 })
 /** A draft saved by the older form keeps working: its keys are read where they match. */
@@ -120,6 +123,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const fcl = form.mode === 'Sea FCL'
   const portMaster = form.mode === 'Air' ? 'air_port' : 'sea_port'
   const podIsPol = same(form.loading, form.destination)
+  // Ameya 20 Dec: the voyage comes from the vessel's voyages in master data, or is added in a pop-up; its dates fill ETD and ETA
+  const { rows: voyages, loaded: voyagesLoaded, reload: reloadVoyages } = useVesselVoyages(sea ? form.vessel.id : null)
+  const [voyageModal, setVoyageModal] = useState<{ id: string; name: string } | null>(null)
+  const pickVoyage = (v: VoyageRow | null) => {
+    dirty.current = true
+    setForm((f) => ({ ...f, voyageId: v?.id ?? null, voyage: v?.voyage ?? '', ...(v ? { polEtd: String(v.pol_etd ?? '').slice(0, 10), podEta: String(v.pod_eta ?? '').slice(0, 10) } : {}) }))
+  }
+  const pickedVoyage = voyages.find((v) => v.id === form.voyageId)
   // 1510 (change 5): a customer with Partial or No KYC cannot get a new booking while the company's KYC block is on
   const kycGate = usePartyGate(form.customer.id)
 
@@ -188,7 +199,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       destination: form.destination.name, destinationPortId: form.destination.id, fpod: form.fpod.name || undefined, fpodPortId: form.fpod.id,
       commodity: form.commodity.trim(), packages: form.packages.trim(),
       netWeightKg: form.grossWeight.trim() && Number.isFinite(Number(form.grossWeight)) ? Number(form.grossWeight) : null,
-      vesselName: sea ? form.vessel.name || undefined : undefined, vesselId: sea ? form.vessel.id : null, voyageNo: sea ? form.voyage.trim().toUpperCase() || undefined : undefined,
+      vesselName: sea ? form.vessel.name || undefined : undefined, vesselId: sea ? form.vessel.id : null, voyageId: sea ? form.voyageId ?? null : null, voyageNo: sea ? form.voyage.trim().toUpperCase() || undefined : undefined,
       polEtd: sea ? form.polEtd || null : null, podEta: sea ? form.podEta || null : null,
       lineId: form.line.id, lineName: form.line.name || null,
       agentRef: form.agent.id, agentName: form.agent.name || null,
@@ -341,11 +352,24 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   )}
                   {sea && (<>
                     <Field label="Vessel" pending={form.vessel.pending}>
-                      <MasterPicker master="vessel" value={form.vessel.name} onPick={(p) => set('vessel', pick(p))} onClear={() => set('vessel', NONE)} placeholder="Vessel" />
+                      <MasterPicker master="vessel" value={form.vessel.name}
+                        onPick={(p) => { dirty.current = true; setForm((f) => ({ ...f, vessel: pick(p), voyageId: null, voyage: '' })) }}
+                        onClear={() => { dirty.current = true; setForm((f) => ({ ...f, vessel: NONE, voyageId: null, voyage: '' })) }}
+                        onAdded={(p) => { if (p.id) setVoyageModal({ id: p.id, name: p.name }) }}
+                        placeholder="Vessel" />
                     </Field>
-                    <Field label="Voyage"><input className="bk-input bk-mono" value={form.voyage} onChange={(e) => set('voyage', e.target.value.toUpperCase())} /></Field>
-                    <Field label="ETD at POL"><DateInput value={form.polEtd} onChange={(v) => set('polEtd', v)} aria-label="ETD at POL" /></Field>
-                    <Field label="ETA at POD" error={form.polEtd && form.podEta && form.podEta < form.polEtd ? 'ETA is before ETD.' : undefined}><DateInput value={form.podEta} onChange={(v) => set('podEta', v)} aria-label="ETA at POD" /></Field>
+                    <Field label="Voyage">
+                      <VoyageSelect vesselId={form.vessel.id} voyageId={form.voyageId ?? null} typed={form.voyage} rows={voyages} loaded={voyagesLoaded}
+                        route={{ pol: form.loading.name, polId: form.loading.id, pod: form.destination.name, podId: form.destination.id }}
+                        onPick={pickVoyage} onAdd={() => { if (form.vessel.id) setVoyageModal({ id: form.vessel.id, name: form.vessel.name }) }} />
+                    </Field>
+                    <Field label="ETD at POL"><DateInput value={form.polEtd} readOnly={!!form.voyageId} onChange={(v) => set('polEtd', v)} aria-label="ETD at POL" /></Field>
+                    <Field label="ETA at POD" error={form.polEtd && form.podEta && form.podEta < form.polEtd ? 'ETA is before ETD.' : undefined}><DateInput value={form.podEta} readOnly={!!form.voyageId} onChange={(v) => set('podEta', v)} aria-label="ETA at POD" /></Field>
+                    {form.voyageId && (
+                      <p className="bk-caption sm:col-span-2">
+                        ETD and ETA come from voyage {form.voyage} in master data{pickedVoyage?.bookings ? `, the same as the other ${pickedVoyage.bookings} booking${pickedVoyage.bookings === 1 ? '' : 's'} on it` : ''}. To change them, open the booking after it is made, or the vessel in Master data.
+                      </p>
+                    )}
                     {form.bookingType === 'Export' && (
                       <Field label="Gate-in cut-off" error={form.cutoff && form.polEtd && form.cutoff > form.polEtd ? 'Cut-off is after ETD.' : undefined}>
                         <DateInput value={form.cutoff ?? ''} onChange={(v) => set('cutoff', v)} aria-label="Gate-in cut-off" />
@@ -353,6 +377,15 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     )}
                   </>)}
                 </div>
+                <VoyageModal
+                  open={!!voyageModal}
+                  vesselId={voyageModal?.id ?? null}
+                  vesselName={voyageModal?.name ?? ''}
+                  start={draftFromBooking({ voyage: form.voyageId ? '' : form.voyage, pol: form.loading.name, polId: form.loading.id, pod: form.destination.name, podId: form.destination.id, polEtd: form.polEtd, podEta: form.podEta })}
+                  existing={voyageModal?.id === form.vessel.id ? voyages : []}
+                  onClose={() => setVoyageModal(null)}
+                  onSaved={(v) => { setVoyageModal(null); reloadVoyages(); pickVoyage(v) }}
+                />
               </BkCard>
             )}
 

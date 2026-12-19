@@ -37,6 +37,7 @@ export function MasterPicker({
   className,
   includeInactive,
   onClear,
+  onAdded,
 }: {
   master: MasterKey
   /** The name currently held by the booking field. */
@@ -49,6 +50,8 @@ export function MasterPicker({
   includeInactive?: boolean
   /** 15 Dec (Siddharth): puts the field back to blank (× in the box, Backspace in the empty box, "None" at the top of the list). */
   onClear?: () => void
+  /** Called once a new entry has been added to the master from this picker (after onPick). The booking's vessel uses it to open the voyage pop-up next. */
+  onAdded?: (p: PickedMaster) => void
 }) {
   const cfg = MASTERS[master]
   const kinetic = useCompanyKind() === 'kinetic'
@@ -110,12 +113,14 @@ export function MasterPicker({
     const res = await addToMaster(master, form)
     setBusy(false)
     if (res.status === 'saved' && res.pending) {
-      onPick({ id: res.row.id, name: res.row.name, row: res.row, pending: true })
+      const p = { id: res.row.id, name: res.row.name, row: res.row, pending: true }
+      onPick(p)
       setPendingName(res.row.name)
       setAdding(false)
       setOpen(false)
       setQuery('')
-    } else if (res.status === 'saved') { choose(res.row); setAdding(false) }
+      onAdded?.(p)
+    } else if (res.status === 'saved') { choose(res.row); setAdding(false); onAdded?.({ id: res.row.id, name: res.row.name, row: res.row, pending: false }) }
     else if (res.status === 'pending') {
       const name = (form[addFields[0].key] ?? '').trim()
       onPick({ id: null, name, row: null, pending: true })

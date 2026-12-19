@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { Field, Select, TextInput } from '../ui/Field'
+import { VoyageModal, VoyageSelect, draftFromBooking, useVesselVoyages, type VoyageRow } from '../masters/VoyagePick'
 import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { laneKindOf, type LaneKind } from './LanePortField'
@@ -90,30 +91,13 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   const [voyage, setVoyage] = useState('')
   // 7 Dec (Phase 6): the voyage comes from the vessel master; its dates fill the booking and are not typed.
   const [voyageId, setVoyageId] = useState<string | null>(null)
-  const [voyages, setVoyages] = useState<{ id: string; voyage: string | null; pol: string | null; pod: string | null; pol_eta: string | null; pol_etd: string | null; pod_eta: string | null }[]>([])
-  useEffect(() => {
-    setVoyageId(null)
-    if (!vessel.id) { setVoyages([]); return }
-    let live = true
-    void supabase.from('vessel_voyages').select('id, voyage, pol, pod, pol_eta, pol_etd, pod_eta').eq('vessel_id', vessel.id).order('pol_etd', { ascending: false, nullsFirst: false })
-      .then(({ data }) => { if (live) setVoyages((data as typeof voyages) ?? []) })
-    return () => { live = false }
-  }, [vessel.id])
-  const [addingVoyage, setAddingVoyage] = useState(false)
-  const [voyageMsg, setVoyageMsg] = useState('')
-  const [voyageForm, setVoyageForm] = useState({ voyage: '', pol_eta: '', pol_etd: '', pod_eta: '' })
-  const addVoyageToMaster = async () => {
-    if (!vessel.id) { setVoyageMsg('Pick the vessel first.'); return }
-    if (!voyageForm.voyage.trim()) { setVoyageMsg('Voyage number is required.'); return }
-    const vals: Record<string, string> = { vessel_id: vessel.id }
-    for (const [k, v] of Object.entries(voyageForm)) if (v.trim()) vals[k] = k === 'voyage' ? v.trim().toUpperCase() : v.trim()
-    const { data, error: e } = await supabase.rpc('rks_master_add', { p_table: 'vessel_voyages', p_values: vals })
-    if (e) { setVoyageMsg(e.message); return }
-    const v = data as { id: string; voyage: string; pol_eta?: string | null; pol_etd?: string | null; pod_eta?: string | null; pending?: boolean }
-    setVoyages((list) => [...list, { id: v.id, voyage: v.voyage, pol: null, pod: null, pol_eta: v.pol_eta ?? null, pol_etd: v.pol_etd ?? null, pod_eta: v.pod_eta ?? null }])
-    setVoyage(v.voyage); setVoyageId(v.id); setPolEta(v.pol_eta ?? ''); setPolEtd(v.pol_etd ?? ''); setPodEta(v.pod_eta ?? '')
-    setVoyageMsg(v.pending ? 'Voyage added and picked. It is usable now and goes to an Admin for approval.' : 'Voyage added to the vessel master and picked.')
-    setAddingVoyage(false); setVoyageForm({ voyage: '', pol_eta: '', pol_etd: '', pod_eta: '' })
+  // Ameya 20 Dec: the voyage is picked from the vessel's voyages in master data or added in a pop-up (VoyagePick), never typed freely
+  const { rows: voyages, loaded: voyagesLoaded, reload: reloadVoyages } = useVesselVoyages(vessel.id)
+  const [voyageModal, setVoyageModal] = useState<{ id: string; name: string } | null>(null)
+  useEffect(() => { setVoyageId(null) }, [vessel.id])
+  const pickVoyage = (v: VoyageRow | null) => {
+    setVoyage(v?.voyage ?? ''); setVoyageId(v?.id ?? null)
+    if (v) { setPolEta(String(v.pol_eta ?? '').slice(0, 10)); setPolEtd(String(v.pol_etd ?? '').slice(0, 10)); setPodEta(String(v.pod_eta ?? '').slice(0, 10)) }
   }
   const [polEta, setPolEta] = useState('')
   const [polEtd, setPolEtd] = useState('')
@@ -492,42 +476,22 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
         {isSea && (
           <Section title="Vessel" hint="Vessel from the Vessels master. The dates are the vessel's schedule: arrival and departure at the port of loading, arrival at the port of destination.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field label="Vessel name"><MasterPicker master="vessel" value={vessel.name} onPick={(p) => setVessel({ id: p.id, name: p.name })} onClear={() => setVessel(NONE)} /></Field>
+              <Field label="Vessel name"><MasterPicker master="vessel" value={vessel.name} onPick={(p) => setVessel({ id: p.id, name: p.name })} onClear={() => setVessel(NONE)} onAdded={(p) => { if (p.id) setVoyageModal({ id: p.id, name: p.name }) }} /></Field>
               <Field label="Voyage">
-                <TextInput
-                  list="rks-wiz-voyages"
-                  value={voyage}
-                  placeholder={voyages.length ? 'Type or pick a voyage' : 'Type the voyage'}
-                  onChange={(e) => {
-                    const t = e.target.value
-                    const v = voyages.find((x) => (x.voyage ?? '').toLowerCase() === t.trim().toLowerCase())
-                    setVoyage(v?.voyage ?? t)
-                    setVoyageId(v?.id ?? null)
-                    if (v) { setPolEta(v.pol_eta ?? ''); setPolEtd(v.pol_etd ?? ''); setPodEta(v.pod_eta ?? '') }
-                  }}
-                />
-                <datalist id="rks-wiz-voyages">
-                  {voyages.map((v) => <option key={v.id} value={v.voyage ?? ''}>{v.pol || v.pod ? `${v.pol ?? '?'} → ${v.pod ?? '?'}` : ''}</option>)}
-                </datalist>
+                <VoyageSelect vesselId={vessel.id} voyageId={voyageId} typed={voyage} rows={voyages} loaded={voyagesLoaded}
+                  route={{ pol: loading.name, polId: loading.id, pod: destination.name, podId: destination.id }}
+                  onPick={pickVoyage} onAdd={() => { if (vessel.id) setVoyageModal({ id: vessel.id, name: vessel.name }) }} />
               </Field>
-              <div className="flex items-end pb-1">
-                {vessel.id && !addingVoyage && <button type="button" className="text-[11px] text-primary underline" onClick={() => { setVoyageMsg(''); setAddingVoyage(true) }}>+ Add this voyage to the vessel master</button>}
-                {voyageMsg && <span className="text-[11px] text-muted">{voyageMsg}</span>}
-              </div>
-              {addingVoyage && (
-                <div className="col-span-full space-y-2 rounded-btn border border-primary/40 p-3">
-                  <p className="text-[12px] font-semibold text-heading">Add a voyage to {vessel.name}</p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {([['voyage', 'Voyage no. *', 'text'], ['pol_eta', 'POL ETA', 'date'], ['pol_etd', 'POL ETD', 'date'], ['pod_eta', 'POD ETA', 'date']] as const).map(([k, l, t]) => (
-                      <label key={k} className="block text-[11px] text-muted">{l}<TextInput className="mt-0.5" type={t} value={voyageForm[k]} onChange={(e) => setVoyageForm((f) => ({ ...f, [k]: e.target.value }))} /></label>
-                    ))}
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => void addVoyageToMaster()}>Save to master</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setAddingVoyage(false)}>Cancel</Button>
-                  </div>
-                </div>
-              )}
+              <span />
+              <VoyageModal
+                open={!!voyageModal}
+                vesselId={voyageModal?.id ?? null}
+                vesselName={voyageModal?.name ?? ''}
+                start={draftFromBooking({ voyage: voyageId ? '' : voyage, pol: loading.name, polId: loading.id, pod: destination.name, podId: destination.id, polEta, polEtd, podEta })}
+                existing={voyageModal?.id === vessel.id ? voyages : []}
+                onClose={() => setVoyageModal(null)}
+                onSaved={(v) => { setVoyageModal(null); reloadVoyages(); pickVoyage(v) }}
+              />
               <Field label="POL ETA"><TextInput type="date" value={polEta} disabled={!!voyageId} onChange={(e) => setPolEta(e.target.value)} /></Field>
               <Field label="POL ETD"><TextInput type="date" value={polEtd} disabled={!!voyageId} onChange={(e) => setPolEtd(e.target.value)} /></Field>
               <Field label="POD ETA"><TextInput type="date" value={podEta} disabled={!!voyageId} onChange={(e) => setPodEta(e.target.value)} /></Field>
