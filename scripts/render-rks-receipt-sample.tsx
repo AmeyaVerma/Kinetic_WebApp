@@ -27,7 +27,7 @@ const base: Omit<RksReceipt, 'payments' | 'words' | 'confirm'> = {
   logoPlaceholder: true,
   party: { name: 'NITCO LTD', address: 'SILVASSA, DADRA AND NAGARHAVELI 396230', gstin: '26AAACN1674N1Z6', state: 'Dadra and Nagar Haveli and Daman and Diu', stateCode: '26' },
   receiptNo: 'RKSR2627001', receiptDate: '19/12/2026', invoiceNo: 'RKS2627059', invoiceDate: '19/12/2026', booking: 'RKSF2627000008', hbl: 'GNW2601625EXY',
-  currency: 'INR', invoiceTotal: 10915, footLeft: 'Made in ShippingDesk',
+  currency: 'INR', invoiceTotal: 10915, footLeft: null,
 }
 const confirm = (amt: string) => `We confirm receipt of ${amt} against Tax Invoice RKS2627059 dated 19/12/2026.`
 
