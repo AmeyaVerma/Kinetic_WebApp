@@ -1,6 +1,6 @@
 # Change 2 of 11 (19 Dec 2026): TDS check before tax invoice — handover notes
 
-Status when this session stopped (19 Dec ~7:12 AM IST): **SQL 1520 written, NOT applied on live. No UI written yet.**
+Status (19 Dec ~7:35 AM IST, session 3 on Opus): **SQL 1520 LIVE.** Proof re-run on live inside a rolled-back run: 22 of 22 ok (receipt on a Proforma, auto TDS 200 on 11,600 of 11,800, part payment 300 not TDS, Tax Invoice refused until letter, created Paid after letter, held back again when the letter is removed, Form 16A list/save, bell). Applied with apply_migration 1520_tds_letter_and_form16a. 1520_undo.sql written; its two text-removal regexes checked against the live function text (both remove the 1520 blocks cleanly). UI: in progress (see below).
 
 ## Spec (his approved words, main chat decisions log)
 Receipt short by ~TDS rate on taxable amount (party's TDS section, +/- Rs10) => "TDS deducted"; then tax invoice can't be made/viewed/downloaded
