@@ -107,6 +107,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   // the same edit right as the booking's vessel fields (the database checks it again)
   // RKS only for now: Kinetic builds its own roll-over in its channel (the table and function work for its freight jobs too)
   const rksCo = useCompanyKind() !== 'kinetic'
+  const rksOnly = useCompanyKind() === 'rks' // 20 Dec page plan: container dates change in Container info only (RKS)
   const canRoll = rksCo && (admin || access.can('rb.shipment.use')) && !f.lcClosed && f.workflowStatus !== 'Cancelled'
 
   const load = useCallback(async () => {
@@ -329,8 +330,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                     {grid === s.id && s.container_field && f.dbId && (
                       <div>
                         {/* 20 Dec (page plan, Ameya "Build it"): on RKS container dates are changed in one place, Container info; here they show read-only */}
-                        <ContainerDateGrid ffId={f.dbId} field={s.container_field} containers={conts} canEdit={rks ? false : canDates} onSaved={() => { setMsg({ text: 'Container dates saved.' }); void after() }} />
-                        {rks && canDates && <Link to={{ search: '?tab=container' }} className="bk-link mt-2 inline-block text-[12.5px] font-semibold" data-testid="lifecycle-dates-link">Change dates in Container info</Link>}
+                        <ContainerDateGrid ffId={f.dbId} field={s.container_field} containers={conts} canEdit={rksOnly ? false : canDates} onSaved={() => { setMsg({ text: 'Container dates saved.' }); void after() }} />
+                        {rksOnly && canDates && <Link to={{ search: '?tab=container' }} className="bk-link mt-2 inline-block text-[12.5px] font-semibold" data-testid="lifecycle-dates-link">Change dates in Container info</Link>}
                       </div>
                     )}
                     {form?.id === s.id && (

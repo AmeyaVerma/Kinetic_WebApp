@@ -11,10 +11,6 @@ import { useAccess } from '../../lib/access'
 import { useRksLook } from '../../lib/company'
 import { zohoFunctionError } from '../../lib/zohoErrors'
 import { amountIn, LockPage, thCls, useIsAdmin } from './shared'
-import { Fragment } from 'react'
-import { ZohoControls } from '../invoicing/ZohoControls'
-import { ZohoPaymentSuggestions } from '../invoicing/ZohoPaymentSuggestions'
-import type { InvoiceRow } from '../invoicing/InvoiceEditor'
 
 /**
  * Screen 19, Zoho sync: invoice drafts pushed to Zoho Books. Admin only (Accounts when ticked).
@@ -44,8 +40,6 @@ export function ZohoSyncPage() {
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [ships, setShips] = useState<Map<string, string>>(new Map())
-  // 20 Dec (page plan): the Zoho controls and payment suggestions that sat on each invoice now open here, per row (RKS)
-  const [open, setOpen] = useState('')
 
   const load = useCallback(async () => {
     let q = supabase.from('invoices').select('*').eq('type', 'AR').is('deleted_at', null).order('invoice_date', { ascending: false }).limit(400)
@@ -101,7 +95,7 @@ export function ZohoSyncPage() {
           ) : <>
             <p className="text-[13px] font-semibold text-text">{org.connected ? `Connected to ${org.org_name ?? 'Zoho Books'}` : 'Zoho Books is not connected'}</p>
             <p className="text-[12px] text-text-muted">{org.last_check_at ? `Last check ${fmtDateTime(org.last_check_at)}` : admin
-              ? <>Connect it in <Link className="text-link hover:underline" to={rks ? '/finance/zoho-setup' : '/settings?tab=integrations'}>{rks ? 'Finance, Zoho connection' : 'Settings, Integrations'}</Link>.</>
+              ? <>Connect it in <Link className="text-link hover:underline" to={rks ? '/settings?tab=zoho' : '/settings?tab=integrations'}>{rks ? 'Settings, Zoho Books' : 'Settings, Integrations'}</Link>.</>
               : 'An Admin connects it in Settings.'}</p>
           </>}
         </div>
@@ -125,8 +119,7 @@ export function ZohoSyncPage() {
             {shown.map((r) => {
               const s = syncOf(r)
               return (
-                <Fragment key={r.id}>
-                <tr className="h-11 border-t border-border">
+                <tr key={r.id} className="h-11 border-t border-border">
                   <td className="px-3 font-mono text-text">{r.erp_ref ?? r.invoice_no ?? '—'}</td>
                   <td className="px-3 font-mono">{r.ff_shipment_id && ships.get(r.ff_shipment_id) ? <Link className="text-link hover:underline" to={`/freight/${r.ff_shipment_id}?tab=invoicing`}>{ships.get(r.ff_shipment_id)}</Link> : '—'}</td>
                   <td className="px-3 text-text-2">{r.party_name ?? '—'}</td>
@@ -135,20 +128,8 @@ export function ZohoSyncPage() {
                   <td className="px-3"><Chip variant={TONE[s]}>{s}</Chip></td>
                   <td className="max-w-[18rem] px-3 text-text-2">{s === 'Failed' ? r.zoho_last_error : s === 'Synced' ? `Zoho ${r.zoho_invoice_number ?? ''}` : s === 'Waiting' ? 'Created, not pushed yet' : 'Push in progress'}</td>
                   <td className="px-3 text-text-muted">{r.zoho_last_error_at ?? r.zoho_push_attempt ? fmtDateTime((r.zoho_last_error_at ?? r.zoho_push_attempt) as string) : '—'}</td>
-                  <td className="whitespace-nowrap px-3 text-right">
-                    {(s === 'Failed' || s === 'Waiting') && <Button size="sm" variant="secondary" disabled={busy === r.id} onClick={() => void retry(r)}>{s === 'Failed' ? 'Retry' : 'Push'}</Button>}
-                    {rks && <button type="button" className="ml-2 text-[12px] font-semibold text-link hover:underline" aria-expanded={open === r.id} data-testid="zoho-tools" onClick={() => setOpen(open === r.id ? '' : r.id)}>{open === r.id ? 'Close' : 'More'}</button>}
-                  </td>
+                  <td className="px-3 text-right">{(s === 'Failed' || s === 'Waiting') && <Button size="sm" variant="secondary" disabled={busy === r.id} onClick={() => void retry(r)}>{s === 'Failed' ? 'Retry' : 'Push'}</Button>}</td>
                 </tr>
-                {rks && open === r.id && (
-                  <tr className="border-t border-border bg-surface-head/40">
-                    <td colSpan={9} className="space-y-3 px-4 py-3">
-                      <ZohoControls invoice={r as unknown as InvoiceRow} isAdmin={admin} canPush={allowed} onChanged={load} />
-                      <ZohoPaymentSuggestions invoiceId={r.id} onChanged={load} />
-                    </td>
-                  </tr>
-                )}
-                </Fragment>
               )
             })}
             {shown.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-text-muted">Nothing here.</td></tr>}
