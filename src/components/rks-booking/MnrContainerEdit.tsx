@@ -24,6 +24,7 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
 
   return (
     <div data-testid="mnr-edit">
+      <div className="overflow-x-auto">
       <table className="bk-table w-full">
         <thead><tr><th>Container</th>{cols.map((c) => <th key={c.field}>{c.label}<span className="bk-caption block font-normal normal-case">{b.boxes.filter((x) => val(x, c)).length} of {b.boxes.length}</span></th>)}{imp && <th>Left</th>}</tr></thead>
         <tbody>
@@ -71,6 +72,7 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
           })}
         </tbody>
       </table>
+      </div>
       {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w} It does not stop the save.</p>)}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
       <p className="bk-caption mt-1">{canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>

@@ -116,7 +116,7 @@ export function MnrBookingPage() {
         </div>
       </header>
 
-      {isRks && !b.noBoxes ? <MnrContainerDates b={b} onSaved={load} readOnly /> : <BkCard title={b.noBoxes ? 'Containers' : `Container dates · ${b.boxes.length} container${b.boxes.length === 1 ? '' : 's'}`}>
+      {isRks && !b.noBoxes ? <MnrContainerDates b={b} onSaved={load} /> : <BkCard title={b.noBoxes ? 'Containers' : `Container dates · ${b.boxes.length} container${b.boxes.length === 1 ? '' : 's'}`}>
         {b.noBoxes ? (
           <p className="text-[13px]">No containers are added on this booking yet{b.sizes ? ` (booked as ${b.sizes})` : ''}.{' '}
             <Link to={`/freight/${b.ff_id}?tab=container`} className="font-medium text-brand underline">Open {b.ref} to add them</Link></p>

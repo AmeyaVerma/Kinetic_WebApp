@@ -33,7 +33,6 @@ const StaffPayables = lazy(() => import('./StaffFinance').then((m) => ({ default
 const PurchaseRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.PurchaseRegister })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
 const InvoicePayments = lazy(() => import('../../invoicing/RksInvoiceReports').then((m) => ({ default: m.RksInvoiceReports })))
-const SoaReports = lazy(() => import('../../../pages/soa/SoaPage').then((m) => ({ default: m.SoaPage })))
 const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
 const ReportsIndex = lazy(() => import('./reports').then((m) => ({ default: m.ReportsIndex })))
 const FinanceReport = lazy(() => import('./reports').then((m) => ({ default: m.FinanceReport })))
@@ -110,10 +109,10 @@ export function FinancePage() {
           <Route path="receivables" element={<FinRoute stem="fin.receivables">{rks ? <StaffReceivables /> : <Receivables />}</FinRoute>} />
           {/* 20 Dec (page plan): at RKS Invoice payments was the same screen as Invoicing > Reports; the Finance copy goes, its link opens Invoicing */}
           <Route path="invoice-payments" element={rks ? <Navigate to="/accounts?tab=reports" replace /> : <FinRoute stem="fin.receivables"><InvoicePayments /></FinRoute>} />
-          {rks && <Route path="agent-profit" element={full ? <SoaReports embedded /> : <Navigate to="/finance" replace />} />}
           <Route path="payables" element={<FinRoute stem="fin.payables">{rks ? <StaffPayables /> : <Payables />}</FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases">{rks ? <PurchaseRegister /> : <Purchases />}</FinRoute>} />
-          <Route path="agents" element={<Navigate to="/soa" replace />} />
+          {/* 20 Dec (Ameya): at RKS Finance has no link to the agent SOA */}
+          <Route path="agents" element={<Navigate to={rks ? '/finance' : '/soa'} replace />} />
           {/* 1980: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
           <Route path="bank" element={rks ? <FinRoute stem="fin.bank"><BankPage /></FinRoute> : <BankPage />} />
           <Route path="zoho-bookings" element={<ZohoByBooking />} />
@@ -170,7 +169,6 @@ function useMenuShow(): (path: string) => boolean {
     : path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))
     : path === 'sales-register' ? rks && a.see('fin.sales_register')
     : path === 'profit' ? rks && a.see('fin.home')
-    : path === 'agent-profit' ? rks && a.full
     : path === '' ? (rks && !a.full ? a.see('fin.home') : a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview')) : a.see(FIN_PATH_STEM[path])
 }
 

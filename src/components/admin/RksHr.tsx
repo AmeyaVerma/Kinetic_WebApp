@@ -147,7 +147,7 @@ export function AttendanceTab() {
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
+            <div className="keep-grid grid grid-cols-7 gap-1 text-center text-[11px]">
               {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span key={d} className="py-1 font-medium text-muted">{d}</span>)}
               {Array.from({ length: lead }, (_, i) => <span key={`x${i}`} />)}
               {days.map((d) => {

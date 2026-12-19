@@ -46,7 +46,8 @@ export function RksTopbar({ user }: { user: AppUser }) {
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
         <CompanySwitcher />
-        <ThemeMoonButton />
+        {/* mobile pass 20 Dec: on a phone the theme switch lives in My settings > Appearance, so search keeps its room */}
+        <span className="hidden sm:contents"><ThemeMoonButton /></span>
         <RksWarnings />
         <RksNotifications />
       </div>

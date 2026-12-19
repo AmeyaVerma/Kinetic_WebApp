@@ -93,7 +93,7 @@ function EnquiriesList() {
 
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 pt-2">
-          <div className="ops-tabs mr-auto border-b-0" role="tablist">
+          <div className="ops-tabs mr-auto border-b-0 max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto" role="tablist">
             {tabs.map((t) => (
               <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="ops-tab" onClick={() => setTab(t.id)}>{t.label}<span className="n">{t.n}</span></button>
             ))}

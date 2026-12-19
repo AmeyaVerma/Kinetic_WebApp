@@ -383,6 +383,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       </div>
                     </div>
                     {form.cons.some((c) => !c.type.trim()) && <p className="bk-danger mb-2 text-[11px]" role="alert">Every container needs a size and type before the booking can be saved.</p>}
+                    <div className="overflow-x-auto">
                     <table className="bk-table">
                       <thead><tr><th>Type *</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
                       <tbody>
@@ -395,6 +396,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                         ))}
                       </tbody>
                     </table>
+                    </div>
                     <div className="mt-2 flex gap-2">
                       <span className="bk-caption self-center">{form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Add the containers as quantity × type: one row is made for each.'}</span>
                     </div>
@@ -477,7 +479,8 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
                 onSelect={(p) => set('rebate', { ...rb, party: { id: p.id, name: p.name } })} onClear={() => set('rebate', { ...rb, party: NONE })} />
             </div>
           </div>
-          <table className="bk-table">
+          <div className="overflow-x-auto">
+          <table className="min-w-[40rem] bk-table">
             <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">{rebHead} (USD)</th></tr></thead>
             <tbody>
               {rows.map((r) => (
@@ -497,6 +500,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
               ))}
             </tbody>
           </table>
+          </div>
           <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell">{usd(tot('sell'))}</b>, buy <b className="amt-buy">{usd(tot('buy'))}</b>, payable to line <b className="amt-line">{usd(tot('paid'))}</b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate">{usd(tot('rebate'))}</b>, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line {sign} rebate (collect); a prepaid booking uses sell and buy only.</p>
         </>
       )}

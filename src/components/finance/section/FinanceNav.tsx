@@ -40,8 +40,6 @@ export const RKS_NAV: Group[] = [
     { path: 'booking-profit', label: 'Booking profit', icon: <BookOpenCheck size={I} /> },
     { path: 'sales', label: 'Sales and GP', icon: <Wallet size={I} /> },
     { path: 'zoho-bookings', label: 'Zoho by booking', icon: <Link2 size={I} /> },
-    // 20 Dec (page plan, Ameya "Build it"): the SOA reports (profit by agent, month and port of loading) moved here from the SOA page
-    { path: 'agent-profit', label: 'Agent profit (SOA)', icon: <TrendingUp size={I} /> },
   ] },
 ]
 
@@ -56,7 +54,7 @@ export function RksFinanceNav({ show, admin }: { show: (path: string) => boolean
   return (
     <>
       {/* wide screens: a quiet rail */}
-      <nav aria-label="Finance" className="sticky top-4 hidden w-[208px] shrink-0 self-start lg:block" data-testid="finance-nav">
+      <nav aria-label="Finance" className="sticky top-[calc(var(--topbar-h)+1rem)] hidden w-[208px] shrink-0 self-start lg:block" data-testid="finance-nav">
         <div className="space-y-4">
           {groups.map((g) => (
             <div key={g.title || 'top'}>

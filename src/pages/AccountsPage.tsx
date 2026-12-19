@@ -327,7 +327,6 @@ export function AccountsPage() {
 
   const title = companyKind === 'rks' ? 'Invoicing' : 'Accounts'
   // 20 Dec (page plan): old links to the moved RKS tabs land on their new pages
-  if (rksCoOnly && hubTab === 'fx') return <Navigate to="/master/exchange-rates" replace />
   if (rksCoOnly && hubTab === 'deleted') return <Navigate to="/settings?tab=bin" replace />
   return (
     <div className="space-y-5">
@@ -355,8 +354,8 @@ export function AccountsPage() {
               ...(access.can('acc.payables.view') ? [{ key: 'payables', label: 'Payables' }] : []),
               // 1610: Invoice status and Outstanding by customer
               ...(isAdmin || access.can('acc.invoices.view') ? [{ key: 'reports', label: 'Reports' }] : []),
-              // 20 Dec (page plan, Ameya "Build it"): at RKS Exchange rates is in Master data and Deleted is in Settings > Bin and year close
-              ...(!rksCoOnly ? [{ key: 'fx', label: 'Exchange rates' }] : []),
+              // 20 Dec (page plan): Exchange rates stays here and on Home (Ameya); at RKS Deleted is in Settings > Bin and year close
+              { key: 'fx', label: 'Exchange rates' },
               ...(isAdmin || access.can('acc.zoho.use') ? [{ key: 'zoho', label: 'Zoho sync' }] : []),
               ...(!rksCoOnly && (isAdmin || access.can('acc.invoice.restore.use')) ? [{ key: 'deleted', label: `Deleted${deletedCount ? ` ${deletedCount}` : ''}` }] : []),
             ]}

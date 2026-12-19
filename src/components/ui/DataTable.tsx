@@ -46,7 +46,7 @@ function sortRows<R>(rows: R[], col: Column<R> | undefined, dir: 'asc' | 'desc')
  * row hover, clickable rows. With `screen` set it also pages 15 / 25 / 50 (remembered per screen) and, with `columnsChooser`,
  * shows a Columns button whose choice is saved for the person (saved_filters). `loading` shows placeholder rows at the real height.
  */
-export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort }: {
+export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort, phoneCards }: {
   columns: Column<R>[]
   rows: R[]
   rowKey: (r: R) => string
@@ -67,6 +67,9 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   pageSize?: number
   /** Which sortable column the arrow starts on, when the rows already come in that order. */
   initialSort?: Sort
+  /** Mobile pass (20 Dec): on a phone each row shows as a card (first column as its title, the next visible columns as label and value)
+   *  instead of a wide table that scrolls sideways. Desktop keeps the table. */
+  phoneCards?: boolean
 }) {
   const [sort, setSort] = useState<Sort>(initialSort ?? null)
   const sortCol = sort ? columns.find((c) => c.key === sort.key) : undefined
@@ -96,7 +99,27 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   return (
     <>
     {bar}
-    <div className={`overflow-x-auto ${screen ? 'sd-fit-list' : ''}`}>
+    {phoneCards && (
+      <ul className="divide-y divide-row-line md:hidden" data-testid="phone-cards">
+        {shown.map((r) => {
+          const [head, ...rest] = shownCols
+          return (
+            <li key={rowKey(r)} className={`px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-head' : ''}`} onClick={onRowClick ? () => onRowClick(r) : undefined}>
+              {head && <div className={`text-[14px] font-semibold text-text ${head.mono ? 'font-mono' : ''}`}>{head.render(r)}</div>}
+              <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5">
+                {rest.slice(0, 8).filter((c) => !c.cellOpens).map((c) => (
+                  <div key={c.key} className="min-w-0">
+                    <dt className="text-[11px] uppercase tracking-[0.04em] text-text-muted">{c.header}</dt>
+                    <dd className={`break-words text-[13px] text-text ${c.mono ? 'font-mono' : ''}`}>{c.render(r)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          )
+        })}
+      </ul>
+    )}
+    <div className={`overflow-x-auto ${screen ? 'sd-fit-list' : ''} ${phoneCards ? 'max-md:hidden' : ''}`}>
       <table className="w-full border-collapse">
         <thead>
           <tr>

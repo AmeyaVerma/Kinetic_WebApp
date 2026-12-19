@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../../lib/supabaseClient'
 import { Loading } from '../../ui/Loading'
 import { useAccess } from '../../../lib/access'
@@ -44,7 +44,6 @@ const PILL: Record<Where, string> = {
 const pillLabel = (w: Where) => (w === 'Not started' ? 'To start' : w)
 
 export function SoaHub() {
-  const rksCoSoa = useCompanyKind() === 'rks'
   const kinetic = useCompanyKind() === 'kinetic'
   const admin = useIsAdmin()
   const access = useAccess()
@@ -208,8 +207,7 @@ export function SoaHub() {
       </div>
 
       <div role="tablist" className="flex gap-6 border-b border-border">
-        {/* 20 Dec (page plan, Ameya "Build it"): at RKS the SOA reports (profit by agent, month and port) are Finance > Admin only > Agent profit */}
-        {(rksCoSoa ? ['agents', 'customers'] as const : ['agents', 'customers', 'reports'] as const).map((t) => (
+        {(['agents', 'customers', 'reports'] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={`-mb-px border-b-2 py-2.5 text-[13px] ${tab === t ? 'border-accent font-semibold text-text' : 'border-transparent font-medium text-text-muted hover:text-text'}`}>
             {t === 'agents' ? 'Agents' : t === 'customers' ? 'Customers' : 'Reports'}
@@ -217,7 +215,7 @@ export function SoaHub() {
         ))}
       </div>
 
-      {tab === 'reports' && rksCoSoa ? <Navigate to="/finance/agent-profit" replace /> : tab === 'reports' ? (
+      {tab === 'reports' ? (
         <Suspense fallback={<Loading />}><SoaReports embedded /></Suspense>
       ) : tab === 'agents' ? (
         <div className="flex flex-wrap items-start gap-4">
@@ -310,7 +308,7 @@ export function SoaHub() {
 function StepBar({ step }: { step: Step }) {
   const at = STEPS.indexOf(step)
   return (
-    <div className="grid grid-cols-5 gap-1" aria-label={`Step: ${step}`}>
+    <div className="keep-grid grid grid-cols-5 gap-1" aria-label={`Step: ${step}`}>
       {STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full ${i <= at ? 'bg-accent' : 'bg-row-line'}`} />)}
       {STEPS.map((s, i) => <span key={s + 'l'} className={`text-[11px] ${i === at ? 'font-semibold text-accent' : 'text-text-muted'}`}>{s}</span>)}
     </div>

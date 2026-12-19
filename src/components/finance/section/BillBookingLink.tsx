@@ -104,7 +104,7 @@ function PickPanel({ row, links, onClose }: { row: ApDoc; links: BillLinks; onCl
   )
 
   return (
-    <PopoverPanel onClose={onClose} title={`Booking for bill ${row.number}`} className="w-[340px]">
+    <PopoverPanel onClose={onClose} title={`Booking for bill ${row.number}`} className="md:w-[340px]">
       <div className="space-y-2 p-2">
         <p className="text-[12px] text-text-2"><b className="text-text">{row.number}</b> · {row.vendor}</p>
         {sugg.length > 0 && (

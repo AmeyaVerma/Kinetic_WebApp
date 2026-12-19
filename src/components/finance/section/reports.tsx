@@ -257,21 +257,25 @@ function MarginAlertsReport() {
 }
 
 function AgentScorecardReport() {
+  // 20 Dec (Ameya): at RKS the agent SOA has no connection with Finance (international agents, settled by credit), so no SOA link or columns here
+  const rksNoSoa = useCompanyKind() === 'rks'
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const rows = useFeed(() => agentScorecard(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <FeedView feed={rows}>
       {(data) => <FinTable title="Agent scorecard (money)" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Agent: ${r.agent}`) : undefined}
-        toolbar={<Link to="/soa" className="text-[12px] text-accent hover:underline">Agent SOA</Link>}
+        toolbar={rksNoSoa ? undefined : <Link to="/soa" className="text-[12px] text-accent hover:underline">Agent SOA</Link>}
         cols={[
           { key: 'agent', label: 'Agent', value: (r) => r.agent },
           { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
           { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
           profitCol<AgentScoreRow>('gp', 'GP', (r) => r.gp, f.showIn),
           moneyCol<AgentScoreRow>('reb', 'Rebate received', (r) => r.rebate, f.showIn),
-          moneyCol<AgentScoreRow>('soa', 'Open on statement', (r) => r.soaOpen, f.showIn),
-          { key: 'days', label: 'Days to settle', num: true, value: (r) => r.daysToSettle ?? '' },
+          ...(rksNoSoa ? [] : [
+            moneyCol<AgentScoreRow>('soa', 'Open on statement', (r) => r.soaOpen, f.showIn),
+            { key: 'days', label: 'Days to settle', num: true, value: (r: AgentScoreRow) => r.daysToSettle ?? '' },
+          ]),
         ]} />}
     </FeedView>
   )
