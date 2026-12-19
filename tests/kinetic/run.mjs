@@ -27,3 +27,10 @@ try {
   execSync(`npx rolldown tests/kinetic/mail.test.mjs --format cjs --platform node --file ${mailOut}`, { stdio: 'pipe' })
   execSync(`node ${mailOut}`, { stdio: 'inherit' })
 } finally { rmSync(mailOut, { force: true }) }
+
+// BL pending (change 11): which NVOCC bookings wait on a BL, and which are red.
+const blpOut = 'tests/kinetic/_blpending.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/blpending.test.mjs --format cjs --platform node --file ${blpOut}`, { stdio: 'pipe' })
+  execSync(`node ${blpOut}`, { stdio: 'inherit' })
+} finally { rmSync(blpOut, { force: true }) }

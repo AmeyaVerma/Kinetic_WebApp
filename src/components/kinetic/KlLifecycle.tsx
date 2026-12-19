@@ -192,7 +192,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const planOf = (s: KlLcStep): string | null => (plansOn ? lc.plans.get(s.key) ?? null : null)
   /** RKS rule: Done ticks with the planned date once that day has come, otherwise with today. */
   const doneDay = (s: KlLcStep) => { const pl = planOf(s); return pl && pl <= today ? pl : today }
-  const others = states.filter((s) => !s.step.closing && !s.done).length
+  // BL pending steps (optional) never hold up Close
+  const others = states.filter((s) => !s.step.closing && !s.step.optional && !s.done).length
   const tick = async (s: KlLcStep, day: string | null) => {
     if (day && day > today) { setMsg({ text: 'A date in the future cannot be saved as done. Set it as the planned date instead.', bad: true }); return }
     if (day && s.closing && others > 0) { setMsg({ text: `Close needs every other step done (${others} open).`, bad: true }); return }
@@ -293,6 +294,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                             {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                           </p>
                           {box && boxNos.length > 0 && !done && <p className="bk-caption">{boxesDone} of {boxNos.length} boxes</p>}
+                          {s.optional && !done && <p className="bk-caption">Also on Bookings, BL pending. Not needed to close the booking.</p>}
                           {planned && planned === today && <p className="bk-warning text-[11px]">Planned for today, not ticked yet.</p>}
                           {planned && planned > today && <p className="bk-muted text-[11px]">Planned for {bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.</p>}
                         </div>

@@ -25,10 +25,12 @@ export interface KlLcStep {
   legsOnly?: boolean
   /** Short column name on MNR tracking */
   short?: string
+  /** Not needed to close the booking (BL pending steps, change 11: a seaway or telex BL may never need them) */
+  optional?: boolean
 }
 
 const op = (key: string, name: string, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key: `lc_${key}`, name, group: 'Operational', ...extra })
-const doc = (key: string, name: string): KlLcStep => ({ key: `lc_${key}`, name, group: 'Document' })
+const doc = (key: string, name: string, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key: `lc_${key}`, name, group: 'Document', ...extra })
 const box = (key: string, name: string, short: string, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key, name, group: 'Container', short, ...extra })
 
 const EXPORT_STEPS: KlLcStep[] = [
@@ -45,6 +47,9 @@ const EXPORT_STEPS: KlLcStep[] = [
   doc('hbl_released', 'HBL released (after payment or Admin release)'),
   doc('onboard_sent', 'Onboard confirmation sent'),
   doc('prealert', 'Pre-alert to the destination agent'),
+  // change 11 (19 Dec): ticked from Bookings > BL pending, or here
+  doc('hbl_surrendered', 'HBL surrendered, telexed or seaway released', { optional: true }),
+  doc('mbl_surrendered', 'MBL surrendered, telexed or seaway released with the line', { optional: true }),
   box('cro_issued', 'CRO issued', 'CRO'),
   box('gate_out', 'Empty picked up from depot', 'Empty pickup'),
   box('stuffing_done', 'Stuffing done', 'Stuffed'),
@@ -72,6 +77,9 @@ const IMPORT_STEPS: KlLcStep[] = [
   doc('hbl_issued', 'HBL approved and issued by Mumbai'),
   doc('igm_filed', 'IGM filed by the surveyor'),
   doc('can_sent', 'Arrival notice (CAN) sent'),
+  // change 11 (19 Dec): ticked from Bookings > BL pending, or here
+  doc('obl_received', 'OBL received from the consignee', { optional: true }),
+  doc('mbl_line_released', 'Line MBL released', { optional: true }),
   doc('do_released', 'DO released (after payment or Admin release)'),
   doc('offloading_letter', 'Off-loading letter'),
   box('stuffing_done', 'Stuffing done at origin (agent)', 'Stuffed'),
