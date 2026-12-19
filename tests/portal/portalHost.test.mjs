@@ -7,6 +7,8 @@ import {
   companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER, portalHostAllowed,
 } from '../../src/lib/portalHost.ts';
+import { EXPORT_LC, IMPORT_LC, lifecycleSteps } from '../../src/pages/kinetic/portal/klLifecycleCustomer.ts';
+import { readFileSync } from 'node:fs';
 import { withBalance, boxLine } from '../../src/pages/rks/portal/rksPortalCalc.ts';
 import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
 import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
@@ -166,5 +168,14 @@ t('detention line per box (1620)', () => {
   assert.equal(boxLine({ ...base, dischargedOn: null }).tone, 'muted');
   assert.equal(boxLine({ ...base, returnedOn: '2026-12-10' }).tone, 'muted');
   assert.equal(boxLine({ ...base, freeDays: null }).tone, 'muted');
+});
+t('Kinetic customer lifecycle shows only steps the database lets out (1650)', () => {
+  const sql = readFileSync('supabase/migrations/1650_kl_portal_gaps.sql', 'utf8');
+  const list = sql.slice(sql.indexOf('kl_customer_lifecycle_keys()'), sql.indexOf('create or replace function public.kl_customer_lifecycle(p_booking'));
+  for (const [k] of [...EXPORT_LC, ...IMPORT_LC]) assert.ok(list.includes(`'${k}'`));
+  for (const k of ['lc_rates_set', 'lc_mbl_received', 'lc_zoho_draft', 'lc_agent_soa', 'lc_close', 'lc_prealert', 'lc_cfs_nomination', 'survey']) assert.ok(!list.includes(`'${k}'`));
+  assert.equal(lifecycleSteps('Import', []).some((s) => s.key === 'tranship'), false);
+  assert.equal(lifecycleSteps('Import', [{ step_key: 'tranship', done_at: null, boxes_done: 1, boxes_total: 2, planned_on: null }]).some((s) => s.key === 'tranship'), true);
+  assert.equal(lifecycleSteps('Export', [])[0].label, 'Booking received');
 });
 console.log(`portal host: ${n} groups passed`);

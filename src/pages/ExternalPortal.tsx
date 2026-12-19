@@ -69,6 +69,8 @@ export function ExternalPortal({ user }: { user: AppUser }) {
     return () => { cancelled = true }
   }, [])
   if (!kl) return <Loading />
+  // Features 19 Dec, section 4: Kinetic customer and agent logins work on kinetic.shippingdesk.in only.
+  if (kl.me && !portalHostAllowed('kinetic', window.location.hostname)) return <WrongAddress company="kinetic" />
   if (kl.me) return <KlPortal user={user} me={kl.me} />
   // Features 19 Dec, section 4: RKS customer logins work on rks.shippingdesk.in only.
   if (kl.rks && kl.rks.companyCode === 'rks' && !portalHostAllowed('rks', window.location.hostname)) return <WrongAddress company="rks" />
@@ -77,7 +79,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
 }
 
 /** A company's customer login opened on another address: point to the right one, show no data. */
-function WrongAddress({ company }: { company: 'rks' }) {
+function WrongAddress({ company }: { company: 'rks' | 'kinetic' }) {
   const { signOut } = useAuthStore()
   const site = PORTAL_SITES[company]
   const url = `https://${site.host}`

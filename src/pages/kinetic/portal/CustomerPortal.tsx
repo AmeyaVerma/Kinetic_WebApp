@@ -5,8 +5,6 @@ import { Chip, type ChipVariant } from '../../../components/ui/Chip'
 import { Button } from '../../../components/ui/Button'
 import { Modal } from '../../../components/ui/Modal'
 import { Tabs } from '../../../components/ui/Tabs'
-import { DateInput } from '../../../components/ui/DateInput'
-import { CsvButton } from '../../../components/ui/CsvButton'
 import { fmtDate, fmtDateTime } from '../../../lib/dates'
 import { CustomerUploads } from '../../../components/portal/CustomerUploads'
 import { fetchDownloadUrl, startDownload } from '../../../lib/portalDownload'
@@ -15,7 +13,8 @@ import {
   NEXT_STEP_LABEL, boxNo, call, inr, loadCustomerBooking, rows,
   type BoxClock, type BoxWithMe, type CustBooking, type CustBookingDetail, type CustInvoice, type PortalMe,
 } from './klPortal'
-import { Field, INPUT, Kpi, Msg, Note, Steps, TD, TH, Title } from './PortalBits'
+import { Field, INPUT, Kpi, Msg, Note, TD, TH, Title } from './PortalBits'
+import { LifecycleCard, PayNowModal, ReceiptsCard, StatementDownload, detentionKey, detentionText, loadReceiptList, useDetention, type Receipt } from './CustomerExtras'
 import { MyRequests } from './MyRequests'
 import { RequestBooking, RequestBookingPage } from './RequestBooking'
 import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
@@ -36,7 +35,7 @@ const done = (s: string) => s === 'Empty returned' || s === 'Cancelled'
  * `tab` and `onTab` given: the page is driven by the portal frame's menu (portal phase 4) and draws no tab bar of its own.
  * Left out: the tab bar shows, as before.
  */
-export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey }: { me: PortalMe; userId: string; tab?: string; onTab?: (k: string) => void; navKey?: string }) {
+export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey, canPay = true }: { me: PortalMe; userId: string; tab?: string; onTab?: (k: string) => void; navKey?: string; canPay?: boolean }) {
   const [ownTab, setOwnTab] = useState('bookings')
   const tab = shownTab ?? ownTab
   const [open, setOpen] = useState<string | null>(null)
@@ -45,11 +44,15 @@ export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey }: { m
   const [bookings, setBookings] = useState<CustBooking[] | null>(null)
   const [invoices, setInvoices] = useState<CustInvoice[]>([])
   const [boxes, setBoxes] = useState<BoxWithMe[]>([])
+  const [receipts, setReceipts] = useState<Receipt[]>([])
+  const [receiptList, setReceiptList] = useState<Receipt[]>([])
   const [err, setErr] = useState('')
 
   const load = useCallback(async () => {
-    const [b, i, x] = await Promise.all([rows<CustBooking>('kl_customer_my_bookings'), rows<CustInvoice>('kl_customer_invoices', { p_booking: null }), rows<BoxWithMe>('kl_customer_boxes_with_me')])
-    setBookings(b.rows); setInvoices(i.rows); setBoxes(x.rows)
+    const [b, i, x, r] = await Promise.all([rows<CustBooking>('kl_customer_my_bookings'), rows<CustInvoice>('kl_customer_invoices', { p_booking: null }), rows<BoxWithMe>('kl_customer_boxes_with_me'), rows<Receipt>('kl_customer_receipts')])
+    setBookings(b.rows); setInvoices(i.rows); setBoxes(x.rows); setReceipts(r.rows)
+    setReceiptList(await loadReceiptList(r.rows))
+    // Receipts need SQL 1650; until it is applied the rest of the page works as before.
     setErr(b.error ?? i.error ?? x.error ?? '')
   }, [])
   useEffect(() => { void load() }, [load])
@@ -72,13 +75,13 @@ export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey }: { m
       {!onTab && <Tabs tabs={tabs} active={open ? 'bookings' : tab} onChange={go} />}
       {err && <Msg text={err} />}
       {open ? (
-        <BookingDetail id={open} party={me.partyName ?? ''} onBack={() => { setOpen(null); void load() }} />
+        <BookingDetail id={open} party={me.partyName ?? ''} canPay={canPay} receipts={receiptList.filter((r) => r.booking_id === open)} onBack={() => { setOpen(null); void load() }} />
       ) : tab === 'bookings' ? (
-        <MyBookings me={me} bookings={bookings} invoices={invoices} unpaid={unpaid} boxes={boxes} waiting={waiting} active={active} onOpen={setOpen} onTab={go} onSent={() => void load()} />
+        <MyBookings me={me} bookings={bookings} invoices={invoices} receipts={receipts} unpaid={unpaid} boxes={boxes} waiting={waiting} active={active} onOpen={setOpen} onTab={go} onSent={() => void load()} />
       ) : tab === 'request' ? (
         <RequestBookingPage onSent={() => void load()} onDone={() => go('bookings')} />
       ) : tab === 'invoices' ? (
-        <InvoicesTab invoices={invoices} onOpen={setOpen} />
+        <InvoicesTab invoices={invoices} receipts={receipts} receiptList={receiptList} partyName={me.partyName ?? ''} canPay={canPay} onOpen={setOpen} onPaid={() => void load()} />
       ) : tab === 'documents' ? (
         <DocumentsTab userId={userId} invoices={invoices} />
       ) : (
@@ -94,8 +97,8 @@ function toPay(unpaid: CustInvoice[]) {
   return [...by.entries()]
 }
 
-function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, onOpen, onTab, onSent }: {
-  me: PortalMe; bookings: CustBooking[] | null; invoices: CustInvoice[]; unpaid: CustInvoice[]; boxes: BoxWithMe[]; waiting: CustBooking[]; active: CustBooking[]
+function MyBookings({ me, bookings, invoices, receipts, unpaid, boxes, waiting, active, onOpen, onTab, onSent }: {
+  me: PortalMe; bookings: CustBooking[] | null; invoices: CustInvoice[]; receipts: Receipt[]; unpaid: CustInvoice[]; boxes: BoxWithMe[]; waiting: CustBooking[]; active: CustBooking[]
   onOpen: (id: string) => void; onTab: (k: string) => void; onSent: () => void
 }) {
   const [showAll, setShowAll] = useState(false)
@@ -103,7 +106,6 @@ function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, on
   const dueFirst = unpaid.map((i) => i.due_date).filter(Boolean).sort()[0] ?? null
   const minLeft = boxes.length ? Math.min(...boxes.map((b) => b.free_left)) : null
   const list = showAll ? bookings ?? [] : active
-  const csv = invoices.map((i) => ({ Invoice: i.number ?? '', Booking: i.booking_ref, Kind: i.kind ?? '', Date: fmtDate(i.invoice_date), Due: fmtDate(i.due_date), Currency: i.currency, Amount: i.total ?? '', Status: i.status }))
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -112,7 +114,7 @@ function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, on
           <p className="text-fs-body text-text-muted">{me.partyName} · everything you ship with Kinetic Line</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <CsvButton filename="kinetic-statement" rows={csv} label="Download statement" />
+          <StatementDownload invoices={invoices} receipts={receipts} partyName={me.partyName ?? ''} />
           <Button onClick={() => onTab('request')}>Request a booking</Button>
         </div>
       </div>
@@ -158,34 +160,21 @@ function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, on
   )
 }
 
-const EXPORT_STEPS = ['Booked', 'Empty out', 'Gated in', 'Sailed', 'Arrived', 'Boxes returned']
-const IMPORT_STEPS = ['Booked', 'Sailed', 'Arrived', 'Paid', 'DO issued', 'Boxes returned']
-function reached(b: CustBookingDetail, paid: boolean): number {
-  const s = b.status
-  if (b.direction === 'Import') {
-    if (s === 'Empty returned') return 5
-    if (b.do) return 4
-    if (paid && ['Arrived', 'Delivered'].includes(s)) return 3
-    if (['Arrived', 'Delivered'].includes(s)) return 2
-    if (['Sailed', 'BL released'].includes(s)) return 1
-    return 0
-  }
-  return ({ Booked: 0, 'CRO issued': 0, 'Empty out': 1, 'Gated in': 2, 'BL approved': 2, Sailed: 3, 'BL released': 3, Arrived: 4, Delivered: 4, 'Empty returned': 5 } as Record<string, number>)[s] ?? 0
-}
-
-function BookingDetail({ id, party, onBack }: { id: string; party: string; onBack: () => void }) {
+function BookingDetail({ id, party, canPay, receipts, onBack }: { id: string; party: string; canPay: boolean; receipts: Receipt[]; onBack: () => void }) {
   const [b, setB] = useState<CustBookingDetail | null>(null)
   const [inv, setInv] = useState<CustInvoice[]>([])
   const [clock, setClock] = useState<BoxClock[]>([])
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
-  const [modal, setModal] = useState<null | 'do' | 'proof' | 'hbl_change'>(null)
+  const [modal, setModal] = useState<null | 'do' | 'hbl_change'>(null)
+  const [paying, setPaying] = useState<CustInvoice | null>(null)
+  const detention = useDetention(id)
+  const detBy = useMemo(() => new Map(detention.map((d) => [detentionKey(d.booking_id, d.container_no), d])), [detention])
   const load = useCallback(async () => {
     const [x, i, c] = await Promise.all([loadCustomerBooking(id), rows<CustInvoice>('kl_customer_invoices', { p_booking: id }), rows<BoxClock>('kl_customer_box_clock', { p_booking: id })])
     setB(x.b); setInv(i.rows); setClock(c.rows); setErr(x.error ?? i.error ?? c.error ?? '')
   }, [id])
   useEffect(() => { void load() }, [load])
-  const paid = useMemo(() => inv.some((i) => i.kind === 'Tax Invoice' && i.status === 'Paid') && !inv.some((i) => i.kind === 'Tax Invoice' && i.status === 'Unpaid'), [inv])
   if (!b) return <div className="space-y-3"><button className="text-fs-body text-accent" onClick={onBack}>‹ My bookings</button>{err ? <Msg text={err} /> : <p className="text-fs-body text-text-muted">Loading…</p>}</div>
 
   const ask = async (type: string, payload: Record<string, unknown>, sent: string) => {
@@ -213,8 +202,8 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
         </div>
         {b.direction === 'Import' && !b.do && <Button disabled={b.do_requested} why={b.do_requested ? 'Your DO request is with Kinetic' : undefined} onClick={() => setModal('do')}>{b.do_requested ? 'DO requested' : 'Request DO'}</Button>}
       </div>
-      <Steps steps={b.direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS} reached={reached(b, paid)} />
       <Msg text={err} /><Msg text={ok} ok />
+      <LifecycleCard bookingId={id} direction={b.direction} />
 
       {awaitingHbl && (
         <Card className="space-y-3 p-4">
@@ -234,7 +223,7 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
           <div className="p-4 pb-2"><Title>Invoices</Title><p className="text-fs-caption text-text-muted">{b.direction === 'Import' ? 'Pay before the DO can be issued' : 'Your invoices on this booking'}</p></div>
           <div className="overflow-x-auto px-4">
             <table className="w-full min-w-[420px] rounded-card border border-border">
-              <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Invoice</th><th className={TH}>Date</th><th className={`${TH} text-right`}>Amount</th><th className={TH}>Status</th></tr></thead>
+              <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Invoice</th><th className={TH}>Date</th><th className={`${TH} text-right`}>Amount</th><th className={TH}>Status</th><th className={TH} /></tr></thead>
               <tbody>
                 {inv.map((i) => (
                   <tr key={i.invoice_id} className="border-b border-border last:border-0">
@@ -242,15 +231,15 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
                     <td className={`${TD} font-mono`}>{fmtDate(i.invoice_date)}</td>
                     <td className={`${TD} text-right font-mono`}>{inr(i.currency, i.total)}</td>
                     <td className={TD}><Chip variant={i.status === 'Paid' ? 'delivered' : i.status === 'Unpaid' ? 'customs' : 'booked'}>{i.status}</Chip></td>
+                    <td className={`${TD} text-right`}>{i.status === 'Unpaid' && <Button size="sm" onClick={() => setPaying(i)}>Pay now</Button>}</td>
                   </tr>
                 ))}
-                {inv.length === 0 && <tr><td colSpan={4} className="px-3 py-6 text-center text-fs-body text-text-muted">No invoice yet.</td></tr>}
+                {inv.length === 0 && <tr><td colSpan={5} className="px-3 py-6 text-center text-fs-body text-text-muted">No invoice yet.</td></tr>}
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 p-4">
-            <p className="max-w-sm text-fs-caption text-text-muted">Pay by NEFT to the account on the invoice, then send the payment details. Accounts confirms it.</p>
-            {inv.some((i) => i.status === 'Unpaid') && <Button variant="secondary" onClick={() => setModal('proof')}>Send payment proof</Button>}
+          <div className="p-4">
+            <p className="text-fs-caption text-text-muted">Pay now shows Kinetic&apos;s bank details. Pay by bank transfer, then send the payment details there; Accounts confirms them.</p>
           </div>
         </Card>
 
@@ -278,7 +267,7 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
           <p className="text-fs-caption text-text-muted">{b.direction === 'Import' ? `Free days count from discharge at ${b.pod ?? 'the port'}` : 'Free days count from pick-up at the depot'}</p></div>
         <div className="overflow-x-auto px-4 pb-2">
           <table className="w-full min-w-[720px] rounded-card border border-border">
-            <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Container</th><th className={TH}>Type</th><th className={TH}>{clockStartWord}</th><th className={`${TH} text-right`}>Free days</th><th className={`${TH} text-right`}>Days used</th><th className={`${TH} text-right`}>Left</th><th className={TH}>Return empty to</th><th className={TH}>If late</th></tr></thead>
+            <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Container</th><th className={TH}>Type</th><th className={TH}>{clockStartWord}</th><th className={`${TH} text-right`}>Free days</th><th className={`${TH} text-right`}>Days used</th><th className={`${TH} text-right`}>Left</th><th className={TH}>Return empty to</th><th className={TH}>Detention</th></tr></thead>
             <tbody>
               {clock.map((c) => (
                 <tr key={c.container_no} className="border-b border-border last:border-0">
@@ -289,22 +278,22 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
                   <td className={`${TD} text-right font-mono`}>{c.clock_start ? c.days_used : ''}</td>
                   <td className={`${TD} text-right font-mono ${c.free_left <= 1 && c.clock_start && !c.clock_end ? 'text-chip-customs-fg' : ''}`}>{c.clock_end ? 'Returned' : c.clock_start ? c.free_left : ''}</td>
                   <td className={TD}>{b.return_depot ?? 'As on your DO'}</td>
-                  <td className={`${TD} text-text-muted`}>{c.rate_from_first_charge != null && c.first_charge_date ? `${c.currency ?? 'USD'} ${c.rate_from_first_charge} per day from ${fmtDate(c.first_charge_date)}` : ''}</td>
+                  <td className={`${TD} text-text-muted`}>{detentionText(detBy.get(detentionKey(id, c.container_no))) || (c.rate_from_first_charge != null && c.first_charge_date ? `${c.currency ?? 'USD'} ${c.rate_from_first_charge} a day from ${fmtDate(c.first_charge_date)}` : '')}</td>
                 </tr>
               ))}
               {clock.length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-fs-body text-text-muted">No boxes on this booking yet.</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="px-4 pb-4 text-fs-caption text-text-muted">Detention is your charge under the tariff on your booking. Return the box with an EIR; the day count stops on the depot&apos;s gate-in time.</p>
+        <p className="px-4 pb-4 text-fs-caption text-text-muted">Detention runs from the day after the free days end, under the tariff on your booking. Return the box with an EIR; the count stops on the depot&apos;s gate-in. The amount comes on your Kinetic invoice.</p>
       </Card>
+      {receipts.length > 0 && <ReceiptsCard receipts={receipts} title="Payments received on this booking" />}
 
       <TextAsk open={modal === 'do'} title="Request the DO" label="Who collects it (you or your CHA), and anything Kinetic should know" required={false}
         onClose={() => setModal(null)} onSend={(t) => ask('do_request', { note: t || 'Please issue the DO' }, 'DO request sent.')} />
       <TextAsk open={modal === 'hbl_change'} title="Ask for a change to the HBL" label="What should change on the HBL" required
         onClose={() => setModal(null)} onSend={(t) => ask('bl_change', { bl_id: b.hbl?.id, note: t }, 'Change request sent.')} />
-      <ProofModal open={modal === 'proof'} invoices={inv.filter((i) => i.status === 'Unpaid')} onClose={() => setModal(null)}
-        onSend={(p) => ask('payment_proof', p, 'Payment details sent. Accounts confirms them.')} />
+      <PayNowModal invoice={paying} canSend={canPay} onClose={() => setPaying(null)} onSent={(m) => { setPaying(null); setOk(m); void load() }} />
     </div>
   )
 }
@@ -321,40 +310,17 @@ function TextAsk({ open, title, label, required, onClose, onSend }: { open: bool
   )
 }
 
-function ProofModal({ open, invoices, onClose, onSend }: { open: boolean; invoices: CustInvoice[]; onClose: () => void; onSend: (p: Record<string, unknown>) => Promise<boolean> }) {
-  const [inv, setInv] = useState('')
-  const [ref, setRef] = useState('')
-  const [on, setOn] = useState('')
-  const [file, setFile] = useState('')
-  const [e, setE] = useState('')
-  const send = async () => {
-    const pick = inv || invoices[0]?.invoice_id || ''
-    if (!pick || !ref.trim() || !on) { setE('Choose the invoice and type the bank reference and the date.'); return }
-    const i = invoices.find((x) => x.invoice_id === pick)
-    if (await onSend({ invoice_id: pick, invoice_no: i?.number ?? null, reference: ref.trim(), paid_on: on, file_name: file.trim() || null, note: `Paid ${i?.number ?? ''}, ref ${ref.trim()}` })) { setRef(''); setOn(''); setFile('') }
-  }
+function InvoicesTab({ invoices, receipts, receiptList, partyName, canPay, onOpen, onPaid }: { invoices: CustInvoice[]; receipts: Receipt[]; receiptList: Receipt[]; partyName: string; canPay: boolean; onOpen: (id: string) => void; onPaid: () => void }) {
+  const [paying, setPaying] = useState<CustInvoice | null>(null)
+  const [ok, setOk] = useState('')
   return (
-    <Modal open={open} onClose={onClose} title="Send payment proof" subtitle="Accounts matches it with the bank and confirms"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={send}>Send</Button></>}>
-      <div className="space-y-3">
-        <Field label="Invoice" required><select className={INPUT} value={inv || invoices[0]?.invoice_id || ''} onChange={(x) => setInv(x.target.value)}>{invoices.map((i) => <option key={i.invoice_id} value={i.invoice_id}>{i.number}</option>)}</select></Field>
-        <Field label="Bank reference (UTR)" required><input className={INPUT} value={ref} onChange={(x) => setRef(x.target.value)} /></Field>
-        <Field label="Paid on" required><DateInput value={on} onChange={setOn} aria-label="Paid on" /></Field>
-        <Field label="Receipt file name" hint="Upload the receipt under Documents first, then type its name here."><input className={INPUT} value={file} onChange={(x) => setFile(x.target.value)} /></Field>
-        <Msg text={e} />
-      </div>
-    </Modal>
-  )
-}
-
-function InvoicesTab({ invoices, onOpen }: { invoices: CustInvoice[]; onOpen: (id: string) => void }) {
-  const csv = invoices.map((i) => ({ Invoice: i.number ?? '', Booking: i.booking_ref, Kind: i.kind ?? '', Date: fmtDate(i.invoice_date), Due: fmtDate(i.due_date), Currency: i.currency, Amount: i.total ?? '', Status: i.status }))
-  return (
+    <div className="space-y-4">
+    <Msg text={ok} ok />
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 p-4"><Title>Invoices</Title><CsvButton filename="kinetic-invoices" rows={csv} label="Download statement" /></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 p-4"><Title>Invoices</Title><StatementDownload invoices={invoices} receipts={receipts} partyName={partyName} /></div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px]">
-          <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Invoice</th><th className={TH}>Booking</th><th className={TH}>Date</th><th className={TH}>Due</th><th className={`${TH} text-right`}>Amount</th><th className={TH}>Status</th></tr></thead>
+          <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Invoice</th><th className={TH}>Booking</th><th className={TH}>Date</th><th className={TH}>Due</th><th className={`${TH} text-right`}>Amount</th><th className={TH}>Status</th><th className={TH} /></tr></thead>
           <tbody>
             {invoices.map((i) => (
               <tr key={i.invoice_id} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint" onClick={() => onOpen(i.booking_id)}>
@@ -364,13 +330,17 @@ function InvoicesTab({ invoices, onOpen }: { invoices: CustInvoice[]; onOpen: (i
                 <td className={`${TD} font-mono`}>{fmtDate(i.due_date)}</td>
                 <td className={`${TD} text-right font-mono`}>{inr(i.currency, i.total)}</td>
                 <td className={TD}><Chip variant={i.status === 'Paid' ? 'delivered' : i.status === 'Unpaid' ? 'customs' : 'booked'}>{i.status}</Chip></td>
+                <td className={`${TD} text-right`}>{i.status === 'Unpaid' && <Button size="sm" onClick={(e) => { e.stopPropagation(); setPaying(i) }}>Pay now</Button>}</td>
               </tr>
             ))}
-            {invoices.length === 0 && <tr><td colSpan={6} className="px-5 py-10 text-center text-fs-body text-text-muted">No invoices yet.</td></tr>}
+            {invoices.length === 0 && <tr><td colSpan={7} className="px-5 py-10 text-center text-fs-body text-text-muted">No invoices yet.</td></tr>}
           </tbody>
         </table>
       </div>
     </Card>
+    <ReceiptsCard receipts={receiptList} />
+    <PayNowModal invoice={paying} canSend={canPay} onClose={() => setPaying(null)} onSent={(m) => { setPaying(null); setOk(m); onPaid() }} />
+    </div>
   )
 }
 
@@ -431,13 +401,16 @@ const daysTo = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime(
 const dayBefore = (iso: string) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() - 1); return d.toLocaleDateString('en-CA') }
 
 /**
- * KC07 Boxes with me: Kinetic boxes out with the customer, with free days only (never detention amounts).
+ * KC07 Boxes with me: Kinetic boxes out with the customer, with free days and the detention built up so far (Siddharth
+ * 19 Dec: "detention shows the amount running per box", SQL 1650 kl_customer_detention).
  * "Ending soon" is the last free day within 2 days, the same rule as the free-days alert (SQL 1213). "Ask for more days"
  * opens a request on that booking with the box in the topic. Return to comes from kl_customer_box_depots (1213); before
  * 1213 the column is simply empty.
  */
 function BoxesTab({ boxes, onOpen }: { boxes: BoxWithMe[]; onOpen: (id: string) => void }) {
   const navigate = useNavigate()
+  const detention = useDetention(null)
+  const detBy = useMemo(() => new Map(detention.map((d) => [detentionKey(d.booking_id, d.container_no), d])), [detention])
   const [depots, setDepots] = useState<Map<string, string>>(new Map())
   useEffect(() => {
     void rows<{ booking_id: string; return_depot: string | null }>('kl_customer_box_depots').then((r) => {
@@ -468,7 +441,7 @@ function BoxesTab({ boxes, onOpen }: { boxes: BoxWithMe[]; onOpen: (id: string) 
           <table className="w-full min-w-[760px]">
             <thead><tr className="border-b border-border bg-surface-head">
               <th className={TH}>Container</th><th className={TH}>Type</th><th className={TH}>Booking</th><th className={TH}>Picked up</th><th className={TH}>Return to</th>
-              <th className={`${TH} text-right`}>Free days left</th><th className={TH} />
+              <th className={`${TH} text-right`}>Free days left</th><th className={TH}>Detention</th><th className={TH} />
             </tr></thead>
             <tbody>
               {boxes.map((b) => {
@@ -484,17 +457,18 @@ function BoxesTab({ boxes, onOpen }: { boxes: BoxWithMe[]; onOpen: (id: string) 
                       <span className={`font-mono ${st === 'past' ? 'font-semibold text-chip-hold-fg' : st === 'soon' ? 'font-semibold text-chip-customs-fg' : ''}`}>{st === 'past' ? 'Over' : b.free_left}</span>
                       {b.first_charge_date && <span className="block text-fs-caption text-text-muted">{st === 'past' ? `ended ${fmtDate(dayBefore(b.first_charge_date))}` : `return by ${fmtDate(dayBefore(b.first_charge_date))}`}</span>}
                     </td>
+                    <td className={`${TD} text-fs-caption ${st === 'past' ? 'text-chip-hold-fg' : 'text-text-muted'}`}>{detentionText(detBy.get(detentionKey(b.booking_id, b.container_no)))}</td>
                     <td className={`${TD} text-right`}>
                       <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); ask(b) }}>Ask for more days</Button>
                     </td>
                   </tr>
                 )
               })}
-              {boxes.length === 0 && <tr><td colSpan={7} className="px-5 py-10 text-center text-fs-body text-text-muted">No Kinetic boxes are out with you.</td></tr>}
+              {boxes.length === 0 && <tr><td colSpan={8} className="px-5 py-10 text-center text-fs-body text-text-muted">No Kinetic boxes are out with you.</td></tr>}
             </tbody>
           </table>
         </div>
-        <div className="border-t border-border px-4 py-2.5"><Note>Only free days show here. Any detention comes on your Kinetic invoice.</Note></div>
+        <div className="border-t border-border px-4 py-2.5"><Note>Detention shows what has built up so far under the tariff on your booking. It comes on your Kinetic invoice once the box is back.</Note></div>
       </Card>
     </div>
   )
