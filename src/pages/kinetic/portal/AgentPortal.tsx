@@ -22,6 +22,7 @@ import { MyRequests } from './MyRequests'
  * own sums and nothing about Kinetic's sell, buy or profit.
  */
 const EIR_MOVES = ['gate_in_depot', 'gate_out_port', 'gate_out_depot']
+const STATEMENTS_READ_ONLY = true
 const BOX_TYPES = ['20GP', '40GP', '40HC', '20RF', '40RF', '20OT', '40OT', '20FR', '40FR']
 
 /** `tab` and `onTab` given: driven by the portal frame's menu (portal phase 7), so no tab bar of its own. */
@@ -347,7 +348,9 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
   const tot = all.reduce((t, l) => ({ c: t.c + Number(l.agent_collected ?? 0), k: t.k + Number(l.kinetic_due ?? 0), a: t.a + Number(l.agent_due ?? 0) }), { c: 0, k: 0, a: 0 })
   const net = tot.k - tot.a
   const owes = net >= 0 ? `You owe Kinetic` : `Kinetic owes you`
-  const open = s.status === 'sent'
+  // Siddharth 19 Dec 2026: the agent's statement is visible and read-only on the portal. Questions about a line go by
+  // Messages; Kinetic records any change. (The answer functions from 1010 stay, unused, should this ever change.)
+  const open = STATEMENTS_READ_ONLY ? false : s.status === 'sent'
   const pending = all.filter((l) => l.agent_says === 'pending').length
   const disputes = all.filter((l) => l.agent_says === 'disputed')
   const csv = all.map((l) => ({ Booking: l.booking_ref ?? '', Side: l.side ?? '', What: l.what, 'You collected': l.agent_collected ?? '', 'Kinetic due': l.kinetic_due ?? '', 'Your share': l.agent_due ?? '', 'Your answer': l.agent_says }))
@@ -355,10 +358,12 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
     const tab = window.open('', '_blank')
     try {
       const [{ pdf: render }, { createElement }, { KlSettlementDocument }, { loadInvoiceFonts }, { loadCompany }] = await Promise.all([
-        import('@react-pdf/renderer'), import('react'), import('../../../lib/pdf/templates/KlSettlementDocument'), import('../../../lib/pdf/templates/InvoiceDocument'), import('../../../lib/ffDocs'),
+        import('@react-pdf/renderer'), import('react'), import('../../../lib/pdf/templates/KlSettlementDocument'), import('../../../lib/pdf/templates/InvoiceDocument'), import('./CustomerExtras'),
       ])
       const fonts = await loadInvoiceFonts()
-      const co = await loadCompany().catch(() => null)
+      // Portal logins cannot read company_settings directly; kl_portal_company (SQL 1650) gives the letterhead facts.
+      const c = await loadCompany().catch(() => null)
+      const co = c ? { block: { legalName: c.legal_name ?? '', addressLine: (c.address ?? '').replace(/\s*\n\s*/g, ' '), tel: c.tel ?? '', email: c.email ?? '', website: c.website ?? '', gstin: c.gstin ?? '', pan: c.pan ?? '', cin: c.cin ?? '', registeredOffice: c.registered_office ?? c.address ?? '', bankName: c.bank_name ?? '', bankAccount: c.account_no ?? '', bankIfsc: c.ifsc ?? '', tagline: '' }, logoUrl: null } : null
       const block = co?.block ?? { legalName: '', addressLine: '', tel: '', email: '', website: '', gstin: '', pan: '', cin: '', registeredOffice: '', bankName: '', bankAccount: '', bankIfsc: '', tagline: '' }
       const p = { company: { ...block, legalName: block.legalName || 'Kinetic Line' }, agent: me.agentName ?? '', ref: s.ref, month: monthText(s.month), currency: s.currency, status: ST_LABEL[s.status], generatedOn: fmtDate(new Date()),
         rows: all.map((l) => [l.booking_ref ?? '', l.side ?? '', l.what, num(l.agent_collected), num(l.kinetic_due), num(l.agent_due)]),
@@ -387,13 +392,14 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
         <Kpi label="You collected" value={`${s.currency} ${num(tot.c)}`} />
         <Kpi label="Due to Kinetic" value={`${s.currency} ${num(tot.k)}`} />
         <Kpi label="Your share" value={`${s.currency} ${num(tot.a)}`} />
-        <Kpi label={owes} value={`${s.currency} ${num(Math.abs(net))}`} tone={disputes.length ? 'warn' : undefined} note={disputes.length ? `${disputes.length} line${disputes.length > 1 ? 's' : ''} disputed` : pending ? `${pending} to answer` : 'All lines answered'} />
+        <Kpi label={owes} value={`${s.currency} ${num(Math.abs(net))}`} tone={disputes.length ? 'warn' : undefined} note={STATEMENTS_READ_ONLY ? undefined : disputes.length ? `${disputes.length} line${disputes.length > 1 ? 's' : ''} disputed` : pending ? `${pending} to answer` : 'All lines answered'} />
       </div>
       <Msg text={msg.text} ok={msg.ok} />
+      {STATEMENTS_READ_ONLY && <Note>This statement is read-only. If a line looks wrong, send Kinetic Mumbai a message with the booking number.</Note>}
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px]">
-            <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Booking</th><th className={TH}>What</th><th className={`${TH} text-right`}>You collected</th><th className={`${TH} text-right`}>Kinetic due</th><th className={`${TH} text-right`}>Your share</th><th className={TH}>Your answer</th></tr></thead>
+            <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Booking</th><th className={TH}>What</th><th className={`${TH} text-right`}>You collected</th><th className={`${TH} text-right`}>Kinetic due</th><th className={`${TH} text-right`}>Your share</th>{!STATEMENTS_READ_ONLY && <th className={TH}>Your answer</th>}</tr></thead>
             <tbody>
               {all.map((l) => (
                 <tr key={l.line_id} className="border-b border-border last:border-0">
@@ -402,7 +408,7 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
                   <td className={`${TD} text-right font-mono`}>{num(l.agent_collected)}</td>
                   <td className={`${TD} text-right font-mono`}>{num(l.kinetic_due)}</td>
                   <td className={`${TD} text-right font-mono`}>{num(l.agent_due)}</td>
-                  <td className={TD}>
+                  {!STATEMENTS_READ_ONLY && <td className={TD}>
                     {l.agent_says === 'agreed' ? <Chip variant="delivered">Agreed</Chip> : l.agent_says === 'disputed' ? <Chip variant="customs">Disputed</Chip> : <Chip variant="booked">To answer</Chip>}
                     {open && l.agent_says !== 'agreed' && (
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -410,7 +416,7 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
                         {l.agent_says === 'pending' && <Button size="sm" variant="secondary" onClick={() => setDispute(l)}>Dispute</Button>}
                       </div>
                     )}
-                  </td>
+                  </td>}
                 </tr>
               ))}
               {lines !== null && all.length === 0 && <tr><td colSpan={6} className="px-5 py-8 text-center text-fs-body text-text-muted">No lines on this statement.</td></tr>}
@@ -418,7 +424,7 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
           </table>
         </div>
       </Card>
-      {disputes.map((l) => (
+      {!STATEMENTS_READ_ONLY && disputes.map((l) => (
         <Card key={l.line_id} className="space-y-2 p-4">
           <Title note={l.dispute_at ? `Raised ${fmtDateTime(l.dispute_at)}` : undefined}>Dispute: {l.booking_ref ?? ''} {l.what}</Title>
           <p className="whitespace-pre-wrap text-fs-body text-text-2">{l.dispute_note}</p>

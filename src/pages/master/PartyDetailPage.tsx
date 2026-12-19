@@ -31,6 +31,7 @@ import { PartyLedger } from '../../components/parties/PartyLedger'
 import { RecordHistory } from '../../components/admin/RecordHistory'
 import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
 import { PartyEnquiriesTab } from '../../components/enquiries/PartyEnquiriesTab'
+import { PortalLoginsCard } from '../../components/customers/PortalLoginsCard'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { gstinProblem } from '../../lib/gstin'
 import { PartyIdClashHint } from '../../components/masters/PartyIdClashHint'
@@ -70,6 +71,9 @@ export function PartyDetailPage() {
   const party = parties.find((p) => p.code === code) ?? parties.find((p) => p.id === code)
   // RKS change 6 (19 Dec): the Enquiries tab, Admin only, at RKS (the Enquiries menu is RKS-only too)
   const enquiriesTab = isAdmin && companyKind === 'rks'
+  // Kinetic portals (19 Dec 2026): an Admin, or staff with the customer portal tick, adds a customer's portal login here
+  // (the shared RKS card and SQL 1620; the database decides who may).
+  const portalTab = companyKind === 'kinetic' && (isAdmin || access.can('cust.portal.use'))
   useEffect(() => { if (enquiriesTab && search.get('tab') === 'enquiries') setTab('enquiries') }, [enquiriesTab, search])
 
   useEffect(() => {
@@ -132,7 +136,7 @@ export function PartyDetailPage() {
 
       <Card className="p-5">
         <Tabs
-          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(canLedger ? [{ key: 'ledger', label: 'Ledger' }] : []), ...(enquiriesTab ? [{ key: 'enquiries', label: 'Enquiries' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
+          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(canLedger ? [{ key: 'ledger', label: 'Ledger' }] : []), ...(enquiriesTab ? [{ key: 'enquiries', label: 'Enquiries' }] : []), ...(portalTab ? [{ key: 'portal', label: 'Portal logins' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
             ...t,
             badge: t.key === 'branches' ? branchCount : t.key === 'persons' ? personCount : t.key === 'documents' ? docCount : undefined,
           }))}
@@ -152,6 +156,7 @@ export function PartyDetailPage() {
       {tab === 'statement' && <Card className="p-5"><CustomerStatement partyId={party.id} partyName={party.legalName || party.displayName} /></Card>}
       {tab === 'ledger' && canLedger && <Card className="p-5"><PartyLedger partyId={party.id} /></Card>}
       {tab === 'enquiries' && enquiriesTab && <Card className="p-5"><PartyEnquiriesTab party={party} /></Card>}
+      {tab === 'portal' && portalTab && <Card className="p-5"><PortalLoginsCard partyId={party.id} portalHost="kinetic.shippingdesk.in" /></Card>}
       {tab === 'history' && isAdmin && <Card className="p-5"><RecordHistory table="parties" recordId={party.id} /></Card>}
     </SaveScope>
   )

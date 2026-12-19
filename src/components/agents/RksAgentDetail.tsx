@@ -25,6 +25,7 @@ import { amountIn } from '../finance/shared'
 import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
 import { useCompanyKind, useFfKind } from '../../lib/company'
+import { AgentPortalLoginsCard } from '../portal/AgentPortalLoginsCard'
 import { Bars, VIZ } from '../reports/ops/Charts'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 
@@ -70,7 +71,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       const money = canSeeInvoices || canSoaTab || canAgreement
       if (financeOnly) return [{ key: 'money', label: 'Money' }]
       return [{ key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(money ? [{ key: 'money', label: 'Money' }] : []),
-        ...(klAgreement ? [{ key: 'agreement', label: 'Agreement' }] : []),
+        ...(klAgreement ? [{ key: 'agreement', label: 'Agreement' }, { key: 'portal', label: 'Portal logins' }] : []),
         ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), { key: 'history', label: 'History' }]
     }
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
@@ -167,6 +168,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       {tab === 'reports' && canReports && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
       {tab === 'agreement' && rksFinal && klAgreement && <Suspense fallback={<Loading />}><KlAgreementTab agentId={agent.id} /></Suspense>}
+      {tab === 'portal' && rksFinal && klAgreement && <AgentPortalLoginsCard agentId={agent.id} ownerName={agent.name} />}
       {tab === 'agreement' && !rksFinal && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
       {tab === 'documents' && canDocs && <DocumentsTab agentId={agent.id} canUpload={canDocsUse} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
