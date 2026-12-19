@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowUpRight, Search, X } from 'lucide-react'
+import { ArrowUpRight, FileSpreadsheet, Lock, Search, X } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
@@ -10,7 +10,7 @@ import { FeedView, FinTable, RuleNote, splitLabel, useFeed, type FinCol } from '
 import { ALL_FROM, ALL_TO, staffAp, staffAr, staffReceipts } from './staffFinanceApi'
 import {
   AGE_BUCKETS, ageing, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
-  type AgeBucket, type Ageing, type ApDoc, type ArDoc, type PartyBalance, type Receipt,
+  STAFF_REPORTS, type AgeBucket, type Ageing, type ApDoc, type ArDoc, type PartyBalance, type Receipt,
 } from './staffFinanceCalc'
 
 /**
@@ -28,21 +28,20 @@ const splitOf = <T,>(rows: T[], get: (r: T) => { currency: string; amount: numbe
 /* ── small pieces ────────────────────────────────────────────────────────────── */
 
 /** A headline card: the whole card is a button that opens what the number counts. */
-export function KpiCard({ label, value, sub, color, onOpen, tone }: { label: string; value: ReactNode; sub?: ReactNode; color: string; onOpen?: () => void; tone?: 'bad' | 'good' }) {
+export function KpiCard({ label, value, sub, color, onOpen, tone, active }: { label: string; value: ReactNode; sub?: ReactNode; color: string; onOpen?: () => void; tone?: 'bad' | 'good'; active?: boolean }) {
   const body = (
     <>
-      <span className="absolute inset-x-0 top-0 h-1" style={{ background: color }} />
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">{label}</span>
-        {onOpen && <ArrowUpRight size={15} className="text-text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />}
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2 text-[12px] font-medium text-text-2"><span className="h-2 w-2 rounded-full" style={{ background: color }} />{label}</span>
+        {onOpen && <ArrowUpRight size={15} className="text-text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />}
       </div>
-      <div className={`mt-2 font-display text-[26px] font-bold leading-8 tracking-tight ${tone === 'bad' ? 'text-danger' : tone === 'good' ? 'text-success' : 'text-text'}`}>{value}</div>
-      {sub && <div className="mt-1 text-[12px] text-text-2">{sub}</div>}
+      <div className={`mt-3 text-[28px] font-bold leading-8 tracking-tight tabular-nums ${tone === 'bad' ? 'text-danger' : tone === 'good' ? 'text-success' : 'text-text'}`}>{value}</div>
+      {sub && <div className="mt-1 text-[12px] text-text-muted">{sub}</div>}
     </>
   )
-  const cls = 'group relative overflow-hidden rounded-card border border-border bg-surface px-4 pb-3.5 pt-4 text-left'
+  const cls = `group relative overflow-hidden rounded-[14px] border bg-surface px-5 pb-4 pt-4 text-left ${active ? 'border-accent ring-2 ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]' : 'border-border'}`
   return onOpen
-    ? <button type="button" onClick={onOpen} className={`${cls} transition-shadow hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent`}>{body}</button>
+    ? <button type="button" onClick={onOpen} aria-pressed={active} className={`${cls} transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent`}>{body}</button>
     : <div className={cls}>{body}</div>
 }
 
@@ -121,13 +120,61 @@ const matches = (q: string, ...xs: (string | null | undefined)[]) => !q || xs.so
 
 /* ── Overview ────────────────────────────────────────────────────────────────── */
 
+/** A white figure on the coloured band at the top of the Overview; the whole figure is a button when it opens something. */
+function BandFigure({ label, value, sub, big, onOpen }: { label: string; value: ReactNode; sub?: ReactNode; big?: boolean; onOpen?: () => void }) {
+  const inner = (
+    <>
+      <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/65">{label}{onOpen && <ArrowUpRight size={12} className="opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />}</p>
+      <p className={`mt-1 truncate font-bold tabular-nums leading-tight ${big ? 'text-[34px] sm:text-[40px]' : 'text-[22px] text-white/95 sm:text-[26px]'}`}>{value}</p>
+      {sub && <p className="mt-1 text-[12px] text-white/75">{sub}</p>}
+    </>
+  )
+  return onOpen ? <button type="button" onClick={onOpen} className="group min-w-0 rounded-[10px] text-left outline-none focus-visible:ring-2 focus-visible:ring-white/70">{inner}</button> : <div className="min-w-0">{inner}</div>
+}
+
+/** One line in "Needs a look": a coloured dot, what it is, how much, and where it goes. */
+function AttentionRow({ tone, title, detail, value, onOpen }: { tone: 'bad' | 'warn' | 'ok'; title: string; detail: string; value: string; onOpen: () => void }) {
+  const dot = tone === 'bad' ? 'bg-danger' : tone === 'warn' ? 'bg-warning' : 'bg-success'
+  return (
+    <li>
+      <button type="button" onClick={onOpen} className="group flex w-full items-center gap-3 rounded-[10px] px-3 py-2.5 text-left transition-colors hover:bg-surface-head">
+        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />
+        <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium text-text">{title}</span><span className="block truncate text-[11.5px] text-text-muted">{detail}</span></span>
+        <span className="shrink-0 font-mono text-[13px] font-semibold text-text">{value}</span>
+        <ArrowUpRight size={14} className="shrink-0 text-text-muted transition group-hover:text-accent" />
+      </button>
+    </li>
+  )
+}
+
+/** A clean white card with a title line, used for each block of the Overview. */
+function Card({ title, action, children, className = '' }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`overflow-hidden rounded-[14px] border border-border bg-surface ${className}`}>
+      <header className="flex items-center justify-between gap-2 px-5 pt-4"><h3 className="text-[14px] font-semibold text-text">{title}</h3>{action}</header>
+      <div className="px-5 pb-5 pt-3">{children}</div>
+    </section>
+  )
+}
+const CardLink = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <button type="button" onClick={onClick} className="inline-flex items-center gap-0.5 text-[12px] font-medium text-accent hover:underline">{children}<ArrowUpRight size={12} /></button>
+
+/** Big tiles for the most used reports: each opens its report. */
+const OVERVIEW_REPORTS: { key: string; label: string; what: string; color: string }[] = [
+  { key: 'receivables-ageing', label: 'Receivables ageing', what: 'Who owes what, by age', color: 'var(--viz-1)' },
+  { key: 'payments-due', label: 'Payments due', what: 'Bills week by week', color: 'var(--viz-5)' },
+  { key: 'payments-received', label: 'Payments received', what: 'Every receipt with UTR', color: 'var(--viz-3)' },
+  { key: 'collection-speed', label: 'Collection speed', what: 'Days each customer takes', color: 'var(--viz-8)' },
+  { key: 'creditors', label: 'Creditors', what: 'Vendor balances', color: 'var(--viz-2)' },
+  { key: 'tds-deducted', label: 'TDS by customers', what: 'By customer and quarter', color: 'var(--viz-6)' },
+]
+
 export function FinanceOverview() {
   const f = useFinanceFilters()
   const a = useFinanceAccess()
   const nav = useNavigate()
   const go = (path: string, extra?: Record<string, string>) => { const p = new URLSearchParams(f.qs); for (const [k, v] of Object.entries(extra ?? {})) p.set(k, v); nav({ pathname: path, search: p.toString() }) }
   const seeAr = a.see('fin.receivables'), seeAp = a.see('fin.payables'), seeSales = a.see('fin.sales_register'), seeBuy = a.see('fin.purchases')
-  const fy = useMemo(() => { const y = Number(f.today.slice(0, 4)), m = Number(f.today.slice(5, 7)); const s = m >= 4 ? y : y - 1; return { from: `${s}-04-01`, to: `${s + 1}-03-31` } }, [f.today])
+  const fy = useMemo(() => { const y = Number(f.today.slice(0, 4)), m = Number(f.today.slice(5, 7)); const st = m >= 4 ? y : y - 1; return { from: `${st}-04-01`, to: `${st + 1}-03-31` } }, [f.today])
   const none = Promise.resolve({ state: 'ready' as const, data: [], source: 'erp' as const, asOf: '' })
   const openAr = useFeed(() => (seeAr ? staffAr('open', ALL_FROM, ALL_TO) : none), [seeAr])
   const openAp = useFeed(() => (seeAp ? staffAp('open', ALL_FROM, ALL_TO) : none), [seeAp])
@@ -136,78 +183,118 @@ export function FinanceOverview() {
   const receipts = useFeed(() => (seeAr ? staffReceipts(fy.from, f.today) : none), [seeAr, fy.from, f.today])
   const ready = <T,>(x: { state: string; data?: T } | undefined): T | null => (x?.state === 'ready' ? (x as { data: T }).data : null)
   const ar = ready<ArDoc[]>(openAr), ap = ready<ApDoc[]>(openAp), sl = ready<ArDoc[]>(sales), bl = ready<ApDoc[]>(buys), rc = ready<Receipt[]>(receipts)
+  const sum = (xs: number[]) => xs.reduce((t, v) => t + v, 0)
+  const dots = '…'
   const inPeriod = (d: string | null) => !!d && d >= f.query.from && d <= f.query.to
+  const periodWord = f.label.split(' (')[0].toLowerCase()
   const months = monthsBetween(fy.from, f.today.slice(0, 7) + '-01')
   const arAge = ar ? ageing(ar, (r) => ({ due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today) : null
   const apAge = ap ? ageing(ap, (r) => ({ due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today) : null
-  const sum = (xs: number[]) => xs.reduce((s, v) => s + v, 0)
+  const debtors = ar ? byParty(ar, (r) => ({ party: r.party, due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today) : null
+  const creditors = ap ? byParty(ap, (r) => ({ party: r.vendor, due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today) : null
   const weekEnd = new Date(Date.parse(f.today + 'T00:00:00Z') + 6 * 86_400_000).toISOString().slice(0, 10)
-  const dots = '…'
-  const periodSales = sl?.filter((r) => inPeriod(r.doc_date)) ?? null
-  const periodBills = bl?.filter((r) => inPeriod(r.doc_date)) ?? null
+  const dueWeek = ap ? ap.filter((r) => { const d = r.due_date ?? r.doc_date ?? ''; return d >= f.today && d <= weekEnd }) : null
   const periodReceipts = rc?.filter((r) => inPeriod(r.received_on)) ?? null
+  const collected = periodReceipts ? splitOf(periodReceipts, (r) => ({ currency: r.currency, amount: r.amount })) : null
+  const collectedText = collected ? (Object.keys(collected).length > 1 ? splitLabel(collected) : inrShort(collected.INR ?? Object.values(collected)[0] ?? 0)) : dots
+  const owedOver90 = arAge ? arAge[4] : null
+  const avgDays = rc && rc.length ? Math.round(sum(rc.map((r) => r.days_to_collect ?? 0)) / rc.length) : null
 
   return (
-    <div className="space-y-4" data-testid="finance-money-overview">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {seeAr && <KpiCard label="Customers owe us" color={VIZ[0]} value={ar ? inrShort(sum(ar.map((r) => r.balance_inr))) : dots}
-          sub={ar ? `${ar.length} open invoice${ar.length === 1 ? '' : 's'}, ${byParty(ar, (r) => ({ party: r.party, due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today).length} customers` : undefined}
-          onOpen={() => go('/finance/receivables')} />}
-        {seeAr && <KpiCard label="Overdue from customers" color={VIZ[7]} tone={arAge && sum(arAge.slice(1).map((x) => x.inr)) > 0 ? 'bad' : undefined}
-          value={arAge ? inrShort(sum(arAge.slice(1).map((x) => x.inr))) : dots} sub={arAge ? `${sum(arAge.slice(1).map((x) => x.count))} invoices past their due date` : undefined}
-          onOpen={() => go('/finance/receivables', { age: 'overdue' })} />}
-        {seeAp && <KpiCard label="We owe vendors" color={VIZ[1]} value={ap ? inrShort(sum(ap.map((r) => r.balance_inr))) : dots}
-          sub={ap ? `${ap.length} open bill${ap.length === 1 ? '' : 's'}, ${apAge ? inrShort(sum(apAge.slice(1).map((x) => x.inr))) : ''} overdue` : undefined}
-          onOpen={() => go('/finance/payables')} />}
-        {seeAp && <KpiCard label="Due to vendors in 7 days" color={VIZ[4]}
-          value={ap ? inrShort(sum(ap.filter((r) => { const d = r.due_date ?? r.doc_date ?? ''; return d >= f.today && d <= weekEnd }).map((r) => r.balance_inr))) : dots}
-          sub="Bills falling due this week" onOpen={() => go('/finance/reports/payments-due')} />}
-        {seeAr && <KpiCard label="Collected" color={VIZ[2]} tone="good" value={periodReceipts ? (Object.keys(splitOf(periodReceipts, (r) => ({ currency: r.currency, amount: r.amount }))).length > 1 ? splitLabel(splitOf(periodReceipts, (r) => ({ currency: r.currency, amount: r.amount }))) : inrShort(sum(periodReceipts.map((r) => r.amount)))) : dots}
-          sub={periodReceipts ? `${periodReceipts.length} payments in ${f.label.split(' (')[0].toLowerCase()}, TDS ${inrShort(sum(periodReceipts.map((r) => r.tds)))}` : undefined}
-          onOpen={() => go('/finance/reports/payments-received')} />}
-        {seeSales && <KpiCard label="Invoices raised" color={VIZ[5]} value={periodSales ? (a.full ? inrShort(sum(periodSales.map((r) => r.total_inr))) : periodSales.length) : dots}
-          sub={periodSales ? (a.full ? `${periodSales.length} documents in ${f.label.split(' (')[0].toLowerCase()}` : `documents in ${f.label.split(' (')[0].toLowerCase()}`) : undefined}
-          onOpen={() => go('/finance/sales-register')} />}
-        {seeBuy && <KpiCard label="Bills received" color={VIZ[6]} value={periodBills ? (a.full ? inrShort(sum(periodBills.map((r) => r.total_inr))) : periodBills.length) : dots}
-          sub={periodBills ? (a.full ? `${periodBills.length} Zoho bills in ${f.label.split(' (')[0].toLowerCase()}` : `Zoho bills in ${f.label.split(' (')[0].toLowerCase()}`) : undefined}
-          onOpen={() => go('/finance/purchases')} />}
-        {seeAr && <KpiCard label="Average days to collect" color={VIZ[3]} value={rc ? (rc.length ? `${Math.round(sum(rc.map((r) => r.days_to_collect ?? 0)) / rc.length)} days` : 'None yet') : dots}
-          sub="From invoice date to money in, this financial year" onOpen={() => go('/finance/reports/collection-speed')} />}
+    <div className="space-y-5" data-testid="finance-money-overview">
+      {/* the band: where the money stands right now */}
+      <section className="relative overflow-hidden rounded-[16px] bg-[linear-gradient(135deg,var(--accent)_0%,color-mix(in_srgb,var(--accent)_52%,#020617)_100%)] px-6 py-6 text-white shadow-card sm:px-8">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-white/[0.07]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-44 h-64 w-64 rounded-full bg-white/[0.05]" />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[12.5px] font-medium text-white/80">Where the money stands today</p>
+          <span className="rounded-full bg-white/15 px-3 py-1 text-[11.5px] font-medium">{seeSales ? `${sl?.length ?? 0} invoices and ${bl?.length ?? 0} bills this financial year` : 'Open balances, all dates'}</span>
+        </div>
+        <div className="relative mt-5 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+          {seeAr && <BandFigure big label="Customers owe us" value={ar ? inrShort(sum(ar.map((r) => r.balance_inr))) : dots}
+            sub={ar ? `${ar.length} open invoices · ${debtors?.length ?? 0} customers` : undefined} onOpen={() => go('/finance/receivables')} />}
+          {seeAp && <BandFigure big label="We owe vendors" value={ap ? inrShort(sum(ap.map((r) => r.balance_inr))) : dots}
+            sub={ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go('/finance/payables')} />}
+          {seeAr && <BandFigure label={`Collected, ${periodWord}`} value={collectedText}
+            sub={periodReceipts ? `${periodReceipts.length} payments recorded` : undefined} onOpen={() => go('/finance/reports/payments-received')} />}
+          {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub="Average, this financial year" onOpen={() => go('/finance/reports/collection-speed')} />}
+        </div>
+      </section>
+
+      {/* Admin only: the totals and profit Ameya keeps for Admins */}
+      {a.full && (seeSales || seeBuy) && (
+        <section className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[14px] border border-warning/40 bg-surface px-5 py-3.5" style={{ borderColor: 'color-mix(in srgb, var(--warning) 45%, transparent)' }}>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-warning"><Lock size={12} />Admin only</span>
+          <button type="button" onClick={() => go('/finance/sales-register', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">Sales this FY</span><b className="font-mono text-[17px] text-text">{sl ? inrShort(sum(sl.map((r) => r.total_inr))) : dots}</b></button>
+          <button type="button" onClick={() => go('/finance/purchases', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">Purchases this FY</span><b className="font-mono text-[17px] text-text">{bl ? inrShort(sum(bl.map((r) => r.total_inr))) : dots}</b></button>
+          <span className="ml-auto flex flex-wrap gap-3">
+            <CardLink onClick={() => go('/finance/profit')}>Profit dashboard</CardLink>
+            <CardLink onClick={() => go('/finance/booking-profit')}>Booking profit</CardLink>
+          </span>
+        </section>
+      )}
+
+      <div className="grid gap-5 xl:grid-cols-[1.15fr_1fr]">
+        {/* what needs someone today */}
+        <Card title="Needs a look">
+          <ul className="-mx-3 divide-y divide-border">
+            {seeAr && arAge && <AttentionRow tone={sum(arAge.slice(1).map((x) => x.inr)) > 0 ? 'bad' : 'ok'} title="Overdue from customers"
+              detail={`${sum(arAge.slice(1).map((x) => x.count))} invoices past their due date`} value={inrShort(sum(arAge.slice(1).map((x) => x.inr)))} onOpen={() => go('/finance/receivables', { age: 'overdue' })} />}
+            {seeAr && owedOver90 && owedOver90.count > 0 && <AttentionRow tone="bad" title="Over 90 days late" detail={`${owedOver90.count} invoices; chase these first`} value={inrShort(owedOver90.inr)}
+              onOpen={() => go('/finance/receivables', { age: 'Over 90 days' })} />}
+            {seeAp && dueWeek && <AttentionRow tone={dueWeek.length ? 'warn' : 'ok'} title="Bills due in the next 7 days" detail={`${dueWeek.length} bills to pay this week`}
+              value={inrShort(sum(dueWeek.map((r) => r.balance_inr)))} onOpen={() => go('/finance/reports/payments-due')} />}
+            {seeAp && apAge && <AttentionRow tone={sum(apAge.slice(1).map((x) => x.inr)) > 0 ? 'warn' : 'ok'} title="Bills already overdue" detail={`${sum(apAge.slice(1).map((x) => x.count))} bills past their due date`}
+              value={inrShort(sum(apAge.slice(1).map((x) => x.inr)))} onOpen={() => go('/finance/payables', { age: 'overdue' })} />}
+            {seeAr && debtors && debtors[0] && <AttentionRow tone="warn" title={`Biggest debtor: ${debtors[0].party}`} detail={`${debtors[0].count} open invoices, oldest ${Math.max(0, debtors[0].oldestLate)} days late`}
+              value={inrShort(debtors[0].inr)} onOpen={() => go('/finance/receivables', { party: debtors[0].party, view: 'invoice' })} />}
+          </ul>
+        </Card>
+
+        {/* money collected month by month */}
+        {seeAr && <Card title="Money collected by month" action={<CardLink onClick={() => go('/finance/reports/payments-received', { p: 'this-fy' })}>All payments</CardLink>}>
+          {rc ? <Bars height={210} x="label" data={perMonth(rc, (r) => ({ date: r.received_on, inr: r.currency === 'INR' ? r.amount : 0 }), months, true).map((m) => ({ label: monthShort(m.month), v: m.inr }))}
+            series={[{ key: 'v', label: 'Collected (₹)', color: VIZ[2] }]} /> : <p className="py-16 text-center text-[12px] text-text-muted">Reading…</p>}
+        </Card>}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        {seeAr && <Panel title="What customers owe, by age" right={<button type="button" className="text-[12px] text-accent hover:underline" onClick={() => go('/finance/reports/receivables-ageing')}>Ageing report</button>}>
-          {arAge ? <AgeStrip data={arAge} onPick={(b) => go('/finance/receivables', b ? { age: b } : {})} /> : <p className="text-[12px] text-text-muted">Reading…</p>}
-        </Panel>}
-        {seeAp && <Panel title="What we owe vendors, by age" right={<button type="button" className="text-[12px] text-accent hover:underline" onClick={() => go('/finance/reports/payables-ageing')}>Ageing report</button>}>
-          {apAge ? <AgeStrip data={apAge} onPick={(b) => go('/finance/payables', b ? { age: b } : {})} /> : <p className="text-[12px] text-text-muted">Reading…</p>}
-        </Panel>}
-        {seeAr && <Panel title="Top debtors" note="Click a customer for their open invoices.">
-          {ar ? <RankBars unit="" color={VIZ[0]} limit={8} onPick={(p) => go('/finance/receivables', { party: p, view: 'invoice' })}
-            items={byParty(ar, (r) => ({ party: r.party, due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today).map((p) => ({ label: p.party, value: Math.round(p.inr), sub: p.overdueInr > 0 ? `${inrShort(p.overdueInr)} overdue` : 'not overdue' }))} /> : null}
-        </Panel>}
-        {seeAp && <Panel title="Top creditors" note="Click a vendor for their open bills.">
-          {ap ? <RankBars unit="" color={VIZ[1]} limit={8} onPick={(p) => go('/finance/payables', { party: p, view: 'bill' })}
-            items={byParty(ap, (r) => ({ party: r.vendor, due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today).map((p) => ({ label: p.party, value: Math.round(p.inr), sub: p.overdueInr > 0 ? `${inrShort(p.overdueInr)} overdue` : 'not overdue' }))} /> : null}
-        </Panel>}
-        {seeAr && <Panel title="Money collected by month" note="Payments recorded against invoices, this financial year (₹). Click the report for each payment.">
-          {rc ? <button type="button" className="block w-full text-left" onClick={() => go('/finance/reports/payments-received', { p: 'this-fy' })}>
-            <Bars height={200} x="label" data={perMonth(rc, (r) => ({ date: r.received_on, inr: r.currency === 'INR' ? r.amount : 0 }), months, true).map((m) => ({ label: monthShort(m.month), v: m.inr }))}
-              series={[{ key: 'v', label: 'Collected (₹)', color: VIZ[2] }]} />
-          </button> : null}
-        </Panel>}
-        {seeSales && <Panel title={a.full ? 'Sales and purchases by month' : 'Invoices and bills by month'} note={a.full ? 'Admin only: sales (ERP and Zoho invoices) and purchases (Zoho bills) in ₹, this financial year.' : 'How many documents, this financial year. Amounts are for an Admin.'}>
-          {sl ? (() => {
-            const s = perMonth(sl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, a.full)
-            const b = bl ? perMonth(bl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, a.full) : null
-            const data = s.map((m, i) => ({ label: monthShort(m.month), s: a.full ? m.inr : m.count, b: b ? (a.full ? b[i].inr : b[i].count) : 0 }))
-            return <button type="button" className="block w-full text-left" onClick={() => go('/finance/reports/sales-by-month', { p: 'this-fy' })}>
-              <Bars height={200} x="label" data={data} series={[{ key: 's', label: a.full ? 'Sales (₹)' : 'Invoices', color: VIZ[5] }, ...(b ? [{ key: 'b', label: a.full ? 'Purchases (₹)' : 'Bills', color: VIZ[6] }] : [])]} />
-            </button>
-          })() : null}
-        </Panel>}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {seeAr && <Card title="Money in: customers" action={<CardLink onClick={() => go('/finance/receivables')}>Receivables</CardLink>}>
+          {arAge ? <AgeStrip data={arAge} onPick={(b) => go('/finance/receivables', b ? { age: b } : {})} /> : null}
+          <div className="mt-5">{debtors ? <RankBars unit="" color={VIZ[0]} limit={6} onPick={(p) => go('/finance/receivables', { party: p, view: 'invoice' })}
+            items={debtors.map((p) => ({ label: p.party, value: Math.round(p.inr), sub: p.overdueInr > 0 ? `${inrShort(p.overdueInr)} overdue` : 'not overdue' }))} /> : null}</div>
+        </Card>}
+        {seeAp && <Card title="Money out: vendors" action={<CardLink onClick={() => go('/finance/payables')}>Payables</CardLink>}>
+          {apAge ? <AgeStrip data={apAge} onPick={(b) => go('/finance/payables', b ? { age: b } : {})} /> : null}
+          <div className="mt-5">{creditors ? <RankBars unit="" color={VIZ[1]} limit={6} onPick={(p) => go('/finance/payables', { party: p, view: 'bill' })}
+            items={creditors.map((p) => ({ label: p.party, value: Math.round(p.inr), sub: p.overdueInr > 0 ? `${inrShort(p.overdueInr)} overdue` : 'not overdue' }))} /> : null}</div>
+        </Card>}
       </div>
-      <RuleNote>Customer balances are issued ERP Tax Invoices less receipts, TDS and credit notes, plus Zoho invoices the ERP did not make. Vendor balances are Zoho bills. GP, sell rates and rebates are not part of this screen.</RuleNote>
+
+      {(seeSales || seeBuy) && <Card title={a.full ? 'Sales and purchases by month' : 'Invoices and bills by month'} action={<CardLink onClick={() => go('/finance/reports/sales-by-month', { p: 'this-fy' })}>Open report</CardLink>}>
+        {sl || bl ? (() => {
+          const s2 = sl ? perMonth(sl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, a.full) : null
+          const b2 = bl ? perMonth(bl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, a.full) : null
+          const data = months.map((m, k) => ({ label: monthShort(m), s: s2 ? (a.full ? s2[k].inr : s2[k].count) : 0, b: b2 ? (a.full ? b2[k].inr : b2[k].count) : 0 }))
+          return <Bars height={220} x="label" data={data} series={[...(s2 ? [{ key: 's', label: a.full ? 'Sales (₹)' : 'Invoices', color: VIZ[5] }] : []), ...(b2 ? [{ key: 'b', label: a.full ? 'Purchases (₹)' : 'Bills', color: VIZ[6] }] : [])]} />
+        })() : null}
+        {!a.full && <p className="mt-2 text-[11.5px] text-text-muted">The number of documents each month. Amounts are for an Admin.</p>}
+      </Card>}
+
+      {/* the reports most used, one press away */}
+      <section>
+        <div className="mb-3 flex items-center justify-between"><h3 className="text-[14px] font-semibold text-text">Reports</h3><CardLink onClick={() => go('/finance/reports')}>All reports</CardLink></div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {OVERVIEW_REPORTS.filter((r) => a.see(STAFF_REPORTS.find((x) => x.key === r.key)!.stem)).map((r) => (
+            <button key={r.key} type="button" onClick={() => go(`/finance/reports/${r.key}`)}
+              className="group flex items-center gap-3 rounded-[12px] border border-border bg-surface px-4 py-3.5 text-left transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px]" style={{ background: `color-mix(in srgb, ${r.color} 16%, transparent)`, color: r.color }}><FileSpreadsheet size={17} /></span>
+              <span className="min-w-0 flex-1"><b className="block text-[13px] text-text">{r.label}</b><span className="block text-[11.5px] text-text-muted">{r.what}</span></span>
+              <ArrowUpRight size={15} className="text-text-muted transition group-hover:text-accent" />
+            </button>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }
@@ -242,8 +329,8 @@ export function StaffReceivables() {
             <>
               <div className="grid gap-3 sm:grid-cols-3">
                 <KpiCard label="Open balance" color={VIZ[0]} value={inrShort(total)} sub={`${list.length} invoices, ${parties.length} customers`} />
-                <KpiCard label="Overdue" color={VIZ[7]} tone="bad" value={inrShort(age.slice(1).reduce((s, x) => s + x.inr, 0))} sub="Click to show only overdue" onOpen={() => lp.set('age', lp.age === 'overdue' ? null : 'overdue')} />
-                <KpiCard label="Over 90 days" color={VIZ[6]} value={inrShort(age[4].inr)} sub={`${age[4].count} invoices`} onOpen={() => lp.set('age', lp.age === 'Over 90 days' ? null : 'Over 90 days')} />
+                <KpiCard label="Overdue" color={VIZ[7]} tone="bad" value={inrShort(age.slice(1).reduce((s, x) => s + x.inr, 0))} sub="Press to show only these" active={lp.age === 'overdue'} onOpen={() => lp.set('age', lp.age === 'overdue' ? null : 'overdue')} />
+                <KpiCard label="Over 90 days" color={VIZ[6]} value={inrShort(age[4].inr)} sub={`${age[4].count} invoices`} active={lp.age === 'Over 90 days'} onOpen={() => lp.set('age', lp.age === 'Over 90 days' ? null : 'Over 90 days')} />
               </div>
               <Panel title="Ageing" right={<span className="text-[11px] text-text-muted">Click a part to filter</span>}><AgeStrip data={age} active={lp.age} onPick={(b) => lp.set('age', b)} /></Panel>
               <div className="flex flex-wrap items-center gap-2">
@@ -325,7 +412,7 @@ export function StaffPayables() {
             <>
               <div className="grid gap-3 sm:grid-cols-3">
                 <KpiCard label="We owe" color={VIZ[1]} value={inrShort(total)} sub={`${list.length} bills, ${parties.length} vendors`} />
-                <KpiCard label="Overdue" color={VIZ[7]} tone="bad" value={inrShort(age.slice(1).reduce((s, x) => s + x.inr, 0))} sub="Click to show only overdue" onOpen={() => lp.set('age', lp.age === 'overdue' ? null : 'overdue')} />
+                <KpiCard label="Overdue" color={VIZ[7]} tone="bad" value={inrShort(age.slice(1).reduce((s, x) => s + x.inr, 0))} sub="Press to show only these" active={lp.age === 'overdue'} onOpen={() => lp.set('age', lp.age === 'overdue' ? null : 'overdue')} />
                 <KpiCard label="Due this week" color={VIZ[4]} value={inrShort(weeks[1].inr)} sub={`${weeks[1].count} bills, see the calendar`} onOpen={() => nav({ pathname: '/finance/reports/payments-due', search: f.qs })} />
               </div>
               <Panel title="Ageing" right={<span className="text-[11px] text-text-muted">Click a part to filter</span>}><AgeStrip data={age} active={lp.age} onPick={(b) => lp.set('age', b)} /></Panel>
@@ -374,7 +461,7 @@ export function SalesRegister() {
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard label="Documents" color={VIZ[5]} value={list.length} sub={`${list.filter((r) => r.src === 'erp').length} from the ERP, ${list.filter((r) => r.src === 'zoho').length} from Zoho`} />
                 {tot != null && <KpiCard label="Sales total (Admin)" color={VIZ[2]} value={inrShort(tot)} sub="Before payments; credit notes taken off" />}
-                <KpiCard label="Customers billed" color={VIZ[0]} value={byCustomer.length} sub="Click By customer to see them" onOpen={() => lp.set('view', 'customer')} />
+                <KpiCard label="Customers billed" color={VIZ[0]} value={byCustomer.length} sub="Press to list them" onOpen={() => lp.set('view', 'customer')} />
                 <KpiCard label="Still unpaid from these" color={VIZ[7]} value={inrShort(open$)} sub="Open now, opens Receivables" onOpen={() => nav({ pathname: '/finance/receivables', search: f.qs })} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -446,7 +533,7 @@ export function PurchaseRegister() {
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard label="Bills" color={VIZ[6]} value={list.length} sub="Zoho bills dated in the period" />
                 {tot != null && <KpiCard label="Purchases total (Admin)" color={VIZ[2]} value={inrShort(tot)} sub="Bill totals, tax included" />}
-                <KpiCard label="Vendors" color={VIZ[1]} value={byVendor.length} sub="Click By vendor to see them" onOpen={() => lp.set('view', 'vendor')} />
+                <KpiCard label="Vendors" color={VIZ[1]} value={byVendor.length} sub="Press to list them" onOpen={() => lp.set('view', 'vendor')} />
                 <KpiCard label="Still unpaid from these" color={VIZ[7]} value={inrShort(list.reduce((s, r) => s + r.balance_inr, 0))} sub="Open now, opens Payables" onOpen={() => nav({ pathname: '/finance/payables', search: f.qs })} />
               </div>
               <div className="flex flex-wrap items-center gap-2">

@@ -58,6 +58,7 @@ export function ReportsIndex() {
   const a = useFinanceAccess()
   const rks = useCompanyKind() === 'rks'
   const list = reportsFor(rks).filter((r) => a.see(reportStem(r.key)))
+  if (rks) return <RksReportsIndex list={list} qs={f.qs} />
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="finance-reports">
       {list.length === 0 && <p className="text-[13px] text-text-muted">No Finance reports are open to you. An Admin can tick them in Detailed access.</p>}
@@ -70,6 +71,41 @@ export function ReportsIndex() {
           </div>
           <ChevronRight size={16} className="mt-1 text-text-muted group-hover:text-accent" />
         </Link>
+      ))}
+    </div>
+  )
+}
+
+/** RKS (19 Dec): the reports grouped by area, each a card that opens it; the profit reports sit in their own Admin only group. */
+const RKS_REPORT_GROUPS: { title: string; adminOnly?: boolean; keys: string[] }[] = [
+  { title: 'Money in', keys: ['sales-register', 'sales-by-customer', 'sales-by-month', 'receivables-ageing', 'debtors', 'payments-received', 'collection-speed', 'cash-collections', 'unbilled-jobs'] },
+  { title: 'Money out', keys: ['purchase-register', 'purchases-by-vendor', 'payables-ageing', 'creditors', 'payments-due'] },
+  { title: 'Tax', keys: ['tds-deducted'] },
+  { title: 'Admin only', adminOnly: true, keys: ['gp-per-teu', 'customer-profitability', 'margin-alerts', 'leakage', 'fx-gain-loss', 'agent-scorecard', 'cash-forecast'] },
+]
+function RksReportsIndex({ list, qs }: { list: { key: string; label: string; what: string }[]; qs: string }) {
+  const by = new Map(list.map((r) => [r.key, r]))
+  const groups = RKS_REPORT_GROUPS.map((g) => ({ ...g, items: g.keys.map((k) => by.get(k)).filter((x): x is { key: string; label: string; what: string } => !!x) })).filter((g) => g.items.length)
+  if (!groups.length) return <p className="text-[13px] text-text-muted">No Finance reports are open to you. An Admin can tick them in Detailed access.</p>
+  return (
+    <div className="space-y-7" data-testid="finance-reports">
+      {groups.map((g, gi) => (
+        <section key={g.title}>
+          <h3 className={`mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] ${g.adminOnly ? 'text-warning' : 'text-text-muted'}`}>{g.title}</h3>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {g.items.map((r, i) => {
+              const color = VIZ[(gi * 3 + i) % VIZ.length]
+              return (
+                <Link key={r.key} to={{ pathname: `/finance/reports/${r.key}`, search: qs }}
+                  className="group flex items-center gap-3 rounded-[12px] border border-border bg-surface px-4 py-3.5 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[13px] font-bold" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}>{r.label.slice(0, 1)}</span>
+                  <span className="min-w-0 flex-1"><b className="block text-[13px] text-text">{r.label}</b><span className="block truncate text-[11.5px] text-text-muted">{r.what}</span></span>
+                  <ChevronRight size={16} className="text-text-muted transition group-hover:translate-x-0.5 group-hover:text-accent" />
+                </Link>
+              )
+            })}
+          </div>
+        </section>
       ))}
     </div>
   )
