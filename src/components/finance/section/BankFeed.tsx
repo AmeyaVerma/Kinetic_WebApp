@@ -264,7 +264,7 @@ export function BankFeed() {
                       ? (last ? `No new bank line since ${shortDate(last, today)} (${st.days} days). The bank feed for this account in Zoho may have stopped.` : 'No bank line in the last 90 days. The bank feed for this account in Zoho may have stopped.')
                       : `Newest bank line ${last === today ? 'today' : last === addDays(today, -1) ? 'yesterday' : `on ${shortDate(last ?? today, today)}`}`}
                   </span>
-                  <span className="shrink-0 text-text-muted">Updated {sinceText(x.synced_at, now)}</span>
+                  {x.synced_at && <span className="shrink-0 text-text-muted">Updated {sinceText(x.synced_at, now)}</span>}
                 </div>
               </article>
             )
