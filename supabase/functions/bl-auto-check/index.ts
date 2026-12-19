@@ -1,7 +1,10 @@
 // 19 Dec (Ameya): the RKS BL checker runs by itself, every 20 seconds, with nobody's browser open. SQL 1640 (tables, work lists, the
 // server's doors into save_bl_check and bl_sync_apply) and 1641 (the 20-second schedule, which calls this only when there is work).
 //
-// Each run, within about 100 seconds:
+// Each run is kept small, because the server stops a function after about 2 seconds of CPU time (the first live runs on 19 Dec read
+// 4 PDFs and were stopped): it reads at most one file, then checks up to 5 bookings. The schedule calls again 20 seconds later while
+// work is waiting. Before a file is read it is marked 'error: reading started', so a file that the server cannot finish is tried again
+// only after an hour (bl_auto_files_todo) and does not stop the other files.
 //   1. reads the newest HBL, MBL and SI of open RKS bookings that this reader version has not read yet. Digital PDFs only: a scan, a photo,
 //      or an import BL whose RKS details are printed as a picture needs OCR, which only a browser runs, so it is recorded and left for the
 //      app to read when the booking is opened. An HBL or MBL read is saved as a BL check (quietly: no mail or bell), an SI read in
@@ -18,7 +21,9 @@ import type { BoxRow } from '../_shared/bl/blPair.ts'
 import { isScan, pdfLines, textInBox, type PdfDoc } from './reader.ts'
 import { decide, needsOurOcr, READER_VERSION, SHIP_COLS, type ShipRow } from './work.ts'
 
-const BUDGET_MS = 100_000
+const BUDGET_MS = 60_000
+const FILES_PER_RUN = 1
+const BOOKINGS_PER_RUN = 5
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const BOX_COLS = 'id, container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg'
 
@@ -51,14 +56,14 @@ Deno.serve(async (req) => {
     // a booking with a file still to be read by this reader waits for that read, so it is never filled from an older read
     const done = new Set<string>()
     const waits = (ff: string) => todo.some((f) => f.ff_shipment_id === ff && !done.has(f.doc_file_id))
-    for (const f of todo.slice(0, 8)) {
+    for (const f of todo.slice(0, FILES_PER_RUN)) {
       if (left() < 30_000) break
       const r = await readOne(db, f).catch((e: unknown) => ({ outcome: 'error' as const, detail: e instanceof Error ? e.message : String(e) }))
       filesRead++
       if (r.outcome !== 'error') done.add(f.doc_file_id)
       summary.push(`${f.slot} ${f.file_name}: ${r.outcome}${r.detail ? ` (${r.detail})` : ''}`)
     }
-    const { data: books } = await db.rpc('bl_auto_bookings_todo', { p_limit: 20 })
+    const { data: books } = await db.rpc('bl_auto_bookings_todo', { p_limit: BOOKINGS_PER_RUN })
     for (const b of (books as BookingTodo[] | null) ?? []) {
       if (left() < 10_000) break
       if (waits(b.ff_shipment_id)) continue
@@ -81,6 +86,8 @@ async function readOne(db: SupabaseClient, f: FileTodo): Promise<{ outcome: stri
     if (error) throw new Error(error.message)
   }
   const isPdf = (f.content_type ?? '').includes('pdf') || /\.pdf$/i.test(f.file_name)
+  // marked first: if the server stops this run while the PDF is being read, the file waits an hour instead of stopping every run
+  if (isPdf) await record('error', { detail: 'reading started but not finished (the server may have stopped the run)' })
   if (!isPdf) { await record('skipped', { detail: 'not a PDF: read by OCR when the booking is opened' }); return { outcome: 'skipped' } }
   const { data: blob, error: de } = await db.storage.from('ff-doc-files').download(f.storage_path)
   if (de || !blob) { await record('error', { detail: `could not download: ${de?.message ?? 'no file'}` }); return { outcome: 'error', detail: 'download' } }
