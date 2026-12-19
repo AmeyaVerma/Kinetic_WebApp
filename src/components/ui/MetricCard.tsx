@@ -59,7 +59,7 @@ export function MetricCard({ label, value, sub, tone, color, loading, to, onOpen
       )}
     </>
   )
-  const cls = `group relative block w-full overflow-hidden rounded-[14px] border bg-surface px-4 pb-3.5 pt-3.5 text-left ${active ? 'border-accent ring-2 ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]' : 'border-border'}`
+  const cls = `metric-card group relative block w-full overflow-hidden rounded-[14px] border bg-surface px-4 pb-3.5 pt-3.5 text-left ${active ? 'border-accent ring-2 ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]' : 'border-border'}`
   const hover = 'transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent'
   if (to) return <Link to={to} className={`${cls} ${hover}`} aria-busy={loading} title={title} data-testid={testId}>{body}</Link>
   if (onOpen) return <button type="button" onClick={onOpen} aria-pressed={active} aria-busy={loading} title={title} className={`${cls} ${hover}`} data-testid={testId}>{body}</button>

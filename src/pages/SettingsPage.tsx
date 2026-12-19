@@ -26,7 +26,7 @@ import { KlNumberPreviews } from '../components/kinetic/KlNumberPreviews'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
 import { useAccess } from '../lib/access'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Tabs } from '../components/ui/Tabs'
+import { Tabs, GroupedTabs } from '../components/ui/Tabs'
 import { AdminOnlyTag } from '../components/ui/AdminOnlyTag'
 import { PhoneNotifications } from '../components/settings/PhoneNotifications'
 import { CfsMailSettings } from '../components/master/CfsMailSettings'
@@ -54,6 +54,15 @@ type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'lifecycl
 /** RKS final (241): these four are personal and live on My settings at RKS. */
 const PERSONAL: TabKey[] = ['profile', 'appearance', 'security', 'notifications']
 const SAFETY_KEYS = ['settings.safety_readiness.view', 'settings.safety_bin.view', 'settings.safety_close.view', 'settings.safety_export.view', 'settings.safety_email.view']
+/** The five Settings sections (Ameya's UI fixes, 20 Dec). A tab not listed here falls into Other, so none can go missing. */
+const SETTINGS_SECTIONS: { title: string; keys: TabKey[] }[] = [
+  { title: 'Company and documents', keys: ['company', 'numbers', 'documents', 'email', 'nvocc'] },
+  { title: 'Lifecycle', keys: ['lifecycle'] },
+  { title: 'Connections', keys: ['integrations', 'zoho'] },
+  { title: 'Data and safety', keys: ['bin', 'workbooks'] },
+  { title: 'Logs and support', keys: ['logs', 'problems'] },
+]
+
 const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean; kineticOnly?: boolean; rksFinal?: boolean }[] = [
   { key: 'company', label: 'Company', admin: true },
   // Zoho panel: on RKS the Zoho connection has its own tab next to Company (it was buried under Integrations after the 11 Dec Settings tabs, so Admins could not find it).
@@ -130,7 +139,11 @@ export function SettingsPage() {
     <div>
       <PageHeader title="Settings" subtitle={isRks ? 'Company settings. Your own profile, appearance, security and notifications are under My settings in the profile menu.' : isAdmin ? 'Company and personal settings.' : 'Your profile, notifications and appearance.'} />
       {/* W1: warning card for Admins when two-step sign-in is off (for them or for another Admin) */}
-      <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />
+      {isRks ? (
+        // Ameya's UI fixes (glass design, 20 Dec): Settings in five sections instead of one long row
+        <GroupedTabs active={tab} onChange={setTab} label="Settings page" groups={SETTINGS_SECTIONS.map((g) => ({ title: g.title, tabs: tabs.filter((t) => g.keys.includes(t.key)).map((t) => ({ key: t.key, label: t.label })) }))
+          .concat([{ title: 'Other', tabs: tabs.filter((t) => !SETTINGS_SECTIONS.some((g) => g.keys.includes(t.key))).map((t) => ({ key: t.key, label: t.label })) }])} />
+      ) : <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />}
 
       <div className="mt-5 space-y-5">
         {tab === 'company' && isAdmin && (

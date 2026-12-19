@@ -11,7 +11,7 @@ export const VIZ = ['var(--viz-1)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-4
 export const IMPORT_COLOR = VIZ[0]
 export const EXPORT_COLOR = VIZ[1]
 
-const tick = { fill: 'var(--text-muted)', fontSize: 11 }
+const tick = { fill: 'var(--text-muted)', fontSize: 12 }
 const tipStyle = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12, color: 'var(--text)' }
 const tipLabel = { color: 'var(--text)', fontWeight: 600 }
 const tipItem = { color: 'var(--text-2)' }

@@ -319,8 +319,8 @@ export function BankFeed() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={flow} stackOffset="sign" margin={{ top: 4, right: 12, bottom: 0, left: 4 }} barCategoryGap="18%">
                   <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
-                  <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} tickFormatter={(d: string) => shortDate(d, today)} />
-                  <YAxis tickLine={false} axisLine={false} width={56} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} tickFormatter={(v: number) => compactAmount(v)} />
+                  <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={24} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} tickFormatter={(d: string) => shortDate(d, today)} />
+                  <YAxis tickLine={false} axisLine={false} width={56} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} tickFormatter={(v: number) => compactAmount(v)} />
                   <ReferenceLine y={0} stroke="var(--border)" />
                   <Tooltip cursor={{ fill: 'var(--surface-head)' }}
                     contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12, color: 'var(--text)' }}

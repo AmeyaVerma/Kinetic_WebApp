@@ -36,3 +36,36 @@ export function Tabs({ tabs, active, onChange }: Props) {
     </div>
   )
 }
+
+/** Ameya's UI fixes (glass design, 20 Dec): a long row of tabs in named sections. From a tablet up, each section is a captioned group
+ *  of the usual underlined tabs; on a phone it is one picker with the sections as headings, so nothing scrolls sideways.
+ *  A section with no tab the person may open is left out. */
+export function GroupedTabs({ groups, active, onChange, label = 'Section' }: { groups: { title: string; tabs: Tab[] }[]; active: string; onChange: (key: string) => void; label?: string }) {
+  const shown = groups.filter((g) => g.tabs.length > 0)
+  return (
+    <>
+      <label className="flex items-center gap-2 text-fs-body font-medium text-text-2 md:hidden">
+        {label}
+        <select value={active} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1 rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text" data-testid="grouped-tabs-pick">
+          {shown.map((g) => <optgroup key={g.title} label={g.title}>{g.tabs.map((t) => <option key={t.key} value={t.key}>{t.label}{t.badge ? ` (${t.badge})` : ''}</option>)}</optgroup>)}
+        </select>
+      </label>
+      <div role="tablist" className="hidden flex-wrap items-end gap-x-7 gap-y-3 border-b border-border md:flex">
+        {shown.map((g) => (
+          <div key={g.title} className="min-w-0" role="group" aria-label={g.title}>
+            <p className="px-3.5 pb-0.5 text-fs-caption font-semibold uppercase tracking-[0.08em] text-text-muted">{g.title}</p>
+            <div className="flex flex-wrap gap-1">
+              {g.tabs.map((t) => (
+                <button key={t.key} type="button" role="tab" aria-selected={active === t.key} onClick={() => onChange(t.key)}
+                  className={`relative -mb-px flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-fs-body font-medium transition-colors ${active === t.key ? 'border-accent text-text' : 'border-transparent text-text-muted hover:text-text'}`}>
+                  {t.label}
+                  {t.badge !== undefined && t.badge > 0 && <span className={`rounded-chip px-1.5 py-px text-fs-caption font-semibold ${active === t.key ? 'bg-accent-tint text-accent' : 'bg-surface-head text-text-2'}`}>{t.badge}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}

@@ -355,13 +355,18 @@ export function OpsBookings() {
   // Show: the scopes on All, then (RKS) the three working lists that used to be tabs
   const showValue = view === 'all' ? scope : view
   const showPick = (
-    <label className="ops-cap flex items-center gap-2">Show
+    <label className="ops-cap flex items-center gap-2">{rksCo ? 'View' : 'Show'}
       <select className="ops-input" data-testid="show-pick" value={showValue} onChange={(e) => {
         const v = e.target.value
         if (v === 'all' || SCOPES.includes(v as Scope)) { setView('all'); setScope(v as Scope) } else setView(v as View)
         setDocsOnly(false)
       }}>
         {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
+        {/* Ameya's UI fixes (glass design, 20 Dec): one View picker at RKS; Arriving this week and DSR view moved here from the tab row */}
+        {rksCo && <optgroup label="Lists">
+          <option value="arriving">Arriving this week{rows ? ` (${counts.get('arriving') ?? 0})` : ''}</option>
+          <option value="dsr">DSR view</option>
+        </optgroup>}
         {rksCo && <optgroup label="Working lists">
           <option value="bl">BL pending{blN ? ` (${blN})` : ''}</option>
           <option value="release">Release BL / on hold{releaseN ? ` (${releaseN})` : ''}</option>
@@ -385,14 +390,14 @@ export function OpsBookings() {
       </>}>
       {/* 20 Dec (page plan, Ameya "Build it"): on RKS the working lists BL pending, Release BL / on hold and Booking pending are choices
           in the Show menu, so the tab row is just All, Arriving this week and DSR view. Links like ?view=bl still open them. */}
-      <Tabs tabs={VIEWS.filter((v) => !RKS_ONLY.includes(v.id)).map((v) => ({ id: v.id, label: v.label, n: v.id === 'bl' ? blN : v.id === 'release' ? releaseN : v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={RKS_ONLY.includes(view) ? 'all' : view} onChange={(v) => { setView(v); setDocsOnly(false) }} />
+      {!rksCo && <Tabs tabs={VIEWS.filter((v) => !RKS_ONLY.includes(v.id)).map((v) => ({ id: v.id, label: v.label, n: v.id === 'bl' ? blN : v.id === 'release' ? releaseN : v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={RKS_ONLY.includes(view) ? 'all' : view} onChange={(v) => { setView(v); setDocsOnly(false) }} />}
       {savedNote && <p className="ops-note">{savedNote}</p>}
       {view === 'line' && <p className="ops-cap" data-testid="line-pending-rule">Open sea bookings with no line booking number yet. Closed and cancelled bookings are left out. A booking leaves this list once its Line booking no. is saved in Shipment details.</p>}
       {view === 'arriving' && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is this week, {fmtDay(weekOf().from)} to {fmtDay(weekOf().to)}.</p>}
       {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
       {err && <p className="ops-err">{err}</p>}
 
-      {(view === 'bl' || view === 'release') && <div className="flex items-center">{showPick}</div>}
+      {(view === 'bl' || view === 'release' || (rksCo && view === 'dsr')) && <div className="flex items-center">{showPick}</div>}
       {view === 'dsr' ? <OpsDsr /> : view === 'bl' ? <OpsBlPending onCount={setBlN} /> : view === 'release' ? <OpsReleaseHold onCount={setReleaseN} /> : <>
         {docsOnly && (
           <p className="ops-note flex items-center gap-2">
@@ -426,7 +431,7 @@ export function OpsBookings() {
             // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, POL, POD, Line, Agent, Status and ETA in the
             // middle (the Filters button hides these); Columns and Clear all on the right.
             toolbar={<>
-              {(view === 'all' || view === 'line') && showPick}
+              {(view === 'all' || view === 'line' || (rksCo && view === 'arriving')) && showPick}
               <label className="ops-cap flex items-center gap-2">Sort
                 <select className="ops-input" value={normSort(sort)} onChange={(e) => changeSort(e.target.value as Sort)}>
                   {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}

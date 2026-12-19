@@ -1,3 +1,4 @@
+import { InHero } from '../components/ui/heroSlot'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { ActualProfit } from '../components/reports/ActualProfit'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
@@ -215,7 +216,8 @@ function LegacyReportsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <InHero>
+      <div className="page-header flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <BarChart3 size={20} className="text-primary" />
@@ -237,6 +239,7 @@ function LegacyReportsPage() {
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
         </Button>
       </div>
+      </InHero>
 
       <Tabs
         tabs={[

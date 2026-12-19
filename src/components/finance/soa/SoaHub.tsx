@@ -1,3 +1,4 @@
+import { InHero } from '../../ui/heroSlot'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../../lib/supabaseClient'
@@ -186,7 +187,8 @@ export function SoaHub() {
 
   return (
     <div className="space-y-4" data-testid="soa-hub">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <InHero>
+      <div className="page-header flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><h1 className="text-fs-title font-semibold tracking-[-0.01em] text-text">Statements of account</h1><AdminTag /></div>
           <p className="mt-1 text-fs-body text-text-muted">{tab === 'customers' ? 'Pick a customer on the left. Their months open on the right.' : tab === 'reports' ? 'SOA reports.' : 'Pick an agent on the left. Their months and the next thing to do open on the right.'}</p>
@@ -205,6 +207,7 @@ export function SoaHub() {
           )}
         </div>
       </div>
+      </InHero>
 
       <div role="tablist" className="flex gap-6 border-b border-border">
         {(['agents', 'customers', 'reports'] as const).map((t) => (

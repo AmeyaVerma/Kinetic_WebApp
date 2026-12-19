@@ -15,9 +15,9 @@ import { openReportProblem } from '../ui/ReportProblem'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
 const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
-const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
+export const rksNavRank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
-const GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
+export const RKS_NAV_GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
   { key: 'main' },
   { key: 'equipment', title: 'Equipment' },
   { key: 'documents', title: 'Documents' },
@@ -57,7 +57,8 @@ function Brand({ collapsed = false }: { collapsed?: boolean }) {
   )
 }
 
-export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { collapsed?: boolean; onToggleCollapsed?: () => void } = {}) {
+/** The RKS menu items this person may open, by the same rules the side rail uses (shared with the RKS top bar). */
+export function useRksNav() {
   const approvalsPending = useApprovalCount()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -81,6 +82,11 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   // RKS HR (SQL 2050): Admins, and whoever holds the HR box (Chitra); a preview shows the previewed person's boxes.
   const hrOpen = isRks && ((role === 'admin' && !previewAs) || access.can('hr.rks.view'))
   const visible = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => i.path !== '/settings' || staffSettings).filter((i) => i.path === '/hr' ? hrOpen : i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && navShownFor(i, kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+  return { approvalsPending, user, viewAsRole, previewAs, role, overrides, kind, isRks, rksLook, access, financeOpen, staffSettings, visible }
+}
+
+export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { collapsed?: boolean; onToggleCollapsed?: () => void } = {}) {
+  const { approvalsPending, user, viewAsRole, previewAs, role, overrides, kind, isRks, rksLook, access, financeOpen, staffSettings, visible } = useRksNav()
   // Kinetic rail (audit rows 003/004): its own list and groups (KL_NAV). Each item opens by the same rules as above, for any of its modules;
   // Admin-only items (SOA & settlement, People and Permissions) never show to staff. RKS keeps the list above, unchanged.
   const isKl = kind === 'kinetic'
@@ -133,8 +139,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
             </div>
           )
         })}
-        {!isKl && GROUPS.map((g) => {
-          const items = visible.filter((i) => groupOf(i) === g.key).sort((a, b) => rank(a.path) - rank(b.path))
+        {!isKl && RKS_NAV_GROUPS.map((g) => {
+          const items = visible.filter((i) => groupOf(i) === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path))
           if (!items.length) return null
           return (
             <div key={g.key}>
@@ -229,7 +235,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   )
 }
 
-export function RksSidebar() {
+/** drawerOnly (RKS glass design, 20 Dec): the desktop menu is the top bar, so only the phone drawer is kept. */
+export function RksSidebar({ drawerOnly = false }: { drawerOnly?: boolean } = {}) {
   const { sidebarOpen, closeSidebar } = useUiStore()
   // P3: the desktop menu collapses to icons; the choice is remembered for each person (per sign-in on this device)
   const uid = useCurrentUser()?.id ?? 'anon'
@@ -240,10 +247,10 @@ export function RksSidebar() {
   useEffect(() => { if (!sidebarOpen) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSidebar() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [sidebarOpen, closeSidebar])
   return (
     <>
-      <aside className={`sticky top-0 hidden h-screen shrink-0 transition-[width] lg:block ${collapsed ? 'w-[68px]' : 'w-rail'}`}><RksSidebarContent collapsed={collapsed} onToggleCollapsed={toggle} /></aside>
+      {!drawerOnly && <aside className={`sticky top-0 hidden h-screen shrink-0 transition-[width] lg:block ${collapsed ? 'w-[68px]' : 'w-rail'}`}><RksSidebarContent collapsed={collapsed} onToggleCollapsed={toggle} /></aside>}
       {/* phone: a drawer */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="Menu">
+        <div className={`fixed inset-0 z-40 ${drawerOnly ? 'xl:hidden' : 'lg:hidden'}`} role="dialog" aria-label="Menu">
           <div className="absolute inset-0 bg-[color:var(--overlay)]" onClick={closeSidebar} />
           <aside className="absolute left-0 top-0 h-full w-[260px] max-w-[85vw] shadow-xl"><RksSidebarContent /></aside>
         </div>

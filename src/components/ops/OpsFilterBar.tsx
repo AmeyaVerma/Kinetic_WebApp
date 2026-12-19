@@ -72,10 +72,10 @@ export function DateRangePick({ label, from, to, onChange }: { label: string; fr
 export function TypeToggle({ value, onChange }: { value: '' | 'Import' | 'Export'; onChange: (v: '' | 'Import' | 'Export') => void }) {
   const opts: { v: '' | 'Import' | 'Export'; l: string }[] = [{ v: '', l: 'All' }, { v: 'Import', l: 'Import' }, { v: 'Export', l: 'Export' }]
   return (
-    <div role="group" aria-label="Import or export" className="inline-flex h-[30px] overflow-hidden rounded-[6px] border border-border">
+    <div role="group" aria-label="Import or export" className="seg inline-flex h-[30px] overflow-hidden rounded-btn border border-border max-md:h-9">
       {opts.map((o) => (
         <button key={o.l} type="button" aria-pressed={value === o.v} onClick={() => onChange(o.v)}
-          className={`px-2.5 text-[12.5px] font-medium ${value === o.v ? 'bg-[var(--accent,var(--acc))] text-[var(--surface,var(--accink))]' : 'text-text hover:bg-surface-head'}`}>
+          className={`px-2.5 text-[12.5px] font-medium ${value === o.v ? 'bg-[var(--accent,var(--acc))] text-[var(--accent-ink,var(--accink))]' : 'text-text hover:bg-surface-head'}`}>
           {o.l}
         </button>
       ))}

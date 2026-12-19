@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Ban, CheckCircle2, Flag } from 'lucide-react'
 import { fmtDate } from '../../lib/dates'
 import { useUiStore } from '../../store/useUiStore'
+import { useCompanyKind } from '../../lib/company'
 import { stepCountText } from '../../lib/lifecycleProgress'
 import { lateText } from '../../lib/stepProgress'
 import type { LifecycleVesselStatus } from '../../lib/lifecycleVessel'
@@ -82,6 +83,9 @@ export function LifecycleVesselLine({
   const effectiveReduce = (reducedMotion ?? storeReduce) || sysReduce
   const effectiveCelebrate = celebrationsEnabled ?? storeCelebrate
   const dark = theme === 'dark'
+  // RKS glass design (Ameya, 20 Dec: "make sure the colours match each ui mode too for this, love this boat"): the same boat, cranes and waves,
+  // in the glass colours: navy hull and RKS blue containers in light, a pale hull and bright blue in dark, keel red at 76%, the sailed sea blue to red.
+  const glass = useCompanyKind() === 'rks'
 
   const targetOf = (done: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, done / total)) : 0)
   const target = targetOf(stepsDone, totalSteps)
@@ -182,19 +186,31 @@ export function LifecycleVesselLine({
   const complete = totalSteps > 0 && stepsDone >= totalSteps && status !== 'cancelled'
   const dashPaused = effectiveReduce || tabHidden || status === 'hold' || status === 'cancelled' || complete
 
-  const hullMain = dark ? '#F1F5F9' : '#0F172A'
-  const hullSide = dark ? '#94A3B8' : '#334155'
-  const hullKeel = dark ? '#F87171' : '#B91C1C'
-  const funnel = dark ? '#FB923C' : '#EA580C'
-  const seaTop = mode === 'air' ? (dark ? '#243247' : '#CBD5E1') : dark ? 'rgba(45,212,191,0.20)' : '#CCFBF1'
-  const seaSide = mode === 'air' ? (dark ? '#334155' : '#94A3B8') : dark ? '#2DD4BF' : '#0D9488'
-  const craneStroke = dark ? '#7E91A8' : '#64748B'
+  const G = glass
+    ? dark
+      ? { hullMain: '#E2E8F0', hullSide: '#94A3B8', hullKeel: '#C22D24', funnel: '#F08A4B', seaTop: 'rgba(255,255,255,0.10)', seaSide: '#7BA8FF', crane: '#A3B1C6',
+          box: '#3B6FE0', boxSide: '#2A56BD', boxTop: '#F2B544', fill: 'linear-gradient(90deg, #3B6FE0, #C22D24)', wave: 'rgba(203,213,225,0.75)', splashFill: '#E0EAFF', splashRim: '#7BA8FF', window: 'rgba(255,255,255,0.10)' }
+      : { hullMain: '#0F172A', hullSide: '#334155', hullKeel: '#A71717', funnel: '#D9622B', seaTop: '#DCE6F5', seaSide: '#083FB4', crane: '#64748B',
+          box: '#083FB4', boxSide: '#062F87', boxTop: '#E9A23B', fill: 'linear-gradient(90deg, #083FB4, #A71717)', wave: '#64748B', splashFill: '#FFFFFF', splashRim: '#083FB4', window: '#FFFFFF' }
+    : null
+  const hullMain = G?.hullMain ?? (dark ? '#F1F5F9' : '#0F172A')
+  const hullSide = G?.hullSide ?? (dark ? '#94A3B8' : '#334155')
+  const hullKeel = G?.hullKeel ?? (dark ? '#F87171' : '#B91C1C')
+  const funnel = G?.funnel ?? (dark ? '#FB923C' : '#EA580C')
+  const seaTop = mode === 'air' ? (dark ? '#243247' : '#CBD5E1') : G?.seaTop ?? (dark ? 'rgba(45,212,191,0.20)' : '#CCFBF1')
+  const seaSide = mode === 'air' ? (dark ? '#334155' : '#94A3B8') : G?.seaSide ?? (dark ? '#2DD4BF' : '#0D9488')
+  const craneStroke = G?.crane ?? (dark ? '#7E91A8' : '#64748B')
+  const waveColor = G?.wave ?? craneStroke
+  const boxMain = G?.box ?? 'var(--primary)'
+  const boxSide = G?.boxSide ?? 'var(--primary-hover)'
   const danger = dark ? '#F87171' : 'var(--er)'
   const dangerBg = dark ? 'rgba(239,68,68,0.20)' : '#FEE2E2'
   const warnFill = dark ? '#FBBF24' : '#F59E0B'
   const warnStroke = dark ? '#FCD34D' : '#B45309'
-  const splashFill = dark ? '#CCFBF1' : '#FFFFFF'
-  const splashRim = dark ? '#5EEAD4' : '#0D9488'
+  const boxTop = G?.boxTop ?? warnFill
+  const splashFill = G?.splashFill ?? (dark ? '#CCFBF1' : '#FFFFFF')
+  const splashRim = G?.splashRim ?? (dark ? '#5EEAD4' : '#0D9488')
+  const bridgeFill = G?.window ?? 'var(--surface)'
 
   const spEnv = status === 'cancelled' || effectiveReduce ? 0 : splash.env
   const s1 = Math.abs(Math.sin(splash.phase))
@@ -309,11 +325,11 @@ export function LifecycleVesselLine({
         {/* sea track with the sailed part filled */}
         <div className="absolute bottom-[8px] rounded-full" style={{ left: END, right: END, height: 8, background: seaTop, boxShadow: `0 3px 0 ${seaSide}55` }}>
           {stepsDone > 0 && (
-            <div className="h-full rounded-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : 'var(--primary)', opacity: status === 'cancelled' ? 0.35 : 0.85 }} />
+            <div className="h-full rounded-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : G && mode !== 'air' ? G.fill : 'var(--primary)', opacity: status === 'cancelled' ? 0.35 : G ? 0.95 : 0.85 }} />
           )}
         </div>
         {/* 7 Dec (Phase 34): rolling waves on the sea track instead of the dashed line */}
-        <div className={`sd-waves absolute bottom-[8px] ${dashPaused ? 'paused' : ''}`} style={{ left: END, right: END, height: 8, background: craneStroke, opacity: 0.9 }} />
+        <div className={`sd-waves absolute bottom-[8px] ${dashPaused ? 'paused' : ''}`} style={{ left: END, right: END, height: 8, background: waveColor, opacity: 0.9 }} />
 
         {/* the ship (a fixed small size; only its position moves) */}
         <div className="absolute bottom-[10px]" style={{ left: shipLeft, width: 0 }}>
@@ -332,14 +348,14 @@ export function LifecycleVesselLine({
                   <path fill={hullKeel} d="M-25,2 L18,2 L26,-2 L24,4 L16,6 L-23,6 Z" />
                   <path fill={hullMain} d="M-26,-5 L16,-6 L28,-2 L25,2 L17,3 L-24,3 Z" />
                   <polygon fill={hullSide} points="-25,-5 16,-6 24,-3 18,-1 -23,-1" />
-                  <polygon fill="var(--surface)" stroke={hullMain} strokeWidth="0.9" points="-22,-5 -14,-6 -14,-16 -22,-15" />
+                  <polygon fill={bridgeFill} stroke={hullMain} strokeWidth="0.9" points="-22,-5 -14,-6 -14,-16 -22,-15" />
                   <polygon fill={craneStroke} fillOpacity="0.3" stroke={hullMain} strokeWidth="0.9" points="-14,-6 -10,-3 -10,-13 -14,-16" />
                   <polygon fill={funnel} points="-18,-16 -14,-16 -14,-21 -18,-21" />
-                  <polygon fill="var(--primary)" points="-9,-5 2,-5.5 2,-10.5 -9,-10" />
-                  <polygon fill="var(--primary-hover)" points="2,-5.5 6,-3 6,-8 2,-10.5" />
-                  <polygon fill="var(--primary)" points="4,-5.5 14,-6 14,-10 4,-9.5" />
-                  <polygon fill="var(--primary-hover)" points="14,-6 18,-3.5 18,-7.5 14,-10" />
-                  <polygon fill={warnFill} points="4,-9.5 13,-10 16.5,-7.8 7.5,-7.3" />
+                  <polygon fill={boxMain} points="-9,-5 2,-5.5 2,-10.5 -9,-10" />
+                  <polygon fill={boxSide} points="2,-5.5 6,-3 6,-8 2,-10.5" />
+                  <polygon fill={boxMain} points="4,-5.5 14,-6 14,-10 4,-9.5" />
+                  <polygon fill={boxSide} points="14,-6 18,-3.5 18,-7.5 14,-10" />
+                  <polygon fill={boxTop} points="4,-9.5 13,-10 16.5,-7.8 7.5,-7.3" />
                 </g>
               )}
             </g>
@@ -407,6 +423,7 @@ export function LifecycleListBar({
 }) {
   const pct = totalSteps > 0 ? Math.min(100, Math.max(0, Math.round((stepsDone / totalSteps) * 100))) : 0
   const cancelled = status === 'cancelled'
+  const glass = useCompanyKind() === 'rks'
   const fillColor = cancelled ? 'var(--muted)' : status === 'hold' ? 'var(--er)' : 'var(--primary)'
 
   return (
@@ -416,7 +433,7 @@ export function LifecycleListBar({
     >
       <div
         className="h-full rounded-full"
-        style={{ width: `${pct}%`, backgroundColor: fillColor }}
+        style={{ width: `${pct}%`, background: glass && !cancelled && status !== 'hold' ? 'var(--glass-bar)' : fillColor }}
       />
       <span
         className={`pointer-events-none absolute -top-3.5 -translate-x-1/2 leading-none ${cancelled ? 'opacity-40 grayscale' : ''}`}

@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
 import { PageLoading } from '../ui/Loading'
 import { TopProgress } from '../ui/TopProgress'
@@ -13,10 +13,12 @@ import { noteLocation, onFirstPage, withoutFilters } from '../../lib/arrival'
 import { NAV_ITEMS, KL_NAV, klActivePath } from './nav'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
+import { RksTopNav } from './RksTopNav'
+import { HeroSlotContext } from '../ui/heroSlot'
 import { FedrexSidebar } from './FedrexSidebar'
 import { FedrexTopbar } from './FedrexTopbar'
 import { useUiStore } from '../../store/useUiStore'
-import { applySavedTheme } from '../../lib/themePref'
+import { applySavedTheme, resyncSavedTheme } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { staffLabel } from '../../lib/rbac'
 import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
@@ -88,7 +90,36 @@ export function Layout() {
   useEffect(() => {
     if (!userId) return
     applySavedTheme(userId, (m) => { if (m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
+    // 20 Dec (Ameya): the choice made anywhere is this account's choice everywhere, so a tab shown again picks up a switch made elsewhere
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') return
+      resyncSavedTheme(userId, useUiStore.getState().themeMode, (m) => useUiStore.getState().setThemeMode(m, false))
+    }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
   }, [userId])
+
+  // RKS glass design (Ameya, 20 Dec): the page title row and Home's figures sit in the gradient hero under the top bar.
+  // The bar is see-through over the hero and takes its own glass once the page scrolls.
+  const glass = kind === 'rks'
+  const [heroEl, setHeroEl] = useState<HTMLElement | null>(null)
+  const [stuck, setStuck] = useState(false)
+  // the hero runs up under the bar, by the bar's own height (one row on a computer, two on a phone with the search row)
+  const [barEl, setBarEl] = useState<HTMLDivElement | null>(null)
+  const [barH, setBarH] = useState(56)
+  useEffect(() => {
+    if (!barEl || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setBarH(Math.round(barEl.getBoundingClientRect().height) || 56))
+    ro.observe(barEl)
+    return () => ro.disconnect()
+  }, [barEl])
+  useEffect(() => {
+    if (!glass) return
+    const on = () => setStuck(window.scrollY > 8)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [glass])
 
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
@@ -97,14 +128,16 @@ export function Layout() {
   // RKS maintenance mode: everyone except Admins sees the planned-upgrade page; Admins keep working with a banner
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />
   return (
-    <div className="flex min-h-screen bg-bg font-sans text-text">
+    <div className={`flex min-h-screen bg-bg font-sans text-text ${glass ? 'rks-app' : ''}`}>
       <UnreachableOverlay />
       <TopProgress />
       <StartScreen />
       <CompanyIntro />
-      {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar />}
+      {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar drawerOnly={glass} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        {user && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
+        {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}><RksTopNav /></div>}
+        {glass && user && <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}><div ref={setHeroEl} className="rks-hero-slot" /></section>}
+        {user && !glass && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
         {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {rksLook && !previewAs && <KycBanner />}
         {!previewAs && <BlAutoSync />}
@@ -115,7 +148,8 @@ export function Layout() {
             <button className="rounded-btn border border-current px-2 py-0.5 hover:bg-surface" onClick={() => setPreviewAs(null)}>Exit preview</button>
           </div>
         )}
-        <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 lg:p-page">
+        <HeroSlotContext.Provider value={glass ? heroEl : null}>
+        <main className={`mx-auto w-full max-w-[1480px] flex-1 px-4 lg:p-page ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6'}`}>
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
             {bounced && bounced !== pathname && (
               <div role="status" className="mb-4 rounded-card border border-border bg-surface-head px-3 py-2 text-fs-body text-text-muted" data-testid="no-access-note">
@@ -133,6 +167,7 @@ export function Layout() {
             {rksLook && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemHost /><ReportProblemButton /></>}
           </ErrorBoundary>
         </main>
+        </HeroSlotContext.Provider>
       </div>
     </div>
   )

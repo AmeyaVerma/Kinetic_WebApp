@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useInTab } from './inTab'
+import { InHero } from './heroSlot'
 
 /** Page title (20 / 600), a quiet subtitle, optional tag next to the title (e.g. <AdminOnlyTag />), and the actions on the right.
  *  Give at most one primary button in `actions`. */
@@ -15,8 +16,10 @@ export function PageHeader({ title, subtitle, actions, tag }: { title: string; s
       </div>
     )
   }
+  // RKS: the title row goes into the gradient hero (InHero renders it in place everywhere else)
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <InHero>
+    <div className="page-header mb-6 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-sans text-fs-title font-semibold tracking-[-0.01em] text-text">{title}</h1>
@@ -26,5 +29,6 @@ export function PageHeader({ title, subtitle, actions, tag }: { title: string; s
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
+    </InHero>
   )
 }

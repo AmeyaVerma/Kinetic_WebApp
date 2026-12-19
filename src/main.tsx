@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './styles/glass.css' // RKS glass design (Ameya, 20 Dec); after index.css so its RKS rules win
 import App from './App'
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'

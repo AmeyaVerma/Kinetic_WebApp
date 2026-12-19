@@ -1,3 +1,4 @@
+import { InHero } from '../components/ui/heroSlot'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useUrlSync } from '../lib/useUrlState'
@@ -149,7 +150,8 @@ export function MnrTrackingPage() {
     return (
       <Bk className="space-y-5 p-1">
         <div className="space-y-5" data-testid="mnr-page">
-          <header className="flex flex-wrap items-end justify-between gap-4">
+          <HeroOrHere inTab={inTab}>
+          <header className="page-header flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0 max-w-3xl">
               {!inTab && <h1 className="text-[22px] font-semibold tracking-[-0.01em] text-text">MNR</h1>}
               <p className={`text-[13px] leading-relaxed text-text-muted ${inTab ? '' : 'mt-1'}`}>{desc}</p>
@@ -161,6 +163,7 @@ export function MnrTrackingPage() {
               <Link to="/reports?view=mnr" className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold text-link hover:underline" data-testid="mnr-reports-link">Reports <ChevronRight size={14} aria-hidden="true" /></Link>
             </div>
           </header>
+          </HeroOrHere>
 
           {(
             <MnrPanel testId="mnr-tracking"
@@ -350,4 +353,9 @@ function BookingRow({ b, mixed, onOpen, today, q, arrow }: { b: MnrBooking; mixe
         </>)}
       </tr>
   )
+}
+
+/** Glass design (20 Dec): the MNR title row goes into the hero, except inside another page's tab, where it stays in place. */
+function HeroOrHere({ inTab, children }: { inTab: boolean; children: ReactNode }) {
+  return inTab ? <>{children}</> : <InHero>{children}</InHero>
 }

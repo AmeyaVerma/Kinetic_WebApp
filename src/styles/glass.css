@@ -1,0 +1,254 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   RKS glass design (Ameya, 20 Dec): Glass Hero (light) and Midnight Glass (dark).
+   RKS only: every rule is under html[data-tenant='rks'], which Layout sets for RKS alone, so Kinetic and Fedrex keep their look.
+   Reds are his design's reds at 76% brightness (same hue): #DC1E1E -> #A71717, #FF3B30 -> #C22D24, #EF4444 -> #B63434.
+   Menus, pop-ups and dialogs keep a solid surface so they always read; the see-through glass is only on cards in the page.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* ── Tokens: light ── */
+html[data-tenant='rks'] {
+  --bg: #F1F4F9;
+  --surface: #FFFFFF;
+  --surface-head: #F5F7FB;
+  --border: #E2E8F0;
+  --row-line: #EDF1F6;
+  --accent-tint: #E8EEFA;
+  --text: #0F172A;
+  --text-2: #1E293B;
+  --text-muted: #64748B;
+  --accent: #083FB4;
+  --accent-hover: #06318C;
+  --accent-ink: #FFFFFF;
+  --info: #083FB4;
+  --danger: #B63434;
+  --warning: #B63434;
+  --success: #067647;
+  --rks-blue: #083FB4;
+  --rks-red: #A71717;
+  --chip-transit-bg: #EEF4FF;   --chip-transit-fg: #1D4ED8;
+  --chip-arrived-bg: #E8EEFA;   --chip-arrived-fg: #083FB4;
+  --chip-hold-bg: #FBEBEB;      --chip-hold-fg: #A71717;
+  --chip-booked-bg: #F1F5F9;    --chip-booked-fg: #334155;
+  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --fs-title: 20px; --fs-section: 14px; --fs-body: 13px; --fs-table: 13px; --fs-caption: 12px;
+  --r-card: 12px; --r-btn: 8px; --r-input: 8px; --r-chip: 6px;
+  --sh: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
+  --overlay: rgba(6, 11, 26, 0.45);
+  --glass-hero: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.62), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
+    linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
+  --glass-bar: linear-gradient(90deg, #083FB4, #A71717);
+  /* the aliases below follow the tokens above on the same element */
+  --link: #083FB4;
+}
+
+/* ── Tokens: dark ── */
+html[data-tenant='rks'].dark {
+  --bg: #060B1A;
+  --surface: #0E1322;        /* solid, for menus, pop-ups and dialogs */
+  --surface-head: #141B2E;
+  --border: #252D42;
+  --row-line: #1B2235;
+  --accent-tint: #15224A;
+  --text: #F8FAFC;
+  --text-2: #CBD5E1;
+  --text-muted: #94A3B8;
+  --accent: #3B6FE0;
+  --accent-hover: #5A86E8;
+  --accent-ink: #FFFFFF;
+  --info: #7BA8FF;
+  --danger: #E4675F;
+  --warning: #E4675F;
+  --success: #6CE9A6;
+  --rks-blue: #3B6FE0;
+  --rks-red: #C22D24;
+  --chip-transit-bg: #14254A;   --chip-transit-fg: #93B4FF;
+  --chip-arrived-bg: #15224A;   --chip-arrived-fg: #7BA8FF;
+  --chip-hold-bg: #3A1518;      --chip-hold-fg: #EE8A83;
+  --chip-booked-bg: #1A2236;    --chip-booked-fg: #CBD5E1;
+  --sh: none;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --glass-bar: linear-gradient(90deg, #3B6FE0, #C22D24);
+  --link: #7BA8FF;
+}
+
+/* ── The page: light grey in light; the blue and red aurora in dark ── */
+html[data-tenant='rks'] body { background: var(--bg); }
+html[data-tenant='rks'] .rks-app { background: var(--bg); }
+html[data-tenant='rks'].dark .rks-app {
+  background:
+    radial-gradient(780px 440px at 10% 0%, rgba(8, 63, 180, 0.52), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(167, 23, 23, 0.38), transparent 70%),
+    radial-gradient(760px 460px at 80% 95%, rgba(8, 63, 180, 0.32), transparent 70%),
+    radial-gradient(640px 420px at 15% 88%, rgba(167, 23, 23, 0.22), transparent 70%),
+    #060B1A;
+  background-attachment: fixed;
+}
+
+/* ── Links read on dark ── */
+html[data-tenant='rks'].dark :is(.text-accent, .text-primary, .text-link, .bk-link, .bk-accent, .ops-link, .ops-accent):not(.bg-accent):not(.bg-primary) { color: #7BA8FF; }
+html[data-tenant='rks'].dark :is(.bk-link, .ops-link):hover { color: #A9C5FF; }
+
+/* ── Cards: 12 px corners; glass in dark ── */
+html[data-tenant='rks'] :is(.bk-card, .ops-card) { border-radius: var(--r-card); }
+html[data-tenant='rks'] :is(.bk-btn, .ops-btn) { border-radius: var(--r-btn); }
+html[data-tenant='rks'] :is(.bk-chip, .ops-chip, .ops-tag, .bk-role, .bk-admin-tag) { border-radius: var(--r-chip); }
+html[data-tenant='rks'] .metric-card { border-radius: var(--r-card); }
+html[data-tenant='rks']:not(.dark) main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):not(.absolute):not(.fixed) { box-shadow: var(--sh); }
+html[data-tenant='rks'].dark main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) {
+  background-color: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.13);
+}
+html[data-tenant='rks'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *) { border-color: rgba(255, 255, 255, 0.15); }
+/* ── Buttons: primary blue; in dark the main page button is the blue to red gradient ── */
+html[data-tenant='rks'] .ops-btn-primary, html[data-tenant='rks'] .bk-btn-primary { color: #FFFFFF; }
+html[data-tenant='rks'].dark .ops-btn { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); }
+html[data-tenant='rks'].dark .ops-btn:hover { background: rgba(255, 255, 255, 0.12); }
+html[data-tenant='rks'].dark .ops-btn.ops-btn-primary { background: var(--accent); border-color: var(--accent); }
+
+/* ── Bars: blue to red ── */
+html[data-tenant='rks'] .glass-bar { background: var(--glass-bar) !important; }
+
+/* ── Text never under 12 px (his UI fixes); body 13 px ── */
+html[data-tenant='rks'] :is(.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: 12px; }
+html[data-tenant='rks'] :is(.text-\[12\.5px\]) { font-size: 13px; }
+html[data-tenant='rks'] :is(.bk-caption, .bk-label, .bk-chip, .bk-role, .bk-admin-tag, .bk-avatar, .bk-wizard-num, .ops-cap, .ops-tag, .ops-chip, .ops-tab .n, .ops-sheet-band-n) { font-size: 12px; }
+html[data-tenant='rks'] :is(.bk-table th, .ops-table th, .ops-sheet-table th, .mnr-table th, .cd-table th) { font-size: 12px; }
+html[data-tenant='rks'] .ops-btn { font-size: 13px; }
+@media (max-width: 767px) {
+  /* the phone keeps its 13 px floor */
+  html[data-tenant='rks'] :is(.text-xs, .text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\], .text-\[12px\]) { font-size: 13px; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Top bar (56 px): logo, menu, search, company, light or dark, warnings, bell, profile.
+   It sits on the hero; once the page scrolls it takes its own glass so it stays readable.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='rks'] .rks-topnav-wrap { position: sticky; top: 0; z-index: 30; }
+/* the bar's glass is drawn by ::before (blur on the bar itself would box in the pop-ups and toasts it holds, which are fixed to the screen) */
+html[data-tenant='rks'] .rks-topnav-wrap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .2s ease;
+  background: rgba(6, 26, 77, 0.88); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.10); }
+html[data-tenant='rks'] .rks-topnav-wrap.is-stuck::before { opacity: 1; }
+html[data-tenant='rks'].dark .rks-topnav-wrap::before { opacity: 1; background: rgba(10, 18, 40, 0.55); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  html[data-tenant='rks'] .rks-topnav-wrap::before { -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); background: rgba(6, 26, 77, 0.74); }
+  html[data-tenant='rks'].dark .rks-topnav-wrap::before { background: rgba(10, 18, 40, 0.55); }
+}
+/* pop-ups in the bar and in the hero start from the normal text colour again (zero weight, so their own classes still win) */
+:where(html[data-tenant='rks'] :is(.rks-topnav-wrap, .rks-hero)) :where(.absolute, .fixed, [role='menu'], [role='listbox'], [role='dialog'], [role='tooltip']) { color: var(--text); }
+html[data-tenant='rks'] .rks-topnav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 56px; max-width: 1480px; margin: 0 auto; padding: 0 16px; color: #FFFFFF; }
+@media (min-width: 1024px) { html[data-tenant='rks'] .rks-topnav { padding: 0 var(--page-pad); } }
+html[data-tenant='rks'] .rks-nav-link {
+  display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px; border-radius: var(--r-btn);
+  font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.80); white-space: nowrap; transition: background-color .15s ease, color .15s ease;
+}
+html[data-tenant='rks'] .rks-nav-link:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.10); }
+html[data-tenant='rks'] .rks-nav-link.is-active { color: #FFFFFF; font-weight: 600; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
+html[data-tenant='rks'] .rks-icon-btn { height: 36px; width: 36px; align-items: center; justify-content: center; border-radius: var(--r-btn); color: rgba(255, 255, 255, 0.88); }
+html[data-tenant='rks'] .rks-icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+html[data-tenant='rks'] .rks-avatar {
+  display: inline-flex; height: 34px; width: 34px; align-items: center; justify-content: center; border-radius: 999px;
+  font-size: 12px; font-weight: 700; color: #FFFFFF; background: linear-gradient(135deg, #083FB4, #A71717); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+}
+html[data-tenant='rks'].dark .rks-avatar { background: linear-gradient(135deg, #3B6FE0, #C22D24); }
+/* the tools' own buttons (company, light or dark, warnings, bell) turn white on the bar; their pop-ups keep the solid surface */
+html[data-tenant='rks'] .rks-topnav-tools > :is(div, span) > button,
+html[data-tenant='rks'] .rks-topnav-tools > button { color: rgba(255, 255, 255, 0.88); border-color: rgba(255, 255, 255, 0.24); background-color: transparent; }
+html[data-tenant='rks'] .rks-topnav-tools > :is(div, span) > button:hover,
+html[data-tenant='rks'] .rks-topnav-tools > button:hover { color: #FFFFFF; background-color: rgba(255, 255, 255, 0.12); }
+html[data-tenant='rks'] .rks-topnav-tools > :is(div, span) > button :is(svg, span):not(.bg-danger):not([class*='bg-']) { color: inherit; }
+/* search: a glass field */
+html[data-tenant='rks'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) {
+  background-color: rgba(255, 255, 255, 0.12) !important; border-color: rgba(255, 255, 255, 0.22) !important; color: #FFFFFF !important; padding-top: 8px; padding-bottom: 8px;
+}
+html[data-tenant='rks'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file'])::placeholder { color: rgba(255, 255, 255, 0.70) !important; }
+html[data-tenant='rks'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):focus { background-color: rgba(255, 255, 255, 0.18) !important; outline-color: rgba(255, 255, 255, 0.6) !important; }
+html[data-tenant='rks'] .rks-search > div > svg { color: rgba(255, 255, 255, 0.75); }
+html[data-tenant='rks'] .rks-search > div > kbd { background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.24); color: rgba(255, 255, 255, 0.80); }
+html[data-tenant='rks'] .rks-search > div > button { color: rgba(255, 255, 255, 0.85); }
+html[data-tenant='rks'] .rks-search > div { max-width: none; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Hero: the gradient band (light) or the aurora (dark) with the page title, its buttons and, on Home, the figures.
+   Pages put their title row here through PageHeader; everything in a pop-up keeps its normal colours.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='rks'] .rks-hero { position: relative; color: #FFFFFF; background: var(--glass-hero); margin-top: -56px; padding-top: 56px; }
+html[data-tenant='rks'].dark .rks-hero { background: transparent; }
+html[data-tenant='rks'].dark .rks-hero-slot:not(:empty) { padding-bottom: 8px; }
+html[data-tenant='rks'] .rks-hero-slot { display: flex; flex-direction: column; gap: 16px; max-width: 1480px; margin: 0 auto; padding: 14px 16px 26px; }
+@media (min-width: 1024px) { html[data-tenant='rks'] .rks-hero-slot { padding: 18px var(--page-pad) 30px; } }
+html[data-tenant='rks'] .rks-hero-slot:empty { padding: 0 0 10px; }
+html[data-tenant='rks'] .rks-hero-slot > .page-header { order: 0; margin: 0; border: 0; padding-bottom: 0; }
+html[data-tenant='rks'] .rks-hero-slot > :not(.page-header) { order: 1; }
+html[data-tenant='rks'] .rks-hero .page-header > div:first-child h1 { font-family: var(--font-sans); font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; }
+@media (max-width: 767px) { html[data-tenant='rks'] .rks-hero .page-header > div:first-child h1 { font-size: 21px; line-height: 27px; } }
+html[data-tenant='rks'] .rks-hero .page-header > div:first-child p { font-size: 13px; line-height: 1.45; color: rgba(255, 255, 255, 0.78); }
+html[data-tenant='rks'] .rks-hero .page-header > div:first-child :is(a, button, .text-accent, .text-primary, .text-link, .ops-link, .bk-link):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  color: #FFFFFF; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.45); text-underline-offset: 3px;
+}
+html[data-tenant='rks'] .rks-hero .page-header > div:first-child :is(a, button):hover { text-decoration-color: #FFFFFF; }
+html[data-tenant='rks'] .rks-hero .page-header > div:first-child :is(.text-danger, .ops-danger, .bk-danger) { color: #FFB1AA; }
+html[data-tenant='rks'] .rks-hero .page-header > div:first-child :is(.text-warning, .ops-warn, .bk-warning) { color: #FFC9A8; }
+html[data-tenant='rks'] .rks-hero .page-header > div:first-child .shimmer { background: rgba(255, 255, 255, 0.2); }
+
+/* what is not in a pop-up: plain text goes white */
+html[data-tenant='rks'] .rks-hero-slot :is(.text-text, .text-heading, .text-ink, .text-body, .text-text-2, .ops-text2, .bk-text-2):not(:is([role='menu'], [role='listbox'], [role='dialog'], [role='tooltip'], .absolute, .fixed, .bg-surface, .bg-card) *):not(.bg-surface) { color: #FFFFFF; }
+html[data-tenant='rks'] .rks-hero-slot :is(.text-text-muted, .text-muted, .text-mut, .ops-muted, .ops-cap, .bk-caption, .bk-muted):not(:is([role='menu'], [role='listbox'], [role='dialog'], [role='tooltip'], .absolute, .fixed, .bg-surface, .bg-card) *) { color: rgba(255, 255, 255, 0.75); }
+
+/* light chips and icons in the title row turn glass and white */
+html[data-tenant='rks'] .rks-hero-slot :is(.bg-surface-head, .bg-surface-2):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, button, a) *):not(button):not(a) { background-color: rgba(255, 255, 255, 0.12); }
+html[data-tenant='rks'] .rks-hero .page-header svg:is(.text-primary, .text-accent):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) { color: #FFFFFF; }
+html[data-tenant='rks'] .rks-hero .page-header :is(.text-link):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) { color: #FFFFFF; }
+
+/* the title row's buttons: main button white with blue text (light) or the blue to red gradient (dark); the rest glass */
+html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: #FFFFFF; border-color: #FFFFFF; color: #083FB4; font-weight: 600; box-shadow: 0 6px 18px rgba(6, 26, 77, 0.25);
+}
+html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) * { color: inherit; }
+html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { background: #EEF3FF; }
+html[data-tenant='rks'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: linear-gradient(90deg, #3B6FE0, #C22D24); border-color: transparent; color: #FFFFFF; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+html[data-tenant='rks'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { filter: brightness(1.08); }
+html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
+  background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.26); color: #FFFFFF;
+}
+html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *):hover { background-color: rgba(255, 255, 255, 0.20); }
+html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface) *) :is(svg, span):not([class*='bg-']) { color: inherit; }
+html[data-tenant='rks'].dark .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
+  background-color: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.18);
+}
+/* a disabled main button still reads as disabled */
+html[data-tenant='rks'] .rks-hero .page-header > div:last-child button:disabled { opacity: 0.55; }
+
+/* figures in the hero (Home): glass cards with white text */
+html[data-tenant='rks'] .rks-hero-slot .metric-card {
+  --accent: #9DBBFF; --danger: #FFB1AA; --warning: #FFC9A8; --success: #A7F3D0;
+  background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.22); box-shadow: none;
+}
+html[data-tenant='rks'] .rks-hero-slot .metric-card:hover { background-color: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.40); }
+html[data-tenant='rks'].dark .rks-hero-slot .metric-card { background-color: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.15); }
+html[data-tenant='rks'].dark .rks-hero-slot .metric-card:hover { background-color: rgba(255, 255, 255, 0.08); }
+html[data-tenant='rks'] .rks-hero-slot .metric-card :is(.text-text, .text-text-2) { color: #FFFFFF; }
+html[data-tenant='rks'] .rks-hero-slot .metric-card .text-text-muted { color: rgba(255, 255, 255, 0.74); }
+html[data-tenant='rks'] .rks-hero-slot .metric-card .text-danger { color: #FFB1AA; }
+html[data-tenant='rks'] .rks-hero-slot .metric-card .text-warning { color: #FFC9A8; }
+html[data-tenant='rks'] .rks-hero-slot .metric-card .text-success { color: #A7F3D0; }
+html[data-tenant='rks'] .rks-hero-slot .metric-card .text-accent { color: #CFE0FF; }
+html[data-tenant='rks'] .rks-hero-slot .metric-card .shimmer { background: rgba(255, 255, 255, 0.18); }
+html[data-tenant='rks'] .rks-hero-slot .metric-card:focus-visible { outline-color: #FFFFFF; }
+
+/* phone: the bar has two rows (menu and tools, then search), so its pop-ups open under both */
+@media (max-width: 767px) {
+  html[data-tenant='rks'] header .rks-avatar { min-height: 36px; min-width: 36px; height: 36px; width: 36px; }
+}
+@media (max-width: 639px) {
+  html[data-tenant='rks'] .rks-topnav-wrap .max-sm\:top-\[4\.25rem\] { top: 7.25rem; }
+}
+
+/* print: no hero colours on paper */
+@media print {
+  html[data-tenant='rks'] .rks-topnav-wrap { display: none; }
+  html[data-tenant='rks'] .rks-hero { background: none; color: #000; margin: 0; padding: 0; }
+  html[data-tenant='rks'] .rks-hero .page-header h1 { color: #000; }
+}

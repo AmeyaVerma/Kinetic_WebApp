@@ -1,3 +1,4 @@
+import { InHero } from '../ui/heroSlot'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -378,7 +379,7 @@ function AdminHome() {
           <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>
         </>}>
         {err && <p className="ops-err">{err}</p>}
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" data-testid="home-ops-cards">
+        <InHero><div className="rks-hero-kpis grid grid-cols-2 gap-3 xl:grid-cols-4" data-testid="home-ops-cards">
           <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
           <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/freight?view=all&stage=transit'} />
           <Stat label="Free days" value={ready ? endingBookings : undefined} tone={ready && underDetention ? 'danger' : ready && ending!.length ? 'warn' : undefined}
@@ -386,7 +387,7 @@ function AdminHome() {
           <Stat label="BL pending" value={bl === undefined ? undefined : bl === null ? '—' : bl.n}
             tone={bl && bl.red ? 'danger' : bl && bl.n ? 'warn' : undefined}
             note={bl === null ? 'Could not load' : bl ? (bl.red ? `${bl.red} red · not surrendered, released or handed in` : 'Not surrendered, released or handed in') : ''} to={'/freight?view=bl'} />
-        </div>
+        </div></InHero>
 
         <section>
           <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money</h2><AdminOnly /></div>
@@ -427,14 +428,14 @@ function AdminHome() {
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>
       </>}>
       {err && <p className="ops-err">{err}</p>}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <InHero><div className="rks-hero-kpis grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
         <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/freight?view=all&stage=transit'} />
         <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
         <button type="button" className="block w-full text-left" onClick={() => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS))} aria-label="Open the close requests in the bell">
           <Stat label="Close requests" value={ready ? approvals : undefined} tone={ready && approvals ? 'accent' : undefined} note="Waiting for your decision" />
         </button>
-      </div>
+      </div></InHero>
 
       <section>
         <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
@@ -677,13 +678,13 @@ function StaffHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()}
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <InHero><div className="rks-hero-kpis grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Open bookings" value={ready ? liveAll.length : undefined} note="Every live booking" to={'/freight?view=open'} />
         <Stat label="Arriving in 7 days" value={ready ? liveAll.filter((b) => { const d = isoDay(b.eta); return !!d && d >= today && d <= addDays(today, 7) }).length : undefined} note="POD ETA in the next 7 days" to={'/freight?view=arriving'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
           note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to={'/detention?max=3'} />
         <Stat label="My requests" value={ready ? requests : undefined} note="Close requests waiting for an Admin" to={'/my-requests'} />
-      </div>
+      </div></InHero>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
         <MyDay />

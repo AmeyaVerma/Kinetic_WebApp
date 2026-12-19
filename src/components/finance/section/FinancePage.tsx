@@ -1,3 +1,4 @@
+import { InHero } from '../../ui/heroSlot'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { PageHeader } from '../../ui/PageHeader'
@@ -133,7 +134,9 @@ export function FinancePage() {
       <div className="flex gap-7" data-testid="finance-section">
         <RksFinanceNav show={show} admin={full} />
         <div className="min-w-0 flex-1 space-y-5">
-          <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+          {/* glass design (20 Dec): the title row sits in the gradient hero */}
+          <InHero>
+          <header className="page-header flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
                 Finance{head.group && <><span className="text-border">/</span><span className={head.adminOnly ? 'text-warning' : ''}>{head.group}</span></>}
@@ -142,6 +145,7 @@ export function FinancePage() {
             </div>
             {!pathname.endsWith('/no-dues') && !pathname.endsWith('/bank') && <RksPeriodBar currency={head.adminOnly || pathname.includes('/reports/')} />}
           </header>
+          </InHero>
           {body}
         </div>
       </div>
