@@ -14,6 +14,8 @@ import { FleetHealth } from '../../components/kinetic/fleet/FleetHealth'
 import { healthFilterLabel, matchesHealth, type HealthFilter } from '../../components/kinetic/fleet/fleetHealthFilter'
 import { ageYears, builtText, GRADE_COLOR, hasFloorIssue } from './klFleetHealth'
 import { portShown } from '../../lib/portDisplay'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 /**
  * K08 Fleet: every box in exactly one state. States come from depot moves and booking events (1002), never typed.
@@ -46,7 +48,8 @@ export function nextStep(b: KlBox, days: number | null): string {
 export function FleetPage() {
   const admin = useIsAdminView()
   const [data, setData] = useState<{ boxes: KlBox[]; live: boolean; error: string | null } | null>(null)
-  const [tab, setTab] = useState<Tab>('all')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<Tab>(useInTab() ? 'sub' : 'tab', 'all')
   const [q, setQ] = useState('')
   const [port, setPort] = useState('')
   const [type, setType] = useState('')

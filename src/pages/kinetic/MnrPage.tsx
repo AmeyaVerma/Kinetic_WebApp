@@ -19,6 +19,8 @@ import {
   STAGE_LABEL, linesPayload, loadDepots, loadMnrBoard, loadMnrLines, loadRepairableBoxes,
   type ChargeTo, type LineDraft, type MnrJob, type MnrLine, type MnrStage,
 } from './klMnr'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 /**
  * K12 Maintenance and repair (Kinetic, 1008). The depot's estimate comes in; M&R types the repair lines (no amounts) and
@@ -48,7 +50,8 @@ export function MnrPage() {
   const { seesAmounts } = useKlMoney()
   const mayWork = admin || can('mnr.jobs.use') || can('mnr.fleet.use')
   const [board, setBoard] = useState<{ jobs: MnrJob[]; missing: boolean; error: string | null } | null>(null)
-  const [tab, setTab] = useState<TabKey>('open')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<TabKey>(useInTab() ? 'sub' : 'tab', 'open', (v) => ['waiting_approval', 'in_repair', 'to_recover', 'closed'].includes(v))
   const [sel, setSel] = useState<string | null>(null)
   const [opening, setOpening] = useState(false)
   const [msg, setMsg] = useState('')

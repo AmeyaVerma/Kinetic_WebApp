@@ -1,7 +1,7 @@
 // Plan 18 Dec S1-S3 rules (src/lib/sharedSession.ts, src/lib/companyAddress.ts). Run: node tests/subdomains/run.mjs
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`) };
 import { sharedSessionOn, splitChunks, joinChunks, parseCookies, isShippingdeskHost } from '../../src/lib/sharedSession.ts';
-import { companyAddressKind, addressMovesOn, companyAddressUrl, homeAddressFor, switchAddressFor } from '../../src/lib/companyAddress.ts';
+import { companyAddressKind, addressMovesOn, companyAddressUrl, homeAddressFor, keptPath, switchAddressFor } from '../../src/lib/companyAddress.ts';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, e.message); process.exitCode = 1; } };
@@ -58,5 +58,14 @@ t('S3 (2,3) picked company opens on its own address', () => {
   eq(switchAddressFor('rks.shippingdesk.in', 'rks', true), null);
   eq(switchAddressFor('www.shippingdesk.in', 'rks', false), null);
   eq(switchAddressFor('localhost', 'rks', false), null);
+});
+t('Reload (Ameya 19 Dec): a company picked in front of a page opens that page, not Home', () => {
+  eq(keptPath('/freight/RKSF2627000001', '?tab=invoicing', ''), '/freight/RKSF2627000001?tab=invoicing');
+  eq(keptPath('/mnr-tracking', '?tab=Export&f=over', '#x'), '/mnr-tracking?tab=Export&f=over#x');
+  eq(keptPath('/', '', ''), '/');
+  eq(keptPath('/login', '?a=1', ''), '/');
+  eq(keptPath('/companies', '', ''), '/');
+  eq(keptPath('/agent/login', '', ''), '/');
+  eq(keptPath('', '', ''), '/');
 });
 console.log(`${n} subdomain checks passed`);

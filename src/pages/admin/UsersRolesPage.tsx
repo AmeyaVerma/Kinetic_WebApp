@@ -37,14 +37,17 @@ import type { Access } from '../../lib/rbac'
 import type { Role } from '../../lib/types'
 import type { AppUser } from '../../store/useAuthStore'
 import { USER_TONE as STATUS_TONE } from '../../lib/statusTone'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 
 export function UsersRolesPage() {
   // RKS (19 Dec, Ameya: "change people and permissions to permissions only"): People, Salary and Add people and KYC moved to the HR page
-  // (/hr, SQL 2050); this page is Permissions, and opens on the Permissions tab.
+  // (/hr, SQL 2050); this page is Permissions, and opens on the Permissions tab (an old link to a moved tab opens Permissions too).
   const rksCo = useCompanyKind() === 'rks'
-  const [tab, setTab] = useState(rksCo ? 'roles2' : 'people2')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', rksCo ? 'roles2' : 'people2', (v) => !rksCo || !['people2', 'salary', 'access'].includes(v))
   const rks = useRksLook() // P0: Kinetic uses the RKS people and ticks pages
   const ticks = useTicksOn()
   const kineticCo = useCompanyKind() === 'kinetic'

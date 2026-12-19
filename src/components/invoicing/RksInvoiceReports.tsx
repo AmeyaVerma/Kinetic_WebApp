@@ -13,6 +13,7 @@ import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
+import { useUrlParam } from '../../lib/useUrlState'
 
 /**
  * RKS invoice and payment reports (SQL 1610 + 1611, Ameya 19 Dec 2026). Shown in Invoicing > Reports and in Finance > Invoice payments.
@@ -72,7 +73,8 @@ export function RksInvoiceReports() {
   const [gaps, setGaps] = useState<Gap[] | null>(null)
   const [err, setErr] = useState('')
   const [err11, setErr11] = useState('')
-  const [view, setView] = useState<View>('status')
+  // Ameya (19 Dec): the report shown stays in the address (?iview=), so a reload keeps it
+  const [view, setView] = useUrlParam<View>('iview', 'status', (v) => ['outstanding', 'received', 'tds', 'mix', 'nopay'].includes(v))
   const [party, setParty] = useState('')
   const [pol, setPol] = useState('')
   const [pod, setPod] = useState('')

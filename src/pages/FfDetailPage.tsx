@@ -8,7 +8,7 @@ import { CostingSheet } from '../components/ff/CostingSheet'
 import { BookingUnlock } from '../components/ff/BookingUnlock'
 import { SendButton } from '../components/ui/SendButton'
 import { useEffect, useState } from 'react'
-import { useParams, useSearchParams, Link } from 'react-router-dom'
+import { useParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { useFfKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
@@ -67,6 +67,7 @@ import {
 import { HAZMAT_FIELD_LABELS } from '../lib/types'
 import { mockAgents } from '../mocks/masters'
 import type { BookingWorkflowStatus, FfShipment, HazmatDetails, HazmatStatus } from '../lib/types'
+import { useUrlParam } from '../lib/useUrlState'
 
 // RKS: Agent details is merged into Shipment details, and Rates (sell only) is its own tab.
 const RKS_TABS = [
@@ -105,11 +106,8 @@ function FfDetailPageClassic() {
   const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }[]; nonce: number } | undefined>()
   const me0 = useCurrentUser()
   // Opens on Overview; a link may ask for a tab (?tab=invoicing).
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState(() => {
-    const asked = params.get('tab')
-    return TABS.concat(RKS_TABS).some((t) => t.key === asked) ? (asked as string) : 'overview'
-  })
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
+  const [tab, setTab] = useUrlParam('tab', 'overview', (asked) => TABS.concat(RKS_TABS).some((t) => t.key === asked))
   // Ameya (Dec 12): staff must not see sell rates, so nothing prefills a staff invoice from the rates.
   const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments } = useDataStore()
 

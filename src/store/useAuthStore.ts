@@ -13,7 +13,7 @@ import { forgetThisDevice } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { forgetOpenCompany } from '../lib/loadingBrand'
 import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setStaffCompany, setTabCompany, signInErrorFor, tabCompanyKind, type LoginCheck } from '../lib/portalHost'
-import { addressMovesOn, companyAddressKind, companyAddressUrl, homeAddressFor, switchAddressFor } from '../lib/companyAddress'
+import { addressMovesOn, companyAddressKind, companyAddressUrl, homeAddressFor, keptPath, switchAddressFor } from '../lib/companyAddress'
 import { companyKindOf, type CompanyKind } from '../lib/companyKind'
 import { cookieStorage } from '../lib/sharedSession'
 import { disablePush } from '../lib/push'
@@ -618,9 +618,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     // S3 (2, 3): on shippingdesk.in a picked company opens on its own address (picker card on www, top-bar switch on
     // rks.). The session is shared by every address (S1), so the person arrives signed in.
+    // Ameya (19 Dec): when the chooser came up in front of a page (a reload or a link opened in a new tab, where this tab
+    // had no company picked yet), the picked company opens that same page, not Home. A switch from the top bar still
+    // starts at Home, since the page on screen belongs to the other company.
+    const keep = !get().activeCompanyId ? keptPath(window.location.pathname, window.location.search, window.location.hash) : '/'
     const target = switchAddressFor(window.location.hostname, get().companies.find((c) => c.id === companyId)?.kind ?? null, addressMovesOn())
     if (target) {
-      window.location.assign(companyAddressUrl(target, '/'))
+      window.location.assign(companyAddressUrl(target, keep))
       return
     }
 
@@ -629,7 +633,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
        stale booking shown under the wrong company is a GST problem, not a
        cosmetic one. So the session restarts outright (without mutating
        activeCompanyId on the unloading page, so the fresh load plays the intro). */
-    if (typeof window !== 'undefined') window.location.assign('/')
+    if (typeof window !== 'undefined') window.location.assign(keep)
     else set({ activeCompanyId: companyId, viewAsRole: null, previewAs: null })
   },
 

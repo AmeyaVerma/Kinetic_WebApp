@@ -18,6 +18,8 @@ import {
   DND_DEFAULT_FREE_DAYS, dndRpc, dndState, dndStateLabel, loadDndBoard, loadFreeDays, loadImportSlabRule, loadTariffHistory, loadTariffs,
   rateText, slabDays, slabName, type DndRow, type DndState, type DndTariff, type DndTariffChange, type DndWaiver, loadWaivers,
 } from './klDnd'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 /**
  * K13 Free days and D&D. Detention runs on boxes, per booking. Free days come from the booking, its CRO, the customer's
@@ -38,7 +40,8 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { seesAmounts } = useKlMoney()
   const [board, setBoard] = useState<{ rows: DndRow[]; missing: boolean; error: string | null } | null>(null)
   const [waivers, setWaivers] = useState<DndWaiver[]>([])
-  const [tab, setTab] = useState<Tab>('running')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<Tab>(useInTab() ? 'sub' : 'tab', 'running', (v) => ['export', 'import', 'waivers', 'tariffs'].includes(v))
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [msg, setMsg] = useState<{ text: string; bookings?: string[]; bad?: boolean } | null>(null)

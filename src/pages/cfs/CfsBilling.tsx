@@ -11,6 +11,8 @@ import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { profitTone } from '../../lib/profitTone'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string }
 interface Note_ { id: string; kind: 'credit' | 'debit'; note_no: string; note_date: string; invoice_id: string | null; bill_id: string | null; partner_code: string | null; amount: number; gst: number; reason: string; status: 'pending' | 'approved' | 'rejected'; decided_by_name: string | null; created_by_name: string | null }
@@ -26,7 +28,8 @@ export function CfsInvoicesPage() {
   const invs = useRows<Inv>('cfs_invoices', { order: 'invoice_date', limit: 5000 })
   const notes = useRows<Note_>('cfs_notes', { order: 'created_at', limit: 5000 })
   const bills = useRows<Bill>('cfs_bills', { limit: 5000 })
-  const [tab, setTab] = useState<'inv' | 'notes' | 'age' | 'margin'>('inv')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<'inv' | 'notes' | 'age' | 'margin'>(useInTab() ? 'sub' : 'tab', 'inv', (v) => ['notes', 'age', 'margin'].includes(v))
   const [err, setErr] = useState<string | null>(null)
   const [noteOpen, setNoteOpen] = useState(false)
   const approved = (id: string) => notes.rows.filter((n) => n.invoice_id === id && n.status === 'approved').reduce((s, n) => s + (n.kind === 'credit' ? n.amount + n.gst : -(n.amount + n.gst)), 0)

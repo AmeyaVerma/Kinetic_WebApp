@@ -306,7 +306,7 @@ export async function layoutOf(src: BlSource, onProgress?: (m: string) => void):
   return layoutKeyOf(lines)
 }
 
-export async function loadLayoutHints(slot: 'HBL' | 'MBL'): Promise<LayoutHint[]> {
+export async function loadLayoutHints(slot: string): Promise<LayoutHint[]> {
   const { data } = await supabase.from('bl_layout_hints').select('id, slot, layout_key, layout_name, field, page, x0, y0, x1, y1, sample').eq('slot', slot)
   return ((data as LayoutHint[] | null) ?? []).map((h) => ({ ...h, x0: Number(h.x0), y0: Number(h.y0), x1: Number(h.x1), y1: Number(h.y1) }))
 }

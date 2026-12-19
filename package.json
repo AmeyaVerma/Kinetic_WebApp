@@ -13,7 +13,7 @@
     "test:booking": "node tests/booking/rebate.test.mjs && node tests/home/run.mjs && node tests/soa/run.mjs && node tests/booking/readback.mjs",
     "test:smoke": "node tests/smoke/run.mjs",
     "test:mnr": "node tests/mnr/run.mjs",
-    "test:bl": "node tests/booking/bl-reader.test.mjs && node tests/booking/bl-sync.test.mjs && node tests/booking/bl-auto.test.mjs && node tests/booking/bl-auto-server.test.mjs && node tests/booking/bl-one-doc.test.mjs",
+    "test:bl": "node tests/booking/bl-reader.test.mjs && node tests/booking/bl-sync.test.mjs && node tests/booking/bl-auto.test.mjs && node tests/booking/bl-auto-server.test.mjs && node tests/booking/bl-one-doc.test.mjs && node tests/booking/cmp-show-where.test.mjs",
     "bl:shared": "node scripts/bl-shared.mjs",
     "test:zoho-feed": "node tests/zoho/bank-feed.test.mjs",
     "test:zoho-books": "node tests/zoho/books-sync.test.mjs",
