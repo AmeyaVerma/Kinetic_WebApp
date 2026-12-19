@@ -7,6 +7,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { mailtoLink } from '../../lib/jobOrder'
 import type { Booking } from '../../lib/types'
+import { withCheckLine } from '../../lib/send'
+import { systemCheckLine, type CheckLine } from '../../lib/systemCheck'
 import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { loadBookingBoxes } from '../../pages/kinetic/klBookings'
 import { currentCro, hblNumber } from './klBookingRules'
@@ -66,6 +68,14 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
   const [body, setBody] = useState('')
   const [opened, setOpened] = useState(false)
   const [copied, setCopied] = useState(false)
+  // change 8 (1760): the DO mail ends with "Approved by system" when the DO passed the payment and TDS checks; a failed check says why
+  const [check, setCheck] = useState<CheckLine | null>(null)
+  useEffect(() => {
+    if (kind !== 'do' || !booking.dbId) return
+    let live = true
+    void systemCheckLine('bookings', booking.dbId).then((c) => { if (live) setCheck(c) })
+    return () => { live = false }
+  }, [kind, booking.dbId])
 
   useEffect(() => {
     let live = true
@@ -118,8 +128,8 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
     setTo([tpl.to, extraTo].map((x) => x.trim()).filter(Boolean).join('; '))
     setCc(tpl.cc)
     setSubject(fillKlMail(tpl.subject, facts))
-    setBody(fillKlMail(tpl.body, facts))
-  }, [tpl, facts, extraTo])
+    setBody(withCheckLine(fillKlMail(tpl.body, facts), check?.line ?? null))
+  }, [tpl, facts, extraTo, check])
 
   const gaps = useMemo(() => (tpl && facts ? klMailGaps(tpl, facts) : []), [tpl, facts])
   const openOutlook = () => {
@@ -157,6 +167,8 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
           <label className="block text-[11px] text-muted">Mail
             <textarea className="mt-1 w-full rounded-btn border border-line bg-surface px-3 py-2 text-sm" rows={14} value={body} onChange={(e) => setBody(e.target.value)} />
           </label>
+          {kind === 'do' && check?.line && <p className="text-[11px] text-muted" data-testid="kl-do-check-line">The mail ends with "{check.line}"</p>}
+          {kind === 'do' && !check?.line && check?.failed && <p className="rounded-btn border border-line bg-surface-2 px-3 py-2 text-xs text-accent-orange" data-testid="kl-do-check-failed">No Approved by system line on this mail: {check.failed}</p>}
           <p className="text-[11px] text-muted">Nothing is sent from here. Open the mail in Outlook, attach the {meta.label}{kind === 'arrival' ? '' : ' file'}, check it and press Send there.{opened ? ' The mail was opened in Outlook.' : ''}</p>
         </div>
       )}
