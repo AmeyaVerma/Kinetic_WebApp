@@ -313,7 +313,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
               </div>
 
               {editDate === s.code && s.code && shipment.dbId && (
-                <StepDateEditor ffId={shipment.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
+                <StepDateEditor ffId={shipment.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' || s.code === 'imp_obl_received' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
                   onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg('Date saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
               )}
               {openGrid === s.id && s.container_field && shipment.dbId && (
