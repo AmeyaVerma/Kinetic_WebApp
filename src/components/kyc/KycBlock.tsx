@@ -4,7 +4,7 @@ import { ShieldAlert, ShieldOff } from 'lucide-react'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { useFfKind } from '../../lib/company'
-import { blockReason, endOverride, grantOverride, setKycBlock, useFfGate, useKycBlockSettings, useOverrides, usePartyGate } from '../../lib/kycBlock'
+import { blockReason, endOverride, grantOverride, setKycBlock, useFfGate, useKlBookingGate, useKycBlockSettings, useOverrides, usePartyGate, type FfGate } from '../../lib/kycBlock'
 
 /** Same place as the KYC badge's link: RKS customer page "Documents and KYC" tab, else the party master's Documents tab. */
 function useChecklistLink(): (id: string) => string {
@@ -73,7 +73,15 @@ export function PartyKycBlockLine({ partyId, partyName, what }: { partyId: strin
  *  - a booking whose documents and invoices are blocked: the banner says so and why.
  */
 export function FfKycBanner({ ffDbId, className = '' }: { ffDbId: string | null | undefined; className?: string }) {
-  const g = useFfGate(ffDbId)
+  return <BookingKycBanner g={useFfGate(ffDbId)} className={className} />
+}
+
+/** 1730: the same red banner on a Kinetic NVOCC booking (bookings table). */
+export function KlKycBanner({ bookingDbId, className = '' }: { bookingDbId: string | null | undefined; className?: string }) {
+  return <BookingKycBanner g={useKlBookingGate(bookingDbId)} className={className} />
+}
+
+function BookingKycBanner({ g, className }: { g: FfGate | null; className: string }) {
   const partyLink = useChecklistLink()
   if (!g || !(g.banner || g.blocked)) return null
   return (

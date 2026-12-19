@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { mailtoLink } from '../../lib/jobOrder'
 import type { Booking } from '../../lib/types'
+import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { loadBookingBoxes } from '../../pages/kinetic/klBookings'
 import { currentCro, hblNumber } from './klBookingRules'
 import {
@@ -23,6 +24,9 @@ export function KlSendMenu({ booking }: { booking: Booking }) {
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<KlMailKind | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, the three mails are grey with the reason
+  const kyc = useKlBookingGate(booking.dbId)
+  const kycWhy = kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : null
   useEffect(() => {
     if (!open) return
     const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
@@ -36,11 +40,13 @@ export function KlSendMenu({ booking }: { booking: Booking }) {
       {open && (
         <div role="menu" className="absolute left-0 z-30 mt-1 w-64 rounded-card border border-line bg-surface p-1 shadow-card">
           {KL_MAIL_KINDS.map((k) => (
-            <button key={k.kind} type="button" role="menuitem" className="block w-full rounded-btn px-3 py-2 text-left text-[13px] hover:bg-surface-2"
+            <button key={k.kind} type="button" role="menuitem" className="block w-full rounded-btn px-3 py-2 text-left text-[13px] hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+              disabled={!!kycWhy} title={kycWhy ?? undefined}
               onClick={() => { setKind(k.kind); setOpen(false) }}>
               <span className="font-medium text-heading">{k.label}</span> <span className="text-muted">{k.who}</span>
             </button>
           ))}
+          {kycWhy && <p role="alert" data-testid="kl-send-kyc-blocked" className="px-3 py-2 text-[11px] text-er">{kycWhy}</p>}
         </div>
       )}
       {kind && <KlMailDialog booking={booking} kind={kind} onClose={() => setKind(null)} />}

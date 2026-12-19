@@ -10,7 +10,8 @@
 -- Choices made where the spec is silent (docs/SIDD_NOTES_KL_KYC_BLOCK.md):
 --   * Customer = bookings.booking_party_id (a text column; only a party id counts, a free-text name is never blocked).
 --   * Documents = the ones Kinetic issues from the ERP: a CRO (cro_documents, status Issued), a new BL draft or a BL issued (bls),
---     and every generated document version (document_versions: CRO, onboard, arrival notice, DO, off loading letter, BL PDF).
+--     a DO from the DO desk (kl_delivery_orders), and every generated document version (document_versions: CRO, onboard,
+--     arrival notice, DO, off loading letter, BL PDF).
 --     Uploaded files (booking_documents) are not blocked, the same as 1510 leaves uploads alone.
 --   * "Running": a booking made before the switch was turned on, or made under an override (bookings.kyc_override_id, new here),
 --     keeps its documents and invoices with a red banner. Same rule as ff_kyc_running in 1510.
@@ -72,8 +73,8 @@ drop trigger if exists ab_kl_guard_kyc_booking on public.bookings;
 create trigger ab_kl_guard_kyc_booking before insert or update of booking_party_id on public.bookings
   for each row execute function public.kl_guard_kyc_booking();
 
--- Documents issued from the ERP on an NVOCC booking: a CRO, a new BL (draft) or a BL issued, and every generated document version.
--- One function for the three tables; each names what was refused.
+-- Documents issued from the ERP on an NVOCC booking: a CRO, a new BL (draft) or a BL issued, a DO from the DO desk, and every
+-- generated document version. One function for the four tables; each names what was refused.
 create or replace function public.kl_guard_kyc_doc()
 returns trigger
 language plpgsql security definer set search_path to 'public' as $$
@@ -87,6 +88,9 @@ begin
   elsif tg_table_name = 'bls' then
     if tg_op = 'UPDATE' and not (new.status = 'Issued' and old.status is distinct from 'Issued') then return new; end if;
     v_what := case when tg_op = 'INSERT' then 'A new BL' else 'Issuing the BL' end;
+  elsif tg_table_name = 'kl_delivery_orders' then
+    if new.voided_at is not null then return new; end if;
+    v_what := 'Issuing the DO';
   else
     v_what := 'Issuing this document';
   end if;
@@ -107,6 +111,9 @@ create trigger ab_kl_guard_kyc_cro before insert or update of status on public.c
   for each row execute function public.kl_guard_kyc_doc();
 drop trigger if exists ab_kl_guard_kyc_bl on public.bls;
 create trigger ab_kl_guard_kyc_bl before insert or update of status on public.bls
+  for each row execute function public.kl_guard_kyc_doc();
+drop trigger if exists ab_kl_guard_kyc_do on public.kl_delivery_orders;
+create trigger ab_kl_guard_kyc_do before insert on public.kl_delivery_orders
   for each row execute function public.kl_guard_kyc_doc();
 
 -- D ---------------------------------------------------------------------------------------------------------------------------

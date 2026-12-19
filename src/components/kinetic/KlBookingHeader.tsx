@@ -10,6 +10,7 @@ import { useCloneBooking } from '../booking/CloneBookingButton'
 import { MoreMenu } from '../rks-booking/BookingHeader'
 import { Chip, Skel, type ChipKind } from '../rks-booking/ui'
 import { KycBadge } from '../kyc/KycBadge'
+import { KlKycBanner } from '../kyc/KycBlock'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
   Booked: 'booked', 'CRO issued': 'booked', Allocated: 'booked', 'Empty out': 'transit', 'Gated in': 'arrived', 'Gated in full': 'arrived',
@@ -91,6 +92,8 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
             {reuse.error && <p className="bk-note bk-note-danger">{reuse.error}</p>}
           </div>
         )}
+        {/* 1730 (change 5): red banner while Kinetic's KYC block is on and the customer's KYC is short (same as the RKS header) */}
+        {!booking.cancelled && <KlKycBanner bookingDbId={booking.dbId} className="mt-2" />}
         {notes}
       </div>
       <div className="mt-3 border-t px-5 pb-3" style={{ borderColor: 'var(--bk-row)' }}>{ship}</div>

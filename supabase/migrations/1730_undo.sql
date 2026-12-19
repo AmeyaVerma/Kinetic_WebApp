@@ -3,6 +3,7 @@ drop trigger if exists ab_kl_guard_kyc_booking on public.bookings;
 drop trigger if exists ab_kl_guard_kyc_doc on public.document_versions;
 drop trigger if exists ab_kl_guard_kyc_cro on public.cro_documents;
 drop trigger if exists ab_kl_guard_kyc_bl on public.bls;
+drop trigger if exists ab_kl_guard_kyc_do on public.kl_delivery_orders;
 drop function if exists public.kl_guard_kyc_booking();
 drop function if exists public.kl_guard_kyc_doc();
 drop function if exists public.kl_booking_kyc_gate(uuid);

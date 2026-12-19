@@ -2,7 +2,7 @@ import { useUndo } from '../ui/UndoBar'
 import { KycNote } from '../kyc/KycBadge'
 import { KycBlockedLine, KycOverrideForm } from '../kyc/KycBlock'
 import { Link } from 'react-router-dom'
-import { useFfGate, usePartyGate, blockReason } from '../../lib/kycBlock'
+import { useFfGate, useKlBookingGate, usePartyGate, blockReason } from '../../lib/kycBlock'
 import { RecordHistory } from '../admin/RecordHistory'
 import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
@@ -208,8 +208,13 @@ export function InvoiceEditor({
   const kycParty = usePartyGate(kycSales ? party?.id : null)
   const kycFfId = kycSales ? (ff?.id ?? row?.ff_shipment_id ?? null) : null
   const kycFf = useFfGate(kycFfId)
+  // 1730: on a Kinetic NVOCC booking (bookings table) the same test reads kl_booking_kyc_gate. Before 1730, and on any other
+  // company, an invoice on a booking is never greyed here, as before (the database still checks).
+  const kycBkId = kycSales && klNvocc && !kycFfId ? (booking?.id ?? row?.booking_id ?? null) : null
+  const kycBk = useKlBookingGate(kycBkId)
   // a running booking keeps its invoices; while the booking's gate loads, nothing is greyed (the database still checks)
-  const kycBlocked = !!kycParty?.blocked && !(kycFfId && (!kycFf || kycFf.running)) && !(booking?.id ?? row?.booking_id)
+  const kycBlocked = !!kycParty?.blocked && !(kycFfId && (!kycFf || kycFf.running))
+    && (kycBkId ? !!kycBk && !kycBk.running : !(booking?.id ?? row?.booking_id))
   // a saved proforma for the same bill-to can still be saved again; a new one, or a changed bill-to, cannot
   const kycBlocksSave = kycBlocked && (!row || row.party_id !== party?.id)
   const kycTitle = kycBlocked && kycParty ? `Blocked: ${blockReason(kycParty, party?.name)}` : undefined

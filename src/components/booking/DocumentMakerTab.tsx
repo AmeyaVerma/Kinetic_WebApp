@@ -17,6 +17,8 @@ import { ContainerAttachSheet } from '../../lib/pdf/templates/ContainerAttachShe
 import { CroDocument } from '../../lib/pdf/templates/CroDocument'
 import { klOpDocBlob, klOpDocElement } from '../../lib/pdf/kinetic/klOpDocs'
 import { useCompanyKind } from '../../lib/company'
+import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
+import { KycBlockedLine } from '../kyc/KycBlock'
 import {
   OnboardDocument,
   CanDocument,
@@ -156,6 +158,11 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   const role = viewAsRole ?? user?.role
   const canWrite = role === 'admin' || role === 'ops' || role === 'staff'
   const dbId = booking.dbId
+  // 1730 (change 5): on Kinetic, while the KYC block is on and this booking's customer is short (and the booking is not a running
+  // one), a new BL, issuing a BL and every generated document are grey with the reason. The database refuses them the same way.
+  const kyc = useKlBookingGate(kinetic ? dbId : null)
+  const kycBlocked = !!kyc?.blocked
+  const kycWhy = kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined
 
   const [company, setCompany] = useState<CompanySettingsLite | null>(null)
   const [versions, setVersions] = useState<VersionRow[]>([])
@@ -624,6 +631,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
           its masters — to change what prints, change it on the booking.
         </p>
       </div>
+      {kycBlocked && kyc && (
+        <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="New BLs, issuing a BL and generated documents on this booking are" />
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {CARDS.filter((card) => !onlyOwnDirection || card.direction === 'Either' || card.direction === booking.direction).map((card) => {
@@ -676,7 +686,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                   <Button
                     size="sm"
                     onClick={() => void handleGenerateBl('House')}
-                    disabled={!canWrite || busy}
+                    disabled={!canWrite || busy || kycBlocked}
+                    why={kycWhy}
                   >
                     {busy ? 'Adding…' : bls.length === 0 ? 'Add BL' : 'Add House BL'}
                   </Button>
@@ -687,7 +698,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                       size="sm"
                       variant="secondary"
                       onClick={() => void handleGenerateBl('Master')}
-                      disabled={!canWrite || busy}
+                      disabled={!canWrite || busy || kycBlocked}
+                      why={kycWhy}
                     >
                       Add Master BL
                     </Button>
@@ -849,7 +861,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             {!blIssued && (
               <Button
                 onClick={handleIssueBl}
-                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft'}
+                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft' || kycBlocked}
+                why={kycWhy}
                 title={
                   bl.bl_type === 'Draft'
                     ? 'Choose a type other than Draft to issue'
@@ -877,7 +890,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
               blId={bl.id}
               currentAgentId={booking.podAgentId}
               currentFreightTerms={booking.freightTerms}
-              disabled={!canWrite}
+              disabled={!canWrite || kycBlocked}
               onReissue={handleReissue}
             />
           )}
@@ -920,7 +933,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
           <MissingList items={opMissing} />
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleGenerateOp} disabled={!canWrite || busy}>
+            <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked} why={kycWhy}>
               {busy ? 'Generating…' : 'Generate & download'}
             </Button>
           </div>

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
+import { KycBlockedLine } from '../../components/kyc/KycBlock'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
@@ -200,6 +202,9 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
   const [valid, setValid] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, Issue DO is grey with the reason (running bookings carry on)
+  const kyc = useKlBookingGate(row?.bookingId ?? null)
+  const kycBlocked = !!kyc?.blocked
   useEffect(() => {
     if (!row) return
     setErr(''); setTerminal('')
@@ -216,11 +221,12 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
   }
   return (
     <Modal open={!!row} onClose={onClose} title={`Issue DO · ${row?.bookingRef ?? ''}`} subtitle="The empty goes back to the booking's return depot."
-      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy || !deliverTo.trim() || !valid} className="disabled:opacity-50" onClick={() => void issue()}>Issue DO</Button></div>}>
+      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy || !deliverTo.trim() || !valid || kycBlocked} why={kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined} className="disabled:opacity-50" onClick={() => void issue()}>Issue DO</Button></div>}>
       <div className="space-y-3 text-fs-body">
         <label className="block"><span className="text-fs-caption text-text-muted">To (terminal or CFS)</span><input value={terminal} onChange={(e) => setTerminal(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" placeholder="For example: DP World Nhava Sheva (NSICT)" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Deliver to</span><input value={deliverTo} onChange={(e) => setDeliverTo(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Valid till</span><DateInput value={valid} onChange={setValid} className="mt-1 w-48" aria-label="Valid till" /></label>
+        {kycBlocked && kyc && <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing the DO is" />}
         {err && <p className="text-chip-hold-fg">{err}</p>}
       </div>
     </Modal>

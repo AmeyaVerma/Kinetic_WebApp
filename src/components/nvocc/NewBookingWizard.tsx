@@ -11,6 +11,9 @@ import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { isUuid } from '../../lib/uuid'
+import { useCompanyKind } from '../../lib/company'
+import { usePartyGate } from '../../lib/kycBlock'
+import { PartyKycBlockLine } from '../kyc/KycBlock'
 import type { Booking, ChargeLine, ContainerLineItem } from '../../lib/types'
 import {
   FREE_DAYS_DEFAULT, NO_PICK, boxLineProblems, boxRowsFromLines, emptyNvForm, laneProblem, nvAllNeeded, nvNeed, nvSteps,
@@ -81,8 +84,14 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
     setDraftMsg(`Draft saved. It shows on NVOCC bookings as Not yet confirmed and has no booking number yet.${f.hazardous && msds ? ' The MSDS file is not kept in a draft: attach it again before you confirm.' : ''}`)
   }
 
-  const stepNeeded = nvNeed(name, form, today)
-  const allNeeded = nvAllNeeded(form, admin, today)
+  // 1730 (change 5): while Kinetic's KYC block is on, a customer with Partial or No KYC cannot get a new booking. Basics names it,
+  // Next and Confirm booking stay grey, and a red line shows under the customer. Nothing changes while the block is off.
+  const kinetic = useCompanyKind() === 'kinetic'
+  const kycGate = usePartyGate(kinetic ? form.customer.id : null)
+  const kycNeed = kycGate?.blocked && form.customer.id ? [`full KYC for ${form.customer.name.trim() || 'this customer'} (KYC ${kycGate.status})`] : []
+  const needOf = (s: NvStep) => (s === 'Basics' ? [...nvNeed(s, form, today), ...kycNeed] : nvNeed(s, form, today))
+  const stepNeeded = needOf(name)
+  const allNeeded = [...nvAllNeeded(form, admin, today), ...kycNeed]
 
   const close = () => {
     if (busy) return
@@ -219,7 +228,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
         <ol className="flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
-              <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => nvNeed(x, form, today).length > 0)} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
+              <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => needOf(x).length > 0)} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
                 <span className="bk-wizard-num">{i < step ? <Check size={12} aria-hidden="true" /> : i + 1}</span>{s}
               </button>
             </li>
@@ -228,7 +237,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
           <div className="space-y-4">
-            {name === 'Basics' && <BasicsStep form={form} set={set} today={today} />}
+            {name === 'Basics' && <BasicsStep form={form} set={set} today={today} kycCheck={kinetic} />}
             {name === 'Route and vessel' && <RouteStep form={form} set={set} />}
             {name === 'Containers and cargo' && <ContainersStep form={form} set={set} msds={msds} setMsds={setMsds} />}
             {name === 'Rates' && admin && <RatesStep form={form} set={set} />}
@@ -266,7 +275,7 @@ function Tick({ checked, onChange, label }: { checked: boolean; onChange: (v: bo
   )
 }
 
-function BasicsStep({ form, set, today }: { form: NvForm; set: SetFn; today: string }) {
+function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; today: string; kycCheck: boolean }) {
   return (
     <>
       <BkCard title="Basics">
@@ -285,6 +294,7 @@ function BasicsStep({ form, set, today }: { form: NvForm; set: SetFn; today: str
           <Field label="Customer *">
             <PartySearchField value={form.customer.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search or add a customer" allowAdd
               onSelect={(p) => set('customer', { id: p.id, name: p.name })} onClear={() => set('customer', NO_PICK)} />
+            {kycCheck && <div className="mt-1.5"><PartyKycBlockLine partyId={form.customer.id} partyName={form.customer.name} what="A new booking for this customer is" /></div>}
           </Field>
           <Field label="Booking date *" error={form.bookingDate > today ? 'The booking date cannot be in the future.' : undefined}>
             <DateInput value={form.bookingDate} onChange={(v) => set('bookingDate', v)} max={today} aria-label="Booking date" />

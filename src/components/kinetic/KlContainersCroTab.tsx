@@ -14,6 +14,8 @@ import { NotSwitchedOn } from '../../pages/kinetic/KlState'
 import { loadFleet, type KlBox } from '../../pages/kinetic/klFleet'
 import { bookingSizeGroup, klRpc, loadBookingBoxes, type KlBookingBox, type KlCro } from '../../pages/kinetic/klBookings'
 import type { Booking } from '../../lib/types'
+import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
+import { KycBlockedLine } from '../kyc/KycBlock'
 import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, freeDaysOf, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
 
 /**
@@ -72,6 +74,9 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
   const oldCros = useMemo(() => (data?.cros ?? []).filter((c) => c.id !== cro?.id), [data, cro])
   const [modal, setModal] = useState<'' | 'cro' | 'allocate' | 'attach'>('')
   const [msg, setMsg] = useState<string | null>(null)
+  // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, Issue CRO is grey with the reason (running bookings carry on)
+  const kyc = useKlBookingGate(id)
+  const kycBlocked = !!kyc?.blocked
 
   if (!id) return <p className="text-fs-body text-text-muted">Save the booking first.</p>
   if (data?.missing) return <NotSwitchedOn what="Containers and CRO" file="1004_kl_booking_boxes_cro_status.sql" />
@@ -92,9 +97,12 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
         <div className="flex flex-wrap justify-end gap-2">
           {isImport ? <Button onClick={() => setModal('attach')}>Attach box from manifest</Button> : <>
             <Button variant="secondary" onClick={() => setModal('allocate')}>Allocate boxes</Button>
-            <Button onClick={() => setModal('cro')}>{cro ? 'Re-issue CRO' : 'Issue CRO'}</Button>
+            <Button onClick={() => setModal('cro')} disabled={kycBlocked} why={kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined}>{cro ? 'Re-issue CRO' : 'Issue CRO'}</Button>
           </>}
         </div>
+      )}
+      {live && !isImport && kycBlocked && kyc && (
+        <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing the CRO is" />
       )}
       {msg && <p role="alert" className="rounded-card bg-chip-hold-bg px-3 py-2 text-fs-body text-chip-hold-fg">{msg}</p>}
       {data.error && <p role="alert" className="text-fs-body text-chip-hold-fg">{data.error}</p>}
