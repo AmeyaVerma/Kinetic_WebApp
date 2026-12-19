@@ -1,3 +1,4 @@
+import { MnrReportsTab } from './MnrReportsTab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
@@ -29,7 +30,7 @@ import { TransitReport } from './TransitReport'
  * Agents; Open exceptions (the warnings bell lists them) and Team (no booking belongs to one person) are gone. Old links to those
  * tabs land on the tab that now holds them.
  */
-type View = 'overview' | 'lanes' | 'customers' | 'agents' | 'arrivals' | 'status' | 'builder' | 'group' | 'nvocc' | 'enquiries' | 'rollovers' | 'transit'
+type View = 'overview' | 'lanes' | 'customers' | 'agents' | 'arrivals' | 'status' | 'builder' | 'group' | 'nvocc' | 'enquiries' | 'rollovers' | 'transit' | 'mnr'
 const OLD_VIEW: Record<string, View> = { volume: 'overview', mom: 'customers', exceptions: 'overview', team: 'overview' }
 
 export function OpsReports() {
@@ -39,7 +40,8 @@ export function OpsReports() {
   const [data, setData] = useState<OpsData | null>(null)
   const [err, setErr] = useState('')
   const [scope, setScope] = useState<Scope>({ fy: currentFyStart(), direction: '', customer: '', agent: '', line: '', pol: '', pod: '', fromMonth: '', toMonth: '' })
-  const kineticCo = useCompanyKind() === 'kinetic' // P11: Kinetic adds its NVOCC operations reports; RKS is unchanged
+  const kineticCo = useCompanyKind() === 'kinetic'
+  const rksOnly = useCompanyKind() === 'rks' // P11: Kinetic adds its NVOCC operations reports; RKS is unchanged
 
   const canSee = !access.loaded || access.can('rep.bookings.view') || access.can('rep.shipments.view') || admin
   const load = useCallback(async () => {
@@ -61,6 +63,8 @@ export function OpsReports() {
     ...(!kineticCo ? [{ key: 'rollovers' as View, label: 'Roll-overs' }] : []),
     // RKS 19 Dec: transit time per shipping line, POL ETD to POD ETA, actual dates where filled in; RKS only
     ...(!kineticCo ? [{ key: 'transit' as View, label: 'Transit time' }] : []),
+    // 20 Dec (page plan, Ameya "Build it"): MNR Pendency and Repairs reports moved here from the MNR page; RKS only
+    ...(rksOnly ? [{ key: 'mnr' as View, label: 'MNR' }] : []),
     { key: 'builder', label: 'Report builder' },
     // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only (Kinetic too since 19 Dec)
     ...(admin ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
@@ -94,7 +98,7 @@ export function OpsReports() {
     )
   }
 
-  const usesScope = view !== 'builder' && view !== 'nvocc'
+  const usesScope = view !== 'builder' && view !== 'nvocc' && view !== 'mnr'
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
   return (
     <div className="space-y-4" data-testid="ops-reports">
@@ -147,7 +151,8 @@ export function OpsReports() {
       {err && <p className="rounded-card border border-border bg-surface px-4 py-3 text-[12px] text-danger">{err}</p>}
       {view === 'nvocc' && kineticCo && <NvoccReports />}
       {view === 'group' && admin && <GroupVolumes fy={scope.fy} />}
-      {!['group', 'nvocc'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
+      {view === 'mnr' && rksOnly && <MnrReportsTab />}
+      {!['group', 'nvocc', 'mnr'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>
           {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} onSeeAllCustomers={() => go('customers')} />}

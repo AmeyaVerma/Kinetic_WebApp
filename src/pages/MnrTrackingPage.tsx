@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useUrlSync } from '../lib/useUrlState'
 import { CalendarDays, ChevronRight, Download, ListChecks } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
@@ -8,8 +8,7 @@ import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
 import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
 import { Bk, BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
-import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable, MnrToolbar } from '../components/rks-booking/mnrUi'
-import { Tabs as UiTabs } from '../components/ui/Tabs'
+import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../components/rks-booking/mnrUi'
 import { Modal } from '../components/ui/Modal'
 import { shownNo } from '../lib/containerSlots'
 import { useInTab } from '../components/ui/inTab'
@@ -135,6 +134,8 @@ export function MnrTrackingPage() {
   }
 
   if (err) return <div className="p-6 text-sm text-muted">{err}</div>
+  // 20 Dec (page plan, Ameya "Build it"): RKS MNR reports live on Reports > MNR; old links to the report tabs go there
+  if (isRks && isReport) return <Navigate to={`/reports?view=mnr${tab === 'Repairs' ? '&r=repairs' : ''}`} replace />
   if (isRks) {
     // RKS (Ameya 19 Dec, "make the mnr section more organised ... spacious and professional"): the same lists, filters and reports in a calmer
     // layout: one header with the date and buttons, Tracking / Reports tabs, each list in one card (chips, a filter bar, the table, a footer).
@@ -144,11 +145,6 @@ export function MnrTrackingPage() {
       : tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD. Open a booking to see and change its container dates.'
       : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board. Open a booking to see and change its container dates.'
       : 'Every open import and export booking: imports until the empty is returned, exports until every box is loaded. Open a booking to see and change its container dates; they save to the booking.'
-    const picker = (
-      <MnrSelect label="Report" strong value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
-        <option value="Pendency">Pendency report</option><option value="Repairs">Repairs report</option>
-      </MnrSelect>
-    )
     const anyFilter = !!(where || cust || line || q)
     return (
       <Bk className="space-y-5 p-1">
@@ -160,19 +156,13 @@ export function MnrTrackingPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex h-9 items-center gap-2 rounded-md bg-surface-head px-3 text-[12.5px] text-text-2"><CalendarDays size={14} aria-hidden="true" />Today <span className="font-semibold text-text">{bkDate(today)}</span></span>
-              {!isReport && <>
-                <MnrButton onClick={() => setDaily(true)} disabled={boxes === null}><ListChecks size={15} aria-hidden="true" /> Daily list</MnrButton>
-                <MnrButton onClick={() => void excel()} disabled={!rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>
-              </>}
+              <MnrButton onClick={() => setDaily(true)} disabled={boxes === null}><ListChecks size={15} aria-hidden="true" /> Daily list</MnrButton>
+              <MnrButton onClick={() => void excel()} disabled={!rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>
+              <Link to="/reports?view=mnr" className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold text-link hover:underline" data-testid="mnr-reports-link">Reports <ChevronRight size={14} aria-hidden="true" /></Link>
             </div>
           </header>
 
-          <UiTabs tabs={[{ key: 'Tracking', label: 'Tracking', badge: boxes === null ? undefined : shown.length }, { key: 'Reports', label: 'Reports' }]}
-            active={isReport ? 'Reports' : 'Tracking'} onChange={(k) => setTab(k === 'Reports' ? lastReport : lastTrack)} />
-
-          {tab === 'Repairs' ? <MnrRepairReports today={today} companyName={companyName} logo={logo} picker={picker} />
-            : tab === 'Pendency' ? (boxes === null ? <div className="space-y-4"><MnrToolbar left={picker} /><MnrPanel><MnrLoading /></MnrPanel></div>
-              : <MnrPendencyReport boxes={boxes} today={today} companyName={companyName} logo={logo} fpodReady={fpodReady} picker={picker} />) : (
+          {(
             <MnrPanel testId="mnr-tracking"
               top={<>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Quick filters">
