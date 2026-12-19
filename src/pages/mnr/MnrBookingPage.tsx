@@ -5,6 +5,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { daysBetween, groupBookings, leftText, type MnrBox, type Tone } from '../../lib/rksMnr'
 import { Bk, BkCard, Chip, Fact, Skel, bkDate, todayIst, type ChipKind } from '../../components/rks-booking/ui'
 import { MnrContainerEdit } from '../../components/rks-booking/MnrContainerEdit'
+import { MnrRepairs } from '../../components/rks-booking/MnrRepairs'
+import { useCompanyKind } from '../../lib/company'
 import type { MnrListState } from '../MnrTrackingPage'
 
 /**
@@ -14,6 +16,7 @@ import type { MnrListState } from '../MnrTrackingPage'
  * with its dates and its own info (seal, packages, weight, depot, transporter, EIR). Dates and numbers save to the booking itself through
  * MnrContainerEdit (set_ff_container_dates), so the Container info tab and Lifecycle show the same. No amounts anywhere.
  * Data: rks_mnr_boxes() (SQL 1292 adds HBL, MBL, vessel and the container info columns), filtered to this booking.
+ * RKS (19 Dec, SQL 1613): a Repairs card under the dates, per container (status, who pays, damage cost, repair invoice, photos). Kinetic unchanged.
  */
 const TONE_CHIP: Record<Tone, ChipKind> = { red: 'hold', amber: 'customs', green: 'delivered', grey: 'outline' }
 const D = (v: string | null | undefined) => (v ? bkDate(v) : '')
@@ -27,6 +30,7 @@ export function MnrBookingPage() {
   const today = todayIst()
   const [boxes, setBoxes] = useState<MnrBox[] | null>(null)
   const [err, setErr] = useState('')
+  const isRks = useCompanyKind() === 'rks'
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('rks_mnr_boxes')
@@ -115,6 +119,7 @@ export function MnrBookingPage() {
           <div className="overflow-x-auto"><MnrContainerEdit b={b} onSaved={load} info /></div>
         )}
       </BkCard>
+      {isRks && !b.noBoxes && <MnrRepairs b={b} />}
     </Bk>
   )
 }

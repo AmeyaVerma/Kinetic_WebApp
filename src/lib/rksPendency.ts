@@ -9,11 +9,13 @@ import type { MnrBox } from './rksMnr'
  * Nothing here is stored, and there are no amounts.
  */
 
-/** Compare two place names: case, spaces and punctuation ignored; one inside the other counts ("Jawaharlal Nehru (Nhava Sheva)" = "Nhava Sheva"). */
+/** Same place? When both port ids are there they decide. Otherwise the names: case, spaces and punctuation ignored; one inside the other counts
+ *  ("Jawaharlal Nehru (Nhava Sheva)" = "Nhava Sheva"). */
 const key = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 export function samePlace(pod: string | null | undefined, fpod: string | null | undefined, podId?: string | null, fpodId?: string | null): boolean {
   if (!key(fpod)) return true // no FPOD on the booking: the port is the final place
-  if (podId && fpodId) { if (podId === fpodId) return true }
+  // both ports picked from the master: the ids decide (live data, 19 Dec: Nhava Sheva / ICD TUMB differ, Nhava Sheva / "Jawaharlal Nehru (Nhava Sheva)" match)
+  if (podId && fpodId) return podId === fpodId
   const a = key(pod), b = key(fpod)
   if (!a) return false
   return a === b || a.includes(b) || b.includes(a)

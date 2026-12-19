@@ -36,11 +36,17 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady }
   const opts = (f: (r: PendRow) => string) => [...new Set(all.map(f).filter(Boolean))].sort()
 
   const excel = async () => {
-    const fpods = [...new Set(rows.filter((r) => !r.same).map((r) => r.fpod))]
-    const third = ['CFS', ...fpods].join(' / ')
-    const cols = ['Booking', 'Customer', 'Line', 'Container', 'Type', 'POD', 'FPOD', 'Status', 'Days', 'ETA', 'Port in', 'Port out', `${third} in`, `${third} out`, 'Empty return']
+    // one sheet; every route's own date columns: CFS in/out for bookings whose final place is the port, "<FPOD> in/out" for each final place
+    const fpods = [...new Set(rows.filter((r) => !r.same).map((r) => r.fpod))].sort()
+    const anySame = rows.some((r) => r.same)
+    const mid = [...(anySame ? ['CFS in', 'CFS out'] : []), ...fpods.flatMap((f) => [`${f} in`, `${f} out`])]
+    const cols = ['Booking', 'Customer', 'Line', 'Container', 'Type', 'POD', 'FPOD', 'Status', 'Days', 'ETA', 'Port in', 'Port out', ...mid, 'Empty return']
     const d = (v: string | null) => (v ? bkDate(v, true) : '')
-    const list = rows.map((r) => [r.ref, r.customer, r.line, shownNo(r.containerNo) ?? '', r.sizeType ?? '', r.pod, r.same ? r.pod : r.fpod, r.statusText, r.days === null ? '' : String(r.days), d(r.eta), ...r.dates.map((x) => d(x.value))])
+    const list = rows.map((r) => {
+      const [pin, pout, a, b, empty] = r.dates.map((x) => d(x.value))
+      const midVals = mid.map((label) => (label === `${r.same ? 'CFS' : r.fpod} in` ? a : label === `${r.same ? 'CFS' : r.fpod} out` ? b : ''))
+      return [r.ref, r.customer, r.line, shownNo(r.containerNo) ?? '', r.sizeType ?? '', r.pod, r.same ? r.pod : r.fpod, r.statusText, r.days === null ? '' : String(r.days), d(r.eta), pin, pout, ...midVals, empty]
+    })
     const filt = [chip === 'all' ? 'All statuses' : STATUS_CHIP[chip], pod && `POD ${pod}`, fpod && `FPOD ${fpod}`, cust, line, q && `Search ${q}`].filter(Boolean).join(' · ')
     setMsg(await downloadXlsx({ title: 'MNR pendency', ...sheetBrand(companyName, logo), heading: ['MNR pendency report', `As on ${bkDate(on)}`, filt], noGroups: true,
       cols: cols.map((label) => ({ label, group: 'MNR' })), rows: list }, `MNR_pendency_${on}.xlsx`))

@@ -11,6 +11,7 @@ import { Modal } from '../components/ui/Modal'
 import { shownNo } from '../lib/containerSlots'
 import { useInTab } from '../components/ui/inTab'
 import { MnrPendencyReport } from '../components/rks-booking/MnrPendencyReport'
+import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
 import { useCompanyKind } from '../lib/company'
 
 /**
@@ -22,8 +23,9 @@ import { useCompanyKind } from '../lib/company'
  */
 /** What the list was showing, carried to the MNR booking page and back, so Back returns to the same tab, chip and search. */
 export interface MnrListState { tab: Tab; filter: string; where: string; cust: string; line: string; q: string }
-export type Tab = 'All' | 'Import' | 'Export' | 'Pendency'
-/** Pendency (RKS, 19 Dec): the report of containers at the port of discharge but not yet at the final place. RKS only. */
+export type Tab = 'All' | 'Import' | 'Export' | 'Pendency' | 'Repairs'
+/** Pendency (RKS, 19 Dec): the report of containers at the port of discharge but not yet at the final place. RKS only.
+ *  Repairs (RKS, 19 Dec, SQL 1613): the Repair status report and the repairs per line and per customer. RKS only. */
 const TABS: Tab[] = ['All', 'Import', 'Export']
 const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-muted' }
 const DOT: Record<Tone, string> = { red: 'bg-red-500', amber: 'bg-amber-400', green: 'bg-emerald-500', grey: 'bg-slate-300' }
@@ -39,9 +41,9 @@ export function MnrTrackingPage() {
   // coming back from a booking's MNR page: the same tab, chip, drop-downs and search as before
   const back = (location.state as { mnr?: MnrListState } | null)?.mnr
   const isRks = useCompanyKind() === 'rks'
-  const tabs: Tab[] = isRks ? [...TABS, 'Pendency'] : TABS
+  const tabs: Tab[] = isRks ? [...TABS, 'Pendency', 'Repairs'] : TABS
   const asked = params.get('tab')
-  const [tab, setTab] = useState<Tab>(back?.tab ?? (asked === 'Export' ? 'Export' : asked === 'Import' ? 'Import' : asked === 'Pendency' && isRks ? 'Pendency' : 'All'))
+  const [tab, setTab] = useState<Tab>(back?.tab ?? (asked === 'Export' ? 'Export' : asked === 'Import' ? 'Import' : asked === 'Pendency' && isRks ? 'Pendency' : asked === 'Repairs' && isRks ? 'Repairs' : 'All'))
   const [filter, setFilter] = useState(back?.filter ?? params.get('f') ?? 'all')
   const [daily, setDaily] = useState(false)
   const [where, setWhere] = useState(back?.where ?? ''); const [cust, setCust] = useState(back?.cust ?? ''); const [line, setLine] = useState(back?.line ?? ''); const [q, setQ] = useState(back?.q ?? '')
@@ -73,7 +75,7 @@ export function MnrTrackingPage() {
     const f = filters.find((x) => x.id === filter) ?? filters[0]
     return base.filter((b) => f.test(b, today) && (!where || b.stage === where) && (!cust || b.customer === cust) && (!line || b.line === line) && mnrMatches(b, q))
   }, [base, filters, filter, where, cust, line, q, today])
-  const nOf: Record<Tab, number> = { All: shown.length, Import: shown.filter((b) => b.type === 'Import').length, Export: shown.filter((b) => b.type === 'Export').length, Pendency: 0 }
+  const nOf: Record<Tab, number> = { All: shown.length, Import: shown.filter((b) => b.type === 'Import').length, Export: shown.filter((b) => b.type === 'Export').length, Pendency: 0, Repairs: 0 }
   // SQL 1612 brings the FPOD columns; before it the report still runs, with every onward container shown at its port
   const fpodReady = !!boxes?.some((x) => 'fpod_in_on' in x)
 
@@ -106,18 +108,18 @@ export function MnrTrackingPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {!inTab && <h1 className="text-xl font-semibold text-heading">MNR</h1>}
-          <p className="text-sm text-muted">{tab === 'Pendency' ? 'Import containers that reached the port of discharge but not yet the final place on the booking (for example at Nhava Sheva, not yet at ICD TUMB), with counts as on a date.' : tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board.' : 'Every open import and export booking. Imports run until the empty is returned, exports until every box is loaded.'}{tab === 'Pendency' ? '' : ' '}{tab === 'Pendency' ? '' : 'Open a booking to see its container dates and change them; they save to the booking, so its Container info tab and Lifecycle show the same.'}</p>
+          <p className="text-sm text-muted">{tab === 'Repairs' ? 'Container repairs: where each one stands, and the damage cost per line and per customer. Repairs are entered on each booking\'s MNR page.' : tab === 'Pendency' ? 'Import containers that reached the port of discharge but not yet the final place on the booking (for example at Nhava Sheva, not yet at ICD TUMB), with counts as on a date.' : tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board.' : 'Every open import and export booking. Imports run until the empty is returned, exports until every box is loaded.'}{tab === 'Pendency' || tab === 'Repairs' ? '' : ' '}{tab === 'Pendency' || tab === 'Repairs' ? '' : 'Open a booking to see its container dates and change them; they save to the booking, so its Container info tab and Lifecycle show the same.'}</p>
         </div>
-        {tab !== 'Pendency' && <div className="flex gap-2">
+        {tab !== 'Pendency' && tab !== 'Repairs' && <div className="flex gap-2">
         <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => setDaily(true)} disabled={boxes === null}>Daily list</button>
         <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => void excel()} disabled={!rows.length}><Download size={14} /> Excel</button>
         </div>}
       </div>
       <div className="inline-flex rounded-md border border-line bg-surface-2 p-0.5 text-sm">
-        {tabs.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1 ${tab === t ? 'bg-surface font-semibold text-heading shadow-sm' : 'text-muted'}`}>{t === 'Pendency' ? 'Pendency report' : `${t} · ${nOf[t]} booking${nOf[t] === 1 ? '' : 's'}`}</button>)}
+        {tabs.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1 ${tab === t ? 'bg-surface font-semibold text-heading shadow-sm' : 'text-muted'}`}>{t === 'Pendency' ? 'Pendency report' : t === 'Repairs' ? 'Repairs report' : `${t} · ${nOf[t]} booking${nOf[t] === 1 ? '' : 's'}`}</button>)}
         <span className="px-3 py-1 text-muted">Today {bkDate(today)}</span>
       </div>
-      {tab === 'Pendency' ? (boxes === null ? <p className="bk-caption">Loading</p> : <MnrPendencyReport boxes={boxes} today={today} companyName={companyName} logo={logo} fpodReady={fpodReady} />) : (
+      {tab === 'Repairs' ? <MnrRepairReports today={today} companyName={companyName} logo={logo} /> : tab === 'Pendency' ? (boxes === null ? <p className="bk-caption">Loading</p> : <MnrPendencyReport boxes={boxes} today={today} companyName={companyName} logo={logo} fpodReady={fpodReady} />) : (
       <BkCard>
         <div className="flex flex-wrap gap-2">
           {filters.map((f) => <button key={f.id} onClick={() => setFilter(f.id)} className={`rounded-full border px-3 py-1 text-[13px] ${filter === f.id ? 'border-brand bg-brand/10 font-semibold text-brand' : 'border-line'}`}>{f.label} <span className="ml-1 text-muted">{counts[f.id]}</span></button>)}
