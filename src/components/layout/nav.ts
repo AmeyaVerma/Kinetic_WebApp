@@ -44,13 +44,14 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Home', path: '/home', icon: House, module: 'home', group: 'main' },
   // 18 Dec tidy-up: the Kinetic-only entries (NVOCC bookings, Free days & D&D, Fleet, M&R, BL & manifest, DO desk, Agency agreements,
   // Agent logins, Requests, HR) are gone from this list: Kinetic draws its rail from KL_NAV below, and nothing else read them.
+  // RKS change 6 (19 Dec, SQL 1560): Enquiries, Admin only (the page and the table refuse staff too).
+  // 19 Dec (his ask): sits directly above Bookings in the main group; the Sales heading went with it.
+  { label: 'Enquiries', path: '/enquiries', icon: Handshake, module: 'freight', group: 'main', adminOnly: true, only: 'rks' },
   { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings', kinetic: 'Freight forwarding' }, group: 'main' },
   // MNR panel (RKS 16 Dec; Kinetic KR2): freight containers still with MNR. Kinetic's NVOCC repair page is /mnr ("M&R"), a different
   // thing, so at Kinetic this one is called "MNR tracking".
   { label: 'MNR', path: '/mnr-tracking', icon: Container, module: 'freight', only: ['rks', 'kinetic'], labelFor: { kinetic: 'MNR tracking' }, group: 'main' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
-  // RKS change 6 (19 Dec, SQL 1560): Enquiries, under Sales, Admin only (the page and the table refuse staff too)
-  { label: 'Enquiries', path: '/enquiries', icon: Handshake, module: 'freight', group: 'sales', adminOnly: true, only: 'rks' },
   // Finance section (owner dashboard, profit, reports): Admin only (or Finance ticks). Shared with Kinetic since P0.
   { label: 'Finance', path: '/finance', icon: Landmark, module: 'accounts', group: 'finance', adminOnly: true },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, module: 'accounts', group: 'finance' },

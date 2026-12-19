@@ -45,6 +45,12 @@ function EnquiriesList() {
     } catch (e) { setErr(e instanceof Error ? e.message : 'The enquiries could not be read.') }
   }, [])
   useEffect(() => { void load() }, [load])
+  // ?new=1 (Home's Add enquiry) opens the Add enquiry form straight away
+  useEffect(() => {
+    if (params.get('new') !== '1') return
+    setOpen('new')
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('new'); return n }, { replace: true })
+  }, [params, setParams])
   // ?open=<id> (from a party page or a report) opens that enquiry
   useEffect(() => {
     const id = params.get('open')

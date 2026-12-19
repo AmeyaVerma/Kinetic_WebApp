@@ -322,7 +322,11 @@ function AdminHome() {
 
   if (rks) return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()}
-      actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>}>
+      actions={<>
+        {/* 19 Dec (his ask): Add enquiry beside New booking, RKS Admin home only (Enquiries are Admin only); opens the same form */}
+        <button type="button" className="ops-btn" onClick={() => nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>
+        <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>
+      </>}>
       {err && <p className="ops-err">{err}</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />

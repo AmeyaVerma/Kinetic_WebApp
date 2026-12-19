@@ -23,3 +23,17 @@ customer portal only (no agent portal). Screens follow the Dec 14 mockups; no re
 - Vercel: rks.shippingdesk.in, kinetic.shippingdesk.in and fedrex.shippingdesk.in are already on the project and verified (checked 19 Dec). No DNS step is left for the address itself.
 - Supabase Auth > URL configuration: add `https://rks.shippingdesk.in` to Redirect URLs, then set `VITE_SUBDOMAIN_REDIRECTS=1` in Vercel, so a Forgot password link comes back to rks.shippingdesk.in. Until then the link lands on www.shippingdesk.in: the customer sets the password there, sees the "your portal has its own address" page, and signs in at rks.shippingdesk.in.
 - Edge function `portal-download` on live is an old version (v4) without the RKS document branch, so RKS portal document downloads fail until it is redeployed from main.
+
+## State when stopped (19 Dec 2026, 12:51 PM IST: Siddharth stopped this build; Ameya builds the portals from the handoff pack)
+
+On main and live:
+- 9b091f3 and d9390d6: the screens and helpers above (PortalLoginsCard, address lock, Receipts tab, statement PDF and Excel, detention per box, Ask for a booking, Pay now removed). They are in the deployed app.
+- Edge function `portal-download` redeployed from main (v5): RKS portal documents and HBL drafts open again (live had v4 without those branches).
+- Edge function `portal-login-create` (v1) deployed. It calls SQL 1620, which is NOT on live, so Add portal login answers with an error until 1620 is applied.
+
+Not done:
+- SQL 1620 (`supabase/migrations/1620_rks_customer_portal.sql`, with `1620_proof.sql` and `1620_undo.sql`) is NOT applied to live. Its proof never ran: the database tool's confirmation went unanswered twice. Without it: the staff login card lists nothing and cannot add, the statement download and the detention line per box show nothing or an error. Apply it (proof first) or remove those screens.
+- Receipts tab reads `portal_receipts()` from the payment build (SQL 1600s, not live when stopped).
+- Make payment page per invoice (amount, bank details, UTR now or later; Siddharth 12:45 PM IST) was handed to the payment build, not built here.
+- Supabase Auth redirect URL https://rks.shippingdesk.in and `VITE_SUBDOMAIN_REDIRECTS=1` in Vercel, so Forgot password links return to the RKS address.
+- No customer portal logins exist on live (portal_accounts empty when checked).
