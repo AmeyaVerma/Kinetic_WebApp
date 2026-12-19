@@ -259,6 +259,19 @@ export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): P
   return { overdueInr, overdueUsd, overdueN: rows.length, unbilled, exposureUsd, exposureN: over.length, soaOpen: soaCounts.draft + soaCounts.reopened, soa: soaCounts }
 }
 
+/** RKS (Ameya 20 Dec): what customers still owe on drafts and Tax Invoices, the same figure as Finance > Invoice payments > Outstanding payments. */
+export async function loadRksOutstanding(): Promise<{ inr: number; usd: number; n: number; customers: number } | null> {
+  const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false })
+  if (error) return null
+  const open = ((data as { balance: number; currency: string; party_id: string | null; party_name: string | null }[] | null) ?? []).filter((r) => Number(r.balance) > 0.005)
+  return {
+    inr: open.filter((r) => (r.currency || 'INR') === 'INR').reduce((a, r) => a + Number(r.balance), 0),
+    usd: open.filter((r) => r.currency === 'USD').reduce((a, r) => a + Number(r.balance), 0),
+    n: open.length,
+    customers: new Set(open.map((r) => r.party_id ?? r.party_name)).size,
+  }
+}
+
 function AdminHome() {
   const nav = useNavigate()
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
@@ -280,6 +293,13 @@ function AdminHome() {
     if (!rksCo) return
     let live = true
     void loadBlPending().then((r) => { if (live) setBl(r.error ? null : { n: r.rows.length, red: r.rows.filter((x) => x.red).length }) })
+    return () => { live = false }
+  }, [rksCo])
+  const [owed, setOwed] = useState<{ inr: number; usd: number; n: number; customers: number } | null | undefined>(undefined)
+  useEffect(() => {
+    if (!rksCo) return
+    let live = true
+    void loadRksOutstanding().then((r) => { if (live) setOwed(r) })
     return () => { live = false }
   }, [rksCo])
 
@@ -341,8 +361,14 @@ function AdminHome() {
       <section>
         <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <Stat label="Overdue receivables" value={ready ? inr(money!.overdueInr) : undefined} tone={ready && money!.overdueN ? 'danger' : undefined}
-            note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/accounts?tab=ageing'} />
+          {/* Ameya (20 Dec): on RKS this card is Outstanding payments, the same total as that report, and opens it */}
+          {rksCo ? (
+            <Stat label="Outstanding payments" value={owed === undefined ? undefined : owed === null ? '—' : inr(owed.inr)} tone={owed && owed.n ? 'danger' : undefined}
+              note={owed === null ? 'Could not load' : owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''} to={'/finance/invoice-payments?iview=outstanding'} />
+          ) : (
+            <Stat label="Overdue receivables" value={ready ? inr(money!.overdueInr) : undefined} tone={ready && money!.overdueN ? 'danger' : undefined}
+              note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/accounts?tab=ageing'} />
+          )}
           <Stat label="Unbilled shipments" value={ready ? money!.unbilled : undefined} tone={ready && money!.unbilled ? 'warn' : undefined} note="Moving or delivered, no tax invoice" to={'/accounts'} />
           <Stat label="Containers under detention" value={ready ? underDetention : undefined} tone={ready && underDetention ? 'danger' : undefined} note="Still in the CFS after free days ran out" to={'/detention?view=over'} />
           <Stat label="Agent SOA open" value={ready ? money!.soaOpen : undefined} note="Draft or reopened months" to={'/soa'} />
