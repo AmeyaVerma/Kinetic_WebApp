@@ -244,33 +244,33 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const pending = [...(check?.missing ?? []), ...(check?.docs ?? [])]
 
   const step = (n: number, done: boolean, title: string) => (
-    <p className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-heading">
-      <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${done ? 'bg-primary text-white' : 'bg-surface-2 text-muted'}`}>{done ? '✓' : n}</span>{title}
+    <p className="mb-3 flex items-center gap-2.5 text-[14px] font-semibold text-heading">
+      <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[12px] ${done ? 'bg-primary text-white' : 'bg-surface-2 text-muted'}`}>{done ? '✓' : n}</span>{title}
     </p>
   )
 
   return (
     <div className="fixed inset-0 z-50" data-testid="rks-paid-sidebar">
-      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[480px] flex-col border-l border-line bg-surface shadow-card" onPaste={onPaste}>
-        <header className="flex items-start justify-between border-b border-line px-5 py-4">
+      <div className="absolute inset-0" onClick={onClose} />
+      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[640px] flex-col border-l border-line bg-surface" onPaste={onPaste}>
+        <header className="flex items-start justify-between border-b border-line px-7 py-5">
           <div>
-            <h3 className="text-base font-semibold">Paid: {invoice.ref}</h3>
-            <p className="mt-0.5 text-xs text-muted">{invoice.party ?? ''}</p>
+            <h3 className="text-lg font-semibold text-heading">Paid: {invoice.ref}</h3>
+            <p className="mt-1 text-[13px] text-muted">{invoice.party ?? ''}</p>
           </div>
           <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
         </header>
 
-        {rows === null || !inv ? <div className="p-5"><Loading /></div> : (
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm">
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-btn border border-line p-2.5"><p className="text-[10px] uppercase text-muted">Invoice total</p><p className="font-mono text-[13px] font-bold text-heading">{cur} {money(invoice.total)}</p></div>
-              <div className="rounded-btn border border-line p-2.5"><p className="text-[10px] uppercase text-muted">Received + TDS</p><p className="font-mono text-[13px] font-bold text-heading">{cur} {money(settled)}</p></div>
-              <div className="rounded-btn border border-line p-2.5"><p className="text-[10px] uppercase text-muted">Balance</p><p className={`font-mono text-[13px] font-bold ${balance > 0.005 ? 'text-accent-coral' : 'text-primary'}`}>{cur} {money(balance)}</p></div>
+        {rows === null || !inv ? <div className="p-7"><Loading /></div> : (
+          <div className="flex-1 space-y-7 overflow-y-auto px-7 py-6 text-sm">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Invoice total</p><p className="mt-1 font-mono text-[15px] font-bold text-heading">{cur} {money(invoice.total)}</p></div>
+              <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Received + TDS</p><p className="mt-1 font-mono text-[15px] font-bold text-heading">{cur} {money(settled)}</p></div>
+              <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Balance</p><p className={`mt-1 font-mono text-[15px] font-bold ${balance > 0.005 ? 'text-accent-coral' : 'text-primary'}`}>{cur} {money(balance)}</p></div>
             </div>
 
             {pending.length > 0 && (
-              <p className="rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-pending-list">
+              <p className="rounded-btn border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-pending-list">
                 <b>Pending for the Tax Invoice:</b> {pending.join(', ')}
               </p>
             )}
@@ -279,22 +279,22 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
               <>
                 <div>
                   {step(1, !!how, 'How did the customer pay?')}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-3">
                     <button type="button" onClick={() => { setHow('without'); setAmountTouched(false) }} data-testid="paid-without-tds"
-                      className={`rounded-btn border-2 p-3 text-left ${how === 'without' ? 'border-red-500 bg-red-50 dark:bg-surface-2' : 'border-line hover:border-red-300'}`}>
-                      <p className="text-[13px] font-semibold text-red-700 dark:text-red-300">Paid without TDS</p>
-                      <p className="mt-0.5 text-[11px] text-muted">Customer cut TDS. Needs their TDS declaration.</p>
+                      className={`rounded-btn border-2 p-4 text-left outline-none focus-visible:outline-none focus-visible:border-heading ${how === 'without' ? 'border-red-500 bg-red-50 dark:bg-surface-2' : 'border-line hover:border-red-300'}`}>
+                      <p className="text-[14px] font-semibold text-red-700 dark:text-red-300">Paid without TDS</p>
+                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer cut TDS. Needs their TDS declaration.</p>
                     </button>
                     <button type="button" onClick={() => { setHow('with'); setAmountTouched(false) }} data-testid="paid-with-tds"
-                      className={`rounded-btn border-2 p-3 text-left ${how === 'with' ? 'border-green-600 bg-green-50 dark:bg-surface-2' : 'border-line hover:border-green-300'}`}>
-                      <p className="text-[13px] font-semibold text-green-700 dark:text-green-300">Paid with TDS</p>
-                      <p className="mt-0.5 text-[11px] text-muted">Customer paid the full amount.</p>
+                      className={`rounded-btn border-2 p-4 text-left outline-none focus-visible:outline-none focus-visible:border-heading ${how === 'with' ? 'border-green-600 bg-green-50 dark:bg-surface-2' : 'border-line hover:border-green-300'}`}>
+                      <p className="text-[14px] font-semibold text-green-700 dark:text-green-300">Paid with TDS</p>
+                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer paid the full amount.</p>
                     </button>
                   </div>
                 </div>
 
                 {how && (
-                  <div className={`rounded-btn border px-3 py-2.5 text-xs ${how === 'without' ? 'border-red-300 bg-red-50 text-red-900 dark:bg-surface-2 dark:text-red-200' : 'border-green-300 bg-green-50 text-green-900 dark:bg-surface-2 dark:text-green-200'}`}>
+                  <div className={`rounded-btn border px-4 py-3.5 text-[13px] ${how === 'without' ? 'border-red-300 bg-red-50 text-red-900 dark:bg-surface-2 dark:text-red-200' : 'border-green-300 bg-green-50 text-green-900 dark:bg-surface-2 dark:text-green-200'}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span>TDS at <input type="number" min="0" max="10" step="0.1" value={rate} onChange={(e) => { setRate(e.target.value); setAmountTouched(false) }} className="w-12 rounded border border-line bg-surface px-1 text-right font-mono text-body" aria-label="TDS rate" />% of taxable {cur} {money(taxable)}</span>
                       <b className="font-mono">{cur} {money(tdsFull)}</b>
@@ -324,7 +324,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                 {how && (
                   <div>
                     {step(how === 'without' ? 3 : 2, hasAdvice && hasUtr, 'Payment advice and UTR')}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                       <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} /></Field>
                       <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} /></Field>
                       <Field label="Mode" required><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
@@ -333,7 +333,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                         {dupes > 0 && <span className="mt-1 block text-[11px] text-amber-800">Already on {dupes} other receipt{dupes === 1 ? '' : 's'}. Fine if one transfer paid several invoices.</span>}
                       </Field>
                     </div>
-                    <div className="mt-2 rounded-btn border border-dashed border-line p-3 text-xs">
+                    <div className="mt-3 rounded-btn border border-dashed border-line p-4 text-[13px]">
                       <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" data-testid="paid-advice" />
                       <span className="mt-1 block text-muted">{file ? <span className="text-primary">Payment advice attached: {file.name}</span> : 'Payment advice: pick a file, or paste a screenshot with Ctrl+V.'}</span>
                     </div>
@@ -388,7 +388,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
             )}
 
             {isAdmin && isDraft && (pending.length > 0 || check?.override) && (
-              <div className="rounded-btn border border-line p-3 text-xs" data-testid="paid-admin-override">
+              <div className="rounded-btn border border-line p-4 text-[13px]" data-testid="paid-admin-override">
                 <p className="font-semibold text-heading">Admin: Tax Invoice without these</p>
                 {check?.override ? (
                   <p className="mt-1">Allowed by {check.override.by ?? 'Admin'} on {fmtDate(check.override.at)}: {check.override.reason}. <button className="text-link hover:underline" onClick={() => void allow(false)}>Take back</button></p>
@@ -405,8 +405,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
         )}
 
         {canRecord && balance > 0.005 && how && (
-          <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
-            <span className="mr-auto text-[11px] text-muted">{!canPaid ? (needLetter && !letterIn ? 'Paid needs the TDS declaration.' : !full && cash > 0 ? 'Part payment: use Pending.' : 'Paid needs every step.') : ''}</span>
+          <footer className="flex items-center justify-end gap-3 border-t border-line px-7 py-4">
+            <span className="mr-auto text-[12px] text-muted">{!canPaid ? (needLetter && !letterIn ? 'Paid needs the TDS declaration.' : !full && cash > 0 ? 'Part payment: use Pending.' : 'Paid needs every step.') : ''}</span>
             <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" title={pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Close without saving; the job stays pending'} onClick={() => { if (pendingSaves) void save(false); else onClose() }} data-testid="paid-pending">Pending</Button>
             <Button size="sm" disabled={busy || !canPaid} className="disabled:opacity-50" onClick={() => void save(true)} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>
           </footer>
