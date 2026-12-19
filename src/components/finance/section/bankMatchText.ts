@@ -41,3 +41,19 @@ export function matchChip(amount: number, m: LineMatch | undefined): { tone: 'ma
 }
 
 const fmt = (v: number) => '₹' + round2(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/**
+ * The hover on Zoho's own tag (Matched, Categorised, ...): Ameya 19 Dec, "when we hover on matched, it should show us who it is matched with".
+ * The feed does not read what Zoho matched a line to, so the hover says what the ERP matched it to and who did it, or that nothing is matched
+ * in the ERP yet; clicking the line opens its panel to check, confirm, remove or match it.
+ */
+export function matchHover(zohoStatus: string, amount: number, m: LineMatch | undefined): string {
+  const links = m?.links ?? []
+  const zoho = zohoStatus === 'matched' ? 'Zoho shows this line as matched in Zoho Books.' : ''
+  const erp = links.length
+    ? 'In the ERP: ' + links.map((l) => `${linkLabel(l)} (${fmt(Number(l.amount))}), matched by ${l.by ?? 'someone'} on ${String(l.at).slice(0, 10)}`).join('; ') + '.'
+    : m?.suggestions?.length ? `Not matched in the ERP yet. Suggested: ${m.suggestions[0].kind === 'invoice' ? 'invoice' : 'bill'} ${m.suggestions[0].doc_no} (${m.suggestions[0].confidence}).`
+    : 'Not matched in the ERP yet.'
+  const left = links.length && m && Number(m.left) > 0.005 ? ` ${fmt(Number(m.left))} of ${fmt(amount)} is not matched.` : ''
+  return [zoho, erp + left, 'Click the line to see, confirm, remove or match it.'].filter(Boolean).join(' ')
+}

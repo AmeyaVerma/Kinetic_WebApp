@@ -13,7 +13,7 @@ import { linkLabel, matchChip, round2, type BankLink, type BankSuggestion, type 
  * remove the matching and match when its paid for").
  *
  * Next to each bank line: what the ERP has matched it to and who did it, or the best suggestion. The panel lists the matches (each can be removed
- * with a reason), the suggestions (Approve records the payment on the invoice the same way Paid does, or ties money out to its bill and booking),
+ * with a reason), the suggestions (Confirm records the payment on the invoice the same way Paid does, or ties money out to its bill and booking),
  * and a match by hand. Suggestions are never applied on their own. Profit does not change: invoices and bills already count; a bank line only shows
  * they were paid. Nothing is written to Zoho.
  */
@@ -41,7 +41,7 @@ export function BankMatchChip({ line, m, onOpen }: { line: MatchLine; m: LineMat
     : c.tone === 'suggested' ? 'border-[color-mix(in_srgb,var(--accent)_45%,transparent)] text-accent'
     : 'border-border text-text-muted hover:text-text'
   return (
-    <button type="button" onClick={onOpen} data-testid="bank-match-chip" title={c.title}
+    <button type="button" onClick={(e) => { e.stopPropagation(); onOpen() }} data-testid="bank-match-chip" title={c.title}
       className={`mt-1 inline-flex max-w-full items-center gap-1.5 truncate rounded-full border bg-surface px-2.5 py-0.5 text-[11px] font-medium transition hover:bg-surface-head ${tone}`}>
       {c.tone === 'matched' ? <Link2 size={11} aria-hidden="true" /> : c.tone === 'suggested' ? <Sparkles size={11} aria-hidden="true" /> : null}
       <span className="truncate">{c.text}</span>
@@ -184,7 +184,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged }: { line:
 
           {left > 0.005 && sugs.length > 0 && (
             <section>
-              <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-text-muted">Suggested, for you to approve</h4>
+              <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-text-muted">Suggested, for you to confirm</h4>
               <ul className="space-y-2">
                 {sugs.map((s, i) => (
                   <li key={`${s.invoice_id ?? s.bill_ref}-${i}`} className="rounded-btn border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] px-3 py-2.5" data-testid="bank-match-suggestion">
@@ -200,15 +200,15 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged }: { line:
                       <div className="flex shrink-0 items-center gap-2">
                         <input type="number" min="0" step="any" aria-label="Amount" className={`${input} w-28 text-right font-mono`} value={amounts[`s${i}`] ?? String(round2(s.amount))}
                           onChange={(e) => setAmounts({ ...amounts, [`s${i}`]: e.target.value })} />
-                        <Button size="sm" onClick={() => approve(s, i)} data-testid="bank-match-approve"><Check size={13} className="mr-1 inline" />Approve</Button>
+                        <Button size="sm" onClick={() => approve(s, i)} data-testid="bank-match-approve"><Check size={13} className="mr-1 inline" />Confirm</Button>
                       </div>
                     </div>
                   </li>
                 ))}
               </ul>
               <p className="mt-2 text-[11px] text-text-muted">{isIn
-                ? 'Approve records the payment on the invoice, the same as Paid, with the bank reference as the UTR. A payment matched here needs no payment advice file.'
-                : 'Approve ties this payment to the bill and its booking. Profit does not change: the bill is already counted as the booking\'s cost.'}</p>
+                ? 'Confirm records the payment on the invoice, the same as Paid, with the bank reference as the UTR. A payment matched here needs no payment advice file.'
+                : 'Confirm ties this payment to the bill and its booking. Profit does not change: the bill is already counted as the booking\'s cost.'}</p>
             </section>
           )}
 

@@ -23,3 +23,11 @@ assert.deepEqual([c.tone, c.text], ['suggested', 'Suggested: invoice RKS2627077 
 assert.equal(m.matchChip(10, undefined).tone, 'none')
 assert.equal(m.round2(1.005 + 0.004), 1.01)
 console.log('bank-match words ok')
+// hover on Zoho's tag says what the ERP matched the line to
+let h = m.matchHover('matched', 118000, { left: 0, links: [link], suggestions: [] })
+assert.match(h, /^Zoho shows this line as matched in Zoho Books\. In the ERP: Payment on RKS2627058 \(₹1,18,000\.00\), matched by Ameya on 2026-12-19\./)
+assert.match(h, /Click the line to see, confirm, remove or match it\.$/)
+h = m.matchHover('uncategorized', 5000, { left: 5000, links: [], suggestions: [{ kind: 'invoice', doc_no: 'RKS2627077', confidence: 'High' }] })
+assert.match(h, /^Not matched in the ERP yet\. Suggested: invoice RKS2627077 \(High\)\./)
+assert.match(m.matchHover('matched', 10, undefined), /Not matched in the ERP yet/)
+console.log('bank-match hover ok')

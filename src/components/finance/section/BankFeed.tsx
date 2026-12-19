@@ -11,6 +11,7 @@ import { Loading } from '../../ui/Loading'
 import { useFinanceAccess } from './financeAccess'
 import { FinanceExport, splitLabel } from './ui'
 import { BankMatchChip, BankMatchPanel, useBankMatches, type MatchLine } from './BankMatch'
+import { matchHover } from './bankMatchText'
 import type { ExportTable } from '../../reports/ops/exportReport'
 import {
   accountTag, addDays, balanceTrail, compactAmount, dailyFlow, dayLabel, feedLine, groupByDay, shortDate, sinceText, staleness, STALE_DAYS, STATUS_LABEL,
@@ -399,7 +400,8 @@ export function BankFeed() {
                   const fresh = now - Date.parse(x.first_seen_at) < NEW_MS
                   const isIn = x.direction === 'in'
                   return (
-                    <li key={x.txn_id} className="flex items-center gap-3 border-t border-row-line px-5 py-3 first:border-t-0 hover:bg-surface-head">
+                    <li key={x.txn_id} className={`flex items-center gap-3 border-t border-row-line px-5 py-3 first:border-t-0 hover:bg-surface-head ${canMatch && !matches.missing ? 'cursor-pointer' : ''}`}
+                      onClick={canMatch && !matches.missing ? () => setOpenLine(x) : undefined} data-testid="bank-line">
                       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${isIn ? 'bg-[color-mix(in_srgb,var(--success)_13%,transparent)] text-success' : 'bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] text-danger'}`}>
                         {isIn ? <ArrowDownLeft size={17} aria-label="Money in" /> : <ArrowUpRight size={17} aria-label="Money out" />}
                       </span>
@@ -407,7 +409,7 @@ export function BankFeed() {
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="truncate text-[13px] font-semibold text-text">{x.payee || x.description || 'No payee'}</span>
                           {fresh && <span className="rounded-full bg-accent px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-accent-ink">New</span>}
-                          <StatusChip s={x.status} />
+                          <StatusChip s={x.status} title={canMatch && !matches.missing ? matchHover(x.status, x.amount, matches.state[x.txn_id]) : undefined} />
                         </p>
                         <p className="mt-0.5 truncate font-mono text-[11px] text-text-muted" title={x.description}>
                           {x.payee ? x.description.trim() : ''}{x.reference ? `${x.payee && x.description.trim() ? '  ·  ' : ''}Ref ${x.reference}` : ''}
@@ -475,8 +477,8 @@ const STATUS_TONE: Record<string, string> = {
   manually_added: 'bg-surface-head text-text-2',
   excluded: 'bg-surface-head text-text-muted line-through',
 }
-function StatusChip({ s }: { s: string }) {
-  return <span className={`whitespace-nowrap rounded-full px-2 py-px text-[10.5px] font-semibold ${STATUS_TONE[s] ?? 'bg-surface-head text-text-2'}`}>{STATUS_LABEL[s] ?? s}</span>
+function StatusChip({ s, title }: { s: string; title?: string }) {
+  return <span title={title} className={`whitespace-nowrap rounded-full px-2 py-px text-[10.5px] font-semibold ${STATUS_TONE[s] ?? 'bg-surface-head text-text-2'}`}>{STATUS_LABEL[s] ?? s}</span>
 }
 
 /** A small area line of the last 30 days' statement balance; shape only, no axes. */
