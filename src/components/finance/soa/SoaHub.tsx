@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../../lib/supabaseClient'
 import { Loading } from '../../ui/Loading'
 import { useAccess } from '../../../lib/access'
@@ -29,6 +29,7 @@ interface CM { party_id: string; month: string; status: Step; currency: string }
 interface Open { party_id: string | null; party_name: string | null; currency: string; grand_total: number | null }
 
 export function SoaHub() {
+  const rksCoSoa = useCompanyKind() === 'rks'
   const kinetic = useCompanyKind() === 'kinetic'
   const admin = useIsAdmin()
   const access = useAccess()
@@ -177,7 +178,8 @@ export function SoaHub() {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {(['agents', 'customers', 'reports'] as const).map((t) => (
+        {/* 20 Dec (page plan, Ameya "Build it"): at RKS the SOA reports (profit by agent, month and port) are Finance > Admin only > Agent profit */}
+        {(rksCoSoa ? ['agents', 'customers'] as const : ['agents', 'customers', 'reports'] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${tab === t ? 'bg-accent-tint text-accent' : 'text-text-muted hover:bg-accent-tint'}`}>{t === 'agents' ? 'Agents' : t === 'customers' ? 'Customers' : 'SOA reports'}</button>
         ))}
         {tab !== 'reports' && (
@@ -191,7 +193,7 @@ export function SoaHub() {
         )}
       </div>
 
-      {tab === 'reports' ? (
+      {tab === 'reports' && rksCoSoa ? <Navigate to="/finance/agent-profit" replace /> : tab === 'reports' ? (
         <Suspense fallback={<Loading />}><SoaReports embedded /></Suspense>
       ) : tab === 'agents' ? (
         <div className="overflow-x-auto rounded-card border border-border bg-surface">

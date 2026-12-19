@@ -197,13 +197,15 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                 {rksLook && <button onClick={() => { setMenuOpen(false); nav('/help') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Help</button>}
                 {rksLook && <button onClick={() => { setMenuOpen(false); openReportProblem() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov" data-testid="menu-report-problem">Report a problem</button>}
                 {rksLook && <button onClick={() => { setMenuOpen(false); nav('/my-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My requests</button>}
-                {rksLook && <button onClick={() => { setMenuOpen(false); nav('/portal-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">{isKl ? 'Portal requests' : 'Customer portal requests'}</button>}
-                {access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
+                {/* 20 Dec (page plan): at RKS these two are the Inbox item on the main menu; Kinetic keeps them here */}
+                {rksLook && !isRks && <button onClick={() => { setMenuOpen(false); nav('/portal-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">{isKl ? 'Portal requests' : 'Customer portal requests'}</button>}
+                {!isRks && access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
                 {!rksLook && user.role === 'admin' && !visible.some((i) => i.path === '/admin/database') && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Workbook library</button>}
-                <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
+                {/* 20 Dec (page plan): RKS drops this switch here; My settings > Appearance has it */}
+                {!isRks && <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
                   <span>Reduce animations</span>
                   <input type="checkbox" className="accent-[var(--acc)]" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
-                </label>
+                </label>}
                 <button onClick={() => { setMenuOpen(false); void signOut() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
                   <LogOut size={14} /> Log out
                 </button>

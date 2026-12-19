@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   ArrowDownLeft, ArrowUpRight, BadgeIndianRupee, BarChart3, BookOpenCheck, CalendarRange, FileCheck2, FileSpreadsheet, Landmark, LayoutDashboard,
-  Link2, Lock, Receipt, ShoppingCart, TrendingUp, Wallet,
+  Link2, Lock, ShoppingCart, TrendingUp, Wallet,
 } from 'lucide-react'
 import { DateInput } from '../../ui/DateInput'
 import { fmtDay } from '../../ui/format'
@@ -24,7 +24,6 @@ export const RKS_NAV: Group[] = [
   { title: 'Money in', items: [
     { path: 'sales-register', label: 'Sales register', icon: <FileSpreadsheet size={I} /> },
     { path: 'receivables', label: 'Receivables', icon: <ArrowDownLeft size={I} /> },
-    { path: 'invoice-payments', label: 'Invoice payments', icon: <Receipt size={I} /> },
   ] },
   { title: 'Money out', items: [
     { path: 'purchases', label: 'Purchases', icon: <ShoppingCart size={I} /> },
@@ -41,6 +40,8 @@ export const RKS_NAV: Group[] = [
     { path: 'booking-profit', label: 'Booking profit', icon: <BookOpenCheck size={I} /> },
     { path: 'sales', label: 'Sales and GP', icon: <Wallet size={I} /> },
     { path: 'zoho-bookings', label: 'Zoho by booking', icon: <Link2 size={I} /> },
+    // 20 Dec (page plan, Ameya "Build it"): the SOA reports (profit by agent, month and port of loading) moved here from the SOA page
+    { path: 'agent-profit', label: 'Agent profit (SOA)', icon: <TrendingUp size={I} /> },
   ] },
 ]
 

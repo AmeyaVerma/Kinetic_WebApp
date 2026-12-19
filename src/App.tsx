@@ -29,6 +29,7 @@ const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ de
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
+const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
 const PortalRequestsPage = lazy(() => import('./pages/rks/PortalRequestsPage').then((m) => ({ default: m.PortalRequestsPage })))
 const DetentionPage = lazy(() => import('./pages/DetentionPage').then((m) => ({ default: m.DetentionPage })))
 const NvoccPage = lazy(() => import('./pages/NvoccPage').then((m) => ({ default: m.NvoccPage })))
@@ -350,8 +351,9 @@ export default function App() {
           {/* #101: on RKS these two are tabs of Invoicing; the old addresses open the tab */}
           <Route path="/payables" element={rksLook ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
-          <Route path="/inbox" element={<MailInboxPage />} />
-          <Route path="/portal-requests" element={<Guard module="freight"><PortalRequestsPage /></Guard>} />
+          {/* 20 Dec (page plan): RKS has one Inbox on the main menu, Portal requests and Mail and documents as its tabs */}
+          <Route path="/inbox" element={kind === 'rks' ? <RksInboxPage /> : <MailInboxPage />} />
+          <Route path="/portal-requests" element={kind === 'rks' ? <Navigate to="/inbox" replace /> : <Guard module="freight"><PortalRequestsPage /></Guard>} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionOrMnr /></Guard>} />
           <Route path="/master" element={kind === 'kinetic' ? <KlMasterDataPage /> : <Guard module="master"><MasterDataPage /></Guard>} />
           <Route path="/master/parties" element={<Guard module="master"><PartiesMasterPage /></Guard>} />
