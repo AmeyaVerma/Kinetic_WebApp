@@ -17,7 +17,12 @@ import type { BlRead } from './blParse'
 import { issueText, ownDetailIssues, type OwnDetails } from './blOwnDetails.ts'
 
 /** 19 Dec: slot is the BL the issue shows beside on the Documents tab ('both' for HBL against MBL); key is the compared field. */
-export interface Issue { area: string; text: string; slot?: 'HBL' | 'MBL' | 'both'; key?: string }
+export interface Issue { area: string; text: string; slot?: 'HBL' | 'MBL' | 'both'; key?: string; use?: UseBl }
+/**
+ * 19 Dec (Siddharth: "an option to solve it"): where the BL is right and the booking is wrong, the booking field (or one container's seal)
+ * the BL's value can be put on with one press (bl_use_value, SQL 1499). Offered only when the other BL does not say something else.
+ */
+export interface UseBl { field: string; value: string; container?: string }
 
 /** Booking fields the BLs can fill (also the only fields the server's bl_sync_apply accepts, SQL 1370). */
 export const SYNC_FIELDS = [
@@ -84,10 +89,12 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
   else if (!hbl.containers.length || !mbl.containers.length) unconfirmed.push({ area: 'Containers', text: `no container number could be read on the ${hbl.containers.length ? 'MBL' : 'HBL'}, so they are not cross-checked`, slot: hbl.containers.length ? 'MBL' : 'HBL', key: 'containers' })
 
   // 4. each BL against what the booking already has (parties are checked above, on the HBL only)
+  const hm = compareHblMbl(hbl, mbl)
   for (const [slot, read] of [['HBL', hbl], ['MBL', mbl]] as const) {
+    const other = slot === 'HBL' ? mbl : hbl
     for (const r of compareWithBooking(slot, read, facts)) {
       if (r.status !== 'differs' || ['shipper', 'consignee', 'notify_party'].includes(r.key)) continue
-      issues.push({ area: `${slot} against the booking`, text: `${r.label}: ${slot} ${r.bl} / booking ${r.other}`, slot, key: r.key })
+      issues.push({ area: `${slot} against the booking`, text: `${r.label}: ${slot} ${r.bl} / booking ${r.other}`, slot, key: r.key, use: blValueFor(slot, r.key, r.bl, other, hm, facts) ?? undefined })
     }
   }
 
@@ -111,4 +118,28 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     patch[f] = typeof v === 'string' ? v.trim() : v
   }
   return { issues, unconfirmed, patch, ready: issues.length === 0 && unconfirmed.length === 0 }
+}
+
+/** The booking field a BL value can go on (SQL 1499 bl_use_value), when nothing on the other BL says otherwise. */
+const USE_FIELD: Record<string, string> = { vessel: 'vessel_name', voyage: 'voyage_no', pol: 'port_of_loading', pod: 'destination', fpod: 'fpod', packages: 'packages', gross_weight_kg: 'gross_weight_kg', net_weight_kg: 'net_weight_kg' }
+export function blValueFor(slot: 'HBL' | 'MBL', key: string, value: string | null, other: BlRead, hm: ReturnType<typeof compareHblMbl>, facts: BookingFacts): UseBl | null {
+  if (!value || !String(value).trim()) return null
+  if (key === 'bl_no') return { field: slot === 'HBL' ? 'hbl_no' : 'mbl_no', value }
+  if (key === 'freight_terms') return { field: slot === 'HBL' ? 'hbl_freight_terms' : 'mbl_freight_terms', value }
+  const seal = key.match(/^seal:(.+)$/)
+  if (seal) {
+    const no = tight(seal[1])
+    const theirs = other.containers.find((c) => tight(c.no) === no)?.seal
+    if (theirs && tight(theirs) !== tight(value)) return null
+    return { field: 'seal_no', value, container: seal[1] }
+  }
+  const field = USE_FIELD[key]
+  if (!field) return null
+  // the two BLs disagree on it: the booking is not changed from one of them
+  if (hm.some((r) => r.key === key && r.status === 'differs')) return null
+  // packages and weights held against Container info's sum are fixed in Container info, not on the booking
+  const sums: Record<string, (c: BookingFacts['containers'][number]) => unknown> = { packages: (c) => c.packages, gross_weight_kg: (c) => c.gross_kg, net_weight_kg: (c) => c.net_kg }
+  if (sums[key] && facts.containers.some((c) => !blank(sums[key](c)))) return null
+  const v = key === 'gross_weight_kg' || key === 'net_weight_kg' ? kg(value) : key === 'packages' ? String(value).match(/\d+/)?.[0] : value
+  return v == null ? null : { field, value: String(v) }
 }

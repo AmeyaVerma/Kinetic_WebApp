@@ -17,12 +17,12 @@ import { runBlCheck } from '../../lib/blReader'
 import { useAccess } from '../../lib/access'
 import { hideHblDraftFromPortal, sendHblDraftToPortal } from '../../lib/hblDraftReview'
 import { blState, fillIfClean, latestBl, readStale, type BlState } from '../../lib/blAuto'
-import { outcomeText } from '../../lib/blSync'
+import { outcomeText, takeBlValue } from '../../lib/blSync'
 import { teachFieldOf, type TeachField } from '../../lib/blTeach'
 import type { Issue } from '../../lib/blSyncPlan'
 import { useCompanyKind } from '../../lib/company'
 import { BlShowWhere } from './BlShowWhere'
-import { AlertTriangle, CheckCircle2, HelpCircle, MapPin } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, HelpCircle, MapPin } from 'lucide-react'
 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
@@ -78,6 +78,18 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const [blBusy, setBlBusy] = useState<Partial<Record<'HBL' | 'MBL', string>>>({})
   const [teach, setTeach] = useState<{ slot: 'HBL' | 'MBL'; field: TeachField; issue: Issue } | null>(null)
   const blRun = useRef(0)
+  // 19 Dec: "Use BL value" (SQL 1499) needs the BL check tick and the tick to change the booking (or Container info, for a seal)
+  const canUseBl = (u: Issue['use']) => !!u && access.can('rb.documents.check_bl.use') && access.can(u.field === 'seal_no' ? 'rb.container.use' : 'rb.shipment.use')
+  const [using, setUsing] = useState('')
+  const takeFromBl = async (x: Issue, slot: 'HBL' | 'MBL') => {
+    if (!x.use || !shipment.dbId) return
+    const k = `${slot}:${x.key}`
+    setUsing(k); setMsg('')
+    const r = await takeBlValue(shipment.dbId, x.use, bl?.last[slot]?.id ?? null)
+    setUsing('')
+    setMsg(r.error ? `Could not change the booking: ${r.error}` : r.msg ?? '')
+    if (!r.error) { await refreshBl(); onChanged?.() }
+  }
   const refreshBl = useCallback(async () => {
     if (!shipment.dbId || !files.some((x) => x.slot === 'HBL' || x.slot === 'MBL')) { setBl(null); return }
     const run = ++blRun.current
@@ -275,6 +287,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
         <li key={`${kind}${i}`} className={`flex flex-wrap items-start gap-2 ${kind === 'issue' ? 'text-accent-coral' : 'text-wa'}`}>
           {kind === 'issue' ? <AlertTriangle size={13} className="mt-0.5 shrink-0" /> : <HelpCircle size={13} className="mt-0.5 shrink-0" />}
           <span className="min-w-0 flex-1"><b>{x.area}:</b> {x.text}</span>
+          {x.use && canUseBl(x.use) && (x.slot === slot) && <button type="button" disabled={!!using} className="inline-flex items-center gap-1 rounded-btn border border-line px-2 py-0.5 text-[11px] text-heading hover:bg-surface-2 disabled:opacity-50" title="The BL is right: put its value on the booking (logged)" onClick={() => void takeFromBl(x, slot)} data-testid="bl-use-value"><ArrowRightLeft size={11} /> {using === `${slot}:${x.key}` ? 'Changing…' : `Use BL value: ${x.use.value}`}</button>}
           {field && mine && canUpload && <button type="button" className="inline-flex items-center gap-1 rounded-btn border border-line px-2 py-0.5 text-[11px] text-heading hover:bg-surface-2" onClick={() => setTeach({ slot, field, issue: x })} data-testid="bl-show-where-open"><MapPin size={11} /> Show where</button>}
         </li>
       )

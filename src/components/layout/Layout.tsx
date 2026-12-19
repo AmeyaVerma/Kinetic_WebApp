@@ -24,6 +24,7 @@ import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { OPEN_COMPANY_KEY } from '../../lib/loadingBrand'
 import { KycBanner } from './KycBanner'
+import { BlAutoSync } from './BlAutoSync'
 import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
@@ -100,6 +101,7 @@ export function Layout() {
         {user && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
         {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {rksLook && !previewAs && <KycBanner />}
+        {!previewAs && <BlAutoSync />}
         {previewAs && (
           <div className="flex flex-wrap items-center justify-center gap-3 bg-chip-customs-bg px-4 py-2 text-fs-table font-semibold text-chip-customs-fg" data-testid="preview-banner">
             Previewing as {previewAs.name} ({staffLabel(previewAs.role, rksLook)}). View only. This shows the menus and sections they get, exactly as ticked. Nothing can be saved while you preview.

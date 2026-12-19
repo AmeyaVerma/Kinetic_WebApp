@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Hand, SquareDashed, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { loadBlSource, pageCanvas, readBox, teachBl, type BlCheck, type BlSource } from '../../lib/blReader'
 import { TEACH_LABEL, type Box, type TeachField } from '../../lib/blTeach'
@@ -24,19 +24,31 @@ export function BlShowWhere({ file, check, slot, field, issue, ffId, onDone, onC
   const [busy, setBusy] = useState('Opening the BL…')
   const [err, setErr] = useState('')
   const area = useRef<HTMLDivElement | null>(null)
+  // 19 Dec (phones): the page can be zoomed (x1 to x4) and moved with a finger; "Draw" mode draws the box, "Move" mode scrolls the page
+  const [zoom, setZoom] = useState(1)
+  const [mode, setMode] = useState<'draw' | 'move'>('draw')
+  const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
 
   useEffect(() => { void loadBlSource(file).then((s) => { if (!s) { setErr('Could not open the BL file.'); setBusy(''); return } setSrc(s) }).catch(() => { setErr('Could not open the BL file.'); setBusy('') }) }, [file])
   useEffect(() => {
     if (!src) return
     setBusy('Drawing the page…'); setBox(null); setText(null)
-    void pageCanvas(src, page, 1400).then(({ canvas, pages: n }) => { setImg(canvas.toDataURL('image/png')); setPages(n); setBusy('') }).catch(() => { setErr('Could not draw this page.'); setBusy('') })
+    void pageCanvas(src, page, 2000).then(({ canvas, pages: n }) => { setImg(canvas.toDataURL('image/png')); setPages(n); setBusy('') }).catch(() => { setErr('Could not draw this page.'); setBusy('') })
   }, [src, page])
 
   const at = (e: React.PointerEvent) => {
     const r = area.current!.getBoundingClientRect()
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }
   }
-  const down = (e: React.PointerEvent) => { if (busy) return; (e.target as Element).setPointerCapture?.(e.pointerId); const p = at(e); setDrag(p); setBox({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); setText(null) }
+  const down = (e: React.PointerEvent) => {
+    if (busy || mode === 'move' || drag) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    e.preventDefault()
+    ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+    const p = at(e); setDrag(p); setBox({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); setText(null)
+  }
+  // a second finger, a scroll the browser took over, or a call: the box drawn so far is dropped, nothing is read
+  const cancel = () => { if (!drag) return; setDrag(null); setBox(null) }
   const move = (e: React.PointerEvent) => { if (!drag) return; const p = at(e); setBox({ x0: Math.min(drag.x, p.x), y0: Math.min(drag.y, p.y), x1: Math.max(drag.x, p.x), y1: Math.max(drag.y, p.y) }) }
   const up = async () => {
     if (!drag || !box || !src) return
@@ -63,23 +75,35 @@ export function BlShowWhere({ file, check, slot, field, issue, ffId, onDone, onC
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-heading">Show where the {TEACH_LABEL[field] ?? field} is on the {slot}</p>
             <p className="text-[12px] text-muted">{issue}</p>
-            <p className="mt-1 text-[12px] text-body">Drag a box around it on the page. What is printed inside is read for you to check before it is saved.</p>
+            <p className="mt-1 text-[12px] text-body">{field === 'containers'
+              ? 'Drag a box around the container table (numbers, seals, types, packages, weights). What is printed inside is read for you to check before it is saved.'
+              : 'Drag a box around it on the page. What is printed inside is read for you to check before it is saved.'}{touch ? ' On a phone, zoom in, use Move to bring the value into view, then Draw and drag with one finger.' : ''}</p>
           </div>
           <button type="button" className="text-muted hover:text-heading" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
-        {pages > 1 && (
-          <div className="flex items-center gap-2 text-[12px]">
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          {pages > 1 && (<>
             <Button size="sm" variant="ghost" disabled={page <= 1 || !!busy} onClick={() => setPage(page - 1)}><ChevronLeft size={13} /> Page {page - 1}</Button>
             <span className="text-muted">Page {page} of {pages}</span>
             <Button size="sm" variant="ghost" disabled={page >= pages || !!busy} onClick={() => setPage(page + 1)}>Page {page + 1} <ChevronRight size={13} /></Button>
-          </div>
-        )}
+          </>)}
+          <span className="ml-auto inline-flex items-center gap-1">
+            <Button size="sm" variant="ghost" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 1))} aria-label="Zoom out"><ZoomOut size={13} /></Button>
+            <span className="w-8 text-center text-muted">x{zoom}</span>
+            <Button size="sm" variant="ghost" disabled={zoom >= 4} onClick={() => setZoom((z) => Math.min(4, z + 1))} aria-label="Zoom in"><ZoomIn size={13} /></Button>
+            <Button size="sm" variant={mode === 'draw' ? 'primary' : 'ghost'} onClick={() => setMode('draw')} data-testid="bl-show-where-draw"><SquareDashed size={13} /> Draw</Button>
+            <Button size="sm" variant={mode === 'move' ? 'primary' : 'ghost'} onClick={() => setMode('move')} data-testid="bl-show-where-move"><Hand size={13} /> Move</Button>
+          </span>
+        </div>
         {busy && <p className="text-[12px] text-muted" role="status">{busy}</p>}
         {err && <p className="text-[12px] text-accent-coral">{err}</p>}
         {img && (
-          <div ref={area} className="relative w-full touch-none select-none border border-line" onPointerDown={down} onPointerMove={move} onPointerUp={() => void up()} style={{ cursor: 'crosshair' }}>
-            <img src={img} alt={`${slot} page ${page}`} className="block w-full" draggable={false} />
-            {box && <div className="pointer-events-none absolute border-2 border-primary bg-primary/10" style={{ left: `${box.x0 * 100}%`, top: `${box.y0 * 100}%`, width: `${(box.x1 - box.x0) * 100}%`, height: `${(box.y1 - box.y0) * 100}%` }} />}
+          <div className="max-h-[70vh] overflow-auto border border-line" style={{ touchAction: mode === 'move' ? 'pan-x pan-y' : 'none' }} data-testid="bl-show-where-scroll">
+            <div ref={area} className="relative select-none" style={{ width: `${zoom * 100}%`, cursor: mode === 'move' ? 'grab' : 'crosshair', touchAction: mode === 'move' ? 'pan-x pan-y' : 'none' }}
+              onPointerDown={down} onPointerMove={move} onPointerUp={() => void up()} onPointerCancel={cancel} data-testid="bl-show-where-page">
+              <img src={img} alt={`${slot} page ${page}`} className="pointer-events-none block w-full" draggable={false} />
+              {box && <div className="pointer-events-none absolute border-2 border-primary bg-primary/10" style={{ left: `${box.x0 * 100}%`, top: `${box.y0 * 100}%`, width: `${(box.x1 - box.x0) * 100}%`, height: `${(box.y1 - box.y0) * 100}%` }} />}
+            </div>
           </div>
         )}
         {text != null && (

@@ -314,7 +314,7 @@ eq(parseBl([{ y: 900, cells: [{ x: 20, text: 'Collect' }], text: 'Collect' }, { 
   eq(a.key, b.key, 'same issuer heading, different BL number: same layout')
   eq(sameLayout(a.key, a.key.replace('SHIPPING', 'SHIPP1NG').replace(/1/g, 'I').replace('MEDITERRANEAN', 'MEDITERRANEAM')), true, 'an OCR slip still matches the layout')
   eq(sameLayout(a.key, layoutKeyOf(mk(['GLOBAL CARGO SYSTEM EXPRESS BILL OF LADING'])).key), false, 'another issuer is another layout')
-  eq([teachFieldOf('MBL consignee'), teachFieldOf('HBL notify party'), teachFieldOf('HBL against MBL', 'voyage'), teachFieldOf('HBL against MBL', 'c:MSKU1234565'), teachFieldOf('Containers', 'containers')], ['own', 'notify_party', 'voyage', null, null], 'which field a discrepancy teaches')
+  eq([teachFieldOf('MBL consignee'), teachFieldOf('HBL notify party'), teachFieldOf('HBL against MBL', 'voyage'), teachFieldOf('HBL against MBL', 'c:MSKU1234565'), teachFieldOf('Containers', 'containers')], ['own', 'notify_party', 'voyage', 'containers', 'containers'], 'which field a discrepancy teaches')
   const base = { containers: [], consignee: 'RKS GLOBAL LOGISTICS PVT LTD.', consignee_block: 'RKS GLOBAL LOGISTICS PVT LTD.\nMOB : +91 86559 44515', _text: 'RKS GLOBAL LOGISTICS PVT LTD.' }
   const shown = applyShown(base, 'MBL', 'own', 'RKS GLOBAL LOGISTICS PVT LTD.\nCRESCENT BUSINESS SQUARE, 1009, 10TH FLOOR, KHERANI ROAD, SAKI NAKA, ANDHERI EAST, MUMBAI 400072\nMOB : +91 86559 44515 MAIL: pricing@rks-global.com\nGST: 27AAOCR7670N1ZE PAN: AAOCR7670N')
   eq(ownDetailIssues(shown.consignee_block, RKS_DETAILS, shown._text), [], 'our box shown on the page: every detail found')
@@ -325,6 +325,27 @@ eq(parseBl([{ y: 900, cells: [{ x: 20, text: 'Collect' }], text: 'Collect' }, { 
   eq(applyShown({ containers: [] }, 'HBL', 'freight_terms', 'FREIGHT COLLECT').freight_terms, 'Collect', 'freight terms from a shown cell')
   const p3 = planBlSync({ containers: [], shipper: 'X CO' }, { containers: [] }, { bookingType: 'Export', shipper: 'Y LTD', containers: [] }, {}, null)
   eq(p3.issues.map((x) => [x.slot, x.key]), [['HBL', 'shipper']], 'an issue says which BL and field it is about')
+}
+
+// 19 Dec: Show where for the container table, and "Use BL value" where the booking is wrong
+{
+  const table = 'CONTAINER NO.  SEAL NO.  TYPE  PACKAGES  GROSS WEIGHT\nMSCU1234565  FJ210011  40HC  10 BLOCKS  26,100.000 KGS\nTGHU9876540  FJ210022  40HC  12 BLOCKS  27,300.000 KGS'
+  const before = { containers: [{ no: 'MSCU1234565', seal: 'FJIOOI', type: '40HC' }, { no: 'TCLU1111111', seal: 'X1' }] }
+  const after = applyShown(before, 'HBL', 'containers', table)
+  eq(after.containers.map((c) => [c.no, c.seal]), [['MSCU1234565', 'FJ210011'], ['TCLU1111111', 'X1'], ['TGHU9876540', 'FJ210022']], 'shown container table: seal fixed, other kept, new added')
+  eq(applyShown(before, 'HBL', 'containers', 'nothing here').containers, before.containers, 'a box with no container changes nothing')
+  eq(teachFieldOf('HBL against the booking', 'seal:MSCU1234565'), 'containers', 'a seal against the booking teaches the container table')
+  const h = { containers: [{ no: 'MSCU1234565', seal: 'FJ210011' }], voyage: 'IS645R', vessel: 'MSC AURORA', bl_no: 'GCS123', freight_terms: 'Collect' }
+  const m = { containers: [{ no: 'MSCU1234565', seal: 'FJ210011' }], voyage: 'IS645R', vessel: 'MSC AURORA' }
+  const facts = { bookingType: 'Export', voyage: 'IS647E', vessel: 'MSC AURORA', hblNo: 'GCS999', freightTerms: { HBL: 'Prepaid' }, containers: [{ no: 'MSCU1234565', seal: 'FJ9999' }] }
+  const p4 = planBlSync(h, m, facts, {}, null)
+  const use = (k, s) => p4.issues.find((x) => x.key === k && x.slot === s)?.use ?? null
+  eq(use('voyage', 'HBL'), { field: 'voyage_no', value: 'IS645R' }, 'voyage: both BLs say IS645R, booking IS647E: offer the BL value')
+  eq(use('bl_no', 'HBL'), { field: 'hbl_no', value: 'GCS123' }, 'HBL number offered')
+  eq(use('freight_terms', 'HBL'), { field: 'hbl_freight_terms', value: 'Collect' }, 'freight terms offered')
+  eq(use('seal:MSCU1234565', 'HBL'), { field: 'seal_no', value: 'FJ210011', container: 'MSCU1234565' }, 'seal offered when both BLs agree')
+  const p5 = planBlSync({ ...h, voyage: 'IS645R' }, { ...m, voyage: 'AB111C' }, facts, {}, null)
+  eq(p5.issues.filter((x) => x.key === 'voyage' && x.use).length, 0, 'BLs disagree on the voyage: nothing offered')
 }
 
 if (bad) { console.error(`${bad} failed`); process.exit(1) }

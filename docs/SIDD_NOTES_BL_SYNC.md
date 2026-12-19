@@ -159,3 +159,25 @@ His screenshot was from the run at 5:54 PM IST, before Fix 5 went live. 0010 was
   "against the booking" items where the BL is right still need the booking edited by hand.
 - Tests: tests/booking/bl-sync.test.mjs (layout key, sameLayout, teachFieldOf, applyShown for our box, voyage, weight, freight terms).
 - PUSHED cbbac08 to main, 19 Dec 2026.
+
+## Fix 8, 19 Dec (same ask, the rest of it: automatic, solve beside the document, the reader gets smarter)
+- **Automatic in the background (BlAutoSync.tsx in Layout, blSync.ts autoSyncStale):** about 20 s after an Admin opens RKS, once a
+  session per reader version, every booking whose current HBL or MBL has no read by this reader (read._v < READER_VERSION) is read again
+  (quietly) and filled when clean (source 'auto'). One booking at a time, in that browser. The result is kept on that browser and shown in
+  Settings > Documents under Check and sync all ("Last automatic run ...: N filled, N held back", Show the list). Upload and the
+  Documents tab still read at once as before. Admin only, so staff browsers do not run OCR in the background.
+- **Use BL value (SQL 1499 bl_use_value, blSyncPlan.ts blValueFor, blSync.ts takeBlValue):** an item "HBL/MBL against the booking" where
+  the BL is right gets a button "Use BL value: X" on its row. It changes that one booking field (HBL/MBL number, vessel, voyage, POL, POD,
+  FPOD, freight terms; packages and weights only when Container info has none) or the seal of one container, logs it in bl_sync_log
+  (source use_bl, before and after). Offered only when the other BL does not say something else. Needs the BL check tick plus the
+  Shipment tick (Container tick for a seal); every booking guard still runs as the person. Proof 1499_proof.sql (rolled back, all ok),
+  applied on live 19 Dec ~07:45 IST. Undo 1499_undo.sql.
+- **Show where for containers (blTeach.ts applyContainers):** container items (HBL against MBL per container, a seal against the booking,
+  "no container number could be read") have Show where. The person boxes the container table; each container read inside replaces that
+  container's seal, type, packages and weights, new ones are added, the rest are kept. The table's place is kept for the layout
+  (field 'containers' in bl_layout_hints) like any other field.
+- **Places shown (Settings > Documents, BlLayoutHintsSection.tsx):** every place shown, per BL layout and field, with what was read there,
+  who showed it on which booking and how often used, and Remove (bl_layout_hint_remove).
+- **Phones (BlShowWhere.tsx):** zoom x1 to x4, Move (scroll with a finger) and Draw modes, page drawn at 2000 px, a cancelled touch
+  drops the box. Not tried on a real phone from here (no browser could be started in this session); needs a try on his phone.
+- Tests: tests/booking/bl-sync.test.mjs (container table shown, Use BL value offered / not offered).

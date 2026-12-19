@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { backfillAll, type BackfillRow } from '../../lib/blSync'
+import { backfillAll, lastAutoCheck, lastAutoRun, type BackfillRow } from '../../lib/blSync'
+import { fmtDateTime } from '../../lib/dates'
 import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
 
@@ -24,6 +25,10 @@ export function BlSyncAllSection({ rks }: { rks: boolean }) {
     setBusy(false); setProgress(''); setDone(all.length)
   }
   const count = (s: BackfillRow['status']) => rows.filter((r) => r.status === s).length
+  // 19 Dec: the background run (an Admin's browser, once a session) after the reader improves; what it did last, on this browser
+  const auto = lastAutoRun()
+  const checked = lastAutoCheck()
+  const [showAuto, setShowAuto] = useState(false)
   return (
     <Card>
       <CardHeader title={<span className="flex items-center gap-2"><RefreshCw size={16} className="text-primary" /> Check and sync all bookings from their HBL and MBL</span>} />
@@ -33,6 +38,18 @@ export function BlSyncAllSection({ rks }: { rks: boolean }) {
           <Button size="sm" disabled={busy} onClick={() => void go()} data-testid="bl-sync-all-run">{busy ? 'Checking…' : 'Check and sync all'}</Button>
           {progress && <span className="text-xs text-muted">{progress}</span>}
         </div>
+        <p className="text-xs text-muted" data-testid="bl-sync-auto">This also runs by itself: about 20 seconds after an Admin opens RKS, bookings whose BLs were read by an older reader are read again and the clean ones filled.{checked ? ` Last looked on this browser ${fmtDateTime(checked)}.` : ''}
+          {auto && auto.rows.length > 0 && <> Last automatic run {fmtDateTime(auto.at)}: {auto.rows.filter((r) => r.status === 'synced').length} filled, {auto.rows.filter((r) => r.status === 'discrepancies' || r.status === 'not confirmed').length} held back{auto.done ? '' : ' (stopped part way)'}. <button type="button" className="text-primary underline" onClick={() => setShowAuto(!showAuto)}>{showAuto ? 'Hide' : 'Show'} the list</button></>}</p>
+        {showAuto && auto && rows.length === 0 && (
+          <div className="divide-y divide-line rounded-btn border border-line text-xs">
+            {auto.rows.map((r) => (
+              <div key={r.id} className="px-3 py-2">
+                <div className="flex gap-2"><span className="font-mono font-semibold text-heading">{r.ref}</span><span className={TONE[r.status]}>{r.status}</span></div>
+                <ul className="mt-0.5 list-disc pl-5 text-muted">{r.detail.map((d, i) => <li key={i}>{d}</li>)}</ul>
+              </div>
+            ))}
+          </div>
+        )}
         {done !== null && <p className="text-xs text-heading">{done === 0 ? 'No booking has both an HBL and an MBL uploaded.' : `${done} checked: ${count('synced')} filled, ${count('nothing new')} already complete, ${count('discrepancies')} with discrepancies, ${count('not confirmed')} not confirmed, ${count('could not read') + count('error')} could not be read.`}</p>}
         {rows.length > 0 && (
           <div className="divide-y divide-line rounded-btn border border-line text-xs">
