@@ -38,11 +38,14 @@ import type { Access } from '../../lib/rbac'
 import type { Role } from '../../lib/types'
 import type { AppUser } from '../../store/useAuthStore'
 import { USER_TONE as STATUS_TONE } from '../../lib/statusTone'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 
 export function UsersRolesPage() {
-  const [tab, setTab] = useState('people2')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'people2')
   const rks = useRksLook() // P0: Kinetic uses the RKS people and ticks pages
   const ticks = useTicksOn()
   const kineticCo = useCompanyKind() === 'kinetic'

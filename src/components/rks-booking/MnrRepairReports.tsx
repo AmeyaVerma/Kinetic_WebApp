@@ -11,6 +11,7 @@ import {
 import { DateInput } from '../ui/DateInput'
 import { amount, bkDate } from './ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable, MnrToolbar } from './mnrUi'
+import { useUrlParam } from '../../lib/useUrlState'
 
 /**
  * MNR > Repairs report (RKS, Ameya 19 Dec): the Repair status report and the repairs per line and per customer, from rks_mnr_repairs() (SQL 1613).
@@ -32,7 +33,8 @@ export function MnrRepairReports({ today, companyName, logo, picker }: { today: 
   const navigate = useNavigate()
   const [rows, setRows] = useState<RepairRow[] | null>(null)
   const [err, setErr] = useState('')
-  const [view, setView] = useState<View>('status')
+  // Ameya (19 Dec): the report shown stays in the address (?rview=), so a reload keeps it
+  const [view, setView] = useUrlParam<View>('rview', 'status', (v) => v === 'line' || v === 'customer')
   const [chip, setChip] = useState<Chip>('open')
   const [line, setLine] = useState(''); const [cust, setCust] = useState(''); const [book, setBook] = useState<'' | 'open' | 'closed'>(''); const [q, setQ] = useState('')
   const [dateBy, setDateBy] = useState<'return' | 'invoice'>('return'); const [from, setFrom] = useState(''); const [to, setTo] = useState('')

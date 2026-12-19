@@ -13,6 +13,7 @@ import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
 import { Form16aPanel } from './Form16aPanel'
 import { FeedNote, FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { useUrlParam } from '../../../lib/useUrlState'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
 
@@ -111,7 +112,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
 export function BookingProfit() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
-  const [view, setView] = useState<'booking' | 'month'>('booking')
+  const [view, setView] = useUrlParam<'booking' | 'month'>('view', 'booking', (v) => v === 'month')
   const rows = useFeed(() => bookingProfit(f.query), [f.query.company, f.query.from, f.query.to])
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
   const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`

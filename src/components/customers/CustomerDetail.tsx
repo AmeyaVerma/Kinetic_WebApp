@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { Party } from '../../lib/types'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
@@ -35,6 +35,7 @@ import { dateTimeAt } from '../../lib/klClock'
 import { PartyKycCard } from '../kyc/PartyKycCard'
 import { PortalLoginsCard } from './PortalLoginsCard'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useUrlParam } from '../../lib/useUrlState'
 
 const TABS = [
   { key: 'general', label: 'General' },
@@ -63,11 +64,8 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
   // 1500: the KYC badge on a booking or an invoice links here with ?tab=compliance, so the checklist opens straight away
-  const [search] = useSearchParams()
-  const [tab, setTab] = useState(() => {
-    const want = search.get('tab')
-    return want && [...TABS, ...RKS_FINAL_TABS].some((t) => t.key === want) ? want : rks ? 'overview' : 'general'
-  })
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
+  const [tab, setTab] = useUrlParam<string>('tab', rks ? 'overview' : 'general', (want) => [...TABS, ...RKS_FINAL_TABS].some((t) => t.key === want))
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
   const navigate = useNavigate()

@@ -27,6 +27,7 @@ import { YearEndDialog } from '../../pages/soa/SoaExtras'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { Bars, VIZ } from '../reports/ops/Charts'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { useUrlParam } from '../../lib/useUrlState'
 
 // Kinetic only (Siddharth 18 Dec, Q7): the NVOCC agency agreement is a tab on the agent's page; the separate page goes
 const KlAgreementTab = lazy(() => import('../../pages/kinetic/AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
@@ -82,9 +83,11 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
     ]
   }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal, klAgreement])
   const firstTab = (initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0].key)
-  const [tab, setTab] = useState(firstTab)
+  // Ameya (19 Dec): the open tab stays in the address (?tab=), so a reload keeps it
+  const [asked, setTab] = useUrlParam<string>('tab', '')
+  const tab = tabs.some((t) => t.key === asked) ? asked : firstTab
   const [editing, setEditing] = useState(false)
-  useEffect(() => { setTab(firstTab); setEditing(false) }, [agent.id, tabs, firstTab])
+  useEffect(() => { setEditing(false) }, [agent.id])
 
   // the header figures come from the same rows as the Bookings tab
   const [bookings, setBookings] = useState<AgentBooking[] | null>(null)

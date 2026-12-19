@@ -15,6 +15,8 @@ import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import { inr, money, sizeWord, suggest, type BalanceRow, type EmptyMove, type Lease } from './klBalance'
 import { lastMoveGroup, loadFleet } from './klFleet'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 /**
  * K11 Box balance and leasing (Kinetic, SQL 1011). Admin only.
@@ -59,7 +61,8 @@ export function BoxBalancePage() {
   const [leases, setLeases] = useState<Lease[]>([])
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'plan' | 'leases'>('plan')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<'plan' | 'leases'>(useInTab() ? 'sub' : 'tab', 'plan', (v) => v === 'leases')
   const [size, setSize] = useState('all')
   const [selMove, setSelMove] = useState<string | null>(null)
   const [selLease, setSelLease] = useState<string | null>(null)

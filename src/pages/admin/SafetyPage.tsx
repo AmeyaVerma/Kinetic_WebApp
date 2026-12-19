@@ -16,6 +16,8 @@ import { useCompanyKind, useRksLook, useTicksOn } from '../../lib/company'
 import { DangerZone } from '../../components/ui/DangerZone'
 import { fmtDate } from '../../lib/dates'
 import { slotLabel, type SlotKey } from '../../lib/ffDocs'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 /**
  * Admin only: the Bin, financial year close, the monthly export and the email jobs.
@@ -27,7 +29,8 @@ const fyOptions = () => { const d = new Date(); const cur = d.getMonth() >= 3 ? 
 const fyLabel = (start: string) => { const y = Number(start.slice(0, 4)); return Number.isFinite(y) ? `${y}-${String((y + 1) % 100).padStart(2, '0')}` : start }
 export function SafetyPage({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useCurrentUser()
-  const [tab, setTab] = useState('readiness')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'readiness')
   const isRks = useRksLook() // P0: Kinetic shares the RKS Bin and year close
   const kind = useCompanyKind() // KR1: readiness_checks is RKS's own list; Kinetic keeps its own checks plus its own go-live tools (code KL)
   const ticks = useTicksOn()
