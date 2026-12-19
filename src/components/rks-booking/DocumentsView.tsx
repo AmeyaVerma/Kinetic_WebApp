@@ -4,7 +4,9 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
-import { COMPARE_FIELDS, readCompare, sameValue, type CompareValues } from '../../lib/docCompare'
+import { COMPARE_FIELDS, compareValueOf, readCompare, sameValue, teachCompare, type CompareField, type CompareValues } from '../../lib/docCompare'
+import { BlShowWhere } from '../ff/BlShowWhere'
+import { MapPin } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
 import { blockReason, useFfGate } from '../../lib/kycBlock'
 import { RksDocumentsTab } from '../ff/RksDocumentsTab'
@@ -41,19 +43,15 @@ export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { ship
   return (
     <div className="space-y-4">
       {f.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: f.dbId }} />}
-      {/* 15 Dec: the BL check card sits beside Arrival notice (imports), on its own for exports */}
-      {files && (
-        <div className={imp ? 'grid items-start gap-4 lg:grid-cols-2' : ''}>
-          {imp && <ArrivalNoticeGate shipment={f} files={files} onIssued={changedAbove} />}
-          <BlCheckCard shipment={f} files={files} onChanged={changed} />
-        </div>
-      )}
+      {/* 19 Dec (Ameya): the BL check card moved to the end of the page, below the checklist */}
+      {files && imp && <ArrivalNoticeGate shipment={f} files={files} onIssued={changedAbove} />}
       {String(f.mode ?? '').startsWith('Sea') && f.dbId && <ReleaseTypeCard shipment={f} />}
       {files && <SiHblCheck shipment={f} files={files} onChanged={changedAbove} />}
       {/* 180: the counts are shown once, in the checklist's own first line, not again in this header */}
       <BkCard title="Checklist">
         <RksDocumentsTab key={outer} shipment={f} onChanged={changed} />
       </BkCard>
+      {files && <BlCheckCard shipment={f} files={files} onChanged={changed} />}
     </div>
   )
 }
@@ -144,7 +142,10 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
   const canPortal = access.can('rb.documents.share_portal.use')
   const si = live(files, 'SI')
   const draft = live(files, 'HBL_DRAFT')
-  const [vals, setVals] = useState<{ a: CompareValues; b: CompareValues; unread: boolean } | null>(null)
+  const [vals, setVals] = useState<{ a: CompareValues; b: CompareValues; unread: boolean; sa: boolean; sb: boolean; ka: string | null; kb: string | null } | null>(null)
+  // 19 Dec (Ameya): "not found" on either file can be shown on the page (Show where); the place is kept per layout (SQL 2043)
+  const canTeach = access.can('rb.documents.check_bl.use')
+  const [teach, setTeach] = useState<{ side: 'a' | 'b'; field: CompareField } | null>(null)
   const [ask, setAsk] = useState(false)
   const [agentEmail, setAgentEmail] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
@@ -152,9 +153,9 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
     setVals(null)
     if (!si || !draft) return
     let ok = true
-    void Promise.all([readCompare(si).catch(() => null), readCompare(draft).catch(() => null)]).then(([x, y]) => {
+    void Promise.all([readCompare(si, { hints: true }).catch(() => null), readCompare(draft, { hints: true }).catch(() => null)]).then(([x, y]) => {
       if (!ok) return
-      setVals({ a: x?.values ?? ({} as CompareValues), b: y?.values ?? ({} as CompareValues), unread: !x || !y || x.scanned || y.scanned })
+      setVals({ a: x?.values ?? ({} as CompareValues), b: y?.values ?? ({} as CompareValues), unread: !x || !y || x.scanned || y.scanned, sa: !x || x.scanned, sb: !y || y.scanned, ka: x?.layoutKey ?? null, kb: y?.layoutKey ?? null })
     })
     return () => { ok = false }
   }, [si?.id, draft?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -172,6 +173,17 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
     kept.current = recordHblDraftCheck(draft.id, si.id, passed, diffs.map(String))
   }, [vals]) // eslint-disable-line react-hooks/exhaustive-deps
   const label = f.bookingType === 'Export' ? 'SI from shipper' : 'SI'
+  /** what a person showed for one field on one file goes into this check at once (and the place is kept for the layout) */
+  const takeShown = (side: 'a' | 'b', field: CompareField, text: string) => setVals((v) => {
+    if (!v) return v
+    const next = { ...v[side], [field]: compareValueOf(field, text) }
+    const sa = side === 'a' ? v.sa && COMPARE_FIELDS.some((k) => !next[k]) : v.sa
+    const sb = side === 'b' ? v.sb && COMPARE_FIELDS.some((k) => !next[k]) : v.sb
+    return { ...v, [side]: next, sa, sb, unread: sa || sb }
+  })
+  const showBtn = (side: 'a' | 'b', k: CompareField) => canTeach && f.dbId
+    ? <button type="button" className="ml-1 inline-flex items-center gap-1 rounded-btn border border-line px-1.5 py-0.5 text-[11px] text-heading hover:bg-surface-2" onClick={() => setTeach({ side, field: k })} data-testid="cmp-show-where-open"><MapPin size={11} /> Show where</button>
+    : null
   const mail = vals && diffs.length
     ? `Please correct the HBL draft for ${f.ref} to match the SI:\n\n${diffs.map((k) => `${k}: SI says "${vals.a[k] || 'not given'}", HBL draft says "${vals.b[k] || 'not given'}"`).join('\n')}\n\nThank you.`
     : ''
@@ -216,8 +228,8 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
                   return (
                     <tr key={k} style={bad ? { background: 'var(--chip-hold-bg)' } : undefined}>
                       <td className="bk-muted">{k}</td>
-                      <td>{vals.a[k] || <span className="bk-caption">not found</span>}</td>
-                      <td>{vals.b[k] || <span className="bk-caption">not found</span>}</td>
+                      <td>{vals.a[k] || <><span className="bk-caption">not found</span>{showBtn('a', k)}</>}</td>
+                      <td>{vals.b[k] || <><span className="bk-caption">not found</span>{showBtn('b', k)}</>}</td>
                       <td className="text-right">{bad ? <Chip kind="hold">Mismatch</Chip> : <Chip kind="outline">Same</Chip>}</td>
                     </tr>
                   )
@@ -248,6 +260,21 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
       )}
       {draft && <CustomerApproval draftVersion={draft.version} onPortal={draft.visible_to_portal} current={current} reviews={reviews} />}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
+      {teach && si && draft && f.dbId && (() => {
+        const file = teach.side === 'a' ? si : draft
+        const docName = teach.side === 'a' ? label : 'HBL draft'
+        return (
+          <BlShowWhere file={file} slot={file.slot === 'SI' ? 'SI' : 'HBL_DRAFT'} field={teach.field} label={teach.field.toLowerCase()} docName={docName} ffId={f.dbId}
+            issue={`The ${teach.field.toLowerCase()} was not found on the ${docName}.`}
+            onClose={() => setTeach(null)}
+            onDone={(_c, m) => { setTeach(null); setMsg(m) }}
+            save={async (page, box, text, src) => {
+              takeShown(teach.side, teach.field, text)
+              const r = await teachCompare({ file, field: teach.field, page, box, text, src, ffId: f.dbId!, layoutKey: teach.side === 'a' ? vals?.ka : vals?.kb })
+              return r.error ? { msg: `Used for this check. ${r.error}` } : r
+            }} />
+        )
+      })()}
     </BkCard>
   )
 }

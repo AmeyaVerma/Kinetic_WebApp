@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, HelpCircle, Minus, RotateCw, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, HelpCircle, MapPin, Minus, RotateCw, ShieldAlert } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
 import { BL_FIELDS, type BlRead } from '../../lib/blParse'
@@ -20,6 +20,14 @@ import { Button } from '../ui/Button'
 import { containersOnBoth, oneDocOnly } from '../../lib/blPair'
 import { OneDocFlag } from './OneDocFlag'
 import { BkCard, bkDateTime } from './ui'
+import { useAccess } from '../../lib/access'
+import { BlShowWhere } from '../ff/BlShowWhere'
+import { TEACH_LABEL, teachFieldOf, type TeachField } from '../../lib/blTeach'
+
+/** 19 Dec (Ameya): a field the reader could not read, which a person can show on the page. */
+interface Unread { slot: 'HBL' | 'MBL'; field: TeachField; label: string }
+/** The field a "could not read" row is about, or null when showing a place would not help. */
+const unreadField = (key: string): TeachField | null => teachFieldOf('', key === 'gross_weight' ? 'gross_weight_kg' : key)
 
 /**
  * Final decisions (15 Dec), "BL check" card beside Arrival notice on the Documents tab: the last read of the HBL and of the MBL.
@@ -32,6 +40,12 @@ import { BkCard, bkDateTime } from './ui'
  * not be made because a box could not be read, a person checks it on the PDF and presses Fill anyway.
  *
  * 19 Dec (Ameya): with an SI and no MBL, the HBL is checked against the SI instead (parties, containers, seals, packages, weights).
+ *
+ * 19 Dec (Ameya: "just like we show the system where the content is, we should be able to show it where data is when it cant read"):
+ * every "could not read" (on the HBL, the MBL, HBL against MBL and the rules) has Show where. The person drags a box around the value on
+ * the page (BlShowWhere: the PDF's text, else OCR of that box), checks it and saves; the check is read again with it, and the place is
+ * kept for the BL's layout (bl_layout_hints, SQL 1498), so the next BL printed the same way is read there by itself. "Show where (5)" walks
+ * through every field that could not be read, one after the other, with Skip.
  */
 export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShipment; files: DocFile[]; onChanged: () => void }) {
   const [checks, setChecks] = useState<BlCheck[] | null>(null)
@@ -46,6 +60,9 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
   const [syncing, setSyncing] = useState(false)
   const filledFor = useRef('')
   const rks = useCompanyKind() === 'rks'
+  const canTeach = useAccess().can('rb.documents.check_bl.use')
+  // the fields being shown one after the other, and which one is open
+  const [teach, setTeach] = useState<{ list: Unread[]; i: number } | null>(null)
 
   const loadBoxes = useCallback(async () => {
     if (!f.dbId) return
@@ -125,6 +142,13 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
   const ruleResults = useMemo(() => checkRules(rules, { HBL: last.HBL?.read ?? null, MBL: last.MBL?.read ?? null }, facts), [rules, last, facts])
   const failing = ruleResults.filter((r) => r.status === 'fails')
   const hasFile = (slot: 'HBL' | 'MBL') => !!latestFile(slot)
+  const startTeach = (list: Unread[], from = 0) => {
+    const seen = new Set<string>()
+    const l = list.filter((u) => { const k = `${u.slot}:${u.field}`; if (seen.has(k) || !latestFile(u.slot) || !last[u.slot]) return false; seen.add(k); return true })
+    if (l.length) { setMsg(''); setTeach({ list: l, i: Math.min(from, l.length - 1) }) }
+  }
+  const nextTeach = () => setTeach((t) => (t && t.i + 1 < t.list.length ? { ...t, i: t.i + 1 } : null))
+  const showing = teach ? teach.list[teach.i] : null
 
   if (checks === null) return null
   return (
@@ -142,10 +166,11 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
           const c = last[slot]
           if (!c && !hasFile(slot)) return null
           return (
-            <SlotBlock key={slot} slot={slot} check={c} facts={facts} busy={busy === slot} progress={busy === slot ? progress : ''} canRead={hasFile(slot) && !busy} onRead={() => void readAgain(slot)} />
+            <SlotBlock key={slot} slot={slot} check={c} facts={facts} busy={busy === slot} progress={busy === slot ? progress : ''} canRead={hasFile(slot) && !busy} onRead={() => void readAgain(slot)}
+              onShow={canTeach && hasFile(slot) ? startTeach : undefined} />
           )
         })}
-        {last.HBL?.read && second?.read && <HblMbl h={last.HBL.read} m={second.read} second={secondName} fill={outcome?.fill ?? null} />}
+        {last.HBL?.read && second?.read && <HblMbl h={last.HBL.read} m={second.read} second={secondName} fill={outcome?.fill ?? null} onShow={canTeach ? startTeach : undefined} />}
         {ruleResults.length > 0 && (
           <details className="rounded-btn border border-line bg-surface">
             <summary className="cursor-pointer px-3 py-2 text-[12.5px] font-semibold text-heading">BL check rules · {ruleResults.filter((r) => r.status === 'passes').length} of {ruleResults.length} met</summary>
@@ -153,21 +178,37 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
               {ruleResults.map((r, i) => (
                 <li key={i} className="flex items-start gap-2">
                   {r.status === 'passes' ? <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-ok" /> : r.status === 'fails' ? <AlertTriangle size={13} className="mt-0.5 shrink-0 text-accent-coral" /> : <HelpCircle size={13} className="mt-0.5 shrink-0 text-wa" />}
-                  <span><span className="text-heading">{r.rule.label}</span> <span className="text-muted">({r.slot}) {r.detail}</span></span>
+                  <span className="min-w-0 flex-1"><span className="text-heading">{r.rule.label}</span> <span className="text-muted">({r.slot}) {r.detail}</span></span>
+                  {(() => {
+                    const fd = r.status === 'could not read' && (r.slot === 'HBL' || r.slot === 'MBL') && r.rule.field ? unreadField(r.rule.field) : null
+                    return fd && canTeach && hasFile(r.slot as 'HBL' | 'MBL') ? <ShowWhereBtn onClick={() => startTeach([{ slot: r.slot as 'HBL' | 'MBL', field: fd, label: TEACH_LABEL[fd] ?? fd }])} /> : null
+                  })()}
                 </li>
               ))}
             </ul>
           </details>
         )}
-        {msg && <p className="text-[12px] text-accent-coral">{msg}</p>}
+        {msg && <p className={`text-[12px] ${/^Saved/.test(msg) ? 'text-ok' : 'text-accent-coral'}`}>{msg}</p>}
       </div>
+      {showing && teach && f.dbId && latestFile(showing.slot) && last[showing.slot] && (
+        <BlShowWhere file={latestFile(showing.slot)} check={last[showing.slot]} slot={showing.slot} field={showing.field} ffId={f.dbId}
+          issue={`The ${showing.slot} ${showing.label} could not be read.`} step={teach.list.length > 1 ? `${teach.i + 1} of ${teach.list.length}` : undefined}
+          bookingBoxes={boxes.map((b) => String(b.no ?? '').replace(/\s+/g, '').toUpperCase())}
+          onSkip={teach.i + 1 < teach.list.length ? nextTeach : undefined}
+          onClose={() => { setTeach(null); void load() }}
+          onDone={(c, m) => { if (c) setChecks((p) => [c, ...(p ?? []).filter((x) => x.id !== c.id)]); setMsg(m); filledFor.current = ''; setOutcome(null); void load(); onChanged(); nextTeach() }} />
+      )}
     </BkCard>
   )
 }
 
+function ShowWhereBtn({ onClick, title }: { onClick: () => void; title?: string }) {
+  return <button type="button" className="ml-1 inline-flex shrink-0 items-center gap-1 rounded-btn border border-line px-1.5 py-0.5 font-sans text-[11px] text-heading hover:bg-surface-2" title={title ?? 'Drag a box around it on the page so it can be read'} onClick={onClick} data-testid="bl-show-where-open"><MapPin size={11} /> Show where</button>
+}
+
 const icon = (s: RowStatus | 'none') => s === 'match' ? <CheckCircle2 size={13} className="text-ok" /> : s === 'differs' ? <AlertTriangle size={13} className="text-accent-coral" /> : s === 'could not read' ? <HelpCircle size={13} className="text-wa" /> : <Minus size={13} className="text-muted" />
 
-function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead }: { slot: 'HBL' | 'MBL'; check: BlCheck | null; facts: BookingFacts; busy: boolean; progress: string; canRead: boolean; onRead: () => void }) {
+function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow }: { slot: 'HBL' | 'MBL'; check: BlCheck | null; facts: BookingFacts; busy: boolean; progress: string; canRead: boolean; onRead: () => void; onShow?: (list: Unread[], from?: number) => void }) {
   const read: BlRead | null = check?.read ?? null
   const cmp = useMemo(() => (read ? compareWithBooking(slot, read, facts) : []), [read, slot, facts])
   const byKey = new Map(cmp.map((r) => [r.key, r]))
@@ -177,6 +218,8 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead }: { sl
   ].map((r) => (r.key === 'bl_no' && byKey.get('bl_no') ? { ...byKey.get('bl_no')!, label: `${slot} number` } : r)) : []
   const diffs = cmp.filter((r) => r.status === 'differs').length
   const unread = rows.filter((r) => r.status === 'could not read').length
+  // 19 Dec: the unread fields a person can show on the page, in the order of the table
+  const toShow: Unread[] = rows.flatMap((r) => { const fd = r.status === 'could not read' ? unreadField(r.key) : null; return fd ? [{ slot, field: fd, label: TEACH_LABEL[fd] ?? r.label }] : [] })
   const [open, setOpen] = useState(diffs > 0)
   const method = read?._method === 'ocr' || check?.method === 'ocr' ? 'scan read by OCR' : 'read from the PDF text'
   return (
@@ -189,6 +232,7 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead }: { sl
             : <span className="text-[12px] text-muted">Uploaded, not read yet</span>}
           {check && <span className="text-[11px] text-muted">{method} · {check.created_by_name ?? ''} {bkDateTime(check.created_at)}</span>}
         </button>
+        {onShow && toShow.length > 0 && !busy && <Button size="sm" variant="ghost" onClick={() => { setOpen(true); onShow(toShow) }} title={`Point to each field that could not be read on the ${slot}, one after the other`} data-testid={`bl-show-where-all-${slot}`}><MapPin size={13} /> Show where ({toShow.length})</Button>}
         <Button size="sm" variant="ghost" disabled={!canRead} onClick={onRead} title={`Read the latest ${slot} file again`}><RotateCw size={13} /> {busy ? (progress || 'Reading…') : check ? 'Read again' : 'Read'}</Button>
       </div>
       {open && read && (
@@ -199,7 +243,8 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead }: { sl
               <tr key={r.key} className="border-t border-line align-top">
                 <td className="px-2 py-1.5">{icon(r.status === 'not on booking' ? 'none' : r.status)}</td>
                 <td className="py-1.5 pr-3 text-heading">{r.label}</td>
-                <td className="max-w-[14rem] break-words py-1.5 pr-3 font-mono text-[11.5px]">{r.bl ?? <span className="font-sans text-wa">could not read</span>}</td>
+                <td className="max-w-[14rem] break-words py-1.5 pr-3 font-mono text-[11.5px]">{r.bl ?? <span className="font-sans text-wa">could not read</span>}
+                  {onShow && r.status === 'could not read' && (() => { const i = toShow.findIndex((u) => u.field === unreadField(r.key)); return i >= 0 ? <ShowWhereBtn onClick={() => onShow(toShow, i)} /> : null })()}</td>
                 <td className="max-w-[14rem] break-words py-1.5 pr-2 font-mono text-[11.5px] text-muted">{r.other ?? <span className="font-sans">-</span>}</td>
               </tr>
             ))}
@@ -217,7 +262,7 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead }: { sl
   )
 }
 
-function HblMbl({ h, m, fill, second }: { h: BlRead; m: BlRead; fill: FillResult | null; second: 'MBL' | 'SI' }) {
+function HblMbl({ h, m, fill, second, onShow }: { h: BlRead; m: BlRead; fill: FillResult | null; second: 'MBL' | 'SI'; onShow?: (list: Unread[], from?: number) => void }) {
   const rows = useMemo(() => (second === 'SI' ? compareHblSi(h, m) : compareHblMbl(h, m)), [h, m, second])
   const diffs = rows.filter((r) => r.status === 'differs').length
   return (
@@ -230,8 +275,10 @@ function HblMbl({ h, m, fill, second }: { h: BlRead; m: BlRead; fill: FillResult
             <tr key={r.key} className="border-t border-line align-top">
               <td className="px-2 py-1.5">{icon(r.status === 'not on booking' ? 'could not read' : r.status)}</td>
               <td className="py-1.5 pr-3 text-heading">{r.label}</td>
-              <td className="max-w-[14rem] break-words py-1.5 pr-3 font-mono text-[11.5px]">{r.bl ?? <span className="font-sans text-wa">could not read</span>}</td>
-              <td className="max-w-[14rem] break-words py-1.5 pr-2 font-mono text-[11.5px]">{r.other ?? <span className="font-sans text-wa">could not read</span>}</td>
+              <td className="max-w-[14rem] break-words py-1.5 pr-3 font-mono text-[11.5px]">{r.bl ?? <span className="font-sans text-wa">could not read</span>}
+                {r.bl == null && onShow && unreadField(r.key) && <ShowWhereBtn onClick={() => onShow([{ slot: 'HBL', field: unreadField(r.key)!, label: TEACH_LABEL[unreadField(r.key)!] ?? r.label }])} />}</td>
+              <td className="max-w-[14rem] break-words py-1.5 pr-2 font-mono text-[11.5px]">{r.other ?? <span className="font-sans text-wa">could not read</span>}
+                {r.other == null && second === 'MBL' && onShow && unreadField(r.key) && <ShowWhereBtn onClick={() => onShow([{ slot: 'MBL', field: unreadField(r.key)!, label: TEACH_LABEL[unreadField(r.key)!] ?? r.label }])} />}</td>
             </tr>
           ))}
         </tbody>
