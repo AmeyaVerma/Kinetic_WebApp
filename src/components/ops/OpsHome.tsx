@@ -13,6 +13,7 @@ import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
 import { firstName } from '../../lib/firstName'
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { loadBlPending } from '../../lib/blPending'
+import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/releaseHold'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
@@ -353,13 +354,14 @@ function AdminHome() {
         <ByStage bookings={ready ? base!.bookings : undefined} rks />
       </div>
 
-      <div className={`grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+      <div className={`grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         {rksCo && (
           <Stat label="BL pending" value={bl === undefined ? undefined : bl === null ? '—' : bl.n}
             tone={bl && bl.red ? 'danger' : bl && bl.n ? 'warn' : undefined}
             note={bl === null ? 'Could not load' : bl ? (bl.red ? `${bl.red} red · not surrendered, released or handed in` : 'Not surrendered, released or handed in') : ''} to={'/freight?view=bl'} />
         )}
+        {rksCo && <ReleaseHoldTile />}
         <RateTile fx={ready ? fx : undefined} rks onSaved={() => setFxTick((n) => n + 1)} />
         <TeuRing teu={ready ? base!.teu : undefined} one />
       </div>
@@ -487,9 +489,29 @@ export function MyDay({ extra }: { extra?: MyDayExtraRow[] | null } = {}) {
   )
 }
 
+/**
+ * SQL 2130 (Ameya, 19 Dec): "a card ... on how many release bls left to come/ shipment on hold by agent for shipments which have
+ * arrived at pod, when we click on the card it should show the bookings". RKS only, Admin and staff Home, in the documents row.
+ * Opens Bookings > Release BL / on hold. Counts only; no money.
+ */
+function ReleaseHoldTile() {
+  const [c, setC] = useState<{ n: number; hold: number } | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    void loadReleaseHold().then((r) => { if (live) setC(r.error ? null : releaseHoldCounts(r.rows)) })
+    return () => { live = false }
+  }, [])
+  return (
+    <Stat label="Arrived, release BL pending" value={c === undefined ? undefined : c === null ? '—' : c.n}
+      tone={c && c.hold ? 'danger' : c && c.n ? 'warn' : undefined}
+      note={c === null ? 'Could not load' : c ? releaseHoldNote(c) : ''} to={'/freight?view=release'} />
+  )
+}
+
 function StaffHome() {
   const nav = useNavigate()
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
+  const rksCo = useCompanyKind() === 'rks' // SQL 2130: the Release BL / on hold card is RKS only
   const [fxTick, setFxTick] = useState(0)
   const fx = useFx(fxTick)
   const user = useCurrentUser()
@@ -566,8 +588,9 @@ function StaffHome() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+      <div className={`grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
+        {rksCo && <ReleaseHoldTile />}
         <RateTile fx={fx} rks onSaved={() => setFxTick((n) => n + 1)} />
         <TeuRing teu={ready ? base!.teu : undefined} one />
       </div>

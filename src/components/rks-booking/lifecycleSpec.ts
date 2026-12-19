@@ -88,6 +88,8 @@ const CODE_META: Record<string, { role: LcRole; group: LcGroup }> = {
   imp_job_order: { role: 'Operations', group: A },
   // RKS change 11 (19 Dec, SQL 1590): optional, ticked from Bookings > BL pending
   imp_obl_received: { role: 'Documentation', group: A },
+  // SQL 2130 (Ameya, 19 Dec): optional; while ticked the booking shows as on hold by agent on Home and Bookings > Release BL / on hold
+  imp_agent_hold: { role: 'Documentation', group: A },
   imp_odex: { role: 'Documentation', group: A },
   imp_arrival_notice: { role: 'Documentation', group: A },
   imp_do_received: { role: 'Documentation', group: A },
