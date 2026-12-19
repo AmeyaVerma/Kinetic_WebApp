@@ -1226,6 +1226,8 @@ interface DataState {
     documentName: string,
     file: File,
     actor: string,
+    /** 1500: a KYC checklist paper is saved with doc_kind 'kyc:<key>' so the checklist counts it. */
+    docKind?: string,
   ) => Promise<{ error: string | null }>
   getPartyDocumentUrl: (storagePath: string) => Promise<string | null>
 
@@ -2167,7 +2169,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     return { error: null }
   },
 
-  uploadPartyDocument: async (partyId, documentName, file, actor) => {
+  uploadPartyDocument: async (partyId, documentName, file, actor, docKind) => {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
     const path = `${partyId}/${Date.now()}_${safeName}`
 
@@ -2182,6 +2184,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         storage_path: path,
         uploaded_by: actor,
         uploaded_at: now(),
+        ...(docKind ? { doc_kind: docKind } : {}),
       })
       .select()
       .single()

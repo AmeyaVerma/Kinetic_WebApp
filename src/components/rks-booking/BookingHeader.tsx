@@ -9,6 +9,7 @@ import { bookingStatus, containersLabel } from '../../lib/rksBookingStatus'
 import { AtRiskBadge } from '../list/InlineCells'
 import { RksFlagBar } from '../ff/RksBookingExtras'
 import { OnSoaChip } from '../ff/OnSoaChip'
+import { KycBadge } from '../kyc/KycBadge'
 import { FromQuoteChip } from '../ff/FromQuoteChip'
 import { RksEditBar } from '../ff/RksBookingTabs'
 import { Chip, Skel, bkDate, todayIst, type ChipKind } from './ui'
@@ -66,6 +67,8 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
               {f.dbId && !f.closedAt && !f.lcClosed && <AtRiskBadge reasons={risk} />}
               <OnSoaChip shipmentId={f.dbId ?? null} />
               <FromQuoteChip shipmentId={f.dbId ?? null} />
+              {/* 1500 (change 1): the customer's KYC status, with what is missing */}
+              <KycBadge partyId={f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null)} name={f.customerName} />
             </div>
             <p className="bk-text-2 mt-1 text-[13px]">
               {[f.customerName, `${polShown || 'POL not set'} to ${podShown || 'POD not set'}`, containersLabel(f)].filter(Boolean).join(' · ')}

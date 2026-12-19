@@ -1,7 +1,8 @@
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { useEffect, useState } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { KycBadge } from '../../components/kyc/KycBadge'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
@@ -59,9 +60,11 @@ export function PartyDetailPage() {
   const canLedger = isAdmin || access.can('cust.statement.view')
   const { parties, fetchParties, fetchPartyChildren, partyBranches, partyAuthorizedPersons, partyDocuments } =
     useDataStore()
-  const [tab, setTab] = useState('overview')
+  // 1500: the KYC badge links here with ?tab=documents, and by the party's id (the badge does not know the code)
+  const [search] = useSearchParams()
+  const [tab, setTab] = useState(() => (TABS.some((t) => t.key === search.get('tab')) ? String(search.get('tab')) : 'overview'))
 
-  const party = parties.find((p) => p.code === code)
+  const party = parties.find((p) => p.code === code) ?? parties.find((p) => p.id === code)
 
   useEffect(() => {
     if (parties.length === 0) fetchParties()
@@ -106,6 +109,7 @@ export function PartyDetailPage() {
           >
             {party.status}
           </span>
+          <KycBadge partyId={party.id} />
         </div>
         <p className="mt-1 font-mono text-xs text-muted">
           {party.code} · {party.partyType}
@@ -137,7 +141,7 @@ export function PartyDetailPage() {
 
       {tab === 'branches' && <PartyBranchesSection party={party} />}
       {tab === 'persons' && <PartyAuthorizedPersonsSection party={party} />}
-      {tab === 'documents' && <PartyDocumentsSection party={party} actor={user?.name ?? 'Ops'} />}
+      {tab === 'documents' && <PartyDocumentsSection party={party} actor={user?.name ?? 'Ops'} canEdit={canEditParty} />}
       {tab === 'shipments' && <Card className="p-5"><PartyShipmentsTab party={party} /></Card>}
       {tab === 'statement' && <Card className="p-5"><CustomerStatement partyId={party.id} partyName={party.legalName || party.displayName} /></Card>}
       {tab === 'ledger' && canLedger && <Card className="p-5"><PartyLedger partyId={party.id} /></Card>}

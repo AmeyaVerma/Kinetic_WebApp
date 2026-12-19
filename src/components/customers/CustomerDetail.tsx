@@ -31,6 +31,8 @@ import type {
   NotificationPref,
 } from '../../lib/types'
 import { dateTimeAt } from '../../lib/klClock'
+import { PartyKycCard } from '../kyc/PartyKycCard'
+import { useCurrentUser } from '../../store/useAuthStore'
 
 const TABS = [
   { key: 'general', label: 'General' },
@@ -657,6 +659,7 @@ function NotificationsTab({ c }: { c: CustomerRecord }) {
 
 function ComplianceTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer } = useDataStore()
+  const actorName = useCurrentUser()?.name ?? 'Staff'
   const rks = useFfKind() === 'rks'
   const soon = (d: string) => new Date(d).getTime() - Date.now() < 60 * 86400000
 
@@ -664,6 +667,8 @@ function ComplianceTab({ c }: { c: CustomerRecord }) {
     <div className="space-y-4">
       {/* #125 (RKS): the party's own sanctions check, which says "Not screened" until someone screens it (the old box said Clear by default) */}
       {rks && <PartySanctions partyId={c.id} notCheckedLabel="Not screened" />}
+      {/* 1500 (change 1): the KYC checklist by firm type */}
+      {rks && <PartyKycCard partyId={c.id} actor={actorName} />}
       {!rks && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-btn border border-line bg-surface-2/50 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Sanctions / denied-party screening</p>
