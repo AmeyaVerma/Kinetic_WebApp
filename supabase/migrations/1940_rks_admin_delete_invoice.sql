@@ -1,5 +1,5 @@
 -- 1940 · RKS: an Admin can delete a created invoice (Ameya 19 Dec: "add an option for the admin to delete an invoice").
--- File only: NOT applied. Run by Ameya when he says so, as one transaction. Undo: 1940_undo.sql. Proof: 1940_proof.sql.
+-- Applied on live 19 Dec 2026 on Ameya's "Merge and apply". Undo: 1940_undo.sql. Proof: 1940_proof.sql.
 --
 -- Until now delete_invoice() deletes drafts only and refuses a created (locked) Tax Invoice ("cancel it with a Credit Note").
 -- This adds a second Delete, RKS only, for an Admin, that also takes a created Tax Invoice, Debit Note or Credit Note:
