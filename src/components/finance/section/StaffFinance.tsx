@@ -8,7 +8,8 @@ import { useFinanceFilters } from './financeFilters'
 import { useFinanceAccess } from './financeAccess'
 import { FeedView, FinTable, RuleNote, splitLabel, useFeed, type FinCol } from './ui'
 import { BillBookingCell, useBillLinks, type BillLinks } from './BillBookingLink'
-import { ALL_FROM, ALL_TO, staffAp, staffAr, staffReceipts } from './staffFinanceApi'
+import { ALL_FROM, ALL_TO, staffAp, staffAr, staffReceipts, zohoLate } from './staffFinanceApi'
+import { ZohoLateCard } from './ZohoLateCard'
 import {
   AGE_BUCKETS, ageing, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
   STAFF_REPORTS, type AgeBucket, type Ageing, type ApDoc, type ArDoc, type PartyBalance, type Receipt,
@@ -182,6 +183,8 @@ export function FinanceOverview() {
   const sales = useFeed(() => (seeSales ? staffAr('period', fy.from, f.today) : none), [seeSales, fy.from, f.today])
   const buys = useFeed(() => (seeBuy ? staffAp('period', fy.from, f.today) : none), [seeBuy, fy.from, f.today])
   const receipts = useFeed(() => (seeAr ? staffReceipts(fy.from, f.today) : none), [seeAr, fy.from, f.today])
+  // 2100 (Ameya, 19 Dec): invoices and purchases not booked in Zoho within 15 days or the same month
+  const late = useFeed(() => (seeSales || seeBuy ? zohoLate() : none), [seeSales, seeBuy])
   const ready = <T,>(x: { state: string; data?: T } | undefined): T | null => (x?.state === 'ready' ? (x as { data: T }).data : null)
   const ar = ready<ArDoc[]>(openAr), ap = ready<ApDoc[]>(openAp), sl = ready<ArDoc[]>(sales), bl = ready<ApDoc[]>(buys), rc = ready<Receipt[]>(receipts)
   const sum = (xs: number[]) => xs.reduce((t, v) => t + v, 0)
@@ -221,6 +224,9 @@ export function FinanceOverview() {
           {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub="Average, this financial year" onOpen={() => go('/finance/reports/collection-speed')} />}
         </div>
       </section>
+
+      {/* 2100: what is not booked in Zoho on time; a click opens the list */}
+      {(seeSales || seeBuy) && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
 
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
       {a.full && (seeSales || seeBuy) && (
