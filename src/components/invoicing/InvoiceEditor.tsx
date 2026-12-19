@@ -30,7 +30,7 @@ import { addDays, loadCreditDays } from '../../lib/creditDays'
 import { useIsAdmin } from '../finance/shared'
 import { fitWidth } from '../../lib/fitWidth'
 import { ReceiptsDialog } from './ReceiptsDialog'
-import { useRksTaxCheck, pendingLine } from './RksPaidSidebar'
+import { useRksTaxCheck, pendingLine, PAID_GREEN } from './RksPaidSidebar'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -477,7 +477,7 @@ export function InvoiceEditor({
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!locked && canCreate && (payFirst ? rksBlocked : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? 'Paid' : 'Mark paid'}</Button>}
+          {!locked && canCreate && (payFirst ? rksBlocked : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" className={payFirst ? PAID_GREEN : undefined} data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? 'Paid' : 'Mark paid'}</Button>}
           {!locked && canCreate && <span data-testid="create-tax-invoice-why" title={payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsBlocked || payBlocked || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
           {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}

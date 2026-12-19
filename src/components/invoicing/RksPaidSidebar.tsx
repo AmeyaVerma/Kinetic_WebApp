@@ -62,6 +62,9 @@ export function useRksTaxCheck(invoiceId?: string | null, enabled = true) {
   return { check, failed, reload: load }
 }
 
+/** 19 Dec (Ameya): "the paid button should be green". Solid green with white text, used by the invoice's Paid button and the sidebar's own. */
+export const PAID_GREEN = '!border-green-600 !bg-green-600 !text-white hover:!bg-green-700 hover:!border-green-700 font-semibold'
+
 export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
   const user = useCurrentUser()
   const isAdmin = String(user?.role ?? '') === 'admin'
@@ -252,8 +255,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   return (
     <div className="fixed inset-0 z-50" data-testid="rks-paid-sidebar">
       <div className="absolute inset-0" onClick={onClose} />
-      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[640px] flex-col border-l border-line bg-surface" onPaste={onPaste}>
-        <header className="flex items-start justify-between border-b border-line px-7 py-5">
+      <aside className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
+        <header className="flex items-start justify-between border-b border-line px-6 py-5 md:px-10 md:py-6">
           <div>
             <h3 className="text-lg font-semibold text-heading">Paid: {invoice.ref}</h3>
             <p className="mt-1 text-[13px] text-muted">{invoice.party ?? ''}</p>
@@ -261,8 +264,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
           <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
         </header>
 
-        {rows === null || !inv ? <div className="p-7"><Loading /></div> : (
-          <div className="flex-1 space-y-7 overflow-y-auto px-7 py-6 text-sm">
+        {rows === null || !inv ? <div className="p-6 md:p-10"><Loading /></div> : (
+          <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6 text-sm md:px-10 md:py-8">
             <div className="grid grid-cols-3 gap-3">
               <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Invoice total</p><p className="mt-1 font-mono text-[15px] font-bold text-heading">{cur} {money(invoice.total)}</p></div>
               <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Received + TDS</p><p className="mt-1 font-mono text-[15px] font-bold text-heading">{cur} {money(settled)}</p></div>
@@ -405,10 +408,10 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
         )}
 
         {canRecord && balance > 0.005 && how && (
-          <footer className="flex items-center justify-end gap-3 border-t border-line px-7 py-4">
+          <footer className="flex items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10 md:py-5">
             <span className="mr-auto text-[12px] text-muted">{!canPaid ? (needLetter && !letterIn ? 'Paid needs the TDS declaration.' : !full && cash > 0 ? 'Part payment: use Pending.' : 'Paid needs every step.') : ''}</span>
             <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" title={pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Close without saving; the job stays pending'} onClick={() => { if (pendingSaves) void save(false); else onClose() }} data-testid="paid-pending">Pending</Button>
-            <Button size="sm" disabled={busy || !canPaid} className="disabled:opacity-50" onClick={() => void save(true)} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>
+            <Button size="sm" disabled={busy || !canPaid} className={`${PAID_GREEN} disabled:opacity-50`} onClick={() => void save(true)} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>
           </footer>
         )}
       </aside>

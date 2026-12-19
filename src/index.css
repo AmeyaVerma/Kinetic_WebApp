@@ -473,5 +473,6 @@ html[data-tenant='rks'] :is(.fixed.inset-0, .fixed.inset-0 > .absolute.inset-0):
 html[data-tenant='rks'] .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: 0 2px 8px rgba(11, 23, 38, 0.10) !important; }
 html[data-tenant='rks'] .fixed.inset-0 > :is(.rounded-card, .rounded-xl, .rounded-2xl, aside):not(.absolute.inset-0),
 html[data-tenant='rks'] .fixed.inset-0 > .relative { border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(11, 23, 38, 0.10); }
-html[data-tenant='rks'] [data-testid='rks-paid-sidebar'] > aside { border-width: 0 0 0 1px; box-shadow: -2px 0 8px rgba(11, 23, 38, 0.08); }
+/* 19 Dec (Ameya): the Paid sidebar has no glow at all, only a plain line on its left edge. !important because the general rule above is more specific. */
+html[data-tenant='rks'] [data-testid='rks-paid-sidebar'] > aside { border-width: 0 0 0 1px !important; box-shadow: none !important; }
 html.dark[data-tenant='rks'] .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl, .rounded-card, aside, .relative) { box-shadow: none !important; }
