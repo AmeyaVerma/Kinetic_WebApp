@@ -1,5 +1,5 @@
-// 19 Dec (Ameya): the RKS BL checker runs by itself, every 20 seconds, with nobody's browser open. SQL 1620 (tables, work lists, the
-// server's doors into save_bl_check and bl_sync_apply) and 1621 (the 20-second schedule, which calls this only when there is work).
+// 19 Dec (Ameya): the RKS BL checker runs by itself, every 20 seconds, with nobody's browser open. SQL 1640 (tables, work lists, the
+// server's doors into save_bl_check and bl_sync_apply) and 1641 (the 20-second schedule, which calls this only when there is work).
 //
 // Each run, within about 100 seconds:
 //   1. reads the newest HBL, MBL and SI of open RKS bookings that this reader version has not read yet. Digital PDFs only: a scan, a photo,

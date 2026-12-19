@@ -5,7 +5,7 @@
  *   2. once both are read and nothing disagrees, the booking's empty fields and Container info are filled (blSync.ts, logged before/after).
  * An upload is read at once as before. Each file is read again at most once a session, so opening the tab twice does not read it twice.
  * 19 Dec (Ameya: "run automatically every 20 seconds"): the server now reads digital (text) PDFs by itself every 20 seconds
- * (supabase/functions/bl-auto-check, SQL 1620 and 1621), with nobody's browser open. Scans and photos need OCR, which only a browser runs,
+ * (supabase/functions/bl-auto-check, SQL 1640 and 1641), with nobody's browser open. Scans and photos need OCR, which only a browser runs,
  * so they are still read here when the booking is opened (or by Settings > Check and sync all).
  */
 import { supabase } from './supabaseClient'
@@ -21,7 +21,7 @@ import type { FfShipment } from './types'
 
 /**
  * second: what the HBL is checked against. The MBL when one is uploaded; otherwise (19 Dec, Ameya: "when we have SI draft, thaat means only
- * HBL will be uploaded, so check the HBL agaisnt the SI draft") the SI, read from the server's automatic check (bl_auto_reads, SQL 1620)
+ * HBL will be uploaded, so check the HBL agaisnt the SI draft") the SI, read from the server's automatic check (bl_auto_reads, SQL 1640)
  * or, when the server has not read it yet, in this browser.
  */
 export interface BlState { checks: BlCheck[]; last: { HBL: BlCheck | null; MBL: BlCheck | null }; si: { file: DocFile; read: BlRead } | null; second: 'MBL' | 'SI' | null; plan: SyncPlan | null }
@@ -54,7 +54,7 @@ export function siReadOf(file: DocFile, f: FfShipment): Promise<BlRead | null> {
     if (!error && data) return (data as { read: BlRead }).read
     const got = await readBlFile(file, f)
     if ('error' in got) return null
-    // kept for the server and the next visit (SQL 1620); a missing function (not applied yet) is ignored
+    // kept for the server and the next visit (SQL 1640); a missing function (not applied yet) is ignored
     void Promise.resolve(supabase.rpc('bl_si_read_save', { p_file: file.id, p_read: got.read, p_method: got.method, p_version: READER_VERSION })).catch(() => undefined)
     return got.read
   })().catch(() => null)

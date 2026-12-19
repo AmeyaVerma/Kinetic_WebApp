@@ -1,4 +1,4 @@
--- Undo 1620 (run 1621_undo.sql first). Booking fields and containers the server filled stay, as with any fill: each is in bl_sync_log
+-- Undo 1640 (run 1641_undo.sql first). Booking fields and containers the server filled stay, as with any fill: each is in bl_sync_log
 -- (source 'server') with its before and after, to put back by hand if wanted.
 select cron.unschedule(jobid) from cron.job where jobname = 'bl-auto-check';
 do $$

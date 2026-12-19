@@ -31,12 +31,12 @@ export function BlSyncAllSection({ rks }: { rks: boolean }) {
   const auto = lastAutoRun()
   const checked = lastAutoCheck()
   const [showAuto, setShowAuto] = useState(false)
-  // 19 Dec (Ameya: "run automatically every 20 seconds"): the server's own run (SQL 1620/1621, edge function bl-auto-check)
+  // 19 Dec (Ameya: "run automatically every 20 seconds"): the server's own run (SQL 1640/1641, edge function bl-auto-check)
   const [server, setServer] = useState<{ on: boolean; last: ServerRun | null } | null>(null)
   useEffect(() => {
     void (async () => {
       const { data, error } = await supabase.from('bl_auto_runs').select('started_at, finished_at, files_read, bookings_checked, bookings_filled, summary, error').order('started_at', { ascending: false }).limit(1)
-      if (error) return   // SQL 1620 not applied yet: the browser run below is the only one
+      if (error) return   // SQL 1640 not applied yet: the browser run below is the only one
       setServer({ on: true, last: ((data as ServerRun[] | null) ?? [])[0] ?? null })
     })()
   }, [])

@@ -8,7 +8,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
  * again when the reader improves), every booking whose HBL or MBL has no read by the current reader is read again and the clean ones are
  * filled (blSync.ts autoSyncStale). The work runs in this browser, one booking at a time, and stops when the tab is closed.
  * 19 Dec (Ameya: "run automatically every 20 seconds"): the server now checks every 20 seconds with no browser open (edge function
- * bl-auto-check, SQL 1620/1621). It reads digital PDFs only, so this browser run stays for BLs that need OCR (scans, photos).
+ * bl-auto-check, SQL 1640/1641). It reads digital PDFs only, so this browser run stays for BLs that need OCR (scans, photos).
  */
 export function BlAutoSync() {
   const kind = useCompanyKind()

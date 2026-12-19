@@ -1,9 +1,10 @@
--- 1620 · RKS BL checker runs by itself on the server (19 Dec, Ameya).
+-- 19 Dec: renumbered from 1620/1621 (another build took 1620 for the RKS customer portal).
+-- 1640 · RKS BL checker runs by itself on the server (19 Dec, Ameya).
 --
 -- Ameya: run the RKS BL checker "automatically every 20 seconds", not only when an Admin opens RKS; "add containers found anywhere on
 -- both BLs"; and "when we have SI draft, thaat means only HBL will be uploaded, so check the HBL agaisnt the SI draft".
 --
--- What this adds (nothing runs until 1621 schedules it):
+-- What this adds (nothing runs until 1641 schedules it):
 --   1. bl_auto_config: the key the scheduler sends to the edge function bl-auto-check, its address, on/off. Server only.
 --   2. bl_auto_reads: every HBL, MBL and SI file the automatic check has read, once per reader version, with what came of it
 --      (read, scanned = needs OCR in a browser, needs_ocr, skipped, error). An SI's read is kept here (SIs have no bl_checks row);
@@ -15,7 +16,7 @@
 --   6. bl_auto_pending / bl_auto_tick: the cheap check the scheduler runs every 20 seconds. It calls the edge function only when there is
 --      work (a new or re-read file, a booking whose reads or details changed), or every 10 minutes so a new reader version is picked up.
 -- RKS only, open bookings only (closed and deleted bookings are never touched). Only empty booking fields and Container info are filled,
--- as before; each fill is logged in bl_sync_log (source 'server') with before and after. Undo: 1620_undo.sql.
+-- as before; each fill is logged in bl_sync_log (source 'server') with before and after. Undo: 1640_undo.sql.
 
 -- 1. config ------------------------------------------------------------------------------------------------------------------------
 create table if not exists public.bl_auto_config (key text primary key, value text not null);
@@ -24,7 +25,7 @@ revoke all on public.bl_auto_config from anon, authenticated;
 grant select on public.bl_auto_config to service_role;
 insert into public.bl_auto_config (key, value) values ('cron_key', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')) on conflict (key) do nothing;
 insert into public.bl_auto_config (key, value) values ('function_url', 'https://llfakrxybqhrgeszicoa.supabase.co/functions/v1/bl-auto-check') on conflict (key) do nothing;
--- the reader version the edge function runs (it writes its own on every run); 1621 switches 'enabled' on
+-- the reader version the edge function runs (it writes its own on every run); 1641 switches 'enabled' on
 insert into public.bl_auto_config (key, value) values ('reader_version', '7') on conflict (key) do nothing;
 insert into public.bl_auto_config (key, value) values ('enabled', 'off') on conflict (key) do nothing;
 
@@ -116,7 +117,7 @@ begin
     n := replace(n, 'select name into v_me from public.profiles where id = auth.uid();',
                     'select name into v_me from public.profiles where id = auth.uid();' || chr(10) || '  if v_me is null and public._bl_server() then v_me := ''Automatic check''; end if;');
     if n = d or (length(n) - length(replace(n, 'public._bl_server()', ''))) / length('public._bl_server()') <> 3 then
-      raise exception '1620: save_bl_check is not as expected; nothing changed';
+      raise exception '1640: save_bl_check is not as expected; nothing changed';
     end if;
     execute n;
   end if;
@@ -132,7 +133,7 @@ begin
     n := replace(n, 'select name into v_me from public.profiles where id = auth.uid();',
                     'select name into v_me from public.profiles where id = auth.uid();' || chr(10) || '  if v_me is null and public._bl_server() then v_me := ''Automatic check''; end if;');
     if n = d or (length(n) - length(replace(n, 'public._bl_server()', ''))) / length('public._bl_server()') <> 3 or position('''server''' in n) = 0 then
-      raise exception '1620: bl_sync_apply is not as expected; nothing changed';
+      raise exception '1640: bl_sync_apply is not as expected; nothing changed';
     end if;
     execute n;
   end if;
@@ -256,7 +257,7 @@ end $$;
 revoke all on function public.bl_auto_run_start(int) from public, anon, authenticated;
 grant execute on function public.bl_auto_run_start(int) to service_role;
 
--- how much work is waiting (cheap: run every 20 seconds by 1621)
+-- how much work is waiting (cheap: run every 20 seconds by 1641)
 create or replace function public.bl_auto_pending() returns int
 language sql stable security definer set search_path = public as $$
   select (select count(*) from public.bl_auto_files_todo((select value::int from public.bl_auto_config where key = 'reader_version'), 50))::int

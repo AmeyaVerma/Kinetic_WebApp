@@ -1,4 +1,4 @@
--- 1620 proof (read only). 1: the pieces exist and the automatic run is still off (1621 turns it on).
+-- 1640 proof (read only). 1: the pieces exist and the automatic run is still off (1641 turns it on).
 select to_regclass('public.bl_auto_config') config, to_regclass('public.bl_auto_reads') reads, to_regclass('public.bl_auto_state') state, to_regclass('public.bl_auto_runs') runs,
        to_regprocedure('public.bl_auto_save_check(uuid, jsonb, text)') save_door, to_regprocedure('public.bl_auto_sync_apply(uuid, jsonb, uuid, uuid, jsonb, jsonb)') sync_door,
        (select value from public.bl_auto_config where key = 'enabled') enabled;
