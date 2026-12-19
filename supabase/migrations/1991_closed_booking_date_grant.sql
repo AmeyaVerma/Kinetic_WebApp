@@ -1,7 +1,7 @@
--- 1990 · RKS: a named staff login may set container dates on closed bookings until a set time (19 Dec, Ameya: "please allow dhananjay
+-- 1991 · (numbered 1990 when applied on live 19 Dec 4:47pm IST as migration 1990_closed_booking_date_grant; renamed because 1990 was taken) RKS: a named staff login may set container dates on closed bookings until a set time (19 Dec, Ameya: "please allow dhananjay
 -- to edit dates for the closed bookings only till monday"). Closed bookings otherwise stay Admin only (guard_closed_booking, 1016).
 -- Narrow on purpose: only set_ff_container_dates honours the grant (the container dates, and the step tick they drive). Every other
--- change to a closed booking is still refused. The grant ends by itself at `until`; nothing to switch off. Undo: 1990_undo.sql.
+-- change to a closed booking is still refused. The grant ends by itself at `until`; nothing to switch off. Undo: 1991_undo.sql.
 
 create table if not exists public.closed_date_grants (
   id uuid primary key default gen_random_uuid(),

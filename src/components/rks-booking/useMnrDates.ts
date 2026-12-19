@@ -51,7 +51,7 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
       .then(({ data }) => { if (live) setClosed({ closedAt: (data?.closed_at as string | null) ?? null, reopenUntil: (data?.reopen_until as string | null) ?? null }) })
     return () => { live = false }
   }, [b.ff_id])
-  const grant = useClosedDateGrant() // SQL 1990: a time-limited grant lets a named login set dates on closed bookings
+  const grant = useClosedDateGrant() // SQL 1991: a time-limited grant lets a named login set dates on closed bookings
   const locked = !!closed && closedLockedFor(closed, String(user?.role) === 'admin') && !grant
   const canEdit = canSetContainerDates(user?.role) && !!closed && !locked
   const imp = b.type === 'Import'

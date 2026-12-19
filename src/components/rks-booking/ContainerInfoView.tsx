@@ -54,7 +54,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const user = useCurrentUser()
   // 19 Dec: a closed booking (closed_at, no edit window) takes dates only from an Admin (guard_closed_booking); show it read-only with why
-  const grant = useClosedDateGrant() // SQL 1990
+  const grant = useClosedDateGrant() // SQL 1991
   const locked = bookingLockedFor(f, String(user?.role) === 'admin') && !grant
   const canEdit = canSetContainerDates(user?.role) && !f.lcClosed && !locked // 1212: any staff login, no tick
   const [rows, setRows] = useState<Row[] | null>(null)
