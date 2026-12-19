@@ -5,6 +5,7 @@ import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, reportStem, useFinanceAccess, type FinStem } from './financeAccess'
 import { FeedView, FigureTile, FinTable, SplitText, moneyRaw, useFeed } from './ui'
 import { monthShort } from '../../reports/ops/opsReportData'
+import { MetricCard } from '../../ui/MetricCard'
 
 const Overview = lazy(() => import('./screens').then((m) => ({ default: m.Overview })))
 const UnmatchedBillsList = lazy(() => import('./screens').then((m) => ({ default: m.UnmatchedBillsList })))
@@ -16,7 +17,7 @@ const UnmatchedBillsList = lazy(() => import('./screens').then((m) => ({ default
  */
 /** The box that opens each figure's target page. */
 const OPEN_STEM: Record<OwnerFigureKey, FinStem> = {
-  gp: 'fin.booking_profit', net_profit: 'fin.home', bank_balance: 'fin.home', overdue_receivables: reportStem('cash-collections'),
+  gp: 'fin.booking_profit', net_profit: 'fin.overview', bank_balance: 'fin.bank', overdue_receivables: reportStem('cash-collections'),
   payables_due_week: 'fin.payables', gp_per_teu: reportStem('gp-per-teu'),
 }
 const OPEN: Partial<Record<OwnerFigureKey, string>> = {
@@ -24,7 +25,11 @@ const OPEN: Partial<Record<OwnerFigureKey, string>> = {
   overdue_receivables: '/finance/reports/cash-collections',
   payables_due_week: '/finance/payables',
   gp_per_teu: '/finance/reports/gp-per-teu',
+  // card review (20 Dec): every card opens something; the bank balance opens the Bank page
+  bank_balance: '/finance/bank',
 }
+/** Net profit has no page of its own: it scrolls to the Zoho Profit and Loss lower on this page (card review, 20 Dec). */
+const toStatements = () => document.getElementById('zoho-statements')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
 /** Indian financial year (April to March) holding the day. */
 function fyOf(today: string) {
@@ -49,15 +54,8 @@ export function FinanceHome() {
 }
 
 function CountTile({ label, hint, count, color, unit, onOpen }: { label: string; hint: string; count: number | null; color: string; unit: string; onOpen?: () => void }) {
-  return (
-    <div className={`relative overflow-hidden rounded-card border border-border bg-surface px-4 py-3 ${onOpen ? 'cursor-pointer hover:bg-surface-head' : ''}`}
-      onClick={onOpen} title={hint} role={onOpen ? 'button' : undefined}>
-      <span className="absolute inset-y-0 left-0 w-1" style={{ background: color }} />
-      <div className="text-[11px] font-medium uppercase tracking-wide text-text-muted">{label}</div>
-      <div className="mt-1 font-mono text-[20px] font-semibold leading-7 text-text">{count === null ? '…' : count.toLocaleString('en-IN')}</div>
-      <div className="mt-0.5 text-[11px] text-text-muted">{unit}</div>
-    </div>
-  )
+  // card review (20 Dec): the one card style
+  return <MetricCard label={label} title={hint} color={color} value={count === null ? undefined : count.toLocaleString('en-IN')} loading={count === null} sub={unit} onOpen={onOpen} />
 }
 
 const AGES = ['0–30 days', '31–60 days', '61–90 days', '90+ days'] as const
@@ -84,7 +82,7 @@ function OwnerDashboard() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {home && (figures?.state === 'ready'
           ? figures.data.map((fig, i) => <FigureTile key={fig.key} label={fig.label} hint={fig.hint} feed={fig.feed} showIn={f.showIn} color={VIZ[i % VIZ.length]} profit={fig.key === 'gp' || fig.key === 'net_profit' || fig.key === 'gp_per_teu'}
-            onOpen={OPEN[fig.key] && a.see(OPEN_STEM[fig.key]) ? () => go.to(OPEN[fig.key]!) : undefined} />)
+            onOpen={fig.key === 'net_profit' ? (a.see('fin.overview') ? toStatements : undefined) : OPEN[fig.key] && a.see(OPEN_STEM[fig.key]) ? () => go.to(OPEN[fig.key]!) : undefined} />)
           : Array.from({ length: 6 }, (_, i) => <div key={i} className="h-[92px] animate-pulse rounded-card border border-border bg-surface" />))}
         {home && <CountTile label="Unbilled jobs" hint="Bookings this financial year that have sailed with no issued Tax Invoice (a proforma alone still counts as unbilled)."
           count={count(unbilled)} unit="sailed, no sales invoice yet" color={VIZ[7]}

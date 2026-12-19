@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MetricCard } from '../ui/MetricCard'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate, fmtDateTime, istDay } from '../../lib/dates'
@@ -65,23 +66,23 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
   if (rksFinal) return (
     <div className="space-y-5" data-testid="customer-360">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Last booking date" value={lastMade ? fmtDate(lastMade) : 'None yet'} sub={`${open.length} open · ${closed.length} closed · ${all.length} in all`} />
-        <Tile label="This year" value={String(thisYear.length)} sub={`Booked in FY ${fyl.label}, open or closed`} />
+        <Tile label="Last booking date" value={lastMade ? fmtDate(lastMade) : 'None yet'} sub={`${open.length} open · ${closed.length} closed · ${all.length} in all`} go="c360-bookings" />
+        <Tile label="This year" value={String(thisYear.length)} sub={`Booked in FY ${fyl.label}, open or closed`} go="c360-bookings" />
         {v.invoices ? (
-          <Tile label="Outstanding" value={`₹ ${inr(v.invoices.outstanding_inr)} · $ ${usd(v.invoices.outstanding_usd)}`} sub={`${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}, INR and USD`} />
+          <Tile label="Outstanding" value={`₹ ${inr(v.invoices.outstanding_inr)} · $ ${usd(v.invoices.outstanding_usd)}`} sub={`${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}, INR and USD`} go="c360-outstanding" />
         ) : (
           <>
-            <Tile label="Overdue invoices" value={sstat ? String(sstat.overdue_count) : '…'} sub="Count only, no amounts" />
-            <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" />
+            <Tile label="Overdue invoices" value={sstat ? String(sstat.overdue_count) : '…'} sub="Count only, no amounts" go="c360-outstanding" />
+            <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" go="c360-outstanding" />
           </>
         )}
-        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} />}
+        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} go="c360-profit" />}
       </div>
       <Lanes lanes={lanes} />
-      <BookingsList list={list} showClosed={showClosed} setShowClosed={setShowClosed} />
-      <Outstanding v={v} loaded={access.loaded} />
+      <div id="c360-bookings" className="scroll-mt-20"><BookingsList list={list} showClosed={showClosed} setShowClosed={setShowClosed} /></div>
+      <div id="c360-outstanding" className="scroll-mt-20"><Outstanding v={v} loaded={access.loaded} /></div>
       {isAdmin && (
-        <section data-testid="profit-trend">
+        <section data-testid="profit-trend" id="c360-profit" className="scroll-mt-20">
           <h4 className="mb-1 text-sm font-semibold text-text">Bookings and profit per month, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
           {chartRows.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings this year.</p> : (
             <div className="grid gap-3 lg:grid-cols-2">
@@ -169,8 +170,10 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
   )
 }
 
-function Tile({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: string }) {
-  return <div className="rounded-card border border-border bg-surface p-3"><p className="text-[11px] uppercase tracking-wide text-muted">{label}</p><p className={`font-display text-xl font-bold ${tone || 'text-text'}`}>{value}</p><p className="mt-0.5 truncate text-[11px] text-muted" title={sub}>{sub}</p></div>
+/** Card review (20 Dec): the one card style; `go` scrolls to the part of this page the card counts. */
+function Tile({ label, value, sub, tone, go }: { label: string; value: string; sub: string; tone?: string; go?: string }) {
+  const open = go ? () => document.getElementById(go)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : undefined
+  return <MetricCard size="sm" label={label} value={<span className={tone || undefined}>{value}</span>} sub={<span className="block truncate" title={sub}>{sub}</span>} onOpen={open} />
 }
 
 type Lane = [string, number]

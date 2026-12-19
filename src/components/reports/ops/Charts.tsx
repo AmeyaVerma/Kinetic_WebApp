@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { MetricCard } from '../../ui/MetricCard'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmtNum, nBookings } from './opsReportData'
 
@@ -99,18 +100,9 @@ export function RankBars({ items, color = VIZ[0], unit = 'TEU', limit = 10, onPi
   )
 }
 
-/** A headline number tile. The coloured bar on the left carries identity; the number stays in text colour. */
+/** A headline number tile. Card review (20 Dec): drawn by MetricCard, the one card style; onClick opens the bookings it counts. */
 export function Tile({ label, value, sub, color = VIZ[0], onClick }: { label: string; value: string | number; sub?: ReactNode; color?: string; onClick?: () => void }) {
-  // final decisions (Reports): a tile with onClick opens the bookings list filtered to what it counts
-  return (
-    <div className={`relative overflow-hidden rounded-card border border-border bg-surface px-4 py-3 ${onClick ? 'cursor-pointer hover:bg-surface-head' : ''}`}
-      onClick={onClick} role={onClick ? 'button' : undefined} title={onClick ? 'Open these bookings' : undefined}>
-      <span className="absolute inset-y-0 left-0 w-1" style={{ background: color }} />
-      <div className="text-[11px] font-medium uppercase tracking-wide text-text-muted">{label}</div>
-      <div className="mt-1 font-mono text-[22px] font-semibold leading-7 text-text">{typeof value === 'number' ? fmtNum(value) : value}</div>
-      {sub && <div className="mt-0.5 text-[11px] text-text-2">{sub}</div>}
-    </div>
-  )
+  return <MetricCard label={label} value={typeof value === 'number' ? fmtNum(value) : value} sub={sub} color={color} onOpen={onClick} title={onClick ? 'Open these bookings' : undefined} />
 }
 
 /** Cards for the top customers: rank, name, TEU, bookings and the import/export split as a small two-colour bar. */

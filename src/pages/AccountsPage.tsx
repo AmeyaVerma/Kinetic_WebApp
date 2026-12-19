@@ -25,8 +25,8 @@ import { useAccess } from '../lib/access'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
-import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
 import { ZohoBillMatches, ZohoPaymentQueue } from '../components/invoicing/ZohoSuggestions'
+import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
 import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
@@ -136,14 +136,19 @@ export function AccountsPage() {
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
-  const [typeChip, setTypeChip] = useState<(typeof TYPE_CHIPS)[number]>('All')
+  // card review (20 Dec): a Home card can open the list on one type (?type=Proforma)
+  const [typeChip, setTypeChip] = useState<(typeof TYPE_CHIPS)[number]>(() => {
+    const t = new URLSearchParams(window.location.search).get('type')
+    return (TYPE_CHIPS as readonly string[]).includes(t ?? '') ? (t as (typeof TYPE_CHIPS)[number]) : 'All'
+  })
   const [status, setStatus] = useState('All')
   const [zoho, setZoho] = useState<(typeof ZOHO_FILTERS)[number]>('All')
   const [showTest, setShowTest] = useState(false)
   const [range, setRange] = useState<DateRange>('any')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [tile, setTile] = useState<CountTile | null>(null)
+  // card review (20 Dec): the Home "Unbilled shipments" card opens this list on its tile (?tile=unbilled)
+  const [tile, setTile] = useState<CountTile | null>(() => (new URLSearchParams(window.location.search).get('tile') === 'unbilled' ? 'unbilled' : null))
   const [xlsMsg, setXlsMsg] = useState('')
   const brandLogo = useCompanyBrand().logoUrl
   const user = useCurrentUser()
@@ -359,7 +364,8 @@ export function AccountsPage() {
             onChange={setHubTab}
           />
           {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
-          {/* Final decisions: the "Bank lines to match" card lives on the Receipts and ageing tab */}
+          {/* Final decisions: the "Bank lines to match" card lives on the Receipts and ageing tab. Ameya (20 Dec): working Zoho tools stay where
+              they are; only Zoho reports and cards are kept to Finance */}
           {hubTab === 'ageing' && access.can('acc.zoho.use') && <ZohoBankMatching />}
           {hubTab === 'ageing' && rks && access.can('acc.zoho.use') && <ZohoPaymentQueue />}
           {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}

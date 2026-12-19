@@ -28,8 +28,8 @@ export function Skel({ w = '100%', h = 12, className = '' }: { w?: number | stri
 }
 
 /** T1's StatCard. `value` undefined = still loading (grey placeholder, same size). */
-export function Stat({ label, value, note, tone, to, adminOnly }: { label: string; value: ReactNode | undefined; note?: ReactNode; tone?: 'warn' | 'danger' | 'accent'; to?: string; adminOnly?: boolean }) {
-  return <StatCard label={label} value={value ?? ''} loading={value === undefined} hint={note} to={to}
+export function Stat({ label, value, note, tone, to, onClick, adminOnly }: { label: string; value: ReactNode | undefined; note?: ReactNode; tone?: 'warn' | 'danger' | 'accent'; to?: string; onClick?: () => void; adminOnly?: boolean }) {
+  return <StatCard label={label} value={value ?? ''} loading={value === undefined} hint={note} to={to} onClick={onClick}
     tone={tone === 'warn' ? 'warning' : tone} tag={adminOnly ? <AdminOnlyTag /> : undefined} />
 }
 

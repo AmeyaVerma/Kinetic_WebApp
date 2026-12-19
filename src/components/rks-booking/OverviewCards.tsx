@@ -11,7 +11,10 @@ import { BkCard, Chip, Fact, Skel, bkDate, todayIst } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 import { useCompanyKind } from '../../lib/company'
 import { useZohoBooksAccess } from '../../lib/zohoBooks'
-import { ZohoBooksCard } from './ZohoBooksCard'
+import { Link } from 'react-router-dom'
+import { CutoffWarning } from './CutoffWarning'
+import { cutoffDay } from '../../lib/rksCutoff'
+import { ArrowUpRight } from 'lucide-react'
 
 /** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
 export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[] = [
@@ -45,9 +48,16 @@ export function OverviewCards({ shipment: f, steps, go }: {
         <ContainersCard f={f} onOpen={() => go('container')} />
         <DocumentsCard f={f} onOpen={() => go('documents')} />
       </div>
-      {/* 20 Dec (page plan, Ameya "Build it"): the Money and Invoices cards left the Overview. Money and invoices live on the Invoicing
-          tab only (profit was shown up to five times on one booking); the Admin Rates section stays below, where Ameya put it on 19 Dec. */}
-      {zoho.show && f.dbId && <ZohoBooksCard ffId={f.dbId} />}
+      {/* 20 Dec (page plan, Ameya "Build it"): the Money and Invoices cards left the Overview. Money, invoices and Rates live on the
+          Invoicing tab (profit was shown up to five times on one booking). */}
+      {/* card review (Ameya 20 Dec: "i dont want zoho data to be shown anywhere else other than finance"): the Zoho sales and purchases
+          card moved to Finance's page for this booking; here only a link to it, with no Zoho figures */}
+      {zoho.show && f.dbId && (
+        <Link to={`/finance/booking/${f.dbId}`} className="group flex items-center justify-between gap-3 rounded-[14px] border border-border bg-surface px-4 py-3 text-[13px] text-text-2 transition hover:border-accent hover:text-text" data-testid="booking-zoho-in-finance">
+          <span>Zoho sales and purchases for this booking are in Finance</span>
+          <ArrowUpRight size={15} className="text-text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
+        </Link>
+      )}
     </div>
   )
 }
@@ -126,11 +136,14 @@ function RouteCard({ f }: { f: FfShipment }) {
         {f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} wrap />}
         <Fact label="POL ETD" value={bkDate(f.polEtd)} />
         <Fact label="POD ETA" value={bkDate(f.podEta)} />
+        {/* Ameya 20 Dec: exports carry a gate-in cut-off, entered with the vessel */}
+        {f.bookingType === 'Export' && f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Gate-in cut-off" value={bkDate(cutoffDay(f.plannedCyCutoff))} />}
         {/* final decisions 14 Dec: when FPOD differs from POD, FPOD ETA shows as well as POD ETA */}
         {fpodDiffers(f) && <Fact label="FPOD ETA" value={bkDate(f.fpodEta)} />}
         <Fact label="Incoterm" value={f.incoterm} />
         <Fact label="Free days at destination" value={freeDaysText(f, free)} wrap />
       </div>
+      <CutoffWarning shipment={f} className="mt-3" />
       {(lineUrl || trackUrl) && (
         <div className="mt-3 flex flex-wrap gap-3 text-[12px]">
           {lineUrl && <a className="bk-link" href={lineUrl} target="_blank" rel="noopener noreferrer">Track with the line</a>}

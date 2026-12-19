@@ -9,6 +9,7 @@ import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FeedView, FinTable, MoneyText, RuleNote, fmtInr, splitLabel, useFeed } from './ui'
 import { supabase } from '../../../lib/supabaseClient'
 import { useZohoBooksAccess } from '../../../lib/zohoBooks'
+import { ZohoBooksCard } from '../../rks-booking/ZohoBooksCard'
 import { docStatusLabel, matchLabel, type BooksDoc } from './zohoBooksText'
 
 /** The bookings behind a total (opened from any total or chart in Finance). */
@@ -88,6 +89,8 @@ export function BookingMoney() {
               </FeedView>
             </Panel>
             <DocTables invoices={invoices} bills={bills} />
+            {/* card review (20 Dec): the Zoho sales and purchases card moved here from the booking page (Zoho only on Finance) */}
+            <ZohoBooksOnFinance id={id} />
             <ZohoBillsOfBooking id={id} />
             <BankOfBooking id={id} />
           </div>
@@ -131,6 +134,12 @@ function DocTables({ invoices, bills }: { invoices: InvoiceLite[]; bills: BillLi
  * 1960 (19 Dec, Ameya): the purchase bills entered straight in Zoho that name this booking (booking no., HBL or MBL in their Order
  * Number) or that someone linked to it. They are part of this booking's actual cost above. Admins and Sudarshan only (SQL 1950).
  */
+/** Drawn only for an Admin or a listed Zoho viewer (the server refuses everyone else too). */
+function ZohoBooksOnFinance({ id }: { id: string }) {
+  const { show } = useZohoBooksAccess()
+  return show && id ? <ZohoBooksCard ffId={id} /> : null
+}
+
 function ZohoBillsOfBooking({ id }: { id: string }) {
   const { show } = useZohoBooksAccess()
   const [rows, setRows] = useState<BooksDoc[] | null>(null)
