@@ -12,6 +12,8 @@ import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, 
 import type { BookingSteps } from './useBookingSteps'
 import { profitTone } from '../../lib/profitTone'
 import { useCompanyKind } from '../../lib/company'
+import { useZohoBooksAccess } from '../../lib/zohoBooks'
+import { ZohoBooksCard } from './ZohoBooksCard'
 
 /** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
 export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[] = [
@@ -32,6 +34,8 @@ export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
   const admin = useIsAdmin()
   // sweep item 14: at Kinetic the next action shows once, in the header (with its Open lifecycle button), not again here
   const kinetic = useCompanyKind() === 'kinetic'
+  // 19 Dec (Ameya): Zoho sales and purchases on the booking, for Admins and Sudarshan only (the server decides; RKS only)
+  const zoho = useZohoBooksAccess()
   return (
     <div className="space-y-4">
       <div className={`grid gap-4 ${kinetic ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
@@ -51,6 +55,7 @@ export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
           {canSeeInvoices && <InvoicesCard f={f} onOpen={() => go('invoicing')} />}
         </div>
       )}
+      {zoho.show && f.dbId && <ZohoBooksCard ffId={f.dbId} />}
     </div>
   )
 }
