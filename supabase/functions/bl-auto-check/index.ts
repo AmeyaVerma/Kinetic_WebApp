@@ -40,16 +40,22 @@ Deno.serve(async (req) => {
   const summary: string[] = []
   let filesRead = 0; let checked = 0; let filled = 0; let fatal: string | null = null
   try {
-    const { data: files } = await db.rpc('bl_auto_files_todo', { p_version: READER_VERSION, p_limit: 8 })
-    for (const f of (files as FileTodo[] | null) ?? []) {
+    const { data: files } = await db.rpc('bl_auto_files_todo', { p_version: READER_VERSION, p_limit: 50 })
+    const todo = (files as FileTodo[] | null) ?? []
+    // a booking with a file still to be read by this reader waits for that read, so it is never filled from an older read
+    const done = new Set<string>()
+    const waits = (ff: string) => todo.some((f) => f.ff_shipment_id === ff && !done.has(f.doc_file_id))
+    for (const f of todo.slice(0, 8)) {
       if (left() < 30_000) break
       const r = await readOne(db, f).catch((e: unknown) => ({ outcome: 'error' as const, detail: e instanceof Error ? e.message : String(e) }))
       filesRead++
+      if (r.outcome !== 'error') done.add(f.doc_file_id)
       summary.push(`${f.slot} ${f.file_name}: ${r.outcome}${r.detail ? ` (${r.detail})` : ''}`)
     }
     const { data: books } = await db.rpc('bl_auto_bookings_todo', { p_limit: 20 })
     for (const b of (books as BookingTodo[] | null) ?? []) {
       if (left() < 10_000) break
+      if (waits(b.ff_shipment_id)) continue
       const o = await checkOne(db, b).catch((e: unknown) => ({ status: 'error' as const, wrote: false, ref: b.ff_shipment_id, detail: [e instanceof Error ? e.message : String(e)] }))
       checked++
       if (o.wrote) filled++
