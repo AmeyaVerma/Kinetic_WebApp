@@ -19,6 +19,7 @@ import { OpsBlPending } from './OpsBlPending'
 import { loadBlPending } from '../../lib/blPending'
 import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
 import { bookingDraftFrom, loadEnquiry } from '../../lib/enquiries'
+import { reloadedHere } from '../../lib/arrival'
 
 /**
  * 04 Bookings (T2). One list with views, filters, a columns chooser and a saved view per person. 50 rows a page (final decisions 14 Dec),
@@ -154,7 +155,8 @@ export function OpsBookings() {
   // what this tab last showed: used first, so filters and sort survive opening a booking and coming back
   // a Home tile link (view=) opens exactly what the tile counted, so the remembered filters are not used then
   const [remembered] = useState<SavedView | null>(() => {
-    if (fromUrl) return null
+    // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
+    if (fromUrl || !reloadedHere()) return null
     try { const raw = window.sessionStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) as SavedView : null } catch { return null }
   })
   const [filters, setFilters] = useState<Filters>(() => (remembered ? normFilters(remembered.filters) : EMPTY))

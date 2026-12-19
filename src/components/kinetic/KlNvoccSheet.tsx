@@ -9,6 +9,7 @@ import { loadPortCountries, portCountry } from '../ops/data'
 import { fmtDay, plural, todayIso } from '../ops/format'
 import { loadNvClocks, type NvClockRow, type NvItem } from '../../pages/kinetic/klNvData'
 import { nvFreeTill, nvSheetKeeps, nvSheetStatus, nvSearchHit } from '../../pages/kinetic/klNvList'
+import { reloadedHere } from '../../lib/arrival'
 
 /**
  * NVOCC arrival sheet (plan part 2, 18 Dec), laid out like RKS's customer sheet (ops/OpsCustomerSheet): the open NVOCC imports, one
@@ -54,7 +55,8 @@ function compare(a: string | number | null, b: string | number | null, dir: 'asc
 function readSaved(): Filters {
   try {
     const v = JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null') as (Partial<Filters> & { at?: number }) | null
-    if (!v || typeof v.at !== 'number' || Date.now() - v.at >= KEEP_MS) return DEFAULT
+    // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
+    if (!v || !reloadedHere() || typeof v.at !== 'number' || Date.now() - v.at >= KEEP_MS) return DEFAULT
     return { ...DEFAULT, ...v, sort: v.sort?.key ? { key: v.sort.key, dir: v.sort.dir === 'asc' ? 'asc' : 'desc' } : DEFAULT.sort }
   } catch { return DEFAULT }
 }
