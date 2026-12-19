@@ -67,3 +67,34 @@ export async function staffReceipts(from: string, to: string): Promise<Feed<Rece
 /** Open everything since this day for the 'open' lists (the server ignores the dates there). */
 export const ALL_FROM = '2000-01-01'
 export const ALL_TO = '2100-12-31'
+
+/** One invoice or booking that is not in Zoho on time (SQL 2100). A purchase row is a booking that has a Tax Invoice but no Zoho bill. */
+export interface ZohoLate {
+  side: 'invoice' | 'purchase'
+  doc_id: string
+  number: string
+  doc_kind: string
+  party: string
+  doc_date: string | null
+  deadline: string | null
+  days_late: number
+  state: 'late' | 'due'
+  booking_ref: string | null
+  ff_shipment_id: string | null
+  currency: string | null
+  total: number | null
+  total_inr: number | null
+  note: string
+}
+const toLate = (r: Rec): ZohoLate => ({
+  side: r.side === 'purchase' ? 'purchase' : 'invoice', doc_id: str(r.doc_id), number: str(r.number), doc_kind: str(r.doc_kind), party: str(r.party),
+  doc_date: strOrNull(r.doc_date), deadline: strOrNull(r.deadline), days_late: num(r.days_late), state: r.state === 'late' ? 'late' : 'due',
+  booking_ref: strOrNull(r.booking_ref), ff_shipment_id: strOrNull(r.ff_shipment_id), currency: strOrNull(r.currency), total: numOrNull(r.total),
+  total_inr: numOrNull(r.total_inr), note: str(r.note),
+})
+/** Invoices not in Zoho, and billed bookings with no Zoho bill, with their deadline (15 days or the month's end, whichever first). */
+export async function zohoLate(): Promise<Feed<ZohoLate[]>> {
+  const r = await rows('fin_zoho_late', {})
+  if (r.error && (r.error.code === 'PGRST202' || /could not find the function/i.test(r.error.message ?? ''))) return { state: 'waiting', on: 'engine', what: 'The "not in Zoho" list (SQL 2100)' }
+  return r.error ? fail(r.error) : ok((r.data ?? []).map(toLate))
+}
