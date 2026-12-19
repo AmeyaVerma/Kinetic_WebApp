@@ -10,6 +10,7 @@ import { useCurrentUser } from '../../../store/useAuthStore'
 import { useCompanyKind, rksLook } from '../../../lib/company'
 import { FinanceAccessProvider, FIN_PATH_STEM, FIN_REPORT_KEYS, FinRoute, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
 import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
+import { useZohoBooksAccess } from '../../../lib/zohoBooks'
 
 const FinanceHome = lazy(() => import('./FinanceHome').then((m) => ({ default: m.FinanceHome })))
 const BookingProfit = lazy(() => import('./screens').then((m) => ({ default: m.BookingProfit })))
@@ -20,6 +21,8 @@ const Purchases = lazy(() => import('./screens').then((m) => ({ default: m.Purch
 const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZoho })))
 // 19 Dec: RKS gets the server's live Zoho bank feed (SQL 1890); other companies keep the live read above.
 const BankFeed = lazy(() => import('./BankFeed').then((m) => ({ default: m.BankFeed })))
+// 19 Dec (Ameya): Zoho sales and purchases matched to bookings, Admins and Sudarshan only (SQL 1950)
+const ZohoByBooking = lazy(() => import('./ZohoByBooking').then((m) => ({ default: m.ZohoByBooking })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
 const InvoicePayments = lazy(() => import('../../invoicing/RksInvoiceReports').then((m) => ({ default: m.RksInvoiceReports })))
 const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
@@ -45,6 +48,7 @@ export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: 'taxes', label: 'Taxes' },
   { path: 'no-dues', label: 'No-dues certificates' },
   { path: 'bank', label: 'Bank (Zoho)' },
+  { path: 'zoho-bookings', label: 'Zoho by booking' },
   { path: 'reports', label: 'Reports' },
 ]
 
@@ -92,6 +96,7 @@ export function FinancePage() {
           <Route path="purchases" element={<FinRoute stem="fin.purchases"><Purchases /></FinRoute>} />
           <Route path="agents" element={<Navigate to="/soa" replace />} />
           <Route path="bank" element={<BankPage />} />
+          <Route path="zoho-bookings" element={<ZohoByBooking />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
           {/* change 3 (19 Dec): no-dues certificates per financial year, SQL 1550 */}
           <Route path="no-dues" element={<FinRoute stem="fin.no_dues"><NoDues /></FinRoute>} />
@@ -109,7 +114,8 @@ export function FinancePage() {
 function FinanceMenu() {
   const { qs } = useFinanceFilters()
   const a = useFinanceAccess()
-  const items = FINANCE_MENU.filter((m) => m.path === 'bank' ? a.full : m.path === 'reports' ? FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))
+  const zoho = useZohoBooksAccess()
+  const items = FINANCE_MENU.filter((m) => m.path === 'bank' ? a.full : m.path === 'zoho-bookings' ? zoho.show : m.path === 'reports' ? FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))
     : m.path === '' ? a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview') : a.see(FIN_PATH_STEM[m.path]))
   return (
     <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Finance">
