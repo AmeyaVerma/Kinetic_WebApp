@@ -46,7 +46,9 @@ export function MnrTrackingPage() {
   const location = useLocation()
   const navigate = useNavigate()
   // coming back from a booking's MNR page: the same tab, chip, drop-downs and search as before
-  const back = (location.state as { mnr?: MnrListState } | null)?.mnr
+  // Ameya (19 Dec): coming back from a booking keeps the report tab (Pendency / Repairs) but every filter starts at All
+  const backFull = (location.state as { mnr?: MnrListState } | null)?.mnr
+  const back = backFull && (backFull.tab === 'Pendency' || backFull.tab === 'Repairs') ? { tab: backFull.tab } as Partial<MnrListState> : undefined
   const isRks = useCompanyKind() === 'rks'
   const tabs: Tab[] = isRks ? [...TABS, 'Pendency', 'Repairs'] : TABS
   // As a tab of Kinetic's merged page the outer page owns ?tab=, so this list keeps its own choice in ?mtab= there.

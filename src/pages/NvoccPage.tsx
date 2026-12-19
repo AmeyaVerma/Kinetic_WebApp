@@ -34,6 +34,7 @@ import {
   type NvFacts, type NvKey, type NvListFilters, type NvListRow, type NvScope, type NvView,
 } from './kinetic/klNvList'
 import type { Booking } from '../lib/types'
+import { reloadedHere } from '../lib/arrival'
 
 /**
  * K02 NVOCC bookings, plan part 2 (18 Dec): the same list as the freight bookings (ops/OpsBookings): views All, Arriving this week
@@ -75,6 +76,8 @@ const listRow = (x: NvItem): NvListRow => ({ direction: x.type, status: x.status
 const uniq = (l: string[]) => l.filter((n, i, a) => !!n && a.indexOf(n) === i)
 
 function readRemembered(): SavedView | null {
+  // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
+  if (!reloadedHere()) return null
   try {
     const raw = window.sessionStorage.getItem(SESSION_KEY)
     if (!raw) return null

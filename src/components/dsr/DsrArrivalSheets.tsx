@@ -12,6 +12,7 @@ import { downloadPdf, downloadXlsx, downloadXlsxZip, sheetBrand, type SheetSpec 
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
+import { reloadedHere } from '../../lib/arrival'
 
 type SheetRow = Record<string, unknown>
 const BASE_COLS: { key: string; label: string; date?: boolean }[] = [
@@ -51,7 +52,8 @@ export function DsrArrivalSheets() {
     try { localStorage.setItem('rks-arrival-filter', JSON.stringify({ customer: c, pol: p, type: t })) } catch { /* private mode */ }
   }
   useEffect(() => {
-    if (customer) return
+    // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
+    if (customer || !reloadedHere()) return
     try { const v = JSON.parse(localStorage.getItem('rks-arrival-filter') ?? 'null') as { customer?: string; pol?: string; type?: 'Import' | 'Export' } | null; if (v?.customer) setFilter(v.customer, v.pol ?? '', v.type === 'Export' ? 'Export' : 'Import') } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

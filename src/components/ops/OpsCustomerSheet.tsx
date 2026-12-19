@@ -12,6 +12,7 @@ import { fmtDay, plural, todayIso } from './format'
 import { pushRecent } from './recent'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
 import { useCompanyKind } from '../../lib/company'
+import { reloadedHere } from '../../lib/arrival'
 
 /**
  * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
@@ -92,7 +93,8 @@ function readSaved(): Filters {
     if (!v) return DEFAULT
     // Siddharth 18 Dec (Chitra saw 18 shipments, he saw 33): a customer or country picked long ago stayed on in an open tab and hid the rest.
     // The picks now come back only within 30 minutes (opening a booking and coming back keeps them); after that the sheet opens on everything.
-    const fresh = typeof v.at === 'number' && Date.now() - v.at < KEEP_MS
+    // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
+    const fresh = reloadedHere() && typeof v.at === 'number' && Date.now() - v.at < KEEP_MS
     const picks = fresh ? { customer: v.customer ?? '', country: v.country ?? '', line: v.line ?? '', port: v.port ?? '', q: v.q ?? '' } : { customer: '', country: '', line: '', port: '', q: '' }
     return { ...DEFAULT, ...v, ...picks, type: v.type === 'Export' ? 'Export' : 'Import', sort: v.sort?.key ? { key: v.sort.key, dir: v.sort.dir === 'asc' ? 'asc' : 'desc' } : DEFAULT.sort }
   } catch { return DEFAULT }
