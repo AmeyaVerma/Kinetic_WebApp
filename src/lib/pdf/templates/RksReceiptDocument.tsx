@@ -33,6 +33,8 @@ export interface RksReceipt {
   words: string
   /** one line under the payments, e.g. "We confirm receipt of ... against Tax Invoice ..." */
   confirm: string
+  /** the receipt's own terms (Ameya 20 Dec: "add terms and conditions, a few"); not the invoice terms */
+  terms: string[]
   footLeft: string | null
   logoSize?: [number, number] | null
   /** sample renders only: a grey box where the logo prints */
@@ -196,18 +198,23 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
 
   const foot = (
     <View wrap={false} style={{ paddingBottom: 15 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-        <View style={{ width: 200, alignItems: 'center' }}>
-          <T style={{ ...w(700), fontSize: 7.6, color: C.ink }}>For {titleCase(co.legalName)}</T>
-          <View style={{ height: 34 }} />
-          <View style={{ width: 160, borderTopWidth: 0.6, borderTopColor: C.box, paddingTop: 3, alignItems: 'center' }}>
-            <T style={{ ...w(400), fontSize: 7.2, color: C.muted }}>Authorised signatory</T>
-          </View>
+      {d.terms.length ? (
+        <View>
+          <T style={{ ...w(700), fontSize: 7, color: C.muted, marginBottom: 3 }}>Terms and conditions</T>
+          {d.terms.map((s, i) => (
+            <View key={i} style={{ flexDirection: 'row' }}>
+              <T style={{ width: 12, ...w(400), fontSize: 6.8, lineHeight: 1.4, color: C.muted, textAlign: 'right', paddingRight: 3 }}>{`${i + 1}.`}</T>
+              <T bw={CW - 12} style={{ flex: 1, ...w(400), fontSize: 6.8, lineHeight: 1.4, color: C.muted }}>{s}</T>
+            </View>
+          ))}
         </View>
+      ) : null}
+      <View style={{ backgroundColor: C.words, borderRadius: 3, paddingVertical: 5, paddingHorizontal: 8, marginTop: 10, alignItems: 'center' }}>
+        <T style={{ ...w(700), fontSize: 7.6, color: C.muted }}>This is a system-generated receipt and does not need a signature.</T>
       </View>
       <View style={{ borderTopWidth: 0.6, borderTopColor: C.line, marginTop: 10, paddingTop: 5, flexDirection: 'row', justifyContent: 'space-between' }}>
         <T bw={300} style={{ ...w(700), fontSize: 6.8, color: C.faint }}>{d.footLeft ?? ''}</T>
-        <T style={{ ...w(700), fontSize: 6.8, color: C.faint, textAlign: 'right' }}>{`Receipt ${d.receiptNo}`}</T>
+        <T style={{ ...w(700), fontSize: 6.8, color: C.faint, textAlign: 'right' }}>{`For ${titleCase(co.legalName)} · Receipt ${d.receiptNo}`}</T>
       </View>
     </View>
   )

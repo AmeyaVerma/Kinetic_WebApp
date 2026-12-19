@@ -13,7 +13,15 @@ Font.register({ family: 'Inter', fonts: [{ src: fontDir + 'Inter-Regular.woff', 
 Font.registerHyphenationCallback((w) => [w])
 const fonts = { reg: 'Inter', bold: 'Inter', extra: 'Inter', inter: true }
 
+const terms = [
+  'This receipt is valid only once the payment is credited to our bank account. A cheque payment is subject to realisation.',
+  'TDS shown on this receipt is accepted subject to the credit appearing in our Form 26AS. If it does not appear, that amount stays payable by the customer.',
+  'This receipt covers only the Tax Invoice named above. It does not settle any other invoice or charge on the booking.',
+  'Please check the details and tell us of any difference within 7 days of the receipt date.',
+  'Subject to Mumbai jurisdiction.',
+]
 const base: Omit<RksReceipt, 'payments' | 'words' | 'confirm'> = {
+  terms,
   title: 'PAYMENT RECEIPT', sub: 'Original for customer', watermark: 'SAMPLE',
   company: { legalName: 'RKS GLOBAL LOGISTICS PRIVATE LIMITED', addressLines: ['Shop No. 221, 2nd Floor, Ecstasy City of Joy Business Park, Ashok Nagar,', 'Mulund West, Mumbai, Maharashtra 400080'], gstin: '27AAOCR7670N1ZE', pan: 'AAOCR7670N', cin: 'U52292MH2025PTC451016', logoUrl: null },
   logoPlaceholder: true,
