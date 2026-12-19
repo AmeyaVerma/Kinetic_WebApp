@@ -39,7 +39,8 @@ export function mapAccount(a: Z): Omit<FeedAccount, 'fingerprint'> {
 export function mapTxn(x: Z, a: Z): FeedTxn {
   return {
     txn_id: str(x.transaction_id), date: str(x.date).slice(0, 10), amount: Math.abs(num(x.amount)),
-    direction: str(x.debit_or_credit || 'credit').toLowerCase() === 'debit' ? 'out' : 'in', status: str(x.status).toLowerCase(),
+    // Zoho books a bank (or card) account as an asset: a debit puts money in, a credit takes it out (19 Dec, Ameya: in and out were swapped).
+    direction: str(x.debit_or_credit || 'debit').toLowerCase() === 'credit' ? 'out' : 'in', status: str(x.status).toLowerCase(),
     description: str(x.description), payee: str(x.payee), reference: str(x.reference_number), currency: str(x.currency_code || a.currency_code || 'INR'),
   }
 }

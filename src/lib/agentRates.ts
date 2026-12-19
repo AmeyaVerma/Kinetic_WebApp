@@ -1,4 +1,7 @@
 import { supabase } from './supabaseClient'
+import { rebateDirOf, type RebateDir } from './rebate'
+
+export { agentSideRebate, bookingRebate, buyMismatch, rebateDirOf, rebateLabel, type RebateDir } from './rebate'
 
 /**
  * Agent rates (Siddharth, 16 Dec 2026). One place for the card, the SOA screens and the statement.
@@ -10,6 +13,12 @@ import { supabase } from './supabaseClient'
  * Prepaid shipment: only Sell and Buy. Payable to line and the rebate are not used. Profit = Sell − Buy.
  * No field is required: a blank counts as 0 and never blocks a save.
  * The database keeps every figure as typed from SQL 1243 on (the 0850/1164 trigger that worked the rebate out is removed).
+ *
+ * 19 Dec (Ameya, SQL 1975): the rebate has a direction and a party from the parties master.
+ *   From = we receive it (blank party = the booking's agent, which is how every older rate reads). Buy should be Payable to line − Rebate.
+ *   To   = we pay it to the party. Buy should be Payable to line + Rebate (the rebate paid out is part of our cost).
+ *   Profit stays Sell − Buy, so the rebate reaches the profit through the typed Buy either way.
+ *   Only a From rebate whose party is blank or the agent's own party is money the agent owes us (agent SOA, debit note, statements).
  */
 
 /** Rebate from the agent for one unit (or one total): as typed, never below 0; 0 on a prepaid shipment. */
@@ -17,16 +26,6 @@ export const agentRebate = (rebate: number | null | undefined, prepaid: boolean)
 
 /** Profit = Sell − Buy. The rebate is never added on top. */
 export const agentProfit = (sell: number | null | undefined, buy: number | null | undefined) => (sell ?? 0) - (buy ?? 0)
-
-/**
- * The Buy check on a collect row: null when there is nothing to check (prepaid, or Payable to line blank) or Buy matches
- * Payable to line − Rebate; otherwise the Buy that would match.
- */
-export const buyMismatch = (buy: number | null | undefined, payableToLine: number | null | undefined, rebate: number | null | undefined, prepaid: boolean) => {
-  if (prepaid || payableToLine === null || payableToLine === undefined) return null
-  const expected = Math.round((payableToLine - (rebate ?? 0)) * 100) / 100
-  return Math.abs((buy ?? 0) - expected) < 0.005 ? null : expected
-}
 
 /** Prepaid as the profit engine reads it (SQL 0851, rule R8): the MBL freight terms, else the booking's freight terms. */
 export const isPrepaidTerms = (mblTerms: string | null | undefined, freightTerms: string | null | undefined) =>
@@ -47,16 +46,32 @@ export const savedAgentRate = (row: { sell_rate: number | null; buy_rate: number
 export interface AgentRateRow {
   ff_shipment_id: string; container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number
   line_paid_rate: number | null; saved_qty: number | null
+  /** SQL 1975; 'from' and null on a server without it */
+  rebate_direction: RebateDir; rebate_party_id: string | null
+}
+
+/** Display names of parties by id (for the rebate party). */
+export async function loadPartyNames(ids: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const want = [...new Set(ids.filter((x): x is string => !!x))]
+  if (!want.length) return new Map()
+  const { data } = await supabase.from('parties').select('id, display_name, legal_name').in('id', want)
+  return new Map(((data as { id: string; display_name: string | null; legal_name: string | null }[] | null) ?? []).map((p) => [p.id, p.display_name || p.legal_name || '']))
 }
 
 /** The agent rate rows of one or more bookings (Admin only on the server). Reads line_paid_rate, or works without it before SQL 0850 is on. */
 export async function loadAgentRateRows(shipIds: string[]): Promise<AgentRateRow[]> {
   if (!shipIds.length) return []
   const cols = 'ff_shipment_id, container_type, currency, sell_rate, buy_rate, rebate_rate, saved_qty'
-  const first = await supabase.from('ff_agent_rates').select(`${cols}, line_paid_rate`).in('ff_shipment_id', shipIds)
-  const data = first.error?.code === '42703' ? (await supabase.from('ff_agent_rates').select(cols).in('ff_shipment_id', shipIds)).data : first.data
-  return ((data as Partial<AgentRateRow>[] | null) ?? []).map((r) => ({ ...r, line_paid_rate: r.line_paid_rate ?? null } as AgentRateRow))
+  const first = await supabase.from('ff_agent_rates').select(`${cols}, line_paid_rate, ${REBATE_COLS}`).in('ff_shipment_id', shipIds)
+  const data = first.error?.code === '42703'
+    ? ((await supabase.from('ff_agent_rates').select(`${cols}, line_paid_rate`).in('ff_shipment_id', shipIds)).data
+      ?? (await supabase.from('ff_agent_rates').select(cols).in('ff_shipment_id', shipIds)).data)
+    : first.data
+  return ((data as Partial<AgentRateRow>[] | null) ?? []).map((r) => ({ ...r, line_paid_rate: r.line_paid_rate ?? null, rebate_direction: rebateDirOf(r.rebate_direction), rebate_party_id: r.rebate_party_id ?? null } as AgentRateRow))
 }
+
+/** The rebate columns from SQL 1975 (direction and party); readers fall back without them before 1975 is on. */
+export const REBATE_COLS = 'rebate_direction, rebate_party_id'
 
 /** Is this booking prepaid (rule R8)? Read from its freight terms. */
 export async function loadBookingPrepaid(shipId: string): Promise<boolean> {

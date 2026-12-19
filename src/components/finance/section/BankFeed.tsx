@@ -17,7 +17,7 @@ import {
 } from './bankFeedText'
 
 /**
- * Finance › Bank (Zoho), RKS (19 Dec, Ameya: "live banking feed which you will take from zoho every 1 minute or so"). Admin only.
+ * Finance › Bank (Zoho), RKS (19 Dec, Ameya: "live banking feed which you will take from zoho every 1 minute or so"). Admin, and staff ticked for Bank without balances (SQL 1980).
  * Reads what the server's Zoho bank feed saved (SQL 1890, edge function zoho-bank-feed): the bank accounts with their balances and the
  * last 90 days of lines. While this page is open it tells the server an Admin is looking (the feed then reads Zoho every minute) and
  * re-reads the saved rows every 20 seconds, so new lines appear without pressing anything. Read only: nothing is written to Zoho.
@@ -47,7 +47,8 @@ export function BankFeed() {
   const a = useFinanceAccess()
   // Who may open this page, and who sees balances (19 Dec, Ameya: "bank live can be shown to staff but not balance"; bank balance Admin only).
   // Letting staff in, and hiding the balance columns on the server, belong to the staff Finance change; this page only draws what it is given.
-  const canOpen = a.full
+  // SQL 1980: staff with the Bank box open the page too; they read lines through zoho_bank_lines_staff, which carries no balance.
+  const canOpen = a.full || a.see('fin.bank')
   const showBalances = a.full
   const today = todayIst()
   const [accounts, setAccounts] = useState<Account[] | null>(null)
@@ -73,6 +74,27 @@ export function BankFeed() {
 
   const load = useCallback(async () => {
     const floor = addDays(todayIst(), -90)
+    if (!showBalances) {
+      // Staff (1980): lines only. The account list is made from the lines (name, kind, currency, lines to match), with no balance.
+      const [s, tx] = await Promise.all([supabase.rpc('zoho_bank_feed_status'), supabase.rpc('zoho_bank_lines_staff', { p_from: floor, p_to: todayIst() })])
+      const bad = s.error ?? tx.error
+      if (bad) { setErr(isMissingInDb(bad) ? 'The bank lines for staff are not installed in the database yet (SQL 1980).' : bad.message); return }
+      setErr('')
+      setStatus(s.data as FeedStatus)
+      const rows = (tx.data ?? []) as (Txn & { account_name: string; account_type: string })[]
+      const acc = new Map<string, Account>()
+      for (const r of rows) {
+        const x = acc.get(r.account_id) ?? { account_id: r.account_id, name: r.account_name, account_type: r.account_type, currency: r.currency, balance: 0, bank_balance: null, uncategorized: 0, is_active: true, synced_at: '' }
+        if (r.status === 'uncategorized') x.uncategorized = (x.uncategorized ?? 0) + 1
+        acc.set(r.account_id, x)
+      }
+      setAccounts([...acc.values()].sort((x, y) => x.name.localeCompare(y.name)))
+      setTxns(rows.map((x) => ({ txn_id: x.txn_id, account_id: x.account_id, date: x.date, amount: num(x.amount), direction: x.direction, status: x.status, description: x.description,
+        payee: x.payee, reference: x.reference, currency: x.currency, first_seen_at: x.first_seen_at, removed_at: null })))
+      setNow(Date.now())
+      setTick((t) => t + 1)
+      return
+    }
     const [s, acc, tx] = await Promise.all([
       supabase.rpc('zoho_bank_feed_status'),
       supabase.from('zoho_bank_accounts').select('account_id, name, account_type, currency, balance, bank_balance, uncategorized, is_active, synced_at').order('name'),
@@ -87,7 +109,7 @@ export function BankFeed() {
     setTxns(((tx.data ?? []) as Txn[]).map((x) => ({ ...x, amount: num(x.amount) })))
     setNow(Date.now())
     setTick((t) => t + 1)
-  }, [])
+  }, [showBalances])
 
   // While the page is open and visible: re-read the saved rows every 20 seconds, and tell the server an Admin is looking every minute.
   useEffect(() => {
@@ -133,7 +155,7 @@ export function BankFeed() {
   const flow = useMemo(() => dailyFlow(inPeriod, from, to), [inPeriod, from, to])
 
   if (!a.loaded) return <div className="py-10"><Loading /></div>
-  if (!canOpen) return <p className="py-6 text-[13px] text-text-muted">The bank feed is for an Admin. <Link className="text-link hover:underline" to="/finance">Back to Finance</Link></p>
+  if (!canOpen) return <p className="py-6 text-[13px] text-text-muted">The bank feed is for an Admin, or staff an Admin ticks for Bank. <Link className="text-link hover:underline" to="/finance">Back to Finance</Link></p>
 
   const line = status ? feedLine(status, now) : null
   const live = !!status?.set_up && status.connected && line?.tone === 'ok'
@@ -178,10 +200,10 @@ export function BankFeed() {
               {live ? 'Live' : line?.tone === 'bad' ? 'Needs a look' : 'Paused'}
               {status?.last_ok_at && <span className="text-white/70">· synced {sinceText(status.last_ok_at, now)}</span>}
             </span>
-            <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-[#0b1530] transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
+            {showBalances && <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-[#0b1530] transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
               disabled={syncing || !status?.set_up} onClick={() => void syncNow()}>
               <RefreshCw size={13} className={syncing || status?.running ? 'animate-spin' : ''} aria-hidden="true" />{syncing ? 'Reading Zoho…' : 'Sync now'}
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -253,7 +275,7 @@ export function BankFeed() {
                       ? (last ? `No new bank line since ${shortDate(last, today)} (${st.days} days). The bank feed for this account in Zoho may have stopped.` : 'No bank line in the last 90 days. The bank feed for this account in Zoho may have stopped.')
                       : `Newest bank line ${last === today ? 'today' : last === addDays(today, -1) ? 'yesterday' : `on ${shortDate(last ?? today, today)}`}`}
                   </span>
-                  <span className="shrink-0 text-text-muted">Updated {sinceText(x.synced_at, now)}</span>
+                  {x.synced_at && <span className="shrink-0 text-text-muted">Updated {sinceText(x.synced_at, now)}</span>}
                 </div>
               </article>
             )

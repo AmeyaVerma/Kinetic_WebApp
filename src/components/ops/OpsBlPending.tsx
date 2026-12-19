@@ -145,7 +145,7 @@ function MarkDialog({ row, onClose, onDone }: { row: BlPendingRow; onClose: () =
             <button type="button" className="ops-btn ops-btn-sm" onClick={() => input.current?.click()}>{files.length ? 'Change file' : 'Upload file'}</button>
             <span className="ops-cap">{files.length ? files.map((f) => f.name).join(', ') : needFile ? 'Needed' : 'None'}</span>
           </span>
-          <p className="ops-cap mt-1">Saved on the booking's lifecycle, on the step {row.booking_type === 'Export' ? '"BL released"' : '"OBL received or MBL released"'}.</p>
+          <p className="ops-cap mt-1">Saved on the booking's lifecycle, on the step {row.booking_type === 'Export' ? '"BL released"' : '"Release BL received"'}.</p>
         </div>
         {err && <p className="ops-err" role="alert">{err}</p>}
         <p className="ops-cap">The row leaves the list once saved. Untick the step on the lifecycle to bring it back.</p>
