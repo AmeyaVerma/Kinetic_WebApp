@@ -7,7 +7,7 @@ the party page set against what they give us; agent lag (booking request sent ->
 tab (lanes, shippers, enquiries vs bookings, loss reasons, share of their volume); Reports (win rate and loss reasons by lane, customer
 and agent, average agent lag, strongest agents and customers per lane).
 
-## Done (session 1, stopped 19 Dec ~7:15 AM IST for a restart)
+## Done (session 1, stopped 19 Dec ~7:15 AM IST for a restart on a new session)
 - SQL 1560 APPLIED on live 19 Dec: `enquiries` (ENQ-0001 numbering per company, Lost needs reason, rate reason needs wanted_rate,
   loss fields cleared off Lost, booking_id only on Won, audited) and `party_sales_profile` (party_id, monthly_capacity_boxes).
   Both RLS "Admin only" (tenant = auth_tenant_id() and auth_role() = 'admin'). Proof 1560_proof.sql 13/13 true.
