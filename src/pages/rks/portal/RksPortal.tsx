@@ -15,8 +15,10 @@ import {
 } from '../../../components/portalShell/PortalShell'
 import {
   loadRksShipments, loadRksShipment, loadRksDocuments, loadRksInvoices, reportPayment, PROOF_TYPES, day, money, route, shipmentsCsv,
-  type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice,
+  loadRksReceipts, loadRksStatement, loadRksDetention, boxLine, statementExcel, statementPdf,
+  type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice, type RksReceipt, type RksBox,
 } from './rksPortal'
+import { payNowEntry } from './payNow'
 import { RequestsPage, NotificationsPage } from '../../../components/portalShell/PortalRequests'
 import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
 import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
@@ -148,7 +150,11 @@ function ShipmentsPage({ company, rows }: { company: RksHome['companyCode']; row
   return (
     <>
       <PageHead title="Shipments" note="Every import and export booked with us, all modes."
-        actions={<button type="button" onClick={exportCsv} className="rounded-[6px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12px] font-semibold">Export list</button>} />
+        actions={<div className="flex items-center gap-2">
+          {/* Features 19 Dec, section 4: a booking request goes to RKS as a request (Requests screen, no new form) */}
+          <Link to={`/requests?topic=${encodeURIComponent('Booking request')}`} className="rounded-[6px] px-3 py-1.5 text-[12px] font-semibold text-white" style={{ background: site.colour }}>Ask for a booking</Link>
+          <button type="button" onClick={exportCsv} className="rounded-[6px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12px] font-semibold">Export list</button>
+        </div>} />
       <TabBar colour={site.colour} value={tab} onChange={(t) => { setTab(t); setPage(0) }}
         tabs={(['all', 'active', 'arriving', 'delivered'] as ShipTab[]).map((k) => ({ key: k, label: k[0].toUpperCase() + k.slice(1), count: count(k) }))} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -221,9 +227,12 @@ function ShipmentPage({ company }: { company: RksHome['companyCode'] }) {
   useTab(company, ref)
   const [d, setD] = useState<RksShipmentDetail | null | undefined>(undefined)
   const [err, setErr] = useState('')
+  const [boxes, setBoxes] = useState<RksBox[]>([])
   useEffect(() => {
     let cancelled = false
     void loadRksShipment(ref).then((x) => { if (!cancelled) setD(x) }).catch((e: unknown) => { if (!cancelled) { setErr(e instanceof Error ? e.message : 'Could not load the shipment.'); setD(null) } })
+    // SQL 1620: detention running per box (import sea FCL). Missing before 1620 is applied: the boxes simply show no line.
+    void loadRksDetention().then((all) => { if (!cancelled) setBoxes(all.filter((b) => b.ref === ref)) }).catch(() => undefined)
     return () => { cancelled = true }
   }, [ref])
   if (d === undefined) return <Loading />
@@ -263,12 +272,18 @@ function ShipmentPage({ company }: { company: RksHome['companyCode'] }) {
           <PCard title="Containers" pad={false}>
             {d.containers.length === 0 ? <Empty>No containers listed yet.</Empty> : (
               <ul className="divide-y divide-[#EEF2F6]">
-                {d.containers.map((c) => (
-                  <li key={c.containerNo} className="px-4 py-2.5">
-                    <p className={`${MONO} font-semibold`}>{c.containerNo}</p>
-                    <p className="text-[12px] text-[#64748B]">{[c.sizeType, c.sealNo ? `Seal ${c.sealNo}` : null].filter(Boolean).join(' · ') || '—'}</p>
-                  </li>
-                ))}
+                {d.containers.map((c) => {
+                  const box = boxes.find((b) => b.containerNo === c.containerNo)
+                  const line = box ? boxLine(box) : null
+                  const tone = line?.tone === 'bad' ? '#B91C1C' : line?.tone === 'warn' ? '#B45309' : line?.tone === 'ok' ? '#047857' : '#64748B'
+                  return (
+                    <li key={c.containerNo} className="px-4 py-2.5">
+                      <p className={`${MONO} font-semibold`}>{c.containerNo}</p>
+                      <p className="text-[12px] text-[#64748B]">{[c.sizeType, c.sealNo ? `Seal ${c.sealNo}` : null].filter(Boolean).join(' · ') || '—'}</p>
+                      {line && <p className="mt-0.5 text-[12px] font-medium" style={{ color: tone }}>{line.text}</p>}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </PCard>
@@ -360,7 +375,7 @@ function DocList({ docs, withBooking }: { docs: RksDoc[]; withBooking?: boolean 
 }
 
 // R07 Invoices and payments -------------------------------------------------------------------------------------------
-type InvTab = 'due' | 'sent' | 'paid'
+type InvTab = 'due' | 'sent' | 'paid' | 'receipts'
 function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { company: RksHome['companyCode']; tenantId: string; invoices: RksInvoice[]; canReport: boolean; onChanged: () => void }) {
   const site = PORTAL_SITES[company]
   useTab(company, 'Invoices')
@@ -368,11 +383,21 @@ function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { c
   const [tab, setTab] = useState<InvTab>('due')
   const [reporting, setReporting] = useState<RksInvoice | null>(null)
   const [err, setErr] = useState('')
+  const [receipts, setReceipts] = useState<RksReceipt[] | null>(null)
+  const [paying, setPaying] = useState('')
+  useEffect(() => { void loadRksReceipts().then(setReceipts).catch(() => setReceipts([])) }, [invoices])
   const c = invoiceCounters(invoices.map((i) => ({ amount: i.amount, paidAt: i.paidAt, reportedAt: i.reportedAt, dueDate: i.dueDate })), t)
   const cur = invoices[0]?.currency ?? 'INR'
   const bucket = (i: RksInvoice): InvTab => { const st = invoiceState(i, t); return st === 'paid' ? 'paid' : st === 'sent' ? 'sent' : 'due' }
   const shown = invoices.filter((i) => bucket(i) === tab)
   const pdf = async (id: string) => { setErr(''); try { startDownload(await fetchDownloadUrl({ invoice_id: id })) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the invoice.') } }
+  const receiptPdf = async (invoiceId: string) => { setErr(''); try { startDownload(await fetchDownloadUrl({ invoice_id: invoiceId, kind: 'receipt' })) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the receipt.') } }
+  // Features 19 Dec, section 4: Pay now opens online payment (feature 1). Until that build is live the button explains itself.
+  const pay = async (i: RksInvoice) => {
+    if (!payNowEntry) return
+    setErr(''); setPaying(i.id)
+    try { await payNowEntry(i.id) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the payment page.') } finally { setPaying('') }
+  }
   return (
     <>
       <PageHead title="Invoices and payments" note="Invoices we have sent you. We mark an invoice paid once the money reaches our bank." />
@@ -384,32 +409,97 @@ function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { c
       </div>
       {err && <Banner colour="#B91C1C" light="#FEE2E2">{err}</Banner>}
       <TabBar colour={site.colour} value={tab} onChange={setTab}
-        tabs={[{ key: 'due', label: 'To pay', count: invoices.filter((i) => bucket(i) === 'due').length }, { key: 'sent', label: 'Payment sent', count: invoices.filter((i) => bucket(i) === 'sent').length }, { key: 'paid', label: 'Paid', count: invoices.filter((i) => bucket(i) === 'paid').length }]} />
-      <PCard pad={false}>
-        {shown.length === 0 ? <Empty>No invoices here.</Empty> : (
-          <ul className="divide-y divide-[#EEF2F6]">
-            {shown.map((i) => {
-              const st = invoiceState(i, t)
-              return (
-                <li key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+        tabs={[{ key: 'due', label: 'To pay', count: invoices.filter((i) => bucket(i) === 'due').length }, { key: 'sent', label: 'Payment sent', count: invoices.filter((i) => bucket(i) === 'sent').length }, { key: 'paid', label: 'Paid', count: invoices.filter((i) => bucket(i) === 'paid').length }, { key: 'receipts', label: 'Receipts', count: receipts?.length ?? 0 }]} />
+      {tab === 'receipts' ? (
+        <PCard pad={false}>
+          {!receipts ? <Loading /> : receipts.length === 0 ? <Empty>No payments recorded yet.</Empty> : (
+            <ul className="divide-y divide-[#EEF2F6]">
+              {receipts.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className={`${MONO} font-semibold`}>{i.invoiceNo ?? i.docKind}</p>
-                    <p className="text-[12px] text-[#64748B]">{i.bookingRef ? <span className={MONO}>{i.bookingRef} · </span> : null}Due {day(i.dueDate)}{st === 'overdue' ? ' · Overdue' : ''}</p>
+                    <p className="text-[13px] font-semibold">Payment for <span className={MONO}>{r.invoiceNo ?? 'invoice'}</span></p>
+                    <p className="text-[12px] text-[#64748B]">{day(r.receivedOn)}{r.bookingRef ? <> · <span className={MONO}>{r.bookingRef}</span></> : null}{r.mode ? ` · ${r.mode}` : ''}{r.reference ? ` · ${r.reference}` : ''}{r.tdsAmount ? ` · TDS ${money(r.tdsAmount, r.currency)}` : ''}</p>
                   </div>
-                  <p className="text-[14px] font-semibold tabular-nums">{money(i.amount, i.currency)}</p>
-                  {i.hasPdf && <button type="button" onClick={() => void pdf(i.id)} className="rounded-[6px] border border-[#E2E8F0] px-2.5 py-1 text-[12px]">PDF</button>}
-                  {st !== 'paid' && st !== 'sent' && canReport && (
-                    <button type="button" onClick={() => setReporting(i)} className="rounded-[6px] px-2.5 py-1 text-[12px] font-semibold text-white" style={{ background: site.colour }}>I have paid</button>
-                  )}
-                  {st === 'sent' && <span className="text-[12px] text-[#64748B]">We are checking your payment</span>}
+                  <p className="text-[14px] font-semibold tabular-nums">{money(r.amount, r.currency)}</p>
+                  {r.hasReceiptPdf && <button type="button" onClick={() => void receiptPdf(r.invoiceId)} className="rounded-[6px] border border-[#E2E8F0] px-2.5 py-1 text-[12px]">Receipt</button>}
                 </li>
-              )
-            })}
-          </ul>
-        )}
-      </PCard>
+              ))}
+            </ul>
+          )}
+        </PCard>
+      ) : (
+        <PCard pad={false}>
+          {shown.length === 0 ? <Empty>No invoices here.</Empty> : (
+            <ul className="divide-y divide-[#EEF2F6]">
+              {shown.map((i) => {
+                const st = invoiceState(i, t)
+                const open = st !== 'paid' && st !== 'sent'
+                return (
+                  <li key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className={`${MONO} font-semibold`}>{i.invoiceNo ?? i.docKind}</p>
+                      <p className="text-[12px] text-[#64748B]">{i.bookingRef ? <span className={MONO}>{i.bookingRef} · </span> : null}Due {day(i.dueDate)}{st === 'overdue' ? ' · Overdue' : ''}</p>
+                    </div>
+                    <p className="text-[14px] font-semibold tabular-nums">{money(i.amount, i.currency)}</p>
+                    {i.hasPdf && <button type="button" onClick={() => void pdf(i.id)} className="rounded-[6px] border border-[#E2E8F0] px-2.5 py-1 text-[12px]">PDF</button>}
+                    {open && canReport && (payNowEntry
+                      ? <button type="button" disabled={paying === i.id} onClick={() => void pay(i)} className="rounded-[6px] px-2.5 py-1 text-[12px] font-semibold text-white disabled:opacity-50" style={{ background: site.colour }}>{paying === i.id ? 'Opening…' : 'Pay now'}</button>
+                      : <button type="button" disabled title="Online payment opens here soon. Until then, pay by bank transfer and tell us below." className="cursor-not-allowed rounded-[6px] px-2.5 py-1 text-[12px] font-semibold text-white opacity-50" style={{ background: site.colour }}>Pay now</button>)}
+                    {open && canReport && (
+                      <button type="button" onClick={() => setReporting(i)} className="rounded-[6px] border px-2.5 py-1 text-[12px] font-semibold" style={{ borderColor: site.colour, color: site.colourDark }}>I have paid</button>
+                    )}
+                    {st === 'sent' && <span className="text-[12px] text-[#64748B]">We are checking your payment</span>}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {!payNowEntry && invoices.some((i) => bucket(i) === 'due') && <p className="border-t border-[#EEF2F6] px-4 py-2 text-[12px] text-[#64748B]">Online payment opens here soon. Until then, pay by bank transfer and use I have paid.</p>}
+        </PCard>
+      )}
+      <StatementCard colour={site.colour} />
       {reporting && <ReportPayment invoice={reporting} tenantId={tenantId} colour={site.colour} companyShort={company === 'rks' ? 'RKS' : site.name} onClose={() => setReporting(null)} onDone={() => { setReporting(null); onChanged() }} />}
     </>
+  )
+}
+
+/** Features 19 Dec, section 4 (open point settled: yes, PDF and Excel). Published invoices, payments, TDS and advances, in INR. */
+function StatementCard({ colour }: { colour: string }) {
+  const t = today()
+  const fyStart = (() => { const d = new Date(); const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-04-01` })()
+  const [from, setFrom] = useState(fyStart)
+  const [to, setTo] = useState(t)
+  const [busy, setBusy] = useState<'' | 'pdf' | 'xlsx'>('')
+  const [err, setErr] = useState('')
+  const get = async (kind: 'pdf' | 'xlsx') => {
+    setErr(''); setBusy(kind)
+    const tab = kind === 'pdf' ? window.open('', '_blank') : null // opened in the tap; phone browsers block a tab opened later
+    try {
+      const st = await loadRksStatement(from, to)
+      if (!st) throw new Error('No statement for this login.')
+      const name = `Statement ${st.party} ${from} to ${to}`
+      if (kind === 'xlsx') {
+        const blob = await statementExcel(st)
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name}.xlsx`; a.click(); URL.revokeObjectURL(a.href)
+      } else {
+        const href = URL.createObjectURL(await statementPdf(st))
+        if (tab) tab.location.href = href; else window.open(href, '_blank')
+      }
+    } catch (e) { tab?.close(); setErr(e instanceof Error ? e.message : 'Could not make the statement.') }
+    setBusy('')
+  }
+  const input = 'mt-1 rounded-[6px] border border-[#CBD5E1] px-3 py-1.5 text-[13px]'
+  return (
+    <div className="mt-5"><PCard title="Statement of account">
+      <p className="mb-3 text-[12px] text-[#64748B]">Every invoice we have sent you, with payments and TDS, and the balance in rupees.</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-[12px] font-medium">From<input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={`block ${input}`} /></label>
+        <label className="text-[12px] font-medium">To<input type="date" value={to} min={from} max={t} onChange={(e) => setTo(e.target.value)} className={`block ${input}`} /></label>
+        <button type="button" disabled={!!busy || !from || !to} onClick={() => void get('pdf')} className="rounded-[6px] px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50" style={{ background: colour }}>{busy === 'pdf' ? 'Preparing…' : 'Download PDF'}</button>
+        <button type="button" disabled={!!busy || !from || !to} onClick={() => void get('xlsx')} className="rounded-[6px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12px] font-semibold disabled:opacity-50">{busy === 'xlsx' ? 'Preparing…' : 'Download Excel'}</button>
+      </div>
+      {err && <p className="mt-2 text-[12px] text-[#B91C1C]" role="alert">{err}</p>}
+    </PCard></div>
   )
 }
 

@@ -1,5 +1,7 @@
 import { supabase } from '../../../lib/supabaseClient'
 import type { CompanyKind } from '../../../lib/company'
+import { day, withBalance, type StatementLine, type RksBox } from './rksPortalCalc'
+export { day, money, withBalance, boxLine, type StatementLine, type RksBox } from './rksPortalCalc'
 
 /**
  * RKS customer portal reads (pack R02 to R07). Everything comes through the SQL 1201/1202 functions, which name their
@@ -160,19 +162,6 @@ export async function reportPayment(invoiceId: string, paidOn: string, amount: n
   if (error) throw new Error(error.message)
 }
 
-/** A day as the pack shows it: "17 Dec 2026". Dates from the database are plain days, so no time zone shift. */
-export function day(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-export function money(n: number, currency = 'INR'): string {
-  try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(n) }
-  catch { return `${currency} ${n.toFixed(2)}` }
-}
-
 export function route(r: { portOfLoading: string | null; origin: string | null; destination: string | null; fpod?: string | null }): string {
   const from = r.portOfLoading || r.origin || '—'
   const to = r.fpod || r.destination || '—'
@@ -184,6 +173,96 @@ export function shipmentsCsv(rows: { ref: string; customerReference: string | nu
   const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
   const head = ['Booking', 'Your ref', 'Route', 'Mode', 'Status', 'ETD', 'ETA']
   return [head, ...rows.map((r) => [r.ref, r.customerReference ?? '', r.route, r.mode, r.status, r.etd, r.eta])].map((l) => l.map(esc).join(',')).join('\n')
+}
+
+// SQL 1620 (features 19 Dec, section 4): receipts, customer statement and detention running per box ------------------
+export interface RksReceipt {
+  id: string; invoiceId: string; invoiceNo: string | null; bookingRef: string | null; receivedOn: string; currency: string
+  amount: number; tdsAmount: number; mode: string | null; reference: string | null; hasReceiptPdf: boolean
+}
+
+export async function loadRksReceipts(): Promise<RksReceipt[]> {
+  const { data, error } = await supabase.rpc('rks_portal_receipts')
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: String(r.id), invoiceId: String(r.invoice_id), invoiceNo: s(r.invoice_no), bookingRef: s(r.booking_ref), receivedOn: String(r.received_on ?? ''),
+    currency: String(r.currency ?? 'INR'), amount: Number(r.amount ?? 0), tdsAmount: Number(r.tds_amount ?? 0), mode: s(r.mode), reference: s(r.reference),
+    hasReceiptPdf: b(r.has_receipt_pdf),
+  }))
+}
+
+export interface StatementCompany { legalName: string; address: string; tel: string; email: string; website: string; gstin: string; pan: string; cin: string; registeredOffice: string; tagline: string }
+export interface RksStatement {
+  party: string; gstin: string | null; company: string; companyBlock: StatementCompany
+  from: string; to: string; opening: number; lines: StatementLine[]; totalDebit: number; totalCredit: number; closing: number
+}
+
+export async function loadRksStatement(from: string, to: string): Promise<RksStatement | null> {
+  const { data, error } = await supabase.rpc('rks_portal_statement', { p_from: from, p_to: to })
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const r = data as Row
+  const cb = (r.company_block ?? {}) as Row
+  const t = (k: string) => String(cb[k] ?? '')
+  const opening = Number(r.opening ?? 0)
+  const base = ((r.rows ?? []) as Row[]).map((x) => ({
+    date: String(x.date ?? ''), kind: String(x.kind ?? ''), ref: String(x.ref ?? ''), booking: s(x.booking), currency: String(x.currency ?? 'INR'),
+    amount: Number(x.amount ?? 0), debit: Number(x.debit ?? 0), credit: Number(x.credit ?? 0),
+  }))
+  const run = withBalance(opening, base)
+  return {
+    party: String(r.party ?? ''), gstin: s(r.gstin), company: String(r.company ?? ''),
+    companyBlock: { legalName: t('legal_name') || String(r.company ?? ''), address: t('address').replace(/\s*\n\s*/g, ' '), tel: t('tel'), email: t('email'), website: t('website'),
+      gstin: t('gstin'), pan: t('pan'), cin: t('cin'), registeredOffice: t('registered_office') || t('address'), tagline: t('tagline') },
+    from: String(r.from ?? from), to: String(r.to ?? to), opening, ...run,
+  }
+}
+
+export async function loadRksDetention(): Promise<RksBox[]> {
+  const { data, error } = await supabase.rpc('rks_portal_detention')
+  if (error) throw new Error(error.message)
+  const n = (v: unknown) => (v == null ? null : Number(v))
+  return ((data ?? []) as Row[]).map((r) => ({
+    ref: String(r.ref), containerNo: String(r.container_no), sizeType: s(r.size_type), dischargedOn: s(r.discharged_on), returnedOn: s(r.returned_on),
+    freeDays: n(r.free_days), freeEndsOn: s(r.free_ends_on), daysUsed: n(r.days_used), daysLeft: n(r.days_left), overDays: Number(r.over_days ?? 0),
+    amount: n(r.amount), currency: s(r.currency), risk: String(r.risk ?? ''),
+  }))
+}
+
+/** Statement as an Excel book (same writer as the staff ledger). */
+export async function statementExcel(st: RksStatement): Promise<Blob> {
+  const { writeWorkbook } = await import('../../../lib/xlsxBook')
+  const f2 = (n: number) => (n ? n.toFixed(2) : '')
+  const drcr = (n: number) => (n > 0 ? 'Dr' : n < 0 ? 'Cr' : '')
+  return writeWorkbook([{ name: 'Statement', columns: ['Date', 'Type', 'Reference', 'Booking', 'Currency', 'Amount', 'Debit (INR)', 'Credit (INR)', 'Balance (INR)', 'Dr/Cr'], rows: [
+    { level: 0, cells: ['', '', 'Opening balance', '', '', '', '', '', Math.abs(st.opening).toFixed(2), drcr(st.opening)] },
+    ...st.lines.map((l) => ({ level: 0, cells: [l.date, l.kind, l.ref, l.booking ?? '', l.currency, l.amount.toFixed(2), f2(l.debit), f2(l.credit), Math.abs(l.balance).toFixed(2), drcr(l.balance)] })),
+    { level: 0, cells: ['', '', 'Closing balance', '', '', '', st.totalDebit.toFixed(2), st.totalCredit.toFixed(2), Math.abs(st.closing).toFixed(2), drcr(st.closing)] },
+  ] }])
+}
+
+/** Statement as a PDF: the staff ledger layout, titled and worded for the customer. No logo (the portal cannot read the company's asset bucket). */
+export async function statementPdf(st: RksStatement): Promise<Blob> {
+  const [{ pdf: render }, { createElement }, { PartyLedgerDocument }, { loadInvoiceFonts }] = await Promise.all([
+    import('@react-pdf/renderer'), import('react'), import('../../../lib/pdf/templates/PartyLedgerDocument'), import('../../../lib/pdf/templates/InvoiceDocument'),
+  ])
+  const fonts = await loadInvoiceFonts()
+  const c = st.companyBlock
+  const amt = (n: number) => (n ? new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) : '')
+  const drcr = (n: number) => `${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(n))} ${n > 0 ? 'Dr' : n < 0 ? 'Cr' : ''}`.trim()
+  const short = c.legalName || st.company
+  const payload = {
+    company: { legalName: c.legalName || st.company, addressLine: c.address, tel: c.tel, email: c.email, website: c.website, gstin: c.gstin, pan: c.pan, cin: c.cin,
+      registeredOffice: c.registeredOffice, bankName: '', bankAccount: '', bankIfsc: '', tagline: c.tagline },
+    party: st.party, gstin: st.gstin ?? '', treatment: '', source: '', from: day(st.from), to: day(st.to), generatedOn: day(new Date().toISOString().slice(0, 10)),
+    opening: drcr(st.opening), closing: drcr(st.closing),
+    closingMeaning: st.closing > 0 ? `You owe ${short} ${drcr(st.closing).replace(' Dr', '')}.` : st.closing < 0 ? `${short} holds ${drcr(st.closing).replace(' Cr', '')} of yours.` : 'Nothing is due.',
+    totalDebit: amt(st.totalDebit), totalCredit: amt(st.totalCredit),
+    rows: st.lines.map((l) => [day(l.date), l.kind, l.ref, [l.booking, l.currency !== 'INR' ? `${l.currency} ${l.amount.toFixed(2)}` : null].filter(Boolean).join(' · '), amt(l.debit), amt(l.credit), drcr(l.balance)]),
+    title: 'STATEMENT OF ACCOUNT', refs: [['Customer', st.party], ['GSTIN', st.gstin || '-'], ['Period', `${day(st.from)} to ${day(st.to)}`]] as [string, string][],
+    drCrNote: 'Dr means you owe us; Cr means we hold money of yours. Only invoices we have sent you are listed.', footerRight: 'Computer-generated statement',
+  }
+  return render(createElement(PartyLedgerDocument, { f: fonts, logo: null, p: payload }) as never).toBlob()
 }
 
 // Requests and notifications moved to src/components/portalShell/portalApi.ts (shared by every portal).

@@ -1,0 +1,25 @@
+# RKS customer portal on rks.shippingdesk.in (features 19 Dec 2026, section 4)
+
+Approved by Siddharth in the main chat on 19 Dec ("Add the portals", "Go with this"); started here on "Start both builds".
+Builds on the portal already on main and live (SQL 1200-1213, `src/pages/rks/portal/RksPortal.tsx`). RKS gets the
+customer portal only (no agent portal). Screens follow the Dec 14 mockups; no redesign.
+
+## What this adds
+
+| Part | Where |
+| --- | --- |
+| Staff add a portal login from the party page (RKS party page, Portal tab, "Customer portal logins"): name, work email, role. List with last sign-in, role change, Remove. Admin only (or staff given the customer portal tick). | `src/components/customers/PortalLoginsCard.tsx`, edge function `portal-login-create`, SQL 1620 `portal_staff_login_precheck` / `_finish` / `portal_staff_logins` / `_role` / `_remove` |
+| No mail is sent. The login is made with `createUser` (sends nothing); the invite mail is queued in `notification_outbox` (`portal_invite`, Queued, from system@rks-global.com) for when ERP mail is on. Until then the customer opens rks.shippingdesk.in and uses Forgot password. | 1620 `portal_staff_login_finish` |
+| Portal logins made by staff do not count toward the 50-account cap, and customer/agent profiles no longer count either: the cap stays a cap on staff logins. | 1620 `handle_new_user` (app metadata `sd_portal_login`, which only the service role can set) |
+| Logins on rks.shippingdesk.in only. An RKS customer who signs in anywhere else (www, the vercel.app name, kinetic.) gets a page pointing to rks.shippingdesk.in and no data. kinetic. and fedrex. already refuse RKS customers at sign-in (`portal_login_check`). | `portalHostAllowed` in `src/lib/portalHost.ts`, `WrongAddress` in `src/pages/ExternalPortal.tsx` |
+| Pay now on every open invoice. Greyed with "Online payment opens here soon" until the online payment build (feature 1) gives its entry point; wiring it is one line in `payNow.ts`. "I have paid" stays beside it. | `src/pages/rks/portal/payNow.ts` |
+| Receipts tab on Invoices and payments (payments on invoices the portal shows; receipt PDF when one is attached). | 1620 `rks_portal_receipts` |
+| Statement of account, PDF and Excel, any date range (default: this financial year). Published Tax Invoices, debit and credit notes, payments, TDS and advances; never a proforma, an unpublished invoice or one held for a TDS letter (1521). INR running balance with opening and closing. | 1620 `rks_portal_statement`, `statementPdf` / `statementExcel` in `rksPortal.ts` |
+| Detention running per box on the shipment page: free until and days left, or days over free time and the amount running (line slabs, the same figures as the staff Detention page). No line name. | 1620 `rks_portal_detention`, `boxLine` in `rksPortalCalc.ts` |
+| Ask for a booking on Shipments: opens a request with the topic "Booking request" (the Requests screen, no new form, as the mockups have it). | `RksPortal.tsx` |
+
+## Steps outside the code
+
+- Vercel: rks.shippingdesk.in, kinetic.shippingdesk.in and fedrex.shippingdesk.in are already on the project and verified (checked 19 Dec). No DNS step is left for the address itself.
+- Supabase Auth > URL configuration: add `https://rks.shippingdesk.in` to Redirect URLs, then set `VITE_SUBDOMAIN_REDIRECTS=1` in Vercel, so a Forgot password link comes back to rks.shippingdesk.in. Until then the link lands on www.shippingdesk.in: the customer sets the password there, sees the "your portal has its own address" page, and signs in at rks.shippingdesk.in.
+- Edge function `portal-download` on live is an old version (v4) without the RKS document branch, so RKS portal document downloads fail until it is redeployed from main.

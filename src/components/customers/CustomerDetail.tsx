@@ -33,6 +33,7 @@ import type {
 } from '../../lib/types'
 import { dateTimeAt } from '../../lib/klClock'
 import { PartyKycCard } from '../kyc/PartyKycCard'
+import { PortalLoginsCard } from './PortalLoginsCard'
 import { useCurrentUser } from '../../store/useAuthStore'
 
 const TABS = [
@@ -123,6 +124,8 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         {tab === 'ledger' && rksFinal && canLedger && <PartyLedger partyId={c.id} />}
         {tab === 'portal' && rksFinal && (
           <div className="space-y-6">
+            {/* Features 19 Dec, section 4: real portal logins (SQL 1620) for RKS; the switches below stay as they were */}
+            {rks && <PortalLoginsCard partyId={c.id} />}
             <section><h4 className="mb-2 text-sm font-semibold text-text">Access and portal</h4><PortalTab c={c} /></section>
             <section><h4 className="mb-2 text-sm font-semibold text-text">Notifications</h4><NotificationsTab c={c} /></section>
           </div>
@@ -563,7 +566,7 @@ function PortalTab({ c }: { c: CustomerRecord }) {
         </Field>
       </div>
 
-      <div>
+      {!rks && <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Portal users for this customer</p>
         <div className="space-y-1.5">
           {c.portalUsers.map((u) => (
@@ -589,7 +592,7 @@ function PortalTab({ c }: { c: CustomerRecord }) {
           ))}
           {c.portalUsers.length === 0 && <p className="text-xs text-muted">No portal users yet</p>}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }

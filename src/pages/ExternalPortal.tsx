@@ -32,7 +32,7 @@ import { Loading } from '../components/ui/Loading'
 import { KlPortal } from './kinetic/portal/KlPortal'
 import { loadPortalMe, type PortalMe } from './kinetic/portal/klPortal'
 import { hostCompanyKind } from '../lib/hostCompany'
-import { applyPortalTab } from '../lib/portalHost'
+import { applyPortalTab, portalHostAllowed, PORTAL_SITES } from '../lib/portalHost'
 import { RksPortal } from './rks/portal/RksPortal'
 import { roleCan } from '../lib/portalRoles'
 import { loadRksHome, type RksHome } from './rks/portal/rksPortal'
@@ -70,8 +70,29 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   }, [])
   if (!kl) return <Loading />
   if (kl.me) return <KlPortal user={user} me={kl.me} />
+  // Features 19 Dec, section 4: RKS customer logins work on rks.shippingdesk.in only.
+  if (kl.rks && kl.rks.companyCode === 'rks' && !portalHostAllowed('rks', window.location.hostname)) return <WrongAddress company="rks" />
   if (kl.rks) return <RksPortal user={user} home={kl.rks} />
   return <LegacyPortal user={user} />
+}
+
+/** A company's customer login opened on another address: point to the right one, show no data. */
+function WrongAddress({ company }: { company: 'rks' }) {
+  const { signOut } = useAuthStore()
+  const site = PORTAL_SITES[company]
+  const url = `https://${site.host}`
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F3F5F9] px-4">
+      <div className="w-full max-w-[420px] rounded-[12px] bg-white p-6 text-center shadow-sm">
+        <h1 className="text-[18px] font-semibold text-[#0F1B2D]">Your {site.name} portal has its own address</h1>
+        <p className="mt-2 text-[13px] text-[#475569]">Sign in at <span className="font-mono">{site.host}</span> to see your shipments and invoices.</p>
+        <div className="mt-5 flex flex-col gap-2">
+          <a href={url} className="rounded-[6px] px-4 py-2 text-[13px] font-semibold text-white" style={{ background: site.colour }}>Open {site.host}</a>
+          <button type="button" onClick={() => void signOut()} className="rounded-[6px] border border-[#E2E8F0] px-4 py-2 text-[13px]">Sign out here</button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function LegacyPortal({ user }: { user: AppUser }) {
