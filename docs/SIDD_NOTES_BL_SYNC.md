@@ -158,3 +158,4 @@ His screenshot was from the run at 5:54 PM IST, before Fix 5 went live. 0010 was
   Remove (bl_layout_hint_remove exists, no screen yet); container-level fields (seal/weight per container) cannot be shown yet;
   "against the booking" items where the BL is right still need the booking edited by hand.
 - Tests: tests/booking/bl-sync.test.mjs (layout key, sameLayout, teachFieldOf, applyShown for our box, voyage, weight, freight terms).
+- PUSHED cbbac08 to main, 19 Dec 2026.
