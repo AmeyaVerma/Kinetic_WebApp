@@ -74,3 +74,14 @@ Built (front end, Zoho read):
   their own line, unused amount as a note; invoice write_off_amount -> Write-off line; journals (list by customer_id and vendor_id,
   newest 40 read in detail, lines tagged to the contact on receivable/payable accounts); contact unused credits (bcy first);
   `warnings` array shown on screen. Field names follow Zoho Books v3 docs; NOT tested against his Zoho (needs his login).
+
+## Live (19 Dec, session 2)
+- SQL 1540 applied on live (migration 1540_party_ledger_vendors_advances) after re-checking party_ledger was still the 1268 version
+  (Kinetic had not changed it). Proof re-run after applying (rolled back): 17 ok, 0 FAIL. Read-only check: all 273 RKS parties' ledgers
+  read as Admin with no error. RKS has 0 vendor bills in the ERP today, so purchase-bill matching shows nothing until bills are entered.
+- zoho-invoice deployed as version 22 (deployed code diffed against the repo: identical). verify_jwt stays off (the function checks itself).
+- Front end in c7f563a, live with the next Vercel production build of main.
+- Not testable from here: the Zoho read (needs a signed-in Admin and the connected Zoho org). What to check on his login: Parties >
+  a party linked to Zoho > Ledger opens on Compare; ERP / Zoho closings and the gap line look right; a Zoho payment with bank charges
+  and a journal show; a red "Zoho journals could not be read" line means Zoho refused the journal filter.
+- Not built (out of scope, noticed): agent SOA payments (agent_statement_payments) are not in the party ledger.
