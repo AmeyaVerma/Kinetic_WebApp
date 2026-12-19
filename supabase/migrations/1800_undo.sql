@@ -1,0 +1,22 @@
+-- Undo 1800 (quote requests). Removes the tables, triggers and functions; the enquiries made by quote requests stay as enquiries.
+begin;
+drop trigger if exists z10_enquiries_won_books_quote on public.enquiries;
+drop function if exists public.enquiries_won_books_quote();
+drop function if exists public.portal_answer_quote(uuid, boolean, text, numeric, text);
+drop function if exists public.portal_my_quotes();
+drop function if exists public.portal_request_quote(jsonb);
+drop function if exists public.expire_quote_requests();
+drop function if exists public.quote_request_booked(uuid, text, uuid, text);
+drop function if exists public.quote_request_answer(uuid, boolean, text, numeric, text);
+drop function if exists public.quote_request_reopen(uuid);
+drop function if exists public.quote_request_close(uuid, text, text);
+drop function if exists public.quote_request_send(uuid, jsonb, date, text);
+drop table if exists public.quote_settings;
+drop table if exists public.quote_requests;
+drop function if exists public.quote_requests_after_write();
+drop function if exists public.quote_requests_before_write();
+drop function if exists public.quote_freight_of(jsonb);
+drop function if exists public.quote_lines_ok(jsonb);
+drop function if exists public.quote_staff_read();
+drop function if exists public.quote_staff_write();
+commit;

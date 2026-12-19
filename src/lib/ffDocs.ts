@@ -1,6 +1,7 @@
 import { loadPrintIdentity } from './identity'
 import { blankStandIns } from './containerSlots'
 import { supabase } from './supabaseClient'
+import { docsMissingChanged } from './docsMissing'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
@@ -121,6 +122,7 @@ export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: Fi
     const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
     if (error) return error.message
   }
+  docsMissingChanged() // 1530 (change 10): the proforma's Docs missing list reads again
   return null
 }
 

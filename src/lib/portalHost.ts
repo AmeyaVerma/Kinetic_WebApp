@@ -130,6 +130,17 @@ export function portalLoginAllowed(hostKind: CompanyKind | null, check: LoginChe
   return PORTAL_KINDS[hostKind].includes(check)
 }
 
+/**
+ * Features 19 Dec 2026, section 4 (Siddharth, Dec 13 decision): a company's customer and agent logins work only on that
+ * company's own address. Any other address (www.shippingdesk.in, the vercel.app name, another company's subdomain) shows
+ * a page pointing to the right one and no data. localhost stays open for development.
+ */
+export function portalHostAllowed(company: CompanyKind, host: string): boolean {
+  const h = host.toLowerCase()
+  if (h === 'localhost' || h === '127.0.0.1') return true
+  return h === PORTAL_SITES[company].host
+}
+
 /** Browser tab title per portal page: "RKS Global Logistics · Customer portal". */
 export function portalTitle(kind: CompanyKind, portal: PortalKind, page?: string): string {
   const base = `${PORTAL_SITES[kind].name} · ${portal === 'agent' ? 'Agent portal' : 'Customer portal'}`

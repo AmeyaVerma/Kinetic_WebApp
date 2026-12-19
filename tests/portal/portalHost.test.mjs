@@ -5,8 +5,9 @@ const assert = {
 };
 import {
   companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
-  portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER,
+  portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER, portalHostAllowed,
 } from '../../src/lib/portalHost.ts';
+import { withBalance, boxLine } from '../../src/pages/rks/portal/rksPortalCalc.ts';
 import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
 import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
 import { parseFiles, requestFilePath, requestFileProblem } from '../../src/lib/portalFiles.ts';
@@ -138,5 +139,32 @@ t('profile page', () => {
   const day = new Date('2026-12-15T10:00:00');
   assert.equal(expiryState('2026-12-14', day), 'expired'); assert.equal(expiryState('2027-01-05', day), 'soon');
   assert.equal(expiryState('2027-06-01', day), 'ok'); assert.equal(expiryState(null, day), 'none');
+});
+t('RKS logins only on rks.shippingdesk.in (1620)', () => {
+  assert.ok(portalHostAllowed('rks', 'rks.shippingdesk.in')); assert.ok(portalHostAllowed('rks', 'RKS.shippingdesk.in'));
+  assert.ok(!portalHostAllowed('rks', 'www.shippingdesk.in')); assert.ok(!portalHostAllowed('rks', 'shippingdesk.in'));
+  assert.ok(!portalHostAllowed('rks', 'kinetic.shippingdesk.in')); assert.ok(!portalHostAllowed('rks', 'kinetic-web-app.vercel.app'));
+  assert.ok(!portalHostAllowed('rks', 'rks-evil.example.com')); assert.ok(portalHostAllowed('rks', 'localhost'));
+});
+t('statement running balance (1620)', () => {
+  const r = withBalance(100, [
+    { date: '2026-12-01', kind: 'Invoice', ref: 'A', booking: null, currency: 'INR', amount: 1000, debit: 1000, credit: 0 },
+    { date: '2026-12-05', kind: 'Payment received', ref: 'P', booking: null, currency: 'INR', amount: 900.1, debit: 0, credit: 900.1 },
+    { date: '2026-12-05', kind: 'TDS deducted', ref: 'T', booking: null, currency: 'INR', amount: 20, debit: 0, credit: 20 },
+  ]);
+  assert.equal(r.lines[0].balance, 1100); assert.equal(r.lines[1].balance, 199.9); assert.equal(r.closing, 179.9);
+  assert.equal(r.totalDebit, 1000); assert.equal(r.totalCredit, 920.1);
+  assert.equal(withBalance(-50, []).closing, -50);
+});
+t('detention line per box (1620)', () => {
+  const base = { ref: 'R', containerNo: 'C', sizeType: '40HC', dischargedOn: '2026-12-01', returnedOn: null, freeDays: 14, freeEndsOn: '2026-12-15', daysUsed: 10, daysLeft: 4, overDays: 0, amount: null, currency: null, risk: 'Running' };
+  assert.equal(boxLine(base).tone, 'ok'); assert.ok(/4 days left/.test(boxLine(base).text));
+  assert.equal(boxLine({ ...base, daysLeft: 1 }).tone, 'warn'); assert.ok(/1 day left/.test(boxLine({ ...base, daysLeft: 1 }).text));
+  const over = boxLine({ ...base, daysLeft: -3, overDays: 3, amount: 4500, currency: 'INR' });
+  assert.equal(over.tone, 'bad'); assert.ok(/3 days over free time/.test(over.text)); assert.ok(/detention running/.test(over.text)); assert.ok(/4,500/.test(over.text));
+  assert.ok(!/running/.test(boxLine({ ...base, overDays: 2, daysLeft: -2 }).text));
+  assert.equal(boxLine({ ...base, dischargedOn: null }).tone, 'muted');
+  assert.equal(boxLine({ ...base, returnedOn: '2026-12-10' }).tone, 'muted');
+  assert.equal(boxLine({ ...base, freeDays: null }).tone, 'muted');
 });
 console.log(`portal host: ${n} groups passed`);

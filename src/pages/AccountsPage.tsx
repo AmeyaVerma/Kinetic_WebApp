@@ -36,6 +36,8 @@ import { AgeingPage } from './AgeingPage'
 import { PayablesPage } from './PayablesPage'
 import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
+import { DocsMissingCell } from '../components/invoicing/DocsMissing'
+import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -217,6 +219,7 @@ export function AccountsPage() {
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
+  const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
   const numberShown = (r: InvoiceRow) => (r.erp_ref ?? r.invoice_no ?? '')
   const bookings = useDataStore((s) => s.bookings)
   const ffShipments = useDataStore((s) => s.ffShipments)
@@ -243,6 +246,9 @@ export function AccountsPage() {
         const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
         setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
       } else setBal(new Map())
+      // 1530 (change 10): the Docs missing check on each open sales proforma raised on a booking
+      const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !!r.ff_shipment_id && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
+      setDm(pf.length ? await docsMissingFor(pf) : new Map())
     }
     setLoading(false)
   }, [activeCompanyId, companyKind])
@@ -320,9 +326,11 @@ export function AccountsPage() {
 
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
-  const COLS = [{ key: 'booking', label: 'Booking / shipment' }, { key: 'date', label: 'Date' }, { key: 'party', label: 'Party' }, { key: 'kind', label: 'Kind' }, { key: 'tax', label: 'Tax' }, { key: 'total', label: 'Total' }, { key: 'status', label: 'Status' }, ...(companyKind === 'rks' ? [{ key: 'balance', label: 'Balance' }] : []), { key: 'zoho', label: 'Zoho' }]
+  const COLS = [{ key: 'booking', label: 'Booking / shipment' }, { key: 'date', label: 'Date' }, { key: 'party', label: 'Party' }, { key: 'kind', label: 'Kind' }, { key: 'tax', label: 'Tax' }, { key: 'total', label: 'Total' }, { key: 'status', label: 'Status' }, ...(companyKind === 'rks' ? [{ key: 'balance', label: 'Balance' }, { key: 'docs', label: 'Docs missing' }] : []), { key: 'zoho', label: 'Zoho' }]
   const [visible, setVisible] = useSavedColumns('invoicing', COLS.map((c) => c.key), COLS.map((c) => c.key).filter((k) => k !== 'kind' && k !== 'tax'))
   const show = (k: string) => visible.includes(k)
+  // 1530: Docs missing follows the Columns picker, and always shows on the Proforma filter (a saved column set from before has no such column)
+  const showDocs = companyKind === 'rks' && (show('docs') || typeChip === 'Proforma')
   const sales = useMemo(() => live.filter((r) => r.type === 'AR'), [live])
   const kpis = useMemo(
     () => ({
@@ -518,6 +526,7 @@ export function AccountsPage() {
                   {show('total') && <th className="px-3 py-3 text-right font-medium">Total</th>}
                   {show('status') && <th className="px-3 py-3 font-medium">Status</th>}
                   {companyKind === 'rks' && show('balance') && <th className="px-3 py-3 text-right font-medium">Balance</th>}
+                  {showDocs && <th className="px-3 py-3 font-medium" title="Open proformas: what must be in before the Tax Invoice">Docs missing</th>}
                   {show('zoho') && <th className="px-5 py-3 font-medium">Zoho</th>}
                 </tr>
               </thead>
@@ -553,6 +562,7 @@ export function AccountsPage() {
                           ) : <span className="text-muted">—</span>}
                         </td>
                       )}
+                      {showDocs && <td className="px-3 py-3">{r.doc_kind === 'Proforma' && r.type === 'AR' && !r.locked_at ? <DocsMissingCell row={dm.get(r.id)} /> : <span className="text-xs text-muted">—</span>}</td>}
                       {show('zoho') && <td className="px-5 py-3 text-xs">
                         {r.zoho_invoice_id ? <Badge tone={STATUS_TONE[r.zoho_status ?? ''] ?? 'info'} label={zohoWord(r)} /> : <span className="text-muted">Not in Zoho</span>}
                       </td>}

@@ -18,6 +18,8 @@ import { ZohoLastRun } from './ZohoLastRun'
 import { pushInvoiceToZoho } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
+import { DocsMissingCell } from './DocsMissing'
+import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
 const TABS: { key: Tab; label: string }[] = [
@@ -121,6 +123,8 @@ export function InvoicingPanel({
   // RKS: balance due on each issued Tax Invoice and Debit Note, and the Receipts dialog (record a payment from the booking)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
+  // 1530 (change 10): what each open sales proforma still lacks before its Tax Invoice (RKS bookings)
+  const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
   // 1520 (change 2): TDS deducted on this booking, and is the customer's TDS letter in?
   const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? null, booking?.id ?? null)
 
@@ -140,6 +144,8 @@ export function InvoicingPanel({
       const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
     } else setBal(new Map())
+    const pf = isRksPanel ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
+    setDm(pf.length ? await docsMissingFor(pf) : new Map())
     void reloadTds()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.id, ff?.id, isRksPanel])
@@ -289,7 +295,7 @@ export function InvoicingPanel({
           <thead>
             <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-3 py-2">Type</th><th className="px-3 py-2">Reference</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Party</th>
-              <th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">Tax</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Actions</th>
+              <th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">Tax</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th>{isRksPanel && <th className="px-3 py-2">Docs missing</th>}<th className="px-3 py-2">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -316,6 +322,7 @@ export function InvoicingPanel({
                         {mayPush && z.word !== 'Pushed' && <button type="button" disabled={pushing === i.id} className="ml-2 font-semibold text-link hover:underline disabled:opacity-50" onClick={async () => { setPushing(i.id); const why = await pushInvoiceToZoho(i.id); setPushing(''); setMsgZ(why ? `Not sent: ${why}` : 'Sent to Zoho.'); void load() }}>{pushing === i.id ? 'Sending…' : z.word === 'Failed' ? 'Retry' : 'Push now'}</button>}
                       </span>) : null })()}
                   </td>
+                  {isRksPanel && <td className="px-3 py-2.5">{i.doc_kind === 'Proforma' && !i.locked_at ? <DocsMissingCell row={dm.get(i.id)} /> : <span className="text-muted">—</span>}</td>}
                   <td className="px-3 py-2.5 text-[13px]">
                     {i.made_in_erp ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
@@ -336,7 +343,7 @@ export function InvoicingPanel({
                 </tr>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan={9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
+            {shown.length === 0 && <tr><td colSpan={isRksPanel ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>
