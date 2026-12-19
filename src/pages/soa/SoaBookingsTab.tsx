@@ -5,7 +5,7 @@ import { money } from '../../lib/invoiceCalc'
 import { todayIst } from '../../lib/kpi'
 import { fmtDate } from '../../lib/dates'
 import { monthTitle, saveCsv, type SoaMonth } from '../../lib/soa'
-import { agentProfit, isPrepaidTerms, savedAgentRate } from '../../lib/agentRates'
+import { agentProfit, agentSideRebate, isPrepaidTerms, loadAgentRateRows, savedAgentRate } from '../../lib/agentRates'
 import { useIsAdmin } from '../../components/finance/shared'
 import { profitTone } from '../../lib/profitTone'
 
@@ -43,14 +43,16 @@ export function useSoaBookings(agentId: string, monthStart: string): { rows: Soa
       if (e1) { setError(e1.message); setRows([]); return }
       const ships = (ss as { id: string; ref: string; hbl_no: string | null; mbl_no: string | null; port_of_loading: string | null; origin: string | null; destination: string | null; vessel_name: string | null; voyage_no: string | null; mbl_freight_terms: string | null; freight_terms: string | null }[]) ?? []
       const ids = ships.map((s) => s.id)
-      const [{ data: cn }, { data: ar }] = ids.length
+      const [{ data: cn }, ars, { data: ag }] = ids.length
         ? await Promise.all([
           supabase.from('ff_containers').select('ff_shipment_id, size_type').in('ff_shipment_id', ids),
           // R2: agent sell, buy and rebate per container type (Admin only on the server)
-          supabase.from('ff_agent_rates').select('ff_shipment_id, container_type, currency, sell_rate, buy_rate, rebate_rate, line_paid_rate').in('ff_shipment_id', ids),
+          loadAgentRateRows(ids),
+          supabase.from('agents').select('party_id').eq('id', agentId).maybeSingle(),
         ])
-        : [{ data: [] }, { data: [] }]
-      const ars = (ar as { ff_shipment_id: string; container_type: string; currency: string; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null }[]) ?? []
+        : [{ data: [] }, [], { data: null }]
+      // 19 Dec (SQL 1975): the agent's statement only counts a rebate the agent owes us (From, no party or the agent's own party)
+      const agentPartyId = (ag as { party_id: string | null } | null)?.party_id ?? null
       if (!live) return
       const out: SoaBookingRow[] = ships.map((s) => {
         const sizes = new Map<string, number>()
@@ -61,7 +63,7 @@ export function useSoaBookings(agentId: string, monthStart: string): { rows: Soa
           const q = sizes.get(r.container_type) ?? 0
           if (r.currency !== 'USD') { inrLines++; continue }
           const u = savedAgentRate(r, prepaid)   // 16 Dec: every figure as typed; rebate 0 on prepaid
-          sell += q * u.sell; buy += q * u.buy; rebate += q * u.rebate
+          sell += q * u.sell; buy += q * u.buy; rebate += q * agentSideRebate(u.rebate, r.rebate_direction, r.rebate_party_id, agentPartyId)
         }
         return {
           id: s.id, ref: s.ref, bl: [s.hbl_no, s.mbl_no].filter(Boolean).join(' / '), pol: s.port_of_loading || s.origin || '', pod: s.destination || '',

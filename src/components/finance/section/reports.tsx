@@ -221,7 +221,7 @@ function AgentScorecardReport() {
           { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
           { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
           profitCol<AgentScoreRow>('gp', 'GP', (r) => r.gp, f.showIn),
-          moneyCol<AgentScoreRow>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
+          moneyCol<AgentScoreRow>('reb', 'Rebate received', (r) => r.rebate, f.showIn),
           moneyCol<AgentScoreRow>('soa', 'Open on statement', (r) => r.soaOpen, f.showIn),
           { key: 'days', label: 'Days to settle', num: true, value: (r) => r.daysToSettle ?? '' },
         ]} />}

@@ -394,14 +394,14 @@ export function Agents() {
                   { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
                   { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                   profitCol<AgentProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
-                  moneyCol<AgentProfitRow>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
+                  moneyCol<AgentProfitRow>('reb', 'Rebate received', (r) => r.rebate, f.showIn),
                 ]} />
             </div>
           )}
         </FeedView>
       </Section>
       <Section title="Rebate by booking">
-        <RuleNote>Rebate from agent as typed per container on the booking, × containers, from the profit engine.</RuleNote>
+        <RuleNote>Rebate as typed per container on the booking, × containers, from the profit engine. Each booking's rebate is from or to a party (from the agent unless another party is picked).</RuleNote>
         <FeedView feed={lines}>
           {(data) => <FinTable title="Rebate by booking" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
             cols={[
@@ -411,7 +411,8 @@ export function Agents() {
               moneyCol<RebateLine>('paid', 'Paid to line', (r) => r.paidToLine, f.showIn),
               moneyCol<RebateLine>('buy', 'Buy', (r) => r.buy, f.showIn),
               { key: 'cont', label: 'Containers', num: true, value: (r) => r.containers },
-              moneyCol<RebateLine>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
+              { key: 'who', label: 'From / to', value: (r) => r.rebateWho ?? '' },
+              moneyCol<RebateLine>('reb', 'Rebate', (r) => r.rebate, f.showIn),
             ]} />}
         </FeedView>
       </Section>

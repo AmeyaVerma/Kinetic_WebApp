@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient'
 import type { ReportInput, SoaGiveback, SoaLine } from './soa'
-import { isPrepaidTerms } from './agentRates'
+import { agentSideRebate, isPrepaidTerms } from './agentRates'
 
 const num = (v: unknown) => Number(v ?? 0)
 
@@ -24,13 +24,23 @@ export async function loadReportInput(fromYm: string, toYm: string): Promise<Rep
     const part = bookingIds.slice(i, i + 100)
     // R2: rebate per unit x containers of that type, from the Admin-only agent rates (USD lines)
     // 16 Dec: a prepaid booking carries no rebate (Sell and Buy only); rebate_rate is the Rebate from agent as typed (SQL 1243)
-    const [{ data: ar }, { data: cn }, { data: tm }] = await Promise.all([
-      supabase.from('ff_agent_rates').select('ff_shipment_id, container_type, rebate_rate').in('ff_shipment_id', part).eq('currency', 'USD').limit(20000),
+    // 19 Dec (SQL 1975): only a rebate the agent owes us counts here: From, with no party or the agent's own party (agentSideRebate)
+    const rateSel = (cols: string) => supabase.from('ff_agent_rates').select(cols).in('ff_shipment_id', part).eq('currency', 'USD').limit(20000)
+    const [arFirst, { data: cn }, { data: tm }] = await Promise.all([
+      rateSel('ff_shipment_id, container_type, rebate_rate, rebate_direction, rebate_party_id'),
       supabase.from('ff_containers').select('ff_shipment_id, size_type').in('ff_shipment_id', part).limit(100000),
-      supabase.from('ff_shipments').select('id, mbl_freight_terms, freight_terms').in('id', part),
+      supabase.from('ff_shipments').select('id, mbl_freight_terms, freight_terms, agent_ref').in('id', part),
     ])
-    const prepaid = new Set(((tm as { id: string; mbl_freight_terms: string | null; freight_terms: string | null }[]) ?? []).filter((t) => isPrepaidTerms(t.mbl_freight_terms, t.freight_terms)).map((t) => t.id))
-    const ars = ((ar as { ff_shipment_id: string; container_type: string; rebate_rate: number }[]) ?? []).filter((r) => !prepaid.has(r.ff_shipment_id))
+    const ar = arFirst.error?.code === '42703' ? (await rateSel('ff_shipment_id, container_type, rebate_rate')).data : arFirst.data
+    const ships = (tm as { id: string; mbl_freight_terms: string | null; freight_terms: string | null; agent_ref: string | null }[]) ?? []
+    const prepaid = new Set(ships.filter((t) => isPrepaidTerms(t.mbl_freight_terms, t.freight_terms)).map((t) => t.id))
+    const agentIds = [...new Set(ships.map((t) => t.agent_ref).filter(Boolean) as string[])]
+    const { data: ags } = agentIds.length ? await supabase.from('agents').select('id, party_id').in('id', agentIds) : { data: [] }
+    const agentParty = new Map(((ags as { id: string; party_id: string | null }[] | null) ?? []).map((a) => [a.id, a.party_id]))
+    const shipAgentParty = new Map(ships.map((t) => [t.id, t.agent_ref ? agentParty.get(t.agent_ref) ?? null : null]))
+    const ars = ((ar as unknown as { ff_shipment_id: string; container_type: string; rebate_rate: number; rebate_direction?: string | null; rebate_party_id?: string | null }[]) ?? [])
+      .filter((r) => !prepaid.has(r.ff_shipment_id))
+      .map((r) => ({ ...r, rebate_rate: agentSideRebate(num(r.rebate_rate), r.rebate_direction, r.rebate_party_id, shipAgentParty.get(r.ff_shipment_id)) }))
     if (ars.length === 0) continue
     const cnt = new Map<string, number>()
     for (const c of (cn as { ff_shipment_id: string; size_type: string | null }[]) ?? []) { const k = `${c.ff_shipment_id}|${c.size_type}`; cnt.set(k, (cnt.get(k) ?? 0) + 1) }
