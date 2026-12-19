@@ -124,10 +124,13 @@ export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
 
 /** Downloads a stored HBL/MBL, reads it (text, else OCR), and saves the check. Returns the check, or an error message. */
 type ShipFacts = Pick<FfShipment, 'lineName' | 'carrierName' | 'hblNo' | 'mblNo'> & { bookingType?: FfShipment['bookingType'] }
-export async function runBlCheck(file: DocFile, shipment: ShipFacts, onProgress?: (m: string) => void, opts?: { quiet?: boolean }): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {
+export async function runBlCheck(file: DocFile, shipment: ShipFacts, onProgress?: (m: string) => void, opts?: { quiet?: boolean; keep?: { field: string; text: string }[] }): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {
   const got = await readBlFile(file, shipment, onProgress)
   if ('error' in got) return { error: got.error }
-  const { read, used, method, lineKey } = got
+  const { used, method, lineKey } = got
+  let read = got.read
+  // 19 Dec: values a person showed by hand on this very file (and corrected) stay when it is read again
+  if (opts?.keep?.length && (file.slot === 'HBL' || file.slot === 'MBL')) for (const k of opts.keep) read = applyShown(read, file.slot, k.field as TeachField, k.text)
 
   // quiet (Check and sync all, SQL 1370): the same check, without the mail and bell to Admin and Documentation
   const { data, error } = await supabase.rpc(opts?.quiet ? 'save_bl_check_quiet' : 'save_bl_check', { p_file: file.id, p_read: read, p_method: method })
@@ -307,7 +310,7 @@ export async function layoutOf(src: BlSource, onProgress?: (m: string) => void):
 }
 
 export async function loadLayoutHints(slot: string): Promise<LayoutHint[]> {
-  const { data } = await supabase.from('bl_layout_hints').select('id, slot, layout_key, layout_name, field, page, x0, y0, x1, y1, sample').eq('slot', slot)
+  const { data } = await supabase.from('bl_layout_hints').select('id, slot, layout_key, layout_name, field, page, x0, y0, x1, y1, sample, created_at').eq('slot', slot)
   return ((data as LayoutHint[] | null) ?? []).map((h) => ({ ...h, x0: Number(h.x0), y0: Number(h.y0), x1: Number(h.x1), y1: Number(h.y1) }))
 }
 
@@ -317,7 +320,7 @@ export async function applyLayoutHints(read: BlRead, slot: 'HBL' | 'MBL', src: B
   const hints = (await loadLayoutHints(slot)).filter((h) => sameLayout(h.layout_key, read._layout_key!))
   if (!hints.length) return read
   const used: string[] = []
-  let out = read
+  let out: BlRead = { ...read, _hints_seen: hints.map((h) => h.id) }
   for (const h of hints) {
     onProgress?.(`Reading the place shown for the ${h.field.replace(/_/g, ' ')}…`)
     const t = await readBox(src, h.page, h)
