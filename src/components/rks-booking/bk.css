@@ -128,3 +128,39 @@ button.bk-step-open:disabled { cursor: not-allowed; opacity: .5; }
 :where(.mnr-table) tbody tr[tabindex]:hover { background: var(--bk-head); }
 :where(.mnr-table) tbody tr[tabindex]:focus-visible { outline: 2px solid var(--bk-accent); outline-offset: -2px; }
 :where(.mnr-table) .mnr-sub td { height: 44px; font-weight: 600; border-top: 1px solid var(--bk-border); }
+
+/* RKS container dates on the MNR booking page (19 Dec). Quiet date slots, sticky head (with Apply to all), sticky container column. */
+.cd-scroll { overflow: auto; max-height: min(72vh, 760px); }
+:where(.cd-table) { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+:where(.cd-table) thead { position: sticky; top: 0; z-index: 3; }
+:where(.cd-table) th { background: var(--bk-head); color: var(--bk-muted); font-weight: 600; font-size: 11px; letter-spacing: 0.03em; text-transform: uppercase; text-align: left; vertical-align: top; padding: 12px 16px 10px; border-bottom: 1px solid var(--bk-border); white-space: nowrap; }
+:where(.cd-table) td { padding: 12px 16px; border-bottom: 1px solid var(--bk-row); color: var(--bk-text); vertical-align: middle; background: var(--bk-surface); }
+:where(.cd-table) tbody tr:last-child td { border-bottom: none; }
+:where(.cd-table) tbody tr:hover td { background: color-mix(in srgb, var(--bk-head) 45%, var(--bk-surface)); }
+:where(.cd-table) th:first-child, :where(.cd-table) td:first-child { padding-left: 20px; }
+:where(.cd-table) th:last-child, :where(.cd-table) td:last-child { padding-right: 20px; }
+:where(.cd-table) .cd-first { position: sticky; left: 0; z-index: 1; min-width: 15.5rem; box-shadow: inset -1px 0 0 var(--bk-row); }
+:where(.cd-table) th.cd-first { z-index: 2; }
+@media (max-width: 640px) { :where(.cd-table) .cd-first { position: static; min-width: 13rem; box-shadow: none; } }
+:where(.cd-table) .cd-apply td { background: color-mix(in srgb, var(--bk-accent) 6%, var(--bk-surface)); border-bottom: 1px solid var(--bk-border); padding-top: 10px; padding-bottom: 10px; }
+
+.cd-date-wrap { width: 8.75rem; margin-left: -10px; }
+.cd-date { height: 32px; border: 1px solid transparent; border-radius: 6px; background: transparent; padding-left: 10px; font-size: 12.5px; color: var(--bk-text); font-variant-numeric: tabular-nums; transition: border-color 120ms, background-color 120ms, box-shadow 120ms; }
+.cd-date:placeholder-shown { background: var(--bk-head); }
+.cd-date::placeholder { color: transparent; }
+.cd-date:hover:not(:disabled) { border-color: var(--bk-border); }
+.cd-date:focus { outline: none; background: var(--bk-surface); border-color: var(--bk-accent); box-shadow: 0 0 0 1px var(--bk-accent); }
+.cd-date:focus::placeholder { color: var(--bk-muted); }
+.cd-date[aria-invalid] { border-color: var(--bk-danger); }
+.cd-date:disabled { cursor: progress; }
+.cd-date-wrap button { opacity: 0; transition: opacity 120ms; }
+.cd-date-wrap:has(.cd-date:placeholder-shown) button { opacity: 0.45; }
+.cd-date-wrap:hover button, .cd-date-wrap:focus-within button { opacity: 1; }
+.cd-apply .cd-date { background: var(--bk-surface); border-color: var(--bk-border); }
+.cd-apply .cd-date-wrap button { opacity: 0.7; }
+
+.cd-no { height: 30px; width: 8.75rem; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: 13px; font-weight: 600; color: var(--bk-text); text-transform: uppercase; transition: border-color 120ms, box-shadow 120ms; }
+.cd-no::placeholder { font-weight: 400; text-transform: none; color: var(--bk-muted); }
+.cd-no:hover:not(:disabled) { border-color: var(--bk-border); }
+.cd-no:focus { outline: none; background: var(--bk-surface); border-color: var(--bk-accent); box-shadow: 0 0 0 1px var(--bk-accent); }
+.cd-foot { background: color-mix(in srgb, var(--bk-head) 50%, var(--bk-surface)); }
