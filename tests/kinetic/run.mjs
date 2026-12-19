@@ -27,3 +27,10 @@ try {
   execSync(`npx rolldown tests/kinetic/mail.test.mjs --format cjs --platform node --file ${mailOut}`, { stdio: 'pipe' })
   execSync(`node ${mailOut}`, { stdio: 'inherit' })
 } finally { rmSync(mailOut, { force: true }) }
+
+// One search box, Kinetic's side (feature 10, 19 Dec).
+const searchOut = 'tests/kinetic/_search.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/search.test.mjs --format cjs --platform node --file ${searchOut}`, { stdio: 'pipe' })
+  execSync(`node ${searchOut}`, { stdio: 'inherit' })
+} finally { rmSync(searchOut, { force: true }) }

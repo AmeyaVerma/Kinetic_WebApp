@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAccess } from '../../lib/access'
 import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useRksLook, useCompanyKind } from '../../lib/company'
+import { klSearchAll } from '../../pages/kinetic/klSearchData'
+import { klOpenedFromPath, klPushOpened, klPushSearch, klReadRecents, type KlRecents } from '../../pages/kinetic/klSearch'
 
 /**
  * The top-bar search, which until now was an input with nothing behind it.
@@ -20,7 +22,7 @@ import { useRksLook, useCompanyKind } from '../../lib/company'
 
 type Hit = {
   id: string
-  group: 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties'
+  group: 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties' | 'Agents'
   title: string
   subtitle: string
   to: string
@@ -68,6 +70,30 @@ export function GlobalSearch() {
   const [skip, setSkip] = useState<string[]>([])
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Feature 10: Kinetic shows the last 10 searches and the last 10 jobs opened before anything is typed, kept on this device per login and company.
+  const location = useLocation()
+  const companyId = useAuthStore((s) => s.activeCompanyId)
+  const userId = useAuthStore((s) => s.session?.user?.id ?? '')
+  const recentKey = isKl && companyId && userId ? `kl.search.recent.${companyId}.${userId}` : ''
+  const [recents, setRecents] = useState<KlRecents>({ searches: [], opened: [] })
+  useEffect(() => {
+    if (!recentKey) { setRecents({ searches: [], opened: [] }); return }
+    try { setRecents(klReadRecents(localStorage.getItem(recentKey))) } catch { setRecents({ searches: [], opened: [] }) }
+  }, [recentKey])
+  const saveRecents = (f: (r: KlRecents) => KlRecents) => {
+    if (!recentKey) return
+    setRecents((r) => {
+      const next = f(r)
+      try { localStorage.setItem(recentKey, JSON.stringify(next)) } catch { /* private mode */ }
+      return next
+    })
+  }
+  // A booking or freight job opened from anywhere counts as opened, not only one picked from the search.
+  useEffect(() => {
+    const o = klOpenedFromPath(location.pathname)
+    if (o && recentKey) saveRecents((r) => klPushOpened(r, o))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, recentKey])
   // Ctrl K (or ⌘K) jumps to the search box from anywhere
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -86,9 +112,9 @@ export function GlobalSearch() {
     return () => { live = false; clearTimeout(t) }
   }, [q, skip, rks])
 
-  // Parties live in Postgres, not the store, so they are searched there.
+  // Parties live in Postgres, not the store, so they are searched there. Kinetic reads its parties with its own search (klSearchData: GSTIN, close matches).
   useEffect(() => {
-    if (needle.length < 2) {
+    if (needle.length < 2 || isKl) {
       setParties([])
       return
     }
@@ -129,7 +155,7 @@ export function GlobalSearch() {
       cancelled = true
       clearTimeout(t)
     }
-  }, [q, needle, cap])
+  }, [q, needle, cap, isKl])
 
   useEffect(() => {
     if (needle.length < 2) {
@@ -148,49 +174,39 @@ export function GlobalSearch() {
         // 12 Dec (Siddharth 22): numbers typed with spaces or dashes still match (ISB 2053832, TGHU-1234567)
         const compact = safe.replace(/[\s-]+/g, '')
         const tenant = useAuthStore.getState().activeCompanyId ?? ''
-        const [bls, invs, cons, ffs, nvs, fleet] = await Promise.all([
+        // Feature 10: Kinetic's results stay inside Kinetic (a login in both companies would otherwise see RKS jobs here). RKS reads as before.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const ownCompany = <T,>(qb: T): T => (isKl ? (qb as any).eq('tenant_id', tenant) : qb)
+        const [bls, invs, cons, ffs, kl] = await Promise.all([
           // Any BL number finds its shipment, house or master (spec v2). RKS has no BLs or container fleet to search.
-          rks && !isKl ? none : (isKl ? supabase.from('bls').select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)').eq('tenant_id', tenant) : supabase.from('bls').select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)'))
+          // Kinetic's BLs come from klSearchAll below (its own company only, opening the Documents tab)
+          rks ? none : supabase.from('bls').select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)')
             .or(`bl_number.ilike.%${safe}%,mbl_number.ilike.%${safe}%,carrier_booking_no.ilike.%${safe}%`)
             .limit(cap),
-          rks && !canSeeInvoices ? none : supabase
+          (rks && !canSeeInvoices) || isKl ? none : supabase
             .from('invoices')
             .select('id, invoice_no, erp_ref, type, status, booking_id, ff_shipment_id, customer_po_number, bookings(booking_ref), ff_shipments(ref)')
             .or(rks ? `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%,customer_po_number.ilike.%${safe}%` : `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%`)
             .limit(cap),
-          rks ? supabase
+          rks ? ownCompany(supabase
             .from('ff_containers')
             .select('id, container_no, ff_shipment_id, ff_shipments(ref, customer_name, deleted_at)')
             .ilike('container_no', `%${compact}%`)
-            .limit(cap) : supabase
+            .limit(cap)) : supabase
             .from('containers')
             .select('id, container_no, status, depot, port')
             .ilike('container_no', `%${safe}%`)
             .limit(cap),
           // RKS bookings: the booking number, MBL, HBL, agent booking no., line booking no. and customer (row security applies)
-          rks ? supabase
+          rks ? ownCompany(supabase
             .from('ff_shipments')
             .select('id, ref, created_at, booking_type, customer_name, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
             .is('deleted_at', null)
             .or(`ref.ilike.%${safe}%,ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,agent_booking_no.ilike.%${compact}%,line_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${compact}%,customer_name.ilike.%${safe}%`)
             .order('created_at', { ascending: false })
-            .limit(cap) : none,
-          // Kinetic NVOCC bookings: booking number, MBL, HBL or customer
-          isKl ? supabase
-            .from('bookings')
-            .select('id, booking_ref, booking_party_name, pol, pod, mbl_no, hbl_no, created_at')
-            .eq('tenant_id', tenant)
-            .eq('module', 'nvocc')
-            .or(`booking_ref.ilike.%${safe}%,booking_ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,booking_party_name.ilike.%${safe}%`)
-            .order('created_at', { ascending: false })
-            .limit(cap) : none,
-          // Kinetic's own boxes
-          isKl ? supabase
-            .from('containers')
-            .select('id, container_no, fleet_status, current_port, port')
-            .eq('tenant_id', tenant)
-            .ilike('container_no', `%${compact}%`)
-            .limit(cap) : none,
+            .limit(cap)) : none,
+          // Kinetic's own records (feature 10): NVOCC bookings and every number on them, boxes, BLs, invoices, parties, agents
+          isKl ? klSearchAll(q, tenant, cap, canSeeInvoices) : Promise.resolve(null),
         ])
         if (cancelled) return
 
@@ -234,17 +250,6 @@ export function GlobalSearch() {
               to: '/mnr',
             }))
         const up = needle.replace(/[\s-]+/g, '')
-        const nvHits: Hit[] = ((nvs.data as any[]) ?? []).map((r) => {
-          const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : ''
-          return { id: r.id, group: 'Bookings' as const, title: r.booking_ref, subtitle: ['NVOCC', via, r.booking_party_name, `${r.pol || '—'} → ${r.pod || '—'}`].filter(Boolean).join(' · '), to: `/nvocc/${r.booking_ref}` }
-        })
-        const fleetHits: Hit[] = ((fleet.data as any[]) ?? []).map((r) => ({
-          id: r.id,
-          group: 'Containers' as const,
-          title: r.container_no,
-          subtitle: ['Kinetic box', r.fleet_status, r.current_port ?? r.port].filter(Boolean).join(' · '),
-          to: `/fleet/${r.container_no}`,
-        }))
         const ffRaw = (ffs.data as any[]) ?? []
         const reqDates = await loadRequestDates(ffRaw.map((r) => r.id))
         const ffHits: Hit[] = sortNewestFirst(ffRaw.map((r) => ({ ...r, requestDate: reqDates.get(r.id) ?? null, createdAt: r.created_at }))).map((r) => {
@@ -254,7 +259,7 @@ export function GlobalSearch() {
         /* eslint-enable @typescript-eslint/no-explicit-any */
 
         // Screen 31: containers, then bookings, then documents
-        setDbHits(isKl ? [...nvHits, ...ffHits, ...fleetHits, ...conHits, ...blHits, ...invHits] : rks ? [...conHits, ...ffHits, ...blHits, ...invHits] : [...ffHits, ...blHits, ...conHits, ...invHits])
+        setDbHits(kl ? [...kl.bookings, ...ffHits, ...kl.boxes, ...kl.fleet, ...conHits, ...kl.bls, ...kl.invoices, ...kl.parties, ...kl.agents] : rks ? [...conHits, ...ffHits, ...blHits, ...invHits] : [...ffHits, ...blHits, ...conHits, ...invHits])
        } finally {
         finish()
        }
@@ -315,10 +320,15 @@ export function GlobalSearch() {
   }, [open])
 
   const go = (hit: Hit) => {
+    if (recentKey) {
+      const typed = q
+      saveRecents((r) => klPushOpened(klPushSearch(r, typed), { title: hit.title, subtitle: hit.subtitle, to: hit.to }))
+    }
     setOpen(false)
     setQ('')
     navigate(hit.to)
   }
+  const showRecents = open && !!recentKey && needle.length < 2 && (recents.searches.length > 0 || recents.opened.length > 0)
 
   let lastGroup = ''
   // "See all results" shows when any group was cut at 5.
@@ -331,7 +341,7 @@ export function GlobalSearch() {
         ref={inputRef}
         type="text"
         value={q}
-        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Search bookings, containers, customers...' : 'Search booking, BL, container, invoice...'}
+        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : isKl ? 'Search booking, box, BL, invoice, party...' : rks ? 'Search bookings, containers, customers...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)
@@ -372,6 +382,35 @@ export function GlobalSearch() {
         </button>
       )}
 
+      {showRecents && (
+        <div data-testid="search-recents" className="absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-border bg-surface py-1 shadow-card">
+          {recents.searches.length > 0 && (
+            <>
+              <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">Recent searches</p>
+              <div className="flex flex-wrap gap-1.5 px-3 pb-2">
+                {recents.searches.map((t) => (
+                  <button key={t} type="button" onMouseDown={(e) => { e.preventDefault(); setQ(t); setOpen(true); inputRef.current?.focus() }}
+                    className="rounded-full border border-border px-2.5 py-0.5 text-fs-caption text-text-2 hover:border-accent hover:text-accent">{t}</button>
+                ))}
+              </div>
+            </>
+          )}
+          {recents.opened.length > 0 && (
+            <>
+              <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">Recently opened</p>
+              {recents.opened.map((o) => (
+                <button key={o.to} type="button" onMouseDown={(e) => { e.preventDefault(); setOpen(false); navigate(o.to) }} className="block w-full px-3 py-2 text-left hover:bg-accent-tint">
+                  <span className="block font-mono text-fs-table font-medium text-text">{o.title}</span>
+                  {o.subtitle && <span className="block truncate text-fs-caption text-text-muted">{o.subtitle}</span>}
+                </button>
+              ))}
+            </>
+          )}
+          <div className="border-t border-border px-3 py-1.5 text-right">
+            <button type="button" className="text-fs-caption text-text-muted hover:text-text" onMouseDown={(e) => { e.preventDefault(); saveRecents(() => ({ searches: [], opened: [] })) }}>Clear</button>
+          </div>
+        </div>
+      )}
       {open && needle.length >= 2 && (
         <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-border bg-surface py-1 shadow-card">
           {smart && smart.chips.length > 0 && (
