@@ -18,9 +18,12 @@ import { BkCard, amount, bkDate } from './ui'
  */
 type View = 'status' | 'line' | 'customer'
 type Chip = ShownStatus | 'all' | 'open'
+/** Ameya 19 Dec: soft pastel tints, not vibrant colours, readable in light and dark. */
 const TONE: Record<ShownStatus, string> = {
-  none: 'text-red-700', reported: 'text-amber-700', estimate: 'text-amber-700', approved: 'text-sky-800', repaired: 'text-sky-800',
-  invoiced: 'text-violet-800', settled: 'text-emerald-700', no_charge: 'text-muted',
+  none: 'bg-rose-50 text-rose-800 dark:bg-rose-300/10 dark:text-rose-200', reported: 'bg-amber-50 text-amber-800 dark:bg-amber-300/10 dark:text-amber-200',
+  estimate: 'bg-orange-50 text-orange-800 dark:bg-orange-300/10 dark:text-orange-200', approved: 'bg-sky-50 text-sky-800 dark:bg-sky-300/10 dark:text-sky-200',
+  repaired: 'bg-teal-50 text-teal-800 dark:bg-teal-300/10 dark:text-teal-200', invoiced: 'bg-violet-50 text-violet-800 dark:bg-violet-300/10 dark:text-violet-200',
+  settled: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-300/10 dark:text-emerald-200', no_charge: 'bg-slate-100 text-slate-700 dark:bg-slate-400/15 dark:text-slate-300',
 }
 const money = (n: number, cur: string) => amount(n, cur)
 
@@ -84,10 +87,10 @@ export function MnrRepairReports({ today, companyName, logo }: { today: string; 
   return (
     <div className="space-y-4" data-testid="mnr-repair-reports">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-md border border-line bg-surface-2 p-0.5 text-sm">
-          {([['status', 'Repair status'], ['line', 'Per line'], ['customer', 'Per customer']] as const).map(([v, label]) =>
-            <button key={v} onClick={() => setView(v)} className={`rounded px-3 py-1 ${view === v ? 'bg-surface font-semibold text-heading shadow-sm' : 'text-muted'}`}>{label}</button>)}
-        </div>
+        {/* Ameya 19 Dec: no tab strips inside a section; the three views are a pick */}
+        <select aria-label="Repairs report view" className="bk-input !w-auto font-semibold text-[13px]" value={view} onChange={(e) => setView(e.target.value as View)}>
+          <option value="status">Repair status</option><option value="line">Repairs per line</option><option value="customer">Repairs per customer</option>
+        </select>
         <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => void excel()} disabled={view === 'status' ? !list.length : !scoped.length}><Download size={14} /> Excel</button>
       </div>
 
@@ -107,7 +110,7 @@ export function MnrRepairReports({ today, companyName, logo }: { today: string; 
       {view === 'status' ? (
         <BkCard title={`Repair status · ${scoped.length} container${scoped.length === 1 ? '' : 's'}, ${nOpen} open`}>
           <div className="flex flex-wrap gap-2">
-            {chips.map((c) => <button key={c} onClick={() => setChip(c)} className={`rounded-full border px-3 py-1 text-[13px] ${chip === c ? 'border-brand bg-brand/10 font-semibold text-brand' : 'border-line'}`}>
+            {chips.map((c) => <button key={c} onClick={() => setChip(c)} className={`rounded-full border px-3 py-1 text-[13px] ${c === 'all' || c === 'open' ? (chip === c ? 'border-brand bg-brand/10 font-semibold text-brand' : 'border-line') : `border-transparent ${TONE[c]} ${chip === c ? 'font-semibold shadow-sm ring-2 ring-black/10 dark:ring-white/25' : ''}`}`}>
               {c === 'all' ? 'All' : c === 'open' ? 'Still open' : SHOWN_LABEL[c]} <span className="ml-1 text-muted">{c === 'all' ? scoped.length : c === 'open' ? nOpen : counts[c]}</span></button>)}
           </div>
           {!list.length ? <p className="bk-muted mt-4 text-[13px]">Nothing matches.</p> : (
@@ -122,7 +125,7 @@ export function MnrRepairReports({ today, companyName, logo }: { today: string; 
                       <td><span className="font-semibold text-brand">{r.ref}</span>{r.closed && <div className="bk-caption">Booking closed</div>}</td>
                       <td><span className="bk-mono">{shownNo(r.container_no) ?? 'No number yet'}</span> <span className="bk-caption">{r.size_type}</span>{r.empty_return_on && <div className="bk-caption">Empty back {bkDate(r.empty_return_on, true)}</div>}</td>
                       <td><div>{r.customer}</div><div className="bk-caption">{r.line_name}</div></td>
-                      <td className={TONE[s]}>{SHOWN_LABEL[s]}</td>
+                      <td><span className={`inline-block rounded-full px-2 py-0.5 ${TONE[s]}`}>{SHOWN_LABEL[s]}</span></td>
                       <td className={(openDays(r, today) ?? 0) > 15 ? 'font-semibold text-amber-700' : ''}>{openDays(r, today) ?? '–'}</td>
                       <td>{r.repair_id ? chargeText(r.charge_to) : '–'}</td>
                       <td className="text-right bk-mono">{n === null ? '–' : amount(n, r.currency)}</td>

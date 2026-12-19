@@ -15,7 +15,18 @@ import { BkCard, bkDate } from './ui'
  * a different final place -> Port in, Port out, "<FPOD> in", "<FPOD> out", Empty return. A row opens the booking's MNR page, where the dates are set.
  */
 type Chip = PendStatus | 'all'
-const TONE: Record<PendStatus, string> = { arrive: 'text-muted', podonly: 'text-amber-700', atfinal: 'text-sky-800', out: 'text-violet-800', back: 'text-emerald-700' }
+const TONE: Record<PendStatus, string> = {
+  arrive: 'text-slate-700 dark:text-slate-300', podonly: 'text-amber-800 dark:text-amber-200', atfinal: 'text-sky-800 dark:text-sky-200',
+  out: 'text-violet-800 dark:text-violet-200', back: 'text-emerald-800 dark:text-emerald-200',
+}
+/** Ameya 19 Dec: "a little more colourful but not with vibrant colours, add pastel colours". One soft tint per stage, light and dark. */
+const PASTEL: Record<PendStatus, { head: string; cell: string; chip: string; pill: string }> = {
+  arrive: { head: 'bg-slate-100 dark:bg-slate-400/15', cell: 'bg-slate-50 dark:bg-slate-400/10', chip: 'border-slate-200 bg-slate-50 dark:border-slate-400/30 dark:bg-slate-400/10', pill: 'bg-slate-100 dark:bg-slate-400/15' },
+  podonly: { head: 'bg-amber-100/70 dark:bg-amber-300/15', cell: 'bg-amber-50 dark:bg-amber-300/10', chip: 'border-amber-200 bg-amber-50 dark:border-amber-300/30 dark:bg-amber-300/10', pill: 'bg-amber-100/70 dark:bg-amber-300/15' },
+  atfinal: { head: 'bg-sky-100/70 dark:bg-sky-300/15', cell: 'bg-sky-50 dark:bg-sky-300/10', chip: 'border-sky-200 bg-sky-50 dark:border-sky-300/30 dark:bg-sky-300/10', pill: 'bg-sky-100/70 dark:bg-sky-300/15' },
+  out: { head: 'bg-violet-100/70 dark:bg-violet-300/15', cell: 'bg-violet-50 dark:bg-violet-300/10', chip: 'border-violet-200 bg-violet-50 dark:border-violet-300/30 dark:bg-violet-300/10', pill: 'bg-violet-100/70 dark:bg-violet-300/15' },
+  back: { head: 'bg-emerald-100/70 dark:bg-emerald-300/15', cell: 'bg-emerald-50 dark:bg-emerald-300/10', chip: 'border-emerald-200 bg-emerald-50 dark:border-emerald-300/30 dark:bg-emerald-300/10', pill: 'bg-emerald-100/70 dark:bg-emerald-300/15' },
+}
 
 export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady }: { boxes: MnrBox[]; today: string; companyName: string; logo: string | null | undefined; fpodReady: boolean }) {
   const navigate = useNavigate()
@@ -60,18 +71,18 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady }
         <label className="flex items-center gap-2 text-[13px]">As on <DateInput aria-label="As on" value={asOn} onChange={(v) => setAsOn(v || today)} className="w-36" /></label>}>
         <div className="overflow-x-auto">
           <table className="bk-table min-w-[48rem]">
-            <thead><tr><th>Route (from the bookings)</th><th>Containers</th>{PEND_STATUSES.map((s) => <th key={s}>{STATUS_CHIP[s]}</th>)}</tr></thead>
+            <thead><tr><th>Route (from the bookings)</th><th>Containers</th>{PEND_STATUSES.map((s) => <th key={s} className={`${PASTEL[s].head} ${TONE[s]}`}>{STATUS_CHIP[s]}</th>)}</tr></thead>
             <tbody>
               {counts.routes.map((c) => (
                 <tr key={c.route}>
                   <td className="font-semibold">{c.route}</td><td>{c.total}</td>
-                  {PEND_STATUSES.map((s) => <td key={s} className={c.by[s] ? `font-semibold ${TONE[s]}` : 'text-muted'}>
+                  {PEND_STATUSES.map((s) => <td key={s} className={`${PASTEL[s].cell} ${c.by[s] ? `font-semibold ${TONE[s]}` : 'text-muted'}`}>
                     {c.same && s === 'podonly' ? '–' : <button className="underline-offset-2 hover:underline" onClick={() => { setChip(s); setPod(c.pod); setFpod(c.fpod) }}>{c.by[s]}</button>}</td>)}
                 </tr>
               ))}
               {counts.routes.length > 1 && (
                 <tr className="bg-surface-2/60"><td className="font-semibold">All routes</td><td className="font-semibold">{counts.total.total}</td>
-                  {PEND_STATUSES.map((s) => <td key={s} className="font-semibold">{counts.total.by[s]}</td>)}</tr>
+                  {PEND_STATUSES.map((s) => <td key={s} className={`font-semibold ${PASTEL[s].head} ${TONE[s]}`}>{counts.total.by[s]}</td>)}</tr>
               )}
               {!counts.routes.length && <tr><td colSpan={7} className="text-muted">No import containers match.</td></tr>}
             </tbody>
@@ -83,7 +94,7 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady }
       <BkCard>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2">
-            {chips.map((c) => <button key={c} onClick={() => setChip(c)} className={`rounded-full border px-3 py-1 text-[13px] ${chip === c ? 'border-brand bg-brand/10 font-semibold text-brand' : 'border-line'}`}>
+            {chips.map((c) => <button key={c} onClick={() => setChip(c)} className={`rounded-full border px-3 py-1 text-[13px] ${c === 'all' ? (chip === c ? 'border-brand bg-brand/10 font-semibold text-brand' : 'border-line') : `${PASTEL[c].chip} ${TONE[c]} ${chip === c ? 'font-semibold shadow-sm ring-2 ring-black/10 dark:ring-white/25' : ''}`}`}>
               {c === 'all' ? 'All' : STATUS_CHIP[c]} <span className="ml-1 text-muted">{c === 'all' ? counts.total.total : counts.total.by[c]}</span></button>)}
           </div>
           <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => void excel()} disabled={!rows.length}><Download size={14} /> Excel</button>
@@ -110,7 +121,7 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady }
                       <td className="font-semibold text-brand">{r.ref}</td>
                       <td><span className="bk-mono">{shownNo(r.containerNo) ?? 'No number yet'}</span> <span className="bk-caption">{r.sizeType}</span></td>
                       <td><div>{r.customer}</div><div className="bk-caption">{r.line}</div></td>
-                      <td className={TONE[r.status]}>{r.statusText}{r.status === 'arrive' && r.eta && <div className="bk-caption">ETA {bkDate(r.eta, true)}</div>}</td>
+                      <td><span className={`inline-block rounded-full px-2 py-0.5 ${PASTEL[r.status].pill} ${TONE[r.status]}`}>{r.statusText}</span>{r.status === 'arrive' && r.eta && <div className="bk-caption">ETA {bkDate(r.eta, true)}</div>}</td>
                       <td className={r.status === 'podonly' && (r.days ?? 0) > 3 ? 'font-semibold text-amber-700' : ''}>{r.days ?? '–'}</td>
                       {r.dates.map((x) => <td key={x.label} className={`bk-mono ${x.value && x.value.slice(0, 10) > on ? 'text-muted' : ''}`} title={x.value && x.value.slice(0, 10) > on ? 'After the as-on date: not counted yet' : undefined}>{x.value ? bkDate(x.value, true) : '–'}</td>)}
                     </tr>))}</tbody>

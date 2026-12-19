@@ -44,6 +44,11 @@ export function MnrTrackingPage() {
   const tabs: Tab[] = isRks ? [...TABS, 'Pendency', 'Repairs'] : TABS
   const asked = params.get('tab')
   const [tab, setTab] = useState<Tab>(back?.tab ?? (asked === 'Export' ? 'Export' : asked === 'Import' ? 'Import' : asked === 'Pendency' && isRks ? 'Pendency' : asked === 'Repairs' && isRks ? 'Repairs' : 'All'))
+  const isReport = tab === 'Pendency' || tab === 'Repairs'
+  // switching sections comes back to the same type filter / report as before
+  const [lastTrack, setLastTrack] = useState<Tab>(isReport ? 'All' : tab)
+  const [lastReport, setLastReport] = useState<Tab>(isReport ? tab : 'Pendency')
+  useEffect(() => { if (tab === 'Pendency' || tab === 'Repairs') setLastReport(tab); else setLastTrack(tab) }, [tab])
   const [filter, setFilter] = useState(back?.filter ?? params.get('f') ?? 'all')
   const [daily, setDaily] = useState(false)
   const [where, setWhere] = useState(back?.where ?? ''); const [cust, setCust] = useState(back?.cust ?? ''); const [line, setLine] = useState(back?.line ?? ''); const [q, setQ] = useState(back?.q ?? '')
@@ -110,21 +115,40 @@ export function MnrTrackingPage() {
           {!inTab && <h1 className="text-xl font-semibold text-heading">MNR</h1>}
           <p className="text-sm text-muted">{tab === 'Repairs' ? 'Container repairs: where each one stands, and the damage cost per line and per customer. Repairs are entered on each booking\'s MNR page.' : tab === 'Pendency' ? 'Import containers that reached the port of discharge but not yet the final place on the booking (for example at Nhava Sheva, not yet at ICD TUMB), with counts as on a date.' : tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board.' : 'Every open import and export booking. Imports run until the empty is returned, exports until every box is loaded.'}{tab === 'Pendency' || tab === 'Repairs' ? '' : ' '}{tab === 'Pendency' || tab === 'Repairs' ? '' : 'Open a booking to see its container dates and change them; they save to the booking, so its Container info tab and Lifecycle show the same.'}</p>
         </div>
-        {tab !== 'Pendency' && tab !== 'Repairs' && <div className="flex gap-2">
+        {tab !== 'Pendency' && tab !== 'Repairs' && <div className="flex items-center gap-2">
+        {isRks && <span className="text-sm text-muted">Today {bkDate(today)}</span>}
         <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => setDaily(true)} disabled={boxes === null}>Daily list</button>
         <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => void excel()} disabled={!rows.length}><Download size={14} /> Excel</button>
         </div>}
       </div>
+      {isRks ? (
+        // RKS (Ameya 19 Dec): two sections, Tracking (the open bookings) and Reports (only the reports); All / Import / Export is a filter in Tracking
+        <nav className="flex gap-1 border-b border-line text-sm" aria-label="MNR sections">
+          {([['Tracking', !isReport, () => setTab(lastTrack)], ['Reports', isReport, () => setTab(lastReport)]] as const).map(([label, on, go]) => (
+            <button key={label} onClick={go} aria-current={on ? 'page' : undefined}
+              className={`-mb-px border-b-2 px-4 py-2 font-medium ${on ? 'border-brand text-heading' : 'border-transparent text-muted hover:text-heading'}`}>{label}</button>))}
+        </nav>
+      ) : (
       <div className="inline-flex rounded-md border border-line bg-surface-2 p-0.5 text-sm">
         {tabs.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1 ${tab === t ? 'bg-surface font-semibold text-heading shadow-sm' : 'text-muted'}`}>{t === 'Pendency' ? 'Pendency report' : t === 'Repairs' ? 'Repairs report' : `${t} · ${nOf[t]} booking${nOf[t] === 1 ? '' : 's'}`}</button>)}
         <span className="px-3 py-1 text-muted">Today {bkDate(today)}</span>
-      </div>
+      </div>)}
+      {isRks && isReport && (
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          <select aria-label="Report" className="bk-input !w-auto font-semibold" value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
+            <option value="Pendency">Pendency report</option><option value="Repairs">Repairs report</option>
+          </select>
+          <span className="text-muted">Today {bkDate(today)}</span>
+        </div>
+      )}
       {tab === 'Repairs' ? <MnrRepairReports today={today} companyName={companyName} logo={logo} /> : tab === 'Pendency' ? (boxes === null ? <p className="bk-caption">Loading</p> : <MnrPendencyReport boxes={boxes} today={today} companyName={companyName} logo={logo} fpodReady={fpodReady} />) : (
       <BkCard>
         <div className="flex flex-wrap gap-2">
           {filters.map((f) => <button key={f.id} onClick={() => setFilter(f.id)} className={`rounded-full border px-3 py-1 text-[13px] ${filter === f.id ? 'border-brand bg-brand/10 font-semibold text-brand' : 'border-line'}`}>{f.label} <span className="ml-1 text-muted">{counts[f.id]}</span></button>)}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
+          {isRks && <select aria-label="Type" className="bk-input !w-auto font-semibold" value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
+            {TABS.map((t) => <option key={t} value={t}>{t === 'All' ? 'Imports and exports' : `${t}s`} · {nOf[t]} booking{nOf[t] === 1 ? '' : 's'}</option>)}</select>}
           {tab === 'Import' && <select aria-label="Where" className="bk-input !w-auto" value={where} onChange={(e) => setWhere(e.target.value)}><option value="">Where: All</option>{IMPORT_STAGES.filter((s) => whereCounts[s]).map((s) => <option key={s} value={s}>{s} ({whereCounts[s]})</option>)}</select>}
           <select aria-label={tab === 'Import' ? 'Customer' : tab === 'Export' ? 'Shipper' : 'Customer or shipper'} className="bk-input !w-auto" value={cust} onChange={(e) => setCust(e.target.value)}><option value="">{tab === 'Import' ? 'Customer' : tab === 'Export' ? 'Shipper' : 'Customer or shipper'}: All</option>{customers.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           <select aria-label="Line" className="bk-input !w-auto" value={line} onChange={(e) => setLine(e.target.value)}><option value="">Line: All</option>{lines.map((c) => <option key={c} value={c}>{c}</option>)}</select>
@@ -134,12 +158,12 @@ export function MnrTrackingPage() {
           <div className="mt-3 overflow-x-auto">
             <table className="bk-table min-w-[56rem]">
               <thead>{tab === 'All'
-                ? <tr><th /><th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>Free days end · cut-off</th><th>Left</th></tr>
+                ? <tr>{!isRks && <th />}<th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>Free days end · cut-off</th><th>Left</th></tr>
                 : tab === 'Import'
-                ? <tr><th /><th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>Free days end</th><th>Left</th></tr>
-                : <tr><th /><th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
+                ? <tr>{!isRks && <th />}<th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>Free days end</th><th>Left</th></tr>
+                : <tr>{!isRks && <th />}<th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
               <tbody>
-                {rows.map((b) => <BookingRow key={b.ff_id} b={b} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} />)}
+                {rows.map((b) => <BookingRow key={b.ff_id} b={b} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} arrow={!isRks} />)}
               </tbody>
             </table>
           </div>
@@ -182,7 +206,8 @@ function DailyModal({ bookings, today, companyName, logo, onClose }: { bookings:
 
 const D = (v: string | null) => (v ? bkDate(v, true) : '–')
 
-function BookingRow({ b, mixed, onOpen, today, q }: { b: MnrBooking; mixed: boolean; onOpen: () => void; today: string; q: string }) {
+/** RKS (Ameya 19 Dec, "remove the arrows from the Mnr tab"): no arrow column; the whole row still opens the booking. Kinetic keeps its arrow. */
+function BookingRow({ b, mixed, onOpen, today, q, arrow }: { b: MnrBooking; mixed: boolean; onOpen: () => void; today: string; q: string; arrow: boolean }) {
   const imp = b.type === 'Import'
   const w = b.worst
   const count = (n: number) => <span className={n === b.boxes.length ? 'text-emerald-700' : n ? 'text-amber-700' : 'text-muted'}>{n} of {b.boxes.length}</span>
@@ -197,7 +222,7 @@ function BookingRow({ b, mixed, onOpen, today, q }: { b: MnrBooking; mixed: bool
   const bl = [hit(b.head.hbl_no) ? `HBL ${b.head.hbl_no}` : '', hit(b.head.mbl_no) ? `MBL ${b.head.mbl_no}` : ''].filter(Boolean).join(' · ')
   return (
       <tr className="cursor-pointer hover:bg-surface-2/60" onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }} tabIndex={0} aria-label={`Open ${b.ref} on MNR`}>
-        <td className="w-6 text-muted"><ChevronRight size={14} /></td>
+        {arrow && <td className="w-6 text-muted"><ChevronRight size={14} /></td>}
         <td><div className="flex items-center gap-2"><span className={`inline-block h-2 w-2 rounded-full ${DOT[b.tone]}`} />
           <div><div className="flex items-center gap-1.5"><span className="font-semibold text-brand">{b.ref}</span>
             {mixed && <span className={`rounded px-1.5 text-[11px] font-semibold ${imp ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{imp ? 'Import' : 'Export'}</span>}</div>
