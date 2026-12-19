@@ -187,8 +187,13 @@ export function InvoiceEditor({
   useEffect(() => { void loadPfDue() }, [loadPfDue])
   const unpaid = payFirst && (!row?.id || pfDue == null || pfDue > 0.005)
   // 1611 (Ameya 19 Dec): on RKS the Tax Invoice also needs the UTR, the payment advice and (when TDS was cut) the TDS declaration, unless
-  // an Admin allowed it; the booking's papers must be in too. The grey button names what is pending when hovered.
+  // an Admin allowed it; the KYC (when the KYC block holds it) and any papers ticked in Settings > Documents must be in too. 1920 (Ameya
+  // 19 Dec: "tax invoice doesnt need these documents , just kyc and the payment things i said"): RKS ticks no papers, so it is KYC + payment.
+  // The grey button names what is pending when hovered.
   const { check: rksCheck, failed: rksCheckFailed, reload: reloadRksCheck } = useRksTaxCheck(row?.id ?? null, payFirst)
+  const rksKyc = (rksCheck?.docs ?? []).filter((d) => d.startsWith('KYC '))
+  const rksPapers = (rksCheck?.docs ?? []).filter((d) => !d.startsWith('KYC '))
+  const rksPayOpen = (rksCheck?.missing ?? []).length > 0 && !rksCheck?.override
   const rksPending = payFirst ? (!row?.id ? 'Save the draft first' : rksCheckFailed ? (unpaid ? 'Payment pending' : '') : pendingLine(rksCheck)) : ''
   const rksBlocked = payFirst && (rksCheckFailed ? unpaid
     : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (rksCheck.docs ?? []).length > 0))
@@ -660,9 +665,9 @@ export function InvoiceEditor({
       {payFirst && rksBlocked && (
         <p className="rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="pay-before-tax">
           {!row?.id ? 'Save the draft, then press Paid. A Tax Invoice is made only once the draft is paid with the UTR, the payment advice and (if TDS was cut) the TDS declaration.'
-            : `Pending for the Tax Invoice: ${rksPending || 'checking…'}${pfDue != null && pfDue > 0.005 ? ` (${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due)` : ''}. ${(rksCheck?.docs ?? []).length > 0 ? ((rksCheck?.missing ?? []).length > 0 && !rksCheck?.override ? 'Press Paid for the payment items; the papers go on the booking.' : 'The papers go on the booking.') : 'Press Paid to add them.'}`}
+            : `Pending for the Tax Invoice: ${rksPending || 'checking…'}${pfDue != null && pfDue > 0.005 ? ` (${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due)` : ''}. ${[rksPayOpen ? ((rksCheck?.docs ?? []).length > 0 ? 'Press Paid for the payment items' : 'Press Paid to add them') : '', rksPapers.length > 0 ? 'the papers go on the booking' : '', rksKyc.length > 0 ? "the customer's KYC is completed on their party" : ''].filter(Boolean).join('; ').replace(/^./, (c) => c.toUpperCase()) || 'Press Paid to add them'}.`}
           {/* 1530 (change 10): the papers on the company's list are added on the booking's Documents tab */}
-          {row?.id && (rksCheck?.docs ?? []).length > 0 && dmFf && <Link to={`/freight/${dmFf}?tab=documents`} className="ml-2 font-semibold underline">Open Documents</Link>}
+          {row?.id && rksPapers.length > 0 && dmFf && <Link to={`/freight/${dmFf}?tab=documents`} className="ml-2 font-semibold underline">Open Documents</Link>}
           {row?.id && dm?.kyc && party?.id && <span className="ml-2"><KycOverrideForm partyId={party.id} compact /></span>}
         </p>
       )}
