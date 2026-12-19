@@ -16,7 +16,7 @@ export const ROLL_REASONS: { key: RollReason; label: string; group: RollGroup }[
   { key: 'port_omission', label: 'Port omission', group: 'Line/Agent' },
   { key: 'no_equipment', label: 'No equipment', group: 'Line/Agent' },
 ]
-/** 1995 (Ameya 19 Dec): who is at fault for the roll-over, chosen on every roll-over (Lifecycle and Shipment details). */
+/** 1997 (Ameya 19 Dec): who is at fault for the roll-over, chosen on every roll-over (Lifecycle and Shipment details). */
 export type RollFault = 'agent' | 'line' | 'customer' | 'forwarder'
 export const AT_FAULT: { key: RollFault; label: string }[] = [
   { key: 'agent', label: 'Agent' },
@@ -24,7 +24,7 @@ export const AT_FAULT: { key: RollFault; label: string }[] = [
   { key: 'customer', label: 'Customer' },
   { key: 'forwarder', label: 'Forwarder' },
 ]
-/** Roll-overs saved before 1995 have no at-fault party. */
+/** Roll-overs saved before 1997 have no at-fault party. */
 export const faultLabel = (f: string | null | undefined) => (f ? AT_FAULT.find((x) => x.key === f)?.label ?? f : 'not set')
 export const reasonLabel = (r: string) => ROLL_REASONS.find((x) => x.key === r)?.label ?? r
 export const whereLabel = (w: string, port: string | null) => (w === 'POL' ? `POL${port ? ` ${port}` : ''}` : `transhipment${port ? ` at ${port}` : ''}`)
@@ -45,7 +45,7 @@ export interface Rollover {
   days_added: number | null
   reason_group: RollGroup
   reason: RollReason
-  /** null on roll-overs saved before 1995, and before 1995 is applied */
+  /** null on roll-overs saved before 1997, and before 1997 is applied */
   at_fault?: RollFault | null
   comment: string | null
   booking_type: string | null
@@ -57,7 +57,7 @@ export interface Rollover {
 
 const COLS = 'id, ff_shipment_id, at_where, port_name, tranship_id, old_vessel, old_voyage, old_eta, new_vessel, new_voyage, new_etd, new_eta, days_added, reason_group, reason, comment, booking_type, agent_name, line_name, rolled_at, rolled_by_name'
 
-/** One booking's roll-overs, oldest first. An empty list when the table is not there yet (before 1570). Before 1995 there is no
+/** One booking's roll-overs, oldest first. An empty list when the table is not there yet (before 1570). Before 1997 there is no
  *  at_fault column: read without it. */
 export async function loadRollovers(ffId: string): Promise<Rollover[]> {
   const q = (cols: string) => supabase.from('ff_rollovers').select(cols).eq('ff_shipment_id', ffId).order('rolled_at')
@@ -73,7 +73,7 @@ export async function loadAllRollovers(): Promise<Rollover[]> {
   let cols = `${COLS}, at_fault`
   for (let from = 0; ; from += 1000) {
     let { data, error } = await supabase.from('ff_rollovers').select(cols).order('rolled_at', { ascending: false }).range(from, from + 999)
-    if (error && from === 0 && cols !== COLS) { // before 1995: no at_fault column yet
+    if (error && from === 0 && cols !== COLS) { // before 1997: no at_fault column yet
       cols = COLS
       ;({ data, error } = await supabase.from('ff_rollovers').select(cols).order('rolled_at', { ascending: false }).range(from, from + 999))
     }

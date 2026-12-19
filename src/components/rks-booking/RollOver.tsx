@@ -21,7 +21,7 @@ const daysText = (n: number | null) => (n == null ? '' : n === 0 ? 'no days adde
  * RKS change 7 (19 Dec): Roll over, on the lifecycle's "On board / sailed" step. Where (POL before it sails, or a transhipment
  * port), the old vessel and voyage, the new vessel, voyage and ETA, the reason (Customer or Line/Agent) and a comment. Saving switches
  * the booking (POL) or the transhipment leg to the new vessel and ETA through ff_roll_over (SQL 1570); every roll-over is kept.
- * 1995 (Ameya 19 Dec): the same form also opens from Shipment details, beside Add transhipment vessel, and both need the reason and
+ * 1997 (Ameya 19 Dec): the same form also opens from Shipment details, beside Add transhipment vessel, and both need the reason and
  * who is at fault (agent, line, customer or forwarder). Both save through ff_roll_over into the one roll-over list.
  */
 export function RollOverForm({ shipment: f, sailed, legs, onCancel, onSaved }: {

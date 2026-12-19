@@ -1,4 +1,5 @@
--- 1995 (Ameya, 19 Dec 2026): roll-over also from Shipment details, and every roll-over says who is at fault.
+-- Applied on live 19 Dec 2026 4:55pm IST under the migration name 1995_rks_rollover_at_fault; renumbered 1997 because another change took 1995 on main.
+-- 1997 (Ameya, 19 Dec 2026): roll-over also from Shipment details, and every roll-over says who is at fault.
 --
 -- Ameya: "i also want rollover in the shipment details, beside +add transhipment vessel, a reason has to be chose for the roll over
 -- and the one at fault has to be chose (agent/line/cutomser/forwarder), applicable to both sections where rollover option is there".
@@ -8,9 +9,9 @@
 -- 2) A new ff_roll_over with a 13th argument, p_at_fault, that refuses a roll-over without it. Both Lifecycle and Shipment details
 --    in the new app save through it, into the one ff_rollovers list. Everything else in it is exactly as in 1570.
 --    The old 12-argument version stays for now, so the app on the live site keeps saving roll-overs until the new app is deployed
---    (Vercel's daily deploy limit was hit on 19 Dec). 1996 drops it once the new app is live; from then nothing can save a
+--    (Vercel's daily deploy limit was hit on 19 Dec). 1998 drops it once the new app is live; from then nothing can save a
 --    roll-over without who is at fault.
--- Undo: 1995_undo.sql.
+-- Undo: 1997_undo.sql.
 begin;
 
 alter table public.ff_rollovers add column if not exists at_fault text;

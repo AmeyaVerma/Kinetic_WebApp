@@ -32,7 +32,7 @@ function useSailed(ffId: string | undefined): boolean {
 }
 
 /**
- * 1995 (Ameya 19 Dec): Roll over in Shipment details, beside Add transhipment vessel. The same form and the same saved list as the
+ * 1997 (Ameya 19 Dec): Roll over in Shipment details, beside Add transhipment vessel. The same form and the same saved list as the
  * lifecycle's "On board / sailed" step. Gives the button (for the row with Add transhipment vessel) and the form and roll-over lines
  * (under the vessel list). RKS only, like the lifecycle's; not while the booking's header Edit is open (its Save would put the old
  * vessel back).

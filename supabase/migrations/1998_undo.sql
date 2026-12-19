@@ -1,4 +1,4 @@
--- Undo 1996: puts back the 1570 roll-over function (no at-fault party), so an app from before 1995 can save roll-overs again.
+-- Undo 1998: puts back the 1570 roll-over function (no at-fault party), so an app from before 1997 can save roll-overs again.
 begin;
 create or replace function public.ff_roll_over(
   p_ff uuid, p_where text, p_tranship uuid, p_port text,
