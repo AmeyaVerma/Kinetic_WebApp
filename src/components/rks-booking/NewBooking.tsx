@@ -18,6 +18,7 @@ import { AMT } from '../../lib/amountTone'
 import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
 import { usePartyGate } from '../../lib/kycBlock'
 import { PartyKycBlockLine } from '../kyc/KycBlock'
+import { cutoffToSave } from '../../lib/rksCutoff'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -45,6 +46,8 @@ interface Form {
   voyage: string
   polEtd: string
   podEta: string
+  /** Ameya 20 Dec: the gate-in cut-off, exports only, entered with the vessel. Optional so an older draft still opens. */
+  cutoff?: string
   commodity: string
   packages: string
   grossWeight: string
@@ -215,6 +218,12 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
         const r = await supabase.rpc('save_ff_step', { p_ff: dbId, p_code: form.bookingType === 'Import' ? 'imp_request' : 'exp_request', p_date: form.receivedOn, p_note: null, p_expected: 0, p_extra: {} })
         if (r.error) warn.push(`booking received on: ${r.error.message}`)
       }
+      // Ameya 20 Dec: the export gate-in cut-off (end of that day, India time)
+      const cut = sea && form.bookingType === 'Export' ? cutoffToSave(form.cutoff ?? '') : null
+      if (cut) {
+        const r = await supabase.from('ff_shipments').update({ planned_cy_cutoff: cut }).eq('id', dbId)
+        if (r.error) warn.push(`gate-in cut-off: ${r.error.message}`)
+      }
       let note = form.notes.trim()
       if (form.customerRef.trim()) {
         // needs 0623 (ff_shipments.customer_reference); until it is applied the reference goes into the first comment
@@ -337,6 +346,11 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     <Field label="Voyage"><input className="bk-input bk-mono" value={form.voyage} onChange={(e) => set('voyage', e.target.value.toUpperCase())} /></Field>
                     <Field label="ETD at POL"><DateInput value={form.polEtd} onChange={(v) => set('polEtd', v)} aria-label="ETD at POL" /></Field>
                     <Field label="ETA at POD" error={form.polEtd && form.podEta && form.podEta < form.polEtd ? 'ETA is before ETD.' : undefined}><DateInput value={form.podEta} onChange={(v) => set('podEta', v)} aria-label="ETA at POD" /></Field>
+                    {form.bookingType === 'Export' && (
+                      <Field label="Gate-in cut-off" error={form.cutoff && form.polEtd && form.cutoff > form.polEtd ? 'Cut-off is after ETD.' : undefined}>
+                        <DateInput value={form.cutoff ?? ''} onChange={(v) => set('cutoff', v)} aria-label="Gate-in cut-off" />
+                      </Field>
+                    )}
                   </>)}
                 </div>
               </BkCard>
@@ -501,6 +515,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     ['Line', form.line.name],
     ['Vessel', form.vessel.name ? `${form.vessel.name}${form.voyage ? ` / ${form.voyage}` : ''}` : ''],
     ['ETD / ETA', form.polEtd || form.podEta ? `${bkDate(form.polEtd) || '-'} / ${bkDate(form.podEta) || '-'}` : ''],
+    ...(form.bookingType === 'Export' && form.mode !== 'Air' ? [['Gate-in cut-off', bkDate(form.cutoff ?? '')] as [string, ReactNode]] : []),
     ['Cargo', [form.commodity, form.packages && `${form.packages} packages`, form.grossWeight && `${form.grossWeight} kg`].filter(Boolean).join(', ')],
     ['Containers', form.cons.length ? mixSummary(groupInOrder(form.cons.map((c) => c.type || '?'))) : ''],
     ['Notes', form.notes],

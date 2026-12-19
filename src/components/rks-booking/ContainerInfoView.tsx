@@ -15,6 +15,8 @@ import { samePlace } from '../../lib/rksPendency'
 import { useCompanyKind } from '../../lib/company'
 import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
+import { checkCutoff, cutoffWarning } from '../../lib/rksCutoff'
+import { todayIst } from './ui'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -101,8 +103,14 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
     for (let i = 0; i < lastIdx; i++) if (!r[order[i].field] && !order[i].field.startsWith('cfs_')) warnings.push(`${order[i].label} is blank on ${r.container_no ?? 'a container'}. It does not stop the save.`)
   }
 
+  // Ameya 20 Dec: an export whose containers are not all gated in by the gate-in cut-off shows a warning here (and on Overview)
+  const cut = f.bookingType === 'Export' && f.plannedCyCutoff && rows ? checkCutoff(f.plannedCyCutoff, rows.map((r) => r.gate_in_on), todayIst()) : null
+  const cutText = cut ? cutoffWarning(cut, (d) => bkDate(d)) : ''
+
   return (
     <BkCard title={`Container dates${f.bookingType ? ` (${f.bookingType})` : ''}`}>
+      {cut && <p className="bk-caption mb-2">Gate-in cut-off: <span className="font-semibold">{bkDate(cut.day)}</span>{cut.state === 'done' ? ', every container is gated in' : ''}</p>}
+      {cutText && <p className={`bk-note ${cut?.state === 'passed' ? 'bk-note-danger' : 'bk-note-warn'} mb-3`} role="alert">{cutText}</p>}
       {!cols.length ? <p className="bk-muted text-[13px]">Set Import or Export on the booking to record container dates.</p>
         : rows === null ? <p className="bk-caption">Loading</p>
         : !rows.length ? <p className="bk-muted text-[13px]">Add the containers first, then their dates appear here.</p>
