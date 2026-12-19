@@ -12,7 +12,7 @@
 // verify_jwt is OFF: the call is checked against the key in bl_auto_config, which only the database can read.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getDocumentProxy } from 'npm:unpdf@1.9.1'
-import { parseBl, type BlField, type BlRead } from '../_shared/bl/blParse.ts'
+import { linesFromItems, parseBl, type BlField, type BlRead } from '../_shared/bl/blParse.ts'
 import { applyShown, sameLayout, type TeachField } from '../_shared/bl/blTeach.ts'
 import type { BoxRow } from '../_shared/bl/blPair.ts'
 import { isScan, pdfLines, textInBox, type PdfDoc } from './reader.ts'
@@ -28,9 +28,15 @@ interface BookingTodo { ff_shipment_id: string; tenant_id: string; hbl_check_id:
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
-  const { data: k } = await db.from('bl_auto_config').select('value').eq('key', 'cron_key').maybeSingle()
-  const given = req.headers.get('x-bl-key') ?? ''
-  if (!k?.value || given.length !== k.value.length || given !== k.value) return json({ error: 'Not allowed' }, 401)
+  const body = await req.json().catch(() => ({})) as { selftest?: boolean }
+  const local = Deno.env.get('BL_LOCAL_SELFTEST') === '1' && body.selftest
+  if (!local) {
+    const { data: k } = await db.from('bl_auto_config').select('value').eq('key', 'cron_key').maybeSingle()
+    const given = req.headers.get('x-bl-key') ?? ''
+    if (!k?.value || given.length !== k.value.length || given !== k.value) return json({ error: 'Not allowed' }, 401)
+  }
+  // a check that the deployed code is the code in the repo: its own SHA-256 and a fixed reading, compared with the same run locally
+  if (body.selftest) return json(await selftest())
 
   const { data: runId, error: re } = await db.rpc('bl_auto_run_start', { p_version: READER_VERSION })
   if (re) return json({ error: re.message }, 500)
@@ -153,4 +159,17 @@ async function checkOne(db: SupabaseClient, b: BookingTodo): Promise<{ status: s
   await db.from('bl_sync_log').update({ containers_after: after ?? [] }).eq('id', out.log_id)
   await state(d.status, detail, out.log_id)
   return { status: d.status, wrote: true, ref }
+}
+
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
+async function selftest(): Promise<{ version: number; source: string; reading: string }> {
+  let source: string
+  try { source = hex(await crypto.subtle.digest('SHA-256', await Deno.readFile(new URL(import.meta.url)))) } catch (e) { source = `unreadable: ${e instanceof Error ? e.message : String(e)}` }
+  const it = (x: number, y: number, str: string) => ({ str, transform: [1, 0, 0, 1, x, y], width: str.length * 5 })
+  const h = parseBl(linesFromItems([it(40, 800, 'SHİPPER'), it(40, 788, 'ACME EXPORTS PVT LTD'), it(320, 800, 'B/L NO: RKSHBL7'), it(40, 760, 'CONSIGNEE'), it(40, 748, 'BRIGHT IMPORTS LLP'),
+    it(40, 640, 'OCEAN VESSEL'), it(200, 640, 'VOYAGE NO'), it(320, 640, 'PORT OF LOADING'), it(40, 628, 'MSC ANNA'), it(200, 628, '412W'), it(320, 628, 'NHAVA SHEVA, INDIA'),
+    it(40, 600, 'MSCU1234566 SEAL: ML778899 40HC 600 CARTONS 26.100,000 KGS'), it(40, 560, 'FREIGHT PREPAID  HS CODE: 0306.17  SAID TO CONTAIN FROZEN SHRIMP'), it(40, 400, 'REMARK TGHU3970206')], 1)).read
+  const d = decide(h, { ...h, bl_no: 'MEDU1' }, 'MBL', { id: 'x', tenant_id: 't', ref: 'R', booking_type: 'Export', shipper: 'Acme Exports', consignee: 'Bright Imports' } as ShipRow, [])
+  const { _layout, _text, ...rest } = h
+  return { version: READER_VERSION, source, reading: hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify({ rest, textLen: _text?.length, layoutLen: _layout?.length, d: [d.status, d.patch, d.ops] })))) }
 }
