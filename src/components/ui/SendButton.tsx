@@ -3,15 +3,18 @@ import { Send } from 'lucide-react'
 import { Button } from './Button'
 import { Textarea, TextInput } from './Field'
 import { supabase } from '../../lib/supabaseClient'
-import { EMAIL_SENDER_READY, sendTemplate, splitContacts, whatsappLink } from '../../lib/send'
+import { EMAIL_SENDER_READY, sendTemplate, splitContacts, whatsappLink, withCheckLine } from '../../lib/send'
+import { systemCheckLine, type CheckLine } from '../../lib/systemCheck'
 
 /**
  * E1.7: a Send button for any document. Contacts are pre-filled, a template is filled in, the PDF is named as the attachment, and every use is logged.
  * A person always presses Send. Email is OFF until the sender is set: the button then says "Email not set up yet". WhatsApp only opens WhatsApp with the message.
  */
-export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf }: {
+export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf, systemCheck }: {
   kind: string; refNo: string; company: string; customer?: string | null; email?: string | null; phone?: string | null
   recordTable: string; recordId: string; getPdf?: () => Promise<void>
+  /** Change 8 (RKS invoices): end the message with "Approved by system" when the document passed its system check (SQL 1580). */
+  systemCheck?: boolean
 }) {
   const t = sendTemplate(kind, refNo, company, customer)
   const [open, setOpen] = useState(false)
@@ -23,6 +26,17 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   // Siddharth 84: an address or number that arrives after the button was drawn still fills an empty box (never overwrites typing)
   useEffect(() => { if (email) setTo((v) => v || email) }, [email])
   useEffect(() => { if (phone) setWa((v) => v || phone) }, [phone])
+  const [check, setCheck] = useState<CheckLine | null>(null)
+  useEffect(() => {
+    if (!open || !systemCheck || recordTable !== 'invoices') return
+    let live = true
+    void systemCheckLine('invoices', recordId).then((c) => {
+      if (!live) return
+      setCheck(c)
+      if (c.line) setBody((b) => withCheckLine(b, c.line))
+    })
+    return () => { live = false }
+  }, [open, systemCheck, recordTable, recordId])
 
   const log = (channel: 'email' | 'whatsapp') => { void Promise.resolve(supabase.rpc('log_send', { p_channel: channel, p_table: recordTable, p_record: recordId, p_kind: kind, p_ref: refNo, p_to: channel === 'email' ? to : wa, p_subject: subject })).then(() => undefined, () => undefined) }
   const openWhatsapp = () => {
@@ -48,6 +62,7 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
             <label className="block text-[11px] font-semibold text-muted">Subject<TextInput className="mt-0.5" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
             <label className="block text-[11px] font-semibold text-muted">Message<Textarea className="mt-0.5" rows={6} value={body} onChange={(e) => setBody(e.target.value)} /></label>
             <p className="text-xs text-muted">Attachment: the PDF of {kind} {refNo}. {getPdf && <button className="text-link hover:underline" onClick={() => void getPdf()}>Open the PDF</button>}</p>
+            {check?.failed && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-accent-orange">No Approved by system line: {check.failed}</p>}
             {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Close</Button>
