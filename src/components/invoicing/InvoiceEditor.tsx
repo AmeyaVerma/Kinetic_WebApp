@@ -6,7 +6,7 @@ import { useFfGate, useKlBookingGate, usePartyGate, blockReason } from '../../li
 import { RecordHistory } from '../admin/RecordHistory'
 import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { loadPrintIdentity } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
@@ -562,7 +562,55 @@ export function InvoiceEditor({
         <BillToFillTax party={party} needed={!!ctx && !ctx.ok} onSaved={() => void loadParty(party.id)} />
       )}
 
-      <div className="overflow-x-auto">
+      {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
+          laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
+      <ul className="space-y-3 md:hidden" data-testid="invoice-line-cards">
+        {lines.map((l, i) => {
+          const c = calcLine(l, currency, taxType, rks)
+          const same = isRks ? l.currency === 'INR' : l.currency === currency
+          const fig = (label: string, v: number) => (
+            <div className="flex justify-between gap-3 py-0.5"><span className="text-[12px] text-muted">{label}</span><span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-ink">{money(v)}</span></div>
+          )
+          const field = (label: string, el: ReactNode) => <label className="block min-w-0"><span className="mb-0.5 block text-[12px] text-muted">{label}</span>{el}</label>
+          return (
+            <li key={l.key} className="rounded-card border border-line bg-surface p-3">
+              <div className="flex items-start gap-2">
+                <span className="mt-1 text-[12px] text-muted">{i + 1}.</span>
+                <div className="min-w-0 flex-1">
+                  {locked ? <p className="text-[14px] font-semibold text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[14px] font-semibold text-heading focus:border-primary focus:outline-none" />}
+                </div>
+                {!locked && <button type="button" aria-label={`Remove ${l.name || 'this line'}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-accent-coral"><X size={16} /></button>}
+              </div>
+              <div className="mt-2">{field('Narration', <input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[13px] focus:border-primary focus:outline-none disabled:bg-transparent" />)}</div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {field(`Qty${l.uom ? ` (${l.uom})` : ''}`, <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} />)}
+                {field('Currency', isRks && !locked
+                  ? <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="w-full rounded-input border border-line bg-surface px-1.5 py-1 text-[13px] text-heading">{currencies.map((cu) => <option key={cu}>{cu}</option>)}</select>
+                  : <p className="py-1 text-[13px] text-body">{l.currency}</p>)}
+                {field('Rate', <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} />)}
+                {field(isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate', same || locked
+                  ? <p className="py-1 text-right font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</p>
+                  : <input type="number" min={0} step="any" inputMode="decimal" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={input} />)}
+                {field(isRks ? 'Discount %' : 'Discount', isRks
+                  ? <input disabled={locked} type="number" min={0} max={100} step="any" inputMode="decimal" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} />
+                  : <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} />)}
+                {isIgst && field('IGST %', gstCell(l, 1))}
+                {isSplit && field('CGST % / SGST %', <div className="flex items-center gap-1">{gstCell(l, 2, 'CGST')}<span className="text-muted">/</span>{gstCell(l, 2, 'SGST')}</div>)}
+              </div>
+              <div className="mt-2 rounded-input bg-hov px-2 py-1.5">
+                {fig(`Amount${isRks ? ` (${currency})` : ''}`, c.amount)}
+                {fig('Taxable', c.taxable)}
+                {isIgst && fig('IGST', c.igst)}
+                {isSplit && <>{fig('CGST', c.cgst)}{fig('SGST', c.sgst)}</>}
+                <div className="flex justify-between gap-3 border-t border-line pt-1"><span className="text-[13px] font-semibold text-heading">Line total</span><span className="whitespace-nowrap font-mono font-semibold tabular-nums text-[14px] text-heading">{money(c.total)}</span></div>
+              </div>
+            </li>
+          )
+        })}
+        {lines.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted">No items yet.</li>}
+      </ul>
+
+      <div className="overflow-x-auto max-md:hidden">
         <table className="w-full min-w-[1100px] text-left text-sm">
           <thead>
             <tr className="border-b border-line text-[10px] font-semibold uppercase tracking-wide text-muted">
