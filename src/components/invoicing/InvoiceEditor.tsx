@@ -33,6 +33,7 @@ import { addDays, loadCreditDays } from '../../lib/creditDays'
 import { useIsAdmin } from '../finance/shared'
 import { fitWidth } from '../../lib/fitWidth'
 import { ReceiptsDialog } from './ReceiptsDialog'
+import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { useRksTaxCheck, pendingLine, PAID_GREEN } from './RksPaidSidebar'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
@@ -163,6 +164,8 @@ export function InvoiceEditor({
   const isAdminUser = String(viewAs ?? user?.role) === 'admin'
   const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(false)
+  // SQL 1940: an Admin deletes a created RKS invoice from here too (the box checks Zoho and shows the payments)
+  const [adminDeleting, setAdminDeleting] = useState(false)
   // #98: the delete reason is a pick from a list plus a note (Other needs the note); sent as "<pick>: <note>"
   const [delPick, setDelPick] = useState('')
   const [delNote, setDelNote] = useState('')
@@ -491,6 +494,7 @@ export function InvoiceEditor({
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
+          {row && !!row.locked_at && isRks && isAdminUser && row.type === 'AR' && <button data-testid="admin-delete-invoice" className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setAdminDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
           {!locked && canCreate && (payFirst ? rksBlocked : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" className={payFirst ? PAID_GREEN : undefined} data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? 'Paid' : 'Mark paid'}</Button>}
           {!locked && canCreate && <span data-testid="create-tax-invoice-why" title={!payFirst && dmBlock && dm ? missingText(dm.missing) : payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsBlocked || payBlocked || kycBlocked || (!payFirst && dmBlock) || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
@@ -689,6 +693,7 @@ export function InvoiceEditor({
       >
         <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : rksCo ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
+      {adminDeleting && row && <AdminDeleteInvoiceDialog invoiceId={row.id} onClose={() => setAdminDeleting(false)} onDeleted={() => { setAdminDeleting(false); onClose() }} />}
       <Modal
         open={deleting}
         onClose={() => setDeleting(false)}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { canSetContainerDates } from '../../lib/rbac'
@@ -9,6 +9,7 @@ import type { MnrBooking, MnrBox } from '../../lib/rksMnr'
 import { samePlace } from '../../lib/rksPendency'
 import { useCompanyKind } from '../../lib/company'
 import { bkDate } from './ui'
+import { closedLockedFor } from '../../lib/bookingLock'
 
 /**
  * MNR page (16 Dec, Siddharth: "i want it to be edited in mnr and sync in lifecycle"): the container dates and numbers of one booking,
@@ -39,7 +40,18 @@ export const val = (x: MnrBox, c: Col) => (x[c.key] as string | null) ?? null
 /** The editing state and saves, shared by MnrContainerEdit (Kinetic) and the RKS layout (MnrContainerDates). Behaviour lives here only. */
 export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
   const user = useCurrentUser()
-  const canEdit = canSetContainerDates(user?.role)
+  // 19 Dec (Ameya: "unable to put dates prior to today"): the dates themselves have no past or future limit. What refused the saves was a
+  // closed booking (closed_at set, no edit window), which the server lets only an Admin change (guard_closed_booking, 1016). MNR did not
+  // know the booking was closed, so it showed editable boxes that reverted. Now a closed booking shows its dates read-only with the reason.
+  const [closed, setClosed] = useState<{ closedAt: string | null; reopenUntil: string | null } | null>(null)
+  useEffect(() => {
+    let live = true
+    void supabase.from('ff_shipments').select('closed_at, reopen_until').eq('id', b.ff_id).maybeSingle()
+      .then(({ data }) => { if (live) setClosed({ closedAt: (data?.closed_at as string | null) ?? null, reopenUntil: (data?.reopen_until as string | null) ?? null }) })
+    return () => { live = false }
+  }, [b.ff_id])
+  const locked = !!closed && closedLockedFor(closed, String(user?.role) === 'admin')
+  const canEdit = canSetContainerDates(user?.role) && !!closed && !locked
   const imp = b.type === 'Import'
   const h = b.head
   const isRks = useCompanyKind() === 'rks' // Kinetic's screens stay as they were
@@ -87,5 +99,5 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
     const last = cols.reduce((m, c, i) => (val(x, c) ? i : m), -1)
     for (let i = 0; i < last; i++) if (!val(x, cols[i]) && !cols[i].field.startsWith('cfs_')) warnings.push(`${cols[i].label} is blank on ${name}.`)
   }
-  return { canEdit, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings }
+  return { canEdit, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings }
 }

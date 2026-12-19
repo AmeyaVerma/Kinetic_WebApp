@@ -5,6 +5,7 @@ import type { MnrBooking, MnrBox } from '../../lib/rksMnr'
 import { DateInput } from '../ui/DateInput'
 import { useMnrDates, val } from './useMnrDates'
 import { bkDate } from './ui'
+import { CLOSED_DATES_NOTE } from '../../lib/bookingLock'
 
 /**
  * RKS container dates on the MNR booking page (Ameya 19 Dec: "this is so chaotic ... make it spacious minimal and professional").
@@ -71,7 +72,7 @@ function ColHead({ label, done, total }: { label: string; done: number; total: n
 }
 
 export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () => Promise<void> }) {
-  const { canEdit, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = useMnrDates(b, onSaved)
+  const { canEdit, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = useMnrDates(b, onSaved)
   const [allWarnings, setAllWarnings] = useState(false)
   const n = b.boxes.length
   const filled = cols.reduce((s, c) => s + b.boxes.filter((x) => val(x, c)).length, 0)
@@ -174,7 +175,7 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
       )}
 
       <div className="cd-foot border-t border-border px-5 py-3 text-[11.5px] text-text-muted">
-        {canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : 'Company staff change container dates.'}
+        {canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}
       </div>
     </section>
   )
