@@ -1,4 +1,4 @@
--- 1430 (Kinetic only, 18 Dec): the Kinetic NVOCC booking page gets the RKS lifecycle planned dates and reminders, and a Comments tab.
+-- 1430 (Kinetic only, 18 Dec; APPLIED 19 Dec 2026 ~7:05 AM IST, proof 10/10): the Kinetic NVOCC booking page gets the RKS lifecycle planned dates and reminders, and a Comments tab.
 --
 -- 1) kl_step_plans: one planned date per lifecycle step of a Kinetic NVOCC booking (public.bookings). RKS keeps its planned dates in
 --    ff_step_dates, which belongs to ff_shipments, so an NVOCC booking cannot use that table; this is the same idea for bookings.
