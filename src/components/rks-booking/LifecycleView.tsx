@@ -16,7 +16,8 @@ import { useUndo } from '../ui/UndoBar'
 import { LifecycleStepFiles } from '../ff/LifecycleStepFiles'
 import { MailsSent, SendJobOrderButton, useBookingMails } from '../ff/JobOrderDialog'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from '../ff/LifecycleStepExtras'
-import { LC_GROUPS, cleanStepName, ownSteps, stepGroup, type LcGroup } from './lifecycleSpec'
+import { LC_GROUPS, cleanStepName, ownSteps, phaseName, stepGroup, type LcGroup } from './lifecycleSpec'
+import { BILLING_PHASE, CLOSE_PHASE, hasPhases, stepPhases } from '../../lib/stepProgress'
 import type { BkStep } from './useBookingSteps'
 import { DateInput } from '../ui/DateInput'
 import { bookingLockedFor } from '../../lib/bookingLock'
@@ -92,8 +93,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [ready, setReady] = useState(false)
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
-  // final decisions 14 Dec: a section whose steps are all ticked folds to one line; tapping it opens it
-  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
+  // final decisions 14 Dec: a section whose steps are all ticked folds to one line; tapping it opens it.
+  // SQL 2215 (8 phases): a phase not reached yet folds too; what the person opens or folds is kept here
+  const [folds, setFolds] = useState<Map<string, boolean>>(new Map())
   // 62: Mark next step done asks once before it ticks
   const [confirmNext, setConfirmNext] = useState(false)
   const [form, setForm] = useState<{ id: string; date: string; note: string } | null>(null)
@@ -214,8 +216,37 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     await after()
   }
 
-  const byGroup = new Map<LcGroup, BkStep[]>(LC_GROUPS.map((g) => [g, []]))
-  rows.forEach((s, i) => byGroup.get(stepGroup(s, i, rows.length))!.push(s))
+  // SQL 2215 (Ameya 20 Dec): RKS's steps in 8 phases in time order, each with its own count and next step; Kinetic keeps its three groups
+  const phased = hasPhases(rows)
+  const phaseOf = stepPhases(rows)
+  interface Section { key: string; title: string; n: number; list: BkStep[]; billing: boolean }
+  const sections: Section[] = []
+  if (phased) {
+    for (const s of rows) {
+      const n = phaseOf.get(s.id) ?? 1
+      let sec = sections.find((x) => x.n === n)
+      if (!sec) { sec = { key: `p${n}`, title: phaseName(type, n), n, list: [], billing: n === BILLING_PHASE || n >= CLOSE_PHASE }; sections.push(sec) }
+      sec.list.push(s)
+    }
+    sections.sort((a, b) => a.n - b.n)
+  } else {
+    const byGroup = new Map<LcGroup, BkStep[]>(LC_GROUPS.map((g) => [g, []]))
+    rows.forEach((s, i) => byGroup.get(stepGroup(s, i, rows.length))!.push(s))
+    LC_GROUPS.forEach((g, i) => { const list = byGroup.get(g)!; if (list.length) sections.push({ key: g, title: g, n: i + 1, list, billing: g === 'Invoicing and close' }) })
+  }
+  // the furthest phase reached outside Billing and Close (the same rule that picks the next step)
+  const reachedPhase = Math.max(0, ...rows.filter((s) => live.has(s.id) && !live.get(s.id)!.skipped && (phaseOf.get(s.id) ?? 1) < BILLING_PHASE).map((s) => phaseOf.get(s.id) ?? 1))
+  const required = (list: BkStep[]) => list.filter((s) => s.active !== false && !s.optional)
+  const isOpen = (sec: Section) => {
+    if (folds.has(sec.key)) return folds.get(sec.key)!
+    const req = required(sec.list)
+    const finished = phased && req.length > 0 ? req.every((s) => live.has(s.id)) : sec.list.every((s) => live.has(s.id))
+    if (finished) return false
+    if (!phased) return true
+    // open: a phase with a tick, the phase of the next step, and a phase already passed with a step left open
+    return sec.list.some((s) => live.has(s.id)) || sec.list.some((s) => s.id === next?.id) || sec.n <= reachedPhase
+  }
+  const setFold = (key: string, open: boolean) => setFolds((m) => new Map(m).set(key, open))
   const nextIsClose = next?.is_closing ?? false
 
   return (
@@ -245,23 +276,43 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       </BkCard>
 
-      {LC_GROUPS.map((g) => {
-        const list = byGroup.get(g)!
-        if (!list.length) return null
-        const gDone = list.filter((s) => live.has(s.id)).length
-        if (gDone === list.length && !openGroups.has(g)) {
+      {sections.map((sec) => {
+        const g = sec.key
+        const list = sec.list
+        const req = required(list)
+        // a phase counts its required steps (optional ones stay listed); Kinetic's groups count every step, as before
+        const base = phased && req.length ? req : list
+        const gDone = base.filter((s) => live.has(s.id)).length
+        const finished = gDone === base.length
+        // one next step per phase: its first open required step
+        const phaseNext = finished ? null : (req.find((s) => !live.has(s.id)) ?? null)
+        const lateN = list.filter((s) => !live.has(s.id) && s.active !== false && !s.optional && (plannedOf(s) ?? '9') < today).length
+        const head = (
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            {phased && <span className="bk-caption bk-mono">{sec.n}</span>}
+            <span>{sec.title}</span>
+          </span>
+        )
+        const facts = (
+          <span className="bk-caption">
+            {gDone} of {base.length}
+            {lateN > 0 && <span className="bk-danger font-semibold">, {lateN} late</span>}
+            {phased && phaseNext && <span>, next: {cleanStepName(phaseNext.name)}</span>}
+          </span>
+        )
+        if (!isOpen(sec)) {
           return (
             <button key={g} type="button" className="bk-card flex w-full items-center gap-3 px-4 py-3 text-left" aria-expanded={false}
-              onClick={() => setOpenGroups((o) => new Set(o).add(g))}>
-              <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>
-              <span className="bk-section flex-1 text-[13px]">{g}</span>
-              <span className="bk-caption">{gDone} of {list.length}</span>
+              onClick={() => setFold(g, true)}>
+              {finished ? <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span> : <span className="bk-step-open" />}
+              <span className="bk-section min-w-0 flex-1 text-[13px]">{head}</span>
+              {facts}
             </button>
           )
         }
         return (
-          <BkCard key={g} title={g} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0"
-            action={gDone === list.length ? <button type="button" className="bk-link text-[12px] font-semibold" onClick={() => setOpenGroups((o) => { const n = new Set(o); n.delete(g); return n })}>Fold</button> : undefined}>
+          <BkCard key={g} title={head} tag={facts} bodyClass="p-0"
+            action={finished || phased ? <button type="button" className="bk-link text-[12px] font-semibold" onClick={() => setFold(g, false)}>Fold</button> : undefined}>
             <ol className="bk-divide">
               {list.map((s) => {
                 const t = live.get(s.id)
@@ -306,7 +357,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         {s.code === 'imp_job_order' && canTick && f.dbId && !t && (
                           <div className="mt-1"><SendJobOrderButton shipment={f} onSent={() => { setMailTick((n) => n + 1); void after() }} /><MailsSent mails={mails} /></div>
                         )}
-                        {rks && f.dbId && s.code && g === 'Invoicing and close' ? (  // KR8: RKS and Kinetic (SQL 1281)
+                        {rks && f.dbId && s.code && sec.billing ? (  // KR8: RKS and Kinetic (SQL 1281); SQL 2215: Billing and Close phases
                           // 17 Dec (Ameya): every Invoicing and close step takes several documents, each with view, download and remove.
                           // A step with its own document slot (line and customer invoices, payment proof) keeps it, so the files also show on
                           // Documents; Draft pushed to Zoho Books, Close shipment and any other step keep them as the step's own files (SQL 1279).

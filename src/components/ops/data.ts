@@ -262,19 +262,21 @@ export function portCode(codes: Map<string, string>, id: string | null | undefin
   return /^[A-Za-z]{2}\s?-?[A-Za-z0-9]{3}$/.test(t) ? cleanLocode(t) : ''
 }
 
-export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean; invoicing: boolean }
+export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean; invoicing: boolean; phase?: number | null }
 
 /**
  * The lifecycle step lists (section 7). T4 replaces the rows with the 27 import and 25 export steps; this reads whatever the master holds,
  * so the counts follow automatically.
  */
 export async function loadSteps(): Promise<Step[]> {
-  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing, invoicing').eq('active', true).order('seq')
+  // SQL 2215: phase picks the next step on RKS's lists (the select without it is the fallback until 2215 is applied)
+  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing, invoicing, phase').eq('active', true).order('seq')
+  if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing, invoicing').eq('active', true).order('seq') as typeof res
   if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing').eq('active', true).order('seq') as typeof res
   if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code').eq('active', true).order('seq') as typeof res
   return ((res.data as Record<string, unknown>[] | null) ?? []).map((r) => ({
     id: s(r.id), direction: s(r.direction), mode: (r.mode ?? null) as string | null, seq: Number(r.seq) || 0, name: s(r.name), code: (r.code ?? null) as string | null,
-    optional: !!r.optional, closing: !!r.is_closing, invoicing: !!r.invoicing,
+    optional: !!r.optional, closing: !!r.is_closing, invoicing: !!r.invoicing, phase: r.phase == null ? null : Number(r.phase),
   }))
 }
 
