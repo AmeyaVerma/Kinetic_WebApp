@@ -28,3 +28,11 @@ Full = all must-haves, Partial = half or more, None = under half. Badge + missin
 - A paper counts unless rejected, waiting for a check (portal uploads) or past its valid-until date.
   Accepted portal papers count too: PAN card -> PAN, GST certificate -> GST, IEC certificate -> IEC, Company registration -> incorporation.
 - On 19 Dec no RKS party had a firm type or a KYC paper, so every local RKS customer reads None until papers go in.
+
+## Status at hand-over (19 Dec, 7:12 AM IST)
+- Pushed to main: dfae91c (code + SQL files). SQL 1500 applied on live; proof run: all 5 functions and 3 columns present,
+  lists per firm type correct, status counts RKS customers 238 None + 8 Not needed, Kinetic 230 None + 5 Not needed.
+  Checked as a staff login without masters rights (gets status, not the files) and as an Admin (firm type + tick saved,
+  then rolled back); another company's party returns nothing.
+- Left: look at the deployed site once Vercel has built dfae91c (party Documents tab card, booking header badge, invoice editor line).
+- Open question for Siddharth: Trust, HUF and Other have no approved list (they read None).
