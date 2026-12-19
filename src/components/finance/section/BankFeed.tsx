@@ -10,6 +10,8 @@ import { DateInput } from '../../ui/DateInput'
 import { Loading } from '../../ui/Loading'
 import { useFinanceAccess } from './financeAccess'
 import { FinanceExport, splitLabel } from './ui'
+import { BankMatchChip, BankMatchPanel, useBankMatches, type MatchLine } from './BankMatch'
+import { matchHover } from './bankMatchText'
 import type { ExportTable } from '../../reports/ops/exportReport'
 import {
   accountTag, addDays, balanceTrail, compactAmount, dailyFlow, dayLabel, feedLine, groupByDay, shortDate, sinceText, staleness, STALE_DAYS, STATUS_LABEL,
@@ -64,6 +66,12 @@ export function BankFeed() {
   const [dir, setDir] = useState<'all' | 'in' | 'out'>('all')
   const [onlyUncat, setOnlyUncat] = useState(false)
   const [q, setQ] = useState('')
+  // ERP matching (SQL 2010): who can see bank lines can match them; removing a match that recorded a payment is Admin only (it voids it)
+  const canMatch = canOpen
+  const [tick, setTick] = useState(0)
+  const [openLine, setOpenLine] = useState<MatchLine | null>(null)
+  const [onlySuggested, setOnlySuggested] = useState(false)
+  const matches = useBankMatches(addDays(today, -90), canMatch, tick)
 
   const load = useCallback(async () => {
     const floor = addDays(todayIst(), -90)
@@ -85,6 +93,7 @@ export function BankFeed() {
       setTxns(rows.map((x) => ({ txn_id: x.txn_id, account_id: x.account_id, date: x.date, amount: num(x.amount), direction: x.direction, status: x.status, description: x.description,
         payee: x.payee, reference: x.reference, currency: x.currency, first_seen_at: x.first_seen_at, removed_at: null })))
       setNow(Date.now())
+      setTick((t) => t + 1)
       return
     }
     const [s, acc, tx] = await Promise.all([
@@ -100,6 +109,7 @@ export function BankFeed() {
     setAccounts(((acc.data ?? []) as Account[]).map((x) => ({ ...x, balance: num(x.balance), bank_balance: x.bank_balance == null ? null : num(x.bank_balance) })))
     setTxns(((tx.data ?? []) as Txn[]).map((x) => ({ ...x, amount: num(x.amount) })))
     setNow(Date.now())
+    setTick((t) => t + 1)
   }, [showBalances])
 
   // While the page is open and visible: re-read the saved rows every 20 seconds, and tell the server an Admin is looking every minute.
@@ -139,7 +149,9 @@ export function BankFeed() {
   // The period and account set the chart and the totals; direction, unmatched and search narrow the list on top of that.
   const inPeriod = useMemo(() => (txns ?? []).filter((x) => (!account || x.account_id === account) && x.date >= from && x.date <= to), [txns, account, from, to])
   const shown = useMemo(() => inPeriod.filter((x) => (dir === 'all' || x.direction === dir) && (!onlyUncat || x.status === 'uncategorized')
-    && (!needle || `${x.description} ${x.payee} ${x.reference}`.toLowerCase().includes(needle))), [inPeriod, dir, onlyUncat, needle])
+    && (!onlySuggested || ((matches.state[x.txn_id]?.suggestions.length ?? 0) > 0 && Number(matches.state[x.txn_id]?.left ?? 0) > 0.005))
+    && (!needle || `${x.description} ${x.payee} ${x.reference}`.toLowerCase().includes(needle))), [inPeriod, dir, onlyUncat, onlySuggested, matches.state, needle])
+  const suggestedCount = useMemo(() => inPeriod.filter((x) => (matches.state[x.txn_id]?.suggestions.length ?? 0) > 0 && Number(matches.state[x.txn_id]?.left ?? 0) > 0.005).length, [inPeriod, matches.state])
   const days = useMemo(() => groupByDay(shown), [shown])
   const flow = useMemo(() => dailyFlow(inPeriod, from, to), [inPeriod, from, to])
 
@@ -156,8 +168,8 @@ export function BankFeed() {
   const net = sumBy(inPeriod.map((x) => ({ currency: x.currency, amount: x.direction === 'in' ? x.amount : -x.amount })))
   const shownNet = sumBy(shown.map((x) => ({ currency: x.currency, amount: x.direction === 'in' ? x.amount : -x.amount })))
   const newest = (id: string) => (txns ?? []).find((x) => x.account_id === id)?.date ?? null
-  const anyFilter = dir !== 'all' || onlyUncat || !!q || !!account
-  const clear = () => { setDir('all'); setOnlyUncat(false); setQ(''); setAccount('') }
+  const anyFilter = dir !== 'all' || onlyUncat || onlySuggested || !!q || !!account
+  const clear = () => { setDir('all'); setOnlyUncat(false); setOnlySuggested(false); setQ(''); setAccount('') }
   const build = (): ExportTable => ({
     title: 'Bank lines from Zoho',
     subtitle: [`${from} to ${to}`, account ? label(account) : 'All accounts'],
@@ -343,6 +355,12 @@ export function BankFeed() {
                 className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition ${onlyUncat ? 'border-warning bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-warning' : 'border-border text-text-2 hover:border-[color-mix(in_srgb,var(--warning)_60%,transparent)]'}`}>
                 Unmatched only
               </button>
+              {canMatch && !matches.missing && (
+                <button type="button" aria-pressed={onlySuggested} onClick={() => setOnlySuggested(!onlySuggested)} data-testid="bank-only-suggested"
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition ${onlySuggested ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:border-[color-mix(in_srgb,var(--accent)_50%,transparent)]'}`}>
+                  Suggested matches{suggestedCount ? ` (${suggestedCount})` : ''}
+                </button>
+              )}
               {active.length > 1 && (
                 <label className="flex h-8 items-center rounded-full border border-border bg-surface pl-3 text-[12px] focus-within:border-accent hover:border-[color-mix(in_srgb,var(--accent)_50%,transparent)]">
                   <span className="text-text-muted">Account</span>
@@ -382,7 +400,8 @@ export function BankFeed() {
                   const fresh = now - Date.parse(x.first_seen_at) < NEW_MS
                   const isIn = x.direction === 'in'
                   return (
-                    <li key={x.txn_id} className="flex items-center gap-3 border-t border-row-line px-5 py-3 first:border-t-0 hover:bg-surface-head">
+                    <li key={x.txn_id} className={`flex items-center gap-3 border-t border-row-line px-5 py-3 first:border-t-0 hover:bg-surface-head ${canMatch && !matches.missing ? 'cursor-pointer' : ''}`}
+                      onClick={canMatch && !matches.missing ? () => setOpenLine(x) : undefined} data-testid="bank-line">
                       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${isIn ? 'bg-[color-mix(in_srgb,var(--success)_13%,transparent)] text-success' : 'bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] text-danger'}`}>
                         {isIn ? <ArrowDownLeft size={17} aria-label="Money in" /> : <ArrowUpRight size={17} aria-label="Money out" />}
                       </span>
@@ -390,12 +409,13 @@ export function BankFeed() {
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="truncate text-[13px] font-semibold text-text">{x.payee || x.description || 'No payee'}</span>
                           {fresh && <span className="rounded-full bg-accent px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-accent-ink">New</span>}
-                          <StatusChip s={x.status} />
+                          <StatusChip s={x.status} title={canMatch && !matches.missing ? matchHover(x.status, x.amount, matches.state[x.txn_id]) : undefined} />
                         </p>
                         <p className="mt-0.5 truncate font-mono text-[11px] text-text-muted" title={x.description}>
                           {x.payee ? x.description.trim() : ''}{x.reference ? `${x.payee && x.description.trim() ? '  ·  ' : ''}Ref ${x.reference}` : ''}
                         </p>
                         {active.length > 1 && !account && <p className="mt-0.5 truncate text-[11px] text-text-2">{label(x.account_id)}</p>}
+                        {canMatch && !matches.missing && <BankMatchChip line={x} m={matches.state[x.txn_id]} onOpen={() => setOpenLine(x)} />}
                       </div>
                       <div className="shrink-0 text-right">
                         <p className={`text-[15px] font-bold tabular-nums ${isIn ? 'text-success' : 'text-danger'}`}>{isIn ? '+' : '−'} {amountIn(x.currency, x.amount, 2)}</p>
@@ -414,6 +434,10 @@ export function BankFeed() {
             </div>
           )}
         </section>
+      )}
+
+      {openLine && (
+        <BankMatchPanel line={openLine} m={matches.state[openLine.txn_id]} isAdmin={a.full} onClose={() => setOpenLine(null)} onChanged={() => void matches.reload()} />
       )}
 
       <p className="text-[11px] text-text-muted">
@@ -453,8 +477,8 @@ const STATUS_TONE: Record<string, string> = {
   manually_added: 'bg-surface-head text-text-2',
   excluded: 'bg-surface-head text-text-muted line-through',
 }
-function StatusChip({ s }: { s: string }) {
-  return <span className={`whitespace-nowrap rounded-full px-2 py-px text-[10.5px] font-semibold ${STATUS_TONE[s] ?? 'bg-surface-head text-text-2'}`}>{STATUS_LABEL[s] ?? s}</span>
+function StatusChip({ s, title }: { s: string; title?: string }) {
+  return <span title={title} className={`whitespace-nowrap rounded-full px-2 py-px text-[10.5px] font-semibold ${STATUS_TONE[s] ?? 'bg-surface-head text-text-2'}`}>{STATUS_LABEL[s] ?? s}</span>
 }
 
 /** A small area line of the last 30 days' statement balance; shape only, no axes. */
