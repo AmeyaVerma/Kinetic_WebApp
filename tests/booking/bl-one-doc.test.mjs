@@ -62,5 +62,17 @@ eq(st.detail.some((x) => x.includes('only the numbers listed with a seal, type o
 eq(decideOneDoc({ MBL: md }, [], '1 X 40HC').status, 'would add', 'a count typed with its type still reads as 1')
 eq(decideOneDoc({ MBL: md }, [], null).detail.some((x) => x.includes('no number of containers')), true, 'no booked count: added and noted')
 
+// 5. a document with no container number read (list on an attached sheet): the other is used alone, and it is noted
+const empty = read([it(40, 800, 'B/L NO: RKSHBL3'), it(40, 600, 'AS PER ATTACHED LIST')])
+const solo = decideOneDoc({ HBL_DRAFT: empty, MBL_DRAFT: md }, [], '1')
+eq([solo.status, solo.from, solo.ops.map((o) => o.no)], ['would add', ['MBL_DRAFT'], ['MSCU1234566']], 'blank HBL draft: MBL draft used alone')
+eq(solo.detail.some((x) => x.includes('no container number could be read on the HBL draft')), true, 'and it is noted')
+eq(decideOneDoc({ HBL_DRAFT: empty }, [], '1').detail[0].startsWith('no container number found'), true, 'only a blank document: nothing, said so')
+// 6. a typo on one draft (check digit fails): 9 in common against 10 booked is held, and the good number is flagged
+const h9 = read([it(40, 800, 'B/L NO: X1'), it(40, 600, 'MSCU1234566 SEAL: ML1 20GP 1 PKGS 100 KGS'), it(40, 580, 'CSNU2254140 SEAL: ML2 20GP 1 PKGS 100 KGS')])
+const m9 = read([it(40, 800, 'B/L NO: X2'), it(40, 600, 'MSCU1234566 SEAL: ML1 20GP 1 PKGS 100 KGS'), it(40, 580, 'CSGU2254140 SEAL: ML2 20GP 1 PKGS 100 KGS')])
+const typo = decideOneDoc({ HBL_DRAFT: h9, MBL_DRAFT: m9 }, [], '2')
+eq([typo.status, typo.flags.length], ['count differs', 1], 'a typo on one draft holds the booking and flags the number')
+
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('bl-one-doc: all passed')

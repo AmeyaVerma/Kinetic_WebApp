@@ -137,6 +137,8 @@ export interface OneDocPlan {
   source: 'all numbers' | 'container table'
   /** set when the count differs from the booking's number of containers: nothing is added and this says why */
   held: string | null
+  /** a document that showed no container number and was left out */
+  note: string | null
 }
 
 /**
@@ -163,8 +165,13 @@ const plural = (n: number) => `${n} container${n === 1 ? '' : 's'}`
 export function oneDocPlan(reads: Partial<Record<DocSlot, BlRead | null | undefined>>, want: number | null = null): OneDocPlan | null {
   const ok = (s: DocSlot) => { const r = reads[s]; return r && !r._scanned ? r : null }
   if (ok('HBL') && ok('MBL')) return null
-  const hs: DocSlot | null = ok('HBL') ? 'HBL' : ok('HBL_DRAFT') ? 'HBL_DRAFT' : null
-  const ms: DocSlot | null = ok('MBL') ? 'MBL' : ok('MBL_DRAFT') ? 'MBL_DRAFT' : null
+  // a document on which no container number could be read (a list on an attached sheet, a picture) neither confirms nor contradicts:
+  // the other document is used alone, and the note says so
+  const some = (s: DocSlot) => !!ok(s) && containersAnywhere(ok(s)!).length > 0
+  const blankDocs = (['HBL', 'MBL', 'HBL_DRAFT', 'MBL_DRAFT'] as DocSlot[]).filter((s) => ok(s) && !some(s))
+  const hs: DocSlot | null = some('HBL') ? 'HBL' : some('HBL_DRAFT') ? 'HBL_DRAFT' : null
+  const ms: DocSlot | null = some('MBL') ? 'MBL' : some('MBL_DRAFT') ? 'MBL_DRAFT' : null
+  const note = blankDocs.length && (hs || ms) ? `no container number could be read on the ${blankDocs.map((s) => DOC_NAME[s]).join(' or ')}, so the ${DOC_NAME[(hs ?? ms)!]}${hs && ms ? ` and ${DOC_NAME[ms]}` : ''} ${hs && ms ? 'were' : 'was'} used` : null
   const countOf = (s: DocSlot) => ({ slot: s, all: containersAnywhere(ok(s)!).length, table: tableNos(ok(s)!).length })
   if (hs && ms) {
     const h = ok(hs)!; const m = ok(ms)!
@@ -173,18 +180,18 @@ export function oneDocPlan(reads: Partial<Record<DocSlot, BlRead | null | undefi
     const counts = [countOf(hs), countOf(ms)]
     const shared = on.both.map((b) => b.no)
     const tb = tableNos(h).filter((n) => tableNos(m).includes(n))
-    if (want == null || shared.length === want) return { from: [hs, ms], boxes: on.both, flags, counts, source: 'all numbers', held: null }
-    if (tb.length === want) return { from: [hs, ms], boxes: on.both.filter((b) => tb.includes(b.no)), flags, counts, source: 'container table', held: null }
-    return { from: [hs, ms], boxes: [], flags, counts, source: 'all numbers', held: `the ${DOC_NAME[hs]} and ${DOC_NAME[ms]} have ${plural(shared.length)} in common, the booking says ${want}` }
+    if (want == null || shared.length === want) return { from: [hs, ms], boxes: on.both, flags, counts, source: 'all numbers', held: null, note }
+    if (tb.length === want) return { from: [hs, ms], boxes: on.both.filter((b) => tb.includes(b.no)), flags, counts, source: 'container table', held: null, note }
+    return { from: [hs, ms], boxes: [], flags, counts, source: 'all numbers', note, held: `the ${DOC_NAME[hs]} and ${DOC_NAME[ms]} have ${plural(shared.length)} in common, the booking says ${want}` }
   }
   const one = hs ?? ms
-  if (!one) return null
+  if (!one) return blankDocs.length ? { from: [blankDocs[0]], boxes: [], flags: [], counts: blankDocs.map((s) => ({ slot: s, all: 0, table: 0 })), source: 'all numbers', held: null, note: null } : null
   const r = ok(one)!
   const all = containersOnOne(r)
   const tab = tableNos(r)
   const counts = [countOf(one)]
-  if (want == null || all.length === want) return { from: [one], boxes: all, flags: [], counts, source: 'all numbers', held: null }
-  if (tab.length === want) return { from: [one], boxes: all.filter((b) => tab.includes(b.no)), flags: [], counts, source: 'container table', held: null }
+  if (want == null || all.length === want) return { from: [one], boxes: all, flags: [], counts, source: 'all numbers', held: null, note }
+  if (tab.length === want) return { from: [one], boxes: all.filter((b) => tab.includes(b.no)), flags: [], counts, source: 'container table', held: null, note }
   const seen = all.length === tab.length ? plural(all.length) : `${plural(all.length)} (${tab.length} listed with a seal, type or weight)`
-  return { from: [one], boxes: [], flags: [], counts, source: 'all numbers', held: `the ${DOC_NAME[one]} has ${seen}, the booking says ${want}` }
+  return { from: [one], boxes: [], flags: [], counts, source: 'all numbers', note, held: `the ${DOC_NAME[one]} has ${seen}, the booking says ${want}` }
 }

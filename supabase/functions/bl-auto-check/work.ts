@@ -107,7 +107,7 @@ export function decideOneDoc(reads: Partial<Record<DocSlot, BlRead | null>>, row
   // booking, if not, inform us"): a count that differs holds the fill and is reported; a booking with no number of containers is noted
   if (p.held) {
     const countIssue = `${p.held}, so nothing was added`
-    return { from: p.from, ops: [], boxes: [], flags, countIssue, status: 'count differs', detail: [`Container count differs: ${countIssue}`, ...flagLines] }
+    return { from: p.from, ops: [], boxes: [], flags, countIssue, status: 'count differs', detail: [`Container count differs: ${countIssue}`, ...flagLines, ...(p.note ? [p.note] : [])] }
   }
   const ops = containerFillOps(rows, p.boxes)
   const boxes = ops.map((op) => {
@@ -118,6 +118,7 @@ export function decideOneDoc(reads: Partial<Record<DocSlot, BlRead | null>>, row
     ...(p.boxes.length ? [] : [`no container number found ${from}`]),
     ...boxes.map((b) => `${b.no} ${b.how === 'add' ? 'added' : 'empty details filled'} ${from}`),
     ...flagLines,
+    ...(p.note ? [p.note] : []),
     ...(p.source === 'container table' ? [`only the numbers listed with a seal, type or weight were taken (other numbers on the page left out)`] : []),
     ...(want == null ? ['the booking has no number of containers, so the count was not checked'] : []),
   ]
