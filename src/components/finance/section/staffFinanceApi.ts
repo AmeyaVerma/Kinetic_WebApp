@@ -3,7 +3,7 @@ import type { Feed } from './financeApi'
 import type { ApDoc, ArDoc, Receipt } from './staffFinanceCalc'
 
 /**
- * RKS staff Finance reads (SQL 1960). Every list comes from a server function that checks the person's Finance box and leaves out
+ * RKS staff Finance reads (SQL 1980). Every list comes from a server function that checks the person's Finance box and leaves out
  * sell rates, rebates, costing, GP and margins; the booking behind a Zoho document is filled in only for those who may see Zoho by
  * booking. Admin reads the same lists (and gets totals on screen).
  */
@@ -15,7 +15,7 @@ const strOrNull = (v: unknown) => (v == null || v === '' ? null : String(v))
 
 function fail<T>(e: { message?: string; code?: string } | null): Feed<T> {
   const m = e?.message ?? 'The figures could not be read.'
-  if (e?.code === 'PGRST202' || /could not find the function/i.test(m)) return { state: 'waiting', on: 'engine', what: 'The staff Finance lists (SQL 1960)' }
+  if (e?.code === 'PGRST202' || /could not find the function/i.test(m)) return { state: 'waiting', on: 'engine', what: 'The staff Finance lists (SQL 1980)' }
   return { state: 'error', message: m }
 }
 

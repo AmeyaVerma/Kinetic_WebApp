@@ -1,4 +1,4 @@
--- 1960 — RKS staff Finance (Ameya, 19 Dec): "hide sensitive things like sell and rebate and gp net profit all of that, but sales from
+-- 1980 — RKS staff Finance (Ameya, 19 Dec): "hide sensitive things like sell and rebate and gp net profit all of that, but sales from
 -- system and purchase from zoho are already given to them, receivables, debtors, creditors, all this can be shown to the staff".
 --
 -- Adds money lists a ticked staff member may read, with NO sell rate, rebate, cost line, GP, margin or net profit in them:
@@ -11,7 +11,7 @@
 -- (where purchases carry the booking no.), are shown only to the people who may see Zoho by booking (Admins and the viewers list, 1950).
 --
 -- One new box pair, fin.sales_register.view / .use (not a profit key: profit_key() only blocks fin.sales and fin.sales.*). It is
--- given to Sudarshan only (Ameya: "only me and sudarshan sir"). Nothing is written by the functions. Undo: 1960_undo.sql.
+-- given to Sudarshan only (Ameya: "only me and sudarshan sir"). Nothing is written by the functions. Undo: 1980_undo.sql.
 
 insert into public.access_catalogue (key, company, page, label, kind, requires, sort) values
   ('fin.sales_register.view', 'rks', 'Finance', 'Sales register: invoices, debit and credit notes (ERP and Zoho), totals only, no GP: see', 'view', null, 3008),
@@ -172,7 +172,7 @@ on conflict (company_id, key) do nothing;
 -- Ameya (19 Dec): the staff Finance screen is for him and Sudarshan Birwedkar only. Sudarshan gets the see boxes (no downloads,
 -- matching his other Finance boxes today). Admins need no box.
 insert into public.access_grants (tenant_id, user_id, key, granted_by)
-select t.id, 'be7d3715-3883-4584-82d2-323e96d64cc8'::uuid, k.key, '1960: Ameya, staff Finance for Sudarshan'
+select t.id, 'be7d3715-3883-4584-82d2-323e96d64cc8'::uuid, k.key, '1980: Ameya, staff Finance for Sudarshan'
   from public.tenants t cross join (values ('fin.sales_register.view'), ('fin.bank.view')) k(key)
  where public.is_rks_tenant(t.id)
    and exists (select 1 from public.profiles p where p.id = 'be7d3715-3883-4584-82d2-323e96d64cc8'::uuid)

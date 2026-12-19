@@ -1,5 +1,5 @@
 /**
- * RKS staff Finance (SQL 1960, Ameya 19 Dec): the plain arithmetic behind the Overview, Receivables, Payables and the new reports,
+ * RKS staff Finance (SQL 1980, Ameya 19 Dec): the plain arithmetic behind the Overview, Receivables, Payables and the new reports,
  * kept apart from React so tests/finance/staff-calc.test.mjs can check it. Nothing here works out a sell rate, cost, GP or margin:
  * it only ages balances, groups documents by party or month, and counts. Sales and purchase TOTALS are Admin only (Ameya:
  * "sales and purchase total only for admin"), so `registerTotals` answers null for staff and the screens show counts instead.

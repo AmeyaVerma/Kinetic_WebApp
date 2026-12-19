@@ -16,7 +16,7 @@ import {
 /**
  * RKS Finance for staff (Ameya, 19 Dec): "make a screen for finance that shows the important things to staff too while the gp is hidden",
  * "each card, report, button should be pressable". Overview, Sales register, Receivables (debtors), Payables (creditors), Purchase register
- * and the reports below. Every list comes from SQL 1960, which has no sell rate, rebate, cost line, GP or margin. Sales and purchase TOTALS
+ * and the reports below. Every list comes from SQL 1980, which has no sell rate, rebate, cost line, GP or margin. Sales and purchase TOTALS
  * are Admin only ("sales and purchase total only for admin"): staff see the documents and their counts; receivable and payable balances
  * (debtors, creditors) are shown to staff. The page is open to Admins and to the staff an Admin ticks (Ameya: him and Sudarshan).
  */

@@ -1,6 +1,6 @@
--- 1960 proof: run on live in a block that is rolled back, so nothing stays. Applies 1960 and checks it.
+-- 1980 proof: run on live in a block that is rolled back, so nothing stays. Applies 1980 and checks it.
 begin;
-\i supabase/migrations/1960_rks_staff_finance.sql
+\i supabase/migrations/1980_rks_staff_finance.sql
 create temp table proof(n int, what text, ok boolean, detail text);
 insert into proof select 1, 'functions are there', count(*) = 5, string_agg(proname, ', ')
   from pg_proc where pronamespace = 'public'::regnamespace and proname in ('fin_staff_ar', 'fin_staff_ap', 'fin_staff_receipts', '_fin_staff_zoho_status', 'zoho_bank_lines_staff');

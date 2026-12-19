@@ -23,7 +23,7 @@ const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZ
 const BankFeed = lazy(() => import('./BankFeed').then((m) => ({ default: m.BankFeed })))
 // 19 Dec (Ameya): Zoho sales and purchases matched to bookings, Admins and Sudarshan only (SQL 1950)
 const ZohoByBooking = lazy(() => import('./ZohoByBooking').then((m) => ({ default: m.ZohoByBooking })))
-// 19 Dec (Ameya): RKS Finance for staff with GP hidden (SQL 1960): Overview, Sales register, debtors, creditors, purchase register
+// 19 Dec (Ameya): RKS Finance for staff with GP hidden (SQL 1980): Overview, Sales register, debtors, creditors, purchase register
 const FinanceOverview = lazy(() => import('./StaffFinance').then((m) => ({ default: m.FinanceOverview })))
 const SalesRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.SalesRegister })))
 const StaffReceivables = lazy(() => import('./StaffFinance').then((m) => ({ default: m.StaffReceivables })))
@@ -96,7 +96,7 @@ export function FinancePage() {
       {!pathname.endsWith('/no-dues') && <FilterBar />}
       <Suspense fallback={<div className="py-10"><Loading /></div>}>
         <Routes>
-          {/* 1960: on RKS, someone without the Home box (GP) starts on the Overview, which has no GP */}
+          {/* 1980: on RKS, someone without the Home box (GP) starts on the Overview, which has no GP */}
           <Route index element={rks && a.loaded && !a.see('fin.home') && OVERVIEW_STEMS.some((x) => a.see(x)) ? <KeepSearch to="/finance/overview" />
             : <FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
           {/* final decisions: Overview is part of Home; Agents moved to the SOA page */}
@@ -109,7 +109,7 @@ export function FinancePage() {
           <Route path="payables" element={<FinRoute stem="fin.payables">{rks ? <StaffPayables /> : <Payables />}</FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases">{rks ? <PurchaseRegister /> : <Purchases />}</FinRoute>} />
           <Route path="agents" element={<Navigate to="/soa" replace />} />
-          {/* 1960: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
+          {/* 1980: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
           <Route path="bank" element={rks ? <FinRoute stem="fin.bank"><BankPage /></FinRoute> : <BankPage />} />
           <Route path="zoho-bookings" element={<ZohoByBooking />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />

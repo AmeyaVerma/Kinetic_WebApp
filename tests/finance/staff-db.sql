@@ -1,4 +1,4 @@
--- SQL 1960 (RKS staff Finance) on a bare local Postgres with stand-ins for Supabase.   bash tests/finance/staff-db.sh
+-- SQL 1980 (RKS staff Finance) on a bare local Postgres with stand-ins for Supabase.   bash tests/finance/staff-db.sh
 \set ON_ERROR_STOP 1
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
@@ -118,8 +118,8 @@ insert into public.zoho_bank_txns (tenant_id, txn_id, account_id, date, amount, 
   (:rks, 'T1', 'A1', current_date - 2, 59000, 'in', 'categorized', 'ACME payment', 'ACME', 'UTR2', 'INR'),
   (:kin, 'TK', 'A9', current_date - 2, 1, 'in', 'categorized', 'k', '', '', 'INR');
 
-\i supabase/migrations/1960_rks_staff_finance.sql
-\i supabase/migrations/1960_rks_staff_finance.sql
+\i supabase/migrations/1980_rks_staff_finance.sql
+\i supabase/migrations/1980_rks_staff_finance.sql
 
 create temp table r(n serial, what text, ok boolean, got text);
 grant all on r to public; grant all on sequence r_n_seq to public;
@@ -175,7 +175,7 @@ reset role;
 
 insert into r(what, ok, got) select 'anon cannot call', not has_function_privilege('anon', 'public.fin_staff_ar(text,date,date)', 'execute') and not has_function_privilege('anon', 'public.zoho_bank_lines_staff(date,date)', 'execute'), null;
 
-\i supabase/migrations/1960_undo.sql
+\i supabase/migrations/1980_undo.sql
 insert into r(what, ok, got) select 'undo removes the functions and boxes', not exists (select 1 from pg_proc where proname in ('fin_staff_ar', 'fin_staff_ap', 'fin_staff_receipts', 'zoho_bank_lines_staff'))
   and not exists (select 1 from public.access_grants where key in ('fin.sales_register.view', 'fin.bank.view')) and pg_get_functiondef('public.zoho_bank_feed_status'::regproc) not like '%fin.bank.view%', null;
 

@@ -1,4 +1,4 @@
-// RKS staff Finance (SQL 1960, Ameya 19 Dec): the arithmetic behind the staff screens, and the rule that staff never get a sales or
+// RKS staff Finance (SQL 1980, Ameya 19 Dec): the arithmetic behind the staff screens, and the rule that staff never get a sales or
 // purchase total. Run: node tests/finance/staff-calc.test.mjs
 import { readFileSync } from 'node:fs'
 import { AGE_BUCKETS, ageing, bucketOf, byParty, collectionSpeed, daysLate, dueByWeek, fyQuarter, inrShort, monthsBetween, perMonth, registerTotals, STAFF_REPORTS, zohoDocUrl } from '../../src/components/finance/section/staffFinanceCalc.ts'
@@ -51,7 +51,7 @@ for (const r of STAFF_REPORTS) if (!screen.includes(`'${r.key}': () =>`) && !scr
 // the staff screens never ask for sell rates, costing, rebates or GP
 const api = readFileSync(new URL('../../src/components/finance/section/staffFinanceApi.ts', import.meta.url), 'utf8')
 const code = (api + screen).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
-eq([...code.matchAll(/(rpc|from)\('([a-z_]+)'/g)].map((m) => m[2]).filter((n) => !['fin_staff_ar', 'fin_staff_ap', 'fin_staff_receipts'].includes(n)), [], 'staff screens read only the 1960 lists')
+eq([...code.matchAll(/(rpc|from)\('([a-z_]+)'/g)].map((m) => m[2]).filter((n) => !['fin_staff_ar', 'fin_staff_ap', 'fin_staff_receipts'].includes(n)), [], 'staff screens read only the 1980 lists')
 eq(/bookingProfit|profitByMonth|\brebates\(|agentProfit|ownerFigures|ff_booking_money|costing/.test(code), false, 'staff screens use no profit, rebate or costing source')
 // staff never see a sales or purchase total: each total on those two registers is behind a.full
 for (const m of screen.matchAll(/label: '(Sales|Purchases)[^']*\(₹[^']*'/g)) if (!m[0].includes('Admin')) { console.error('FAIL a sales or purchase amount column is not marked Admin', m[0]); bad++ }

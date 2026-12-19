@@ -1,4 +1,4 @@
--- Undo 1960. Takes the staff Finance lists and the two boxes away, and puts the bank feed's status and ping back to Admin only (as 1890).
+-- Undo 1980. Takes the staff Finance lists and the two boxes away, and puts the bank feed's status and ping back to Admin only (as 1890).
 drop function if exists public.fin_staff_ar(text, date, date);
 drop function if exists public.fin_staff_ap(text, date, date);
 drop function if exists public.fin_staff_receipts(date, date);

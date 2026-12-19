@@ -13,7 +13,7 @@ import { STAFF_REPORTS } from './staffFinanceCalc'
 export type FinStem =
   | 'fin.home' | 'fin.unmatched_bills' | 'fin.overview' | 'fin.booking_profit' | 'fin.sales' | 'fin.receivables' | 'fin.payables'
   | 'fin.purchases' | 'fin.agents' | 'fin.taxes' | 'fin.no_dues' | 'fin.drill' | `fin.rep.${string}`
-  // 1960 (RKS staff Finance, Ameya 19 Dec): the sales register without GP, and the bank lines without balances
+  // 1980 (RKS staff Finance, Ameya 19 Dec): the sales register without GP, and the bank lines without balances
   | 'fin.sales_register' | 'fin.bank'
 
 /** Each menu path and the box that opens it. */
@@ -22,11 +22,11 @@ export const FIN_PATH_STEM: Record<string, FinStem> = {
   payables: 'fin.payables', purchases: 'fin.purchases', taxes: 'fin.taxes', 'no-dues': 'fin.no_dues',
   // RKS invoice payment reports (SQL 1611): same box as Receivables
   'invoice-payments': 'fin.receivables',
-  // 1960: RKS only (the menu and routes check the company); sales register with no GP, and bank lines without balances
+  // 1980: RKS only (the menu and routes check the company); sales register with no GP, and bank lines without balances
   'sales-register': 'fin.sales_register', bank: 'fin.bank',
 }
 
-/** 1960: the RKS Overview (money in and out, no GP) opens for anyone holding one of these. */
+/** 1980: the RKS Overview (money in and out, no GP) opens for anyone holding one of these. */
 export const OVERVIEW_STEMS: FinStem[] = ['fin.receivables', 'fin.payables', 'fin.sales_register', 'fin.purchases']
 /* Final decisions (15 Dec): Overview merged into Home (its box still opens Home) and the Agents tab removed (the SOA page has agent
    balances and rebate due). The fin.overview and fin.agents boxes stay in Detailed access so saved ticks still read. */
@@ -35,7 +35,7 @@ export const OVERVIEW_STEMS: FinStem[] = ['fin.receivables', 'fin.payables', 'fi
 export const FIN_REPORT_KEYS = ['gp-per-teu', 'fx-gain-loss', 'leakage', 'cash-forecast', 'tds', 'unbilled-jobs', 'margin-alerts', 'cash-collections', 'agent-scorecard', 'customer-profitability']
 
 /**
- * 1960 (RKS only): the staff reports, each opened by its area's page box rather than a box of its own, so one tick covers the area.
+ * 1980 (RKS only): the staff reports, each opened by its area's page box rather than a box of its own, so one tick covers the area.
  * The list with labels is STAFF_REPORTS in staffFinanceCalc.ts (plain TypeScript, so the menu need not load the screens).
  */
 export const STAFF_REPORT_STEM: Record<string, FinStem> = Object.fromEntries(STAFF_REPORTS.map((r) => [r.key, r.stem]))
