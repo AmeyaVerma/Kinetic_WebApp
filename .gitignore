@@ -28,3 +28,6 @@ supabase/.temp/
 .env.test
 .render-tmp/
 tests/tabreturn/.out.mjs
+
+# scripts/baseline/compare-with-live.mjs output
+baseline-check/
