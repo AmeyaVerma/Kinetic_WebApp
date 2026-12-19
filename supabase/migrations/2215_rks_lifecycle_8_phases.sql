@@ -20,6 +20,9 @@
 --    "Booking request received" as its next step. ff_recompute_lifecycle writes it to lc_next (Bookings list, DSR, Home read it).
 --    A company whose steps have no phase keeps the old rule (first open required step).
 -- 5) tick_ff_step: "This date is earlier than the step before" now compares only with steps of the same phase.
+-- 6) (Ameya 20 Dec, "Merge, exports close on payment") An RKS export closes once its invoices are paid: the containers' empty return
+--    is no longer checked on exports (the export step is switched off). Imports still need every container's empty drop off.
+--    Kinetic keeps both checks.
 -- No owner is set or shown. Undo: 2215_undo.sql.
 begin;
 
@@ -134,6 +137,20 @@ begin
   if position('x.phase is not distinct from st.phase' in d) = 0 then
     d := replace(d, 'and x.seq < st.seq order by x.seq desc limit 1', 'and x.seq < st.seq and x.phase is not distinct from st.phase order by x.seq desc limit 1');
     if position('x.phase is not distinct from st.phase' in d) = 0 then raise exception '2215: tick_ff_step is not as expected; nothing changed'; end if;
+    execute d;
+  end if;
+end $$;
+
+-- 6) RKS exports close on payment
+do $$
+declare d text;
+begin
+  d := pg_get_functiondef('public.rks_close_blockers(uuid)'::regprocedure);
+  if position('2215: RKS exports' in d) = 0 then
+    d := replace(d, '  if not v_step and (v_n = 0 or v_back < v_n) then',
+                    '  -- 2215: RKS exports close on payment (no empty return check)' || chr(10) ||
+                    '  if not (s.booking_type = ''Export'' and public.is_rks_tenant(s.tenant_id)) and not v_step and (v_n = 0 or v_back < v_n) then');
+    if position('2215: RKS exports' in d) = 0 then raise exception '2215: rks_close_blockers is not as expected; nothing changed'; end if;
     execute d;
   end if;
 end $$;

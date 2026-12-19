@@ -44,6 +44,15 @@ begin
   execute d;
 end $$;
 
+do $$
+declare d text;
+begin
+  d := pg_get_functiondef('public.rks_close_blockers(uuid)'::regprocedure);
+  d := replace(d, '  -- 2215: RKS exports close on payment (no empty return check)' || chr(10), '');
+  d := replace(d, 'if not (s.booking_type = ''Export'' and public.is_rks_tenant(s.tenant_id)) and not v_step', 'if not v_step');
+  execute d;
+end $$;
+
 drop function if exists public.ff_lc_next_step(uuid);
 alter table public.lifecycle_steps drop column if exists phase;
 
