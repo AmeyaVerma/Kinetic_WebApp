@@ -17,6 +17,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { ZohoLastRun } from './ZohoLastRun'
 import { pushInvoiceToZoho } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
+import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { DocsMissingCell } from './DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
@@ -123,6 +124,10 @@ export function InvoicingPanel({
   // RKS: balance due on each issued Tax Invoice and Debit Note, and the Receipts dialog (record a payment from the booking)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
+  // SQL 1940 (Ameya 19 Dec): an Admin can delete a created RKS invoice (Tax Invoice, Debit or Credit Note), with a reason; drafts keep
+  // their own Delete inside the editor. The database checks the role and refuses one that is in Zoho.
+  const [deleteFor, setDeleteFor] = useState<string | null>(null)
+  const mayAdminDelete = isRksPanel && sellAdmin
   // 1530 (change 10): what each open sales proforma still lacks before its Tax Invoice (RKS bookings)
   const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
   // 1520 (change 2): TDS deducted on this booking, and is the customer's TDS letter in?
@@ -291,6 +296,7 @@ export function InvoicingPanel({
 
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
+        {deleteFor && <AdminDeleteInvoiceDialog invoiceId={deleteFor} onClose={() => setDeleteFor(null)} onDeleted={() => { setDeleteFor(null); void load() }} />}
         <table className="w-full min-w-[820px] text-left text-sm">
           <thead>
             <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -337,6 +343,7 @@ export function InvoicingPanel({
                         {i.zoho_invoice_id
                           ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="text-heading hover:underline">Zoho ↗</a>
                           : i.locked_at && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
+                        {mayAdminDelete && i.locked_at && i.type === 'AR' && <button type="button" data-testid="admin-delete-invoice" className="font-semibold text-red-600 hover:underline" title="Admin: delete this invoice (with a reason)" onClick={() => setDeleteFor(i.id)}>Delete</button>}
                       </span>
                     ) : <span className="text-xs text-muted">{i.zoho_invoice_id ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="hover:underline">Zoho ↗</a> : '—'}</span>}
                   </td>
