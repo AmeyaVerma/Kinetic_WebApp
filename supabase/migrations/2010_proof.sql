@@ -1,4 +1,4 @@
--- Read-only checks after 1980. Each row should say ok = true.
+-- Read-only checks after 2010. Each row should say ok = true.
 select 'links table, empty, RLS on' as check, (select relrowsecurity from pg_class where oid = 'public.bank_txn_links'::regclass)
        and (select count(*) = 0 from public.bank_txn_links) as ok
 union all select 'doors exist', count(*) = 9 from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'

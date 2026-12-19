@@ -64,7 +64,7 @@ export function BankFeed() {
   const [dir, setDir] = useState<'all' | 'in' | 'out'>('all')
   const [onlyUncat, setOnlyUncat] = useState(false)
   const [q, setQ] = useState('')
-  // ERP matching (SQL 1980): who can see bank lines can match them; removing a match that recorded a payment is Admin only (it voids it)
+  // ERP matching (SQL 2010): who can see bank lines can match them; removing a match that recorded a payment is Admin only (it voids it)
   const canMatch = canOpen
   const [tick, setTick] = useState(0)
   const [openLine, setOpenLine] = useState<MatchLine | null>(null)

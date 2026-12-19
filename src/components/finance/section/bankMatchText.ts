@@ -1,4 +1,4 @@
-/** Words and shapes for bank matching (SQL 1980). Kept apart from the screens so tests/finance/bank-match.test.mjs can check them. */
+/** Words and shapes for bank matching (SQL 2010). Kept apart from the screens so tests/finance/bank-match.test.mjs can check them. */
 export interface BankLink {
   id: string; kind: 'receipt' | 'booking' | 'bill'; amount: number; booking_id: string | null; booking_ref: string | null
   invoice_id: string | null; receipt_id: string | null; bill_source: 'erp' | 'zoho' | null; bill_ref: string | null

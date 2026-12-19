@@ -160,7 +160,7 @@ function ZohoBillsOfBooking({ id }: { id: string }) {
 }
 
 /**
- * 1980 (19 Dec, Ameya): the bank lines matched to this booking or its invoices (money in and out), for people who can see bank lines.
+ * 2010 (19 Dec, Ameya): the bank lines matched to this booking or its invoices (money in and out), for people who can see bank lines.
  * They show what was paid; profit above does not change (it counts the invoices and bills).
  */
 interface BankRow { id: string; kind: 'receipt' | 'booking' | 'bill'; direction: 'in' | 'out'; amount: number; doc_no: string | null; party: string | null; date: string; payee: string; reference: string; note: string | null; by: string | null }

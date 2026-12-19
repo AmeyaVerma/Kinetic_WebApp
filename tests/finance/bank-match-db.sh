@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SQL 1980 (bank matching) against a throwaway database on a local Postgres. Run from the repo root.
+# SQL 2010 (bank matching) against a throwaway database on a local Postgres. Run from the repo root.
 set -euo pipefail
 db="bank_match_test_$$"
 psql -v ON_ERROR_STOP=1 -qc "create database $db" postgres

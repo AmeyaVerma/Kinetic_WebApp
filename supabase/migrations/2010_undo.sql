@@ -1,10 +1,10 @@
--- Undo 1980 (bank matching). Payments that were recorded through a bank match stay as payments (voids and receipts are untouched);
+-- Undo 2010 (bank matching). Payments that were recorded through a bank match stay as payments (voids and receipts are untouched);
 -- only the links, the suggestions and the screens' doors go. The tax invoice gate goes back to asking a payment advice file for every payment.
 begin;
 drop trigger if exists bank_receipt_follow on public.invoice_receipts;
 drop trigger if exists bank_receipt_follow_del on public.invoice_receipts;
 
--- the gate as it was before 1980 (live body on 19 Dec)
+-- the gate as it was before 2010 (live body on 19 Dec)
 create or replace function public._rks_pay_missing(p_inv uuid) returns text[]
 language plpgsql stable security definer set search_path to 'public' as $function$
 declare i public.invoices%rowtype; m text[] := '{}'; v_cash int; v_noadv int; v_noref int;

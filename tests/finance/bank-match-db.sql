@@ -1,4 +1,4 @@
--- SQL 1980 (bank matching) on a bare local Postgres with stand-ins for Supabase.   bash tests/finance/bank-match-db.sh
+-- SQL 2010 (bank matching) on a bare local Postgres with stand-ins for Supabase.   bash tests/finance/bank-match-db.sh
 \set ON_ERROR_STOP 1
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
@@ -17,6 +17,7 @@ create or replace function public.acc_gate(k text, legacy boolean) returns boole
   select case when k = 'fin.bank.view' then coalesce(current_setting('t.bank', true), '') = 'on'
               when k = 'acc.receipts.use' then public.auth_role() in ('admin', 'finance')
               when k = 'acc.receipts.void.use' then public.auth_role() = 'admin' else coalesce(legacy, false) end $$;
+create or replace function public.can(k text) returns boolean language sql stable as $$ select public.acc_gate(k, false) $$;
 create table public.ff_shipments (id uuid primary key default gen_random_uuid(), tenant_id uuid, ref text, hbl_no text, mbl_no text, deleted_at timestamptz);
 create table public.invoices (id uuid primary key default gen_random_uuid(), tenant_id uuid, type text default 'AR', doc_kind text, status text,
   deleted_at timestamptz, is_test boolean default false, cancelled_at timestamptz, erp_ref text, invoice_no text, proforma_no text, zoho_invoice_number text,
@@ -36,7 +37,7 @@ create table public.zoho_bank_txns (tenant_id uuid not null references public.te
 create or replace function public._invoice_balance(p uuid) returns numeric language sql stable as $$
   select round(coalesce(i.grand_total, i.total_inr, 0) - coalesce((select sum(r.amount + r.tds_amount) from public.invoice_receipts r where r.invoice_id = i.id and r.voided_at is null), 0), 2)
     from public.invoices i where i.id = p $$;
--- record_receipt / void_receipt: the parts 1980 relies on (the box, the balance, the voiding)
+-- record_receipt / void_receipt: the parts 2010 relies on (the box, the balance, the voiding)
 create or replace function public.record_receipt(p_invoice uuid, p_on date, p_amount numeric, p_mode text, p_reference text, p_tds numeric, p_tds_cert text,
   p_proof_path text, p_proof_name text, p_note text) returns jsonb language plpgsql security definer set search_path = public as $$
 declare i public.invoices; v_id uuid;
@@ -57,7 +58,7 @@ begin
   return '{}'::jsonb;
 end $$;
 
-\i supabase/migrations/1980_bank_matching.sql
+\i supabase/migrations/2010_bank_matching.sql
 
 -- data ------------------------------------------------------------------------------------------------------------------------
 insert into public.tenants values ('11111111-1111-1111-1111-111111111111'), ('22222222-2222-2222-2222-222222222222');

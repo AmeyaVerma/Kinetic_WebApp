@@ -26,7 +26,7 @@ import type { ReceiptInvoice } from './ReceiptsDialog'
  * leaves the job on the pending lists. The database (1611) refuses a receipt with no UTR or no payment advice, and refuses the Tax Invoice
  * while anything is missing, unless an Admin allows it with a reason (it then still shows on the No payment / No TDS declaration lists).
  *
- * 19 Dec (Ameya, SQL 1980): the bank line is picked from the live bank feed's money in that is not matched yet, best match for this invoice first
+ * 19 Dec (Ameya, SQL 2010): the bank line is picked from the live bank feed's money in that is not matched yet, best match for this invoice first
  * (amount, invoice or booking no. in the bank text, customer name). Paid then records the payment matched to that line, and "if we match a
  * payment from the live bank, there is no need to upload a payment advise file". Without a bank line the advice file is still needed.
  */
@@ -136,7 +136,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const letterIn = letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
   const needLetter = how === 'without' && tdsNow > 0
   const fromBank = confirmedBy !== '' && confirmedBy !== 'hand'
-  // a payment matched to a live bank line needs no payment advice file (SQL 1980)
+  // a payment matched to a live bank line needs no payment advice file (SQL 2010)
   const hasAdvice = !!file || fromBank
   const hasUtr = utr.trim().length > 0
   const confirmed = confirmedBy !== ''
@@ -144,7 +144,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // Pending saves the payment only when it is confirmed (then only the TDS declaration can be left); otherwise it just closes and nothing is saved
   const pendingSaves = canRecord && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
 
-  // the live bank feed's money in that is not matched yet, best for this invoice first (SQL 1980; empty for people who cannot see bank lines)
+  // the live bank feed's money in that is not matched yet, best for this invoice first (SQL 2010; empty for people who cannot see bank lines)
   const loadLines = useCallback(async () => {
     const { data, error } = await supabase.rpc('bank_lines_for_invoice', { p_invoice: invoice.id })
     setLines(error ? [] : (((data as { lines?: BankLine[] } | null)?.lines) ?? []))
@@ -226,7 +226,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       p_invoice: invoice.id, p_on: on, p_amount: cash, p_mode: mode, p_reference: utr.trim(), p_tds: r2(tdsNow),
       p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note.slice(0, 120),
     }
-    // matched to a live bank line: recorded and linked in one step (SQL 1980), so the line cannot be used twice
+    // matched to a live bank line: recorded and linked in one step (SQL 2010), so the line cannot be used twice
     const { error } = line
       ? await supabase.rpc('bank_record_receipt', { ...args, p_txn: line.txn_id })
       : await supabase.rpc('record_receipt', { ...args, p_tds_cert: '' })

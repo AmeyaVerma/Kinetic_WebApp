@@ -8,7 +8,7 @@ import { Button } from '../../ui/Button'
 import { linkLabel, matchChip, round2, type BankLink, type BankSuggestion, type LineMatch } from './bankMatchText'
 
 /**
- * Bank matching (SQL 1980, 19 Dec, Ameya: "add option to match a money out transaction and money in transaction to bookings too, also invoices
+ * Bank matching (SQL 2010, 19 Dec, Ameya: "add option to match a money out transaction and money in transaction to bookings too, also invoices
  * can self match with the amount themselves as suggestions and user will approve"; later: "tell me who it is matched from, if its wrong, we can
  * remove the matching and match when its paid for").
  *

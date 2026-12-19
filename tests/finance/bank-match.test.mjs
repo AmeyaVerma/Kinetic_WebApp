@@ -1,4 +1,4 @@
-// Bank matching words (SQL 1980). node tests/finance/bank-match.test.mjs
+// Bank matching words (SQL 2010). node tests/finance/bank-match.test.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'

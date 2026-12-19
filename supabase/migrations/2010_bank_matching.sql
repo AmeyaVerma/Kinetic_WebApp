@@ -1,4 +1,4 @@
--- 1980 · Match bank lines to bookings, invoices and bills (19 Dec, Ameya: "add option to match a money out transaction and money in
+-- 2010 · Match bank lines to bookings, invoices and bills (19 Dec, Ameya: "add option to match a money out transaction and money in
 -- transaction to bookings too, also invoices can self match with the amount themselves as suggestions and user will approve. Also keep an
 -- option in paid to select from the incoming transactions to choose the payment when pressing payment paid").
 --
@@ -19,9 +19,9 @@
 --      else (Paid sidebar, invoice delete) frees the bank line; a payment that is put back (invoice restore) takes its bank line back if the
 --      line still has room.
 --   5. The tax invoice gate: a payment matched to a live bank line needs no payment advice file (Ameya 19 Dec); _rks_pay_missing.
---   6. Who: only people who can see bank lines match them (an Admin, or the box fin.bank.view where a company uses boxes). Recording a payment
+--   6. Who: only people who can see bank lines match them (an Admin, or the box fin.bank.view, as for the staff Bank screen, SQL 1980). Recording a payment
 --      still needs the receipts box (record_receipt checks it). Bank balances are not read or returned here. Sell, rebate and GP are not read.
--- Undo: 1980_undo.sql.
+-- Undo: 2010_undo.sql.
 
 begin;
 
@@ -62,11 +62,11 @@ grant select on public.bank_txn_links to authenticated;
 grant select, insert, update, delete on public.bank_txn_links to service_role;
 
 -- 2. helpers ----------------------------------------------------------------------------------------------------------------------
--- Who may see and match bank lines: an Admin, or (where the company uses boxes) whoever has fin.bank.view. Never a customer or agent.
+-- Who may see and match bank lines: an Admin, or whoever has fin.bank.view (the staff Bank box, SQL 1980). Never a customer or agent.
 create or replace function public.bank_match_can() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce(auth.uid() is not null and public.auth_role() not in ('customer', 'agent')
-                  and (public.is_admin() or public.acc_gate('fin.bank.view', false)), false)
+                  and (public.is_admin() or public.can('fin.bank.view')), false)
 $$;
 revoke all on function public.bank_match_can() from public, anon;
 grant execute on function public.bank_match_can() to authenticated;
@@ -460,7 +460,7 @@ grant execute on function public.bank_links_for_booking(uuid) to authenticated;
 
 -- 9. the tax invoice gate (Ameya 19 Dec: "if we match a payment from the live bank, there is no need to upload a payment advise file") --
 -- A payment that is matched to a live bank line counts as having its payment advice. Everything else in 1611/1920 stays: the payment, the
--- UTR, the TDS declaration. Old body in 1980_undo.sql.
+-- UTR, the TDS declaration. Old body in 2010_undo.sql.
 create or replace function public._rks_pay_missing(p_inv uuid) returns text[]
 language plpgsql stable security definer set search_path to 'public' as $function$
 declare i public.invoices%rowtype; m text[] := '{}'; v_cash int; v_noadv int; v_noref int;
