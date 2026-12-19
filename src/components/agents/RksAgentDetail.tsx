@@ -29,6 +29,7 @@ import { Bars, VIZ } from '../reports/ops/Charts'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 
 // Kinetic only (Siddharth 18 Dec, Q7): the NVOCC agency agreement is a tab on the agent's page; the separate page goes
+const KlAgentScorecard = lazy(() => import('../../pages/kinetic/strategy/KlAgentScorecard').then((m) => ({ default: m.KlAgentScorecard })))
 const KlAgreementTab = lazy(() => import('../../pages/kinetic/AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
@@ -71,6 +72,8 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       if (financeOnly) return [{ key: 'money', label: 'Money' }]
       return [{ key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(money ? [{ key: 'money', label: 'Money' }] : []),
         ...(klAgreement ? [{ key: 'agreement', label: 'Agreement' }] : []),
+        // 19 Dec strategy data: Kinetic agent scorecard (money parts inside it are Admin only)
+        ...(klParty ? [{ key: 'scorecard', label: 'Scorecard' }] : []),
         ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), { key: 'history', label: 'History' }]
     }
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
@@ -80,7 +83,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Rebate terms' }] : []), { key: 'activity', label: 'Activity' },
       ...(canSoaTab ? [{ key: 'soa', label: 'SOA' }] : []), ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
-  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal, klAgreement])
+  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal, klAgreement, klParty])
   const firstTab = (initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0].key)
   const [tab, setTab] = useState(firstTab)
   const [editing, setEditing] = useState(false)
@@ -166,6 +169,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       )}
       {tab === 'reports' && canReports && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
+      {tab === 'scorecard' && klParty && <Suspense fallback={<Loading />}><KlAgentScorecard agentId={agent.id} /></Suspense>}
       {tab === 'agreement' && rksFinal && klAgreement && <Suspense fallback={<Loading />}><KlAgreementTab agentId={agent.id} /></Suspense>}
       {tab === 'agreement' && !rksFinal && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
       {tab === 'documents' && canDocs && <DocumentsTab agentId={agent.id} canUpload={canDocsUse} isAdmin={isAdmin} />}

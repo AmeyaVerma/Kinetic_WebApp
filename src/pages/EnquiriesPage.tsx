@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
+import { useCompanyKind } from '../lib/company'
 import { OpsPage, Card, Stat, Chip } from '../components/ops/ui'
 import { useIsAdmin } from '../components/finance/shared'
 import { EnquiryModal } from '../components/enquiries/EnquiryModal'
@@ -23,6 +24,7 @@ export function EnquiriesPage() {
 }
 
 function EnquiriesList() {
+  const kinetic = useCompanyKind() === 'kinetic'
   const [params, setParams] = useSearchParams()
   const [rows, setRows] = useState<Enquiry[] | null>(null)
   const [refs, setRefs] = useState<Map<string, string>>(new Map())
@@ -40,10 +42,16 @@ function EnquiriesList() {
       const ids = [...new Set(list.map((e) => e.booking_id).filter(Boolean))] as string[]
       if (ids.length) {
         const { data } = await supabase.from('ff_shipments').select('id, ref').in('id', ids)
-        setRefs(new Map(((data ?? []) as { id: string; ref: string }[]).map((r) => [r.id, r.ref])))
+        const m = new Map(((data ?? []) as { id: string; ref: string }[]).map((r) => [r.id, r.ref]))
+        // 19 Dec: at Kinetic an enquiry can become an NVOCC booking (bookings table) too
+        if (kinetic) {
+          const nv = await supabase.from('bookings').select('id, booking_ref').in('id', ids)
+          for (const r of (nv.data ?? []) as { id: string; booking_ref: string }[]) m.set(r.id, r.booking_ref)
+        }
+        setRefs(m)
       }
     } catch (e) { setErr(e instanceof Error ? e.message : 'The enquiries could not be read.') }
-  }, [])
+  }, [kinetic])
   useEffect(() => { void load() }, [load])
   // ?open=<id> (from a party page or a report) opens that enquiry
   useEffect(() => {
@@ -117,7 +125,7 @@ function EnquiriesList() {
                       <td>
                         <Chip kind={e.status === 'Won' ? 'delivered' : e.status === 'Lost' ? 'hold' : 'customs'}>{e.status}</Chip>
                         {e.status === 'Lost' && <div className="ops-cap mt-0.5">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, wanted ${money(e.wanted_rate, e.quoted_currency)}` : ''}</div>}
-                        {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className="ops-link" to={`/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
+                        {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className="ops-link" to={kinetic && /^KLNVO/.test(refs.get(e.booking_id) ?? '') ? `/nvocc/${refs.get(e.booking_id)}` : `/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
                       </td>
                     </tr>
                   )

@@ -56,6 +56,12 @@ export interface Enquiry {
 
 const COLS = 'id, enquiry_no, enquiry_date, direction, customer_party_id, customer_name, shipper_party_id, shipper_name, containers, pol_id, pol, pod_id, pod, fpod_id, fpod, agent_id, agent_name, quoted_rate, quoted_currency, status, loss_reason, wanted_rate, loss_note, comments, booking_id, decided_at, decided_by_name, created_at, created_by_name'
 
+/** SQL 1950 (19 Dec strategy data): source, received time, lost to and quote version. Read when the columns are there. */
+const COLS_1950 = `${COLS}, source, received_at, lost_to, quote_version`
+let has1950: boolean | null = null
+const missingCol = (m: string | undefined) => /source|received_at|lost_to|quote_version|column|schema cache/i.test(m ?? '')
+const cols = () => (has1950 === false ? COLS : COLS_1950)
+
 const tidyBoxes = (v: unknown): EnquiryBoxes[] =>
   Array.isArray(v) ? v.map((x) => ({ type: String((x as EnquiryBoxes)?.type ?? '').trim(), n: Math.max(0, Math.floor(Number((x as EnquiryBoxes)?.n) || 0)) })).filter((x) => x.n > 0) : []
 
@@ -64,10 +70,15 @@ export async function loadEnquiries(opts: { partyId?: string } = {}): Promise<En
   const tenant = useAuthStore.getState().activeCompanyId
   const out: Enquiry[] = []
   for (let from = 0; ; from += 1000) {
-    let q = supabase.from('enquiries').select(COLS)
-    if (tenant) q = q.eq('tenant_id', tenant)
-    if (opts.partyId) q = q.eq('customer_party_id', opts.partyId)
-    const { data, error } = await q.order('enquiry_date', { ascending: false }).order('enquiry_no', { ascending: false }).range(from, from + 999)
+    const run = () => {
+      let q = supabase.from('enquiries').select(cols())
+      if (tenant) q = q.eq('tenant_id', tenant)
+      if (opts.partyId) q = q.eq('customer_party_id', opts.partyId)
+      return q.order('enquiry_date', { ascending: false }).order('enquiry_no', { ascending: false }).range(from, from + 999)
+    }
+    let { data, error } = await run()
+    if (error && has1950 !== false && missingCol(error.message)) { has1950 = false; ({ data, error } = await run()) }
+    else if (!error) has1950 = has1950 ?? cols() === COLS_1950
     if (error) throw new Error(error.message)
     const rows = (data ?? []) as unknown as Enquiry[]
     out.push(...rows.map((r) => ({ ...r, containers: tidyBoxes(r.containers), quoted_rate: r.quoted_rate == null ? null : Number(r.quoted_rate), wanted_rate: r.wanted_rate == null ? null : Number(r.wanted_rate) })))
@@ -78,7 +89,8 @@ export async function loadEnquiries(opts: { partyId?: string } = {}): Promise<En
 
 /** One enquiry by id (Admin only; null when it is not there or cannot be read). */
 export async function loadEnquiry(id: string): Promise<Enquiry | null> {
-  const { data, error } = await supabase.from('enquiries').select(COLS).eq('id', id).maybeSingle()
+  let { data, error } = await supabase.from('enquiries').select(cols()).eq('id', id).maybeSingle()
+  if (error && has1950 !== false && missingCol(error.message)) { has1950 = false; ({ data, error } = await supabase.from('enquiries').select(COLS).eq('id', id).maybeSingle()) }
   if (error || !data) return null
   const r = data as unknown as Enquiry
   return { ...r, containers: tidyBoxes(r.containers), quoted_rate: r.quoted_rate == null ? null : Number(r.quoted_rate), wanted_rate: r.wanted_rate == null ? null : Number(r.wanted_rate) }

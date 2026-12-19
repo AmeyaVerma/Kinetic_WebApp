@@ -165,6 +165,11 @@ export interface NvForm {
   notifySameAsConsignee: boolean
   originAgent: NvPick
   destAgent: NvPick
+  /** 19 Dec strategy data (SQL 1950): free hand, or nominated by an agent (who) or by the customer's head office */
+  businessType: '' | 'free_hand' | 'nominated_agent' | 'nominated_hq'
+  nominatedBy: NvPick
+  /** the enquiry this booking came from (Convert to booking); marked Won with this booking once it is made */
+  enquiryId?: string | null
   receipt: NvPick
   loading: NvPick
   destination: NvPick
@@ -198,7 +203,7 @@ export function emptyNvForm(today: string): NvForm {
   return {
     direction: null, crossTrade: false, customer: NO_PICK, bookingDate: today, principal: 'Kinetic Line', customerRef: '', freightTerms: '',
     shipper: NO_PICK, consignee: NO_PICK, consigneeToOrder: false, notify: NO_PICK, notifySameAsConsignee: true,
-    originAgent: NO_PICK, destAgent: NO_PICK,
+    originAgent: NO_PICK, destAgent: NO_PICK, businessType: '', nominatedBy: NO_PICK,
     receipt: NO_PICK, loading: NO_PICK, destination: NO_PICK, fpod: NO_PICK, line: NO_PICK, vessel: NO_PICK, voyage: '', etd: '', eta: '', transit: '',
     boxes: [], freeDaysOrigin: String(FREE_DAYS_DEFAULT.origin), freeDaysDest: String(FREE_DAYS_DEFAULT.dest), emptyYard: NO_PICK, surveyor: NO_PICK,
     commodity: '', packages: '', packageType: '', grossWeight: '', hazardous: false, unNo: '', imoClass: '',
@@ -237,6 +242,9 @@ export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
     if (!f.freightTerms) m.push('freight terms')
     if (!f.originAgent.name.trim()) m.push('origin agent')
     if (!f.destAgent.name.trim()) m.push('destination agent')
+    // 19 Dec strategy data: how the business came in is needed on every new booking
+    if (!f.businessType) m.push('how the business came in (free hand or nominated)')
+    if (f.businessType === 'nominated_agent' && !(f.nominatedBy?.name ?? '').trim()) m.push('the agent who nominated it')
     if (f.bookingDate && f.bookingDate.slice(0, 10) > today) m.push('a booking date that is not in the future')
   }
   if (step === 'Route and vessel') {
@@ -247,6 +255,10 @@ export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
     const lane = laneProblem(f)
     if (lane) m.push(lane)
     if (!f.vessel.name.trim()) m.push('vessel')
+    // 19 Dec strategy data: line, ETD and ETA are needed on new bookings so lane, line and transit numbers work
+    if (!f.line.name.trim()) m.push('shipping line')
+    if (!f.etd) m.push('ETD')
+    if (!f.eta) m.push('ETA')
     for (const p of dateProblems(f, today)) if (!p.startsWith('a booking date')) m.push(p)
     if (f.transit.trim() && wholeNumber(f.transit) === null) m.push('transit days as a whole number')
   }

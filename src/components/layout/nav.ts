@@ -110,6 +110,8 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'nvocc', also: ['/master/containers'] },
   { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention', '/fleet/moves'] },
   { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
+  // 19 Dec strategy data: Enquiries (the shared table from 1560), Admin only like RKS's
+  { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc'], group: 'nvocc', adminOnly: true },
   { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
   { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables'] },

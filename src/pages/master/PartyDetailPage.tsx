@@ -1,6 +1,6 @@
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { KycBadge } from '../../components/kyc/KycBadge'
 import { ArrowLeft } from 'lucide-react'
@@ -34,6 +34,7 @@ import { PartyEnquiriesTab } from '../../components/enquiries/PartyEnquiriesTab'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { gstinProblem } from '../../lib/gstin'
 import { PartyIdClashHint } from '../../components/masters/PartyIdClashHint'
+const KlCustomerAccountTab = lazy(() => import('../kinetic/strategy/KlCustomerAccountTab').then((m) => ({ default: m.KlCustomerAccountTab })))
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -71,6 +72,9 @@ export function PartyDetailPage() {
   // RKS change 6 (19 Dec): the Enquiries tab, Admin only, at RKS (the Enquiries menu is RKS-only too)
   const enquiriesTab = isAdmin && companyKind === 'rks'
   useEffect(() => { if (enquiriesTab && search.get('tab') === 'enquiries') setTab('enquiries') }, [enquiriesTab, search])
+  // 19 Dec strategy data: Kinetic's customer account tab (service numbers for everyone who opens the party, money and capacity Admin only)
+  const accountTab = companyKind === 'kinetic'
+  useEffect(() => { if (accountTab && search.get('tab') === 'account') setTab('account') }, [accountTab, search])
 
   useEffect(() => {
     if (parties.length === 0) fetchParties()
@@ -132,7 +136,7 @@ export function PartyDetailPage() {
 
       <Card className="p-5">
         <Tabs
-          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(canLedger ? [{ key: 'ledger', label: 'Ledger' }] : []), ...(enquiriesTab ? [{ key: 'enquiries', label: 'Enquiries' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
+          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(canLedger ? [{ key: 'ledger', label: 'Ledger' }] : []), ...(enquiriesTab ? [{ key: 'enquiries', label: 'Enquiries' }] : []), ...(accountTab ? [{ key: 'account', label: 'Account' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
             ...t,
             badge: t.key === 'branches' ? branchCount : t.key === 'persons' ? personCount : t.key === 'documents' ? docCount : undefined,
           }))}
@@ -152,6 +156,7 @@ export function PartyDetailPage() {
       {tab === 'statement' && <Card className="p-5"><CustomerStatement partyId={party.id} partyName={party.legalName || party.displayName} /></Card>}
       {tab === 'ledger' && canLedger && <Card className="p-5"><PartyLedger partyId={party.id} /></Card>}
       {tab === 'enquiries' && enquiriesTab && <Card className="p-5"><PartyEnquiriesTab party={party} /></Card>}
+      {tab === 'account' && accountTab && <Card className="p-5"><Suspense fallback={<p className="text-fs-body text-text-muted">Loading…</p>}><KlCustomerAccountTab party={party} /></Suspense></Card>}
       {tab === 'history' && isAdmin && <Card className="p-5"><RecordHistory table="parties" recordId={party.id} /></Card>}
     </SaveScope>
   )

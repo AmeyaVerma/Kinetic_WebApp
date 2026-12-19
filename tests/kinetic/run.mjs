@@ -27,3 +27,10 @@ try {
   execSync(`npx rolldown tests/kinetic/mail.test.mjs --format cjs --platform node --file ${mailOut}`, { stdio: 'pipe' })
   execSync(`node ${mailOut}`, { stdio: 'inherit' })
 } finally { rmSync(mailOut, { force: true }) }
+
+// Strategy data numbers (19 Dec): rhythm, share of wallet, funnel, free days used, lanes, agents, fleet board, alerts, money.
+const stratOut = 'tests/kinetic/_strategy.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/strategy.test.mjs --format cjs --platform node --file ${stratOut}`, { stdio: 'pipe' })
+  execSync(`node ${stratOut}`, { stdio: 'inherit' })
+} finally { rmSync(stratOut, { force: true }) }

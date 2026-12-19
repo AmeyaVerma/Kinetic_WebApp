@@ -17,6 +17,8 @@ import type { SBooking, SBox, SCharge, SEnquiry, SMark, STurn } from './klStrate
 export interface StrategyLoad {
   bookings: SBooking[]
   marks: SMark[]
+  /** BL ticks on the bookings (booking_milestones): draft sent or received, and HBL released or issued */
+  ticks: { bookingId: string; key: string; day: string }[]
   turns: STurn[]
   idleNow: { containerNo: string; port: string | null; days: number }[]
   boxes: SBox[]
@@ -43,6 +45,7 @@ export interface LaneCap { id: string; partyId: string; direction: string | null
 
 const BASE = 'id, booking_ref, direction, cross_trade, booking_date, booking_party_id, booking_party_name, pol, pod, etd, eta, canvassed_by_agent_id, origin_agent_id, pod_agent_id, created_at, container_qty, container_type, container_details, container_nos, free_days_dest, shipping_line, cancelled, voided, is_test'
 const NEW = ', business_type, nominated_by_agent_id, request_sent_at, confirmed_at, booking_copy_sent_at'
+export const BL_TICKS = ['lc_hbl_draft_sent', 'lc_hbl_draft_origin', 'lc_hbl_released', 'lc_hbl_issued']
 const KEYS = ['gate_out', 'gate_in', 'vessel_sailed', 'discharge', 'empty_return']
 const istDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(iso))
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -89,6 +92,14 @@ export async function loadStrategy(opts: { admin: boolean; withDnd?: boolean }):
       supabase.from('container_activity_marks').select('booking_id, key, container_no, completed_at, created_at, marked_by').in('booking_id', ids.slice(i, i + 200)).in('key', KEYS).not('completed_at', 'is', null).order('booking_id').range(from, to))
     if (r.error) { errors.push(`Box dates: ${r.error.message}`); break }
     marks.push(...r.data.map((m) => ({ bookingId: m.booking_id, key: m.key, containerNo: s(m.container_no).replace(/\s+/g, '').toUpperCase(), day: istDay(m.completed_at!), enteredAt: m.created_at, by: m.marked_by })))
+  }
+
+  const ticks: StrategyLoad['ticks'] = []
+  for (let i = 0; i < ids.length; i += 200) {
+    const r = await readAll<{ booking_id: string; key: string; completed_at: string | null }>((from, to) =>
+      supabase.from('booking_milestones').select('booking_id, key, completed_at').in('booking_id', ids.slice(i, i + 200)).in('key', BL_TICKS).not('completed_at', 'is', null).range(from, to))
+    if (r.error) { errors.push(`BL steps: ${r.error.message}`); break }
+    ticks.push(...r.data.map((t) => ({ bookingId: t.booking_id, key: t.key, day: istDay(t.completed_at!) })))
   }
 
   const [moves, fleet, ag, setting] = await Promise.all([
@@ -160,7 +171,7 @@ export async function loadStrategy(opts: { admin: boolean; withDnd?: boolean }):
   }
 
   return {
-    bookings, marks, turns: moves.turns, idleNow: moves.idleNow, boxes, agents, enquiries, capacity, laneCapacity, dnd,
+    bookings, marks, ticks, turns: moves.turns, idleNow: moves.idleNow, boxes, agents, enquiries, capacity, laneCapacity, dnd,
     dndBilled: bill.data.map((b) => ({ bookingId: b.booking_id, amount: Number(b.amount) || 0, currency: b.currency ?? '', status: b.status ?? '', invoiced: !!b.invoice_id })),
     waivedDays,
     mnr: est.data.map((e) => ({ containerNo: byBoxId.get(e.container_id) ?? '', bookingId: e.returned_on_booking_id, stage: e.stage ?? '', recovered: !!e.recovery_invoice_id, chargeTo: e.charge_to })),

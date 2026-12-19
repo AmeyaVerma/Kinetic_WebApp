@@ -63,9 +63,10 @@ const basics = nvNeed('Basics', f0, TODAY);
 for (const w of ['Export, Import or Cross trade', 'customer', 'freight terms', 'origin agent', 'destination agent']) assert.ok(basics.includes(w));
 assert.ok(!basics.includes('booking date') && !basics.includes('principal')); ok('Basics needs type, customer, freight terms, both agents');
 const route = nvNeed('Route and vessel', f0, TODAY);
-for (const w of ['POL', 'POD', 'FPOD', 'vessel']) assert.ok(route.includes(w)); ok('POL, POD, FPOD and vessel are needed');
+for (const w of ['POL', 'POD', 'FPOD', 'vessel', 'shipping line', 'ETD', 'ETA']) assert.ok(route.includes(w)); ok('POL, POD, FPOD, vessel, line, ETD and ETA are needed (19 Dec)');
+assert.ok(basics.some((w) => w.startsWith('how the business came in'))); ok('business type is needed (19 Dec)');
 const P = (name, country) => ({ id: name, name, country });
-const full = { ...f0, direction: 'Export', customer: P('Acme'), freightTerms: 'Prepaid', originAgent: P('A1'), destAgent: P('A2'),
+const full = { ...f0, direction: 'Export', customer: P('Acme'), freightTerms: 'Prepaid', originAgent: P('A1'), destAgent: P('A2'), businessType: 'free_hand', line: P('Line X'),
   loading: P('Nhava Sheva', 'IN'), destination: P('Jebel Ali', 'AE'), fpod: P('Jebel Ali', 'AE'), vessel: P('MSC X'), etd: '2026-12-20', eta: '2027-01-02',
   boxes: [{ type: '20GP', count: '2' }], commodity: 'Rice' };
 assert.deepEqual(nvAllNeeded(full, false, TODAY), []); ok('a complete staff form can be saved');

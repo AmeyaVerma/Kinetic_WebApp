@@ -46,6 +46,7 @@ import { KlContainerInfo } from '../components/kinetic/KlContainerInfo'
 import { KlHeaderShip, KlLifecycleView } from '../components/kinetic/KlLifecycle'
 import { useAllocatedNos } from '../components/kinetic/klLifecycleSteps'
 import { KlAgentsDepotCard } from '../components/kinetic/KlAgentsDepotCard'
+import { KlBookingTimesCard } from '../components/kinetic/KlBookingTimesCard'
 import { useCompanyKind } from '../lib/company'
 import { useKlBookingFacts } from '../components/kinetic/useKlBookingFacts'
 import { KlPartiesCard } from '../components/kinetic/KlPartiesCard'
@@ -520,6 +521,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
           <div className="space-y-4">
             <Card className="p-5"><BookingOverviewTab booking={booking} /></Card>
             <KlAgentsDepotCard booking={booking} onEdit={() => setTab('shipment')} />
+            {booking.module === 'nvocc' && <KlBookingTimesCard booking={booking} />}
           </div>
         )}
         {tab === 'shipment' && (

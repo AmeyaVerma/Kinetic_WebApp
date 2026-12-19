@@ -12,6 +12,7 @@ import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
 import { addDays, fmtDay, inr, isoDay, plural, todayIso, usd } from '../ops/format'
 import { readRecent } from '../ops/recent'
 import { FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
+import { KlStrategyAlerts } from '../../pages/kinetic/strategy/KlStrategyAlerts'
 import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
 
 /**
@@ -191,6 +192,8 @@ function AdminHome({ nv, ff, rate }: { nv: KlNvoccHome; ff: FfHome; rate: ReactN
         <ByStage bookings={ff.loaded ? ff.base!.bookings : undefined} rks />
         <FleetByPortCard h={nv} />
       </div>
+      {/* 19 Dec strategy data: drift, agent lag, win rate, share of wallet, idle ports and boxes with no move (Admin only) */}
+      <KlStrategyAlerts />
     </>
   )
 }

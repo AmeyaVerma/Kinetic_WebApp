@@ -167,6 +167,14 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
     // SQL 1340 adds the two ticks as columns; until it is applied the words above carry them (a missing column is not an error)
     const ticks = await supabase.from('bookings').update({ consignee_to_order: f.consigneeToOrder, notify_same_as_consignee: f.notifySameAsConsignee }).eq('id', dbId)
     if (ticks.error && !/consignee_to_order|notify_same_as_consignee|column|schema cache/i.test(ticks.error.message)) warn.push(`consignee and notify ticks (${ticks.error.message})`)
+    // 19 Dec strategy data (SQL 1950): how the business came in; a nominating agent is also the agent who canvassed it
+    if (f.businessType) {
+      const bt = await supabase.from('bookings').update({ business_type: f.businessType, nominated_by_agent_id: f.businessType === 'nominated_agent' ? f.nominatedBy.id : null,
+        ...(f.businessType === 'nominated_agent' && f.nominatedBy.id ? { canvassed_by_agent_id: f.nominatedBy.id } : {}) }).eq('id', dbId)
+      if (bt.error && !/business_type|nominated_by_agent_id|column|schema cache/i.test(bt.error.message)) warn.push(`how the business came in (${bt.error.message})`)
+    }
+    // made from an enquiry: mark it Won with this booking (Admin only; the table refuses anyone else and nothing breaks)
+    if (f.enquiryId && admin) await supabase.from('enquiries').update({ status: 'Won', booking_id: dbId, decided_by_name: me?.name ?? null }).eq('id', f.enquiryId)
     if (f.hazardous && msds) {
       const p = `${dbId}/msds/${Date.now()}_${msds.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
       const up = await supabase.storage.from('booking-documents').upload(p, msds, { contentType: msds.type || undefined })
@@ -327,6 +335,19 @@ function BasicsStep({ form, set, today }: { form: NvForm; set: SetFn; today: str
           <Field label="Destination agent *" pending={form.destAgent.pending} note="Printed as the delivery agent on the BL.">
             <MasterPicker master="agent" value={form.destAgent.name} onPick={(p) => set('destAgent', pick(p))} onClear={() => set('destAgent', NO_PICK)} placeholder="Search or add an agent" />
           </Field>
+          <Field label="How the business came in *" note="For the strategy reports: our own sale, or handed to us.">
+            <select className="bk-input" value={form.businessType} onChange={(e) => { set('businessType', e.target.value as NvForm['businessType']); if (e.target.value !== 'nominated_agent') set('nominatedBy', NO_PICK) }} aria-label="How the business came in">
+              <option value="">Choose</option>
+              <option value="free_hand">Free hand (our own sale)</option>
+              <option value="nominated_agent">Nominated by an agent</option>
+              <option value="nominated_hq">Nominated by the customer's head office</option>
+            </select>
+          </Field>
+          {form.businessType === 'nominated_agent' && (
+            <Field label="Agent who nominated it *" pending={form.nominatedBy.pending}>
+              <MasterPicker master="agent" value={form.nominatedBy.name} onPick={(p) => set('nominatedBy', pick(p))} onClear={() => set('nominatedBy', NO_PICK)} placeholder="Search an agent" />
+            </Field>
+          )}
         </div>
       </BkCard>
     </>
@@ -373,7 +394,7 @@ function RouteStep({ form, set }: { form: NvForm; set: SetFn }) {
         <Field label="FPOD *" pending={form.fpod.pending} note="Final port of discharge. Pick the POD again if it is the same.">
           <MasterPicker master="sea_port" value={form.fpod.name} onPick={(p) => set('fpod', pick(p))} onClear={() => set('fpod', NO_PICK)} placeholder="Final port of discharge" />
         </Field>
-        <Field label="Shipping line" pending={form.line.pending}>
+        <Field label="Shipping line *" pending={form.line.pending}>
           <MasterPicker master="line" value={form.line.name} onPick={(p) => set('line', pick(p))} onClear={() => set('line', NO_PICK)} placeholder="Line whose vessel carries the boxes" />
         </Field>
         <Field label="Vessel *" pending={form.vessel.pending}>
@@ -384,12 +405,12 @@ function RouteStep({ form, set }: { form: NvForm; set: SetFn }) {
           <datalist id="nv-voyages">{voyages.map((v) => <option key={v.id} value={v.voyage ?? ''} />)}</datalist>
         </Field>
         <div className="hidden sm:block" />
-        <Field label="ETD"
+        <Field label="ETD *"
           error={form.direction !== 'Import' && form.etd && form.bookingDate && form.etd < form.bookingDate ? 'ETD cannot be before the booking date.' : undefined}
           note={sailedBeforeBooking(form) ? 'The vessel sailed before the booking date.' : undefined}>
           <DateInput value={form.etd} onChange={(v) => set('etd', v)} aria-label="ETD" min={form.direction !== 'Import' ? form.bookingDate : undefined} />
         </Field>
-        <Field label="ETA" error={form.etd && form.eta && form.eta < form.etd ? 'ETA cannot be before ETD.' : undefined}>
+        <Field label="ETA *" error={form.etd && form.eta && form.eta < form.etd ? 'ETA cannot be before ETD.' : undefined}>
           <DateInput value={form.eta} onChange={(v) => set('eta', v)} aria-label="ETA" min={form.etd || undefined} />
         </Field>
         <Field label="Transit days" note={!form.transit.trim() ? (computed !== null ? `Worked out from ETD and ETA: ${computed} days.` : 'Worked out from ETD and ETA once both are set, or type it.') : undefined}>
@@ -543,6 +564,7 @@ function Review({ form, admin, msds }: { form: NvForm; admin: boolean; msds: Fil
     ['Notify party', p.notify],
     ['Origin agent', form.originAgent.name],
     ['Destination agent', form.destAgent.name],
+    ['How the business came in', form.businessType === 'free_hand' ? 'Free hand' : form.businessType === 'nominated_agent' ? `Nominated by ${form.nominatedBy.name || 'an agent'}` : form.businessType === 'nominated_hq' ? "Customer's head office" : ''],
     ['Route', [form.receipt.name && `${form.receipt.name} (receipt)`, form.loading.name, form.destination.name, form.fpod.name && form.fpod.name !== form.destination.name ? form.fpod.name : ''].filter(Boolean).join(' to ')],
     ['Shipping line', form.line.name],
     ['Vessel', form.vessel.name ? `${form.vessel.name}${form.voyage ? ` / ${form.voyage}` : ''}` : ''],

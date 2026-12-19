@@ -71,10 +71,10 @@ export function KlSettingsSection() {
                 return (
                   <li key={r.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <p className="text-fs-body font-medium text-text">{c?.label ?? r.key}{r.pending_decision && <span className="ml-2 rounded-chip bg-surface-head px-1.5 py-0.5 text-fs-caption text-text-muted">waiting for a decision</span>}</p>
+                      <p className="text-fs-body font-medium text-text">{r.key === 'strategy_idle_alert' ? 'Idle boxes alert on Admin home' : c?.label ?? r.key}{r.pending_decision && <span className="ml-2 rounded-chip bg-surface-head px-1.5 py-0.5 text-fs-caption text-text-muted">waiting for a decision</span>}</p>
                       {r.note && plainNote(r.note) && <p className="text-fs-caption text-text-muted">{plainNote(r.note)}</p>}
                     </div>
-                    {c ? (
+                    {r.key === 'strategy_idle_alert' ? <IdleAlertEditor value={r.value} busy={busy === r.key} onSave={(v) => void save(r.key, v)} /> : c ? (
                       <select aria-label={c.label} className="rounded-input border border-border bg-surface px-2 py-1.5 text-fs-body text-text" value={cur} disabled={busy === r.key}
                         onChange={(e) => void save(r.key, JSON.parse(e.target.value))}>
                         {!c.options.some((o) => JSON.stringify(o.v) === cur) && <option value={cur}>{String(r.value)}</option>}
@@ -127,5 +127,22 @@ function KlNumbersCard() {
         <p className="mt-2 text-fs-caption text-text-muted">Each number is prefix, financial year and 6 digits. NVOCC booking and house BL numbers restart each April; invoice and note numbers run on one count. The database gives it; it never changes once given.</p>
       </div>
     </Card>
+  )
+}
+
+/** 19 Dec strategy data (SQL 1950): a port's idle boxes alert on the Admin home, when at least this many boxes are empty this many days. */
+function IdleAlertEditor({ value, busy, onSave }: { value: unknown; busy: boolean; onSave: (v: { boxes: number; days: number }) => void }) {
+  const v = (value ?? {}) as { boxes?: number; days?: number }
+  const [boxes, setBoxes] = useState(String(v.boxes ?? 20))
+  const [days, setDays] = useState(String(v.days ?? 15))
+  const ok = Number(boxes) >= 1 && Number(days) >= 1
+  const inp = 'w-16 rounded-input border border-border bg-surface px-2 py-1.5 text-right text-fs-body text-text'
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-fs-body text-text-2">
+      <input aria-label="Boxes" className={inp} inputMode="numeric" value={boxes} onChange={(e) => setBoxes(e.target.value.replace(/[^0-9]/g, ''))} /> boxes idle
+      <input aria-label="Days" className={inp} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/[^0-9]/g, ''))} /> days or more
+      <button type="button" disabled={!ok || busy} className="rounded-btn border border-border px-3 py-1.5 text-fs-caption font-semibold text-text hover:bg-surface-head disabled:opacity-50"
+        onClick={() => onSave({ boxes: Math.floor(Number(boxes)), days: Math.floor(Number(days)) })}>Save</button>
+    </div>
   )
 }

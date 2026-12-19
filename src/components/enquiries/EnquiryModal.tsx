@@ -8,6 +8,8 @@ import { DateInput } from '../ui/DateInput'
 import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { LOSS_REASONS, boxesOf, type Enquiry, type EnquiryBoxes, type EnquiryStatus, type LossReason } from '../../lib/enquiries'
+import { useCompanyKind } from '../../lib/company'
+import { ENQUIRY_SOURCES } from '../../pages/kinetic/strategy/klStrategy'
 import '../ops/ops.css'
 
 /**
@@ -38,10 +40,16 @@ interface Form {
   reason: LossReason | ''
   wanted: string
   lossNote: string
+  /** 19 Dec strategy data (SQL 1950), shown at Kinetic: where it came from, when (date and time), who won it, how many quotes */
+  source: string
+  receivedAt: string
+  lostTo: string
+  quoteVersion: number
 }
 const blank = (): Form => ({
   date: todayIst(), direction: '', customer: NONE, shipper: NONE, pol: NONE, pod: NONE, fpod: NONE, agent: NONE,
   boxes: [{ type: '', n: 1 }], quoted: '', currency: 'USD', comments: '', status: 'Open', reason: '', wanted: '', lossNote: '',
+  source: '', receivedAt: '', lostTo: '', quoteVersion: 1,
 })
 const fromRow = (e: Enquiry): Form => ({
   date: e.enquiry_date, direction: e.direction ?? '', customer: { id: e.customer_party_id, name: e.customer_name },
@@ -49,7 +57,18 @@ const fromRow = (e: Enquiry): Form => ({
   fpod: { id: e.fpod_id, name: e.fpod ?? '' }, agent: { id: e.agent_id, name: e.agent_name ?? '' },
   boxes: e.containers.length ? e.containers : [{ type: '', n: 1 }], quoted: e.quoted_rate == null ? '' : String(e.quoted_rate), currency: e.quoted_currency || 'USD',
   comments: e.comments ?? '', status: e.status, reason: e.loss_reason ?? '', wanted: e.wanted_rate == null ? '' : String(e.wanted_rate), lossNote: e.loss_note ?? '',
+  ...strategyFrom(e),
 })
+type StrategyCols = { source?: string | null; received_at?: string | null; lost_to?: string | null; quote_version?: number | null }
+const localDt = (iso: string | null | undefined) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 16)
+}
+const strategyFrom = (e: Enquiry) => {
+  const x = e as Enquiry & StrategyCols
+  return { source: x.source ?? '', receivedAt: localDt(x.received_at), lostTo: x.lost_to ?? '', quoteVersion: Number(x.quote_version) || 1 }
+}
 const num = (v: string) => (v.trim() === '' ? null : Number(v))
 const badNum = (v: string) => v.trim() !== '' && !(Number(v) >= 0)
 
@@ -66,6 +85,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
 }) {
   const me = useCurrentUser()
   const navigate = useNavigate()
+  const kinetic = useCompanyKind() === 'kinetic'
   const [f, setF] = useState<Form>(blank)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -103,6 +123,8 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
     wanted_rate: f.status === 'Lost' && f.reason === 'rate' ? num(f.wanted) : null,
     loss_note: f.status === 'Lost' ? f.lossNote.trim() || null : null,
     ...(enquiry && f.status === enquiry.status ? {} : { decided_by_name: f.status === 'Open' ? null : me?.name ?? null }),
+    // the date-time box is India time; it is saved as that instant
+    ...(kinetic ? { source: f.source || null, received_at: f.receivedAt ? new Date(`${f.receivedAt}:00+05:30`).toISOString() : null, lost_to: f.status === 'Lost' ? f.lostTo.trim() || null : null, quote_version: Math.max(1, Math.min(99, f.quoteVersion)) } : {}),
   })
 
   /** Saves; returns the enquiry id, or null when it failed. */
@@ -121,7 +143,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
     const id = await save()
     if (!id) return
     onSaved()
-    navigate(`/freight?fromEnquiry=${id}`)
+    navigate(kinetic ? `/nvocc?new=1&fromEnquiry=${id}` : `/freight?fromEnquiry=${id}`)
   }
   const remove = async () => {
     if (!enquiry || !window.confirm(`Delete enquiry ${enquiry.enquiry_no}? It goes from the list and the reports.`)) return
@@ -173,6 +195,23 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
           <div className={L}>FPOD
             <div className="mt-1"><MasterPicker master="sea_port" value={f.fpod.name} onPick={(p) => set('fpod', pick(p))} onClear={() => set('fpod', NONE)} placeholder="If not the POD" /></div></div>
         </section>
+        {kinetic && (
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Where it came from">
+            <label className={L}>Came in by
+              <select className={I} value={f.source} onChange={(e) => set('source', e.target.value)}>
+                <option value="">Not set</option>
+                {ENQUIRY_SOURCES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+              </select></label>
+            <label className={L}>Received (date and time, India)
+              <input type="datetime-local" className={I} value={f.receivedAt} onChange={(e) => set('receivedAt', e.target.value)} /></label>
+            <div className={L}>Quotes sent
+              <div className="mt-1 flex items-center gap-2">
+                <span className="ops-input w-12 text-center" aria-live="polite">{f.quoteVersion}</span>
+                <button type="button" className="ops-btn ops-btn-sm" onClick={() => set('quoteVersion', Math.min(99, f.quoteVersion + 1))}>Re-quoted</button>
+                {f.quoteVersion > 1 && <button type="button" className="ops-btn ops-btn-sm" onClick={() => set('quoteVersion', f.quoteVersion - 1)} aria-label="One quote fewer">−</button>}
+              </div></div>
+          </section>
+        )}
 
         <section>
           <p className="ops-cap">Boxes*</p>
@@ -209,7 +248,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
                   className={`ops-btn ops-btn-sm ${f.status === s ? 'ops-btn-primary' : ''}`}>{s}</button>
               ))}
             </div>
-            {linked && <span className="ops-cap">Booking <Link className="ops-link font-semibold" to={`/freight/${enquiry?.booking_id}`}>{bookingRef ?? 'linked'}</Link></span>}
+            {linked && <span className="ops-cap">Booking <Link className="ops-link font-semibold" to={kinetic && bookingRef ? `/nvocc/${bookingRef}` : `/freight/${enquiry?.booking_id}`}>{bookingRef ?? 'linked'}</Link></span>}
           </div>
           {f.status === 'Won' && !linked && <p className="ops-cap mt-2">Convert to booking opens New booking filled from this enquiry. Once you confirm the booking, it is linked here.</p>}
           {f.status === 'Lost' && (
@@ -223,7 +262,9 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
                 <label className={L}>Rate the customer wanted ({f.currency})*
                   <input className={`${I} text-right`} inputMode="decimal" value={f.wanted} onChange={(e) => set('wanted', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" /></label>
               )}
-              <label className={`${L} ${f.reason === 'rate' ? '' : 'sm:col-span-2'}`}>Note
+              {kinetic && <label className={L}>Lost to
+                <input className={I} value={f.lostTo} onChange={(e) => set('lostTo', e.target.value)} maxLength={120} placeholder="Forwarder or line, if known" /></label>}
+              <label className={`${L} ${f.reason === 'rate' || kinetic ? '' : 'sm:col-span-2'}`}>Note
                 <input className={I} value={f.lossNote} onChange={(e) => set('lossNote', e.target.value)} maxLength={300} placeholder="Optional" /></label>
             </div>
           )}

@@ -9,6 +9,7 @@ import { DateRangePick, MultiPick, TypeToggle } from '../components/ops/OpsFilte
 import { fmtDay, plural } from '../components/ops/format'
 import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
 import { NewBookingWizard } from '../components/nvocc/NewBookingWizard'
+import { loadEnquiry, type Enquiry } from '../lib/enquiries'
 import { boxLinesOf, boxLinesText, boxTotal, profitView, type ProfitView } from '../components/nvocc/nvoccRules'
 import { KlNvChip } from '../components/kinetic/KlNvChip'
 import { KlNvoccDsr } from '../components/kinetic/KlNvoccDsr'
@@ -92,6 +93,16 @@ export function NvoccPage() {
   const [draftKey, setDraftKey] = useState(0)
   // the Bookings page's "New NVOCC booking" arrives as ?new=1
   useEffect(() => {
+    const fromEnquiry = params.get('fromEnquiry')
+    if (fromEnquiry) {
+      // 19 Dec strategy data: Convert to booking on a Kinetic enquiry opens New NVOCC booking filled from it
+      setParams((p) => { const n = new URLSearchParams(p); n.delete('new'); n.delete('fromEnquiry'); return n }, { replace: true })
+      void loadEnquiry(fromEnquiry).then((e) => {
+        if (e) setDraft({ id: '', step: 1, payload: { kind: 'nvocc', form: nvFormFromEnquiry(e) } })
+        setWizardOpen(true)
+      })
+      return
+    }
     if (params.get('new') === '1') { setWizardOpen(true); setParams((p) => { const n = new URLSearchParams(p); n.delete('new'); return n }, { replace: true }) }
   }, [params, setParams])
 
@@ -371,4 +382,14 @@ export function NvoccPage() {
         onCreated={(id) => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1); navigate(`/nvocc/${id}`) }} />
     </OpsPage>
   )
+}
+
+/** A Kinetic enquiry as the New NVOCC booking form's fields (19 Dec strategy data). Ports, customer, agent and boxes only. */
+function nvFormFromEnquiry(e: Enquiry): Record<string, unknown> {
+  const p = (id: string | null, name: string | null) => ({ id: id ?? null, name: name ?? '' })
+  return {
+    direction: e.direction ?? null, customer: p(e.customer_party_id, e.customer_name), shipper: p(e.shipper_party_id, e.shipper_name),
+    loading: p(e.pol_id, e.pol), destination: p(e.pod_id, e.pod), fpod: p(e.fpod_id ?? e.pod_id, e.fpod ?? e.pod),
+    boxes: e.containers.map((c) => ({ type: c.type, count: String(c.n) })), enquiryId: e.id,
+  }
 }
