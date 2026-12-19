@@ -16,6 +16,8 @@ import { agentProfit, agentRebate, buyMismatch } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 import { AMT } from '../../lib/amountTone'
 import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
+import { usePartyGate } from '../../lib/kycBlock'
+import { PartyKycBlockLine } from '../kyc/KycBlock'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -113,6 +115,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const fcl = form.mode === 'Sea FCL'
   const portMaster = form.mode === 'Air' ? 'air_port' : 'sea_port'
   const podIsPol = same(form.loading, form.destination)
+  // 1510 (change 5): a customer with Partial or No KYC cannot get a new booking while the company's KYC block is on
+  const kycGate = usePartyGate(form.customer.id)
 
   // The draft saves itself every few seconds while something changed (never the money: rates are kept out of a draft for staff)
   const saveDraft = useCallback(async () => {
@@ -140,7 +144,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   // what each step still needs
   const need = (s: string): string[] => {
     const m: string[] = []
-    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer') }
+    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer'); else if (kycGate?.blocked) m.push(`full KYC for ${form.customer.name} (KYC ${kycGate.status})`) }
     if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL') }
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
@@ -294,6 +298,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   <Field label="Customer *" pending={form.customer.pending}>
                     <PartySearchField value={form.customer.name} roles={[]} commercialRole="Customer" placeholder="Search or add a customer" allowAdd onSelect={(p) => set('customer', { id: p.id, name: p.name })} onClear={() => set('customer', NONE)} />
                     <CustomerMissingNote partyId={form.customer.id} />
+                    <div className="mt-1.5"><PartyKycBlockLine partyId={form.customer.id} partyName={form.customer.name} what="A new booking for this customer is" /></div>
                   </Field>
                   <Field label="Overseas agent" pending={form.agent.pending}>
                     <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />

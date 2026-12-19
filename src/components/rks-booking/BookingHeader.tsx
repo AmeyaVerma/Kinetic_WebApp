@@ -10,6 +10,7 @@ import { AtRiskBadge } from '../list/InlineCells'
 import { RksFlagBar } from '../ff/RksBookingExtras'
 import { OnSoaChip } from '../ff/OnSoaChip'
 import { KycBadge } from '../kyc/KycBadge'
+import { FfKycBanner } from '../kyc/KycBlock'
 import { FromQuoteChip } from '../ff/FromQuoteChip'
 import { RksEditBar } from '../ff/RksBookingTabs'
 import { Chip, Skel, bkDate, todayIst, type ChipKind } from './ui'
@@ -82,6 +83,8 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
         </div>
         {/* 17 Dec (Ameya): Hold and Resume live in More (useHoldBooking); the bar keeps the On hold flag and Close */}
         <div className="mt-2"><RksFlagBar shipment={f} holdButtons={false} /></div>
+        {/* 1510 (change 5): red banner when the customer's KYC is short while the company's KYC block is on */}
+        {!cancelled && <FfKycBanner ffDbId={f.dbId} className="mt-2" />}
         {below}
         {notes}
         {!cancelled && <NextActionLine steps={steps} onOpen={onOpenLifecycle} type={f.bookingType ?? null} />}

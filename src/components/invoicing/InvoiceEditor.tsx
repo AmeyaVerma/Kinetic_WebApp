@@ -1,5 +1,7 @@
 import { useUndo } from '../ui/UndoBar'
 import { KycNote } from '../kyc/KycBadge'
+import { KycBlockedLine } from '../kyc/KycBlock'
+import { useFfGate, usePartyGate, blockReason } from '../../lib/kycBlock'
 import { RecordHistory } from '../admin/RecordHistory'
 import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
@@ -167,6 +169,17 @@ export function InvoiceEditor({
   const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? null)
   const tdsWait = !!tds?.pending && docType === 'sales' && !isNoteDoc(row?.doc_kind)
   const tdsHeld = tdsWait && row?.doc_kind === 'Tax Invoice'
+  // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
+  // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
+  const kycSales = docType === 'sales' && !locked
+  const kycParty = usePartyGate(kycSales ? party?.id : null)
+  const kycFfId = kycSales ? (ff?.id ?? row?.ff_shipment_id ?? null) : null
+  const kycFf = useFfGate(kycFfId)
+  // a running booking keeps its invoices; while the booking's gate loads, nothing is greyed (the database still checks)
+  const kycBlocked = !!kycParty?.blocked && !(kycFfId && (!kycFf || kycFf.running)) && !(booking?.id ?? row?.booking_id)
+  // a saved proforma for the same bill-to can still be saved again; a new one, or a changed bill-to, cannot
+  const kycBlocksSave = kycBlocked && (!row || row.party_id !== party?.id)
+  const kycTitle = kycBlocked && kycParty ? `Blocked: ${blockReason(kycParty, party?.name)}` : undefined
   // 17 Dec (Ameya): Bill to "Add to Master" (GSTIN needed) and filling a missing GSTIN / state, both saved in the Parties master (SQL 1267)
   const canAddBillTo = useCanAddBillTo()
   const canFillBillTo = useCanFillBillTo(canEdit)
@@ -441,8 +454,8 @@ export function InvoiceEditor({
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
-          {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!locked && canCreate && <span title={tdsWait ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : undefined}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsWait || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
+          {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
+          {!locked && canCreate && <span title={tdsWait ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsWait || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
           {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
@@ -453,6 +466,7 @@ export function InvoiceEditor({
       {gstGap && !locked && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
       {/* 1500 (change 1): the bill-to party's KYC status and what is missing, on proformas, tax invoices and notes */}
       {party?.id && <KycNote partyId={party.id} />}
+      {kycBlocked && kycParty && party?.id && <KycBlockedLine partyId={party.id} partyName={party.name} status={kycParty.status} missing={kycParty.missing} what={kycBlocksSave ? 'A proforma and a tax invoice for this bill-to are' : 'The tax invoice is'} />}
       {billToDiffers && <p role="status" data-testid="bill-to-warning" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This booking's customer is {bookingCustomerName || 'another party'}, but this invoice is billed to {party?.name}. Check this is right before you save.{!locked && <button type="button" className="ml-2 underline" onClick={() => void loadParty(bookingCustomerId as string)}>Bill {bookingCustomerName || "the booking's customer"} instead</button>}</p>}
       {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

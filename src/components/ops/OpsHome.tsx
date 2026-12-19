@@ -5,6 +5,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
 import { useAccess } from '../../lib/access'
 import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
+import { KycOverridesCard } from '../kyc/KycBlock'
 import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step, vesselVoyage } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
@@ -380,6 +381,8 @@ function AdminHome() {
               </div>
             )}
           </Card>
+          {/* 1510 (change 5): parties an Admin allowed past the KYC block (30 days each); hidden while the block is off and the list is empty */}
+          <KycOverridesCard />
           <ByStage bookings={ready ? base!.bookings : undefined} />
         </div>
       </div>

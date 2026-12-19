@@ -13,6 +13,7 @@ import { SLOTS, slotLabel, deleteFile, listDraftKinds, listFiles, revisionLabel,
 import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
+import { blockReason, useFfGate } from '../../lib/kycBlock'
 import { runBlCheck } from '../../lib/blReader'
 import { useAccess } from '../../lib/access'
 import { hideHblDraftFromPortal, sendHblDraftToPortal } from '../../lib/hblDraftReview'
@@ -53,6 +54,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const realAdmin = String(useCurrentUser()?.role) === 'admin'
   const canUpload = access.can('rb.documents.upload.use')
   const canGenerate = access.can('rb.documents.generate.use')
+  const kyc = useFfGate(shipment.dbId) // 1510 (change 5): Generate is grey while the customer's KYC blocks documents
   const canPortal = access.can('rb.documents.share_portal.use')
   const isAdmin = access.can('rb.documents.remove.use')
   const [files, setFiles] = useState<DocFile[]>([])
@@ -340,7 +342,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                   )}
                   {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL again and compare it with the booking (results in the BL check card)">{busy === `check-${slot.key}` ? 'Reading…' : 'Read BL'}</Button>}
                   {latest && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen(slot.key); setDeleting(latest.id); setReason('') }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
-                  {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!issued && !draftAt && !!generateHint(slot.generate)} title={!issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
+                  {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!!kyc?.blocked || (!issued && !draftAt && !!generateHint(slot.generate))} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : !issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
               {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}

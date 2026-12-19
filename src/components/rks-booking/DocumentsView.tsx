@@ -6,6 +6,7 @@ import { listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
 import { COMPARE_FIELDS, readCompare, sameValue, type CompareValues } from '../../lib/docCompare'
 import type { FfShipment } from '../../lib/types'
+import { blockReason, useFfGate } from '../../lib/kycBlock'
 import { RksDocumentsTab } from '../ff/RksDocumentsTab'
 import { BlCheckCard } from './BlCheckCard'
 import { IssueDocumentDialog } from '../ff/IssueDocumentDialog'
@@ -60,13 +61,14 @@ function ArrivalNoticeGate({ shipment: f, files, onIssued }: { shipment: FfShipm
   const [open, setOpen] = useState(false)
   const missing = BEFORE_CAN.filter((d) => !live(files, d.slot)).map((d) => d.label)
   const sent = live(files, 'CAN')
+  const kyc = useFfGate(f.dbId)
   return (
     <BkCard
       title="Arrival notice"
       tag={sent ? <Chip kind="delivered">Sent {bkDate(sent.uploaded_at, true)}</Chip> : missing.length ? <Chip kind="hold">Locked</Chip> : <Chip kind="booked">Ready</Chip>}
       action={canGenerate ? (
-        <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={missing.length > 0} onClick={() => setOpen(true)} title={missing.length ? `Missing: ${missing.join(', ')}` : undefined}>
-          {missing.length > 0 && <Lock size={12} aria-hidden="true" />}{sent ? 'Send again' : 'Send arrival notice'}
+        <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={missing.length > 0 || !!kyc?.blocked} onClick={() => setOpen(true)} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : missing.length ? `Missing: ${missing.join(', ')}` : undefined}>
+          {(missing.length > 0 || !!kyc?.blocked) && <Lock size={12} aria-hidden="true" />}{sent ? 'Send again' : 'Send arrival notice'}
         </button>
       ) : undefined}
     >

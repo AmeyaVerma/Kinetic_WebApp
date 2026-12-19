@@ -39,6 +39,7 @@ import { SafetyPage } from './admin/SafetyPage'
 import { AdminDatabasePage } from './AdminDatabasePage'
 import { ProblemReportsTab } from '../components/settings/ProblemReportsTab'
 import { GstinLookupSetting } from '../components/masters/GstinLookupSetting'
+import { KycBlockSwitch } from '../components/kyc/KycBlock'
 
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
@@ -135,6 +136,8 @@ export function SettingsPage() {
             <SecurityPolicySection />
             {/* RKS final (More automation): Admin switch for Part E's online GSTIN lookup, off by default (SQL 1182; hidden until it is applied) */}
             {isRks && <GstinLookupSetting />}
+            {/* 1510 (change 5): Admin switch for the block on Partial or No KYC, off by default */}
+            {isRks && <KycBlockSwitch />}
             {/* RKS final (241): the Workspace card repeats the Company screen, so RKS drops it (Celebrations moved to Appearance). */}
             {!isRks && <WorkspaceSection />}
           </>

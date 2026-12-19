@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PartyKycOverrideLine } from './KycBlock'
 import { Check, Circle, ExternalLink, Upload } from 'lucide-react'
 import { Card, CardHeader } from '../ui/Card'
 import { Select } from '../ui/Field'
@@ -70,6 +71,8 @@ export function PartyKycCard({ partyId, actor, canEdit = true }: { partyId: stri
         }
       />
       {error && <p role="alert" className="px-5 pb-2 text-xs text-er">{error}</p>}
+      {/* 1510 (change 5): blocked or allowed past the KYC block, and (Admin) Allow 30 days; shows only while the block is on */}
+      <div className="px-5 pb-2 empty:hidden"><PartyKycOverrideLine partyId={partyId} /></div>
       {k.status === 'Not needed' ? (
         <p className="px-5 pb-4 text-xs text-muted">Overseas party: Indian KYC papers are not asked for.</p>
       ) : k.items.length === 0 ? (
