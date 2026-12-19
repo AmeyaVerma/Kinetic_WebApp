@@ -1,6 +1,7 @@
 // MNR page (SQL 1241): bookings with no container rows still show, and the All tab keeps imports and exports together.
 import assert from 'node:assert/strict'
 import { ALL_FILTERS, EXPORT_FILTERS, IMPORT_FILTERS, dailyList, groupBookings, mnrMatches, stillOnPage } from '../../src/lib/rksMnr.ts'
+import { pendencyCounts, pendencyRows, samePlace } from '../../src/lib/rksPendency.ts'
 
 const today = '2026-12-16'
 const blank = { customer: 'C', shipper: 'S', line_name: 'MSC', pol: 'A', pod: 'B', cfs_name: null, etd: null, eta: null, sailed_on: null, arrived_fpod_on: null,
@@ -45,3 +46,27 @@ const hb = groupBookings([row({ ff_id: 'h', ref: 'RKSF0042', booking_type: 'Impo
 assert.ok(mnrMatches(hb, 'rksf0042')); assert.ok(mnrMatches(hb, 'tghu123')); assert.ok(mnrMatches(hb, 'hbl/0042')); assert.ok(mnrMatches(hb, 'medu1234567'))
 assert.ok(!mnrMatches(hb, 'MSCU999')); assert.ok(mnrMatches(hb, ''))
 assert.ok(!mnrMatches(by.IMP2, 'medu'), 'before SQL 1292 (no HBL/MBL columns) search still works')
+
+// 19 Dec (SQL 1612): pendency report. Port names from the booking; same POD and FPOD -> CFS columns, different -> "<FPOD> in/out"; as-on date.
+const pr = [
+  row({ ff_id: 'p1', ref: 'P1', booking_type: 'Import', container_id: 'pa', pod: 'Nhava Sheva', fpod: 'ICD TUMB', port_in_on: '2026-12-10' }),
+  row({ ff_id: 'p1', ref: 'P1', booking_type: 'Import', container_id: 'pb', pod: 'Nhava Sheva', fpod: 'ICD TUMB', port_in_on: '2026-12-10', fpod_in_on: '2026-12-15' }),
+  row({ ff_id: 'p2', ref: 'P2', booking_type: 'Import', container_id: 'pc', pod: 'Nhava Sheva', fpod: 'Jawaharlal Nehru (Nhava Sheva)' }),
+  row({ ff_id: 'p3', ref: 'P3', booking_type: 'Import', container_id: 'pd', pod: 'Nhava Sheva', fpod: '', port_in_on: '2026-12-01', port_out_on: '2026-12-03' }),
+  row({ ff_id: 'p4', ref: 'P4', booking_type: 'Import', pod: 'Mundra', fpod: 'ICD X' }),
+  row({ ff_id: 'p5', ref: 'P5', booking_type: 'Export', container_id: 'pe', pod: 'Jebel Ali', fpod: 'Dubai' }),
+]
+const pend = pendencyRows(pr, '2026-12-19')
+const st = Object.fromEntries(pend.map((r) => [r.containerId, r]))
+assert.equal(pend.length, 4, 'imports with containers only')
+assert.equal(st.pa.status, 'podonly'); assert.equal(st.pa.statusText, 'At Nhava Sheva, not yet at ICD TUMB'); assert.equal(st.pa.days, 9)
+assert.equal(st.pb.status, 'atfinal')
+assert.deepEqual(st.pa.dates.map((d) => d.label), ['Port in', 'Port out', 'ICD TUMB in', 'ICD TUMB out', 'Empty return'])
+assert.deepEqual(st.pd.dates.map((d) => d.label), ['Port in', 'Port out', 'CFS in', 'CFS out', 'Empty return'])
+assert.equal(st.pc.same, true, 'Jawaharlal Nehru (Nhava Sheva) is the same place as Nhava Sheva'); assert.equal(st.pc.status, 'arrive')
+assert.equal(st.pd.status, 'out')
+assert.equal(pendencyRows(pr, '2026-12-12').find((r) => r.containerId === 'pb').status, 'podonly', 'a date after the as-on date does not count')
+const pc = pendencyCounts(pend)
+assert.equal(pc.routes[0].route, 'Nhava Sheva → ICD TUMB'); assert.equal(pc.total.total, 4); assert.equal(pc.total.by.podonly, 1)
+assert.ok(!samePlace('Nhava Sheva', 'ICD TUMB')); assert.ok(samePlace('Nhava Sheva', null)); assert.ok(samePlace('A', 'B', 'x', 'x'))
+console.log('mnr pendency: all checks passed')

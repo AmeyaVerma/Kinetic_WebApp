@@ -6,6 +6,8 @@ import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { clearContainerNo, shownNo } from '../../lib/containerSlots'
 import { leftText, leftTone, type MnrBooking, type MnrBox, type Tone } from '../../lib/rksMnr'
+import { samePlace } from '../../lib/rksPendency'
+import { useCompanyKind } from '../../lib/company'
 import { DateInput } from '../ui/DateInput'
 import { bkDate } from './ui'
 
@@ -20,6 +22,13 @@ interface Col { key: keyof MnrBox; field: string; label: string }
 const IMPORT: Col[] = [
   { key: 'port_in_on', field: 'discharged_on', label: 'Port in' }, { key: 'port_out_on', field: 'port_out_on', label: 'Port out' },
   { key: 'cfs_in_on', field: 'cfs_in_on', label: 'CFS in' }, { key: 'cfs_out_on', field: 'cfs_out_on', label: 'CFS out' },
+  { key: 'empty_return_on', field: 'empty_dropoff_on', label: 'Empty return' },
+]
+/** SQL 1612 (Ameya 19 Dec): when the booking's FPOD is not its POD (Nhava Sheva, then ICD TUMB), the dates are Port in, Port out,
+ *  "<FPOD> in", "<FPOD> out", Empty return. Before 1612 is run the RPC has no FPOD columns and the CFS columns stay. */
+const importColsFor = (fpod: string): Col[] => [
+  { key: 'port_in_on', field: 'discharged_on', label: 'Port in' }, { key: 'port_out_on', field: 'port_out_on', label: 'Port out' },
+  { key: 'fpod_in_on', field: 'fpod_in_on', label: `${fpod} in` }, { key: 'fpod_out_on', field: 'fpod_out_on', label: `${fpod} out` },
   { key: 'empty_return_on', field: 'empty_dropoff_on', label: 'Empty return' },
 ]
 const EXPORT: Col[] = [
@@ -44,7 +53,10 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
   const user = useCurrentUser()
   const canEdit = canSetContainerDates(user?.role)
   const imp = b.type === 'Import'
-  const cols = imp ? IMPORT : EXPORT
+  const h = b.head
+  const isRks = useCompanyKind() === 'rks' // Kinetic's screens stay as they were
+  const onward = isRks && imp && b.boxes.length > 0 && 'fpod_in_on' in b.boxes[0] && !samePlace(h.pod, h.fpod, h.pod_port_id, h.fpod_port_id)
+  const cols = imp ? (onward ? importColsFor((h.fpod ?? '').trim()) : IMPORT) : EXPORT
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [nos, setNos] = useState<Record<string, string>>({})
