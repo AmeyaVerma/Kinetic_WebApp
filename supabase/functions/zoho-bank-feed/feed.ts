@@ -12,6 +12,7 @@ export const HOSTS: Record<string, { accounts: string; api: string }> = {
 }
 export interface Cfg { clientId: string; clientSecret: string; refreshToken: string; orgId: string; dc: string }
 type Z = Record<string, unknown>
+const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
 
 export async function runFeed(svc: SupabaseClient, tenantId: string, kind: RunKind, calls: { n: number }) {
   const co = await companyOf(svc, tenantId)
@@ -39,6 +40,7 @@ export async function runFeed(svc: SupabaseClient, tenantId: string, kind: RunKi
   const floor = oldestWanted(today)
 
   const reads: AccountRead[] = []
+  const uncatErrors: string[] = []
   for (const t of targets) {
     const a = zAccounts.find((x) => String(x.account_id) === t.account_id)!
     const txns: AccountRead['txns'] = []
@@ -50,7 +52,25 @@ export async function runFeed(svc: SupabaseClient, tenantId: string, kind: RunKi
       const oldest = txns.length ? txns[txns.length - 1].date : ''
       if (!hasMore || (oldest && oldest < floor)) break
     }
-    reads.push({ account_id: t.account_id, ...windowOf(txns.length ? txns[txns.length - 1].date : '', hasMore, txns.length), txns })
+    let window = windowOf(txns.length ? txns[txns.length - 1].date : '', hasMore, txns.length)
+    // 19 Dec (Ameya: "the morning transaction as shown in zoho isnt available"): Zoho's plain list leaves out the lines the bank feed
+    // brought in that nobody has matched or categorised yet (status uncategorized), which are the newest ones. They are read with their
+    // own filter and added, so today's lines show as soon as Zoho has them. Only when Zoho says the account has some.
+    // If Zoho refuses this extra read, the run still saves what the plain list gave (the feed never stops over it).
+    if (num(a.uncategorized_transactions) > 0) {
+      const seen = new Set(txns.map((x) => x.txn_id))
+      try {
+        for (let page = 1; page <= t.pages; page++) {
+          const r = await get('/banktransactions', { account_id: t.account_id, filter_by: 'Status.Uncategorized', sort_column: 'date', sort_order: 'D', page: String(page), per_page: '200' })
+          for (const x of (r.banktransactions ?? []) as Z[]) { const m = mapTxn(x, a); if (m.txn_id && !seen.has(m.txn_id)) { seen.add(m.txn_id); txns.push(m) } }
+          if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
+        }
+      } catch (e) {
+        uncatErrors.push(e instanceof Error ? e.message : String(e))
+        window = { all: false, window_from: null } // nothing is marked removed from a read that missed the unmatched lines
+      }
+    }
+    reads.push({ account_id: t.account_id, ...window, txns })
   }
 
   // A fingerprint is saved only for an account that was read in this run or did not change, so a change is never skipped.
@@ -62,7 +82,7 @@ export async function runFeed(svc: SupabaseClient, tenantId: string, kind: RunKi
   })
   const { data: res, error } = await svc.rpc('zoho_bank_ingest', { p_tenant: tenantId, p_accounts: accounts, p_reads: reads })
   if (error) throw new Error(`Zoho was read, but the bank lines could not be saved (${error.message})`)
-  return { accounts_read: reads.length, ...(res as Z) }
+  return { accounts_read: reads.length, ...(uncatErrors.length ? { unmatched_read_failed: uncatErrors[0] } : {}), ...(res as Z) }
 }
 
 /** The kept access token while it has more than 5 minutes left; otherwise (or when forced) a new one, which is kept for the next run. */
