@@ -19,7 +19,8 @@ import { linesFromItems, parseBl, type BlField, type BlRead } from '../_shared/b
 import { applyShown, sameLayout, type TeachField } from '../_shared/bl/blTeach.ts'
 import type { BoxRow } from '../_shared/bl/blPair.ts'
 import { isScan, pdfLines, textInBox, type PdfDoc } from './reader.ts'
-import { decide, needsOurOcr, READER_VERSION, SHIP_COLS, type ShipRow } from './work.ts'
+import { decide, decideOneDoc, needsOurOcr, READER_VERSION, SHIP_COLS, type ShipRow } from './work.ts'
+import type { DocSlot } from '../_shared/bl/blPair.ts'
 
 const BUDGET_MS = 60_000
 const FILES_PER_RUN = 1
@@ -27,7 +28,8 @@ const BOOKINGS_PER_RUN = 5
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const BOX_COLS = 'id, container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg'
 
-interface FileTodo { doc_file_id: string; ff_shipment_id: string; slot: 'HBL' | 'MBL' | 'SI'; storage_path: string; content_type: string | null; file_name: string; tenant_id: string }
+interface FileTodo { doc_file_id: string; ff_shipment_id: string; slot: 'HBL' | 'MBL' | 'SI' | 'HBL_DRAFT' | 'MBL_DRAFT'; storage_path: string; content_type: string | null; file_name: string; tenant_id: string }
+interface OneDocTodo { ff_shipment_id: string; tenant_id: string; hbl_check_id: string | null; mbl_check_id: string | null; hbl_draft_read_id: string | null; mbl_draft_read_id: string | null; source_key: string }
 interface BookingTodo { ff_shipment_id: string; tenant_id: string; hbl_check_id: string; second_slot: 'MBL' | 'SI'; mbl_check_id: string | null; si_read_id: string | null; pair_key: string }
 
 Deno.serve(async (req) => {
@@ -72,6 +74,22 @@ Deno.serve(async (req) => {
       if (o.wrote) filled++
       summary.push(`${o.ref}: ${o.status}`)
     }
+    // 19 Dec (Ameya: "even if any one hbl or mbl is there for now, just add the containers"): bookings with no read HBL and MBL pair get
+    // their containers from the one document they have, or from an HBL and MBL where one is a draft (SQL 1660). bl_auto_config
+    // one_doc_fill: 'preview' records what would be added in bl_auto_one_doc and writes nothing; 'on' writes; anything else skips this.
+    const { data: cfg } = await db.from('bl_auto_config').select('value').eq('key', 'one_doc_fill').maybeSingle()
+    const mode = (cfg as { value?: string } | null)?.value
+    if (mode === 'preview' || mode === 'on') {
+      const { data: ones } = await db.rpc('bl_auto_one_doc_todo', { p_limit: BOOKINGS_PER_RUN })
+      for (const b of (ones as OneDocTodo[] | null) ?? []) {
+        if (left() < 10_000) break
+        if (waits(b.ff_shipment_id)) continue
+        const o = await oneDocOne(db, b, mode).catch((e: unknown) => ({ status: 'error', wrote: false, ref: b.ff_shipment_id, detail: e instanceof Error ? e.message : String(e) }))
+        checked++
+        if (o.wrote) filled++
+        summary.push(`${o.ref}: one document, ${o.status}`)
+      }
+    }
   } catch (e) {
     fatal = e instanceof Error ? e.message : String(e)
   }
@@ -107,7 +125,7 @@ async function readOne(db: SupabaseClient, f: FileTodo): Promise<{ outcome: stri
   if (needsOurOcr(read, f.slot, s.booking_type ?? null)) { await record('needs_ocr', { detail: 'our details are not in the PDF text: read by OCR when the booking is opened' }); return { outcome: 'needs_ocr' } }
 
   // places a person showed on an earlier BL of the same layout (SQL 1498), read from the PDF's text; a place with no text needs OCR
-  if (f.slot !== 'SI' && read._layout_key) {
+  if ((f.slot === 'HBL' || f.slot === 'MBL') && read._layout_key) {
     const { data: hints } = await db.from('bl_layout_hints').select('id, layout_key, field, page, x0, y0, x1, y1').eq('slot', f.slot)
     for (const h of ((hints as { id: string; layout_key: string; field: string; page: number; x0: number; y0: number; x1: number; y1: number }[] | null) ?? []).filter((x) => sameLayout(x.layout_key, read._layout_key!))) {
       const t = await textInBox(doc, h.page, { x0: Number(h.x0), y0: Number(h.y0), x1: Number(h.x1), y1: Number(h.y1) })
@@ -117,7 +135,8 @@ async function readOne(db: SupabaseClient, f: FileTodo): Promise<{ outcome: stri
     }
   }
   read._method = 'text'
-  if (f.slot === 'SI') { await record('read', { method: 'text', read }); return { outcome: 'read' } }
+  // an SI, HBL draft or MBL draft is kept in bl_auto_reads (only a final HBL or MBL is a BL check)
+  if (f.slot !== 'HBL' && f.slot !== 'MBL') { await record('read', { method: 'text', read }); return { outcome: 'read' } }
   const { data: saved, error: se } = await db.rpc('bl_auto_save_check', { p_file: f.doc_file_id, p_read: read, p_method: 'text' })
   if (se) { await record('error', { detail: se.message }); return { outcome: 'error', detail: se.message } }
   await record('read', { method: 'text', check_id: (saved as { id: string }).id })
@@ -166,6 +185,51 @@ async function checkOne(db: SupabaseClient, b: BookingTodo): Promise<{ status: s
   await db.from('bl_sync_log').update({ containers_after: after ?? [] }).eq('id', out.log_id)
   await state(d.status, detail, out.log_id)
   return { status: d.status, wrote: true, ref }
+}
+
+/** A booking with no read HBL and MBL pair: what its one document (or its HBL and MBL, one a draft) would add, and in 'on' mode the writes. */
+async function oneDocOne(db: SupabaseClient, b: OneDocTodo, mode: 'preview' | 'on'): Promise<{ status: string; wrote: boolean; ref: string }> {
+  const one = (table: string, id: string | null) => (id ? db.from(table).select('read').eq('id', id).maybeSingle() : Promise.resolve({ data: null }))
+  const [{ data: ship }, { data: boxes }, h, m, hd, md] = await Promise.all([
+    db.from('ff_shipments').select('id, ref, deleted_at, lc_closed, number_of_containers').eq('id', b.ff_shipment_id).maybeSingle(),
+    db.from('ff_containers').select(BOX_COLS).eq('ff_shipment_id', b.ff_shipment_id).order('created_at'),
+    one('bl_checks', b.hbl_check_id), one('bl_checks', b.mbl_check_id), one('bl_auto_reads', b.hbl_draft_read_id), one('bl_auto_reads', b.mbl_draft_read_id),
+  ])
+  const s = ship as { ref: string | null; deleted_at: string | null; lc_closed: boolean | null; number_of_containers: string | null } | null
+  const ref = s?.ref ?? b.ff_shipment_id
+  const save = async (row: { status: string; docs: string[]; boxes: unknown[]; flags: string[]; detail: string[]; log_id?: string | null }) => {
+    const { error } = await db.from('bl_auto_one_doc').upsert({ ff_shipment_id: b.ff_shipment_id, tenant_id: b.tenant_id, source_key: b.source_key, mode, log_id: null, ...row, checked_at: new Date().toISOString() }, { onConflict: 'ff_shipment_id' })
+    if (error) throw new Error(error.message)
+  }
+  if (!s || s.deleted_at || s.lc_closed) { await save({ status: 'nothing new', docs: [], boxes: [], flags: [], detail: ['the booking is closed or deleted'] }); return { status: 'skipped', wrote: false, ref } }
+  const readOf = (x: { data: unknown }) => ((x.data as { read?: BlRead } | null)?.read ?? null)
+  const reads: Partial<Record<DocSlot, BlRead | null>> = { HBL: readOf(h), MBL: readOf(m), HBL_DRAFT: readOf(hd), MBL_DRAFT: readOf(md) }
+  const rows = (boxes as BoxRow[] | null) ?? []
+  const d = decideOneDoc(reads, rows, s.number_of_containers)
+  if (!d) { await save({ status: 'nothing new', docs: [], boxes: [], flags: [], detail: ['no document with readable text'] }); return { status: 'nothing new', wrote: false, ref } }
+  if (mode === 'preview' || !d.ops.length) { await save({ status: d.status, docs: d.from, boxes: d.boxes, flags: d.flags, detail: d.detail }); return { status: d.status, wrote: false, ref } }
+
+  const issues = [
+    { area: 'Containers from', text: `the ${d.from.join(' and ').replace(/_DRAFT/g, ' draft')}`, slot: 'both', key: 'one_doc:from' },
+    ...d.flags.map((t, i) => ({ area: 'Container on one document only', text: t, slot: 'both', key: `one_doc:${i}` })),
+  ]
+  const { data: log, error: le } = await db.from('bl_sync_log').insert({ tenant_id: b.tenant_id, ff_shipment_id: b.ff_shipment_id, booking_ref: s.ref, source: 'server', hbl_check_id: b.hbl_check_id, mbl_check_id: b.mbl_check_id,
+    before: {}, after: {}, refused: {}, containers_before: rows, issues }).select('id').single()
+  if (le) { await save({ status: 'error', docs: d.from, boxes: d.boxes, flags: d.flags, detail: [`not written: ${le.message}`] }); return { status: 'error', wrote: false, ref } }
+  const detail: string[] = []
+  let wrote = false
+  for (const op of d.ops) {
+    const r = op.kind === 'insert'
+      ? await db.from('ff_containers').insert({ ff_shipment_id: b.ff_shipment_id, tenant_id: b.tenant_id, ...op.fill })
+      : await db.from('ff_containers').update(op.patch).eq('id', op.id).eq('ff_shipment_id', b.ff_shipment_id)
+    if (!r.error) wrote = true
+    detail.push(r.error ? `container ${op.no} not written: ${r.error.message}` : `container ${op.no} ${op.kind === 'insert' || !rows.find((x) => x.id === (op as { id?: string }).id)?.container_no ? 'added' : 'empty details filled'}`)
+  }
+  const { data: after } = await db.from('ff_containers').select(BOX_COLS).eq('ff_shipment_id', b.ff_shipment_id).order('created_at')
+  const logId = (log as { id: string }).id
+  await db.from('bl_sync_log').update({ containers_after: after ?? [] }).eq('id', logId)
+  await save({ status: wrote ? 'containers added' : 'error', docs: d.from, boxes: d.boxes, flags: d.flags, detail: [...detail, ...d.detail.filter((x) => x.startsWith('Container on one document only'))], log_id: logId })
+  return { status: wrote ? 'containers added' : 'error', wrote, ref }
 }
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')

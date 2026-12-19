@@ -18,6 +18,8 @@ const Receivables = lazy(() => import('./screens').then((m) => ({ default: m.Rec
 const Payables = lazy(() => import('./screens').then((m) => ({ default: m.Payables })))
 const Purchases = lazy(() => import('./screens').then((m) => ({ default: m.Purchases })))
 const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZoho })))
+// 19 Dec: RKS gets the server's live Zoho bank feed (SQL 1890); other companies keep the live read above.
+const BankFeed = lazy(() => import('./BankFeed').then((m) => ({ default: m.BankFeed })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
 const InvoicePayments = lazy(() => import('../../invoicing/RksInvoiceReports').then((m) => ({ default: m.RksInvoiceReports })))
 const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
@@ -89,7 +91,7 @@ export function FinancePage() {
           <Route path="payables" element={<FinRoute stem="fin.payables"><Payables /></FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases"><Purchases /></FinRoute>} />
           <Route path="agents" element={<Navigate to="/soa" replace />} />
-          <Route path="bank" element={<BankZoho />} />
+          <Route path="bank" element={<BankPage />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
           {/* change 3 (19 Dec): no-dues certificates per financial year, SQL 1550 */}
           <Route path="no-dues" element={<FinRoute stem="fin.no_dues"><NoDues /></FinRoute>} />
@@ -157,4 +159,9 @@ function KeepSearch({ to }: { to: string }) {
 /** The /finance/* route: guard and page together, so App.tsx lazy-loads one thing. */
 export function FinanceSection() {
   return <FinanceAccessProvider><FinanceGuard><FinancePage /></FinanceGuard></FinanceAccessProvider>
+}
+
+/** RKS: the saved, auto-refreshing feed. Every other company: the live read, unchanged. */
+function BankPage() {
+  return useCompanyKind() === 'rks' ? <BankFeed /> : <BankZoho />
 }
