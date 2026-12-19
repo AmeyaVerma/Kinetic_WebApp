@@ -34,3 +34,10 @@ try {
   execSync(`npx rolldown tests/kinetic/blpending.test.mjs --format cjs --platform node --file ${blpOut}`, { stdio: 'pipe' })
   execSync(`node ${blpOut}`, { stdio: 'inherit' })
 } finally { rmSync(blpOut, { force: true }) }
+
+// Roll-over (change 7): form check, wording and report grouping.
+const rollOut = 'tests/kinetic/_rollover.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/rollover.test.mjs --format cjs --platform node --file ${rollOut}`, { stdio: 'pipe' })
+  execSync(`node ${rollOut}`, { stdio: 'inherit' })
+} finally { rmSync(rollOut, { force: true }) }

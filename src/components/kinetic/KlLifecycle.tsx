@@ -14,6 +14,7 @@ import {
   type KlLcStep, type KlLifecycleState,
 } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
+import { KlRollOverButton, RollLine, useRollovers } from './KlRollover'
 
 /** One counter per booking: a save on any tab (Lifecycle, Container info, header) reloads the others, so they always agree. */
 const useLcVersion = create<{ v: Record<string, number>; bump: (id: string) => void }>((set) => ({
@@ -184,6 +185,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const [grid, setGrid] = useState<string | null>(null)
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const [confirmNext, setConfirmNext] = useState(false)
+  // change 7: roll-overs show at the loading and transhipment steps, with the Roll over button there
+  const rolls = useRollovers(booking.dbId)
 
   if (!booking.dbId) return <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
   if (!lc.ready) return <BkCard><p className="bk-muted text-[13px]">Loading the lifecycle…</p></BkCard>
@@ -313,6 +316,17 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           )}
                         </div>
                       </div>
+                      {(s.key === 'vessel_load' || s.key === 'tranship') && rolls && !rolls.missing && (() => {
+                        const at: 'POL' | 'Transhipment' = s.key === 'vessel_load' ? 'POL' : 'Transhipment'
+                        const mine = rolls.rows.filter((r) => r.atKind === at)
+                        return (
+                          <div className="mt-2 flex flex-wrap items-start gap-2 pl-8">
+                            {mine.length > 0 && <div className="min-w-0 flex-1 space-y-0.5">{mine.map((r) => <RollLine key={r.id} r={r} />)}</div>}
+                            {/* no roll-over once the next leg is under way: POL after Sailed, transhipment after Discharged at POD */}
+                            {!states.some((x) => x.done && x.step.key === (at === 'POL' ? 'vessel_sailed' : 'discharge')) && <KlRollOverButton booking={booking} at={at} />}
+                          </div>
+                        )
+                      })()}
                       {dateFor?.key === s.key && (
                         <div className="bk-note mt-3 space-y-2">
                           {mayPlan && (
