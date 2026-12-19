@@ -15,22 +15,31 @@ const listeners = new Set<() => void>()
 /** Call after a document upload, a receipt, a TDS letter or a KYC change so every open check reads again. */
 export function docsMissingChanged() { listeners.forEach((f) => f()) }
 
-/** The check for one RKS booking (and the invoice's bill-to party). null while loading, or when it does not apply. */
-export function useDocsMissing(ffId: string | null | undefined, partyId?: string | null) {
+export { docsMissingTarget, docsTabHref, type DocsMissingTarget } from './docsMissingTarget'
+
+/**
+ * The check for one booking (and the invoice's bill-to party). null while loading, or when it does not apply. The third argument is a
+ * Kinetic NVOCC booking's id (only passed at Kinetic, and only when there is no freight job); before SQL 1750 is applied its reader is
+ * not there, so this stays null and nothing shows.
+ */
+export function useDocsMissing(ffId: string | null | undefined, partyId?: string | null, klBookingId?: string | null) {
   const [state, setState] = useState<DocsMissing | null>(null)
   const load = useCallback(async () => {
-    if (!ffId) { setState(null); return }
-    const { data, error } = await supabase.rpc('ff_docs_missing', { p_ff: ffId, p_party: partyId ?? null })
+    if (!ffId && !klBookingId) { setState(null); return }
+    const { data, error } = ffId
+      ? await supabase.rpc('ff_docs_missing', { p_ff: ffId, p_party: partyId ?? null })
+      : await supabase.rpc('kl_docs_missing', { p_booking: klBookingId, p_party: partyId ?? null })
     const r = (error ? null : data) as Raw
     setState(r ? { missing: r.missing ?? [], docs: r.docs ?? [], kyc: r.kyc ?? null, kycNote: r.kyc_note ?? null, tds: !!r.tds, bookingType: r.booking_type ?? null } : null)
-  }, [ffId, partyId])
+  }, [ffId, partyId, klBookingId])
   useEffect(() => { void load() }, [load])
   useEffect(() => { const f = () => void load(); listeners.add(f); return () => { listeners.delete(f) } }, [load])
   return { state, reload: load }
 }
 
 export interface DocsMissingRow { missing: string[]; kycNote: string | null }
-/** For a list of invoices: the check on each open sales proforma raised on an RKS booking (other rows are not in the map). */
+/** For a list of invoices: the check on each open sales proforma raised on an RKS booking, and (SQL 1750) on a Kinetic NVOCC booking.
+ * Other rows are not in the map; before 1750 is applied NVOCC proformas are not in it either. */
 export async function docsMissingFor(invoiceIds: string[]): Promise<Map<string, DocsMissingRow>> {
   const out = new Map<string, DocsMissingRow>()
   if (!invoiceIds.length) return out

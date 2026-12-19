@@ -19,7 +19,7 @@ import { ZohoPaymentSuggestions } from './ZohoPaymentSuggestions'
 import { ZohoControls } from './ZohoControls'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { DocsMissingNote } from './DocsMissing'
-import { missingText, useDocsMissing } from '../../lib/docsMissing'
+import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
@@ -222,8 +222,12 @@ export function InvoiceEditor({
   // (when the KYC block holds it) and the TDS letter must be in before the Tax Invoice. The proforma itself is always allowed. The button
   // stays grey with "Missing: ..." and the database refuses it too (create_tax_invoice), so both say the same list.
   const dmFf = ff?.id ?? row?.ff_shipment_id ?? null
-  const dmApplies = !!dmFf && docType === 'sales' && !isNoteDoc(row?.doc_kind) && (!row || row.doc_kind === 'Proforma') && !row?.locked_at
-  const { state: dm } = useDocsMissing(dmApplies ? dmFf : null, party?.id ?? null)
+  // 1750 (change 10, Kinetic NVOCC): a proforma on a Kinetic NVOCC booking reads the same check from the booking (kl_docs_missing).
+  // Never on RKS or Fedrex (klNvocc is Kinetic only). Before 1750 is applied the reader is not there, dm stays null and nothing changes.
+  const dmTarget = docsMissingTarget({ ffId: dmFf, bookingId: booking?.id ?? row?.booking_id ?? null, kinetic: klNvocc })
+  const dmBk = dmTarget?.kind === 'kl' ? dmTarget.id : null
+  const dmApplies = !!dmTarget && docType === 'sales' && !isNoteDoc(row?.doc_kind) && (!row || row.doc_kind === 'Proforma') && !row?.locked_at
+  const { state: dm } = useDocsMissing(dmApplies ? dmFf : null, party?.id ?? null, dmApplies ? dmBk : null)
   const dmBlock = dmApplies && !!dm && dm.missing.length > 0
   // 17 Dec (Ameya): Bill to "Add to Master" (GSTIN needed) and filling a missing GSTIN / state, both saved in the Parties master (SQL 1267)
   const canAddBillTo = useCanAddBillTo()
@@ -513,10 +517,10 @@ export function InvoiceEditor({
       {gstGap && !locked && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
       {/* 1500 (change 1): the bill-to party's KYC status and what is missing, on proformas, tax invoices and notes */}
       {party?.id && <KycNote partyId={party.id} />}
-      {kycBlocked && kycParty && party?.id && (kycBlocksSave || !dmApplies) && <KycBlockedLine partyId={party.id} partyName={party.name} status={kycParty.status} missing={kycParty.missing} what={kycBlocksSave ? 'A proforma and a tax invoice for this bill-to are' : 'The tax invoice is'} />}
+      {kycBlocked && kycParty && party?.id && (kycBlocksSave || !dmApplies || (!!dmBk && !dm)) && <KycBlockedLine partyId={party.id} partyName={party.name} status={kycParty.status} missing={kycParty.missing} what={kycBlocksSave ? 'A proforma and a tax invoice for this bill-to are' : 'The tax invoice is'} />}
       {/* 1530 (change 10): what is still missing before the Tax Invoice (papers, KYC when it holds, TDS letter) */}
       {/* on RKS the Paid-first strip below lists the papers from the same check, so the note shows only where that strip does not */}
-      {dmApplies && !payFirst && <DocsMissingNote state={dm} ffId={dmFf} partyId={party?.id ?? null} />}
+      {dmApplies && !payFirst && <DocsMissingNote state={dm} ffId={dmFf} partyId={party?.id ?? null} docsTo={dmBk ? docsTabHref(dmTarget) : null} />}
       {billToDiffers && <p role="status" data-testid="bill-to-warning" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This booking's customer is {bookingCustomerName || 'another party'}, but this invoice is billed to {party?.name}. Check this is right before you save.{!locked && <button type="button" className="ml-2 underline" onClick={() => void loadParty(bookingCustomerId as string)}>Bill {bookingCustomerName || "the booking's customer"} instead</button>}</p>}
       {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

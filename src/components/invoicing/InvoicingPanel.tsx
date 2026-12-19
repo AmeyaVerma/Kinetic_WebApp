@@ -1,4 +1,4 @@
-import { useFfKind, useRksLook } from '../../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -93,6 +93,9 @@ export function InvoicingPanel({
 }) {
   const isRksKind = useFfKind() === 'rks'
   const isRksPanel = isRksKind && !booking
+  // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
+  // answers for them (SQL 1750), so before that the tab looks as it does today. Never on RKS or Fedrex.
+  const klPanel = useCompanyKind() === 'kinetic' && !!booking
   const panelUser = useCurrentUser()
   const panelViewAs = useAuthStore((s) => s.viewAsRole)
   // Ameya (Dec 12): staff must not see sell rates, so only an Admin can start an invoice from the approved sell lines
@@ -149,12 +152,13 @@ export function InvoicingPanel({
       const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
     } else setBal(new Map())
-    const pf = isRksPanel ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
+    const pf = isRksPanel || klPanel ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
     setDm(pf.length ? await docsMissingFor(pf) : new Map())
     void reloadTds()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [booking?.id, ff?.id, isRksPanel])
+  }, [booking?.id, ff?.id, isRksPanel, klPanel])
   useEffect(() => { void load() }, [load])
+  const docsCol = isRksPanel || (klPanel && dm.size > 0)
   // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has
   // View PDF and Download PDF) once the rows are read, then drop the parameter so Back and a reload behave normally.
   const [sp, setSp] = useSearchParams()
@@ -301,7 +305,7 @@ export function InvoicingPanel({
           <thead>
             <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-3 py-2">Type</th><th className="px-3 py-2">Reference</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Party</th>
-              <th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">Tax</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th>{isRksPanel && <th className="px-3 py-2">Docs missing</th>}<th className="px-3 py-2">Actions</th>
+              <th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">Tax</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th>{docsCol && <th className="px-3 py-2">Docs missing</th>}<th className="px-3 py-2">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -328,7 +332,7 @@ export function InvoicingPanel({
                         {mayPush && z.word !== 'Pushed' && <button type="button" disabled={pushing === i.id} className="ml-2 font-semibold text-link hover:underline disabled:opacity-50" onClick={async () => { setPushing(i.id); const why = await pushInvoiceToZoho(i.id); setPushing(''); setMsgZ(why ? `Not sent: ${why}` : 'Sent to Zoho.'); void load() }}>{pushing === i.id ? 'Sending…' : z.word === 'Failed' ? 'Retry' : 'Push now'}</button>}
                       </span>) : null })()}
                   </td>
-                  {isRksPanel && <td className="px-3 py-2.5">{i.doc_kind === 'Proforma' && !i.locked_at ? <DocsMissingCell row={dm.get(i.id)} /> : <span className="text-muted">—</span>}</td>}
+                  {docsCol && <td className="px-3 py-2.5">{i.doc_kind === 'Proforma' && !i.locked_at ? <DocsMissingCell row={dm.get(i.id)} /> : <span className="text-muted">—</span>}</td>}
                   <td className="px-3 py-2.5 text-[13px]">
                     {i.made_in_erp ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
@@ -350,7 +354,7 @@ export function InvoicingPanel({
                 </tr>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan={isRksPanel ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
+            {shown.length === 0 && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>

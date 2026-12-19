@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileCheck2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { docsMissingChanged } from '../../lib/docsMissing'
+import { useCompanyKind } from '../../lib/company'
 import { fmtDateTime } from '../../lib/dates'
 import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -16,6 +17,13 @@ type Got = { export: string[]; import: string[]; export_default: boolean; import
 const TYPES = [['Export', 'export'], ['Import', 'import']] as const
 
 export function DocsRequiredSection() {
+  // 1750: at Kinetic the same list also holds the Tax Invoice on NVOCC bookings (one line says so; RKS sees no change)
+  const kinetic = useCompanyKind() === 'kinetic'
+  const [klLive, setKlLive] = useState(false) // the line shows only once SQL 1750 is in the database
+  useEffect(() => {
+    if (!kinetic) return
+    void supabase.rpc('kl_docs_missing', { p_booking: '00000000-0000-0000-0000-000000000000' }).then(({ error }) => setKlLive(!error))
+  }, [kinetic])
   const [got, setGot] = useState<Got | null>(null)
   const [pick, setPick] = useState<{ export: string[]; import: string[] }>({ export: [], import: [] })
   const [busy, setBusy] = useState('')
@@ -41,6 +49,7 @@ export function DocsRequiredSection() {
       <CardHeader title={<span className="flex items-center gap-2"><FileCheck2 size={16} className="text-primary" /> Papers needed before a Tax Invoice</span>} />
       <div className="space-y-4 px-5 pb-5" data-testid="docs-required">
         <p className="text-xs text-muted">A proforma can always be made. The Tax Invoice stays locked, with "Missing: ..." on the button, until every paper ticked here is on the booking. The customer's KYC (when the KYC block is on) and their TDS letter (when they cut TDS) always count too.</p>
+        {kinetic && klLive && <p className="text-xs text-muted" data-testid="docs-required-kl">At Kinetic one list covers NVOCC bookings and freight jobs. On an NVOCC booking a paper also counts when its lifecycle step is ticked, the BL is issued on the BL desk, or the IGM, SB or (on an import) MBL number is on the booking.</p>}
         <div className="grid gap-4 md:grid-cols-2">
           {TYPES.map(([type, k]) => (
             <div key={type} className="rounded-btn border border-line p-3">

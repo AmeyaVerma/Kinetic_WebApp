@@ -7,8 +7,13 @@ import { KycOverrideForm } from '../kyc/KycBlock'
  * Change 10 (SQL 1530): on a proforma, what is still missing before the Tax Invoice can be created. The proforma itself is never held.
  * Amber with the list and a link to the booking's Documents tab while anything is missing; one quiet line once everything is in.
  */
-export function DocsMissingNote({ state, ffId, partyId }: { state: DocsMissing | null; ffId?: string | null; partyId?: string | null }) {
+export function DocsMissingNote({ state, ffId, partyId, docsTo }: {
+  state: DocsMissing | null; ffId?: string | null; partyId?: string | null
+  /** 1750: where Open Documents goes when it is not a freight job (a Kinetic NVOCC booking's Documents tab) */
+  docsTo?: string | null
+}) {
   if (!state) return null
+  const docsLink = ffId ? `/freight/${ffId}?tab=documents` : docsTo ?? null
   const clear = state.missing.length === 0
   return (
     <div role="status" data-testid="docs-missing-note"
@@ -17,7 +22,7 @@ export function DocsMissingNote({ state, ffId, partyId }: { state: DocsMissing |
       {clear
         ? <span>All documents in. The Tax Invoice can be created.</span>
         : <span><b>Tax Invoice locked.</b> Missing: {state.missing.join(', ')}</span>}
-      {!clear && state.docs.length > 0 && ffId && <Link to={`/freight/${ffId}?tab=documents`} className="underline">Open Documents</Link>}
+      {!clear && state.docs.length > 0 && docsLink && <Link to={docsLink} className="underline">Open Documents</Link>}
       {/* change 5: an Admin can allow 30 days when KYC is what holds it */}
       {!clear && state.kyc && partyId && <KycOverrideForm partyId={partyId} compact />}
       {state.kycNote && <span className="basis-full text-xs font-normal text-muted">{state.kycNote}: not holding the Tax Invoice (KYC block is off or an Admin allowed it).</span>}

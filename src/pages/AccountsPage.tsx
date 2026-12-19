@@ -247,11 +247,12 @@ export function AccountsPage() {
         setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
       } else setBal(new Map())
       // 1530 (change 10): the Docs missing check on each open sales proforma raised on a booking
-      const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !!r.ff_shipment_id && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
+      // 1750: at Kinetic, NVOCC proformas (booking, no freight job) too; the database answers for them once 1750 is applied
+      const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id)) && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setDm(pf.length ? await docsMissingFor(pf) : new Map())
     }
     setLoading(false)
-  }, [activeCompanyId, companyKind])
+  }, [activeCompanyId, companyKind, kineticCo])
 
   useEffect(() => {
     void load()

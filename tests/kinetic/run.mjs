@@ -48,3 +48,10 @@ try {
   execSync(`npx rolldown tests/kinetic/enquiry.test.mjs --format cjs --platform node --file ${enqOut}`, { stdio: 'pipe' })
   execSync(`node ${enqOut}`, { stdio: 'inherit' })
 } finally { rmSync(enqOut, { force: true }) }
+
+// Docs missing on the NVOCC side (change 10, SQL 1750): which check a proforma reads, and the SQL covers every Settings key.
+const dmOut = 'tests/kinetic/_docsmissing.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/docsmissing.test.mjs --format cjs --platform node --file ${dmOut}`, { stdio: 'pipe' })
+  execSync(`node ${dmOut}`, { stdio: 'inherit' })
+} finally { rmSync(dmOut, { force: true }) }
