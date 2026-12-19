@@ -134,7 +134,7 @@ language sql stable set search_path to 'public' as $$
     'pod_agent_id', case when f.booking_type = 'Export' then f.agent_ref end,
     'transshipment_agent', f.transshipment_agent,
     'free_days_origin', coalesce(f.free_days_origin, 5),
-    'free_days_dest', coalesce(f.free_days_dest, 14),
+    'free_days_dest', coalesce(f.free_days_dest, 14)) || jsonb_build_object( -- two calls: one takes at most 100 arguments
     'vessel_id', f.vessel_id::text, 'vessel_name', f.vessel_name, 'voyage_no', f.voyage_no,
     'port_of_receipt', f.origin, 'pol', coalesce(nullif(f.port_of_loading, ''), f.origin), 'pod', f.destination,
     'final_place_of_discharge', f.fpod,
