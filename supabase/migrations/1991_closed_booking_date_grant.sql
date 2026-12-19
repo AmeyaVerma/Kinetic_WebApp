@@ -27,7 +27,7 @@ $$;
 revoke all on function public.my_closed_date_grant_until() from public, anon;
 grant execute on function public.my_closed_date_grant_until() to authenticated;
 
--- set_ff_container_dates: as live before 1990, plus the grant (marked 1990)
+-- set_ff_container_dates: as live before 1991, plus the grant (marked 1990 in the applied text)
 CREATE OR REPLACE FUNCTION public.set_ff_container_dates(p_ff uuid, p_field text, p_rows jsonb)
  RETURNS integer
  LANGUAGE plpgsql
