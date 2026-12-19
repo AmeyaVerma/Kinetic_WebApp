@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { ALL_FILTERS, EXPORT_FILTERS, IMPORT_FILTERS, dailyList, groupBookings, mnrMatches, stillOnPage } from '../../src/lib/rksMnr.ts'
 import { pendencyCounts, pendencyRows, samePlace } from '../../src/lib/rksPendency.ts'
+import { costText, repairMatches, repairsBy } from '../../src/lib/rksRepairs.ts'
 
 const today = '2026-12-16'
 const blank = { customer: 'C', shipper: 'S', line_name: 'MSC', pol: 'A', pod: 'B', cfs_name: null, etd: null, eta: null, sailed_on: null, arrived_fpod_on: null,
@@ -70,3 +71,19 @@ const pc = pendencyCounts(pend)
 assert.equal(pc.routes[0].route, 'Nhava Sheva → ICD TUMB'); assert.equal(pc.total.total, 4); assert.equal(pc.total.by.podonly, 1)
 assert.ok(!samePlace('Nhava Sheva', 'ICD TUMB')); assert.ok(samePlace('Nhava Sheva', null)); assert.ok(samePlace('A', 'B', 'x', 'x'))
 console.log('mnr pendency: all checks passed')
+
+// 19 Dec (SQL 1613): repairs. Cost hidden for non-Admin staff; containers counted once per line/customer.
+const rep = (o) => ({ id: 'r', ff_id: 'f', ref: 'R', booking_type: 'Import', customer: 'Nitco', line_name: 'MSC', pod: 'Nhava Sheva', closed: false, container_id: 'c1', container_no: 'MSCU1',
+  size_type: '20GP', status: 'Repair pending', invoice_no: null, invoice_date: null, invoice_files: [], photos: [], repair_cost: null, currency: 'INR', cost_entered: false, remark: null,
+  created_at: '', updated_at: '', mine: true, ...o })
+assert.equal(costText(rep({ cost_entered: true, repair_cost: null })), 'Entered (Admin only)')
+assert.equal(costText(rep({ cost_entered: true, repair_cost: '4500.00' })), '₹4,500')
+assert.equal(costText(rep({})), 'Not entered')
+const rr = [rep({ id: 'a', repair_cost: 100, cost_entered: true }), rep({ id: 'b', repair_cost: 50, cost_entered: true, status: 'Repaired' }),
+  rep({ id: 'c', container_id: 'c2', line_name: 'ONE', status: 'Repaired', repair_cost: 20, currency: 'USD', cost_entered: true }), rep({ id: 'd', container_id: 'c3', customer: 'Royale' })]
+const byLine = Object.fromEntries(repairsBy(rr, 'line').map((g) => [g.name, g]))
+assert.equal(byLine.MSC.containers, 2); assert.equal(byLine.MSC.repairs, 3); assert.equal(byLine.MSC.pending, 2); assert.equal(byLine.MSC.total, '₹150')
+assert.equal(byLine.ONE.repaired, 1); assert.equal(byLine.ONE.total, 'USD 20')
+assert.equal(repairsBy(rr, 'customer').find((g) => g.name === 'Nitco').containers, 2)
+assert.ok(repairMatches(rr[0], 'mscu1')); assert.ok(!repairMatches(rr[0], 'zz'))
+console.log('mnr repairs: all checks passed')

@@ -6,13 +6,16 @@ import { daysBetween, groupBookings, leftText, type MnrBox, type Tone } from '..
 import { Bk, BkCard, Chip, Fact, Skel, bkDate, todayIst, type ChipKind } from '../../components/rks-booking/ui'
 import { MnrContainerEdit } from '../../components/rks-booking/MnrContainerEdit'
 import type { MnrListState } from '../MnrTrackingPage'
+import { MnrRepairs } from '../../components/rks-booking/MnrRepairs'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * MNR booking page (18 Dec, Siddharth: "instead of a drop down make it look like we go inside the booking but keep only the dates there
  * w respective container info"). Route /mnr-tracking/:id, opened from a row on MNR. Styled like the booking page (header card, facts, cards)
  * but it holds only what MNR works on: the booking's MNR facts (HBL, MBL, line, vessel, ETD/ETA, free days or cut-off) and every container
  * with its dates and its own info (seal, packages, weight, depot, transporter, EIR). Dates and numbers save to the booking itself through
- * MnrContainerEdit (set_ff_container_dates), so the Container info tab and Lifecycle show the same. No amounts anywhere.
+ * MnrContainerEdit (set_ff_container_dates), so the Container info tab and Lifecycle show the same. No amounts, except the Repairs card
+ * (RKS, SQL 1613), whose cost only an Admin sees.
  * Data: rks_mnr_boxes() (SQL 1292 adds HBL, MBL, vessel and the container info columns), filtered to this booking.
  */
 const TONE_CHIP: Record<Tone, ChipKind> = { red: 'hold', amber: 'customs', green: 'delivered', grey: 'outline' }
@@ -25,6 +28,7 @@ export function MnrBookingPage() {
   // Back returns to MNR as it was (tab, chip, search); a direct link goes to the MNR list
   const backTo = st?.back ?? '/mnr-tracking'
   const today = todayIst()
+  const isRks = useCompanyKind() === 'rks'
   const [boxes, setBoxes] = useState<MnrBox[] | null>(null)
   const [err, setErr] = useState('')
 
@@ -115,6 +119,8 @@ export function MnrBookingPage() {
           <div className="overflow-x-auto"><MnrContainerEdit b={b} onSaved={load} info /></div>
         )}
       </BkCard>
+      {/* Repairs (RKS, Ameya 19 Dec, SQL 1613): invoice, cost and photos per container */}
+      {isRks && <MnrRepairs ffId={b.ff_id} boxes={b.boxes.filter((x) => x.container_id).map((x) => ({ id: x.container_id as string, container_no: x.container_no, size_type: x.size_type }))} />}
     </Bk>
   )
 }
