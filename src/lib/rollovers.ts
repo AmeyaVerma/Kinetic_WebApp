@@ -16,6 +16,16 @@ export const ROLL_REASONS: { key: RollReason; label: string; group: RollGroup }[
   { key: 'port_omission', label: 'Port omission', group: 'Line/Agent' },
   { key: 'no_equipment', label: 'No equipment', group: 'Line/Agent' },
 ]
+/** 1995 (Ameya 19 Dec): who is at fault for the roll-over, chosen on every roll-over (Lifecycle and Shipment details). */
+export type RollFault = 'agent' | 'line' | 'customer' | 'forwarder'
+export const AT_FAULT: { key: RollFault; label: string }[] = [
+  { key: 'agent', label: 'Agent' },
+  { key: 'line', label: 'Line' },
+  { key: 'customer', label: 'Customer' },
+  { key: 'forwarder', label: 'Forwarder' },
+]
+/** Roll-overs saved before 1995 have no at-fault party. */
+export const faultLabel = (f: string | null | undefined) => (f ? AT_FAULT.find((x) => x.key === f)?.label ?? f : 'not set')
 export const reasonLabel = (r: string) => ROLL_REASONS.find((x) => x.key === r)?.label ?? r
 export const whereLabel = (w: string, port: string | null) => (w === 'POL' ? `POL${port ? ` ${port}` : ''}` : `transhipment${port ? ` at ${port}` : ''}`)
 
@@ -35,6 +45,8 @@ export interface Rollover {
   days_added: number | null
   reason_group: RollGroup
   reason: RollReason
+  /** null on roll-overs saved before 1995, and before 1995 is applied */
+  at_fault?: RollFault | null
   comment: string | null
   booking_type: string | null
   agent_name: string | null
@@ -45,20 +57,28 @@ export interface Rollover {
 
 const COLS = 'id, ff_shipment_id, at_where, port_name, tranship_id, old_vessel, old_voyage, old_eta, new_vessel, new_voyage, new_etd, new_eta, days_added, reason_group, reason, comment, booking_type, agent_name, line_name, rolled_at, rolled_by_name'
 
-/** One booking's roll-overs, oldest first. An empty list when the table is not there yet (before 1570). */
+/** One booking's roll-overs, oldest first. An empty list when the table is not there yet (before 1570). Before 1995 there is no
+ *  at_fault column: read without it. */
 export async function loadRollovers(ffId: string): Promise<Rollover[]> {
-  const { data, error } = await supabase.from('ff_rollovers').select(COLS).eq('ff_shipment_id', ffId).order('rolled_at')
+  const q = (cols: string) => supabase.from('ff_rollovers').select(cols).eq('ff_shipment_id', ffId).order('rolled_at')
+  let { data, error } = await q(`${COLS}, at_fault`)
+  if (error) ({ data, error } = await q(COLS))
   if (error) return []
-  return (data as Rollover[] | null) ?? []
+  return (data as unknown as Rollover[] | null) ?? []
 }
 
 /** Every roll-over this company can read, newest first (for Reports). */
 export async function loadAllRollovers(): Promise<Rollover[]> {
   const out: Rollover[] = []
+  let cols = `${COLS}, at_fault`
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('ff_rollovers').select(COLS).order('rolled_at', { ascending: false }).range(from, from + 999)
+    let { data, error } = await supabase.from('ff_rollovers').select(cols).order('rolled_at', { ascending: false }).range(from, from + 999)
+    if (error && from === 0 && cols !== COLS) { // before 1995: no at_fault column yet
+      cols = COLS
+      ;({ data, error } = await supabase.from('ff_rollovers').select(cols).order('rolled_at', { ascending: false }).range(from, from + 999))
+    }
     if (error) throw new Error(error.message)
-    const rows = (data as Rollover[] | null) ?? []
+    const rows = (data as unknown as Rollover[] | null) ?? []
     out.push(...rows)
     if (rows.length < 1000) break
   }
@@ -69,7 +89,7 @@ export interface RollInput {
   ffId: string; where: RollWhere; transhipId?: string | null; port?: string
   oldVessel?: string; oldVoyage?: string
   newVessel: string; newVoyage?: string; newEtd?: string; newEta: string
-  reason: RollReason; comment?: string
+  reason: RollReason; atFault: RollFault; comment?: string
 }
 
 export async function rollOver(i: RollInput): Promise<string | null> {
@@ -78,6 +98,7 @@ export async function rollOver(i: RollInput): Promise<string | null> {
     p_old_vessel: i.oldVessel?.trim() || null, p_old_voyage: i.oldVoyage?.trim() || null,
     p_new_vessel: i.newVessel.trim(), p_new_voyage: i.newVoyage?.trim() || null,
     p_new_etd: i.newEtd || null, p_new_eta: i.newEta, p_reason: i.reason, p_comment: i.comment?.trim() || null,
+    p_at_fault: i.atFault,
   })
   return error ? error.message : null
 }

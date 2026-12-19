@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
-import { ROLL_REASONS, reasonLabel, rollOver, whereLabel, type RollReason, type RollWhere, type Rollover } from '../../lib/rollovers'
+import {
+  AT_FAULT, ROLL_REASONS, faultLabel, reasonLabel, rollOver, whereLabel,
+  type RollFault, type RollReason, type RollWhere, type Rollover,
+} from '../../lib/rollovers'
 import { DateInput } from '../ui/DateInput'
 import type { TranshipRow } from './useTranshipVessels'
 import { bkDate } from './ui'
@@ -18,6 +21,8 @@ const daysText = (n: number | null) => (n == null ? '' : n === 0 ? 'no days adde
  * RKS change 7 (19 Dec): Roll over, on the lifecycle's "On board / sailed" step. Where (POL before it sails, or a transhipment
  * port), the old vessel and voyage, the new vessel, voyage and ETA, the reason (Customer or Line/Agent) and a comment. Saving switches
  * the booking (POL) or the transhipment leg to the new vessel and ETA through ff_roll_over (SQL 1570); every roll-over is kept.
+ * 1995 (Ameya 19 Dec): the same form also opens from Shipment details, beside Add transhipment vessel, and both need the reason and
+ * who is at fault (agent, line, customer or forwarder). Both save through ff_roll_over into the one roll-over list.
  */
 export function RollOverForm({ shipment: f, sailed, legs, onCancel, onSaved }: {
   shipment: FfShipment; sailed: boolean; legs: TranshipRow[]; onCancel: () => void; onSaved: (text: string) => void
@@ -32,6 +37,7 @@ export function RollOverForm({ shipment: f, sailed, legs, onCancel, onSaved }: {
   const [etd, setEtd] = useState('')
   const [eta, setEta] = useState('')
   const [reason, setReason] = useState<RollReason | ''>('')
+  const [fault, setFault] = useState<RollFault | ''>('')
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -49,11 +55,12 @@ export function RollOverForm({ shipment: f, sailed, legs, onCancel, onSaved }: {
     if (!eta) { setErr('Type the new ETA.'); return }
     if (etd && eta < etd) { setErr('The new ETA cannot be before the new ETD.'); return }
     if (!reason) { setErr('Choose the reason.'); return }
+    if (!fault) { setErr('Choose who is at fault.'); return }
     setBusy(true); setErr(null)
     const e = await rollOver({
       ffId: f.dbId, where, transhipId: chosenLeg?.id ?? null, port: typeOld ? port : undefined,
       oldVessel: typeOld ? oldVessel : undefined, oldVoyage: typeOld ? oldVoyage : undefined,
-      newVessel: vessel, newVoyage: voyage, newEtd: etd || undefined, newEta: eta, reason, comment,
+      newVessel: vessel, newVoyage: voyage, newEtd: etd || undefined, newEta: eta, reason, atFault: fault, comment,
     })
     setBusy(false)
     if (e) { setErr(e); return }
@@ -102,7 +109,7 @@ export function RollOverForm({ shipment: f, sailed, legs, onCancel, onSaved }: {
         <label className="bk-label">New ETA at POD *<DateInput className="mt-1" value={eta} onChange={setEta} aria-label="New ETA at POD" /></label>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         <label className="bk-label">Reason *
           <select className="bk-input mt-1" value={reason} onChange={(e) => setReason(e.target.value as RollReason)}>
             <option value="">Choose</option>
@@ -111,6 +118,12 @@ export function RollOverForm({ shipment: f, sailed, legs, onCancel, onSaved }: {
                 {ROLL_REASONS.filter((r) => r.group === g).map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
               </optgroup>
             ))}
+          </select>
+        </label>
+        <label className="bk-label">At fault *
+          <select className="bk-input mt-1" value={fault} onChange={(e) => setFault(e.target.value as RollFault)} aria-label="Who is at fault">
+            <option value="">Choose</option>
+            {AT_FAULT.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
           </select>
         </label>
         <label className="bk-label sm:col-span-2">Comment<input className="bk-input mt-1" value={comment} maxLength={500} onChange={(e) => setComment(e.target.value)} /></label>
@@ -135,10 +148,11 @@ export function RollMarkers({ rows }: { rows: Rollover[] }) {
         <li key={r.id} className="bk-warning text-[11px]">
           <RotateCcw size={11} aria-hidden="true" className="mr-1 inline align-[-1px]" />
           Rolled over at {whereLabel(r.at_where, r.port_name)} on {bkDate(r.rolled_at, true)}: {vv(r.old_vessel, r.old_voyage)} → {vv(r.new_vessel, r.new_voyage)}
-          {' · '}{r.reason_group}: {reasonLabel(r.reason)}{r.days_added != null ? ` · ${daysText(r.days_added)}` : ''}
+          {' · '}{r.reason_group}: {reasonLabel(r.reason)}{' · '}at fault: {faultLabel(r.at_fault)}{r.days_added != null ? ` · ${daysText(r.days_added)}` : ''}
           <span className="bk-muted">{r.comment ? ` · ${r.comment}` : ''}{r.rolled_by_name ? ` · by ${r.rolled_by_name}` : ''}</span>
         </li>
       ))}
     </ul>
   )
 }
+

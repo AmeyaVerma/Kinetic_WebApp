@@ -13,6 +13,7 @@ import {
 import { bkDate, BkCard } from './ui'
 import { VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
+import { useShipmentRollOver } from './useShipmentRollOver'
 import { LineBookingNoWarning } from './LineBookingNoWarning'
 import { DoValidNote } from './ContainerInfoView'
 
@@ -38,6 +39,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   // one load of the transhipment vessels, for the single vessel list in Routing (main vessel, then each transhipment, in order)
   const tranship = useTranshipVessels(sea ? f.dbId : null)
   const arrived = useArrivalTicks(sea && imp ? f.dbId : undefined)
+  // 1995: Roll over beside Add transhipment vessel (same form and list as the lifecycle's)
+  const roll = useShipmentRollOver(f, tranship, c.editing)
   // final decisions: warn per container, above 30,080 kg each (booking weight spread over its containers)
   const w = netWeightWarning(Number(c.val('netWeightKg') ?? 0), containerCount({ numberOfContainers: c.val('numberOfContainers') as string | undefined, containerTypes: c.val('containerTypes') as { n: number }[] | undefined }))
   // 44: the same rules Save applies, shown next to the field while editing
@@ -83,6 +86,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
               shipment={f}
               canEdit={c.canEdit}
               data={tranship}
+              roll={roll}
               main={{
                 vessel: String(c.val('vesselName') ?? ''), voyage: String(c.val('voyageNo') ?? ''),
                 polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? ''), fpodEta: String(c.val('fpodEta') ?? ''),

@@ -5,9 +5,11 @@
 --
 -- 1) ff_rollovers.at_fault: agent, line, customer or forwarder. Left empty on roll-overs saved before this (there were none on
 --    live when this was written); the screens show those as "not set".
--- 2) ff_roll_over gets a 13th argument, p_at_fault, and refuses a roll-over without it. The old 12-argument version is dropped, so
---    nothing can save a roll-over without who is at fault. Both Lifecycle and Shipment details save through this one function, into
---    the one ff_rollovers list. Everything else in the function is exactly as in 1570.
+-- 2) A new ff_roll_over with a 13th argument, p_at_fault, that refuses a roll-over without it. Both Lifecycle and Shipment details
+--    in the new app save through it, into the one ff_rollovers list. Everything else in it is exactly as in 1570.
+--    The old 12-argument version stays for now, so the app on the live site keeps saving roll-overs until the new app is deployed
+--    (Vercel's daily deploy limit was hit on 19 Dec). 1996 drops it once the new app is live; from then nothing can save a
+--    roll-over without who is at fault.
 -- Undo: 1995_undo.sql.
 begin;
 
@@ -15,8 +17,6 @@ alter table public.ff_rollovers add column if not exists at_fault text;
 alter table public.ff_rollovers drop constraint if exists ff_rollovers_at_fault_check;
 alter table public.ff_rollovers add constraint ff_rollovers_at_fault_check
   check (at_fault is null or at_fault in ('agent', 'line', 'customer', 'forwarder'));
-
-drop function if exists public.ff_roll_over(uuid, text, uuid, text, text, text, text, text, date, date, text, text);
 
 create or replace function public.ff_roll_over(
   p_ff uuid, p_where text, p_tranship uuid, p_port text,
