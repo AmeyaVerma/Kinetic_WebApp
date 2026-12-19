@@ -10,6 +10,8 @@ import { FfContainersEditor } from '../ff/FfContainersEditor'
 import { RksCroSection } from '../ff/RksBookingTabs'
 import { BkCard, bkDate } from './ui'
 import { ContainerPanel } from './ContainerPanel'
+import { samePlace } from '../../lib/rksPendency'
+import { useCompanyKind } from '../../lib/company'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -47,8 +49,15 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const user = useCurrentUser()
   const canEdit = canSetContainerDates(user?.role) && !f.lcClosed // 1212: any staff login, no tick
-  const cols = useMemo(() => (f.bookingType === 'Import' ? IMPORT : f.bookingType === 'Export' ? EXPORT : []), [f.bookingType])
   const [rows, setRows] = useState<Row[] | null>(null)
+  // SQL 1612 (Ameya 19 Dec): a booking whose FPOD is not its POD (Nhava Sheva, then ICD TUMB) records "<FPOD> in" and "<FPOD> out"
+  // in place of CFS in and out. Before 1612 is run the containers have no FPOD columns and the CFS columns stay.
+  const isRks = useCompanyKind() === 'rks' // Kinetic's screens stay as they were
+  const onward = isRks && f.bookingType === 'Import' && !!rows?.length && 'fpod_in_on' in rows[0] && !samePlace(f.destination, f.fpod, f.destinationPortId, f.fpodPortId)
+  const fpodName = (f.fpod ?? '').trim()
+  const cols = useMemo(() => (f.bookingType === 'Import'
+    ? (onward ? [IMPORT[0], IMPORT[1], { field: 'fpod_in_on', label: `${fpodName} in` }, { field: 'fpod_out_on', label: `${fpodName} out` }, IMPORT[4]] : IMPORT)
+    : f.bookingType === 'Export' ? EXPORT : []), [f.bookingType, onward, fpodName])
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [panel, setPanel] = useState<number | null>(null) // MNR M2: the One container panel (index into rows)

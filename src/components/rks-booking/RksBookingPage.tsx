@@ -27,7 +27,7 @@ import { OverviewCards } from './OverviewCards'
 import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
-import { Bk, BkCard, Skel, useIsAdmin } from './ui'
+import { AdminOnlyTag, Bk, BkCard, Skel, useIsAdmin } from './ui'
 import { MarkTestDialog } from './MarkTestDialog'
 import { useCompanyKind } from '../../lib/company'
 
@@ -38,13 +38,13 @@ const ALL_TABS: { key: TabKey; label: string }[] = [
   { key: 'container', label: 'Container info' },
   { key: 'documents', label: 'Documents' },
   { key: 'lifecycle', label: 'Lifecycle' },
-  // 15 Dec: Rates moved into Invoicing (rates on top, invoices, costing at the bottom); ?tab=rates opens Invoicing
+  // 15 Dec: Rates moved into Invoicing; 19 Dec (Ameya): Rates moved to the Overview (Admin only), so ?tab=rates opens the Overview
   { key: 'invoicing', label: 'Invoicing' },
   { key: 'comments', label: 'Comments' },
   { key: 'history', label: 'History' },
 ]
 // older links: ?tab=product and ?tab=activities land on the nearest tab; ?tab=containers (the free-days warning link) opens Container info
-const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', containers: 'container', agents: 'shipment', rates: 'invoicing' }
+const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', containers: 'container', agents: 'shipment', rates: 'overview' }
 
 /** 08 Booking overview: the RKS booking page (route /freight/:id). Kinetic keeps FfDetailPage as it is. */
 export function RksBookingPage() {
@@ -177,6 +177,15 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
+              {/* 19 Dec (Ameya): the Rates section on the overview too, for Admins only. Staff never get it; the database also refuses
+                  them the rate lines (rks_money_admin_only) and, from SQL 1630, the approved sell lines. */}
+              {admin && (
+                <div data-testid="overview-rates">
+                  <BkCard title="Rates" tag={<AdminOnlyTag />}>
+                    <RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} />
+                  </BkCard>
+                </div>
+              )}
               {/* final decisions 14 Dec: "Work on this booking" and its Assign to button are removed (everyone owns every booking) */}
             </div>
           )}
@@ -189,9 +198,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
           {tab === 'lifecycle' && <LifecycleView shipment={f} />}
           {tab === 'invoicing' && (
-            // 15 Dec: Rates (Admin) on top, invoices below, costing (Admin) at the bottom
-            <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill}
-              rates={admin ? <BkCard title="Rates"><RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} /></BkCard> : null} />
+            // 19 Dec (Ameya): Rates left Invoicing; it lives on the Overview (Admin only). Invoicing keeps the money line, invoices and costing.
+            <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />
           )}
           {tab === 'comments' && f.dbId && <CommentsView shipment={f} onCount={setCommentCount} />}
           {/* 15 Dec: the separate Activity list is gone; the History table keeps its search and filters */}

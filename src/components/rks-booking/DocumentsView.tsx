@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Lock } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -12,6 +12,7 @@ import { BlCheckCard } from './BlCheckCard'
 import { IssueDocumentDialog } from '../ff/IssueDocumentDialog'
 import { ReleaseStrip } from '../invoicing/InvoicingPanel'
 import { BkCard, Chip, bkDate, bkDateTime } from './ui'
+import { recordHblDraftCheck } from '../../lib/systemCheck'
 
 const live = (files: DocFile[], slot: SlotKey) => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
 
@@ -117,6 +118,13 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
   }, [f.agentRef])
 
   const diffs = useMemo(() => (vals ? COMPARE_FIELDS.filter((k) => !sameValue(vals.a[k] ?? '', vals.b[k] ?? '')) : []), [vals])
+  // Change 8: keep the result, so the HBL draft mail to the customer carries "Approved by system" only when every field matched
+  const passed = !!vals && !vals.unread && diffs.length === 0
+  const kept = useRef<Promise<void> | null>(null)
+  useEffect(() => {
+    if (!vals || !si || !draft) return
+    kept.current = recordHblDraftCheck(draft.id, si.id, passed, diffs.map(String))
+  }, [vals]) // eslint-disable-line react-hooks/exhaustive-deps
   const label = f.bookingType === 'Export' ? 'SI from shipper' : 'SI'
   const mail = vals && diffs.length
     ? `Please correct the HBL draft for ${f.ref} to match the SI:\n\n${diffs.map((k) => `${k}: SI says "${vals.a[k] || 'not given'}", HBL draft says "${vals.b[k] || 'not given'}"`).join('\n')}\n\nThank you.`
@@ -130,6 +138,7 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
   const portal = async (send: boolean) => {
     if (!draft) return
     setSending(true)
+    if (send && kept.current) await kept.current
     const r = send ? await sendHblDraftToPortal(draft.id) : await hideHblDraftFromPortal(draft.id)
     setSending(false)
     setMsg(r.message)
@@ -171,6 +180,9 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
             </table>
           </div>
           {vals.unread && <p className="bk-note bk-note-warn mt-2">One file has no readable text (scanned). Compare it by eye.</p>}
+          {canPortal && (passed
+            ? <p className="bk-caption mt-2">The mail to the customer ends with: Approved by system: HBL draft checked against the SI.</p>
+            : <p className="bk-note bk-note-warn mt-2">No Approved by system line on the mail to the customer: {vals.unread ? 'one file could not be read, so the system could not check it' : `${diffs.length} mismatch${diffs.length === 1 ? '' : 'es'} with the ${label} (${diffs.join(', ')})`}.</p>)}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {diffs.length > 0 && <button type="button" className="bk-btn bk-btn-sm" onClick={() => setAsk((v) => !v)}>Ask agent to correct</button>}
             <span className="bk-caption">Approving the HBL draft is done on its row in the checklist below, after "I have checked the differences".</span>

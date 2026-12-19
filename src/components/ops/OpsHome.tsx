@@ -11,7 +11,8 @@ import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
 import { firstName } from '../../lib/firstName'
-import { useRksLook } from '../../lib/company'
+import { useCompanyKind, useRksLook } from '../../lib/company'
+import { loadBlPending } from '../../lib/blPending'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
@@ -271,6 +272,15 @@ function AdminHome() {
   const [err, setErr] = useState('')
   const warnings = useWarnings()
   const fx = useFx(fxTick)
+  // RKS change 11 (19 Dec, SQL 1590): BL pending count card, RKS only (Kinetic builds its own)
+  const rksCo = useCompanyKind() === 'rks'
+  const [bl, setBl] = useState<{ n: number; red: number } | null | undefined>(undefined)
+  useEffect(() => {
+    if (!rksCo) return
+    let live = true
+    void loadBlPending().then((r) => { if (live) setBl(r.error ? null : { n: r.rows.length, red: r.rows.filter((x) => x.red).length }) })
+    return () => { live = false }
+  }, [rksCo])
 
   useEffect(() => {
     if (fx === undefined) return // wait for the rate first, so the page loads once
@@ -339,8 +349,13 @@ function AdminHome() {
         <ByStage bookings={ready ? base!.bookings : undefined} rks />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+      <div className={`grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
+        {rksCo && (
+          <Stat label="BL pending" value={bl === undefined ? undefined : bl === null ? '—' : bl.n}
+            tone={bl && bl.red ? 'danger' : bl && bl.n ? 'warn' : undefined}
+            note={bl === null ? 'Could not load' : bl ? (bl.red ? `${bl.red} red · not surrendered, released or handed in` : 'Not surrendered, released or handed in') : ''} to={'/freight?view=bl'} />
+        )}
         <RateTile fx={ready ? fx : undefined} rks onSaved={() => setFxTick((n) => n + 1)} />
         <TeuRing teu={ready ? base!.teu : undefined} one />
       </div>

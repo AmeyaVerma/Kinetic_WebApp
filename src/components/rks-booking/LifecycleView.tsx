@@ -26,6 +26,10 @@ import { loadRollovers, type Rollover } from '../../lib/rollovers'
 
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
+/** RKS change 11 (19 Dec, SQL 1590): the BL release steps keep the surrender copy, OBL scan or release as the step's own files
+ *  (uploaded from Bookings > BL pending or here), and take the BL type (OBL, Telex, Seaway). */
+const BL_STEPS = new Set(['exp_bl_released', 'imp_obl_received'])
+const BL_FILES_LABEL = (code: string) => (code === 'exp_bl_released' ? 'Surrender copy or release' : 'OBL scan or release')
 
 /** Final decisions 14 Dec: only steps tied to a document keep an upload line, by that document's name (MBL, HBL and their drafts, freight certificate,
  * arrival notice, DO). The generic "Files: none yet / Upload files" line is gone from every step. */
@@ -288,10 +292,12 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           // A step with its own document slot (line and customer invoices, payment proof) keeps it, so the files also show on
                           // Documents; Draft pushed to Zoho Books, Close shipment and any other step keep them as the step's own files (SQL 1279).
                           (s.doc_slots ?? []).length > 0
-                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
+                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} canUpload={canTick} canRemove onChanged={() => void after()}
+                                {...(BL_STEPS.has(s.code) ? { stepCode: s.code, stepLabel: BL_FILES_LABEL(s.code) } : {})} />
                             : <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={[]} stepCode={s.code} stepLabel="Documents" files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
                         ) : rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
-                          docSlots(s).length > 0 && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} canUpload={canTick} onChanged={() => void after()} />
+                          (docSlots(s).length > 0 || BL_STEPS.has(s.code)) && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} canUpload={canTick} onChanged={() => void after()}
+                            {...(BL_STEPS.has(s.code) ? { stepCode: s.code, stepLabel: BL_FILES_LABEL(s.code) } : {})} />
                         ) : !rks && !s.invoicing && s.doc_slots && s.doc_slots.length > 0 && f.dbId && (
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
                         )}
@@ -312,7 +318,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         onSaved={(text) => { setRollOpen(false); setMsg({ text }); void legs.reload(); void after() }} />
                     )}
                     {editDate === s.code && s.code && f.dbId && (
-                      <StepDateEditor ffId={f.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
+                      <StepDateEditor ffId={f.dbId} code={s.code} current={dates.get(s.code)} choices={BL_STEPS.has(s.code) ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
                         onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg({ text: 'Date saved. Press the tick when the step is done.' }); void after() }} />
                     )}
                     {grid === s.id && s.container_field && f.dbId && (

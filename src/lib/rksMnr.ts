@@ -19,6 +19,8 @@ export interface MnrBox {
   /** SQL 1292 (18 Dec): the booking's HBL and MBL numbers (MNR search) and vessel; each container's own info for the MNR booking view. Absent before 1292. */
   hbl_no?: string | null; mbl_no?: string | null; vessel_name?: string | null; voyage_no?: string | null
   seal_no?: string | null; custom_seal_no?: string | null; gross_weight_kg?: number | string | null; packages?: string | null; return_depot?: string | null; transporter?: string | null
+  /** SQL 1612 (19 Dec, pendency report): the booking's FPOD name and port ids, and each container's FPOD in / out dates. Absent before 1612. */
+  fpod?: string | null; pod_port_id?: string | null; fpod_port_id?: string | null; fpod_in_on?: string | null; fpod_out_on?: string | null
 }
 
 /** 18 Dec (Siddharth): the MNR search finds a booking by its number, a container number, the HBL number or the MBL number. Spaces and case are ignored. */
@@ -37,6 +39,7 @@ export function boxStage(b: MnrBox): Stage {
   if (b.empty_return_on) return 'Empty back'
   if (b.cfs_out_on) return 'Out of CFS'
   if (b.cfs_in_on) return 'At CFS'
+  if (b.fpod_in_on || b.fpod_out_on) return 'At FPOD' // 1612: the container reached a final place that is not the POD (an ICD)
   if (b.port_out_on) return 'Out of port'
   if (b.arrived_fpod_on) return 'At FPOD'
   if (b.port_in_on) return 'In port'
