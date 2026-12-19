@@ -14,6 +14,9 @@ import { lastMoveGroup, loadFleet } from '../klFleet'
 import { boxLinesOf, boxTotal } from '../../../components/nvocc/nvoccRules'
 import { volumeBy, stageCounts, stageWord, monthKey, turnTimeBy, idleByPort, earningsPerBox, type VolInput, type EarnRow } from './klReports'
 import { loadBoxMoves, type BoxMovesLoad } from './klBoxMoves'
+import { StrategyDashboard } from '../strategy/StrategyDashboard'
+import { LaneView } from '../strategy/LaneView'
+import { MeetingPack } from '../strategy/MeetingPack'
 
 /**
  * P11: NVOCC reports for Kinetic, inside the Reports page (RKS reports stay as they are). Operations for everyone who can open
@@ -22,7 +25,7 @@ import { loadBoxMoves, type BoxMovesLoad } from './klBoxMoves'
  * which logs the export and drops money columns the person may not export.
  * 18 Dec (owner's ask): box turn time and idle box days (Fleet tick, days only) and earnings per box per month (Admin only).
  */
-type Sub = 'volume' | 'steps' | 'fleet' | 'turn' | 'idle' | 'dnd' | 'mnr' | 'money' | 'earn'
+type Sub = 'strategy' | 'lanes' | 'pack' | 'volume' | 'steps' | 'fleet' | 'turn' | 'idle' | 'dnd' | 'mnr' | 'money' | 'earn'
 type Load<T> = { rows: T; missing: boolean; error: string | null } | null
 
 export function NvoccReports() {
@@ -32,6 +35,10 @@ export function NvoccReports() {
   const fleetOk = admin || access.can('kl.fleet.view')
   const dndOk = admin || access.can('kl.dnd.view')
   const subs: { key: Sub; label: string; admin?: boolean }[] = [
+    // 19 Dec strategy data: the dashboard is the first tab, then lanes; the monthly meeting pack is Admin only
+    { key: 'strategy', label: 'Strategy' },
+    { key: 'lanes', label: 'Lanes' },
+    ...(admin ? [{ key: 'pack' as Sub, label: 'Meeting pack', admin: true }] : []),
     { key: 'volume', label: 'Volume' },
     { key: 'steps', label: 'Booking steps' },
     ...(fleetOk ? [{ key: 'fleet' as Sub, label: 'Fleet by port' }, { key: 'turn' as Sub, label: 'Box turn time' }, { key: 'idle' as Sub, label: 'Idle box days' }] : []),
@@ -39,8 +46,8 @@ export function NvoccReports() {
     { key: 'mnr', label: 'M&R stages' },
     ...(admin ? [{ key: 'money' as Sub, label: 'Money this month', admin: true }, { key: 'earn' as Sub, label: 'Earnings per box', admin: true }] : []),
   ]
-  const [sub, setSub] = useState<Sub>('volume')
-  const shown: Sub = subs.some((s) => s.key === sub) ? sub : 'volume'
+  const [sub, setSub] = useState<Sub>('strategy')
+  const shown: Sub = subs.some((s) => s.key === sub) ? sub : 'strategy'
   return (
     <div className="space-y-4" data-testid="nvocc-reports">
       <div className="flex flex-wrap gap-1.5">
@@ -51,6 +58,9 @@ export function NvoccReports() {
           </button>
         ))}
       </div>
+      {shown === 'strategy' && <StrategyDashboard />}
+      {shown === 'lanes' && <LaneView />}
+      {shown === 'pack' && admin && <MeetingPack />}
       {shown === 'volume' && <Volume />}
       {shown === 'steps' && <Steps />}
       {shown === 'fleet' && <Fleet />}
@@ -337,7 +347,7 @@ const lastMonths = (n: number): string[] => {
  * Earnings per box per month (Admin only; kl_home_money refuses anyone else in the database). Sell and profit come from the same
  * figures as "Money this month" (NVOCC bookings sailing that month, each currency on its own); boxes are the boxes on those bookings.
  */
-function Earnings() {
+export function Earnings() {
   const bookings = useDataStore((s) => s.bookings)
   const loaded = useDataStore((s) => s.bookingsLoaded)
   const fetchBookings = useDataStore((s) => s.fetchBookings)

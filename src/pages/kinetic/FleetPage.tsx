@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
@@ -14,6 +14,7 @@ import { FleetHealth } from '../../components/kinetic/fleet/FleetHealth'
 import { healthFilterLabel, matchesHealth, type HealthFilter } from '../../components/kinetic/fleet/fleetHealthFilter'
 import { ageYears, builtText, GRADE_COLOR, hasFloorIssue } from './klFleetHealth'
 import { portShown } from '../../lib/portDisplay'
+import { FleetBoard } from './strategy/FleetBoard'
 
 /**
  * K08 Fleet: every box in exactly one state. States come from depot moves and booking events (1002), never typed.
@@ -43,7 +44,25 @@ export function nextStep(b: KlBox, days: number | null): string {
   }
 }
 
+/** 19 Dec strategy data: the Fleet page has two views, the box list (as before) and the Fleet board (per port numbers). ?view=board opens the board. */
 export function FleetPage() {
+  const [params, setParams] = useSearchParams()
+  const board = params.get('view') === 'board'
+  const pick = (b: boolean) => setParams((p) => { const n = new URLSearchParams(p); if (b) n.set('view', 'board'); else n.delete('view'); return n }, { replace: true })
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end" role="group" aria-label="Fleet view">
+        {([['Boxes', false], ['Fleet board', true]] as const).map(([label, b]) => (
+          <button key={label} type="button" aria-pressed={board === b} onClick={() => pick(b)}
+            className={`px-3 py-1.5 text-fs-caption font-semibold first:rounded-l-btn last:rounded-r-btn ${board === b ? 'bg-accent text-accent-ink' : 'border border-border text-text-2 hover:bg-surface-head'}`}>{label}</button>
+        ))}
+      </div>
+      {board ? <><PageHeader title="Fleet board" subtitle="Boxes, idle days, turn time and balance per port" /><FleetBoard /></> : <FleetList />}
+    </div>
+  )
+}
+
+function FleetList() {
   const admin = useIsAdminView()
   const [data, setData] = useState<{ boxes: KlBox[]; live: boolean; error: string | null } | null>(null)
   const [tab, setTab] = useState<Tab>('all')
