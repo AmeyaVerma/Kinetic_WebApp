@@ -13,7 +13,8 @@ import type { BookingSteps } from './useBookingSteps'
 import { profitTone } from '../../lib/profitTone'
 import { useCompanyKind } from '../../lib/company'
 import { useZohoBooksAccess } from '../../lib/zohoBooks'
-import { ZohoBooksCard } from './ZohoBooksCard'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight } from 'lucide-react'
 
 /** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
 export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[] = [
@@ -55,7 +56,14 @@ export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
           {canSeeInvoices && <InvoicesCard f={f} onOpen={() => go('invoicing')} />}
         </div>
       )}
-      {zoho.show && f.dbId && <ZohoBooksCard ffId={f.dbId} />}
+      {/* card review (Ameya 20 Dec: "i dont want zoho data to be shown anywhere else other than finance"): the Zoho sales and purchases
+          card moved to Finance's page for this booking; here only a link to it, with no Zoho figures */}
+      {zoho.show && f.dbId && (
+        <Link to={`/finance/booking/${f.dbId}`} className="group flex items-center justify-between gap-3 rounded-[14px] border border-border bg-surface px-4 py-3 text-[13px] text-text-2 transition hover:border-accent hover:text-text" data-testid="booking-zoho-in-finance">
+          <span>Zoho sales and purchases for this booking are in Finance</span>
+          <ArrowUpRight size={15} className="text-text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
+        </Link>
+      )}
     </div>
   )
 }

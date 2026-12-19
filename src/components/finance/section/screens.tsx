@@ -76,7 +76,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <div className="space-y-4" data-testid="finance-overview">
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid scroll-mt-20 gap-3 lg:grid-cols-3" id="zoho-statements">
         {([['Profit and Loss', 'pnl'], ['Balance Sheet', 'balancesheet'], ['Cash Flow', 'cashflow']] as [string, ZohoReportKind][]).map(([t, kind], i) => (
           <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 2] }} />{t}</span>}>
             <ZohoReportBody kind={kind} />

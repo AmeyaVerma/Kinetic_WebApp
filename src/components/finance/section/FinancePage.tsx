@@ -33,6 +33,8 @@ const StaffPayables = lazy(() => import('./StaffFinance').then((m) => ({ default
 const PurchaseRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.PurchaseRegister })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
 const InvoicePayments = lazy(() => import('../../invoicing/RksInvoiceReports').then((m) => ({ default: m.RksInvoiceReports })))
+const ZohoReceiptsOnFinance = lazy(() => import('./ZohoOnFinance').then((m) => ({ default: m.ZohoReceiptsOnFinance })))
+const ZohoBillsOnFinance = lazy(() => import('./ZohoOnFinance').then((m) => ({ default: m.ZohoBillsOnFinance })))
 const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
 const ReportsIndex = lazy(() => import('./reports').then((m) => ({ default: m.ReportsIndex })))
 const FinanceReport = lazy(() => import('./reports').then((m) => ({ default: m.FinanceReport })))
@@ -107,8 +109,8 @@ export function FinancePage() {
           <Route path="booking-profit" element={<FinRoute stem="fin.booking_profit"><BookingProfit /></FinRoute>} />
           <Route path="sales" element={<FinRoute stem="fin.sales"><Sales /></FinRoute>} />
           <Route path="receivables" element={<FinRoute stem="fin.receivables">{rks ? <StaffReceivables /> : <Receivables />}</FinRoute>} />
-          <Route path="invoice-payments" element={<FinRoute stem="fin.receivables"><InvoicePayments /></FinRoute>} />
-          <Route path="payables" element={<FinRoute stem="fin.payables">{rks ? <StaffPayables /> : <Payables />}</FinRoute>} />
+          <Route path="invoice-payments" element={<FinRoute stem="fin.receivables"><InvoicePayments />{rks && <div className="mt-4"><ZohoReceiptsOnFinance /></div>}</FinRoute>} />
+          <Route path="payables" element={<FinRoute stem="fin.payables">{rks ? <><StaffPayables /><div className="mt-4"><ZohoBillsOnFinance /></div></> : <Payables />}</FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases">{rks ? <PurchaseRegister /> : <Purchases />}</FinRoute>} />
           <Route path="agents" element={<Navigate to="/soa" replace />} />
           {/* 1980: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}

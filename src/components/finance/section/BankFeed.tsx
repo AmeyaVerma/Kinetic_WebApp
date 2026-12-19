@@ -64,7 +64,8 @@ export function BankFeed() {
   const [from, setFrom] = useState(addDays(today, -30))
   const [to, setTo] = useState(today)
   const [dir, setDir] = useState<'all' | 'in' | 'out'>('all')
-  const [onlyUncat, setOnlyUncat] = useState(false)
+  // card review (20 Dec): the Finance card "Bank lines to match" opens this page on those lines (?only=unmatched)
+  const [onlyUncat, setOnlyUncat] = useState(() => new URLSearchParams(window.location.search).get('only') === 'unmatched')
   const [q, setQ] = useState('')
   // ERP matching (SQL 2010): who can see bank lines can match them; removing a match that recorded a payment is Admin only (it voids it)
   const canMatch = canOpen

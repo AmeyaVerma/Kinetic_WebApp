@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { Button } from '../ui/Button'
 import { Pill, type PillTone } from '../ui/Pill'
@@ -211,6 +212,7 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
 }
 
 function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged, slabs, pdf }: { bill: Bill; lines: BillLine[]; pays: Pay[]; isAdmin: boolean; buyInr: number | null; onView: (p: string) => void; onChanged: () => Promise<void>; slabs: TdsSlab[] | null; pdf: boolean }) {
+  const rksCo = useCompanyKind() === 'rks'
   const [slab, setSlab] = useState(b.tds_slab_id ?? '')
   const [fx, setFx] = useState(String(n(b.fx_rate) > 1 ? b.fx_rate : ''))
   const [vin, setVin] = useState(b.vendor_invoice_no ?? '')
@@ -253,7 +255,8 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged, sl
         {b.upload_path && <Button size="sm" variant="secondary" onClick={() => onView(b.upload_path as string)}>View vendor invoice</Button>}
         {pdf && <InvoicePdfButton invoiceId={b.id} purchase />}
       </div>
-      <ZohoBillLink billId={b.id} vendorName={b.vendor_name} status={b.status} />
+      {/* card review (Ameya 20 Dec): no Zoho outside Finance on RKS; RKS enters bills straight in Zoho, so the link is not drawn there */}
+      {!rksCo && <ZohoBillLink billId={b.id} vendorName={b.vendor_name} status={b.status} />}
       {b.status === 'Rejected' && b.reject_reason && <p className="text-xs text-er">Rejected: {b.reject_reason}</p>}
 
       {isAdmin && !b.locked && (

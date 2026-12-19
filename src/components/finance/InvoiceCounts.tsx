@@ -142,7 +142,8 @@ export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = n
       className={`cursor-pointer rounded-card ${active === k ? 'ring-2 ring-accent' : 'hover:ring-1 hover:ring-accent/50'}`}>{children}</div>
   )
   const Card = ({ k, label, n, amt, words, warn }: { k: CountTile; label: string; n: number; amt: string; words: string; warn?: boolean }) => (
-    <Pick k={k}><StatCard label={label} value={n} tone={warn && n > 0 ? 'danger' : undefined} hint={oneLine(sub(amt, words))} /></Pick>
+    // card review (20 Dec): the one card style; first click filters the list, a second click clears it
+    <StatCard label={label} value={n} tone={warn && n > 0 ? 'danger' : undefined} hint={oneLine(sub(amt, words))} active={active === k} onClick={() => onPick?.(active === k ? null : k)} />
   )
   return (
     <div className="space-y-3">

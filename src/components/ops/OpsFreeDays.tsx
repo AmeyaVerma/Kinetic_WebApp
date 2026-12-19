@@ -132,12 +132,12 @@ export function OpsFreeDays() {
     <OpsPage title="Free days" sub="Every import container from discharge to empty return, the closest to detention first."
       actions={<input className="ops-input w-56" placeholder="Search container, booking, customer" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />}>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="Ending in 3 days" value={rows ? counts.ending : undefined} tone={counts.ending ? 'warn' : undefined} note="Containers, not yet returned" />
-        <Stat label="In detention" value={rows ? counts.over : undefined} tone={counts.over ? 'danger' : undefined} note="Past the last free day" />
+        <Stat label="Ending in 3 days" value={rows ? counts.ending : undefined} tone={counts.ending ? 'warn' : undefined} note="Containers, not yet returned" onClick={() => setView('ending')} />
+        <Stat label="In detention" value={rows ? counts.over : undefined} tone={counts.over ? 'danger' : undefined} note="Past the last free day" onClick={() => setView('over')} />
         {money
-          ? <Stat label="Detention exposure" value={rows ? usd(counts.exposure) : undefined} tone={counts.exposure ? 'danger' : undefined} note="Expected, at the line's rates" adminOnly />
-          : <Stat label="Picked up today" value={rows ? counts.pickedToday : undefined} note="Containers" />}
-        <Stat label="Returned this week" value={rows ? counts.returned : undefined} tone="accent" note="Empty returned in the last 7 days" />
+          ? <Stat label="Detention exposure" value={rows ? usd(counts.exposure) : undefined} tone={counts.exposure ? 'danger' : undefined} note="Expected, at the line's rates" adminOnly onClick={() => setView('over')} />
+          : <Stat label="Picked up today" value={rows ? counts.pickedToday : undefined} note="Containers" onClick={() => setView('running')} />}
+        <Stat label="Returned this week" value={rows ? counts.returned : undefined} tone="accent" note="Empty returned in the last 7 days" onClick={() => setView('returned')} />
       </div>
       <Tabs tabs={[
         { id: 'ending' as View, label: 'Ending in 3 days', n: rows ? counts.ending : undefined },

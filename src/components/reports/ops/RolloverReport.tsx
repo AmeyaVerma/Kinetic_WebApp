@@ -40,6 +40,8 @@ export function RolloverReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
   const [all, setAll] = useState<Rollover[] | null>(null)
   const [err, setErr] = useState('')
   const [by, setBy] = useState<By>('agent')
+  // card review (20 Dec): each tile narrows the "Every roll-over" list and scrolls to it
+  const [only, setOnly] = useState<'all' | 'Line/Agent' | 'Customer'>('all')
   useEffect(() => {
     let live = true
     loadAllRollovers().then((r) => { if (live) setAll(r) }).catch((e) => { if (live) setErr(e instanceof Error ? e.message : 'The roll-overs could not be read.') })
@@ -60,6 +62,7 @@ export function RolloverReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
   if (err) return <p className="rounded-card border border-border bg-surface px-4 py-3 text-[12px] text-danger" role="alert">{err}</p>
   if (!all) return <p className="py-10 text-center text-[12px] text-text-muted">Reading the roll-overs…</p>
 
+  const show = (o: typeof only) => { setOnly(o); requestAnimationFrame(() => document.getElementById('every-rollover')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }
   const rolled = new Set(items.map((x) => x.b.id)).size
   const la = items.filter((x) => x.r.reason_group === 'Line/Agent')
   const cu = items.filter((x) => x.r.reason_group === 'Customer')
@@ -71,7 +74,7 @@ export function RolloverReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
     { key: 'lineAgent', label: 'Due to line or agent', num: true }, { key: 'customer', label: 'Due to customer', num: true },
     { key: 'days', label: 'Days added', num: true }, { key: 'avg', label: 'Average days', num: true, render: (r) => (r.avg === '' ? '—' : String(r.avg)) },
   ]
-  const listRows = items.map((x) => ({
+  const listRows = items.filter((x) => only === 'all' || x.r.reason_group === only).map((x) => ({
     id: x.b.id, ref: x.b.ref, date: x.r.rolled_at.slice(0, 10), where: x.port, agent: x.agent, line: x.line,
     from: vv(x.r.old_vessel, x.r.old_voyage), to: vv(x.r.new_vessel, x.r.new_voyage),
     reason: `${x.r.reason_group}: ${reasonLabel(x.r.reason)}`, fault: faultLabel(x.r.at_fault), days: x.r.days_added ?? '', comment: x.r.comment ?? '', by: x.r.rolled_by_name ?? '',
@@ -89,11 +92,11 @@ export function RolloverReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
   return (
     <div className="space-y-4" data-testid="rollover-report">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Tile label="Roll-overs" value={items.length} color={VIZ[3]} />
-        <Tile label="Bookings rolled" value={rolled} sub={`of ${bookings.length} bookings${bookings.length ? `, ${Math.round((rolled / bookings.length) * 100)}%` : ''}`} color={VIZ[0]} />
-        <Tile label="Due to line or agent" value={la.length} color={VIZ[4]} />
-        <Tile label="Due to customer" value={cu.length} color={VIZ[1]} />
-        <Tile label="Days added" value={days.reduce((a, n) => a + n, 0)} sub={days.length ? `average ${avg(days)} a roll-over` : 'no ETA to compare'} color={VIZ[6]} />
+        <Tile label="Roll-overs" value={items.length} color={VIZ[3]} onClick={() => show('all')} />
+        <Tile label="Bookings rolled" value={rolled} sub={`of ${bookings.length} bookings${bookings.length ? `, ${Math.round((rolled / bookings.length) * 100)}%` : ''}`} color={VIZ[0]} onClick={() => show('all')} />
+        <Tile label="Due to line or agent" value={la.length} color={VIZ[4]} onClick={() => show('Line/Agent')} />
+        <Tile label="Due to customer" value={cu.length} color={VIZ[1]} onClick={() => show('Customer')} />
+        <Tile label="Days added" value={days.reduce((a, n) => a + n, 0)} sub={days.length ? `average ${avg(days)} a roll-over` : 'no ETA to compare'} color={VIZ[6]} onClick={() => show('all')} />
       </div>
 
       <ReportTable title={`Roll-overs by ${byDef.label.toLowerCase()} ${fyLabel(scope.fy)}`} subtitle={sub} cols={cols} rows={groupRows} sort={{ col: 'rolls', desc: true }}
@@ -114,7 +117,8 @@ export function RolloverReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
         </Panel>
       </div>
 
-      <ReportTable title="Every roll-over" subtitle={sub} cols={listCols} rows={listRows} sort={{ col: 'date', desc: true }} empty="No roll-overs in this choice." />
+      <div id="every-rollover" className="scroll-mt-20" />
+      <ReportTable title={only === 'all' ? 'Every roll-over' : only === 'Customer' ? 'Roll-overs due to the customer' : 'Roll-overs due to the line or agent'} subtitle={sub} cols={listCols} rows={listRows} sort={{ col: 'date', desc: true }} empty="No roll-overs in this choice." />
     </div>
   )
 }

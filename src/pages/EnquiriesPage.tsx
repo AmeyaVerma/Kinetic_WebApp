@@ -84,10 +84,11 @@ function EnquiriesList() {
     <OpsPage title="Enquiries" sub="Admin only. Log each enquiry before it is a booking, then mark it Won or Lost. Lanes, loss reasons and agent lag are in Reports."
       actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen('new')} data-testid="add-enquiry">Add enquiry</button>}>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Open" value={rows ? count('Open') : undefined} />
-        <Stat label="Won" value={rows ? count('Won') : undefined} />
-        <Stat label="Lost" value={rows ? count('Lost') : undefined} />
-        <Stat label="Win rate" value={rows ? pct(count('Won'), decided) : undefined} note={rows ? `of ${decided} decided` : undefined} />
+        {/* card review (20 Dec): each card shows its enquiries below; Win rate opens the enquiry reports */}
+        <Stat label="Open" value={rows ? count('Open') : undefined} note="Not yet won or lost" onClick={() => setTab('Open')} />
+        <Stat label="Won" value={rows ? count('Won') : undefined} note="Turned into a booking" onClick={() => setTab('Won')} />
+        <Stat label="Lost" value={rows ? count('Lost') : undefined} note="With the reason recorded" onClick={() => setTab('Lost')} />
+        <Stat label="Win rate" value={rows ? pct(count('Won'), decided) : undefined} note={rows ? `of ${decided} decided · opens the reports` : undefined} to="/reports?view=enquiries" />
       </div>
 
       <Card>

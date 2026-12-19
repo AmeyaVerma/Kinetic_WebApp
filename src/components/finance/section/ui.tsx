@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { MetricCard } from '../../ui/MetricCard'
 import { ArrowDown, ArrowUp, FileSpreadsheet, FileText, FileDown, Hourglass, Plug, Building2, AlertTriangle, ExternalLink } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
@@ -141,20 +142,14 @@ export function FigureTile({ label, hint, feed, showIn, color, onOpen, profit }:
     }
     return (
       <>
-        <div className="mt-1 font-mono text-[20px] font-semibold leading-7 text-text">{main}</div>
+        <div className="mt-2.5 text-[24px] font-semibold leading-8 tracking-tight tabular-nums text-text">{main}</div>
         {/* final decisions: no "against last month" line when there is no figure to compare (no data yet) */}
-        {change && <div className="mt-0.5 text-[11px] text-text-2">{change}<span className="text-text-muted"> against last month</span></div>}
+        {change && <div className="mt-1 text-[12px] text-text-2">{change}<span className="text-text-muted"> against last month</span></div>}
       </>
     )
   })()
-  return (
-    <div className={`relative overflow-hidden rounded-card border border-border bg-surface px-4 py-3 ${onOpen && feed?.state === 'ready' ? 'cursor-pointer hover:bg-surface-head' : ''}`}
-      onClick={onOpen && feed?.state === 'ready' ? onOpen : undefined} title={hint} role={onOpen ? 'button' : undefined}>
-      <span className="absolute inset-y-0 left-0 w-1" style={{ background: color }} />
-      <div className="text-[11px] font-medium uppercase tracking-wide text-text-muted">{label}</div>
-      {body}
-    </div>
-  )
+  // card review (20 Dec): the one card style; the whole card opens its page once the figure has arrived
+  return <MetricCard label={label} color={color} title={hint} onOpen={onOpen && feed?.state === 'ready' ? onOpen : undefined}>{body}</MetricCard>
 }
 
 function Delta({ now, before, text }: { now: number; before: number; text: string }) {
