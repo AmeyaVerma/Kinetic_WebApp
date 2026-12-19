@@ -51,8 +51,8 @@ const waitForDbId = async (ref: string): Promise<string | null> => {
  * Every master-backed field is the one shared MasterPicker, so a value that is not in the master can be added from here.
  */
 /** New booking opens the redesigned form (T3, 07 New booking); Reuse booking keeps this form. */
-export function RksBookingWizard(props: Parameters<typeof RksBookingWizardOld>[0]) {
-  if (!props.reuseOf) return <NewBooking open={props.open} onClose={props.onClose} onCreated={props.onCreated} draft={props.draft} initialAgentId={props.initialAgentId} />
+export function RksBookingWizard(props: Parameters<typeof RksBookingWizardOld>[0] & { service?: 'Forwarding' | 'NVOCC' }) {
+  if (!props.reuseOf) return <NewBooking open={props.open} onClose={props.onClose} onCreated={props.onCreated} draft={props.draft} initialAgentId={props.initialAgentId} service={props.service} />
   return <RksBookingWizardOld {...props} />
 }
 

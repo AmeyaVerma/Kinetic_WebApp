@@ -171,9 +171,10 @@ function MovedTo({ path, tab }: { path: string; tab: string }) {
 }
 
 /**
- * 1360 (Dec 18, Ameya: NVOCC bookings "just like rks but for nvocc"): a Kinetic NVOCC booking now lives on the RKS booking
- * page at /freight/:ref. Old /nvocc links open it there once the booking has been moved (1361); until then, and for any
- * NVOCC booking not yet moved, the old pages still open so nothing is lost.
+ * 1360 (Dec 18-19, Ameya: NVOCC bookings "just like rks but for nvocc"; "nvocc boookings will never open on the rks page"):
+ * Kinetic's NVOCC bookings keep their own list (/nvocc, "NVOCC bookings") and their own page (/nvocc/:id). Both use the same
+ * booking screens Kinetic's Freight forwarding uses, with the NVOCC parts added; RKS never sees them. Until the bookings are
+ * moved (1361), and for any NVOCC booking not yet moved, the old NVOCC pages still open so nothing is lost.
  */
 function useFfLoaded() {
   const { ffShipments, fetchFfShipments } = useDataStore()
@@ -181,26 +182,24 @@ function useFfLoaded() {
   useEffect(() => { void Promise.resolve(fetchFfShipments()).finally(() => setLoaded(true)) }, [fetchFfShipments])
   return { ffShipments, loaded }
 }
-function NvoccListOrFreight() {
+function NvoccList() {
   const { ffShipments, loaded } = useFfLoaded()
-  const [p] = useSearchParams()
   if (!loaded) return null
-  if (!ffShipments.some((f) => f.nvocc)) return <NvoccPage />
-  const q = new URLSearchParams(p)
-  q.set('service', 'nvocc')
-  return <Navigate to={`/freight?${q.toString()}`} replace />
+  return ffShipments.some((f) => f.nvocc) ? <FreightPage /> : <NvoccPage />
 }
-function NvoccBookingOrFreight() {
+function NvoccBooking() {
   const { id } = useParams<{ id: string }>()
   const { ffShipments, loaded } = useFfLoaded()
   const [p] = useSearchParams()
-  const f = ffShipments.find((x) => x.nvocc && (x.ref === id || x.nvoccBookingId === id || x.dbId === id))
+  const f = ffShipments.find((x) => x.nvocc && (x.id === id || x.ref === id || x.dbId === id || x.nvoccBookingId === id))
   if (!f && !loaded) return null
   if (!f) return <BookingDetailPage />
+  if (f.id === id || f.dbId === id) return <FfDetailPage />
+  // an old /nvocc/<booking id> link: open the same booking at its own address, keeping the tab it asked for
   const tab = p.get('tab')
   const map: Record<string, string> = { boxes: 'container', cro: 'container', documents: 'documents', invoicing: 'invoicing', rates: 'invoicing', lifecycle: 'lifecycle', history: 'history' }
   const to = tab && map[tab] ? `?tab=${map[tab]}` : ''
-  return <Navigate to={`/freight/${f.ref}${to}`} replace />
+  return <Navigate to={`/nvocc/${f.dbId ?? f.id}${to}`} replace />
 }
 
 /** /bookings: RKS has no NVOCC module, so its old Bookings link opens the freight Bookings list; Kinetic keeps NVOCC bookings. */
@@ -338,8 +337,8 @@ export default function App() {
           <Route path="/bl" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="bl" /> : <Guard module="bl_manifest"><BlManifestPage /></Guard>} />
           <Route path="/do" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="do" /> : <Guard module="do_desk"><DoDeskPage /></Guard>} />
           <Route path="/agreements" element={kind === 'kinetic' ? <MovedTo path="/master" tab="agreements" /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
-          <Route path="/nvocc" element={<Guard module="nvocc"><NvoccListOrFreight /></Guard>} />
-          <Route path="/nvocc/:id" element={<Guard module="nvocc"><NvoccBookingOrFreight /></Guard>} />
+          <Route path="/nvocc" element={<Guard module="nvocc"><NvoccList /></Guard>} />
+          <Route path="/nvocc/:id" element={<Guard module="nvocc"><NvoccBooking /></Guard>} />
           <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />

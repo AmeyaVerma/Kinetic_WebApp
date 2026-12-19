@@ -48,7 +48,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
     <header className="bk-card">
       <div className="px-5 pt-4">
         <nav className="bk-caption mb-2" aria-label="Breadcrumb">
-          <Link to="/freight" className="bk-link">Bookings</Link> <span aria-hidden="true">/</span> <span className="bk-text-2">{f.ref}</span>
+          <Link to={f.nvocc ? '/nvocc' : '/freight'} className="bk-link">{f.nvocc ? 'NVOCC bookings' : 'Bookings'}</Link> <span aria-hidden="true">/</span> <span className="bk-text-2">{f.ref}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

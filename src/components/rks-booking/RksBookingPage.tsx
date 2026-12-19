@@ -137,7 +137,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     { label: 'Hold booking', run: hold.startHold, show: hold.hold },
     { label: 'Resume booking', run: hold.startResume, show: hold.resume },
     { label: 'Reuse booking', run: reuse.start, show: reuse.show },
-    { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/freight/${f.dbId ?? f.id}`) },
+    { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/${f.nvocc ? 'nvocc' : 'freight'}/${f.dbId ?? f.id}`) },
     // Bug list 13 Dec #4: a booking is never deleted; an Admin marks a test booking as TEST data instead (SQL 0943)
     { label: f.isTest ? 'Remove the test mark' : 'Mark as test booking', run: () => setMarkTest(true), show: admin && !!f.dbId },
   ]

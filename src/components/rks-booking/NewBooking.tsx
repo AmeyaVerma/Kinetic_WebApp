@@ -84,8 +84,10 @@ const STEPS = ['Basics', 'Route and vessel', 'Containers', 'Rates', 'Review'] as
  * can be used at once and shows Pending. Side panel: Admin sees lane memory and a customer check (no credit limit); staff
  * see the last booking for this customer with Use these details.
  */
-export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: {
+export function NewBooking({ open, onClose, onCreated, draft, initialAgentId, service }: {
   open: boolean; onClose: () => void; onCreated: (ref: string) => void
+  /** Kinetic: NVOCC bookings and Forwarding bookings are separate lists, so each list's New booking makes its own kind */
+  service?: Service
   draft?: { id: string; step: number; payload: Record<string, unknown> } | null
   initialAgentId?: string | null
 }) {
@@ -109,8 +111,9 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   // open: from a draft, or fresh (with the agent from an agent's page)
   useEffect(() => {
     if (!open) return
-    if (draft) { setForm(fromDraft(draft.payload)); setDraftId(draft.id); setStep(Math.max(0, Math.min((draft.step || 1) - 1, steps.length - 1))) }
-    else { setForm(empty()); setDraftId(null); setStep(0) }
+    const fixed = (f: Form): Form => (!service ? f : service === 'NVOCC' ? { ...f, service, mode: 'Sea FCL' } : { ...f, service })
+    if (draft) { setForm(fixed(fromDraft(draft.payload))); setDraftId(draft.id); setStep(Math.max(0, Math.min((draft.step || 1) - 1, steps.length - 1))) }
+    else { setForm(fixed(empty())); setDraftId(null); setStep(0) }
     setSavedAt(null); setError(''); setSaveErr(''); dirty.current = false
   }, [open, draft]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -293,7 +296,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
             {name === 'Basics' && (
               <BkCard title="Basics">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {kinetic && (
+                  {kinetic && !service && (
                     <Field label="Service *" wide>
                       <div className="grid grid-cols-2 gap-2 sm:max-w-md">
                         {(['Forwarding', 'NVOCC'] as const).map((t) => (

@@ -77,6 +77,8 @@ export interface OpsBooking {
   /** The booking party (the customer: one field on the booking) by its Parties id, and the name the Parties master gives it. */
   partyId: string | null
   partyName: string
+  /** 1360: a Kinetic NVOCC booking (its own list, NVOCC bookings); false for forwarding and for RKS. */
+  nvocc: boolean
 }
 
 /** One booking's row of rks_booking_stages (0800). The list chip, Home, Tracker and DSR all read it, so they agree. */
@@ -114,7 +116,7 @@ export async function readAll<T = Record<string, unknown>>(build: (from: number,
 function toBooking(r: Record<string, unknown>): OpsBooking {
   const type = r.booking_type === 'Import' ? 'Import' : r.booking_type === 'Export' ? 'Export' : ''
   return {
-    id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
+    id: s(r.id), ref: s(r.ref), type, mode: s(r.mode), nvocc: r.nvocc === true,
     customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
     agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no),
     pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
@@ -147,7 +149,9 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   // shipper and consignee feed the Customer filter, mbl_no the Customer sheet; if a column is missing the read falls back without them
   // lc_v3 picks the booking's step list (the booking page reads the same flag), so the list's "Step n of m" matches the booking header
   // booking_party_id feeds the Booking party / Customer filter; if a column is missing the read falls back without it
-  let res = await run(BOOKING_COLS + ', lc_v3, booking_party_id, shipper, consignee, mbl_no, created_by')
+  // 1360: nvocc keeps Kinetic's NVOCC bookings out of the Freight forwarding list; before 1360 the column is missing and every row is forwarding
+  let res = await run(BOOKING_COLS + ', lc_v3, booking_party_id, shipper, consignee, mbl_no, created_by, nvocc')
+  if (res.error) res = await run(BOOKING_COLS + ', lc_v3, booking_party_id, shipper, consignee, mbl_no, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', lc_v3, shipper, consignee, mbl_no, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', shipper, consignee, mbl_no, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', shipper, consignee, created_by')

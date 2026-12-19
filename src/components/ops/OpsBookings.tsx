@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
@@ -106,7 +106,12 @@ const byAddedAsc = (a: { ref: string; created: string }, b: { ref: string; creat
 
 export function OpsBookings() {
   // K-F58 (Kinetic audit): Kinetic's list is named after its menu item; RKS keeps "Bookings"
-  const pageTitle = useCompanyKind() === 'kinetic' ? 'Freight forwarding bookings' : 'Bookings'
+  const kinetic = useCompanyKind() === 'kinetic'
+  // 1360 (Dec 19, Ameya): NVOCC bookings are their own list (NVOCC bookings, /nvocc) on this same screen; Freight forwarding never shows them
+  const { pathname } = useLocation()
+  const nvoccList = kinetic && pathname.startsWith('/nvocc')
+  const base = nvoccList ? '/nvocc' : '/freight'
+  const pageTitle = nvoccList ? 'NVOCC bookings' : kinetic ? 'Freight forwarding bookings' : 'Bookings'
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [reloadKey] = useState(0)
@@ -193,11 +198,11 @@ export function OpsBookings() {
         // ticks for the live bookings, so "next step" is the first unticked step of each booking's own list
         const t = await loadTicks(b.filter((x) => !x.closed).map((x) => x.id))
         if (!live) return
-        setSteps(s); setCodes(c); setRisk(r); setTicks(t); setRows(b)
+        setSteps(s); setCodes(c); setRisk(r); setTicks(t); setRows(kinetic ? b.filter((x) => x.nvocc === nvoccList) : b)
       } catch (e) { if (live) setErr(e instanceof Error ? e.message : String(e)) }
     })()
     return () => { live = false }
-  }, [reloadKey])
+  }, [reloadKey, kinetic, nvoccList])
   useEffect(() => {
     if (!docsOnly || !rows || docs) return
     void loadDocsIncomplete(rows.filter(isLive)).then(setDocs)
@@ -287,7 +292,7 @@ export function OpsBookings() {
     if (to === 'arriving') { setView('arriving'); return }
     setView('all'); setScope(to)
   }
-  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }
+  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`${base}/${b.id}`) }
 
   const columns: Column<OpsBooking>[] = [
     { key: 'booking', header: 'Booking no. and customer', render: (b) => <>
@@ -399,7 +404,8 @@ export function OpsBookings() {
         initialAgentId={agentPrefill}
         draft={draft}
         onClose={() => { setWizardOpen(false); setAgentPrefill(null); setDraft(null); setDraftKey((k) => k + 1) }}
-        onCreated={(id) => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1); navigate(`/freight/${id}`) }}
+        onCreated={(id) => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1); navigate(`${base}/${id}`) }}
+        service={kinetic ? (nvoccList ? 'NVOCC' : 'Forwarding') : undefined}
       />
     </OpsPage>
   )
