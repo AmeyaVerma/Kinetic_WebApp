@@ -3,7 +3,7 @@
 -- the Documents tab): the place a person showed for a field that was not found is kept for that file's layout, like 1498 does for HBLs and
 -- MBLs, so every later SI or HBL draft printed the same way is read there first. Fields are kept as "cmp:<field>" (cmp:Shipper, ...).
 -- Only the list of allowed documents changes; HBL and MBL places, the read policy and the grants stay as 1498 left them.
--- NOT APPLIED. Undo: 2043_undo.sql. Proof: 2043_proof.sql.
+-- APPLIED on live 19 Dec 2026, 11:40pm IST (Ameya: "Merge and apply"). Undo: 2043_undo.sql. Proof: 2043_proof.sql.
 
 alter table public.bl_layout_hints drop constraint if exists bl_layout_hints_slot_check;
 alter table public.bl_layout_hints add constraint bl_layout_hints_slot_check check (slot in ('HBL', 'MBL', 'SI', 'HBL_DRAFT'));
