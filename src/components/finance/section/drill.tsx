@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ExternalLink } from 'lucide-react'
 import { Panel, VIZ } from '../../reports/ops/Charts'
@@ -5,7 +6,10 @@ import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import { bookingDocs, bookingProfitOne, bookingsByIds, sumSplit, type BillLite, type InvoiceLite, type Money } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
-import { FeedView, FinTable, MoneyText, RuleNote, splitLabel, useFeed } from './ui'
+import { FeedView, FinTable, MoneyText, RuleNote, fmtInr, splitLabel, useFeed } from './ui'
+import { supabase } from '../../../lib/supabaseClient'
+import { useZohoBooksAccess } from '../../../lib/zohoBooks'
+import { docStatusLabel, matchLabel, type BooksDoc } from './zohoBooksText'
 
 /** The bookings behind a total (opened from any total or chart in Finance). */
 export function BookingsBehind() {
@@ -63,7 +67,7 @@ export function BookingMoney() {
               </div>
               {booking?.ref && <Link to={`/freight/${encodeURIComponent(booking.ref)}?tab=invoicing`} className="ml-auto inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-accent hover:bg-surface-head">Open booking <ExternalLink size={12} /></Link>}
             </div>
-            <Panel title="Profit: estimated against actual" note="Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts only bills matched in Zoho.">
+            <Panel title="Profit: estimated against actual" note="Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts bills matched in Zoho and the Zoho bills that name this booking in their Order Number.">
               <FeedView feed={profit}>
                 {(p) => (!p ? <p className="px-1 py-2 text-[12px] text-text-muted">The profit engine has no line for this booking yet.</p> : (
                   <div className="space-y-2">
@@ -84,6 +88,7 @@ export function BookingMoney() {
               </FeedView>
             </Panel>
             <DocTables invoices={invoices} bills={bills} />
+            <ZohoBillsOfBooking id={id} />
           </div>
         )}
       </FeedView>
@@ -118,5 +123,37 @@ function DocTables({ invoices, bills }: { invoices: InvoiceLite[]; bills: BillLi
           { key: 'zoho', label: 'Matched in Zoho', value: (b) => (b.zohoBillNo ? `${b.zohoBillNo} (${b.zohoStatus || 'no status'})` : 'Not yet') },
         ]} />
     </div>
+  )
+}
+
+/**
+ * 1960 (19 Dec, Ameya): the purchase bills entered straight in Zoho that name this booking (booking no., HBL or MBL in their Order
+ * Number) or that someone linked to it. They are part of this booking's actual cost above. Admins and Sudarshan only (SQL 1950).
+ */
+function ZohoBillsOfBooking({ id }: { id: string }) {
+  const { show } = useZohoBooksAccess()
+  const [rows, setRows] = useState<BooksDoc[] | null>(null)
+  useEffect(() => {
+    if (!show || !id) return
+    void supabase.rpc('zoho_books_for_booking', { p_ff: id }).then(({ data, error }) => {
+      setRows(error ? [] : ((data as { docs?: BooksDoc[] } | null)?.docs ?? []).filter((d) => d.kind === 'bill'))
+    })
+  }, [show, id])
+  if (!show || !rows) return null
+  const counted = rows.filter((r) => r.counts && r.match_on !== 'ERP')
+  return (
+    <FinTable title="Purchase bills from Zoho" subtitle={['Matched by the Order Number (booking no., HBL or MBL) or linked by hand. Before tax.']} rows={rows}
+      initialSort={{ col: 'date', desc: true }} empty="No Zoho bill names this booking yet."
+      total={{ no: 'Counted in cost', inr: fmtInr(counted.reduce((t, r) => t + r.inr, 0)) }}
+      cols={[
+        { key: 'no', label: 'Bill', value: (r) => r.number },
+        { key: 'vendor', label: 'Vendor', value: (r) => r.party },
+        { key: 'date', label: 'Bill date', value: (r) => r.date ?? '' },
+        { key: 'order', label: 'Order Number', value: (r) => r.reference },
+        { key: 'amount', label: 'Amount', num: true, value: (r) => r.sub_total ?? r.total, render: (r) => amountIn(r.currency, r.sub_total ?? r.total, 0) },
+        { key: 'inr', label: 'In INR', num: true, value: (r) => r.inr, render: (r) => fmtInr(r.inr) },
+        { key: 'status', label: 'Status', value: (r) => docStatusLabel(r.status) },
+        { key: 'how', label: 'Matched', value: (r) => (r.counts ? matchLabel(r) : `${matchLabel(r)} (not counted)`) },
+      ]} />
   )
 }
