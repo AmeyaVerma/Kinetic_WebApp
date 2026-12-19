@@ -3,8 +3,15 @@ import { Link } from 'react-router-dom'
 import { ShieldCheck, ShieldAlert } from 'lucide-react'
 import { useDismiss } from '../../lib/useDismiss'
 import { KYC_TONE, kycLine, useKyc } from '../../lib/partyKyc'
+import { useFfKind } from '../../lib/company'
 
-const partyLink = (id: string) => `/master/parties/${id}?tab=documents`
+/** Where "Open the KYC checklist" goes. Where the party list opens the customer page (RKS booking rules), the checklist is on
+    its "Documents and KYC" tab; elsewhere it is on the party master's Documents tab. Checked on live 19 Dec: the old link
+    always opened the party master page, which RKS people do not otherwise see. */
+function usePartyLink(): (id: string) => string {
+  const rks = useFfKind() === 'rks'
+  return (id) => (rks ? `/customers/${id}?tab=compliance` : `/master/parties/${id}?tab=documents`)
+}
 
 /**
  * 1500 (change 1): a small "KYC Full / Partial / None" pill. A click shows what is missing and opens the party's checklist.
@@ -12,6 +19,7 @@ const partyLink = (id: string) => `/master/parties/${id}?tab=documents`
  */
 export function KycBadge({ partyId, name }: { partyId: string | null | undefined; name?: string | null }) {
   const s = useKyc(partyId)
+  const partyLink = usePartyLink()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
   useDismiss(open, () => setOpen(false), ref)
@@ -56,6 +64,7 @@ export function KycBadge({ partyId, name }: { partyId: string | null | undefined
  */
 export function KycNote({ partyId }: { partyId: string | null | undefined }) {
   const s = useKyc(partyId)
+  const partyLink = usePartyLink()
   if (!s || !partyId) return null
   const quiet = s.status === 'Full' || s.status === 'Not needed'
   return (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { Party } from '../../lib/types'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
@@ -60,7 +60,12 @@ const RKS_FINAL_TABS = [
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
-  const [tab, setTab] = useState(rks ? 'overview' : 'general')
+  // 1500: the KYC badge on a booking or an invoice links here with ?tab=compliance, so the checklist opens straight away
+  const [search] = useSearchParams()
+  const [tab, setTab] = useState(() => {
+    const want = search.get('tab')
+    return want && [...TABS, ...RKS_FINAL_TABS].some((t) => t.key === want) ? want : rks ? 'overview' : 'general'
+  })
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
   const navigate = useNavigate()
@@ -661,6 +666,9 @@ function ComplianceTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer } = useDataStore()
   const actorName = useCurrentUser()?.name ?? 'Staff'
   const rks = useFfKind() === 'rks'
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canEditParty = admin || access.can('master.parties.use') || access.can('cust.profile.use')
   const soon = (d: string) => new Date(d).getTime() - Date.now() < 60 * 86400000
 
   return (
@@ -668,7 +676,7 @@ function ComplianceTab({ c }: { c: CustomerRecord }) {
       {/* #125 (RKS): the party's own sanctions check, which says "Not screened" until someone screens it (the old box said Clear by default) */}
       {rks && <PartySanctions partyId={c.id} notCheckedLabel="Not screened" />}
       {/* 1500 (change 1): the KYC checklist by firm type */}
-      {rks && <PartyKycCard partyId={c.id} actor={actorName} />}
+      {rks && <PartyKycCard partyId={c.id} actor={actorName} canEdit={canEditParty} />}
       {!rks && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-btn border border-line bg-surface-2/50 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Sanctions / denied-party screening</p>

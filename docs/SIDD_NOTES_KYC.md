@@ -36,3 +36,16 @@ Full = all must-haves, Partial = half or more, None = under half. Badge + missin
   then rolled back); another company's party returns nothing.
 - Left: look at the deployed site once Vercel has built dfae91c (party Documents tab card, booking header badge, invoice editor line).
 - Open question for Siddharth: Trust, HUF and Other have no approved list (they read None).
+
+## Live look, 19 Dec (after Vercel built dfae91c), RKS, Admin login
+- Booking header: the "KYC None" pill shows beside the stage chips; a click lists what is missing ("Firm type not set") and links to the checklist. Works.
+- Party checklist: with no firm type the card asks to pick one; NITCO LTD (already Public Limited, Customer + Consignee) lists 6 papers, IEC included,
+  each with Upload, and the Not MSME tick on the Udyam line. Works. Nothing was saved during the look.
+- Invoice editor (tax invoice RKS2627057): the line "KYC None: missing Firm type not set" with the checklist link shows above the bill-to block. Works.
+- Fixed after the look: "Open the KYC checklist" opened the old party master page (/master/parties/<id>), which RKS people do not otherwise see
+  (the RKS party list opens /customers/<id>). Where the RKS booking rules are on, the link now opens /customers/<id>?tab=compliance
+  (the "Documents and KYC" tab); the customer page reads ?tab=. The card on that tab now follows the same edit right as the rest of the party page.
+- Seen, not changed: under the new card the "Documents and KYC" tab still has the older "KYC documents, expiry tracked" block, whose
+  "Upload KYC document" button only adds a sample "Trade license" line (no file). It does not count for the checklist. Asked Siddharth whether to remove it.
+- Status rules re-run on live in a rolled-back block: Pvt Ltd 2 of 5 None, 3 of 5 Partial, 5 of 5 Full; Consignee adds IEC; an expired paper stops
+  counting; Proprietorship 3 papers without a GSTIN and 4 with; Partnership 4.
