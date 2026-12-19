@@ -9,7 +9,8 @@
  * so they are still read here when the booking is opened (or by Settings > Check and sync all).
  */
 import { supabase } from './supabaseClient'
-import { listBlChecks, readBlFile, runBlCheck, type BlCheck } from './blReader'
+import { listBlChecks, loadLayoutHints, readBlFile, runBlCheck, type BlCheck } from './blReader'
+import { unusedHints } from './blTeach'
 import { READER_VERSION, type BlRead } from './blParse'
 import { planBlSync, planHblSi, type SyncPlan } from './blSyncPlan'
 import { applyBlSync, bookingNow, containersToAdd, hasSomethingToSync, type SecondDoc, type SyncOutcome } from './blSync'
@@ -98,12 +99,18 @@ export async function readStale(f: FfShipment, files: DocFile[], state: BlState,
   for (const slot of ['HBL', 'MBL'] as const) {
     const file = latestBl(files, slot)
     const c = state.last[slot]
-    if (!file || (c && c.doc_file_id === file.id && (c.read._v ?? 0) >= READER_VERSION)) continue
-    const key = `${file.id}:${READER_VERSION}`
+    if (!file) continue
+    // 19 Dec (Ameya: "make sure the system learns this"): a BL read before a place was shown for its layout is read again with it
+    let fresh: string[] = []
+    if (c && c.doc_file_id === file.id && (c.read._v ?? 0) >= READER_VERSION) {
+      fresh = unusedHints(c.read, c.created_at, await loadLayoutHints(slot).catch(() => []))
+      if (!fresh.length) continue
+    }
+    const key = `${file.id}:${READER_VERSION}:${fresh.join(',')}`
     if (tried.has(key)) continue
     tried.add(key)
-    onProgress?.(slot, `Reading the ${slot}…`)
-    const r = await runBlCheck(file, f, (m) => onProgress?.(slot, m), { quiet: true })
+    onProgress?.(slot, fresh.length ? `Reading the ${slot} again with the places shown on BLs printed the same way…` : `Reading the ${slot}…`)
+    const r = await runBlCheck(file, f, (m) => onProgress?.(slot, m), { quiet: true, keep: fresh.length ? (c?.read._taught ?? []).filter((t) => !t.hint) : undefined })
     onProgress?.(slot, '')
     if (r.check) any = true
   }

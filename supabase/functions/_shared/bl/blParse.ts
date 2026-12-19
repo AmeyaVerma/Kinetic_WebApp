@@ -40,11 +40,13 @@ export interface BlRead {
   _layout_name?: string
   /** 19 Dec: values a person showed on the page, or read at a place a person showed on an earlier BL of the same layout */
   _taught?: { field: string; text: string; hint?: string }[]
+  /** 19 Dec: places kept for this layout that were tried on this read (so a place with nothing printed in it is not read again and again) */
+  _hints_seen?: string[]
 }
 
 /** 19 Dec: raise by one whenever the reading changes, so every booking's HBL and MBL are read again by the new reader on their own. */
 export const READER_VERSION = 7
-export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | '_v' | '_layout_key' | '_layout_name' | '_taught' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
+export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | '_v' | '_layout_key' | '_layout_name' | '_taught' | '_hints_seen' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
 /** Every field the reader looks for, in the order the BL check card lists them. */
 export const BL_FIELDS: { key: BlField; label: string }[] = [
   { key: 'bl_no', label: 'BL number' }, { key: 'bl_date', label: 'BL date' }, { key: 'shipper', label: 'Shipper' }, { key: 'consignee', label: 'Consignee' },

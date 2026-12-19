@@ -23,7 +23,7 @@ export const TEACH_LABEL: Record<string, string> = {
 
 /** A box on a page, each side as a share of the page (0 at the top left, 1 at the bottom right). */
 export interface Box { x0: number; y0: number; x1: number; y1: number }
-export interface LayoutHint { id: string; slot: 'HBL' | 'MBL'; layout_key: string; layout_name: string | null; field: string; page: number; x0: number; y0: number; x1: number; y1: number; sample: string | null }
+export interface LayoutHint { id: string; slot: string; layout_key: string; layout_name: string | null; field: string; page: number; x0: number; y0: number; x1: number; y1: number; sample: string | null; created_at?: string }
 
 export { layoutKeyOf }
 
@@ -119,4 +119,23 @@ export function applyContainers(read: BlRead, text: string): BlRead {
   }
   const t = text.replace(/\r/g, '').trim()
   return { ...read, containers: list, _text: `${read._text ?? ''}\n${t}`.slice(0, 48000), _taught: [...(read._taught ?? []).filter((x) => x.field !== 'containers'), { field: 'containers', text: t.slice(0, 600) }] }
+}
+
+/**
+ * 19 Dec (Ameya: "make sure the system learns this so we dont have to show it again and again"): the places kept for this BL's layout that
+ * a saved read has not used yet, because the read was made before someone showed them (or the place was shown again since). Such a BL is
+ * read again by itself when its booking is opened. A field a person showed by hand on this very file is left as they showed it.
+ */
+export function unusedHints(read: BlRead, readAt: string | null | undefined, hints: Pick<LayoutHint, 'id' | 'layout_key' | 'field' | 'created_at'>[]): string[] {
+  if (!read._layout_key || read._scanned) return []
+  const taught = read._taught ?? []
+  const byHand = new Set(taught.filter((t) => !t.hint).map((t) => t.field))
+  const used = new Set(taught.map((t) => t.hint).filter(Boolean) as string[])
+  const seen = new Set(read._hints_seen ?? [])
+  const at = readAt ? Date.parse(readAt) : NaN
+  return hints.filter((h) => {
+    if (!sameLayout(h.layout_key, read._layout_key!) || byHand.has(h.field)) return false
+    const newer = !!h.created_at && !Number.isNaN(at) && Date.parse(h.created_at) > at
+    return newer || (!used.has(h.id) && !seen.has(h.id))
+  }).map((h) => h.id)
 }
