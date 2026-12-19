@@ -6,7 +6,8 @@ import { profitTone } from '../../lib/profitTone'
 import { BkCard, Chip, Fact, Skel, amount, bkDate, inr } from './ui'
 import { docStatusLabel, matchLabel, type BooksDoc } from '../finance/section/zohoBooksText'
 
-interface ForBooking { sales: number; purchases: number; margin: number; docs: BooksDoc[]; suggested: BooksDoc[]; pending_detail: number }
+/** 2070: sales, purchases and margin are empty for anyone but an Admin. */
+interface ForBooking { sales: number | null; purchases: number | null; margin: number | null; admin?: boolean; docs: BooksDoc[]; suggested: BooksDoc[]; pending_detail: number }
 
 /**
  * Zoho sales and purchases on the booking (19 Dec, Ameya: "match to bookings but only for admin and sudarshan sir"). Drawn only for
@@ -36,11 +37,11 @@ export function ZohoBooksCard({ ffId }: { ffId: string }) {
       {err && <p className="text-[12px] text-danger">{err}</p>}
       {!d && !err ? <Skel h={60} /> : d && (
         <div className="space-y-3" data-testid="zoho-books-card">
-          <div className="grid grid-cols-3 gap-3">
-            <Fact label="Sales (Zoho)" value={<span className="amt-sell">{inr(d.sales)}</span>} mono />
-            <Fact label="Purchases (Zoho)" value={<span className="amt-buy">{inr(d.purchases)}</span>} mono />
+          {d.margin != null && d.admin !== false && <div className="grid grid-cols-3 gap-3">
+            <Fact label="Sales (Zoho)" value={<span className="amt-sell">{inr(d.sales ?? 0)}</span>} mono />
+            <Fact label="Purchases (Zoho)" value={<span className="amt-buy">{inr(d.purchases ?? 0)}</span>} mono />
             <Fact label="Margin" value={<span className={profitTone(d.margin)}>{inr(d.margin)}</span>} mono />
-          </div>
+          </div>}
           <p className="bk-caption">Before tax, in INR at each document's own rate. Drafts and void documents are not counted.{d.pending_detail ? ` ${d.pending_detail} document(s) not read in full yet, so their total with tax is used for now.` : ''}</p>
           {d.docs.length === 0 && d.suggested.length === 0 && <p className="bk-muted text-[13px]">No Zoho invoice or bill names this booking yet.</p>}
           {[['Sales invoices', invoices], ['Purchase bills', bills]].map(([label, rows]) => (rows as BooksDoc[]).length > 0 && (
