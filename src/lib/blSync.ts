@@ -17,6 +17,8 @@ import type { BookingFacts } from './blCompare'
 import type { BlRead } from './blParse'
 import { shownNo } from './containerSlots'
 import { READER_VERSION } from './blParse'
+import { useAuthStore } from '../store/useAuthStore'
+import { BL_FILE_SLOTS, pickBl, slotWord } from './blPick'
 
 export interface SyncOutcome { written: Record<string, string>; refused: Record<string, string>; fill: FillResult | null; error: string | null; nothing: boolean }
 
@@ -99,25 +101,47 @@ function factsOf(s: ShipRow, rows: Record<string, unknown>[]): BookingFacts {
   }
 }
 
-export interface BackfillRow { id: string; ref: string; status: 'synced' | 'nothing new' | 'discrepancies' | 'not confirmed' | 'could not read' | 'error'; detail: string[] }
+export interface BackfillRow { id: string; ref: string; status: 'synced' | 'nothing new' | 'checked' | 'discrepancies' | 'not confirmed' | 'could not read' | 'error' | 'stopped'; detail: string[]; filesKey?: string }
 
 /**
- * Check and sync all (Settings > Documents > BL check rules, Admin): every booking with a current HBL and MBL is read again (quietly: no
+ * 19 Dec (Ameya's screenshot: 13 bookings "could not read: no HBL file" though every one has its HBL). The server answers for the company
+ * last picked in ANY tab (auth_tenant_id reads profiles.active_tenant_id), so when another tab switches company part way through, the
+ * reads come back empty. Before each booking the run checks the server still answers for this tab's company, and stops with that reason.
+ */
+export const SWITCHED = 'The company was switched in another tab, so the check stopped here instead of reading the wrong company. It carries on when RKS is open again.'
+export async function companyStillOurs(): Promise<string | null> {
+  const want = useAuthStore.getState().activeCompanyId
+  if (!want) return null
+  const { data, error } = await supabase.rpc('auth_tenant_id')
+  if (error || !data) return null
+  return data !== want ? SWITCHED : null
+}
+
+/**
+ * Check and sync all (Settings > Documents > BL check rules, Admin): every booking with a current HBL and MBL (19 Dec: or their drafts, or
+ * the SI in place of the MBL) is read again (quietly: no
  * mail or bell), checked, and filled when clean. Bookings that disagree are listed with what differs; nothing is written to them.
  */
-export async function backfillAll(rks: boolean, onRow: (r: BackfillRow, i: number, n: number) => void, onProgress?: (m: string) => void, opts?: { staleOnly?: boolean; source?: 'auto' | 'backfill' }): Promise<BackfillRow[]> {
-  const { data: files } = await supabase.from('ff_doc_files').select('id, ff_shipment_id, slot, version').in('slot', ['HBL', 'MBL']).is('deleted_at', null).neq('status', 'Superseded')
+export async function backfillAll(rks: boolean, onRow: (r: BackfillRow, i: number, n: number) => void, onProgress?: (m: string) => void, opts?: { staleOnly?: boolean; source?: 'auto' | 'backfill'; skip?: Set<string>; guard?: () => Promise<string | null> }): Promise<BackfillRow[]> {
+  const guard = opts?.guard ?? companyStillOurs
+  const stop = (msg: string): BackfillRow[] => { const r: BackfillRow = { id: 'stopped', ref: 'Stopped', status: 'stopped', detail: [msg] }; onRow(r, 0, 1); return [r] }
+  const first = await guard()
+  if (first) return stop(first)
+  // 19 Dec (Ameya): the final HBL, else its draft, against the final MBL, else its draft, else the SI (blPick.ts)
+  const { data: files } = await supabase.from('ff_doc_files').select('id, ff_shipment_id, slot, version').in('slot', [...BL_FILE_SLOTS]).is('deleted_at', null).neq('status', 'Superseded')
   const rowsF = (files as { id: string; ff_shipment_id: string; slot: string; version: number }[] | null) ?? []
-  const by = new Map<string, Set<string>>()
-  for (const f of rowsF) by.set(f.ff_shipment_id, (by.get(f.ff_shipment_id) ?? new Set()).add(f.slot))
-  let ids = [...by].filter(([, s]) => s.has('HBL') && s.has('MBL')).map(([id]) => id)
+  const by = new Map<string, typeof rowsF>()
+  for (const f of rowsF) by.set(f.ff_shipment_id, [...(by.get(f.ff_shipment_id) ?? []), f])
+  const picks = new Map([...by].map(([id, fs]) => [id, pickBl(fs)]))
+  let ids = [...picks].filter(([, p]) => p.HBL && p.MBL).map(([id]) => id)
+  const keyOf = (id: string) => `${picks.get(id)?.HBL?.id ?? ''}:${picks.get(id)?.MBL?.id ?? ''}`
+  // 19 Dec (runs every 20 seconds): a booking whose same HBL and MBL could not be read or filled lately is not tried again each time
+  if (opts?.skip?.size) ids = ids.filter((id) => !opts.skip!.has(`${id}:${keyOf(id)}`))
   // 19 Dec (automatic sync): only bookings whose current HBL or MBL has no read by this reader yet
   if (opts?.staleOnly && ids.length) {
-    const latest = new Map<string, string>()
-    for (const f of [...rowsF].sort((a, b) => a.version - b.version)) if (ids.includes(f.ff_shipment_id)) latest.set(`${f.ff_shipment_id}:${f.slot}`, f.id)
-    const { data: cs } = await supabase.from('bl_checks').select('doc_file_id, v:read->_v').in('doc_file_id', [...latest.values()])
+    const { data: cs } = await supabase.from('bl_checks').select('doc_file_id, v:read->_v').in('doc_file_id', ids.flatMap((id) => [picks.get(id)?.HBL?.id ?? '', picks.get(id)?.MBL?.id ?? '']))
     const fresh = new Set(((cs as { doc_file_id: string; v: number | null }[] | null) ?? []).filter((c) => Number(c.v ?? 0) >= READER_VERSION).map((c) => c.doc_file_id))
-    ids = ids.filter((id) => !(fresh.has(latest.get(`${id}:HBL`) ?? '') && fresh.has(latest.get(`${id}:MBL`) ?? '')))
+    ids = ids.filter((id) => !(fresh.has(picks.get(id)?.HBL?.id ?? '') && fresh.has(picks.get(id)?.MBL?.id ?? '')))
   }
   if (!ids.length) return []
   const { data: ships } = await supabase.from('ff_shipments').select(SHIP_COLS).in('id', ids).is('deleted_at', null).order('ref')
@@ -125,7 +149,15 @@ export async function backfillAll(rks: boolean, onRow: (r: BackfillRow, i: numbe
   const out: BackfillRow[] = []
   for (const [i, s] of list.entries()) {
     const ref = s.ref ?? s.id
+    const before = await guard()
+    if (before) { const r: BackfillRow = { id: 'stopped', ref: 'Stopped', status: 'stopped', detail: [before] }; out.push(r); onRow(r, i, list.length); break }
     const row = await oneBooking(s, rks, (m) => onProgress?.(`${ref}: ${m}`), opts?.source ?? 'backfill').catch((e: unknown): BackfillRow => ({ id: s.id, ref, status: 'error', detail: [e instanceof Error ? e.message : String(e)] }))
+    // a file that was there a moment ago and now is not: check the company again before saying the booking has no file
+    if (row.status !== 'synced' && row.status !== 'nothing new' && row.status !== 'checked' && row.status !== 'discrepancies' && row.status !== 'not confirmed') {
+      const after = await guard()
+      if (after) { const r: BackfillRow = { id: 'stopped', ref: 'Stopped', status: 'stopped', detail: [after] }; out.push(r); onRow(r, i, list.length); break }
+    }
+    row.filesKey = keyOf(s.id)
     out.push(row); onRow(row, i, list.length)
   }
   return out
@@ -135,24 +167,27 @@ async function oneBooking(s: ShipRow, rks: boolean, onProgress: (m: string) => v
   const ref = s.ref ?? s.id
   const { data: fd } = await supabase.from('ff_doc_files')
     .select('id, slot, version, kind, status, visible_to_portal, approved_at, approved_by_name, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by_name, uploaded_at')
-    .eq('ff_shipment_id', s.id).in('slot', ['HBL', 'MBL']).is('deleted_at', null)
-  const files = (fd as DocFile[] | null) ?? []
-  const latest = (slot: 'HBL' | 'MBL'): DocFile | undefined => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
+    .eq('ff_shipment_id', s.id).in('slot', [...BL_FILE_SLOTS]).is('deleted_at', null)
+  const pick = pickBl((fd as DocFile[] | null) ?? [])
   const ship = { lineName: s.line_name ?? '', carrierName: s.carrier_name ?? '', hblNo: s.hbl_no ?? '', mblNo: s.mbl_no ?? '', bookingType: s.booking_type === 'Import' || s.booking_type === 'Export' ? (s.booking_type as 'Import' | 'Export') : null }
   const reads: Partial<Record<'HBL' | 'MBL', BlCheck>> = {}
-  for (const slot of ['HBL', 'MBL'] as const) {
-    const file = latest(slot)
-    if (!file) return { id: s.id, ref, status: 'could not read', detail: [`no ${slot} file`] }
+  for (const side of ['HBL', 'MBL'] as const) {
+    const file = pick[side]
+    if (!file) return { id: s.id, ref, status: 'could not read', detail: [side === 'HBL' ? 'no HBL or HBL draft file' : 'no MBL, MBL draft or SI file'] }
+    const w = slotWord(file.slot)
     const r = await runBlCheck(file, ship, onProgress, { quiet: true })
-    if (r.error || !r.check) return { id: s.id, ref, status: 'could not read', detail: [`${slot}: ${r.error ?? 'not saved'}`] }
-    if (r.check.read._scanned) return { id: s.id, ref, status: 'could not read', detail: [`${slot} is a scan with no readable text`] }
-    reads[slot] = r.check
+    if (r.error || !r.check) return { id: s.id, ref, status: 'could not read', detail: [`${w}: ${r.error ?? 'not saved'}`] }
+    if (r.check.read._scanned) return { id: s.id, ref, status: 'could not read', detail: [`${w} is a scan with no readable text`] }
+    reads[side] = r.check
   }
   const h = reads.HBL!; const m = reads.MBL!
+  const pair = `${slotWord(pick.HBL!.slot)} against ${slotWord(pick.MBL!.slot)}`
   const rows = await boxes(s.id)
-  const plan = planBlSync(h.read, m.read, factsOf(s, rows), await bookingNow(s.id), rks ? RKS_DETAILS : null)
-  if (plan.issues.length) return { id: s.id, ref, status: 'discrepancies', detail: plan.issues.map((x) => `${x.area}: ${x.text}`) }
-  if (plan.unconfirmed.length) return { id: s.id, ref, status: 'not confirmed', detail: plan.unconfirmed.map((x) => `${x.area}: ${x.text}`) }
+  const plan = planBlSync(h.read, m.read, factsOf(s, rows), await bookingNow(s.id), rks ? RKS_DETAILS : null, { finals: pick.finals, against: pick.against })
+  if (plan.issues.length) return { id: s.id, ref, status: 'discrepancies', detail: [`checked ${pair}`, ...plan.issues.map((x) => `${x.area}: ${x.text}`)] }
+  if (plan.unconfirmed.length) return { id: s.id, ref, status: 'not confirmed', detail: [`checked ${pair}`, ...plan.unconfirmed.map((x) => `${x.area}: ${x.text}`)] }
+  // drafts (or a draft with a final) are checked but never fill the booking: that waits for the finals
+  if (!plan.fillable) return { id: s.id, ref, status: 'checked', detail: [`${pair}: nothing disagrees. The booking is filled once the finals are in.`] }
   if (!(await hasSomethingToSync(s.id, h.read, m.read, plan))) return { id: s.id, ref, status: 'nothing new', detail: ['the booking already has everything the BLs give'] }
   const o = await applyBlSync(s.id, h, m, plan, source)
   return { id: s.id, ref, status: o.error ? 'error' : 'synced', detail: [outcomeText(o)] }
@@ -179,26 +214,51 @@ export async function takeBlValue(ffId: string, use: UseBl, checkId: string | nu
 }
 
 /**
- * 19 Dec (Siddharth: "the sync should be automatic"): in the background, once a session, an Admin's browser reads again every booking whose
- * HBL or MBL has no read by the current reader, and fills the clean ones (the same steps as Check and sync all, logged as 'auto'). The
- * result is kept on this browser for Settings > Documents. New uploads are read at once on upload, and a booking's Documents tab reads its
- * own BLs when opened, so this only catches up after the reader improves.
+ * 19 Dec (Siddharth: "the sync should be automatic"; Ameya: "it should always run automatically in 20 seconds"). In the background, in
+ * the browser of anyone at RKS who can use Check BL: 20 seconds after RKS opens and every 20 seconds after that (BlAutoSync.tsx), every
+ * booking whose HBL or MBL has no read by the current reader is read again and the clean ones filled (logged as 'auto').
+ *   - One browser at a time: bl_auto_claim (SQL 1620) gives this browser the turn for 3 minutes and is renewed before each booking, so two
+ *     people with RKS open never read the same BLs. A browser without the turn does nothing but that one call.
+ *   - No loop: a booking whose same files could not be read or filled is noted (bl_auto_tried) and left for 6 hours.
+ *   - Before SQL 1620 is on the database, bl_auto_claim does not exist and nothing runs.
+ * The last run that did something is kept on this browser for Settings > Documents.
  */
 export const AUTO_KEY = 'bl.autoSync.last'
 export interface AutoRun { at: string; rows: BackfillRow[]; done: boolean }
 let autoRunning = false
+const LEASE_SECS = 180
 export async function autoSyncStale(rks: boolean): Promise<AutoRun | null> {
   if (autoRunning) return null
   autoRunning = true
-  const run: AutoRun = { at: new Date().toISOString(), rows: [], done: false }
-  const save = () => { try { localStorage.setItem(AUTO_KEY, JSON.stringify(run)) } catch { /* private mode */ } }
+  let held = false
   try {
-    await backfillAll(rks, (r) => { run.rows.push(r); save() }, undefined, { staleOnly: true, source: 'auto' })
-    run.done = true
+    const claim = await supabase.rpc('bl_auto_claim', { p_secs: LEASE_SECS })
+    if (claim.error || claim.data !== true) return null
+    held = true
+    const run: AutoRun = { at: new Date().toISOString(), rows: [], done: false }
+    const save = () => { try { localStorage.setItem(AUTO_KEY, JSON.stringify(run)) } catch { /* private mode */ } }
+    const { data: tries } = await supabase.rpc('bl_auto_recent_tries', { p_version: READER_VERSION, p_hours: 6 })
+    const skip = new Set(((tries as { ff_shipment_id: string; files_key: string }[] | null) ?? []).map((t) => `${t.ff_shipment_id}:${t.files_key}`))
+    const guard = async (): Promise<string | null> => {
+      const sw = await companyStillOurs()
+      if (sw) return sw
+      const again = await supabase.rpc('bl_auto_claim', { p_secs: LEASE_SECS })
+      return again.error || again.data !== true ? 'Another browser took over the automatic check.' : null
+    }
+    await backfillAll(rks, (r) => {
+      run.rows.push(r); save()
+      if (r.status !== 'synced' && r.status !== 'nothing new' && r.status !== 'checked' && r.status !== 'stopped' && r.filesKey) {
+        void supabase.rpc('bl_auto_tried', { p_ff: r.id, p_files_key: r.filesKey, p_version: READER_VERSION, p_outcome: r.status, p_detail: r.detail.join('; ') })
+      }
+    }, undefined, { staleOnly: true, source: 'auto', skip, guard })
+    run.done = !run.rows.some((r) => r.status === 'stopped')
     if (run.rows.length) save()
     try { localStorage.setItem(`${AUTO_KEY}.checked`, run.at) } catch { /* private mode */ }
     return run
-  } finally { autoRunning = false }
+  } finally {
+    if (held) await supabase.rpc('bl_auto_release').then(() => undefined, () => undefined)
+    autoRunning = false
+  }
 }
 export function lastAutoCheck(): string | null { try { return localStorage.getItem(`${AUTO_KEY}.checked`) } catch { return null } }
 export function lastAutoRun(): AutoRun | null {

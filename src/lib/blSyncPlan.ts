@@ -12,7 +12,7 @@
  * The booking is filled by itself only when both lists are empty. When only unconfirmed items are left, a person can check them on the
  * PDF and press "Fill anyway".
  */
-import { agreedText, agreedWeight, compareHblMbl, compareWithBooking, sameParty, type BookingFacts } from './blCompare.ts'
+import { agreedText, agreedWeight, compareHblMbl, compareWithBooking, containerAgreement, sameParty, sealOnBl, type BookingFacts } from './blCompare.ts'
 import type { BlRead } from './blParse'
 import { issueText, ownDetailIssues, type OwnDetails } from './blOwnDetails.ts'
 
@@ -38,19 +38,41 @@ export const SYNC_LABEL: Record<SyncField, string> = {
 }
 export type BookingNow = Partial<Record<SyncField, unknown>>
 
-export interface SyncPlan { issues: Issue[]; unconfirmed: Issue[]; patch: Partial<Record<SyncField, string | number>>; ready: boolean }
+/**
+ * ready: nothing disagrees and everything is confirmed. finalPair: the pair is the final HBL with the final MBL (or the SI). fillable: ready, and the pair is the final HBL with the final MBL (or with the
+ * SI when there is no MBL), so the booking may be filled by itself. 19 Dec (Ameya: "make it run on HBL and MBL drafts too, so it starts
+ * checking those and then when it is finalised it can check it too"): drafts are checked the same way, but only finals fill the booking.
+ */
+export interface SyncPlan { issues: Issue[]; unconfirmed: Issue[]; patch: Partial<Record<SyncField, string | number>>; ready: boolean; fillable: boolean; finalPair: boolean }
+/**
+ * What the pair is. finals: whether the HBL and the MBL read are the final BLs (not drafts). against: the MBL, or the SI when the
+ * booking has no MBL (19 Dec, Ameya: "when we have SI draft, that means only HBL will be uploaded, so check the HBL against the SI").
+ */
+export interface PlanOpts { finals?: { HBL: boolean; MBL: boolean }; against?: 'MBL' | 'SI' }
 
 const blank = (v: unknown) => v == null || !String(v).trim()
 const kg = (v: unknown): number | null => { const m = String(v ?? '').replace(/,/g, '').match(/\d+(\.\d+)?/); const n = m ? Number(m[0]) : NaN; return Number.isFinite(n) && n > 0 ? n : null }
 const tight = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
-export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: BookingNow, own: OwnDetails | null): SyncPlan {
+export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: BookingNow, own: OwnDetails | null, opts: PlanOpts = {}): SyncPlan {
   const issues: Issue[] = []
   const unconfirmed: Issue[] = []
+  const si = opts.against === 'SI'
+  const word = si ? 'SI' : 'MBL'
+  const finals = opts.finals ?? { HBL: true, MBL: true }
+
+  // 0. 19 Dec (Ameya: "make sure the MBL and HBL finals have SOB dates"): a final BL with no shipped on board date
+  for (const [slot, read] of [['HBL', hbl], ['MBL', mbl]] as const) {
+    if (!finals[slot] || (slot === 'MBL' && si) || read.sob_date) continue
+    if (read._method === 'ocr') unconfirmed.push({ area: `${slot} SOB date`, text: `no shipped on board date could be read on the scanned ${slot}; check it by eye`, slot, key: 'sob_date' })
+    else issues.push({ area: `${slot} SOB date`, text: `the final ${slot} shows no shipped on board (SOB) date`, slot, key: 'sob_date' })
+  }
 
   // 1. RKS on the MBL consignee and the HBL delivery agent, with every detail (imports)
   if (own && facts.bookingType === 'Import') {
-    for (const [area, box, read] of [['MBL consignee', mbl.consignee_block ?? mbl.consignee, mbl], ['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl]] as const) {
+    const boxes = [['MBL consignee', mbl.consignee_block ?? mbl.consignee, mbl], ['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl]] as const
+    // against the SI only the HBL's delivery agent is ours: the SI's consignee is the customer
+    for (const [area, box, read] of boxes.filter((b) => !si || b[2] === hbl)) {
       // 18 Dec: a detail printed anywhere on that BL counts as there (the box can run on beside or below where the reader stopped)
       if (!box || !String(box).trim()) {
         if (read._text && !ownDetailIssues(null, own, read._text).length) continue
@@ -80,17 +102,30 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     issues.push({ area: `HBL ${label.toLowerCase()}`, text: `HBL says "${v}", the booking has "${mine}"`, slot: 'HBL', key })
   }
 
-  // 3. HBL against MBL
+  // 3. HBL against MBL (or against the SI)
   for (const r of compareHblMbl(hbl, mbl)) {
     if (r.status !== 'differs') continue
-    issues.push({ area: 'HBL against MBL', text: `${r.label}: HBL ${r.bl} / MBL ${r.other}`, slot: 'both', key: r.key })
+    issues.push({ area: `HBL against ${word}`, text: `${r.label}: HBL ${r.bl} / ${word} ${r.other}`, slot: 'both', key: r.key })
   }
+  // the SI is what the HBL is made from, so its shipper, consignee and notify party are held against the HBL's
+  if (si) {
+    for (const [key, label] of [['shipper', 'Shipper'], ['consignee', 'Consignee'], ['notify_party', 'Notify party']] as const) {
+      const a = hbl[key]; const b = mbl[key]
+      if (!a || !b || sameParty(a, b)) continue
+      const sac = (x: string) => /SAME AS CONSIGNEE/i.test(x)
+      if (key === 'notify_party' && ((sac(a) && sac(b)) || (sac(a) && sameParty(b, mbl.consignee)) || (sac(b) && sameParty(a, hbl.consignee)))) continue
+      if (hbl._method === 'ocr' || mbl._method === 'ocr') unconfirmed.push({ area: `HBL against SI`, text: `${label}: HBL read as "${a}", SI read as "${b}"; check by eye`, slot: 'both', key })
+      else issues.push({ area: 'HBL against SI', text: `${label}: HBL "${a}" / SI "${b}"`, slot: 'both', key })
+    }
+  }
+  // 19 Dec (Ameya): a BL with no container table still confirms the containers when every number on the other BL is printed on it
+  const ag = containerAgreement(hbl, mbl)
   if (!hbl.containers.length && !mbl.containers.length) unconfirmed.push({ area: 'Containers', text: 'no container number could be read on either BL', slot: 'both', key: 'containers' })
-  else if (!hbl.containers.length || !mbl.containers.length) unconfirmed.push({ area: 'Containers', text: `no container number could be read on the ${hbl.containers.length ? 'MBL' : 'HBL'}, so they are not cross-checked`, slot: hbl.containers.length ? 'MBL' : 'HBL', key: 'containers' })
+  else if ((!hbl.containers.length || !mbl.containers.length) && !ag.every((a) => a.both)) unconfirmed.push({ area: 'Containers', text: `no container number could be read on the ${hbl.containers.length ? word : 'HBL'}, so they are not cross-checked`, slot: hbl.containers.length ? 'MBL' : 'HBL', key: 'containers' })
 
   // 4. each BL against what the booking already has (parties are checked above, on the HBL only)
   const hm = compareHblMbl(hbl, mbl)
-  for (const [slot, read] of [['HBL', hbl], ['MBL', mbl]] as const) {
+  for (const [slot, read] of ([['HBL', hbl], ['MBL', mbl]] as const).filter(([sl]) => !(si && sl === 'MBL'))) {
     const other = slot === 'HBL' ? mbl : hbl
     for (const r of compareWithBooking(slot, read, facts)) {
       if (r.status !== 'differs' || ['shipper', 'consignee', 'notify_party'].includes(r.key)) continue
@@ -100,7 +135,7 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
 
   // the fill: only booking fields that are empty
   const first = (...v: (string | null | undefined)[]) => v.find((x) => x != null && String(x).trim()) ?? null
-  const agreed = new Set([...hbl.containers.map((c) => tight(c.no))].filter((n) => mbl.containers.some((c) => tight(c.no) === n)))
+  const agreed = new Set(ag.filter((a) => a.both).map((a) => a.no))
   const want: Partial<Record<SyncField, string | number | null>> = {
     hbl_no: hbl.bl_no ?? null, mbl_no: mbl.bl_no ?? null, hbl_date: hbl.bl_date ?? null, mbl_date: mbl.bl_date ?? null,
     vessel_name: agreedText(hbl, hbl.vessel, mbl, mbl.vessel), voyage_no: agreedText(hbl, hbl.voyage, mbl, mbl.voyage),
@@ -111,13 +146,17 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     hbl_freight_terms: hbl.freight_terms ?? null, mbl_freight_terms: mbl.freight_terms ?? null,
     number_of_containers: agreed.size ? String(agreed.size) : null,
   }
+  // the SI is not a BL: no MBL number, date or freight terms come from it
+  if (si) { want.mbl_no = null; want.mbl_date = null; want.mbl_freight_terms = null }
   const patch: SyncPlan['patch'] = {}
   for (const f of SYNC_FIELDS) {
     const v = want[f]
     if (v == null || String(v).trim() === '' || !blank(now[f])) continue
     patch[f] = typeof v === 'string' ? v.trim() : v
   }
-  return { issues, unconfirmed, patch, ready: issues.length === 0 && unconfirmed.length === 0 }
+  const ready = issues.length === 0 && unconfirmed.length === 0
+  const finalPair = finals.HBL && (si || finals.MBL)
+  return { issues, unconfirmed, patch, ready, fillable: ready && finalPair, finalPair }
 }
 
 /** The booking field a BL value can go on (SQL 1499 bl_use_value), when nothing on the other BL says otherwise. */
@@ -130,7 +169,8 @@ export function blValueFor(slot: 'HBL' | 'MBL', key: string, value: string | nul
   if (seal) {
     const no = tight(seal[1])
     const theirs = other.containers.find((c) => tight(c.no) === no)?.seal
-    if (theirs && tight(theirs) !== tight(value)) return null
+    // 19 Dec: the other BL's table says another seal, unless this seal is printed anywhere on that BL too
+    if (theirs && tight(theirs) !== tight(value) && !sealOnBl(other, value)) return null
     return { field: 'seal_no', value, container: seal[1] }
   }
   const field = USE_FIELD[key]

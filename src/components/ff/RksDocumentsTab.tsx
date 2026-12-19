@@ -18,6 +18,7 @@ import { runBlCheck } from '../../lib/blReader'
 import { useAccess } from '../../lib/access'
 import { hideHblDraftFromPortal, sendHblDraftToPortal } from '../../lib/hblDraftReview'
 import { blState, fillIfClean, latestBl, readStale, type BlState } from '../../lib/blAuto'
+import { BL_FILE_SLOTS, pickBl, slotWord } from '../../lib/blPick'
 import { outcomeText, takeBlValue } from '../../lib/blSync'
 import { teachFieldOf, type TeachField } from '../../lib/blTeach'
 import type { Issue } from '../../lib/blSyncPlan'
@@ -92,8 +93,12 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     setMsg(r.error ? `Could not change the booking: ${r.error}` : r.msg ?? '')
     if (!r.error) { await refreshBl(); onChanged?.() }
   }
+  const isBlFile = (k: string) => (BL_FILE_SLOTS as readonly string[]).includes(k)
+  /** The side (HBL or MBL) whose check this row's file is: the final BL, else its draft, else the SI on the MBL side. */
+  const sideOf = (k: string): 'HBL' | 'MBL' | null => { const pk = pickBl(files); return pk.HBL?.slot === k ? 'HBL' : pk.MBL?.slot === k ? 'MBL' : null }
   const refreshBl = useCallback(async () => {
-    if (!shipment.dbId || !files.some((x) => x.slot === 'HBL' || x.slot === 'MBL')) { setBl(null); return }
+    // 19 Dec (Ameya): drafts and the SI are read too, so the check starts before the finals are in
+    if (!shipment.dbId || !files.some((x) => isBlFile(x.slot))) { setBl(null); return }
     const run = ++blRun.current
     let st = await blState(shipment, files, rks)
     if (run !== blRun.current) return
@@ -104,7 +109,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       setBl(st); onChanged?.()
     }
     const o = await fillIfClean(shipment, st)
-    if (o && run === blRun.current) { setMsg(`Booking filled from the HBL and MBL by itself: ${outcomeText(o)}.`); setBl(await blState(shipment, files, rks)); onChanged?.() }
+    if (o && run === blRun.current) { setMsg(`Booking filled from the HBL and ${st.pick.against} by itself: ${outcomeText(o)}.`); setBl(await blState(shipment, files, rks)); onChanged?.() }
   }, [shipment, files, rks]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void refreshBl() }, [refreshBl])
 
@@ -122,8 +127,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const err = await uploadFiles(shipment.dbId, slot.key, list)
     setBusy('')
     setMsg(err ?? `${list.length} file${list.length === 1 ? '' : 's'} added to ${slot.label}.`)
-    // Phase 36: an uploaded HBL/MBL is read and checked against the booking at once
-    if (!err && (slot.key === 'HBL' || slot.key === 'MBL')) {
+    // Phase 36: an uploaded HBL/MBL is read and checked against the booking at once (19 Dec: a draft or the SI too)
+    if (!err && isBlFile(slot.key)) {
       const newest = (await listFiles(shipment.dbId)).find((x) => x.slot === slot.key && x.status !== 'Superseded')
       if (newest) await checkBl(newest)
     }
@@ -133,8 +138,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     setBusy(`check-${f.slot}`)
     const r = await runBlCheck(f, shipment)
     setBusy('')
-    if (r.error) setMsg(`${f.slot} check: ${r.error}`)
-    else if (r.check) setMsg(`${f.slot} read. Anything that disagrees is listed on its row below.`)
+    if (r.error) setMsg(`${slotWord(f.slot)} check: ${r.error}`)
+    else if (r.check) setMsg(`${slotWord(f.slot)} read. Anything that disagrees is listed on its row below.`)
     await load()
     onChanged?.()
   }
@@ -168,7 +173,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     for (const x of pending) {
       const err = await uploadFiles(shipment.dbId, x.slot as SlotDef['key'], [x.file])
       if (err) errors.push(`${x.file.name}: ${err}`)
-      else if (x.slot === 'HBL' || x.slot === 'MBL') bls.add(x.slot)
+      else if (x.slot && isBlFile(x.slot)) bls.add(x.slot)
     }
     setBusy('')
     setPending([])
@@ -275,11 +280,14 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   )
 
   /** 19 Dec: this BL's discrepancies and what could not be confirmed, beside the document, each with Show where. */
-  function BlRowChecks({ slot }: { slot: 'HBL' | 'MBL' }) {
+  function BlRowChecks({ slot, label }: { slot: 'HBL' | 'MBL'; label: string }) {
     const busyMsg = blBusy[slot]
     const mine = bl?.last[slot]
-    const other = slot === 'HBL' ? 'MBL' : 'HBL'
+    const pk = pickBl(files)
+    const other = slot === 'MBL' ? (pk.HBL ? slotWord(pk.HBL.slot) : 'HBL') : pk.MBL ? slotWord(pk.MBL.slot) : 'MBL, MBL draft or SI'
     const plan = bl?.plan
+    // Show where teaches the BL layouts; an SI is not a BL
+    const teachable = pk[slot]?.slot !== 'SI'
     const pick = (list: Issue[]) => list.filter((x) => x.slot === slot || x.slot === 'both')
     const issues = plan ? pick(plan.issues) : []
     const unconf = plan ? pick(plan.unconfirmed) : []
@@ -290,7 +298,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           {kind === 'issue' ? <AlertTriangle size={13} className="mt-0.5 shrink-0" /> : <HelpCircle size={13} className="mt-0.5 shrink-0" />}
           <span className="min-w-0 flex-1"><b>{x.area}:</b> {x.text}</span>
           {x.use && canUseBl(x.use) && (x.slot === slot) && <button type="button" disabled={!!using} className="inline-flex items-center gap-1 rounded-btn border border-line px-2 py-0.5 text-[11px] text-heading hover:bg-surface-2 disabled:opacity-50" title="The BL is right: put its value on the booking (logged)" onClick={() => void takeFromBl(x, slot)} data-testid="bl-use-value"><ArrowRightLeft size={11} /> {using === `${slot}:${x.key}` ? 'Changing…' : `Use BL value: ${x.use.value}`}</button>}
-          {field && mine && canUpload && <button type="button" className="inline-flex items-center gap-1 rounded-btn border border-line px-2 py-0.5 text-[11px] text-heading hover:bg-surface-2" onClick={() => setTeach({ slot, field, issue: x })} data-testid="bl-show-where-open"><MapPin size={11} /> Show where</button>}
+          {field && mine && canUpload && teachable && <button type="button" className="inline-flex items-center gap-1 rounded-btn border border-line px-2 py-0.5 text-[11px] text-heading hover:bg-surface-2" onClick={() => setTeach({ slot, field, issue: x })} data-testid="bl-show-where-open"><MapPin size={11} /> Show where</button>}
         </li>
       )
     }
@@ -299,7 +307,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
         {busyMsg ? <p className="text-muted" role="status">{busyMsg}</p>
           : !mine ? <p className="text-muted">Not read yet.</p>
           : !plan ? <p className="text-muted">{mine.read._scanned ? 'No text could be read on this file, even by OCR. Check it by eye.' : `Read. The checks run once the ${other} is in too.`}</p>
-          : !issues.length && !unconf.length ? <p className="flex items-center gap-1.5 text-ok"><CheckCircle2 size={13} /> Checked: nothing on this {slot} disagrees.</p>
+          : !issues.length && !unconf.length ? <p className="flex items-center gap-1.5 text-ok"><CheckCircle2 size={13} /> Checked against the {other}: nothing on this {label} disagrees.{!plan.fillable ? ' The booking is filled once the final HBL is in (and the final MBL, unless the SI stands in for it).' : ''}</p>
           : <ul className="space-y-1">{issues.map((x, i) => line(x, 'issue', i))}{unconf.map((x, i) => line(x, 'unconf', i))}</ul>}
       </div>
     )
@@ -327,7 +335,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 {(state !== 'Missing' || item?.mandatory || item?.blocks) && <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>}
                 {item?.mandatory && <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er" title={item.either ? `Mandatory before closing: ${slotLabel(item.slot)} or ${slotLabel(item.either)}` : 'Mandatory before closing'}>{item.either ? 'Mandatory (either)' : 'Mandatory'}</span>}
                 {latest && <span className="text-[11px] text-muted">{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
-                {(slot.key === 'HBL' || slot.key === 'MBL') && latest && bl?.plan && (() => { const n = bl.plan.issues.filter((x) => x.slot === slot.key || x.slot === 'both').length; return n ? <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">{n} discrepanc{n === 1 ? 'y' : 'ies'}</span> : null })()}
+                {sideOf(slot.key) && latest && bl?.plan && (() => { const n = bl.plan.issues.filter((x) => x.slot === sideOf(slot.key) || x.slot === 'both').length; return n ? <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">{n} discrepanc{n === 1 ? 'y' : 'ies'}</span> : null })()}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}
                 {draftAt && <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
                 {slot.internal && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[10px] text-muted">Internal</span>}
@@ -340,13 +348,13 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       <Button size="sm" variant="secondary" disabled={busy === slot.key} onClick={() => inputs.current[slot.key]?.click()}><Upload size={13} /> {busy === slot.key ? 'Uploading…' : latest ? 'New version' : 'Upload'}</Button>
                     </>
                   )}
-                  {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL again and compare it with the booking (results in the BL check card)">{busy === `check-${slot.key}` ? 'Reading…' : 'Read BL'}</Button>}
+                  {latest && canUpload && isBlFile(slot.key) && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this file again and compare it with the booking">{busy === `check-${slot.key}` ? 'Reading…' : slot.key === 'SI' ? 'Read SI' : 'Read BL'}</Button>}
                   {latest && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen(slot.key); setDeleting(latest.id); setReason('') }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
                   {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!!kyc?.blocked || (!issued && !draftAt && !!generateHint(slot.generate))} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : !issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
               {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
-              {(slot.key === 'HBL' || slot.key === 'MBL') && latest && BlRowChecks({ slot: slot.key })}
+              {sideOf(slot.key) && latest && BlRowChecks({ slot: sideOf(slot.key)!, label: slotWord(slot.key) })}
 
               {expanded && (
                 <div className="mt-3 space-y-1.5 rounded-btn bg-surface-2/40 p-3">

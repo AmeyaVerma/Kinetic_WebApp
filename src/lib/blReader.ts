@@ -1,3 +1,4 @@
+import { kindOf } from './blPick'
 import { supabase } from './supabaseClient'
 import { signedUrl, type DocFile } from './ffDocs'
 import type { FfShipment } from './types'
@@ -94,7 +95,7 @@ export async function ocrLines(images: (HTMLCanvasElement | Blob)[], onProgress?
  */
 export interface BlResult { field: string; label: string; bl: string | number | null; booking: string | number | null; status: 'match' | 'differs' | 'unreadable' | 'not on booking'; detail?: string }
 export interface BlCheck {
-  id: string; ff_shipment_id: string; doc_file_id: string | null; slot: 'HBL' | 'MBL'; method: string; read: BlRead
+  id: string; ff_shipment_id: string; doc_file_id: string | null; slot: 'HBL' | 'MBL' | 'SI'; method: string; read: BlRead
   results: BlResult[]; mismatches: number; unreadable: number; delivery_agent_ok: boolean | null; status: 'ok' | 'mismatch' | 'unreadable'
   confirmed_at: string | null; confirmed_by: string | null; confirm_note: string | null; created_by_name: string | null; created_at: string
 }
@@ -153,13 +154,15 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
       const { data } = await supabase.from('bl_profiles').select('labels').eq('line_key', lineKey).maybeSingle()
       extra = ((data as { labels?: Partial<Record<BlField, string[]>> } | null)?.labels) ?? {}
     }
-    ;({ read, used } = parseBl(lines, extra, { blNo: file.slot === 'HBL' ? shipment.hblNo : shipment.mblNo }))
+    // 19 Dec: drafts are read as their kind (SQL 1621); an SI has no BL number
+    const kind = kindOf(file.slot)
+    ;({ read, used } = parseBl(lines, extra, { blNo: kind === 'HBL' ? shipment.hblNo : kind === 'MBL' ? shipment.mblNo : null }))
     // 18 Dec (Siddharth: "im sure the pan and gst is there"): on an import, our details (name, GST, PAN) are not all in the PDF's text
     // (a stamp, a pasted picture or a drawn box). Read pages 1 and 2 as pictures too and keep the lines that carry our details, so the
     // check finds them anywhere on the BL.
     const t = (read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
     const ours = t.includes(RKS_DETAILS.nameKey) && t.includes(RKS_DETAILS.gst) && t.includes(RKS_DETAILS.pan)
-    if (isPdf && buf && !ours && shipment.bookingType !== 'Export') {
+    if (isPdf && buf && !ours && shipment.bookingType !== 'Export' && kind !== 'SI') {
       try {
         // every page (up to 6), read twice: page layout, then sparse text for small print in boxes
         const pics = await pdfPages(buf, 6)
@@ -179,8 +182,8 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
     }
   }
   // 19 Dec: places a person showed on an earlier BL of the same layout are read first (bl_layout_hints, SQL 1498)
-  if (!read._scanned && buf) {
-    try { read = await applyLayoutHints(read, file.slot as 'HBL' | 'MBL', { buf, isPdf, type: file.content_type ?? '' }, onProgress) } catch { /* keep the read */ }
+  if (!read._scanned && buf && kindOf(file.slot) !== 'SI') {
+    try { read = await applyLayoutHints(read, kindOf(file.slot) as 'HBL' | 'MBL', { buf, isPdf, type: file.content_type ?? '' }, onProgress) } catch { /* keep the read */ }
   }
   read._method = method
 

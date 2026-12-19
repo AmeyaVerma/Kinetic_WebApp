@@ -7,6 +7,8 @@ import { planBlSync } from '../../src/lib/blSyncPlan.ts'
 import { applyShown, layoutKeyOf, sameLayout, teachFieldOf } from '../../src/lib/blTeach.ts'
 
 let bad = 0
+// reads made up for one check have no SOB date: read them as drafts, where the SOB date is not asked for (tested below)
+const DRAFTS = { finals: { HBL: false, MBL: false } }
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error('FAIL', m, '=>', JSON.stringify(a), 'expected', JSON.stringify(b)); bad++ } }
 
 const RKS = 'RKS GLOBAL LOGISTICS PVT LTD\nCRESCENT BUSINESS SQUARE, 1009, 10TH FLOOR,\nKHERANI ROAD, SAKI NAKA, ANDHERI EAST,\nMUMBAI, MH, INDIA 400072\nMOB: 8655944515 MAIL: pricing@rks-global.com\nGST: 27AAOCR7670N1ZE PAN: AAOCR7670N'
@@ -36,6 +38,7 @@ const bl = (no, seal2, agentLines) => parseBl(linesFromItems([
   it(40, 570, '1000 CARTONS SAID TO CONTAIN FROZEN SHRIMP'),
   it(40, 560, 'HS CODE: 030617'),
   it(40, 550, 'TOTAL 1000 PACKAGES  GROSS WEIGHT 20,500.00 KGS'),
+  it(320, 530, 'SHIPPED ON BOARD 18.09.2026'),
 ], 1)).read
 
 const hbl = bl('RKSHBL1', 'PSA45538', ['BRIGHT IMPORTS LLP'])
@@ -267,7 +270,7 @@ eq(agreedText(hv, hv.vessel, mv, mv.vessel), 'AL SEEF', 'fill takes the vessel p
 eq(compareHblMbl(hv, mv).filter((r) => r.key === 'vessel' || r.key === 'voyage').map((r) => r.status), ['match', 'match'], 'HBL/MBL vessel and voyage agree when printed on both')
 
 // our box read from a neighbouring box, our details printed in full elsewhere on the BL: no discrepancy
-const nb = planBlSync({ containers: [], delivery_agent_block: 'NITCO LTD.\nSILVASSA', _text: RKS }, { containers: [], consignee_block: RKS, _text: RKS }, { bookingType: 'Import', containers: [] }, {}, RKS_DETAILS)
+const nb = planBlSync({ containers: [], delivery_agent_block: 'NITCO LTD.\nSILVASSA', _text: RKS }, { containers: [], consignee_block: RKS, _text: RKS }, { bookingType: 'Import', containers: [] }, {}, RKS_DETAILS, DRAFTS)
 eq(nb.issues, [], 'details printed elsewhere on the BL are found')
 
 // Global Cargo System HBL, scanned (RKSF2627000010): "Application of delivery must be made to", label small print, freight heading
@@ -323,7 +326,7 @@ eq(parseBl([{ y: 900, cells: [{ x: 20, text: 'Collect' }], text: 'Collect' }, { 
   eq(applyShown({ containers: [] }, 'HBL', 'voyage', 'MSC AURORA IS645R').voyage, 'IS645R', 'voyage from a shown cell')
   eq(applyShown({ containers: [] }, 'HBL', 'gross_weight_kg', '55,700.000 KGS').gross_weight_kg, '55700', 'weight from a shown cell')
   eq(applyShown({ containers: [] }, 'HBL', 'freight_terms', 'FREIGHT COLLECT').freight_terms, 'Collect', 'freight terms from a shown cell')
-  const p3 = planBlSync({ containers: [], shipper: 'X CO' }, { containers: [] }, { bookingType: 'Export', shipper: 'Y LTD', containers: [] }, {}, null)
+  const p3 = planBlSync({ containers: [], shipper: 'X CO' }, { containers: [] }, { bookingType: 'Export', shipper: 'Y LTD', containers: [] }, {}, null, DRAFTS)
   eq(p3.issues.map((x) => [x.slot, x.key]), [['HBL', 'shipper']], 'an issue says which BL and field it is about')
 }
 
@@ -339,13 +342,56 @@ eq(parseBl([{ y: 900, cells: [{ x: 20, text: 'Collect' }], text: 'Collect' }, { 
   const m = { containers: [{ no: 'MSCU1234565', seal: 'FJ210011' }], voyage: 'IS645R', vessel: 'MSC AURORA' }
   const facts = { bookingType: 'Export', voyage: 'IS647E', vessel: 'MSC AURORA', hblNo: 'GCS999', freightTerms: { HBL: 'Prepaid' }, containers: [{ no: 'MSCU1234565', seal: 'FJ9999' }] }
   const p4 = planBlSync(h, m, facts, {}, null)
-  const use = (k, s) => p4.issues.find((x) => x.key === k && x.slot === s)?.use ?? null
-  eq(use('voyage', 'HBL'), { field: 'voyage_no', value: 'IS645R' }, 'voyage: both BLs say IS645R, booking IS647E: offer the BL value')
-  eq(use('bl_no', 'HBL'), { field: 'hbl_no', value: 'GCS123' }, 'HBL number offered')
-  eq(use('freight_terms', 'HBL'), { field: 'hbl_freight_terms', value: 'Collect' }, 'freight terms offered')
-  eq(use('seal:MSCU1234565', 'HBL'), { field: 'seal_no', value: 'FJ210011', container: 'MSCU1234565' }, 'seal offered when both BLs agree')
+  const offer = (k, s) => p4.issues.find((x) => x.key === k && x.slot === s)?.use ?? null
+  eq(offer('voyage', 'HBL'), { field: 'voyage_no', value: 'IS645R' }, 'voyage: both BLs say IS645R, booking IS647E: offer the BL value')
+  eq(offer('bl_no', 'HBL'), { field: 'hbl_no', value: 'GCS123' }, 'HBL number offered')
+  eq(offer('freight_terms', 'HBL'), { field: 'hbl_freight_terms', value: 'Collect' }, 'freight terms offered')
+  eq(offer('seal:MSCU1234565', 'HBL'), { field: 'seal_no', value: 'FJ210011', container: 'MSCU1234565' }, 'seal offered when both BLs agree')
   const p5 = planBlSync({ ...h, voyage: 'IS645R' }, { ...m, voyage: 'AB111C' }, facts, {}, null)
   eq(p5.issues.filter((x) => x.key === 'voyage' && x.use).length, 0, 'BLs disagree on the voyage: nothing offered')
+}
+
+// 19 Dec (Ameya): when cross-checking the HBL and MBL, a container, seal, type or package count printed anywhere on the other BL counts
+{
+  const h = { containers: [{ no: 'MSCU1234565', seal: 'FJ210011', type: '40HC', packages: '120', valid: true }, { no: 'TGHU7654321', seal: 'FJ210012', valid: true }], _text: 'CONTAINER MSCU1234565 SEAL FJ210011' }
+  // the MBL's table missed TGHU7654321, but the number is printed in its description; its table read the wrong seal for MSCU1234565
+  const m = { containers: [{ no: 'MSCU 123456-5', seal: 'FJ219999', type: "40' HIGH CUBE", packages: '12', valid: true }], _text: 'SAID TO CONTAIN 120 PKGS\nTGHU 765432 1 SEAL FJ210012\nMSCU1234565 SEAL FJ210011 / FJ219999' }
+  const ag = containerAgreement(h, m)
+  eq(ag.map((a) => [a.no, a.both, a.diffs.length]), [['MSCU1234565', true, 0], ['TGHU7654321', true, 0]], 'containers found anywhere on the other BL count as on both, seal and packages printed there count as the same')
+  eq(ag[0].merged.seal, 'FJ210011', 'the seal printed on both BLs is the one filled')
+  const row = compareHblMbl(h, m).find((r) => r.key === 'containers')
+  eq(row.status, 'match', 'containers row matches when every number is printed on the other BL')
+  const lone = containerAgreement({ containers: [{ no: 'MSCU1234565', valid: true }], _text: '' }, { containers: [], _text: 'NOTHING HERE' })
+  eq(lone.map((a) => [a.both, a.diffs[0]?.field]), [[false, 'on the BL']], 'a number not printed anywhere on the other BL is still held')
+  const noTable = containerAgreement({ containers: [{ no: 'MSCU1234565', valid: true }], _text: '' }, { containers: [], _text: 'CNTR: MSCU1234565' })
+  eq(noTable.map((a) => a.both), [true], 'the other BL had no container table but prints the number')
+  const plan = planBlSync({ containers: [{ no: 'MSCU1234565', valid: true }], _text: '' }, { containers: [], _text: 'CNTR: MSCU1234565' }, { containers: [] }, {}, null)
+  eq(plan.unconfirmed.some((u) => u.key === 'containers'), false, 'no "not cross-checked" when the number is printed on the other BL')
+  eq(plan.patch.number_of_containers, '1', 'number of containers counts the ones on both')
+}
+
+// 19 Dec (Ameya: "make sure the MBL and HBL finals have SOB dates", drafts checked too, "check the HBL against the SI draft")
+{
+  const sob = { containers: [], sob_date: '2026-09-18' }
+  const noSob = planBlSync({ containers: [] }, { containers: [] }, { bookingType: 'Export', containers: [] }, {}, null)
+  eq(noSob.issues.filter((x) => x.key === 'sob_date').map((x) => x.area), ['HBL SOB date', 'MBL SOB date'], 'finals with no SOB date are flagged')
+  eq(planBlSync(sob, sob, { bookingType: 'Export', containers: [] }, {}, null).issues.filter((x) => x.key === 'sob_date'), [], 'finals with SOB dates pass')
+  const ocr = planBlSync({ containers: [], _method: 'ocr' }, sob, { bookingType: 'Export', containers: [] }, {}, null)
+  eq(ocr.unconfirmed.filter((x) => x.key === 'sob_date').map((x) => x.area), ['HBL SOB date'], 'a scan with no SOB date read is left to check by eye')
+  const dr = planBlSync({ containers: [] }, { containers: [] }, { bookingType: 'Export', containers: [] }, {}, null, { finals: { HBL: false, MBL: true } })
+  eq(dr.issues.filter((x) => x.key === 'sob_date').map((x) => x.area), ['MBL SOB date'], 'a draft HBL is not asked for an SOB date')
+  // a clean pair: drafts are ready but do not fill; finals fill
+  const pairOk = planBlSync(hbl, mbl, facts, {}, RKS_DETAILS)
+  eq([pairOk.ready, pairOk.fillable, pairOk.finalPair], [true, true, true], 'clean finals fill')
+  const pairDr = planBlSync(hbl, mbl, facts, {}, RKS_DETAILS, { finals: { HBL: true, MBL: false } })
+  eq([pairDr.ready, pairDr.fillable, pairDr.finalPair], [true, false, false], 'a final HBL with an MBL draft is checked, not filled')
+  // HBL against the SI: parties compared, no MBL number or SOB asked of the SI, filled once the HBL is final
+  const si = { ...mbl, bl_no: null, sob_date: null, consignee_block: null, consignee: hbl.consignee }
+  const ps = planBlSync(hbl, si, facts, {}, RKS_DETAILS, { finals: { HBL: true, MBL: false }, against: 'SI' })
+  eq(ps.issues.map((x) => x.area), [], 'HBL against a matching SI: nothing disagrees')
+  eq([ps.fillable, ps.patch.mbl_no ?? null], [true, null], 'HBL against the SI fills, with no MBL number from the SI')
+  const ps2 = planBlSync(hbl, { ...si, shipper: 'SOMEONE ELSE TRADING CO' }, facts, {}, RKS_DETAILS, { finals: { HBL: true, MBL: false }, against: 'SI' })
+  eq(ps2.issues.filter((x) => x.area === 'HBL against SI' && x.key === 'shipper').length, 1, 'a different shipper on the SI is flagged')
 }
 
 if (bad) { console.error(`${bad} failed`); process.exit(1) }

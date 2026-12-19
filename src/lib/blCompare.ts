@@ -257,33 +257,68 @@ export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
     row('gross_weight_kg', 'Gross kg', h.gross_weight_kg, m.gross_weight_kg, (x, y) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(m, x)),
   ]
   const hn = h.containers.map((c) => tight(c.no)); const mn = m.containers.map((c) => tight(c.no))
+  const ag = containerAgreement(h, m)
+  // 19 Dec: a number in one BL's table that is printed anywhere on the other BL counts as on both
   if (hn.length || mn.length) rows.push({ key: 'containers', label: 'Containers', bl: hn.join(', ') || null, other: mn.join(', ') || null,
-    status: !hn.length || !mn.length ? 'could not read' : hn.length === mn.length && hn.every((n) => mn.includes(n)) ? 'match' : 'differs' })
-  for (const a of containerAgreement(h, m)) if (a.diffs.length) rows.push({ key: `c:${a.no}`, label: a.no, bl: a.diffs.map((d) => `${d.field} ${d.hbl ?? '-'}`).join(', '), other: a.diffs.map((d) => `${d.field} ${d.mbl ?? '-'}`).join(', '), status: 'differs' })
+    status: ag.every((a) => a.both) ? 'match' : !hn.length || !mn.length ? 'could not read' : 'differs' })
+  for (const a of ag) if (a.diffs.length) rows.push({ key: `c:${a.no}`, label: a.no, bl: a.diffs.map((d) => `${d.field} ${d.hbl ?? '-'}`).join(', '), other: a.diffs.map((d) => `${d.field} ${d.mbl ?? '-'}`).join(', '), status: 'differs' })
   return rows
 }
 
+/**
+ * 19 Dec (Ameya: "if containers match the HBL and MBL, they're added; it would be easier to just match if you set the searching base as
+ * found anywhere in the HBL/MBL, when cross verifying"): a container number, seal, type or package count that one BL's container table
+ * has counts as on the other BL when it is printed anywhere on that BL, not only in the other BL's own container table.
+ */
+export function containerOnBl(r: BlRead | null | undefined, no: unknown): boolean {
+  const n = tight(no)
+  return n.length >= 10 && !!r?._text && tight(r._text).includes(n)
+}
+export function sealOnBl(r: BlRead | null | undefined, seal: unknown): boolean {
+  const s = tight(seal)
+  return s.length >= 5 && !!r?._text && tight(r._text).includes(s)
+}
+/** A package count printed anywhere on the BL. Counts under 10 are not looked up this way (too many small numbers on a BL). */
+function countOnBl(r: BlRead | null | undefined, v: unknown): boolean {
+  const x = numOf(v)
+  return x != null && x >= 10 && numsOf(r).includes(x)
+}
+/** The seal both BLs carry: when the two tables differ, the one printed on the other BL too. */
+function agreedSeal(h: BlRead, hv: string | null | undefined, m: BlRead, mv: string | null | undefined): string | null {
+  const s = (v: unknown) => (blank(v) ? null : String(v))
+  if (s(hv) && s(mv) && !eqTight(hv, mv)) {
+    if (sealOnBl(h, mv) && !sealOnBl(m, hv)) return s(mv)
+    if (sealOnBl(m, hv) && !sealOnBl(h, mv)) return s(hv)
+  }
+  return s(hv) ?? s(mv)
+}
+
 export interface Agreement { no: string; both: boolean; diffs: { field: string; hbl: string | null; mbl: string | null }[]; merged: BlContainer }
-/** Per container: on both BLs, and whether seal, type, packages and weights agree where both print them. */
+/**
+ * Per container: on both BLs (in the container table, or printed anywhere on the BL), and whether seal, type, packages and weights agree
+ * where both tables print them. A value that differs between the tables but is printed anywhere on the other BL counts as the same.
+ */
 export function containerAgreement(h: BlRead, m: BlRead): Agreement[] {
   const out: Agreement[] = []
   const all = [...new Set([...h.containers.map((c) => tight(c.no)), ...m.containers.map((c) => tight(c.no))])]
   for (const no of all) {
     const a = h.containers.find((c) => tight(c.no) === no)
     const b = m.containers.find((c) => tight(c.no) === no)
+    const onH = !!a || containerOnBl(h, no)
+    const onM = !!b || containerOnBl(m, no)
     const diffs: Agreement['diffs'] = []
     if (a && b) {
       const check = (field: string, x: unknown, y: unknown, same: (p: unknown, q: unknown) => boolean) => { if (!blank(x) && !blank(y) && !same(x, y)) diffs.push({ field, hbl: String(x), mbl: String(y) }) }
-      check('seal', a.seal, b.seal, eqTight)
-      check('type', a.type, b.type, (x, y) => sameCType(x as string, y as string))
-      check('packages', a.packages, b.packages, eqNum)
+      check('seal', a.seal, b.seal, (x, y) => eqTight(x, y) || sealOnBl(h, y) || sealOnBl(m, x))
+      check('type', a.type, b.type, (x, y) => sameCType(x as string, y as string) || printedOn(h, y, 4) || printedOn(m, x, 4))
+      check('packages', a.packages, b.packages, (x, y) => eqNum(x, y) || countOnBl(h, y) || countOnBl(m, x))
       // a container's weight on one BL that is printed anywhere on the other counts as the same (the reader may have taken the
       // neighbouring column's figure, or read 26.100 as 26.1)
       const w = (x: unknown, y: unknown) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(m, x)
       check('gross kg', a.gross_kg, b.gross_kg, w)
       check('net kg', a.net_kg, b.net_kg, w)
-    } else diffs.push({ field: 'on the BL', hbl: a ? 'yes' : 'no', mbl: b ? 'yes' : 'no' })
-    out.push({ no, both: !!(a && b), diffs, merged: { no, seal: a?.seal ?? b?.seal ?? null, type: a?.type ?? b?.type ?? null, packages: a?.packages ?? b?.packages ?? null, gross_kg: agreedWeight(h, a?.gross_kg, m, b?.gross_kg), net_kg: agreedWeight(h, a?.net_kg, m, b?.net_kg), valid: a?.valid !== false && b?.valid !== false } })
+    } else if (!(onH && onM)) diffs.push({ field: 'on the BL', hbl: onH ? 'yes' : 'no', mbl: onM ? 'yes' : 'no' })
+    out.push({ no, both: onH && onM, diffs, merged: { no, seal: agreedSeal(h, a?.seal, m, b?.seal), type: a?.type ?? b?.type ?? null, packages: a?.packages ?? b?.packages ?? null, gross_kg: agreedWeight(h, a?.gross_kg, m, b?.gross_kg), net_kg: agreedWeight(h, a?.net_kg, m, b?.net_kg), valid: a?.valid !== false && b?.valid !== false } })
   }
   return out
 }

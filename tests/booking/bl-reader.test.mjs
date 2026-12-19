@@ -1,5 +1,6 @@
 // Final decisions (15 Dec): the BL reader reads every field and compares HBL, MBL, booking and rules. Run: node tests/booking/bl-reader.test.mjs
-import { linesFromItems, parseBl, blDate, iso6346Ok } from '../../src/lib/blParse.ts'
+import { linesFromItems, parseBl, blDate, iso6346Ok, sobFromText } from '../../src/lib/blParse.ts'
+import { pickBl } from '../../src/lib/blPick.ts'
 import { compareWithBooking, compareHblMbl, containerAgreement, checkRules, DEFAULT_RULES, samePort } from '../../src/lib/blCompare.ts'
 
 let bad = 0
@@ -74,6 +75,8 @@ eq(st['seal:TGHU3970206'], 'differs', 'seal differs'); eq(st.net_weight_kg, 'cou
 // HBL against MBL: the second container's seal differs on the MBL, so only the first agrees
 const mbl = parseBl(page()).read
 mbl.containers[1].seal = 'ZZ0001'
+// 19 Dec: a seal printed anywhere on the other BL counts as the same, so the MBL must really print another seal
+mbl._text = mbl._text.replace('PSA45538', 'ZZ0001')
 const ag = containerAgreement(read, mbl)
 eq(ag.map((a) => [a.no, a.diffs.length]), [['MSCU1234566', 0], ['TGHU3970206', 1]], 'agreement')
 eq(compareHblMbl(read, mbl).find((r) => r.key === 'c:TGHU3970206')?.status, 'differs', 'hbl mbl container row')
@@ -86,6 +89,20 @@ eq(res.some((r) => r.rule.field === 'origin_agent'), false, 'export rule skipped
 eq(by('seals_match', 'HBL'), 'fails', 'seal rule')
 eq(by('hbl_mbl_agree', 'HBL and MBL'), 'fails', 'hbl mbl rule')
 eq(by('containers_match', 'MBL'), 'passes', 'containers rule')
+
+// 19 Dec: SOB dates as printed on live BLs (same line, heading with the date below, a typo year, a blank label)
+eq(sobFromText('SHIPPED ON BOARD 18.09.2026'), '2026-09-18', 'SOB on the same line')
+eq(sobFromText('PLACE AND DATE OF ISSUE  SHIPPED ON BOARD DATE\nNHAVA SHEVA 20.09.2026   18.09.2026'), '2026-09-18', 'SOB heading, earliest date below')
+eq(sobFromText('SHIPPED ON BOARD 11.10.22026\nDATE OF ISSUE 12.10.2026'), null, 'a typo year is not read as a date')
+eq(sobFromText('Shipped on board:'), null, 'a blank SOB label gives no date')
+// which files are read: final over draft, the SI when there is no MBL
+const fl = (slot, version = 1, status = 'Uploaded') => ({ id: `${slot}${version}`, slot, version, status })
+const p1 = pickBl([fl('HBL_DRAFT'), fl('HBL_DRAFT', 2), fl('MBL_DRAFT')])
+eq([p1.HBL.id, p1.MBL.id, p1.against, p1.finals], ['HBL_DRAFT2', 'MBL_DRAFT1', 'MBL', { HBL: false, MBL: false }], 'drafts are picked when no final is in')
+const p2 = pickBl([fl('HBL_DRAFT'), fl('HBL'), fl('MBL_DRAFT'), fl('MBL'), fl('SI')])
+eq([p2.HBL.id, p2.MBL.id, p2.against, p2.finals], ['HBL1', 'MBL1', 'MBL', { HBL: true, MBL: true }], 'finals win over drafts and the SI')
+const p3 = pickBl([fl('HBL'), fl('SI'), fl('MBL', 1, 'Superseded')])
+eq([p3.MBL.id, p3.against, p3.finals], ['SI1', 'SI', { HBL: true, MBL: false }], 'the SI stands in when there is no MBL')
 
 if (bad) process.exit(1)
 console.log('bl-reader ok')

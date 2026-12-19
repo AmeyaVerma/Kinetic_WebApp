@@ -12,7 +12,9 @@ export interface BlContainer {
   valid?: boolean
 }
 export interface BlRead {
-  bl_no?: string | null; bl_date?: string | null; shipper?: string | null; consignee?: string | null; notify_party?: string | null
+  bl_no?: string | null; bl_date?: string | null; shipper?: string | null;
+  /** 19 Dec (Ameya: "make sure the MBL and HBL finals have SOB dates"): the shipped on board date, YYYY-MM-DD */
+  sob_date?: string | null; consignee?: string | null; notify_party?: string | null
   vessel?: string | null; voyage?: string | null; pol?: string | null; pod?: string | null; fpod?: string | null
   packages?: string | null; gross_weight_kg?: string | null; net_weight_kg?: string | null; delivery_agent?: string | null; origin_agent?: string | null
   freight_terms?: string | null; originals?: string | null
@@ -42,11 +44,11 @@ export interface BlRead {
 }
 
 /** 19 Dec: raise by one whenever the reading changes, so every booking's HBL and MBL are read again by the new reader on their own. */
-export const READER_VERSION = 7
+export const READER_VERSION = 8 // 8 (19 Dec): containers count when found anywhere in the other BL, so the 14 bookings are checked again
 export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | '_v' | '_layout_key' | '_layout_name' | '_taught' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
 /** Every field the reader looks for, in the order the BL check card lists them. */
 export const BL_FIELDS: { key: BlField; label: string }[] = [
-  { key: 'bl_no', label: 'BL number' }, { key: 'bl_date', label: 'BL date' }, { key: 'shipper', label: 'Shipper' }, { key: 'consignee', label: 'Consignee' },
+  { key: 'bl_no', label: 'BL number' }, { key: 'bl_date', label: 'BL date' }, { key: 'sob_date', label: 'SOB date' }, { key: 'shipper', label: 'Shipper' }, { key: 'consignee', label: 'Consignee' },
   { key: 'notify_party', label: 'Notify party' }, { key: 'delivery_agent', label: 'Delivery agent' }, { key: 'origin_agent', label: 'Origin agent' },
   { key: 'pol', label: 'POL' }, { key: 'pod', label: 'POD' }, { key: 'fpod', label: 'FPOD' }, { key: 'vessel', label: 'Vessel' }, { key: 'voyage', label: 'Voyage' },
   { key: 'packages', label: 'Packages' }, { key: 'gross_weight_kg', label: 'Gross kg' }, { key: 'net_weight_kg', label: 'Net kg' },
@@ -55,7 +57,7 @@ export const BL_FIELDS: { key: BlField; label: string }[] = [
 ]
 export interface TextItem { str?: string; transform?: number[]; width?: number }
 
-const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package_type'>, string[]> = {
+const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package_type' | 'sob_date'>, string[]> = {
   bl_no: ['B/L NO', 'B/L NUMBER', 'BILL OF LADING NO', 'BILL OF LADING NUMBER', 'BL NO', 'HBL NO', 'MBL NO', 'B/L NO.', 'BL NUMBER', 'B/L #', 'WAYBILL NO', 'SEA WAYBILL NO', 'DOCUMENT NO'],
   bl_date: ['PLACE AND DATE OF ISSUE OF B/L', 'PLACE AND DATE OF ISSUE', 'DATE OF ISSUE', 'B/L DATE', 'BL DATE', 'ISSUE DATE', 'SHIPPED ON BOARD DATE', 'ON BOARD DATE', 'LADEN ON BOARD', 'DATED'],
   fpod: ['FINAL PLACE OF DELIVERY', 'PLACE OF DELIVERY', 'FINAL DESTINATION', 'PORT OF DELIVERY', 'FPOD', 'DESTINATION'],
@@ -329,6 +331,29 @@ export function blDate(text: string | null | undefined): string | null {
   if (m && Number(m[2]) <= 12 && Number(m[1]) <= 31) return `${yr(m[3])}-${pad(m[2])}-${pad(m[1])}`
   return null
 }
+/**
+ * 19 Dec: the shipped on board date printed after its words anywhere on the BL: "SHIPPED ON BOARD DATE:18.09.2026",
+ * "SHIPPED ON BOARD: 15/10/2026", "ON BOARD, DATE: 14/11/2026", "Shipped on Board CMA CGM BUTTERFLY 18-SEP-2026" (the vessel between).
+ * Only the rest of that line is read, so the terms' "on board the vessel" never gives a date. A heading with the date on the lines
+ * under it (and no layout to tell the columns apart) takes the earliest date of the next three lines. A date printed wrong on its own
+ * line ("11.10.22026" on the GNW HBL of RKSF2627000007) is not read, so the check says no SOB date could be read.
+ */
+const SOB_LABELS = ['SHIPPED ON BOARD DATE', 'DATE SHIPPED ON BOARD', 'ON BOARD DATE', 'LADEN ON BOARD', 'SHIPPED ON BOARD', 'SHIPPEDON BOARD DATE', 'CLEAN ON BOARD']
+const SOB_RX = /(?:SHIPPED|LADEN|LOADED|CLEAN)\s*ON\s*BOARD(?:[\s,]*DATE)?|ON\s*BOARD[\s,]*DATE/gi
+export function sobFromText(text: string | null | undefined): string | null {
+  const t = String(text ?? '')
+  for (const m of t.matchAll(SOB_RX)) {
+    const from = (m.index ?? 0) + m[0].length
+    const line = t.slice(from, from + 90).split('\n')[0]
+    const d = blDate(line)
+    if (d) return d
+    // a heading: the date on one of the next three lines
+    // every date cell on those lines (the issue date can sit beside it); the shipped on board date is never after the issue date
+    const next = t.slice(from).split('\n').slice(1, 4).flatMap((l) => l.split(/\s{2,}|\t/).map((c) => blDate(c))).filter((x): x is string => !!x).sort()
+    if (next.length && !/\d/.test(line) && !/[A-Z]{4,}/i.test(line.replace(/DATE|PLACE|AND|OF|ISSUE/gi, ''))) return next[0]
+  }
+  return null
+}
 const WORD_NO: Record<string, string> = { ONE: '1', TWO: '2', THREE: '3', FOUR: '4', FIVE: '5', SIX: '6', ZERO: '0', NIL: '0' }
 
 /** The text groups at the top of page 1's left half, top to bottom (up to three), for a form whose box headings are not text. */
@@ -390,6 +415,14 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
       const c = front.slice(i + 1, i + 5).flatMap((l) => l.cells).filter((x) => x.x > cell.x - 30 && x.x < cell.x + 220 && blDate(x.text)).sort((a, b) => Math.abs(a.x - cell.x) - Math.abs(b.x - cell.x))[0]
       if (c) { read.bl_date = c.text; break }
     }
+  }
+  // 19 Dec (Ameya: "make sure the MBL and HBL finals have SOB dates"): MSC prints "SHIPPED ON BOARD DATE" as a column heading with the
+  // date a few rows under it (beside the issue date), so the date under the heading's own column is taken first
+  for (const { i, cell } of labelHits(front, SOB_LABELS)) {
+    const same = blDate(front[i].cells.filter((x) => x.x >= cell.x).map((x) => x.text).join(' ').replace(SOB_RX, ' '))
+    if (same) { read.sob_date = same; break }
+    const c = front.slice(i + 1, i + 5).flatMap((l) => l.cells).filter((x) => x.x > cell.x - 30 && x.x < cell.x + 220 && blDate(x.text)).sort((a, b) => Math.abs(a.x - cell.x) - Math.abs(b.x - cell.x))[0]
+    if (c) { read.sob_date = blDate(c.text); break }
   }
   // the BL number is one token
   if (read.bl_no) read.bl_no = read.bl_no.match(/[A-Z0-9][A-Z0-9\-/]{4,}/i)?.[0] ?? read.bl_no
@@ -454,6 +487,7 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   read.net_weight_kg = weightText(read.net_weight_kg)
   // BL date: the label's value, else the first date after "DATE OF ISSUE" or "ON BOARD" anywhere
   read.bl_date = blDate(read.bl_date) ?? blDate(all.match(/(?:DATE OF ISSUE|ON BOARD|ISSUED ON|DATED)[^\n]{0,40}/i)?.[0]) ?? null
+  read.sob_date = read.sob_date ?? sobFromText(all)
   // freight terms: PREPAID or COLLECT, from the label or anywhere on the BL ("FREIGHT PREPAID")
   // "FREIGHT COLLECT" / "FREIGHT PREPAID" printed as a phrase wins; a heading that names both words
   // ("Freight and Charges (indicate whether prepaid or collect)", "PREPAID COLLECT" column titles) is never the answer
