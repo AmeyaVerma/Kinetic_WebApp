@@ -35,6 +35,7 @@ import { fitWidth } from '../../lib/fitWidth'
 import { ReceiptsDialog } from './ReceiptsDialog'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { useRksTaxCheck, pendingLine, PAID_GREEN } from './RksPaidSidebar'
+import { MakeReceiptButton } from './MakeReceiptButton'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -502,6 +503,7 @@ export function InvoiceEditor({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
+          {row && <MakeReceiptButton invoiceId={row.id} docKind={row.doc_kind} status={row.status} />}
           {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {row && !!row.locked_at && isRks && isAdminUser && row.type === 'AR' && <button data-testid="admin-delete-invoice" className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setAdminDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
