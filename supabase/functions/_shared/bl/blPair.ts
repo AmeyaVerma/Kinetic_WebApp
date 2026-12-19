@@ -10,7 +10,7 @@
  * reported. A number on one document only is never added. Nothing already in Container info is overwritten.
  */
 import { containerAgreement, ctypeKey } from './blCompare.ts'
-import { containersAnywhere, type BlRead } from './blParse.ts'
+import { containersAnywhere, weightNum, type BlRead } from './blParse.ts'
 
 /** The Container info code for a type printed on a BL (40'HC -> 40HC), or null when it is not one of the usual codes. */
 export function ctypeCode(v: string | null | undefined): string | null {
@@ -105,4 +105,54 @@ export function oneDocOnly(on: OnBoth, secondName: 'MBL' | 'SI'): OneDocBox[] {
 /** The flag's line for one such container. */
 export function oneDocText(b: OneDocBox, inContainerInfo: boolean): string {
   return `${b.no} is on the ${b.on} but not on the ${b.missing}${inContainerInfo ? ' (it is already in Container info)' : ', so it was not added to Container info'}`
+}
+
+/**
+ * 19 Dec (Ameya: "even if any one hbl or mbl is there for now, just add the containers"): the documents a booking's containers can come
+ * from when it does not have both a read HBL and a read MBL (that pair is checked by containersOnBoth above). The final HBL and MBL come
+ * first, then the drafts uploaded as HBL draft and MBL draft. A scan with no text counts as missing.
+ */
+export type DocSlot = 'HBL' | 'MBL' | 'HBL_DRAFT' | 'MBL_DRAFT'
+export const DOC_NAME: Record<DocSlot, string> = { HBL: 'HBL', MBL: 'MBL', HBL_DRAFT: 'HBL draft', MBL_DRAFT: 'MBL draft' }
+
+const wStr = (v: string | null | undefined) => { const n = weightNum(v); return n != null && n > 0 ? String(n) : null }
+
+/** Every valid container number on one document, with the seal, type, packages and weights its container table prints for it. */
+export function containersOnOne(read: BlRead): BothBox[] {
+  return containersAnywhere(read).map((no) => {
+    const c = (read.containers ?? []).find((x) => noOf(x.no).replace(/[^A-Z0-9]/g, '') === no)
+    return { no, seal: c?.seal ?? null, type: c?.type ?? null, packages: c?.packages ?? null, gross_kg: wStr(c?.gross_kg), net_kg: wStr(c?.net_kg), left: [] }
+  })
+}
+
+export interface OneDocPlan {
+  /** the documents used: one, or an HBL and an MBL (final or draft) */
+  from: DocSlot[]
+  /** the containers to put in Container info */
+  boxes: BothBox[]
+  /** with two documents: numbers printed on one of them only (never added) */
+  flags: { no: string; on: string; missing: string }[]
+}
+
+/**
+ * The containers for a booking that has no read HBL and MBL pair. With an HBL (final, else draft) and an MBL (final, else draft), the rule
+ * for two BLs holds: only containers printed on both are added, and one printed on just one of them is flagged. With one document only,
+ * every valid container number on it is added. null when the booking has both a read HBL and a read MBL (the pair check owns it) or no
+ * readable document at all.
+ */
+export function oneDocPlan(reads: Partial<Record<DocSlot, BlRead | null | undefined>>): OneDocPlan | null {
+  const ok = (s: DocSlot) => { const r = reads[s]; return r && !r._scanned ? r : null }
+  if (ok('HBL') && ok('MBL')) return null
+  const hs: DocSlot | null = ok('HBL') ? 'HBL' : ok('HBL_DRAFT') ? 'HBL_DRAFT' : null
+  const ms: DocSlot | null = ok('MBL') ? 'MBL' : ok('MBL_DRAFT') ? 'MBL_DRAFT' : null
+  if (hs && ms) {
+    const on = containersOnBoth(ok(hs)!, ok(ms)!)
+    return {
+      from: [hs, ms], boxes: on.both,
+      flags: [...on.onlyFirst.map((no) => ({ no, on: DOC_NAME[hs], missing: DOC_NAME[ms] })), ...on.onlySecond.map((no) => ({ no, on: DOC_NAME[ms], missing: DOC_NAME[hs] }))],
+    }
+  }
+  const one = hs ?? ms
+  if (!one) return null
+  return { from: [one], boxes: containersOnOne(ok(one)!), flags: [] }
 }
