@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { canSetContainerDates } from '../../lib/rbac'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { stepProgress } from '../../lib/stepProgress'
@@ -20,6 +20,9 @@ import { LC_GROUPS, cleanStepName, ownSteps, stepGroup, type LcGroup } from './l
 import type { BkStep } from './useBookingSteps'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
+import { RollMarkers, RollOverForm } from './RollOver'
+import { useTranshipVessels } from './useTranshipVessels'
+import { loadRollovers, type Rollover } from '../../lib/rollovers'
 
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
@@ -31,6 +34,9 @@ const docSlots = (s: BkStep): string[] => (s.invoicing ? [] : (s.doc_slots ?? []
 
 /** M5 (Siddharth 162): rates, Zoho push and agent SOA steps are ticked and unticked by an Admin only (the database refuses staff: 0835). */
 const MONEY_STEPS = new Set(['imp_rates_set', 'exp_rates_set', 'imp_zoho_draft', 'exp_zoho_draft', 'imp_agent_soa', 'exp_agent_soa'])
+
+/** RKS change 7 (19 Dec, SQL 1570): Roll over sits on the sailing step (POL loading; after sailing, at a transhipment port) with its markers. */
+const ROLL_STEPS = new Set(['imp_on_board', 'exp_sailed'])
 
 interface Tick {
   id: string; step_id: string; step_name: string; direction: string; done_on: string; note: string | null
@@ -86,6 +92,13 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [grid, setGrid] = useState<string | null>(null)
   const [mailTick, setMailTick] = useState(0)
   const mails = useBookingMails(type === 'Import' ? f.dbId : undefined, mailTick, f.reusedAt)
+  const [rolls, setRolls] = useState<Rollover[]>([])
+  const [rollOpen, setRollOpen] = useState(false)
+  const legs = useTranshipVessels(f.dbId)
+  // the same edit right as the booking's vessel fields (the database checks it again)
+  // RKS only for now: Kinetic builds its own roll-over in its channel (the table and function work for its freight jobs too)
+  const rksCo = useCompanyKind() !== 'kinetic'
+  const canRoll = rksCo && (admin || access.can('rb.shipment.use')) && !f.lcClosed && f.workflowStatus !== 'Cancelled'
 
   const load = useCallback(async () => {
     if (!f.dbId || !type) { setReady(true); return }
@@ -109,6 +122,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     setMissingDocs((md.data as string[] | null) ?? [])
     setCloseNeeds((cb.data as string[] | null) ?? [])
     setFiles(await listFiles(f.dbId))
+    setRolls(await loadRollovers(f.dbId))
     if (type === 'Import') {
       const { data: ch } = await supabase.from('chas').select('name').order('name')
       setChas(((ch as { name: string }[] | null) ?? []).map((r) => r.name))
@@ -257,8 +271,15 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           {showOptional && <span className="bk-caption ml-2">optional</span>}
                           {s.active === false && <span className="bk-caption ml-2">switched off</span>}
                           {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
+                          {ROLL_STEPS.has(s.code ?? '') && rolls.length > 0 && <span className="bk-chip bk-chip-hold ml-2">Rolled over{rolls.length > 1 ? ` ${rolls.length}x` : ''}</span>}
                         </p>
                         <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin} />
+                        {ROLL_STEPS.has(s.code ?? '') && <RollMarkers rows={rolls} />}
+                        {ROLL_STEPS.has(s.code ?? '') && canRoll && f.dbId && !rollOpen && (
+                          <button type="button" className="bk-link mt-1 text-[12px] font-semibold" disabled={busy} data-testid="rollover-open"
+                            title={t && !t.skipped ? 'Record a roll-over at a transhipment port' : 'Record a roll-over at POL or at a transhipment port'}
+                            onClick={() => { setMsg(null); setRollOpen(true) }}>Roll over</button>
+                        )}
                         {s.code === 'imp_job_order' && canTick && f.dbId && !t && (
                           <div className="mt-1"><SendJobOrderButton shipment={f} onSent={() => { setMailTick((n) => n + 1); void after() }} /><MailsSent mails={mails} /></div>
                         )}
@@ -286,6 +307,10 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                     </div>
 
                     {/* final decisions 14 Dec: no yellow late bar; a late step's date shows red with "late" */}
+                    {rollOpen && ROLL_STEPS.has(s.code ?? '') && f.dbId && (
+                      <RollOverForm shipment={f} sailed={!!t && !t.skipped} legs={legs.rows ?? []} onCancel={() => setRollOpen(false)}
+                        onSaved={(text) => { setRollOpen(false); setMsg({ text }); void legs.reload(); void after() }} />
+                    )}
                     {editDate === s.code && s.code && f.dbId && (
                       <StepDateEditor ffId={f.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
                         onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg({ text: 'Date saved. Press the tick when the step is done.' }); void after() }} />
