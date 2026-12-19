@@ -175,7 +175,7 @@ async function toGreyscale(file: File): Promise<Blob> {
   )
 }
 
-export function CompanySettingsPage() {
+export function CompanySettingsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
@@ -260,7 +260,8 @@ export function CompanySettingsPage() {
 
   return (
     <SaveScope className="space-y-5">
-      <div>
+      {/* 20 Dec (page plan): at RKS this is Settings > Company; shown there without the Master Data link and page title */}
+      {!embedded && <div>
         <Link
           to="/master"
           className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"
@@ -271,7 +272,7 @@ export function CompanySettingsPage() {
         <p className="text-sm text-muted">
           {rks ? 'Everything about the company in one place: tax and registration details, the LUT number, invoice details, addresses and the artwork every document prints. Admin only.' : 'The text and artwork every generated document prints. Admin only.'}
         </p>
-      </div>
+      </div>}
 
       {error && (
         <p className="rounded-btn border border-border bg-surface p-2 text-sm text-danger">{error}</p>

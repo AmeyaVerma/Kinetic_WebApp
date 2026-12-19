@@ -23,7 +23,7 @@ const GROUPS = (['Export', 'Import'] as const).flatMap((direction) => MODES.map(
  * reorders, adds or switches off steps and it shows on bookings at once; anyone else's change goes to Approvals first, like the
  * other masters. A switched-off step drops out of progress but bookings that already ticked it keep the tick.
  */
-export function LifecycleStepsMasterPage() {
+export function LifecycleStepsMasterPage({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useCurrentUser()
   const brand = useCompanyBrand()
   const isAdmin = user?.role === 'admin'
@@ -81,8 +81,9 @@ export function LifecycleStepsMasterPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
-        <h1 className="mt-2 text-2xl font-bold">Lifecycle steps</h1>
+        {/* 20 Dec (page plan): at RKS this is Settings > Lifecycle steps, shown there without the Master Data link and page title */}
+        {!embedded && <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>}
+        {!embedded && <h1 className="mt-2 text-2xl font-bold">Lifecycle steps</h1>}
         <p className="mt-1 text-sm text-muted">
           The checklist an Export and an Import booking at {brand.shortName} follows. Progress is ticked steps over active steps. A switched-off step leaves the count, and bookings that already ticked it keep the tick.
         </p>

@@ -15,7 +15,8 @@ import { useKycPendingStaff } from '../../lib/staffKyc'
 interface Waiting { user_id: string; name: string; email: string; pan: string | null; aadhaar_last4: string | null; submitted_at: string; files: { slot: string; version: number; file_name: string; path: string }[] }
 const SLOT_NAME: Record<string, string> = { ID_PROOF: 'ID proof', OFFER_LETTER: 'Signed offer letter', PAN: 'PAN card', AADHAAR: 'Aadhaar card', PHOTO: 'Photo', ADDRESS: 'Address proof', CHEQUE: 'Cancelled cheque', RELIEVING: 'Relieving letter' }
 
-export function AccessTab() {
+/** 20 Dec (page plan): RKS's HR passes noMaintenance, since the maintenance switch moved to Settings > Company. */
+export function AccessTab({ noMaintenance = false }: { noMaintenance?: boolean } = {}) {
   // sweep 29: the company you are in, not always RKS
   const companyName = useAuthStore((st) => st.companies.find((c) => c.id === st.activeCompanyId)?.name) ?? 'RKS Global Logistics'
   const kycPending = useKycPendingStaff() // Siddharth 35: who has not uploaded yet (they keep working; the warning icon reminds them daily)
@@ -87,7 +88,7 @@ export function AccessTab() {
         </label>
       </Card>
 
-      {maint && (
+      {maint && !noMaintenance && (
         <Card className="space-y-3 p-5">
           <div><p className="text-sm font-semibold text-heading">Maintenance mode {maint.on && <span className="ml-2 rounded-full bg-was px-2 py-0.5 text-[10px] font-bold text-wa">ON</span>}</p><p className="text-xs text-muted">When on, everyone except Admins sees the planned-upgrade page (open pages switch within 30 seconds). Admins keep working. Turning it off brings everyone back by itself.</p></div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

@@ -4,9 +4,10 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { ZohoLastRun } from '../components/invoicing/ZohoLastRun'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { FileText, Receipt, Landmark, Plug, RefreshCw, Search, FileSpreadsheet } from 'lucide-react'
 import { Card } from '../components/ui/Card'
+import { RecycleList } from '../components/invoicing/RecycleList'
 import { Button } from '../components/ui/Button'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
@@ -77,61 +78,6 @@ const byCurrency = (rows: { currency: string; grand_total: number | null }[]): R
   return out
 }
 
-type DeletedRow = { id: string; number: string; doc_kind: string; party_name: string | null; currency: string; grand_total: number | null; deleted_at: string; delete_reason: string | null; deleted_by?: string | null; booking_ref?: string | null; ff_shipment_id?: string | null }
-
-/** #98: who deleted each invoice and which booking it was on (0890's list_deleted_invoices_detail; the old list until it is applied). */
-function RecycleList({ onRestored }: { onRestored: () => void }) {
-  const [rows, setRows] = useState<DeletedRow[] | null>(null)
-  const [msg, setMsg] = useState('')
-  const ffShipments = useDataStore((s) => s.ffShipments)
-  const reload = useCallback(async () => {
-    const d = await supabase.rpc('list_deleted_invoices_detail')
-    if (!d.error) { setRows((d.data as DeletedRow[]) ?? []); return }
-    const { data } = await supabase.rpc('list_deleted_invoices')
-    setRows((data as DeletedRow[]) ?? [])
-  }, [])
-  useEffect(() => { void reload() }, [reload])
-  const restore = async (id: string) => {
-    const { error } = await supabase.rpc('restore_invoice', { p_id: id })
-    setMsg(error ? error.message : 'Restored.')
-    await reload()
-    if (!error) onRestored()
-  }
-  const bookingLink = (r: DeletedRow) => {
-    const f = r.ff_shipment_id ? ffShipments.find((x) => x.dbId === r.ff_shipment_id) : null
-    const ref = f?.ref ?? r.booking_ref
-    if (!ref) return <span className="text-muted">—</span>
-    return f ? <Link to={`/freight/${f.id}?tab=invoicing`} className="font-mono text-link hover:underline">{ref}</Link> : <span className="font-mono">{ref}</span>
-  }
-  return (
-    <div className="px-4 py-3">
-      <p className="text-xs font-semibold text-text">Deleted invoices stay here for 30 days, then they are gone for good.</p>
-      {rows === null ? <p className="mt-2 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-2 text-xs text-muted">Nothing has been deleted in the last 30 days.</p> : (
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[44rem] text-left text-xs">
-            <thead><tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted"><th className="py-1.5 pr-3">Number</th><th className="pr-3">Kind</th><th className="pr-3">Booking</th><th className="pr-3">Party</th><th className="pr-3 text-right">Total</th><th className="pr-3">Deleted on</th><th className="pr-3">Deleted by</th><th className="pr-3">Reason</th><th /></tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b border-border last:border-0">
-                  <td className="py-2 pr-3 font-mono font-semibold text-text">{r.number}</td>
-                  <td className="pr-3">{r.doc_kind}</td>
-                  <td className="pr-3">{bookingLink(r)}</td>
-                  <td className="pr-3">{r.party_name ?? '—'}</td>
-                  <td className="pr-3 text-right font-mono">{r.currency} {money(Number(r.grand_total ?? 0))}</td>
-                  <td className="pr-3">{fmtDate(r.deleted_at)}</td>
-                  <td className="pr-3">{r.deleted_by ?? '—'}</td>
-                  <td className="pr-3">{r.delete_reason ?? '—'}</td>
-                  <td className="text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r.id)}>Restore</Button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {msg && <p className="mt-1 text-xs text-muted">{msg}</p>}
-    </div>
-  )
-}
 
 
 const TREATMENT_LABEL: Record<string, string> = {
@@ -210,6 +156,7 @@ export function AccountsPage() {
   const companyKind = useFfKind()
   // sweep item 9: at Kinetic the Unbilled card also counts NVOCC bookings with no Tax Invoice
   const kineticCo = useCompanyKind() === 'kinetic'
+  const rksCoOnly = useCompanyKind() === 'rks'
   // Redesign screen 17 (RKS): Invoices, Exchange rates, Zoho sync, Deleted.
   const [sp, setSp] = useSearchParams()
   const hubTab = companyKind === 'rks' ? (sp.get('tab') ?? 'invoices') : 'invoices'
@@ -374,6 +321,9 @@ export function AccountsPage() {
   }
 
   const title = companyKind === 'rks' ? 'Invoicing' : 'Accounts'
+  // 20 Dec (page plan): old links to the moved RKS tabs land on their new pages
+  if (rksCoOnly && hubTab === 'fx') return <Navigate to="/master/exchange-rates" replace />
+  if (rksCoOnly && hubTab === 'deleted') return <Navigate to="/settings?tab=bin" replace />
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -400,9 +350,10 @@ export function AccountsPage() {
               ...(access.can('acc.payables.view') ? [{ key: 'payables', label: 'Payables' }] : []),
               // 1610: Invoice status and Outstanding by customer
               ...(isAdmin || access.can('acc.invoices.view') ? [{ key: 'reports', label: 'Reports' }] : []),
-              { key: 'fx', label: 'Exchange rates' },
+              // 20 Dec (page plan, Ameya "Build it"): at RKS Exchange rates is in Master data and Deleted is in Settings > Bin and year close
+              ...(!rksCoOnly ? [{ key: 'fx', label: 'Exchange rates' }] : []),
               ...(isAdmin || access.can('acc.zoho.use') ? [{ key: 'zoho', label: 'Zoho sync' }] : []),
-              ...(isAdmin || access.can('acc.invoice.restore.use') ? [{ key: 'deleted', label: `Deleted${deletedCount ? ` ${deletedCount}` : ''}` }] : []),
+              ...(!rksCoOnly && (isAdmin || access.can('acc.invoice.restore.use')) ? [{ key: 'deleted', label: `Deleted${deletedCount ? ` ${deletedCount}` : ''}` }] : []),
             ]}
             active={hubTab}
             onChange={setHubTab}

@@ -1,7 +1,7 @@
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useSearchParams } from 'react-router-dom'
 import { NewVersionWatch } from './lib/appVersion'
 import { lazy, useEffect, useRef } from 'react'
 import { Layout } from './components/layout/Layout'
@@ -120,6 +120,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ de
 const MySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.MySettingsPage })))
 const ExternalPortal = lazy(() => import('./pages/ExternalPortal').then((m) => ({ default: m.ExternalPortal })))
 const UsersRolesPage = lazy(() => import('./pages/admin/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage })))
+const FxRatesPage = lazy(() => import('./components/finance/FxRatesPage').then((m) => ({ default: m.FxRatesPage })))
 const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage').then((m) => ({ default: m.CompanySettingsPage })))
 
 // Lazy: pulls in @react-pdf/renderer. Admin-only build harness -- no reason
@@ -360,7 +361,9 @@ export default function App() {
           <Route path="/master/vendors" element={<Guard module="master"><VendorsHubPage /></Guard>} />
           <Route path="/master/vendors/cfs" element={<Guard module="master"><CfsMasterPage /></Guard>} />
           <Route path="/master/vendors/empty-yards" element={<Guard module="master"><EmptyYardsGroupPage /></Guard>} />
-          <Route path="/master/lifecycle-steps" element={<Guard module="master"><LifecycleStepsMasterPage /></Guard>} />
+          {/* 20 Dec (page plan, Ameya "Build it"): at RKS Lifecycle steps and Company are Settings tabs; Exchange rates sits in Master data */}
+          <Route path="/master/lifecycle-steps" element={kind === 'rks' ? <Navigate to="/settings?tab=lifecycle" replace /> : <Guard module="master"><LifecycleStepsMasterPage /></Guard>} />
+          <Route path="/master/exchange-rates" element={<div className="space-y-3"><Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">← Master Data</Link><FxRatesPage /></div>} />
           <Route path="/master/lines" element={<Guard module="master"><LinesMasterPage /></Guard>} />
           <Route path="/master/agents" element={<Guard module="master"><AgentsMasterPage /></Guard>} />
           <Route path="/master/invoicing" element={<Guard module="master"><InvoiceItemsMasterPage /></Guard>} />
@@ -424,7 +427,7 @@ export default function App() {
           <Route path="/my-settings" element={<MySettingsPage />} />
           <Route path="/admin/safety" element={rksLook ? <Navigate to="/settings?tab=bin" replace /> : <Guard module="users"><SafetyPage /></Guard>} />
           <Route path="/admin/users" element={kind === 'kinetic' ? <KlPeoplePage /> : <Guard module="users"><><UsersRolesPage /></></Guard>} />
-          <Route path="/master/company" element={<Guard module="master"><CompanySettingsPage /></Guard>} />
+          <Route path="/master/company" element={kind === 'rks' ? <Navigate to="/settings?tab=company" replace /> : <Guard module="master"><CompanySettingsPage /></Guard>} />
           {/* Phase 1 document-engine harness. Admin-only, unlinked. */}
           <Route path="*" element={<Navigate to={LANDING[user.role]} replace />} />
         </Route>

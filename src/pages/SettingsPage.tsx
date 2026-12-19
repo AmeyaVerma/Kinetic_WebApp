@@ -37,6 +37,11 @@ import { DocsRequiredSection } from '../components/settings/DocsRequiredSection'
 import { supabase } from '../lib/supabaseClient'
 import type { ThemeMode } from '../store/useUiStore'
 import { SafetyPage } from './admin/SafetyPage'
+import { CompanySettingsPage } from './admin/CompanySettingsPage'
+import { LifecycleStepsMasterPage } from './master/LifecycleStepsMasterPage'
+import { RecycleList } from '../components/invoicing/RecycleList'
+import { AuditTrailTab } from '../components/admin/AuditTrailTab'
+import { OutboxTab } from '../components/admin/OutboxTab'
 import { AdminDatabasePage } from './AdminDatabasePage'
 import { ProblemReportsTab } from '../components/settings/ProblemReportsTab'
 import { GstinLookupSetting } from '../components/masters/GstinLookupSetting'
@@ -45,7 +50,7 @@ import { KycBlockSwitch } from '../components/kyc/KycBlock'
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'bin' | 'workbooks' | 'problems' | 'notifications' | 'appearance' | 'profile' | 'security'
+type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'lifecycle' | 'email' | 'integrations' | 'logs' | 'bin' | 'workbooks' | 'problems' | 'notifications' | 'appearance' | 'profile' | 'security'
 /** RKS final (241): these four are personal and live on My settings at RKS. */
 const PERSONAL: TabKey[] = ['profile', 'appearance', 'security', 'notifications']
 const SAFETY_KEYS = ['settings.safety_readiness.view', 'settings.safety_bin.view', 'settings.safety_close.view', 'settings.safety_export.view', 'settings.safety_email.view']
@@ -56,11 +61,15 @@ const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean;
   // P1: Kinetic's NVOCC rules (kl_settings) and its NVOCC and invoice numbers
   { key: 'nvocc', label: 'NVOCC rules', admin: true, kineticOnly: true },
   { key: 'numbers', label: 'Booking numbers', admin: true },
+  // 20 Dec (page plan, Ameya "Build it"): RKS company only. Lifecycle steps moved here from Master data (staff with its Master data box still
+  // open it), and one Logs tab holds the error, export, audit and notification logs (audit and outbox were on Permissions).
+  { key: 'lifecycle', label: 'Lifecycle steps', admin: false, rksOnly: true },
   { key: 'email', label: 'Email templates', admin: true },
   // 15 Dec (final decisions, part C): the BL reader's rules live here, under Documents
   { key: 'documents', label: 'Documents', admin: true, rksOnly: true },
   // On RKS this tab keeps only the error and export logs (Zoho has its own tab); Kinetic keeps Zoho here.
   { key: 'integrations', label: 'Integrations', admin: true },
+  { key: 'logs', label: 'Logs', admin: true, rksOnly: true },
   // RKS final (241, 245): Bin and year close and the Workbook library are Settings tabs at RKS; Problem reports lists "Report a problem".
   { key: 'bin', label: 'Bin and year close', admin: true, rksFinal: true },
   { key: 'workbooks', label: 'Workbook library', admin: true, rksFinal: true },
@@ -85,6 +94,9 @@ export function SettingsPage() {
   const isAdmin = user?.role === 'admin'
   const kind = useCompanyKind()
   const kinetic = kind === 'kinetic'
+  const rksCo = kind === 'rks'
+  // 20 Dec (page plan): deleted invoices sit in Bin and year close at RKS, for Admins and holders of the restore box
+  const canRestore = isAdmin || access.can('acc.invoice.restore.use')
   // RKS final (241): at RKS Settings is company settings only. Zoho merges into Integrations, the personal tabs go to My settings,
   // and Bin and year close, Workbook library and Problem reports join as tabs.
   // KR1 (16 Dec): Kinetic = RKS here too (rks is useRksLook(): RKS and Kinetic). Kinetic keeps its own NVOCC rules tab.
@@ -93,7 +105,9 @@ export function SettingsPage() {
   const tabs = ALL_TABS.filter((t) => {
     if (isRks) {
       if (PERSONAL.includes(t.key) || t.key === 'zoho' || (t.kineticOnly && !kinetic)) return false
-      if (t.key === 'bin') return safetyAny
+      if (t.key === 'lifecycle') return rksCo && (isAdmin || access.can('master.lifecycle_steps.view'))
+      if (t.key === 'logs') return rksCo && isAdmin
+      if (t.key === 'bin') return safetyAny || (rksCo && canRestore)
       return !t.admin || isAdmin
     }
     return !t.rksFinal && (!t.admin || isAdmin) && (!t.rksOnly || rks) && (!t.kineticOnly || kinetic)
@@ -121,7 +135,8 @@ export function SettingsPage() {
       <div className="mt-5 space-y-5">
         {tab === 'company' && isAdmin && (
           <>
-            <CompanyCard rks={rks} />
+            {/* 20 Dec (page plan, Ameya "Build it"): at RKS the Company page itself is this tab (it was a Master data tile) */}
+            {rksCo ? <CompanySettingsPage embedded /> : <CompanyCard rks={rks} />}
             {/* Zoho panel: a pointer from the first tab Admins see, so the Zoho connection is one tap away */}
             {rks && <ZohoPointerCard onOpen={() => setTab(isRks ? 'integrations' : 'zoho')} />}
             {/* 138: at RKS the invoice identity (LUT, invoice address, bank, terms) lives on the one Company page */}
@@ -132,6 +147,8 @@ export function SettingsPage() {
             {!rks && <OptionListsSection />}
             {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users and Roles) */}
             {!rks && may('settings.maintenance.use', isAdmin) && <MaintenanceCard />}
+            {/* 20 Dec (page plan): RKS's maintenance switch moved here from HR > Add people and KYC */}
+            {rksCo && <MaintenanceCard />}
             {/* Siddharth 141: at RKS the sign-in policy moved to the one Security place (the Security tab below); the Workspace card is back here. */}
             {/* RKS final (241): with Security on My settings, the company's sign-in policy is a company setting again. */}
             <SecurityPolicySection />
@@ -174,11 +191,21 @@ export function SettingsPage() {
                 <ZohoCleanupPanel />
               </>
             )}
-            {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
-            {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
+            {!rksCo && may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
+            {!rksCo && may('settings.export_log.view', isAdmin) && <ExportLogTab />}
           </>
         )}
-        {tab === 'bin' && isRks && <SafetyPage embedded />}
+        {tab === 'logs' && rksCo && isAdmin && (
+          <>
+            {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
+            {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
+            <AuditTrailTab />
+            <OutboxTab />
+          </>
+        )}
+        {tab === 'lifecycle' && rksCo && <LifecycleStepsMasterPage embedded />}
+        {tab === 'bin' && isRks && safetyAny && <SafetyPage embedded />}
+        {tab === 'bin' && rksCo && canRestore && <Card className="overflow-hidden"><RecycleList onRestored={() => undefined} /></Card>}
         {tab === 'workbooks' && isRks && isAdmin && <AdminDatabasePage embedded />}
         {tab === 'problems' && isRks && isAdmin && <ProblemReportsTab />}
         {tab === 'notifications' && (

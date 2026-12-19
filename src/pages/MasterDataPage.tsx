@@ -185,6 +185,8 @@ export function MasterDataPage() {
     { key: 'uom', label: 'Units', description: 'Units of measurement used for cargo, charges and rates.', icon: Ruler, live: true, path: '/master/misc/uom' },
     { key: 'package-types', label: 'Package types', description: 'Package type codes used on bookings and BLs.', icon: Package, live: true, path: '/master/misc/package-types' },
     { key: 'currencies', label: 'Currencies', description: 'Currencies used for invoicing, charges and rates.', icon: Coins, live: true, path: '/master/misc/currencies' },
+    // 20 Dec (page plan, Ameya "Build it"): RKS only. The daily rates to INR, moved here from Invoicing (everyone sees them; entering needs home.fx_rate.use)
+    ...(kind === 'rks' ? [{ key: 'exchange-rates', label: 'Exchange rates', description: 'Daily rates to INR. The latest rate on or before a date is the one used.', icon: Coins, live: true, path: '/master/exchange-rates' }] : []),
     {
       key: 'company',
       label: 'Company settings',
@@ -246,7 +248,9 @@ export function MasterDataPage() {
         const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(kind === 'rks' && t.key === 'parties' ? { label: 'Customers' } : {}), ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) }))
           // Part E: at the RKS company Banks moves into the Company screen and Miscellaneous is split into Units, Package types and Currencies
           .filter((t) => rksFinal ? t.key !== 'banks' && t.key !== 'misc' : !MISC_SPLIT[t.key])
-          .filter((t) => (!rk || role === 'admin' || (MISC_SPLIT[t.key] ? access.can('master.' + MISC_SPLIT[t.key] + '.view') : (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view')))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (rk || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
+          // 20 Dec (page plan): at RKS Company and Lifecycle steps are Settings tabs, so they leave Master data
+          .filter((t) => kind !== 'rks' || (t.key !== 'company' && t.key !== 'lifecycle-steps'))
+          .filter((t) => (!rk || role === 'admin' || t.key === 'exchange-rates' || (MISC_SPLIT[t.key] ? access.can('master.' + MISC_SPLIT[t.key] + '.view') : (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view')))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (rk || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
         if (rk) {
           // A16: the flat tiles fold into group cards; each opens to show its sections. No master section is removed.
           // Siddharth 133: each list sits with its own kind. Everyone you deal with is under Parties (vendors and CHAs too),
@@ -255,7 +259,7 @@ export function MasterDataPage() {
             { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'vendors', 'chas'] },
             { id: 'carriers', label: 'Carriers and places', keys: ['lines', 'vessels', 'ports', 'containers'] },
             { id: 'charges', label: 'Charges and terms', keys: ['invoicing', 'document-fees', 'payment-terms', 'incoterms', 'banks'] },
-            { id: 'setup', label: 'Other', keys: ['hs-codes', 'misc', 'uom', 'package-types', 'currencies', 'lifecycle-steps', 'company'] },
+            { id: 'setup', label: 'Other', keys: ['hs-codes', 'misc', 'uom', 'package-types', 'currencies', 'exchange-rates', 'lifecycle-steps', 'company'] },
           ]
           const placed = new Set(GROUPS.flatMap((g) => g.keys))
           const extra = visibleTiles.filter((t) => !placed.has(t.key))

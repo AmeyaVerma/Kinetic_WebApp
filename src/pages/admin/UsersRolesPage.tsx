@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { UserPlus, ShieldCheck, KeyRound, Trash2, Eye, Check, X, UserCheck } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -71,7 +72,9 @@ export function UsersRolesPage() {
           ...(rksCo ? [] : [{ key: 'people2', label: 'People' }]),
           { key: 'roles2', label: 'Permissions' },
           ...(rks ? (overviewOk ? [{ key: 'overview', label: 'Overview' }] : []) : [{ key: 'compare2', label: 'Compare roles' }]),
-          { key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined },
+          // 20 Dec (page plan, Ameya "Build it"): at RKS sign-up approvals are on HR (with Add people), and Audit trail and Notification outbox
+          // are in Settings > Logs. Permissions keeps ticks, portal logins and sign-in history.
+          ...(rksCo ? [] : [{ key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined }]),
           { key: 'portal', label: 'Portal logins' },
           { key: 'logins', label: 'Login history' },
           ...(rks ? [] : [{ key: 'security', label: 'Security' }]),
@@ -80,14 +83,15 @@ export function UsersRolesPage() {
           ...(rks && !rksCo ? [{ key: 'access', label: 'Add people and KYC' }] : []),
           ...(rks ? [] : [{ key: 'roles', label: 'Older: Roles & permissions' }]),
           ...(ticks && !rks ? [{ key: 'detailed', label: 'Older: Detailed access' }] : []),
-          { key: 'audit', label: 'Audit trail', badge: undefined },
-          { key: 'outbox', label: 'Notification outbox' },
+          ...(rksCo ? [] : [{ key: 'audit', label: 'Audit trail', badge: undefined }, { key: 'outbox', label: 'Notification outbox' }]),
         ]}
         active={tab}
         onChange={setTab}
       />
 
-      {tab === 'pending' && <PendingApprovalsTab />}
+      {tab === 'pending' && !rksCo && <PendingApprovalsTab />}
+      {rksCo && tab === 'pending' && <Navigate to="/hr?tab=signups" replace />}
+      {rksCo && (tab === 'audit' || tab === 'outbox') && <Navigate to="/settings?tab=logs" replace />}
       {tab === 'people2' && !rksCo && (rks ? <RksEmployees /> : <PeopleRoles />)}
       {tab === 'roles2' && (rks ? <div className="space-y-5"><RksPermissions />{kineticCo && <KlRoleMatrix />}</div> : <RolesEditor />)}
       {tab === 'compare2' && !rks && <CompareRoles />}
@@ -144,7 +148,7 @@ function KineticDetailedAccess() {
 
 /* ── Pending approvals (real, Supabase-backed) ───────────────── */
 
-function PendingApprovalsTab() {
+export function PendingApprovalsTab() {
   const { pendingSignups, approveSignup, rejectSignup } = useAuthStore()
   const [roleChoice, setRoleChoice] = useState<Record<string, Role>>({})
 
