@@ -14,6 +14,7 @@ import { supabase } from '../lib/supabaseClient'
 import { PORTAL_REQUEST_TONE as TONE } from '../lib/statusTone'
 import { Loading } from '../components/ui/Loading'
 import { useInTab } from '../components/ui/inTab'
+import { useUrlParam } from '../lib/useUrlState'
 
 interface BookingRequest {
   id: string
@@ -72,7 +73,8 @@ export function RequestsPage() {
   // raise and publish an invoice; only an approver decides a request.
   const canDecide = useIsApprover()
 
-  const [tab, setTab] = useState('bookings')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'bookings')
   const [bookingReqs, setBookingReqs] = useState<BookingRequest[]>([])
   const [docReqs, setDocReqs] = useState<DocumentRequest[]>([])
   const [docInvoices, setDocInvoices] = useState<DocInvoice[]>([])

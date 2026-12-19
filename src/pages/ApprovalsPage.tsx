@@ -24,6 +24,8 @@ import { MasterPicker } from '../components/masters/MasterPicker'
 import type { MasterKey } from '../lib/masterPickers'
 import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type BlockKey } from '../lib/approvalBlocks'
 import { firstName } from '../lib/firstName'
+import { useUrlParam } from '../lib/useUrlState'
+import { useInTab } from '../components/ui/inTab'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -183,7 +185,8 @@ export function ApprovalsPage() {
     : (ticks ? access.can('appr.type.' + type + '.use') : isAdmin)
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
-  const [tab, setTab] = useState<string>(rk ? 'money' : 'all')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', rk ? 'money' : 'all')
   // RKS (screen 24): Admin sees Waiting for you / All requests / Decided; everyone else sees My requests
   const approverView = isAdmin || access.any((k) => k.startsWith('appr.type.') && k.endsWith('.use'))
   const [rksView, setRksView] = useState<'waiting' | 'all' | 'decided' | 'mine'>('waiting')

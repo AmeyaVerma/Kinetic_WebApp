@@ -44,3 +44,12 @@ export function switchAddressFor(host: string, kind: CompanyKind | null, movesOn
   if (!movesOn || !kind) return null
   return companyAddressKind(host) === kind ? null : kind
 }
+
+/**
+ * Ameya (19 Dec): the page to open once a company is picked in front of it (a reload, or a link opened in a new tab),
+ * so the person lands where they were and not on Home. The sign-in and picker addresses themselves open Home.
+ */
+export function keptPath(pathname: string, search: string = '', hash: string = ''): string {
+  if (!pathname || pathname === '/' || /^\/(login|companies)\/?$/i.test(pathname) || /^\/agent\/login\/?$/i.test(pathname)) return '/'
+  return `${pathname}${search}${hash}`
+}

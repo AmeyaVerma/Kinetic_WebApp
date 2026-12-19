@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useUrlSync } from '../lib/useUrlState'
 import { CalendarDays, ChevronRight, Download, ListChecks } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
@@ -48,7 +49,9 @@ export function MnrTrackingPage() {
   const back = (location.state as { mnr?: MnrListState } | null)?.mnr
   const isRks = useCompanyKind() === 'rks'
   const tabs: Tab[] = isRks ? [...TABS, 'Pendency', 'Repairs'] : TABS
-  const asked = params.get('tab')
+  // As a tab of Kinetic's merged page the outer page owns ?tab=, so this list keeps its own choice in ?mtab= there.
+  const tabKey = inTab ? 'mtab' : 'tab'
+  const asked = params.get(tabKey) ?? params.get('tab')
   const [tab, setTab] = useState<Tab>(back?.tab ?? (asked === 'Export' ? 'Export' : asked === 'Import' ? 'Import' : asked === 'Pendency' && isRks ? 'Pendency' : asked === 'Repairs' && isRks ? 'Repairs' : 'All'))
   const isReport = tab === 'Pendency' || tab === 'Repairs'
   // switching sections comes back to the same type filter / report as before
@@ -57,7 +60,9 @@ export function MnrTrackingPage() {
   useEffect(() => { if (tab === 'Pendency' || tab === 'Repairs') setLastReport(tab); else setLastTrack(tab) }, [tab])
   const [filter, setFilter] = useState(back?.filter ?? params.get('f') ?? 'all')
   const [daily, setDaily] = useState(false)
-  const [where, setWhere] = useState(back?.where ?? ''); const [cust, setCust] = useState(back?.cust ?? ''); const [line, setLine] = useState(back?.line ?? ''); const [q, setQ] = useState(back?.q ?? '')
+  const [where, setWhere] = useState(back?.where ?? params.get('where') ?? ''); const [cust, setCust] = useState(back?.cust ?? params.get('cust') ?? ''); const [line, setLine] = useState(back?.line ?? params.get('line') ?? ''); const [q, setQ] = useState(back?.q ?? params.get('q') ?? '')
+  // Ameya (19 Dec): a reload or a copied link keeps the tab, chip, drop-downs and search
+  useUrlSync({ [tabKey]: tab, f: filter, where, cust, line, q }, { [tabKey]: 'All', f: 'all' })
   const openBooking = (id: string) => navigate(`/mnr-tracking/${id}`, { state: { back: location.pathname + location.search, mnr: { tab, filter, where, cust, line, q } satisfies MnrListState } })
   const [msg, setMsg] = useState('')
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')

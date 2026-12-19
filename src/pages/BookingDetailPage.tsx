@@ -77,6 +77,7 @@ import {
 } from '../lib/bookingStatus'
 import { HAZMAT_FIELD_LABELS } from '../lib/types'
 import type { BookingWorkflowStatus, HazmatDetails, HazmatStatus } from '../lib/types'
+import { useUrlParam } from '../lib/useUrlState'
 
 /** Which operational tab each milestone-sequence key is marked from —
     the Ops mapping of "which section marks which field". Import direction
@@ -133,8 +134,8 @@ const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shi
 export function BookingDetailPage() {
   const { id } = useParams<{ id: string }>()
   // Kinetic K13 "Raise selected" links here with ?tab=invoicing so Accounts lands on the bills to put on a KLINV
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState(() => params.get('tab') || 'overview')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
+  const [tab, setTab] = useUrlParam('tab', 'overview')
   const kinetic = useCompanyKind() === 'kinetic'
   const [boxCount, setBoxCount] = useState<number | undefined>(undefined)
   const viewAsRole = useAuthStore((st) => st.viewAsRole)

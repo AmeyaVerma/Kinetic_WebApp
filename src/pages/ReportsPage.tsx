@@ -1,4 +1,3 @@
-import { useSearchParams } from 'react-router-dom'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { ActualProfit } from '../components/reports/ActualProfit'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
@@ -24,6 +23,7 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import * as R from '../components/reports/reportData'
 import { profitTone } from '../lib/profitTone'
+import { useUrlParam } from '../lib/useUrlState'
 
 const inr = (n: number) =>
   new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n))
@@ -68,8 +68,7 @@ function LegacyReportsPage() {
   // A6: at RKS each report tab opens by its own key; Kinetic keeps its old rules.
   const may = (key: string) => !ticks || access.can(key)
   const financeOk = may('rep.receivables.view')
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState(params.get('tab') ?? 'bookings')
+  const [tab, setTab] = useUrlParam('tab', 'bookings')
   const firstRksTab = ['bookings:rep.bookings.view', 'gp:rep.gp.view', 'ageing:rep.receivables.view', 'shipments:rep.shipments.view', 'overdue:rep.overdue.view', 'exceptions:rep.exceptions.view'].map((x) => x.split(':')).find(([t, k]) => access.can(k) && !((rksStaff || !seesProfit) && t === 'gp'))?.[0]
   useEffect(() => {
     if (kind !== 'rks' || !access.loaded || !firstRksTab) return

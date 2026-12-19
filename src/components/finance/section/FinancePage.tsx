@@ -11,6 +11,7 @@ import { useCompanyKind, rksLook } from '../../../lib/company'
 import { FinanceAccessProvider, FIN_PATH_STEM, FinRoute, OVERVIEW_STEMS, finReportKeys, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
 import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
 import { useZohoBooksAccess } from '../../../lib/zohoBooks'
+import { NoAccessNote } from '../../ui/LockPage'
 
 const FinanceHome = lazy(() => import('./FinanceHome').then((m) => ({ default: m.FinanceHome })))
 const BookingProfit = lazy(() => import('./screens').then((m) => ({ default: m.BookingProfit })))
@@ -69,7 +70,10 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // P0: Kinetic shares the Finance section (its own company's figures by default)
   if (rksLook(kind) && !a.loaded) return <div className="py-10"><Loading /></div>
-  if (!rksLook(kind) || !a.any || !firstFinancePath(a, finReportKeys(kind === 'rks'), kind === 'rks')) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+  // Ameya (19 Dec): at RKS a Finance page the person cannot open shows the usual short note in place (as every other RKS page), not a jump to Home
+  const first = rksLook(kind) && a.any ? firstFinancePath(a, finReportKeys(kind === 'rks'), kind === 'rks') : null
+  if (rksLook(kind) && !first) return <NoAccessNote />
+  if (!rksLook(kind) || !a.any || !first) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
   return <>{children}</>
 }
 

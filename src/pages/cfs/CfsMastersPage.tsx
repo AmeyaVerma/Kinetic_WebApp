@@ -9,6 +9,8 @@ import { useCfsTenant, useRows, fmtDT } from '../../lib/cfs/core'
 import { useAuthStore } from '../../store/useAuthStore'
 import { Card, Chip, ErrorLine, Input, Lab, Note, NoAccess, Select, Table, Td, Tr } from '../../components/cfs/ui'
 import { CfsChargeMaster, CfsTariffs } from './CfsTariffs'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 type Row = Record<string, string | number | null>
 function Browse({ table, cols, search }: { table: string; cols: { k: string; label: string; right?: boolean }[]; search: string[] }) {
@@ -80,7 +82,8 @@ function SyncLog({ canEdit }: { canEdit: boolean }) {
 
 export function CfsMastersPage() {
   const a = useAccess()
-  const [tab, setTab] = useState('customers')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'customers')
   const m = a.can('cfs.masters.view')
   const tabs = [...(m ? [{ key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
   const active = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key

@@ -17,6 +17,8 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { fmtDate } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { klRpc, loadDo, loadDoBoard, type DoRow, type DoState, type KlDo } from './klRelease'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 /**
  * K15 DO desk. Import delivery orders, issued only when the invoice is paid or an Admin approved the release (1006).
@@ -35,7 +37,8 @@ export function DoDeskPage() {
   const { seesAmounts } = useKlMoney()
   const mayUse = admin || can('kl.do_desk.use')
   const [board, setBoard] = useState<{ rows: DoRow[]; missing: boolean; error: string | null } | null>(null)
-  const [tab, setTab] = useState<DoState>('Arriving')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<DoState>(useInTab() ? 'sub' : 'tab', 'Arriving', (v) => (TABS as string[]).includes(v))
   const [sel, setSel] = useState<string | null>(null)
   const [issuing, setIssuing] = useState(false)
   const [msg, setMsg] = useState('')

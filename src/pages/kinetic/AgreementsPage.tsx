@@ -14,6 +14,8 @@ import {
   daysLeft, draftFrom, loadAgents, loadAgreements, saveAgreement,
   type AgentLite, type Agreement, type AgreementDraft, type AgreementStatus,
 } from './klAgency'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 /**
  * K16 Agency agreements (Kinetic, 1009). Admin only: what each NVOCC agent charges, shares and earns at their port.
@@ -45,7 +47,8 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
   const [rows, setRows] = useState<Agreement[] | null>(null)
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<TabKey>('active')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<TabKey>(useInTab() ? 'sub' : 'tab', 'active', (v) => v === 'ending' || v === 'expired')
   const [sel, setSel] = useState<string | null>(null)
   const [edit, setEdit] = useState<AgreementDraft | null>(null)
   const [ending, setEnding] = useState<Agreement | null>(null)
