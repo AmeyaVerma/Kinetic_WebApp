@@ -5,6 +5,8 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { loadOpsRows, type OpsRow } from '../reports/ops/opsReportData'
 import { todayIso } from '../ops/format'
 import { EnquiryModal } from './EnquiryModal'
+import { useCompanyKind } from '../../lib/company'
+import { loadKlNvoccOpsRows } from '../kinetic/klEnquiries'
 import { boxesLabel, laneOf, loadCapacity, loadEnquiries, lossLabel, saveCapacity, type Enquiry } from '../../lib/enquiries'
 import { givenPerMonth, lossCounts, tallyNames, totalsOf, winBy } from './enquiryStats'
 import type { Party } from '../../lib/types'
@@ -21,6 +23,7 @@ const fmtDay = (d: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(
 
 export function PartyEnquiriesTab({ party }: { party: Party }) {
   const me = useCurrentUser()
+  const kinetic = useCompanyKind() === 'kinetic'
   const [enq, setEnq] = useState<Enquiry[] | null>(null)
   const [rows, setRows] = useState<OpsRow[] | null>(null)
   const [capacity, setCapacity] = useState('')
@@ -33,13 +36,15 @@ export function PartyEnquiriesTab({ party }: { party: Party }) {
   const load = useCallback(async () => {
     setErr('')
     try {
-      const [all, ops, cap] = await Promise.all([loadEnquiries(), loadOpsRows(), loadCapacity([party.id])])
+      // Change 6 at Kinetic: NVOCC bookings count as bookings beside the freight jobs (RKS reads freight jobs only, as before)
+      const [all, ops, cap, nv] = await Promise.all([loadEnquiries(), loadOpsRows(), loadCapacity([party.id]), kinetic ? loadKlNvoccOpsRows() : Promise.resolve([] as OpsRow[])])
+      ops.rows.push(...nv)
       setEnq(all.filter((e) => e.customer_party_id === party.id || (!e.customer_party_id && names.includes(e.customer_name.trim().toLowerCase()))))
       setRows(ops.rows.filter((r) => r.customerId === party.id || (!r.customerId && names.includes(r.customer.trim().toLowerCase()))))
       const c = cap.get(party.id) ?? null
       setSavedCap(c); setCapacity(c == null ? '' : String(c))
     } catch (e) { setErr(e instanceof Error ? e.message : 'The enquiries could not be read.') }
-  }, [party.id, names])
+  }, [party.id, names, kinetic])
   useEffect(() => { void load() }, [load])
 
   const t = totalsOf(enq ?? [])

@@ -68,8 +68,8 @@ export function PartyDetailPage() {
   const [tab, setTab] = useState(() => (TABS.some((t) => t.key === search.get('tab')) ? String(search.get('tab')) : 'overview'))
 
   const party = parties.find((p) => p.code === code) ?? parties.find((p) => p.id === code)
-  // RKS change 6 (19 Dec): the Enquiries tab, Admin only, at RKS (the Enquiries menu is RKS-only too)
-  const enquiriesTab = isAdmin && companyKind === 'rks'
+  // RKS change 6 (19 Dec): the Enquiries tab, Admin only, at RKS; at Kinetic too since 19 Dec (change 6 at Kinetic, Enquiries on the Kinetic rail)
+  const enquiriesTab = isAdmin && (companyKind === 'rks' || companyKind === 'kinetic')
   useEffect(() => { if (enquiriesTab && search.get('tab') === 'enquiries') setTab('enquiries') }, [enquiriesTab, search])
 
   useEffect(() => {

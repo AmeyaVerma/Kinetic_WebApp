@@ -41,3 +41,10 @@ try {
   execSync(`npx rolldown tests/kinetic/rollover.test.mjs --format cjs --platform node --file ${rollOut}`, { stdio: 'pipe' })
   execSync(`node ${rollOut}`, { stdio: 'inherit' })
 } finally { rmSync(rollOut, { force: true }) }
+
+// Enquiries at Kinetic (change 6): what Convert to NVOCC booking fills in.
+const enqOut = 'tests/kinetic/_enquiry.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/enquiry.test.mjs --format cjs --platform node --file ${enqOut}`, { stdio: 'pipe' })
+  execSync(`node ${enqOut}`, { stdio: 'inherit' })
+} finally { rmSync(enqOut, { force: true }) }

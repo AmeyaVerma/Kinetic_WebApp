@@ -14,6 +14,7 @@ import { isUuid } from '../../lib/uuid'
 import { useCompanyKind } from '../../lib/company'
 import { usePartyGate } from '../../lib/kycBlock'
 import { PartyKycBlockLine } from '../kyc/KycBlock'
+import { linkEnquiryToNvocc } from '../kinetic/klEnquiries'
 import type { Booking, ChargeLine, ContainerLineItem } from '../../lib/types'
 import {
   FREE_DAYS_DEFAULT, NO_PICK, boxLineProblems, boxRowsFromLines, emptyNvForm, laneProblem, nvAllNeeded, nvNeed, nvSteps,
@@ -27,6 +28,9 @@ interface Props {
   onCreated: (bookingId: string) => void
   /** A saved draft to carry on with (rks_booking_drafts, payload.kind 'nvocc'). */
   draft?: { id: string; step: number; payload: Record<string, unknown> } | null
+  /** Change 6 at Kinetic (19 Dec): opened by an enquiry's Convert to NVOCC booking (Admin only). The form starts filled from it, and
+   *  the booking, once confirmed, is linked back to the enquiry (klEnquiries.linkEnquiryToNvocc). */
+  fromEnquiry?: { id: string; no: string; form: Partial<NvForm> } | null
 }
 
 const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.pending, country: (p.row?.raw?.country as string | null | undefined) ?? null })
@@ -39,7 +43,7 @@ const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.
  * booking makes the booking and removes the draft. Rates are never kept in a draft, and an MSDS file is not kept in
  * any draft. Closing the form asks once when something was typed since the last save.
  */
-export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
+export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry }: Props) {
   const admin = useIsAdmin()
   const me = useCurrentUser()
   const createBooking = useDataStore((s) => s.createBooking)
@@ -52,6 +56,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
   const dirty = useRef(false)
   const [draftId, setDraftId] = useState<string | null>(null)
   const [draftMsg, setDraftMsg] = useState('')
+  const [enquiry, setEnquiry] = useState<{ id: string; no: string } | null>(null)
   const today = todayIst()
   const steps = useMemo(() => nvSteps(admin), [admin])
   const name: NvStep = steps[Math.min(step, steps.length - 1)]
@@ -60,11 +65,14 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
   useEffect(() => {
     if (!open) return
     const saved = draft?.payload?.kind === 'nvocc' && draft.payload.form && typeof draft.payload.form === 'object' ? draft.payload.form as Partial<NvForm> : null
-    setForm(saved ? { ...emptyNvForm(todayIst()), ...saved } : emptyNvForm(todayIst()))
+    setForm(saved ? { ...emptyNvForm(todayIst()), ...saved } : fromEnquiry ? { ...emptyNvForm(todayIst()), ...fromEnquiry.form } : emptyNvForm(todayIst()))
     setStep(saved ? Math.max(0, Math.min((draft?.step ?? 1) - 1, steps.length - 1)) : 0)
     setDraftId(saved && draft ? draft.id : null); setDraftMsg('')
-    setError(''); setMsds(null); setBusy(false); dirty.current = false
-  }, [open, draft]) // eslint-disable-line react-hooks/exhaustive-deps
+    // a draft made from an enquiry keeps the enquiry, so the booking is still linked when the draft is confirmed later
+    const dEnq = saved && typeof draft?.payload?.enquiryId === 'string' ? { id: draft.payload.enquiryId as string, no: String(draft.payload.enquiryNo ?? '') } : null
+    setEnquiry(dEnq ?? (!saved && fromEnquiry ? { id: fromEnquiry.id, no: fromEnquiry.no } : null))
+    setError(''); setMsds(null); setBusy(false); dirty.current = !saved && !!fromEnquiry
+  }, [open, draft, fromEnquiry]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Save draft (plan part 2): the form as typed, no booking number. Rates are never kept in a draft: a draft row can be
   // read by the staff member who started it, so buy and sell must not land there (Admin re-enters them on confirm)
@@ -73,7 +81,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
     const f: NvForm = { ...form, charges: [] }
     const row = {
       title: `${f.customer.name.trim() || 'New NVOCC booking'}${f.loading.name || f.destination.name ? `: ${f.loading.name || '?'} to ${f.destination.name || '?'}` : ''}`.slice(0, 160),
-      step: step + 1, payload: { kind: 'nvocc', form: f }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
+      step: step + 1, payload: { kind: 'nvocc', form: f, ...(enquiry ? { enquiryId: enquiry.id, enquiryNo: enquiry.no } : {}) }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
     }
     const res = draftId
       ? await supabase.from('rks_booking_drafts').update(row).eq('id', draftId)
@@ -185,6 +193,13 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
         if (r.error) { warn.push(`MSDS (${r.error.message})`); await supabase.storage.from('booking-documents').remove([p]) }
       }
     }
+    // change 6 at Kinetic: a booking made from an enquiry is linked back to it and the enquiry marked Won (Admin only: the table refuses staff)
+    if (enquiry && admin) {
+      const l = await linkEnquiryToNvocc(enquiry.id, dbId, me?.name ?? null)
+      const which = enquiry.no ? `enquiry ${enquiry.no}` : 'the enquiry'
+      if (l.error) warn.push(`the link to ${which} (${l.error})`)
+      else if (!l.linked) warn.push(`the link to ${which} (it is marked Won; the link needs a database update first)`)
+    }
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false
     setBusy(false)
@@ -206,7 +221,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
       open={open}
       onClose={close}
       title="New NVOCC booking"
-      subtitle="Fields with * are needed to confirm. The booking number is given when you confirm; Save draft keeps the form without one."
+      subtitle={`${enquiry ? `${enquiry.no ? `From enquiry ${enquiry.no}` : 'From an enquiry'}: customer, ports, boxes and agent are filled in. ` : ''}Fields with * are needed to confirm. The booking number is given when you confirm; Save draft keeps the form without one.`}
       wide
       footer={
         <div className="bk flex w-full flex-wrap items-center justify-between gap-3">

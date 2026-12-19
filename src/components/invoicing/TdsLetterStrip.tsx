@@ -42,7 +42,11 @@ async function nvSignedUrl(path: string): Promise<string | null> {
   return data?.signedUrl ?? null
 }
 
-export function TdsLetterStrip({ ff, booking, state, onChanged }: { ff?: { id: string } | null; booking?: { id: string } | null; state: TdsLetterState | null; onChanged: () => void }) {
+export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
+  ff?: { id: string } | null; booking?: { id: string } | null; state: TdsLetterState | null; onChanged: () => void
+  /** Kinetic NVOCC status-only readers: the letter states the amounts, so they see that it is in but cannot open it */
+  noView?: boolean
+}) {
   const access = useAccess()
   const finance = access.can('acc.receipts.use')
   const docs = access.can('rb.documents.upload.use')
@@ -98,7 +102,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged }: { ff?: { id: s
       <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 px-3 py-2 text-xs" data-testid="tds-letter-in">
         <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-bold text-ok">TDS LETTER IN</span>
         <span className="text-body">TDS deducted{amount ? ` (${amount})` : ''}. Letter uploaded{state.letter?.at ? ` on ${fmtDate(state.letter.at)}` : ''}{state.letter?.by ? ` by ${state.letter.by}` : ''}.</span>
-        {state.letter?.path && <button className="font-semibold text-link hover:underline" onClick={async () => { if (!(await openInTab(() => (nvBooking ? nvSignedUrl(state.letter?.path as string) : signedUrl(state.letter?.path as string))))) setMsg('You cannot open this file.') }}>View letter</button>}
+        {state.letter?.path && !noView && <button className="font-semibold text-link hover:underline" onClick={async () => { if (!(await openInTab(() => (nvBooking ? nvSignedUrl(state.letter?.path as string) : signedUrl(state.letter?.path as string))))) setMsg('You cannot open this file.') }}>View letter</button>}
         {msg && <span className="text-primary">{msg}</span>}
       </div>
     )
@@ -119,7 +123,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged }: { ff?: { id: s
           <span className="text-muted">PDF, JPG or PNG, up to 15 MB</span>
         </label>
       ) : (
-        <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
+        <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
       )}
       {msg && <p className={/uploaded\./.test(msg) ? 'text-primary' : 'text-red-600'}>{msg}</p>}
     </div>

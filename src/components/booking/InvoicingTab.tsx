@@ -223,5 +223,5 @@ export function InvoicingTab({
 /** Kinetic NVOCC, status-only readers: the TDS letter strip with the amounts and invoice numbers left out. */
 function KlTdsLetterNoAmounts({ bookingId }: { bookingId: string }) {
   const { state, reload } = useTdsLetter(null, bookingId)
-  return <TdsLetterStrip booking={{ id: bookingId }} state={state ? { ...state, receipts: null } : null} onChanged={() => void reload()} />
+  return <TdsLetterStrip booking={{ id: bookingId }} state={state ? { ...state, receipts: null } : null} onChanged={() => void reload()} noView />
 }

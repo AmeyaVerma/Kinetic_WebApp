@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabaseClient'
 import { OpsPage, Card, Stat, Chip } from '../components/ops/ui'
 import { useIsAdmin } from '../components/finance/shared'
 import { EnquiryModal } from '../components/enquiries/EnquiryModal'
+import { useCompanyKind } from '../lib/company'
+import { loadNvoccLinks } from '../components/kinetic/klEnquiries'
 import { boxesLabel, boxesOf, laneOf, loadEnquiries, lossLabel, pct, type Enquiry, type EnquiryStatus } from '../lib/enquiries'
 
 /**
@@ -31,6 +33,9 @@ function EnquiriesList() {
   const [q, setQ] = useState('')
   const [dir, setDir] = useState<'' | 'Import' | 'Export'>('')
   const [open, setOpen] = useState<Enquiry | 'new' | null>(null)
+  // Change 6 at Kinetic (19 Dec): Won enquiries that became NVOCC bookings (SQL 1740; empty until it is applied)
+  const kinetic = useCompanyKind() === 'kinetic'
+  const [nvLinks, setNvLinks] = useState<Map<string, { id: string; ref: string }>>(new Map())
 
   const load = useCallback(async () => {
     setErr('')
@@ -42,8 +47,9 @@ function EnquiriesList() {
         const { data } = await supabase.from('ff_shipments').select('id, ref').in('id', ids)
         setRefs(new Map(((data ?? []) as { id: string; ref: string }[]).map((r) => [r.id, r.ref])))
       }
+      if (kinetic) setNvLinks(await loadNvoccLinks(list.filter((e) => e.status === 'Won').map((e) => e.id)))
     } catch (e) { setErr(e instanceof Error ? e.message : 'The enquiries could not be read.') }
-  }, [])
+  }, [kinetic])
   useEffect(() => { void load() }, [load])
   // ?new=1 (Home's Add enquiry) opens the Add enquiry form straight away
   useEffect(() => {
@@ -63,8 +69,8 @@ function EnquiriesList() {
   const scoped = useMemo(() => (rows ?? []).filter((e) => !dir || e.direction === dir).filter((e) => {
     const t = q.trim().toLowerCase()
     if (!t) return true
-    return [e.enquiry_no, e.customer_name, e.shipper_name, e.pol, e.pod, e.fpod, e.agent_name, e.comments, refs.get(e.booking_id ?? '')].some((v) => (v ?? '').toLowerCase().includes(t))
-  }), [rows, dir, q, refs])
+    return [e.enquiry_no, e.customer_name, e.shipper_name, e.pol, e.pod, e.fpod, e.agent_name, e.comments, refs.get(e.booking_id ?? ''), nvLinks.get(e.id)?.ref].some((v) => (v ?? '').toLowerCase().includes(t))
+  }), [rows, dir, q, refs, nvLinks])
   const count = (s: EnquiryStatus) => scoped.filter((e) => e.status === s).length
   const shown = tab === 'all' ? scoped : scoped.filter((e) => e.status === tab)
   const decided = count('Won') + count('Lost')
@@ -124,6 +130,7 @@ function EnquiriesList() {
                         <Chip kind={e.status === 'Won' ? 'delivered' : e.status === 'Lost' ? 'hold' : 'customs'}>{e.status}</Chip>
                         {e.status === 'Lost' && <div className="ops-cap mt-0.5">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, wanted ${money(e.wanted_rate, e.quoted_currency)}` : ''}</div>}
                         {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className="ops-link" to={`/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
+                        {e.status === 'Won' && !e.booking_id && nvLinks.get(e.id) && <div className="ops-cap mt-0.5"><Link className="ops-link" to={`/nvocc/${nvLinks.get(e.id)!.ref || nvLinks.get(e.id)!.id}`} onClick={(ev) => ev.stopPropagation()}>{nvLinks.get(e.id)!.ref}</Link></div>}
                       </td>
                     </tr>
                   )
@@ -135,6 +142,7 @@ function EnquiriesList() {
       </Card>
 
       <EnquiryModal open={open !== null} enquiry={open === 'new' ? null : open} bookingRef={open && open !== 'new' && open.booking_id ? refs.get(open.booking_id) : null}
+        nvoccBooking={open && open !== 'new' ? nvLinks.get(open.id) ?? null : null}
         onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void load() }} />
     </OpsPage>
   )

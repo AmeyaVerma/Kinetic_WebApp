@@ -9,7 +9,9 @@ import { DateRangePick, MultiPick, TypeToggle } from '../components/ops/OpsFilte
 import { fmtDay, plural } from '../components/ops/format'
 import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
 import { NewBookingWizard } from '../components/nvocc/NewBookingWizard'
-import { boxLinesOf, boxLinesText, boxTotal, profitView, type ProfitView } from '../components/nvocc/nvoccRules'
+import { boxLinesOf, boxLinesText, boxTotal, profitView, type NvForm, type ProfitView } from '../components/nvocc/nvoccRules'
+import { nvFormFromEnquiry } from '../components/kinetic/klEnquiryForm'
+import { loadEnquiry } from '../lib/enquiries'
 import { KlNvChip } from '../components/kinetic/KlNvChip'
 import { KlNvoccDsr } from '../components/kinetic/KlNvoccDsr'
 import { KlBlPending, useKlBlPending } from '../components/kinetic/KlBlPending'
@@ -93,10 +95,22 @@ export function NvoccPage() {
   const [wizardOpen, setWizardOpen] = useState(false)
   const [draft, setDraft] = useState<BookingDraft | null>(null)
   const [draftKey, setDraftKey] = useState(0)
+  // Change 6 at Kinetic (19 Dec): an enquiry's "Convert to NVOCC booking" arrives as ?fromEnquiry=<id> (Admin only; the table refuses staff)
+  const [fromEnquiry, setFromEnquiry] = useState<{ id: string; no: string; form: Partial<NvForm> } | null>(null)
   // the Bookings page's "New NVOCC booking" arrives as ?new=1
   useEffect(() => {
-    if (params.get('new') === '1') { setWizardOpen(true); setParams((p) => { const n = new URLSearchParams(p); n.delete('new'); return n }, { replace: true }) }
-  }, [params, setParams])
+    const drop = (k: string) => setParams((p) => { const n = new URLSearchParams(p); n.delete(k); return n }, { replace: true })
+    const enq = params.get('fromEnquiry')
+    if (params.get('new') === '1') { setFromEnquiry(null); setWizardOpen(true); drop('new') }
+    else if (enq) {
+      drop('fromEnquiry')
+      if (!admin) return
+      void loadEnquiry(enq).then((e) => {
+        if (!e) return
+        setDraft(null); setFromEnquiry({ id: e.id, no: e.enquiry_no, form: nvFormFromEnquiry(e) }); setWizardOpen(true)
+      })
+    }
+  }, [params, setParams, admin])
 
   // A Home card link (?show=arriving|open|water) opens exactly what the card counted; then remembered and saved views are not used
   const [home] = useState(() => nvFromHome(params.get('show')))
@@ -296,7 +310,7 @@ export function NvoccPage() {
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
         {view !== 'dsr' && view !== 'bl' && <CsvButton filename="nvocc-bookings" rows={csv} label="Export" />}
-        <button type="button" className="ops-btn ops-btn-primary" onClick={() => { setDraft(null); setWizardOpen(true) }}>New NVOCC booking</button>
+        <button type="button" className="ops-btn ops-btn-primary" onClick={() => { setDraft(null); setFromEnquiry(null); setWizardOpen(true) }}>New NVOCC booking</button>
       </>}>
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'bl' ? blp.count?.n : v.id === 'dsr' || loading ? undefined : v.id === 'all' ? counts.all : counts.arriving }))} value={view} onChange={setView} />
       {savedNote && <p className="ops-note">{savedNote}</p>}
@@ -310,7 +324,7 @@ export function NvoccPage() {
       )}
 
       {view === 'dsr' ? <KlNvoccDsr items={loading || !extras ? undefined : items.filter((x) => !x.isTest)} canDownload={canDownload} /> : view === 'bl' ? <KlBlPending state={blp} /> : <>
-        <DraftBookings kind="nvocc" reloadKey={draftKey} onOpen={(d) => { setDraft(d); setWizardOpen(true) }} />
+        <DraftBookings kind="nvocc" reloadKey={draftKey} onOpen={(d) => { setDraft(d); setFromEnquiry(null); setWizardOpen(true) }} />
         {(nFilters > 0 || find.trim()) && (
           <div className="flex flex-wrap items-center gap-1.5" data-testid="active-filters">
             {find.trim() && <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[12px] text-text">
@@ -370,9 +384,9 @@ export function NvoccPage() {
         )}
       </>}
 
-      <NewBookingWizard open={wizardOpen} draft={draft}
-        onClose={() => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1) }}
-        onCreated={(id) => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1); navigate(`/nvocc/${id}`) }} />
+      <NewBookingWizard open={wizardOpen} draft={draft} fromEnquiry={fromEnquiry}
+        onClose={() => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setDraftKey((k) => k + 1) }}
+        onCreated={(id) => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setDraftKey((k) => k + 1); navigate(`/nvocc/${id}`) }} />
     </OpsPage>
   )
 }
