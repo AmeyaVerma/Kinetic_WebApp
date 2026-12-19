@@ -16,6 +16,7 @@ import { fmtDay, isoDay, plural } from './format'
 import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
 import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
+import { bookingDraftFrom, loadEnquiry } from '../../lib/enquiries'
 
 /**
  * 04 Bookings (T2). One list with views, filters, a columns chooser and a saved view per person. 50 rows a page (final decisions 14 Dec),
@@ -121,8 +122,18 @@ export function OpsBookings() {
   useEffect(() => {
     const a = params.get('newAgent')
     const drop = (...ks: string[]) => setParams((p) => { const n = new URLSearchParams(p); ks.forEach((k) => n.delete(k)); return n }, { replace: true })
+    const enq = params.get('fromEnquiry')
     if (a) { setAgentPrefill(a); setWizardOpen(true); drop('newAgent') }
     else if (params.get('new') === '1') { setWizardOpen(true); drop('new') }
+    else if (enq) {
+      // RKS change 6 (19 Dec): Convert to booking on an enquiry (Admin only) opens New booking filled from it
+      drop('fromEnquiry')
+      void loadEnquiry(enq).then((e) => {
+        if (!e) return
+        setDraft({ id: '', title: '', step: 1, payload: bookingDraftFrom(e), created_by_name: null, updated_at: '' })
+        setWizardOpen(true)
+      })
+    }
   }, [params, setParams])
 
   // the person's saved view; with none, everyone starts on All (Ameya 14 Dec)

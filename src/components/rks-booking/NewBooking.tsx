@@ -48,11 +48,13 @@ interface Form {
   grossWeight: string
   cons: ContRow[]
   rates: RateRow[]
+  /** RKS change 6 (19 Dec): set when the form was opened by an enquiry's Convert to booking; the booking is linked back on Confirm. */
+  enquiryId: string
 }
 const empty = (): Form => ({
   bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), customerRef: '', notes: '',
   loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', polEtd: '', podEta: '',
-  commodity: '', packages: '', grossWeight: '', cons: [], rates: [],
+  commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '',
 })
 /** A draft saved by the older form keeps working: its keys are read where they match. */
 function fromDraft(p: Record<string, unknown>): Form {
@@ -224,6 +226,11 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
           if (r.error) warn.push(`rates: ${r.error.message}`)
         }
       }
+    }
+    // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won (Admin only: the table refuses staff)
+    if (dbId && form.enquiryId && admin) {
+      const r = await supabase.from('enquiries').update({ status: 'Won', booking_id: dbId, decided_by_name: me?.name ?? null }).eq('id', form.enquiryId)
+      if (r.error) warn.push(`link to the enquiry: ${r.error.message}`)
     }
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false

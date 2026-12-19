@@ -18,6 +18,7 @@ import {
   Ship,
   FileText,
   Scale,
+  Handshake,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -34,7 +35,7 @@ export interface NavItem {
   /** A different label for a company (the same page is Accounts at Kinetic and Invoicing at RKS). */
   labelFor?: Partial<Record<CompanyKind, string>>
   /** Side rail group (spec section 2): main (no heading), FINANCE, NETWORK, CONTROL. */
-  group?: 'main' | 'equipment' | 'documents' | 'finance' | 'network' | 'control'
+  group?: 'main' | 'sales' | 'equipment' | 'documents' | 'finance' | 'network' | 'control'
   /** Shown to Admins only (no staff role ever sees it, whatever its ticks). */
   adminOnly?: boolean
 }
@@ -48,6 +49,8 @@ export const NAV_ITEMS: NavItem[] = [
   // thing, so at Kinetic this one is called "MNR tracking".
   { label: 'MNR', path: '/mnr-tracking', icon: Container, module: 'freight', only: ['rks', 'kinetic'], labelFor: { kinetic: 'MNR tracking' }, group: 'main' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
+  // RKS change 6 (19 Dec, SQL 1560): Enquiries, under Sales, Admin only (the page and the table refuse staff too)
+  { label: 'Enquiries', path: '/enquiries', icon: Handshake, module: 'freight', group: 'sales', adminOnly: true, only: 'rks' },
   // Finance section (owner dashboard, profit, reports): Admin only (or Finance ticks). Shared with Kinetic since P0.
   { label: 'Finance', path: '/finance', icon: Landmark, module: 'accounts', group: 'finance', adminOnly: true },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, module: 'accounts', group: 'finance' },
