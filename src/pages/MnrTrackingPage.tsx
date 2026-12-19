@@ -15,6 +15,7 @@ import { useInTab } from '../components/ui/inTab'
 import { MnrPendencyReport } from '../components/rks-booking/MnrPendencyReport'
 import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
 import { useCompanyKind } from '../lib/company'
+import { samePlace } from '../lib/rksPendency'
 
 /**
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
@@ -91,13 +92,27 @@ export function MnrTrackingPage() {
 
   const excel = async () => {
     // All: one sheet with the import and the export columns side by side, a Type column first; each row fills its own side
-    const impCols = ['Where', 'Port in', 'Port out', 'CFS in', 'CFS out', 'Empty return', 'Free days end', 'Left']
+    // RKS (Ameya 19 Dec): a booking whose FPOD is not its POD exports "<FPOD> in" and "<FPOD> out" under the port's own name, the same
+    // columns as its MNR page; bookings whose final place is the port keep CFS in and out. Kinetic keeps the fixed CFS columns.
+    const onwardOf = (b: MnrBooking) => isRks && fpodReady && b.type === 'Import' && !samePlace(b.head.pod, b.head.fpod, b.head.pod_port_id, b.head.fpod_port_id)
+    const fpodOf = (b: MnrBooking) => (b.head.fpod ?? '').trim()
+    const impRows = rows.filter((b) => b.type === 'Import')
+    const fpods = [...new Set(impRows.filter(onwardOf).map(fpodOf))].sort()
+    const anyCfs = !isRks || !fpods.length || impRows.some((b) => !onwardOf(b))
+    const mid = [...(anyCfs ? ['CFS in', 'CFS out'] : []), ...fpods.flatMap((f) => [`${f} in`, `${f} out`])]
+    const impCols = ['Where', 'Port in', 'Port out', ...mid, 'Empty return', 'Free days end', 'Left']
     const expCols = ['Empty picked up', 'Stuffed', 'Gated in at POL', 'Loaded', 'Gate-in cut-off', 'POL free days left']
     const both = tab === 'All'
     const cols = [...(both ? ['Type'] : []), 'Booking', 'Route', tab === 'Import' ? 'Customer' : tab === 'Export' ? 'Shipper' : 'Customer or shipper', 'Line', 'Container', 'Container type',
       ...(tab !== 'Export' ? impCols : []), ...(tab !== 'Import' ? expCols : [])]
     const d = (v: string | null) => (v ? bkDate(v, true) : '')
     const list: string[][] = []
+    const midOf = (b: MnrBooking, x: MnrBox) => {
+      const on = onwardOf(b), f = fpodOf(b)
+      return mid.map((label) => on
+        ? (label === `${f} in` ? d(x.fpod_in_on ?? null) : label === `${f} out` ? d(x.fpod_out_on ?? null) : '')
+        : (label === 'CFS in' ? d(x.cfs_in_on) : label === 'CFS out' ? d(x.cfs_out_on) : ''))
+    }
     for (const b of rows) {
       const imp = b.type === 'Import'
       const pol = b.polStopped ? 'Stopped' : b.polLeft === null ? '' : b.polLeft < 0 ? `${-b.polLeft} over` : `${b.polLeft} left`
@@ -105,7 +120,7 @@ export function MnrTrackingPage() {
       const lead = (x: MnrBox | null) => [...(both ? [b.type] : []), b.ref, b.route, b.customer, b.line, x ? shownNo(x.container_no) ?? '' : 'No containers added', x ? x.size_type ?? '' : b.sizes]
       if (b.noBoxes) { list.push([...lead(null), ...side(['No containers added', ...impCols.slice(1).map(() => '')], [...expCols.slice(0, 4).map(() => ''), d(b.head.cutoff_on), ''])]); continue }
       for (const x of b.boxes) list.push([...lead(x),
-        ...side([boxStageOf(x), d(x.port_in_on), d(x.port_out_on), d(x.cfs_in_on), d(x.cfs_out_on), d(x.empty_return_on), d(x.free_ends_on), x.empty_return_on ? '' : leftText(x)],
+        ...side([boxStageOf(x), d(x.port_in_on), d(x.port_out_on), ...midOf(b, x), d(x.empty_return_on), d(x.free_ends_on), x.empty_return_on ? '' : leftText(x)],
           [d(x.empty_pickup_on), d(x.stuffed_on), d(x.gate_in_on), d(x.loaded_on), d(x.cutoff_on), pol])])
     }
     const m = await downloadXlsx({ title: `MNR ${tab}`, ...sheetBrand(companyName, logo), heading: [`MNR ${tab}`, `Date: ${bkDate(today)}`], cols: cols.map((label) => ({ label, group: 'MNR' })), rows: list, noGroups: true }, `MNR_${tab}_${today}.xlsx`)
