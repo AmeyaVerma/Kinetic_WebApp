@@ -67,6 +67,7 @@ type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
 import { useFfKind } from '../../lib/company'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
+import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { money as fmtMoney } from '../../lib/invoiceCalc'
 
 export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean }) {
@@ -295,6 +296,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                           Receipts
                         </Button>
                       )}
+                      <MakeReceiptButton invoiceId={r.id} docKind={r.doc_kind} status={r.status} />
                       {!r.paid_at && !waiting && !bal.has(r.id) && (
                         <Button size="sm" variant="ghost" onClick={() => setPayFor(payFor === r.id ? null : r.id)}>
                           Mark as paid
