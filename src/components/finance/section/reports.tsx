@@ -12,6 +12,9 @@ import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, reportStem, useFinanceAccess } from './financeAccess'
 import { FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 import { profitTone } from '../../../lib/profitTone'
+import { useCompanyKind } from '../../../lib/company'
+import { STAFF_REPORT_BODY } from './StaffFinance'
+import { STAFF_REPORTS } from './staffFinanceCalc'
 
 function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn, profit = false): FinCol<R> {
   return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} profit={profit} /> }
@@ -43,10 +46,18 @@ const SOURCE: Record<'engine' | 'erp' | 'zoho', { text: string; color: string }>
   zoho: { text: 'In Zoho', color: VIZ[6] },
 }
 
+/** 1960 (RKS): the staff reports join the list; on RKS the old TDS pointer to Zoho gives way to the real TDS list. */
+function reportsFor(rks: boolean) {
+  if (!rks) return FINANCE_REPORTS
+  return [...STAFF_REPORTS.map((r) => ({ key: r.key, label: r.label, what: r.what, source: (r.stem === 'fin.purchases' || r.stem === 'fin.payables' ? 'zoho' : 'erp') as 'erp' | 'zoho' })),
+    ...FINANCE_REPORTS.filter((r) => r.key !== 'tds')]
+}
+
 export function ReportsIndex() {
   const f = useFinanceFilters()
   const a = useFinanceAccess()
-  const list = FINANCE_REPORTS.filter((r) => a.see(reportStem(r.key)))
+  const rks = useCompanyKind() === 'rks'
+  const list = reportsFor(rks).filter((r) => a.see(reportStem(r.key)))
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="finance-reports">
       {list.length === 0 && <p className="text-[13px] text-text-muted">No Finance reports are open to you. An Admin can tick them in Detailed access.</p>}
@@ -68,10 +79,11 @@ export function FinanceReport() {
   const { key = '' } = useParams()
   const f = useFinanceFilters()
   const a = useFinanceAccess()
-  const meta = FINANCE_REPORTS.find((r) => r.key === key)
+  const rks = useCompanyKind() === 'rks'
+  const meta = reportsFor(rks).find((r) => r.key === key)
   if (!meta || (a.loaded && !a.see(reportStem(key)))) return <Navigate to={{ pathname: '/finance/reports', search: f.qs }} replace />
   if (!a.loaded) return null
-  const Body = BODY[key]
+  const Body = (rks ? STAFF_REPORT_BODY[key] : undefined) ?? BODY[key]
   return (
     <FinStemScope stem={reportStem(key)}>
     <div className="space-y-3">

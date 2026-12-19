@@ -8,7 +8,7 @@ import { fmtDay } from '../../ui/format'
 import { VIZ } from '../../reports/ops/Charts'
 import { useCurrentUser } from '../../../store/useAuthStore'
 import { useCompanyKind, rksLook } from '../../../lib/company'
-import { FinanceAccessProvider, FIN_PATH_STEM, FIN_REPORT_KEYS, FinRoute, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
+import { FinanceAccessProvider, FIN_PATH_STEM, FinRoute, OVERVIEW_STEMS, finReportKeys, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
 import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
 import { useZohoBooksAccess } from '../../../lib/zohoBooks'
 
@@ -23,6 +23,12 @@ const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZ
 const BankFeed = lazy(() => import('./BankFeed').then((m) => ({ default: m.BankFeed })))
 // 19 Dec (Ameya): Zoho sales and purchases matched to bookings, Admins and Sudarshan only (SQL 1950)
 const ZohoByBooking = lazy(() => import('./ZohoByBooking').then((m) => ({ default: m.ZohoByBooking })))
+// 19 Dec (Ameya): RKS Finance for staff with GP hidden (SQL 1960): Overview, Sales register, debtors, creditors, purchase register
+const FinanceOverview = lazy(() => import('./StaffFinance').then((m) => ({ default: m.FinanceOverview })))
+const SalesRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.SalesRegister })))
+const StaffReceivables = lazy(() => import('./StaffFinance').then((m) => ({ default: m.StaffReceivables })))
+const StaffPayables = lazy(() => import('./StaffFinance').then((m) => ({ default: m.StaffPayables })))
+const PurchaseRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.PurchaseRegister })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
 const InvoicePayments = lazy(() => import('../../invoicing/RksInvoiceReports').then((m) => ({ default: m.RksInvoiceReports })))
 const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
@@ -39,8 +45,10 @@ const BookingMoney = lazy(() => import('./drill').then((m) => ({ default: m.Book
  */
 export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: '', label: 'Home' },
+  { path: 'overview', label: 'Overview' },
   { path: 'booking-profit', label: 'Booking profit' },
   { path: 'sales', label: 'Sales' },
+  { path: 'sales-register', label: 'Sales register' },
   { path: 'receivables', label: 'Receivables' },
   { path: 'invoice-payments', label: 'Invoice payments' },
   { path: 'payables', label: 'Payables' },
@@ -61,7 +69,7 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // P0: Kinetic shares the Finance section (its own company's figures by default)
   if (rksLook(kind) && !a.loaded) return <div className="py-10"><Loading /></div>
-  if (!rksLook(kind) || !a.any || !firstFinancePath(a)) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+  if (!rksLook(kind) || !a.any || !firstFinancePath(a, finReportKeys(kind === 'rks'), kind === 'rks')) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
   return <>{children}</>
 }
 
@@ -69,13 +77,16 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
 function ReportsRoute({ children }: { children: ReactNode }) {
   const a = useFinanceAccess()
   const { search } = useLocation()
-  if (!FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))) return <Navigate to={{ pathname: firstFinancePath(a) ?? '/home', search }} replace />
+  const rks = useCompanyKind() === 'rks'
+  if (!finReportKeys(rks).some((k) => a.see(reportStem(k)))) return <Navigate to={{ pathname: firstFinancePath(a, finReportKeys(rks), rks) ?? '/home', search }} replace />
   return <>{children}</>
 }
 
 export function FinancePage() {
-  const { full } = useFinanceAccess()
+  const a = useFinanceAccess()
+  const { full } = a
   const { pathname } = useLocation()
+  const rks = useCompanyKind() === 'rks'
   return (
     <div className="space-y-4" data-testid="finance-section">
       {/* final decisions: no subtitle line */}
@@ -85,17 +96,21 @@ export function FinancePage() {
       {!pathname.endsWith('/no-dues') && <FilterBar />}
       <Suspense fallback={<div className="py-10"><Loading /></div>}>
         <Routes>
-          <Route index element={<FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
+          {/* 1960: on RKS, someone without the Home box (GP) starts on the Overview, which has no GP */}
+          <Route index element={rks && a.loaded && !a.see('fin.home') && OVERVIEW_STEMS.some((x) => a.see(x)) ? <KeepSearch to="/finance/overview" />
+            : <FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
           {/* final decisions: Overview is part of Home; Agents moved to the SOA page */}
-          <Route path="overview" element={<KeepSearch to="/finance" />} />
+          <Route path="overview" element={rks ? <FinRoute stem={OVERVIEW_STEMS[0]} alt={OVERVIEW_STEMS}><FinanceOverview /></FinRoute> : <KeepSearch to="/finance" />} />
+          {rks && <Route path="sales-register" element={<FinRoute stem="fin.sales_register"><SalesRegister /></FinRoute>} />}
           <Route path="booking-profit" element={<FinRoute stem="fin.booking_profit"><BookingProfit /></FinRoute>} />
           <Route path="sales" element={<FinRoute stem="fin.sales"><Sales /></FinRoute>} />
-          <Route path="receivables" element={<FinRoute stem="fin.receivables"><Receivables /></FinRoute>} />
+          <Route path="receivables" element={<FinRoute stem="fin.receivables">{rks ? <StaffReceivables /> : <Receivables />}</FinRoute>} />
           <Route path="invoice-payments" element={<FinRoute stem="fin.receivables"><InvoicePayments /></FinRoute>} />
-          <Route path="payables" element={<FinRoute stem="fin.payables"><Payables /></FinRoute>} />
-          <Route path="purchases" element={<FinRoute stem="fin.purchases"><Purchases /></FinRoute>} />
+          <Route path="payables" element={<FinRoute stem="fin.payables">{rks ? <StaffPayables /> : <Payables />}</FinRoute>} />
+          <Route path="purchases" element={<FinRoute stem="fin.purchases">{rks ? <PurchaseRegister /> : <Purchases />}</FinRoute>} />
           <Route path="agents" element={<Navigate to="/soa" replace />} />
-          <Route path="bank" element={<BankPage />} />
+          {/* 1960: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
+          <Route path="bank" element={rks ? <FinRoute stem="fin.bank"><BankPage /></FinRoute> : <BankPage />} />
           <Route path="zoho-bookings" element={<ZohoByBooking />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
           {/* change 3 (19 Dec): no-dues certificates per financial year, SQL 1550 */}
@@ -115,8 +130,12 @@ function FinanceMenu() {
   const { qs } = useFinanceFilters()
   const a = useFinanceAccess()
   const zoho = useZohoBooksAccess()
-  const items = FINANCE_MENU.filter((m) => m.path === 'bank' ? a.full : m.path === 'zoho-bookings' ? zoho.show : m.path === 'reports' ? FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))
-    : m.path === '' ? a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview') : a.see(FIN_PATH_STEM[m.path]))
+  const rks = useCompanyKind() === 'rks'
+  const items = FINANCE_MENU.filter((m) => m.path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : m.path === 'zoho-bookings' ? zoho.show
+    : m.path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
+    : m.path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))
+    : m.path === 'sales-register' ? rks && a.see('fin.sales_register')
+    : m.path === '' ? (rks && !a.full ? a.see('fin.home') : a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview')) : a.see(FIN_PATH_STEM[m.path]))
   return (
     <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Finance">
       {items.map((m, i) => (
