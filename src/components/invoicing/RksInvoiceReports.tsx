@@ -13,6 +13,7 @@ import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
+import { PAID_GREEN } from './RksPaidSidebar'
 
 /**
  * RKS invoice and payment reports (SQL 1610 + 1611, Ameya 19 Dec 2026). Shown in Invoicing > Reports and in Finance > Invoice payments.
@@ -214,7 +215,7 @@ export function RksInvoiceReports() {
   }, [gaps, onlyAllowed, doc, party, from, to, q, gapLaneOk])
 
   const pay = (id: string, ref: string | null, currency: string, total: number, partyName: string | null) =>
-    mayPay ? <Button size="sm" onClick={() => setPayFor({ id, ref: ref ?? 'Draft', currency, total, party: partyName })}>Paid</Button> : null
+    mayPay ? <Button size="sm" className={PAID_GREEN} onClick={() => setPayFor({ id, ref: ref ?? 'Draft', currency, total, party: partyName })}>Paid</Button> : null
 
   const filterLine = () => [party && `Customer: ${customers.find((c) => c[0] === party)?.[1] ?? ''}`, pol && `POL: ${pol}`, pod && `POD: ${pod}`,
     view === 'status' && status !== 'All' && `Status: ${status}`, (view === 'status' || view === 'nopay') && doc !== 'All' && `Type: ${doc}`,

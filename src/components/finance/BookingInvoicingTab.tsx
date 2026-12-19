@@ -11,6 +11,7 @@ import { useCompanyKind } from '../../lib/company'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
 import { useTdsLetter } from '../invoicing/TdsLetterStrip'
+import { PAID_GREEN } from '../invoicing/RksPaidSidebar'
 
 /**
  * Screen 13, Booking invoicing. Drop-in for <InvoicingPanel> in the booking's Invoicing tab (same props).
@@ -135,7 +136,7 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
                     <td className="px-3 text-right">
                       {(p.bal > 0.005 || p.word === 'TDS declaration pending') && mayPay
-                        ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">Paid</Button>
+                        ? <Button size="sm" className={rks ? PAID_GREEN : undefined} onClick={() => setPayFor(ri)} data-testid="mark-paid">Paid</Button>
                         : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{mine.length ? 'Payments' : 'View'}</button>}
                     </td>
                   </tr>

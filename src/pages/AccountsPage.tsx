@@ -38,6 +38,7 @@ import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
+import { PAID_GREEN } from '../components/invoicing/RksPaidSidebar'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -558,7 +559,7 @@ export function AccountsPage() {
                           {bal.has(r.id) ? (
                             <span className="inline-flex items-center justify-end gap-2">
                               <button className="font-mono text-link hover:underline" title="Payments on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
-                              {(bal.get(r.id) as number) > 0.005 && <button className="rounded-btn border border-line px-2 py-0.5 font-sans text-[11px] font-semibold text-heading hover:bg-surface-2" data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>Paid</button>}
+                              {(bal.get(r.id) as number) > 0.005 && <button className={`rounded-btn border px-2 py-0.5 font-sans text-[11px] ${PAID_GREEN}`} data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>Paid</button>}
                             </span>
                           ) : <span className="text-muted">—</span>}
                         </td>
