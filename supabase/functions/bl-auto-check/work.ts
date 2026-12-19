@@ -96,27 +96,30 @@ export function bookedCount(v: unknown): number | null {
  * from a draft. Nothing already in Container info is overwritten, and a number already there is never added again.
  */
 export function decideOneDoc(reads: Partial<Record<DocSlot, BlRead | null>>, rows: BoxRow[], booked: unknown = null): OneDocDecision | null {
-  const p = oneDocPlan(reads)
+  const want = bookedCount(booked)
+  const p = oneDocPlan(reads, want)
   if (!p) return null
-  const ops = containerFillOps(rows, p.boxes)
   const have = new Set(rows.map((r) => String(r.container_no ?? '').replace(/\s+/g, '').toUpperCase()))
+  const flags = p.flags.map((f) => `${f.no} is on the ${f.on} but not on the ${f.missing}${have.has(f.no) ? ' (it is already in Container info)' : ', so it was not added to Container info'}`)
+  const from = `from the ${p.from.map((s) => DOC_NAME[s]).join(' and ')}`
+  const flagLines = flags.map((f) => `Container on one document only: ${f}`)
+  // 19 Dec (Ameya: "make sure that the document we are taking containers from, has the same no. of containers as stated in the respective
+  // booking, if not, inform us"): a count that differs holds the fill and is reported; a booking with no number of containers is noted
+  if (p.held) {
+    const countIssue = `${p.held}, so nothing was added`
+    return { from: p.from, ops: [], boxes: [], flags, countIssue, status: 'count differs', detail: [`Container count differs: ${countIssue}`, ...flagLines] }
+  }
+  const ops = containerFillOps(rows, p.boxes)
   const boxes = ops.map((op) => {
     const b = p.boxes.find((x) => x.no === op.no)!
     return { no: b.no, seal: b.seal, type: b.type, packages: b.packages, gross_kg: b.gross_kg, net_kg: b.net_kg, how: (op.kind === 'insert' || !have.has(op.no) ? 'add' : 'fill empty details') as 'add' | 'fill empty details' }
   })
-  const flags = p.flags.map((f) => `${f.no} is on the ${f.on} but not on the ${f.missing}${have.has(f.no) ? ' (it is already in Container info)' : ', so it was not added to Container info'}`)
-  const from = `from the ${p.from.map((s) => DOC_NAME[s]).join(' and ')}`
   const detail = [
     ...(p.boxes.length ? [] : [`no container number found ${from}`]),
     ...boxes.map((b) => `${b.no} ${b.how === 'add' ? 'added' : 'empty details filled'} ${from}`),
-    ...flags.map((f) => `Container on one document only: ${f}`),
+    ...flagLines,
+    ...(p.source === 'container table' ? [`only the numbers listed with a seal, type or weight were taken (other numbers on the page left out)`] : []),
+    ...(want == null ? ['the booking has no number of containers, so the count was not checked'] : []),
   ]
-  // 19 Dec (Ameya: "make sure that the document we are taking containers from, has the same no. of containers as stated in the respective
-  // booking, if not, inform us"): a count that differs holds the fill and is reported; a booking with no number of containers is noted
-  const want = bookedCount(booked)
-  const off = want == null ? [] : p.counts.filter((c) => c.n !== want)
-  const countIssue = off.length ? `${off.map((c) => `the ${DOC_NAME[c.slot]} has ${c.n} container${c.n === 1 ? '' : 's'}`).join(' and ')}, the booking says ${want}, so nothing was added` : null
-  if (countIssue) return { from: p.from, ops: [], boxes, flags, countIssue, status: 'count differs', detail: [`Container count differs: ${countIssue}`, ...flags.map((f) => `Container on one document only: ${f}`)] }
-  if (want == null) detail.push('the booking has no number of containers, so the count was not checked')
-  return { from: p.from, ops, boxes, flags, countIssue: null, status: ops.length ? 'would add' : 'nothing new', detail: detail.length ? detail : [`Container info already has every container ${from}`] }
+  return { from: p.from, ops, boxes, flags, countIssue: null, status: ops.length ? 'would add' : 'nothing new', detail: ops.length || p.boxes.length === 0 ? detail : [`Container info already has every container ${from}`, ...detail.slice(boxes.length)] }
 }

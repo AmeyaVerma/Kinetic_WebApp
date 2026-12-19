@@ -9,7 +9,7 @@
  * reported. A number on one document only is never added. Nothing already in Container info is overwritten.
  */
 import { containerAgreement, ctypeKey } from './blCompare.ts'
-import { containersAnywhere, weightNum, type BlRead } from './blParse.ts'
+import { containersAnywhere, iso6346Ok, weightNum, type BlRead } from './blParse.ts'
 
 /** The Container info code for a type printed on a BL (40'HC -> 40HC), or null when it is not one of the usual codes. */
 export function ctypeCode(v: string | null | undefined): string | null {
@@ -127,35 +127,64 @@ export function containersOnOne(read: BlRead): BothBox[] {
 export interface OneDocPlan {
   /** the documents used: one, or an HBL and an MBL (final or draft) */
   from: DocSlot[]
-  /** the containers to put in Container info */
+  /** the containers to put in Container info (empty when the count is held) */
   boxes: BothBox[]
   /** with two documents: numbers printed on one of them only (never added) */
   flags: { no: string; on: string; missing: string }[]
-  /** how many valid container numbers each document used prints (Ameya: the count must match the booking's) */
-  counts: { slot: DocSlot; n: number }[]
+  /** the valid container numbers each document prints: anywhere on it, and in its container table */
+  counts: { slot: DocSlot; all: number; table: number }[]
+  /** which numbers were taken: every number on the document(s), or only those listed with a seal, type or weight (a stray number left out) */
+  source: 'all numbers' | 'container table'
+  /** set when the count differs from the booking's number of containers: nothing is added and this says why */
+  held: string | null
 }
+
+/**
+ * The valid container numbers a document lists as containers: printed with a seal, type, package count or weight beside them, each once.
+ * A number with none of these (one in the remarks, the clauses or "previous unit") is left out.
+ */
+export function tableNos(read: BlRead): string[] {
+  return [...new Set((read.containers ?? []).filter((c) => c.seal || c.type || c.packages || c.gross_kg || c.net_kg)
+    .map((c) => noOf(c.no).replace(/[^A-Z0-9]/g, '')).filter((n) => iso6346Ok(n)))]
+}
+
+const plural = (n: number) => `${n} container${n === 1 ? '' : 's'}`
 
 /**
  * The containers for a booking that has no read HBL and MBL pair. With an HBL (final, else draft) and an MBL (final, else draft), the rule
  * for two BLs holds: only containers printed on both are added, and one printed on just one of them is flagged. With one document only,
- * every valid container number on it is added. null when the booking has both a read HBL and a read MBL (the pair check owns it) or no
- * readable document at all.
+ * its container numbers are added. null when the booking has both a read HBL and a read MBL (the pair check owns it) or no readable
+ * document at all.
+ * 19 Dec (Ameya: "make sure the document has the same no. of containers that the booking does and takes only those containers, doesnt
+ * repeat a same container"): with the booking's number of containers (want), the numbers are taken only when their count is exactly that.
+ * Every valid number on the page is tried first; when that count is off (a stray number in remarks or the clauses), the numbers listed
+ * with a seal, type or weight are tried; when neither matches, nothing is added and held says what was found. Each number is taken once.
  */
-export function oneDocPlan(reads: Partial<Record<DocSlot, BlRead | null | undefined>>): OneDocPlan | null {
+export function oneDocPlan(reads: Partial<Record<DocSlot, BlRead | null | undefined>>, want: number | null = null): OneDocPlan | null {
   const ok = (s: DocSlot) => { const r = reads[s]; return r && !r._scanned ? r : null }
   if (ok('HBL') && ok('MBL')) return null
   const hs: DocSlot | null = ok('HBL') ? 'HBL' : ok('HBL_DRAFT') ? 'HBL_DRAFT' : null
   const ms: DocSlot | null = ok('MBL') ? 'MBL' : ok('MBL_DRAFT') ? 'MBL_DRAFT' : null
+  const countOf = (s: DocSlot) => ({ slot: s, all: containersAnywhere(ok(s)!).length, table: tableNos(ok(s)!).length })
   if (hs && ms) {
-    const on = containersOnBoth(ok(hs)!, ok(ms)!)
-    return {
-      from: [hs, ms], boxes: on.both,
-      flags: [...on.onlyFirst.map((no) => ({ no, on: DOC_NAME[hs], missing: DOC_NAME[ms] })), ...on.onlySecond.map((no) => ({ no, on: DOC_NAME[ms], missing: DOC_NAME[hs] }))],
-      counts: [{ slot: hs, n: containersAnywhere(ok(hs)!).length }, { slot: ms, n: containersAnywhere(ok(ms)!).length }],
-    }
+    const h = ok(hs)!; const m = ok(ms)!
+    const on = containersOnBoth(h, m)
+    const flags = [...on.onlyFirst.map((no) => ({ no, on: DOC_NAME[hs], missing: DOC_NAME[ms] })), ...on.onlySecond.map((no) => ({ no, on: DOC_NAME[ms], missing: DOC_NAME[hs] }))]
+    const counts = [countOf(hs), countOf(ms)]
+    const shared = on.both.map((b) => b.no)
+    const tb = tableNos(h).filter((n) => tableNos(m).includes(n))
+    if (want == null || shared.length === want) return { from: [hs, ms], boxes: on.both, flags, counts, source: 'all numbers', held: null }
+    if (tb.length === want) return { from: [hs, ms], boxes: on.both.filter((b) => tb.includes(b.no)), flags, counts, source: 'container table', held: null }
+    return { from: [hs, ms], boxes: [], flags, counts, source: 'all numbers', held: `the ${DOC_NAME[hs]} and ${DOC_NAME[ms]} have ${plural(shared.length)} in common, the booking says ${want}` }
   }
   const one = hs ?? ms
   if (!one) return null
-  const boxes = containersOnOne(ok(one)!)
-  return { from: [one], boxes, flags: [], counts: [{ slot: one, n: boxes.length }] }
+  const r = ok(one)!
+  const all = containersOnOne(r)
+  const tab = tableNos(r)
+  const counts = [countOf(one)]
+  if (want == null || all.length === want) return { from: [one], boxes: all, flags: [], counts, source: 'all numbers', held: null }
+  if (tab.length === want) return { from: [one], boxes: all.filter((b) => tab.includes(b.no)), flags: [], counts, source: 'container table', held: null }
+  const seen = all.length === tab.length ? plural(all.length) : `${plural(all.length)} (${tab.length} listed with a seal, type or weight)`
+  return { from: [one], boxes: [], flags: [], counts, source: 'all numbers', held: `the ${DOC_NAME[one]} has ${seen}, the booking says ${want}` }
 }
