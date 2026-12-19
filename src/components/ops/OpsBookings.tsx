@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
+import { freightDraftFrom, loadQuoteRequest } from '../../lib/quoteRequests'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
 import { RksBookingWizard } from '../ff/RksBookingWizard'
@@ -127,8 +128,18 @@ export function OpsBookings() {
     const a = params.get('newAgent')
     const drop = (...ks: string[]) => setParams((p) => { const n = new URLSearchParams(p); ks.forEach((k) => n.delete(k)); return n }, { replace: true })
     const enq = params.get('fromEnquiry')
+    const fq = params.get('fromQuote')
     if (a) { setAgentPrefill(a); setWizardOpen(true); drop('newAgent') }
     else if (params.get('new') === '1') { setWizardOpen(true); drop('new') }
+    else if (fq) {
+      // Quote requests (SQL 1800, Kinetic): Convert to booking opens New booking filled from the request
+      drop('fromQuote')
+      void loadQuoteRequest(fq).then((q) => {
+        if (!q) return
+        setDraft({ id: '', title: '', step: 1, payload: freightDraftFrom(q), created_by_name: null, updated_at: '' })
+        setWizardOpen(true)
+      })
+    }
     else if (enq) {
       // RKS change 6 (19 Dec): Convert to booking on an enquiry (Admin only) opens New booking filled from it
       drop('fromEnquiry')

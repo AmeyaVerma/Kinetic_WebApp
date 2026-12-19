@@ -18,6 +18,7 @@ import { useDataStore } from '../store/useDataStore'
 import { deriveStatus } from '../lib/milestones'
 import { fmtDate } from '../lib/dates'
 import { supabase } from '../lib/supabaseClient'
+import { loadQuoteRequest, nvoccDraftFrom } from '../lib/quoteRequests'
 import { useKlMoney } from '../lib/klMoney'
 import { useAccess } from '../lib/access'
 import { profitTone } from '../lib/profitTone'
@@ -93,6 +94,16 @@ export function NvoccPage() {
   // the Bookings page's "New NVOCC booking" arrives as ?new=1
   useEffect(() => {
     if (params.get('new') === '1') { setWizardOpen(true); setParams((p) => { const n = new URLSearchParams(p); n.delete('new'); return n }, { replace: true }) }
+    // Quote requests (SQL 1800): Convert to booking arrives as ?fromQuote=<id> and opens New NVOCC booking filled from the request
+    const fq = params.get('fromQuote')
+    if (fq) {
+      setParams((p) => { const n = new URLSearchParams(p); n.delete('fromQuote'); return n }, { replace: true })
+      void loadQuoteRequest(fq).then((q) => {
+        if (!q) return
+        setDraft({ id: '', title: '', step: 1, payload: nvoccDraftFrom(q), created_by_name: null, updated_at: '' })
+        setWizardOpen(true)
+      })
+    }
   }, [params, setParams])
 
   // A Home card link (?show=arriving|open|water) opens exactly what the card counted; then remembered and saved views are not used

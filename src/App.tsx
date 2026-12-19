@@ -53,6 +53,7 @@ const PartiesMasterPage = lazy(() => import('./pages/master/PartiesMasterPage').
 const AddPartyPage = lazy(() => import('./pages/master/AddPartyPage').then((m) => ({ default: m.AddPartyPage })))
 const ImportPage = lazy(() => import('./pages/master/ImportPage').then((m) => ({ default: m.ImportPage })))
 const EnquiriesPage = lazy(() => import('./pages/EnquiriesPage').then((m) => ({ default: m.EnquiriesPage })))
+const QuoteRequestsPage = lazy(() => import('./pages/QuoteRequestsPage').then((m) => ({ default: m.QuoteRequestsPage })))
 const PartyDetailPage = lazy(() => import('./pages/master/PartyDetailPage').then((m) => ({ default: m.PartyDetailPage })))
 const VendorsHubPage = lazy(() => import('./pages/master/VendorsHubPage').then((m) => ({ default: m.VendorsHubPage })))
 const AgentsMasterPage = lazy(() => import('./pages/master/AgentsMasterPage').then((m) => ({ default: m.AgentsMasterPage })))
@@ -315,6 +316,8 @@ export default function App() {
           <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
           {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />
+          {/* 19 Dec features list section 2 (SQL 1800): Quote requests, Kinetic only for now (RKS keeps its screens until it switches them on) */}
+          <Route path="/quotes" element={kind === 'kinetic' ? <QuoteRequestsPage /> : <Navigate to="/home" replace />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />

@@ -106,6 +106,8 @@ export const KL_NAV_GROUPS: { key: KlNavGroup; title?: string; divider?: boolean
 
 export const KL_NAV: KlNavItem[] = [
   { label: 'Home', path: '/home', icon: House, modules: ['home'], group: 'main' },
+  // 19 Dec features list section 2 (SQL 1800): customers ask for a quote, sales send it; anyone who sees NVOCC or freight bookings
+  { label: 'Quote requests', path: '/quotes', icon: Handshake, modules: ['nvocc', 'freight'], group: 'main' },
   { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
   { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'nvocc', also: ['/master/containers'] },
   { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention', '/fleet/moves'] },

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link } from 'react-router-dom'
 import { Check, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { markBooked } from '../../lib/quoteRequests'
 import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { FfMode, FfShipment } from '../../lib/types'
@@ -52,6 +53,8 @@ interface Form {
   rates: RateRow[]
   /** RKS change 6 (19 Dec): set when the form was opened by an enquiry's Convert to booking; the booking is linked back on Confirm. */
   enquiryId: string
+  /** Kinetic quote requests (SQL 1800): the request this booking comes from; empty otherwise (RKS never sets it). */
+  quoteRequestId?: string
 }
 const empty = (): Form => ({
   bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), customerRef: '', notes: '',
@@ -230,6 +233,11 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
           if (r.error) warn.push(`rates: ${r.error.message}`)
         }
       }
+    }
+    // Quote requests (SQL 1800): a booking made from a quote request marks it Booked (its enquiry turns Won in the database)
+    if (dbId && form.quoteRequestId) {
+      const e = await markBooked(form.quoteRequestId, 'ff', dbId, out.id)
+      if (e) warn.push(`link to the quote request: ${e}`)
     }
     // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won (Admin only: the table refuses staff)
     if (dbId && form.enquiryId && admin) {

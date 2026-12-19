@@ -10,6 +10,7 @@ import { BkCard, AdminOnlyTag, Chip, bkDate, todayIst, useIsAdmin } from '../rks
 import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { markBooked } from '../../lib/quoteRequests'
 import { isUuid } from '../../lib/uuid'
 import type { Booking, ChargeLine, ContainerLineItem } from '../../lib/types'
 import {
@@ -54,8 +55,11 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
   const name: NvStep = steps[Math.min(step, steps.length - 1)]
   const set = useCallback(<K extends keyof NvForm>(k: K, v: NvForm[K]) => { dirty.current = true; setDraftMsg(''); setForm((f) => ({ ...f, [k]: v })) }, [])
 
+  // Quote requests (SQL 1800): a booking made from a quote request is linked back to it, which marks the request Booked
+  const quoteRequestId = useRef<string | null>(null)
   useEffect(() => {
     if (!open) return
+    quoteRequestId.current = typeof draft?.payload?.quoteRequestId === 'string' ? draft.payload.quoteRequestId : null
     const saved = draft?.payload?.kind === 'nvocc' && draft.payload.form && typeof draft.payload.form === 'object' ? draft.payload.form as Partial<NvForm> : null
     setForm(saved ? { ...emptyNvForm(todayIst()), ...saved } : emptyNvForm(todayIst()))
     setStep(saved ? Math.max(0, Math.min((draft?.step ?? 1) - 1, steps.length - 1)) : 0)
@@ -70,7 +74,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
     const f: NvForm = { ...form, charges: [] }
     const row = {
       title: `${f.customer.name.trim() || 'New NVOCC booking'}${f.loading.name || f.destination.name ? `: ${f.loading.name || '?'} to ${f.destination.name || '?'}` : ''}`.slice(0, 160),
-      step: step + 1, payload: { kind: 'nvocc', form: f }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
+      step: step + 1, payload: { kind: 'nvocc', form: f, ...(quoteRequestId.current ? { quoteRequestId: quoteRequestId.current } : {}) }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
     }
     const res = draftId
       ? await supabase.from('rks_booking_drafts').update(row).eq('id', draftId)
@@ -177,6 +181,10 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
       }
     }
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
+    if (quoteRequestId.current) {
+      const e = await markBooked(quoteRequestId.current, 'nvocc', dbId, ref)
+      if (e) warn.push(`link to the quote request (${e})`)
+    }
     dirty.current = false
     setBusy(false)
     if (warn.length) window.alert(`Booking ${ref} is saved. Not saved: ${warn.join('; ')}. Add them on the booking.`)

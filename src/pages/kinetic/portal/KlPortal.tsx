@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Home, PlusCircle, Receipt, FileText, Boxes, ArrowLeftRight, ClipboardList, FilePen, Landmark, MessageSquare, Bell, Building2, UserCog } from 'lucide-react'
+import { Home, PlusCircle, Receipt, FileText, Boxes, ArrowLeftRight, ClipboardList, FilePen, Landmark, MessageSquare, Bell, Building2, UserCog, FileSignature } from 'lucide-react'
 import { useAuthStore, type AppUser } from '../../../store/useAuthStore'
 import { PortalTermsGate } from '../../../components/portal/PortalTermsGate'
 import { rows, type AgentBooking, type CustBooking, type PortalMe } from './klPortal'
@@ -13,6 +13,7 @@ import { ProfilePage } from '../../../components/portalShell/PortalProfile'
 import { loadPortalRole, loadPortalTenant } from '../../../components/portalShell/portalApi'
 import { applyPortalTab } from '../../../lib/portalHost'
 import { roleCan, type PortalArea } from '../../../lib/portalRoles'
+import { PortalQuotes } from './PortalQuotes'
 
 /**
  * Portal phase 4 and 7: a Kinetic customer or agent gets the pack's frame (rail, top bar, phone bottom bar) in Kinetic
@@ -25,6 +26,8 @@ interface KlPage { tab: string; path: string; label: string; page: string; icon:
 const CUSTOMER_PAGES: KlPage[] = [
   { tab: 'bookings', path: '/', label: 'My bookings', page: 'My bookings', icon: Home, primary: true },
   { tab: 'request', path: '/request', label: 'Request a booking', page: 'Request a booking', icon: PlusCircle, needs: 'operations' },
+  // 19 Dec features list section 2 (SQL 1800): ask for a quote, see it, accept or decline it
+  { tab: 'quotes', path: '/quotes', label: 'Quotes', page: 'Quotes', icon: FileSignature },
   { tab: 'invoices', path: '/invoices', label: 'Invoices', page: 'Invoices', icon: Receipt, primary: true },
   { tab: 'documents', path: '/documents', label: 'Documents', page: 'Documents', icon: FileText, primary: true },
   { tab: 'boxes', path: '/boxes', label: 'Boxes with me', page: 'Boxes with me', icon: Boxes, primary: true },
@@ -87,6 +90,7 @@ function KlCustomerFrame({ user, me }: { user: AppUser; me: PortalMe }) {
     <PortalShell company="kinetic" portal="customer" partyName={me.partyName ?? ''} userName={user.name || user.email} menu={menu} onSignOut={() => void signOut()}>
       <PortalTermsGate />
       {current.tab === 'requests' ? <RequestsPage company="kinetic" tenantId={tenantId} refs={refs} canWrite={roleCan(role, 'requests')} />
+        : current.tab === 'quotes' ? <PortalQuotes canAsk={roleCan(role, 'operations')} />
         : current.tab === 'notifications' ? <NotificationsPage company="kinetic" note="Updates about your own bookings." />
         : current.tab === 'profile' ? <ProfilePage company="kinetic" tenantId={tenantId} savedParties />
         : <CustomerPortal me={me} userId={user.id} tab={current.tab} navKey={key} onTab={(k) => navigate(pages.find((p) => p.tab === k)?.path ?? '/')} />}
