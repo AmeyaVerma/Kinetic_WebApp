@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { docsMissingChanged } from './docsMissing'
 
 /**
  * 1500 (19 Dec, Siddharth change 1): a party's KYC status by its firm type. Full = every must-have paper, Partial = half or more,
@@ -23,6 +24,7 @@ const isUuid = (v: string | null | undefined): v is string => !!v && /^[0-9a-f-]
 export function kycChanged(partyId: string) {
   cache.delete(partyId)
   window.dispatchEvent(new CustomEvent(EVENT, { detail: partyId }))
+  docsMissingChanged() // 1530: a KYC change can clear a proforma's Docs missing list
 }
 
 export async function fetchKyc(ids: string[]): Promise<Map<string, KycSummary>> {

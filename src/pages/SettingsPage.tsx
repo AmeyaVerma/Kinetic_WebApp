@@ -33,6 +33,7 @@ import { CfsMailSettings } from '../components/master/CfsMailSettings'
 import { BlCheckRulesSection } from '../components/settings/BlCheckRulesSection'
 import { BlLayoutHintsSection } from '../components/settings/BlLayoutHintsSection'
 import { BlSyncAllSection } from '../components/settings/BlSyncAllSection'
+import { DocsRequiredSection } from '../components/settings/DocsRequiredSection'
 import { supabase } from '../lib/supabaseClient'
 import type { ThemeMode } from '../store/useUiStore'
 import { SafetyPage } from './admin/SafetyPage'
@@ -155,7 +156,7 @@ export function SettingsPage() {
         {tab === 'email' && isAdmin && <CfsMailSettings />}
         {/* Part 7 (18 Dec): Kinetic's CRO, arrival notice and DO mails, opened from an NVOCC booking's Send menu */}
         {tab === 'email' && isAdmin && kinetic && <KlMailTemplatesSettings />}
-        {tab === 'documents' && isAdmin && rks && <div className="space-y-4"><BlCheckRulesSection /><BlSyncAllSection rks={rks} /><BlLayoutHintsSection /></div>}
+        {tab === 'documents' && isAdmin && rks && <div className="space-y-4"><DocsRequiredSection /><BlCheckRulesSection /><BlSyncAllSection rks={rks} /><BlLayoutHintsSection /></div>}
         {tab === 'integrations' && isAdmin && (
           <>
             {/* RKS final (241): Zoho Books lives here at RKS, so Zoho is in one place. */}

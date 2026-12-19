@@ -8,6 +8,7 @@ import { openInTab } from '../../lib/openFile'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { Button } from '../ui/Button'
+import { docsMissingChanged } from '../../lib/docsMissing'
 
 /**
  * Change 2 (19 Dec 2026, SQL 1520). His approved rule: when the customer's receipt is short by about the TDS rate on the taxable amount,
@@ -59,6 +60,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged }: { ff?: { id: s
     setBusy(false)
     if (error) { setMsg(error.message); return }
     setMsg('TDS letter uploaded. The Tax Invoice can now be made, viewed and downloaded.')
+    docsMissingChanged()
     onChanged()
   }
 
