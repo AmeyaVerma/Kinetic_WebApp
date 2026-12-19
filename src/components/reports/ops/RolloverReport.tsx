@@ -4,7 +4,7 @@ import { Panel, RankBars, Tile, VIZ } from './Charts'
 import { ReportTable, type Col } from './ReportTable'
 import { scoped, type Scope } from './ReadyReports'
 import { fyLabel, type OpsRow } from './opsReportData'
-import { loadAllRollovers, reasonLabel, type Rollover } from '../../../lib/rollovers'
+import { faultLabel, loadAllRollovers, reasonLabel, type Rollover } from '../../../lib/rollovers'
 
 /**
  * RKS change 7 (19 Dec, SQL 1570): the Roll-overs tab in Reports. Every roll-over saved on a booking's lifecycle, for the bookings
@@ -74,12 +74,12 @@ export function RolloverReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
   const listRows = items.map((x) => ({
     id: x.b.id, ref: x.b.ref, date: x.r.rolled_at.slice(0, 10), where: x.port, agent: x.agent, line: x.line,
     from: vv(x.r.old_vessel, x.r.old_voyage), to: vv(x.r.new_vessel, x.r.new_voyage),
-    reason: `${x.r.reason_group}: ${reasonLabel(x.r.reason)}`, days: x.r.days_added ?? '', comment: x.r.comment ?? '', by: x.r.rolled_by_name ?? '',
+    reason: `${x.r.reason_group}: ${reasonLabel(x.r.reason)}`, fault: faultLabel(x.r.at_fault), days: x.r.days_added ?? '', comment: x.r.comment ?? '', by: x.r.rolled_by_name ?? '',
   }))
   const listCols: Col[] = [
     { key: 'ref', label: 'Booking', render: (r) => <Link className="text-accent hover:underline" to={`/freight/${r.id}?tab=lifecycle`}>{r.ref}</Link> },
     { key: 'date', label: 'Rolled on' }, { key: 'where', label: 'Where' }, { key: 'agent', label: 'Agent' }, { key: 'line', label: 'Line' },
-    { key: 'from', label: 'Old vessel' }, { key: 'to', label: 'New vessel' }, { key: 'reason', label: 'Reason' },
+    { key: 'from', label: 'Old vessel' }, { key: 'to', label: 'New vessel' }, { key: 'reason', label: 'Reason' }, { key: 'fault', label: 'At fault' },
     { key: 'days', label: 'Days added', num: true, render: (r) => (r.days === '' ? '—' : String(r.days)) }, { key: 'comment', label: 'Comment' }, { key: 'by', label: 'By' },
   ]
   const agentLa = group(la, (x) => x.agent).sort((a, b) => b.rolls - a.rolls)
