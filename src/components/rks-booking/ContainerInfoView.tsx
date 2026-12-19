@@ -14,6 +14,7 @@ import { OneDocFlagFor } from './OneDocFlag'
 import { samePlace } from '../../lib/rksPendency'
 import { useCompanyKind } from '../../lib/company'
 import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
+import { useClosedDateGrant } from '../../lib/closedDateGrant'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -53,7 +54,8 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const user = useCurrentUser()
   // 19 Dec: a closed booking (closed_at, no edit window) takes dates only from an Admin (guard_closed_booking); show it read-only with why
-  const locked = bookingLockedFor(f, String(user?.role) === 'admin')
+  const grant = useClosedDateGrant() // SQL 1991
+  const locked = bookingLockedFor(f, String(user?.role) === 'admin') && !grant
   const canEdit = canSetContainerDates(user?.role) && !f.lcClosed && !locked // 1212: any staff login, no tick
   const [rows, setRows] = useState<Row[] | null>(null)
   // SQL 1612 (Ameya 19 Dec): a booking whose FPOD is not its POD (Nhava Sheva, then ICD TUMB) records "<FPOD> in" and "<FPOD> out"

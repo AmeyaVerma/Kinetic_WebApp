@@ -9,14 +9,15 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:roles": "node tests/roles/run.mjs",
-    "check": "tsc -b && oxlint src/ && vite build && node tests/pdf/colourMode.test.mjs && node tests/invoice/calc.test.mjs && node tests/invoice/delete.test.mjs && node tests/receipts/calc.test.mjs && node tests/popover/run.mjs && node tests/savefeedback/run.mjs && node tests/home/run.mjs && node tests/mnr/run.mjs && node tests/soa/run.mjs && node tests/ledger/run.mjs && node tests/export/run.mjs && node tests/kinetic/run.mjs && node tests/portal/run.mjs && node tests/booking/readback.mjs && node tests/smoke/run.mjs && node tests/roles/run.mjs && node tests/zoho/bank-feed.test.mjs && node tests/zoho/books-sync.test.mjs",
+    "check": "tsc -b && oxlint src/ && vite build && node tests/pdf/colourMode.test.mjs && node tests/invoice/calc.test.mjs && node tests/invoice/delete.test.mjs && node tests/receipts/calc.test.mjs && node tests/popover/run.mjs && node tests/savefeedback/run.mjs && node tests/home/run.mjs && node tests/mnr/run.mjs && node tests/soa/run.mjs && node tests/ledger/run.mjs && node tests/export/run.mjs && node tests/kinetic/run.mjs && node tests/portal/run.mjs && node tests/booking/readback.mjs && node tests/smoke/run.mjs && node tests/roles/run.mjs && node tests/zoho/bank-feed.test.mjs && node tests/zoho/books-sync.test.mjs && node tests/finance/staff-calc.test.mjs",
     "test:booking": "node tests/booking/rebate.test.mjs && node tests/home/run.mjs && node tests/soa/run.mjs && node tests/booking/readback.mjs",
     "test:smoke": "node tests/smoke/run.mjs",
     "test:mnr": "node tests/mnr/run.mjs",
     "test:bl": "node tests/booking/bl-reader.test.mjs && node tests/booking/bl-sync.test.mjs && node tests/booking/bl-auto.test.mjs && node tests/booking/bl-auto-server.test.mjs && node tests/booking/bl-one-doc.test.mjs",
     "bl:shared": "node scripts/bl-shared.mjs",
     "test:zoho-feed": "node tests/zoho/bank-feed.test.mjs",
-    "test:zoho-books": "node tests/zoho/books-sync.test.mjs"
+    "test:zoho-books": "node tests/zoho/books-sync.test.mjs",
+    "test:staff-finance": "node tests/finance/staff-calc.test.mjs && bash tests/finance/staff-db.sh"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.2.8",
