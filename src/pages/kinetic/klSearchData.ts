@@ -21,8 +21,10 @@ let agentCache: Cached<KlAgentRow> | null = null
 
 function cached<T>(c: Cached<T> | null, key: string, ttl: number, load: () => Promise<T[]>): Cached<T> {
   if (c && c.key === key && Date.now() - c.at < ttl) return c
-  const rows = load().catch(() => [] as T[])
-  return { key, at: Date.now(), rows }
+  const next: Cached<T> = { key, at: Date.now(), rows: Promise.resolve([] as T[]) }
+  // A failed read is not kept: the next search asks again.
+  next.rows = load().catch(() => { next.at = 0; return [] as T[] })
+  return next
 }
 
 /** Read up to 5,000 rows in pages of 1,000 (the database hands out 1,000 at a time). */
