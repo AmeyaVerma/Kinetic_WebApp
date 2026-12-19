@@ -25,6 +25,7 @@ import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './u
 import { RollMarkers, RollOverForm } from './RollOver'
 import { useTranshipVessels } from './useTranshipVessels'
 import { loadRollovers, type Rollover } from '../../lib/rollovers'
+import { askText } from '../ui/askText'
 
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
@@ -160,6 +161,20 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   }
   const tick = async (s: BkStep, on: string, note: string | null) => {
     setBusy(true); setMsg(null)
+    // 2160 (Ameya 20 Dec, "DO payment check"): on RKS the DO goes to the CHA only once the booking is paid. Staff are stopped with the
+    // invoice numbers still open; an Admin can release anyway with a reason (kept in the tick's note). The database checks it again.
+    if (s.code === 'imp_do_release_cha') {
+      const { data: block, error: bErr } = await supabase.rpc('rks_do_release_block', { p_ff: f.dbId })
+      const why = !bErr && typeof block === 'string' ? block : ''
+      if (why && !admin) { setBusy(false); setMsg({ text: `DO not released. ${why} The DO goes to the CHA once the booking is paid; an Admin can release it with a reason.`, bad: true }); return true }
+      if (why && admin && !(note ?? '').trim()) {
+        setBusy(false)
+        const reason = await askText(`${why} Release the DO anyway?`, { label: 'Reason for releasing without full payment (kept in the history)', okLabel: 'Release DO' })
+        if (!reason || !reason.trim()) { setMsg({ text: 'DO not released.', bad: true }); return true }
+        note = reason.trim()
+        setBusy(true)
+      }
+    }
     const { error } = await supabase.rpc('tick_ff_step', { p_ff: f.dbId, p_step: s.id, p_date: on, p_note: note })
     setBusy(false)
     if (error) { setMsg({ text: error.message, bad: true }); return false }

@@ -14,6 +14,8 @@ import { profitTone } from '../../lib/profitTone'
 import { useCompanyKind } from '../../lib/company'
 import { useZohoBooksAccess } from '../../lib/zohoBooks'
 import { Link } from 'react-router-dom'
+import { CutoffWarning } from './CutoffWarning'
+import { cutoffDay } from '../../lib/rksCutoff'
 import { ArrowUpRight } from 'lucide-react'
 
 /** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
@@ -142,11 +144,14 @@ function RouteCard({ f }: { f: FfShipment }) {
         {f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} wrap />}
         <Fact label="POL ETD" value={bkDate(f.polEtd)} />
         <Fact label="POD ETA" value={bkDate(f.podEta)} />
+        {/* Ameya 20 Dec: exports carry a gate-in cut-off, entered with the vessel */}
+        {f.bookingType === 'Export' && f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Gate-in cut-off" value={bkDate(cutoffDay(f.plannedCyCutoff))} />}
         {/* final decisions 14 Dec: when FPOD differs from POD, FPOD ETA shows as well as POD ETA */}
         {fpodDiffers(f) && <Fact label="FPOD ETA" value={bkDate(f.fpodEta)} />}
         <Fact label="Incoterm" value={f.incoterm} />
         <Fact label="Free days at destination" value={freeDaysText(f, free)} wrap />
       </div>
+      <CutoffWarning shipment={f} className="mt-3" />
       {(lineUrl || trackUrl) && (
         <div className="mt-3 flex flex-wrap gap-3 text-[12px]">
           {lineUrl && <a className="bk-link" href={lineUrl} target="_blank" rel="noopener noreferrer">Track with the line</a>}
