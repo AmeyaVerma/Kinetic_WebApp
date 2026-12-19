@@ -30,3 +30,17 @@ and agent, average agent lag, strongest agents and customers per lane).
 2. Reports: an admin-only "Enquiries" tab in src/components/reports/ops/OpsReports.tsx: win rate + loss reasons by lane, customer,
    agent; average agent lag per agent (from OpsRow.agentLagDays); strongest agents and customers per lane; capacity vs given.
 3. Check live after Vercel deploys (log in as Admin; staff must not see Sales/Enquiries).
+
+## Done (session 2, 19 Dec ~7:35 AM IST), no new SQL (1561-1569 still free)
+- `src/components/enquiries/enquiryStats.ts`: pure numbers (winBy, totalsOf, lossCounts, agentLag, averageLag, strongestPerLane,
+  givenPerMonth = boxes booked in the last 12 months / months since their first booking in that window, max 12).
+- Party page tab "Enquiries" (`PartyEnquiriesTab.tsx`): Admin only and RKS only (same as the menu). Capacity box (saveCapacity),
+  "They give us" boxes a month, our share of their volume, tiles (Enquiries/Open/Won/Lost/Win rate/Enquiries : bookings),
+  Lanes (enquiries, won, lost, win rate, bookings, boxes booked), loss reasons, shippers (enquiries · bookings), enquiry list
+  (links /enquiries?open=<id>), Add enquiry with the customer filled. Opens directly with /master/parties/<code>?tab=enquiries.
+  Bookings matched by booking_party_id (all 58 live RKS bookings have it), else by name.
+- Reports tab "Enquiries" (`EnquiryReports.tsx`, Admin only, RKS only): tiles, win rate table switchable by lane/customer/agent
+  with main loss reason, loss reasons bars, agent lag bars + table, strongest agent and customer per lane (by TEU share, with that
+  agent's lag and the lane's win rate), enquiries lost on rate (quoted vs wanted, gap), customer capacity vs given.
+  Enquiries follow the page's FY/month/direction/customer/agent/POL/POD by enquiry date; Line filter does not apply to enquiries.
+- Live data 19 Dec: 0 enquiries and 0 capacities yet, so those parts show their empty text; agent lag and lane strength have data.
