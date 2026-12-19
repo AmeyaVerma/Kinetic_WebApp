@@ -24,6 +24,7 @@ import { useAccess } from '../lib/access'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
+import { ZohoBillMatches, ZohoPaymentQueue } from '../components/invoicing/ZohoSuggestions'
 import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
 import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
@@ -412,10 +413,12 @@ export function AccountsPage() {
             onChange={setHubTab}
           />
           {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
-          {/* card review (Ameya 20 Dec): Zoho only on Finance. RKS: bank lines to match and Zoho's payment queue are on Finance > Invoice payments,
-              the Zoho bill matches on Finance > Payables. Other companies keep the bank matching here. */}
-          {hubTab === 'ageing' && !rks && access.can('acc.zoho.use') && <ZohoBankMatching />}
+          {/* Final decisions: the "Bank lines to match" card lives on the Receipts and ageing tab. Ameya (20 Dec): working Zoho tools stay where
+              they are; only Zoho reports and cards are kept to Finance */}
+          {hubTab === 'ageing' && access.can('acc.zoho.use') && <ZohoBankMatching />}
+          {hubTab === 'ageing' && rks && access.can('acc.zoho.use') && <ZohoPaymentQueue />}
           {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}
+          {hubTab === 'payables' && rks && access.can('acc.zoho.use') && <ZohoBillMatches />}
           {hubTab === 'reports' && (isAdmin || access.can('acc.invoices.view')) && <RksInvoiceReports />}
           {hubTab === 'fx' && <FxRatesPage />}
           {hubTab === 'zoho' && <ZohoSyncPage />}
