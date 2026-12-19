@@ -546,7 +546,10 @@ export function AccountsPage() {
                       {companyKind === 'rks' && show('balance') && (
                         <td className="px-3 py-3 text-right text-xs">
                           {bal.has(r.id) ? (
-                            <button className="font-mono text-link hover:underline" title="Receipts on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
+                            <span className="inline-flex items-center justify-end gap-2">
+                              <button className="font-mono text-link hover:underline" title="Payments on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
+                              {(bal.get(r.id) as number) > 0.005 && <button className="rounded-btn border border-line px-2 py-0.5 font-sans text-[11px] font-semibold text-heading hover:bg-surface-2" data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>Paid</button>}
+                            </span>
                           ) : <span className="text-muted">—</span>}
                         </td>
                       )}

@@ -30,6 +30,7 @@ import { addDays, loadCreditDays } from '../../lib/creditDays'
 import { useIsAdmin } from '../finance/shared'
 import { fitWidth } from '../../lib/fitWidth'
 import { ReceiptsDialog } from './ReceiptsDialog'
+import { useRksTaxCheck, pendingLine } from './RksPaidSidebar'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -182,6 +183,14 @@ export function InvoiceEditor({
   }, [payFirst, row?.id])
   useEffect(() => { void loadPfDue() }, [loadPfDue])
   const unpaid = payFirst && (!row?.id || pfDue == null || pfDue > 0.005)
+  // 1611 (Ameya 19 Dec): on RKS the Tax Invoice also needs the UTR, the payment advice and (when TDS was cut) the TDS declaration, unless
+  // an Admin allowed it; the booking's papers must be in too. The grey button names what is pending when hovered.
+  const { check: rksCheck, failed: rksCheckFailed, reload: reloadRksCheck } = useRksTaxCheck(row?.id ?? null, payFirst)
+  const rksPending = payFirst ? (!row?.id ? 'Save the draft first' : rksCheckFailed ? (unpaid ? 'Payment pending' : '') : pendingLine(rksCheck)) : ''
+  const rksBlocked = payFirst && (rksCheckFailed ? unpaid
+    : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (rksCheck.docs ?? []).length > 0))
+  const payBlocked = payFirst ? rksBlocked : unpaid
+  const tdsBlocked = tdsWait && (!payFirst || rksCheckFailed)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
   const kycSales = docType === 'sales' && !locked
@@ -468,8 +477,8 @@ export function InvoiceEditor({
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!locked && canCreate && unpaid && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>Mark paid</Button>}
-          {!locked && canCreate && <span title={tdsWait ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsWait || unpaid || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
+          {!locked && canCreate && (payFirst ? rksBlocked : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? 'Paid' : 'Mark paid'}</Button>}
+          {!locked && canCreate && <span data-testid="create-tax-invoice-why" title={payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsBlocked || payBlocked || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
           {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
@@ -635,14 +644,19 @@ export function InvoiceEditor({
           {row.discount_approved_by && <span className="text-primary">Discount approved by {row.discount_approved_by}</span>}
         </div>
       )}
-      {payFirst && unpaid && (
+      {payFirst && rksBlocked && (
         <p className="rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="pay-before-tax">
-          {!row?.id ? 'Save the draft, then mark it paid. A Tax Invoice is made only once the draft is paid in full.'
-            : `Not paid yet${pfDue != null ? `: ${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due` : ''}. Mark the draft paid with the UTR and the payment advice, then create the Tax Invoice.`}
+          {!row?.id ? 'Save the draft, then press Paid. A Tax Invoice is made only once the draft is paid with the UTR, the payment advice and (if TDS was cut) the TDS declaration.'
+            : `Pending for the Tax Invoice: ${rksPending || 'checking…'}${pfDue != null && pfDue > 0.005 ? ` (${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due)` : ''}. Press Paid to add them.`}
         </p>
       )}
-      {paying && row?.id && <ReceiptsDialog invoice={{ id: row.id, ref: row.erp_ref ?? row.invoice_no ?? 'Draft', currency: row.currency ?? currency, total: Number(row.grand_total ?? row.total_inr ?? 0), party: row.party_name ?? party?.name ?? null }} onClose={() => setPaying(false)} onChanged={() => void loadPfDue()} />}
-      {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => void reloadTds()} />}
+      {payFirst && rksCheck?.override && !locked && (
+        <p className="rounded-btn border border-line px-3 py-2 text-xs text-muted" data-testid="tax-override-note">
+          An Admin allowed the Tax Invoice without payment or TDS declaration ({rksCheck.override.by ?? 'Admin'}: {rksCheck.override.reason}). It stays on the No payment / No TDS declaration lists until they come in.
+        </p>
+      )}
+      {paying && row?.id && <ReceiptsDialog invoice={{ id: row.id, ref: row.erp_ref ?? row.invoice_no ?? 'Draft', currency: row.currency ?? currency, total: Number(row.grand_total ?? row.total_inr ?? 0), party: row.party_name ?? party?.name ?? null }} onClose={() => setPaying(false)} onChanged={() => { void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}
+      {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => { void reloadTds(); void reloadRksCheck() }} />}
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-red-600'}`}>{msg.text}</p>}
 
       <Modal

@@ -19,6 +19,7 @@ const Payables = lazy(() => import('./screens').then((m) => ({ default: m.Payabl
 const Purchases = lazy(() => import('./screens').then((m) => ({ default: m.Purchases })))
 const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZoho })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
+const InvoicePayments = lazy(() => import('../../invoicing/RksInvoiceReports').then((m) => ({ default: m.RksInvoiceReports })))
 const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
 const ReportsIndex = lazy(() => import('./reports').then((m) => ({ default: m.ReportsIndex })))
 const FinanceReport = lazy(() => import('./reports').then((m) => ({ default: m.FinanceReport })))
@@ -36,6 +37,7 @@ export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: 'booking-profit', label: 'Booking profit' },
   { path: 'sales', label: 'Sales' },
   { path: 'receivables', label: 'Receivables' },
+  { path: 'invoice-payments', label: 'Invoice payments' },
   { path: 'payables', label: 'Payables' },
   { path: 'purchases', label: 'Purchases and expenses' },
   { path: 'taxes', label: 'Taxes' },
@@ -83,6 +85,7 @@ export function FinancePage() {
           <Route path="booking-profit" element={<FinRoute stem="fin.booking_profit"><BookingProfit /></FinRoute>} />
           <Route path="sales" element={<FinRoute stem="fin.sales"><Sales /></FinRoute>} />
           <Route path="receivables" element={<FinRoute stem="fin.receivables"><Receivables /></FinRoute>} />
+          <Route path="invoice-payments" element={<FinRoute stem="fin.receivables"><InvoicePayments /></FinRoute>} />
           <Route path="payables" element={<FinRoute stem="fin.payables"><Payables /></FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases"><Purchases /></FinRoute>} />
           <Route path="agents" element={<Navigate to="/soa" replace />} />

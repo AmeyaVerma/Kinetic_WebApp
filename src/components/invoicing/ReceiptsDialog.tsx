@@ -13,6 +13,7 @@ import { fmtDate } from '../../lib/dates'
 import { signedUrl } from '../../lib/ffDocs'
 import { openInTab } from '../../lib/openFile'
 import { useCompanyKind } from '../../lib/company'
+import { RksPaidSidebar } from './RksPaidSidebar'
 
 /**
  * Receipts on one Tax Invoice (E1.5). Finance records each receipt (part-payments allowed): date, amount, mode, reference, the TDS amount
@@ -37,7 +38,12 @@ const MODES = ['Bank transfer', 'Cheque', 'Cash', 'UPI', 'Other']
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
-export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
+/** 1611 (RKS, 19 Dec 2026): on RKS every Paid / Receipts button opens the Paid sidebar (with or without TDS); other companies keep this dialog. */
+export function ReceiptsDialog(props: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
+  return useCompanyKind() === 'rks' ? <RksPaidSidebar {...props} /> : <ReceiptsModal {...props} />
+}
+
+function ReceiptsModal({ invoice, onClose, onChanged }: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
   const user = useCurrentUser()
   const role = String(user?.role ?? '')
   const access = useAccess()

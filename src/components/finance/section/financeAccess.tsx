@@ -16,6 +16,8 @@ export type FinStem =
 export const FIN_PATH_STEM: Record<string, FinStem> = {
   '': 'fin.home', 'booking-profit': 'fin.booking_profit', sales: 'fin.sales', receivables: 'fin.receivables',
   payables: 'fin.payables', purchases: 'fin.purchases', taxes: 'fin.taxes', 'no-dues': 'fin.no_dues',
+  // RKS invoice payment reports (SQL 1611): same box as Receivables
+  'invoice-payments': 'fin.receivables',
 }
 /* Final decisions (15 Dec): Overview merged into Home (its box still opens Home) and the Agents tab removed (the SOA page has agent
    balances and rebate due). The fin.overview and fin.agents boxes stay in Detailed access so saved ticks still read. */
