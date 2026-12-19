@@ -13,6 +13,7 @@ import { IssueDocumentDialog } from '../ff/IssueDocumentDialog'
 import { ReleaseStrip } from '../invoicing/InvoicingPanel'
 import { BkCard, Chip, bkDate, bkDateTime } from './ui'
 import { recordHblDraftCheck } from '../../lib/systemCheck'
+import { RELEASE_TYPES, loadReleaseType, releaseLabel, setBlType, type BlChoice } from '../../lib/blPending'
 
 const live = (files: DocFile[], slot: SlotKey) => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
 
@@ -47,12 +48,57 @@ export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { ship
           <BlCheckCard shipment={f} files={files} onChanged={changed} />
         </div>
       )}
+      {String(f.mode ?? '').startsWith('Sea') && f.dbId && <ReleaseTypeCard shipment={f} />}
       {files && <SiHblCheck shipment={f} files={files} onChanged={changedAbove} />}
       {/* 180: the counts are shown once, in the checklist's own first line, not again in this header */}
       <BkCard title="Checklist">
         <RksDocumentsTab key={outer} shipment={f} onChanged={changed} />
       </BkCard>
     </div>
+  )
+}
+
+/**
+ * Release type (Ameya, 19 Dec): Original, Seaway or Telex. Kept on the BL step of the lifecycle (the same value the lifecycle step
+ * and the BL pending list read), so setting it here shows there too. Sea bookings only, as the BL step is.
+ */
+function ReleaseTypeCard({ shipment: f }: { shipment: FfShipment }) {
+  const access = useAccess()
+  const closed = !!f.lcClosed || !!f.closedAt
+  const canSet = access.can('rb.lifecycle.use') && !closed
+  const [value, setValue] = useState<BlChoice | null | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    let ok = true
+    if (f.dbId) void loadReleaseType(f.dbId, f.bookingType).then((c) => { if (ok) setValue(c) })
+    return () => { ok = false }
+  }, [f.dbId, f.bookingType])
+  const pick = async (c: BlChoice) => {
+    if (!f.dbId || c === value) return
+    setBusy(true); setErr('')
+    const e = await setBlType(f.dbId, c)
+    setBusy(false)
+    if (e) { setErr(e); return }
+    setValue(c)
+  }
+  return (
+    <BkCard title="Release type" tag={value ? <Chip kind="outline">{releaseLabel(value)}</Chip> : value === null ? <Chip kind="hold">Not set</Chip> : undefined}>
+      {value === undefined ? <p className="bk-caption">Loading</p> : canSet ? (
+        <div role="radiogroup" aria-label="Release type" className="flex flex-wrap gap-2" data-testid="release-type">
+          {RELEASE_TYPES.map((r) => (
+            <button key={r.value} type="button" role="radio" aria-checked={value === r.value} disabled={busy} onClick={() => void pick(r.value)}
+              className={`bk-btn bk-btn-sm ${value === r.value ? 'bk-btn-primary' : ''}`}>{r.label}</button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-[13px]">{releaseLabel(value) ?? 'Not set'}</p>
+      )}
+      {err && <p className="bk-note bk-note-warn mt-2" role="alert">{err}</p>}
+      <p className="bk-caption mt-2">
+        {closed ? 'This booking is closed, so the release type cannot be changed.' : !access.can('rb.lifecycle.use') ? 'Documentation or an Admin sets the release type.' : 'Shown on the BL pending list and on the BL step of the lifecycle.'}
+      </p>
+    </BkCard>
   )
 }
 
