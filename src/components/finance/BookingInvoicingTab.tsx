@@ -116,6 +116,7 @@ export function BookingInvoicingTab(props: Props) {
             <h3 className="text-[14px] font-semibold text-text">Payment</h3>
             <p className="text-[12px] text-text-muted">Press Paid to record it with or without TDS, the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid, with the TDS declaration if the customer cut TDS.</p>
           </header>
+          <div className="overflow-x-auto">
           <table className="w-full text-[12px]">
             <thead><tr className="bg-surface-head"><th className={thCls}>Invoice</th><th className={thCls}>Type</th><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Total</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Balance</th><th className={thCls}>Status</th><th className={thCls} /></tr></thead>
             <tbody>
@@ -148,6 +149,7 @@ export function BookingInvoicingTab(props: Props) {
               })}
             </tbody>
           </table>
+          </div>
         </section>
       )}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

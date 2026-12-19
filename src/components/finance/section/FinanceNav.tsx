@@ -55,7 +55,7 @@ export function RksFinanceNav({ show, admin }: { show: (path: string) => boolean
   return (
     <>
       {/* wide screens: a quiet rail */}
-      <nav aria-label="Finance" className="sticky top-4 hidden w-[208px] shrink-0 self-start lg:block" data-testid="finance-nav">
+      <nav aria-label="Finance" className="sticky top-[calc(var(--topbar-h)+1rem)] hidden w-[208px] shrink-0 self-start lg:block" data-testid="finance-nav">
         <div className="space-y-4">
           {groups.map((g) => (
             <div key={g.title || 'top'}>

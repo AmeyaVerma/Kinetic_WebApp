@@ -499,7 +499,7 @@ function AdminHome() {
         <div className="space-y-3">
           <Card title="SOA status" right={<AdminOnly />}>
             {!ready ? <div className="p-4"><Skel h={40} /></div> : (
-              <div className="grid grid-cols-3 gap-2 px-4 py-3 text-center">
+              <div className="keep-grid grid grid-cols-3 gap-2 px-4 py-3 text-center">
                 <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num">{money!.soa.draft}</div><div className="ops-cap">Draft</div></button>
                 <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num ops-warn">{money!.soa.reopened}</div><div className="ops-cap">Reopened</div></button>
                 <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num ops-success">{money!.soa.settled}</div><div className="ops-cap">Settled</div></button>

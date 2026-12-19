@@ -395,6 +395,7 @@ export function OpsBookings() {
           <DataTable<OpsBooking>
             screen="t2-bookings"
             columnsChooser
+            phoneCards
             loading={!rows}
             rows={list}
             rowKey={(b) => b.id}

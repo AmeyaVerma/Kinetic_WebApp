@@ -330,6 +330,7 @@ function InvoicesCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
   return (
     <BkCard title="Invoices" action={<button type="button" className="bk-link flex items-center gap-1 text-[12px] font-semibold" onClick={onOpen}>Open invoicing <ArrowRight size={12} aria-hidden="true" /></button>}>
       {inv === null ? <Skel h={40} /> : inv.length === 0 ? <p className="bk-muted text-[13px]">Nothing invoiced yet.</p> : (
+        <div className="overflow-x-auto">
         <table className="bk-table">
           <thead><tr><th>Number</th><th>Kind</th><th>Date</th><th>Status</th><th className="text-right">Total</th></tr></thead>
           <tbody>
@@ -344,6 +345,7 @@ function InvoicesCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </BkCard>
   )

@@ -200,7 +200,7 @@ export function ReportBuilder({ rows }: { rows: OpsRow[] }) {
           <span className="relative">
             <button type="button" onClick={() => setAdding((a) => !a)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1 text-[12px] text-accent hover:bg-surface-head"><Plus size={12} />Add a filter</button>
             {adding && (
-              <div className="absolute left-0 top-full z-30 mt-1 grid w-80 grid-cols-2 gap-0.5 rounded-card border border-border bg-surface p-2 shadow-lg">
+              <div className="absolute left-0 top-full z-30 mt-1 keep-grid grid w-80 max-w-[calc(100vw-2rem)] grid-cols-2 gap-0.5 rounded-card border border-border bg-surface p-2 shadow-lg">
                 {FIELDS.filter((f) => !(f.key in setup.filters)).map((f) => (
                   <button key={f.key} type="button" onClick={() => { setAdding(false); patch({ filters: { ...setup.filters, [f.key]: [] } }); setOpen(f.key) }} className="rounded px-2 py-1 text-left text-[12px] text-text hover:bg-surface-head">{f.label}</button>
                 ))}

@@ -308,7 +308,7 @@ export function SoaHub() {
 function StepBar({ step }: { step: Step }) {
   const at = STEPS.indexOf(step)
   return (
-    <div className="grid grid-cols-5 gap-1" aria-label={`Step: ${step}`}>
+    <div className="keep-grid grid grid-cols-5 gap-1" aria-label={`Step: ${step}`}>
       {STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full ${i <= at ? 'bg-accent' : 'bg-row-line'}`} />)}
       {STEPS.map((s, i) => <span key={s + 'l'} className={`text-[11px] ${i === at ? 'font-semibold text-accent' : 'text-text-muted'}`}>{s}</span>)}
     </div>

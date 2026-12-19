@@ -82,6 +82,13 @@ textarea.bk-input { height: auto; padding: 8px 10px; }
 .bk-stage-done .bk-stage-bar { background: var(--bk-accent); }
 .bk-stage-now { color: var(--bk-text); font-weight: 600; }
 .bk-stage-now .bk-stage-dot { border-color: var(--bk-accent); }
+/* mobile pass 20 Dec: on a phone the strip stays one line: dots and bars, with only the current stage named */
+@media (max-width: 639px) {
+  html[data-company='rks'] main .bk-stage > li { flex-wrap: nowrap; gap: 4px; }
+  .bk-stage-step:not(.bk-stage-now) > span:nth-child(2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .bk-stage-now { flex: 1.6; }
+  .bk-stage-bar { margin: 0 4px; }
+}
 
 .bk-role { display: inline-flex; align-items: center; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; background: var(--bk-head); color: var(--bk-text-2); border: 1px solid var(--bk-border); white-space: nowrap; }
 .bk-role-admin { background: var(--chip-customs-bg, var(--was, var(--bk-head))); color: var(--chip-customs-fg, var(--bk-warning)); border-color: transparent; }

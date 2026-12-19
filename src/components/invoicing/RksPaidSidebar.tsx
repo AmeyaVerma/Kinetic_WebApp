@@ -280,7 +280,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
             <h3 className="text-lg font-semibold text-heading">Paid: {invoice.ref}</h3>
             <p className="mt-1 text-[13px] text-muted">{invoice.party ?? ''}</p>
           </div>
-          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
+          <button onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full sm:h-8 sm:w-8 text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
         </header>
 
         {rows === null || !inv ? <div className="p-6 md:p-10"><Loading /></div> : (

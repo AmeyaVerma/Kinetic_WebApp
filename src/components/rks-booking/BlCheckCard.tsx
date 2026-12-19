@@ -236,6 +236,7 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow
         <Button size="sm" variant="ghost" disabled={!canRead} onClick={onRead} title={`Read the latest ${slot} file again`}><RotateCw size={13} /> {busy ? (progress || 'Reading…') : check ? 'Read again' : 'Read'}</Button>
       </div>
       {open && read && (
+        <div className="overflow-x-auto">
         <table className="w-full border-t border-line text-left text-[12px]">
           <thead><tr className="text-[10.5px] uppercase tracking-wide text-muted"><th className="w-6 px-2" /><th className="py-1 font-medium">Field</th><th className="py-1 font-medium">On the {slot}</th><th className="py-1 font-medium">On the booking</th></tr></thead>
           <tbody>
@@ -257,6 +258,7 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   )
@@ -268,6 +270,7 @@ function HblMbl({ h, m, fill, second, onShow }: { h: BlRead; m: BlRead; fill: Fi
   return (
     <details className={`rounded-btn border ${diffs ? 'border-accent-coral/50' : 'border-line'} bg-surface`} open={diffs > 0} data-testid="bl-check-hbl-mbl">
       <summary className="cursor-pointer px-3 py-2 text-[12.5px]"><span className="font-semibold text-heading">HBL against {second}</span> <span className={diffs ? 'text-accent-coral' : 'text-ok'}>{diffs ? `${diffs} difference${diffs === 1 ? '' : 's'}` : 'They agree'}</span></summary>
+      <div className="overflow-x-auto">
       <table className="w-full border-t border-line text-left text-[12px]">
         <thead><tr className="text-[10.5px] uppercase tracking-wide text-muted"><th className="w-6 px-2" /><th className="py-1 font-medium">Field</th><th className="py-1 font-medium">HBL</th><th className="py-1 font-medium">{second}</th></tr></thead>
         <tbody>
@@ -283,6 +286,7 @@ function HblMbl({ h, m, fill, second, onShow }: { h: BlRead; m: BlRead; fill: Fi
           ))}
         </tbody>
       </table>
+      </div>
       {fill && (
         <div className="space-y-0.5 border-t border-line px-3 py-2 text-[12px]" data-testid="bl-container-fill">
           {fill.error && <p className="text-accent-coral">Container info could not be filled: {fill.error}</p>}

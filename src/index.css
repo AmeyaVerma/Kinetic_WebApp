@@ -223,16 +223,23 @@ html[data-company='rks'] .bg-primary { color: var(--primary-ink); }
 @media (max-width: 767px) {
   html[data-company='rks'] main { overflow-x: hidden; max-width: 100vw; }
   html[data-company='rks'] main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  /* mobile pass 20 Dec: a table whose box already scrolls (overflow-x-auto wrapper, or a fit-list with its sticky header) stays a real
+     table, so it fills its card and its header stays put */
+  html[data-company='rks'] main :is(.overflow-x-auto, .overflow-auto, .sd-fit-list) > table { display: table; overflow: visible; }
 }
 
 /* E1.14 mobile: bookings, lifecycle ticking, approvals and document view work with a thumb. Bigger tap targets, dialogs fit the screen, rows wrap. */
 @media (max-width: 767px) {
   html[data-company='rks'] main button, html[data-company='rks'] main [role='button'], html[data-company='rks'] main select, html[data-company='rks'] main input:not([type='checkbox']):not([type='radio']) { min-height: 44px; }
   html[data-company='rks'] main input[type='checkbox'] { width: 22px; height: 22px; }
-  html[data-company='rks'] [role='dialog'] > div { max-height: 92vh; overflow-y: auto; width: 100%; }
+  html[data-company='rks'] [role='dialog'] > div:not(.absolute.inset-0) { max-height: 92dvh; overflow-y: auto; width: 100%; }
   html[data-company='rks'] main ol > li, html[data-company='rks'] main ul > li { flex-wrap: wrap; }
   html[data-company='rks'] main .grid { grid-template-columns: minmax(0, 1fr); }
   html[data-company='rks'] main .grid.grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* mobile pass 20 Dec: a grid that must keep its columns on a phone (calendar weeks, step bars, small counts) opts out */
+  html[data-company='rks'] main .grid.keep-grid { grid-template-columns: revert-layer; }
+  /* buttons and fields inside a table row or a segmented toggle stay compact (44px made rows very tall) */
+  html[data-company='rks'] main :is(table, [role='tablist'], [role='radiogroup'], .seg) :is(button, [role='button'], select, input:not([type='checkbox']):not([type='radio'])) { min-height: 36px; }
   html[data-company='rks'] main h1 { font-size: 1.4rem; }
   html[data-company='rks'] main iframe, html[data-company='rks'] main img { max-width: 100%; height: auto; }
 }
@@ -248,6 +255,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   /* the first data column stays put; when the first cell is only a tick box, the second one does */
   html[data-company='rks'] main table :is(th, td):first-child:not(:has(input[type='checkbox'])),
   html[data-company='rks'] main table :is(th, td):first-child:has(input[type='checkbox']) + :is(th, td) { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+  html[data-company='rks'] main table th:first-child { background: var(--surface-head, var(--surface)); }
 }
 
 /* ── Login glass card (AuthShell). Solid colour first; glass only where backdrop-filter works. ── */
@@ -432,6 +440,8 @@ html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
 
 /* P3 screen-fit: a long list scrolls inside its own area under a fixed header, so the page itself does not scroll for it. */
 .sd-fit-list { max-height: calc(100vh - 340px); min-height: 12rem; overflow: auto; }
+/* mobile pass 20 Dec: on a phone the list is part of the page (a 300px box inside a scrolling page was hard to use) */
+@media (max-width: 767px) { .sd-fit-list { max-height: none !important; } }
 .sd-fit-list thead th { position: sticky; top: 0; z-index: 20; background: var(--surface); }
 @media (max-height: 800px) { .sd-fit-list { max-height: calc(100vh - 300px); } }
 
