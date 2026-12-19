@@ -2,7 +2,7 @@ import { useUndo } from '../ui/UndoBar'
 import { KycNote } from '../kyc/KycBadge'
 import { KycBlockedLine, KycOverrideForm } from '../kyc/KycBlock'
 import { Link } from 'react-router-dom'
-import { useFfGate, usePartyGate, blockReason } from '../../lib/kycBlock'
+import { useFfGate, useKlBookingGate, usePartyGate, blockReason } from '../../lib/kycBlock'
 import { RecordHistory } from '../admin/RecordHistory'
 import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
@@ -19,7 +19,7 @@ import { ZohoPaymentSuggestions } from './ZohoPaymentSuggestions'
 import { ZohoControls } from './ZohoControls'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { DocsMissingNote } from './DocsMissing'
-import { missingText, useDocsMissing } from '../../lib/docsMissing'
+import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
@@ -174,7 +174,7 @@ export function InvoiceEditor({
   const locked = !!row?.locked_at || !!heldBy
   // 1520 (change 2, 19 Dec 2026): the customer cut TDS on this booking and their TDS letter is not in. Then no Tax Invoice is created
   // (the button is off and says why; the database refuses it too), and a created Tax Invoice is not shown or printed until it is in.
-  const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? null)
+  const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? row?.booking_id ?? null)
   const tdsWait = !!tds?.pending && docType === 'sales' && !isNoteDoc(row?.doc_kind)
   const tdsHeld = tdsWait && row?.doc_kind === 'Tax Invoice'
   // 1610 (Ameya 19 Dec): on RKS a draft (Proforma) becomes a Tax Invoice only once it is paid in full; the database refuses it otherwise
@@ -208,8 +208,13 @@ export function InvoiceEditor({
   const kycParty = usePartyGate(kycSales ? party?.id : null)
   const kycFfId = kycSales ? (ff?.id ?? row?.ff_shipment_id ?? null) : null
   const kycFf = useFfGate(kycFfId)
+  // 1730: on a Kinetic NVOCC booking (bookings table) the same test reads kl_booking_kyc_gate. Before 1730, and on any other
+  // company, an invoice on a booking is never greyed here, as before (the database still checks).
+  const kycBkId = kycSales && klNvocc && !kycFfId ? (booking?.id ?? row?.booking_id ?? null) : null
+  const kycBk = useKlBookingGate(kycBkId)
   // a running booking keeps its invoices; while the booking's gate loads, nothing is greyed (the database still checks)
-  const kycBlocked = !!kycParty?.blocked && !(kycFfId && (!kycFf || kycFf.running)) && !(booking?.id ?? row?.booking_id)
+  const kycBlocked = !!kycParty?.blocked && !(kycFfId && (!kycFf || kycFf.running))
+    && (kycBkId ? !!kycBk && !kycBk.running : !(booking?.id ?? row?.booking_id))
   // a saved proforma for the same bill-to can still be saved again; a new one, or a changed bill-to, cannot
   const kycBlocksSave = kycBlocked && (!row || row.party_id !== party?.id)
   const kycTitle = kycBlocked && kycParty ? `Blocked: ${blockReason(kycParty, party?.name)}` : undefined
@@ -217,8 +222,12 @@ export function InvoiceEditor({
   // (when the KYC block holds it) and the TDS letter must be in before the Tax Invoice. The proforma itself is always allowed. The button
   // stays grey with "Missing: ..." and the database refuses it too (create_tax_invoice), so both say the same list.
   const dmFf = ff?.id ?? row?.ff_shipment_id ?? null
-  const dmApplies = !!dmFf && docType === 'sales' && !isNoteDoc(row?.doc_kind) && (!row || row.doc_kind === 'Proforma') && !row?.locked_at
-  const { state: dm } = useDocsMissing(dmApplies ? dmFf : null, party?.id ?? null)
+  // 1750 (change 10, Kinetic NVOCC): a proforma on a Kinetic NVOCC booking reads the same check from the booking (kl_docs_missing).
+  // Never on RKS or Fedrex (klNvocc is Kinetic only). Before 1750 is applied the reader is not there, dm stays null and nothing changes.
+  const dmTarget = docsMissingTarget({ ffId: dmFf, bookingId: booking?.id ?? row?.booking_id ?? null, kinetic: klNvocc })
+  const dmBk = dmTarget?.kind === 'kl' ? dmTarget.id : null
+  const dmApplies = !!dmTarget && docType === 'sales' && !isNoteDoc(row?.doc_kind) && (!row || row.doc_kind === 'Proforma') && !row?.locked_at
+  const { state: dm } = useDocsMissing(dmApplies ? dmFf : null, party?.id ?? null, dmApplies ? dmBk : null)
   const dmBlock = dmApplies && !!dm && dm.missing.length > 0
   // 17 Dec (Ameya): Bill to "Add to Master" (GSTIN needed) and filling a missing GSTIN / state, both saved in the Parties master (SQL 1267)
   const canAddBillTo = useCanAddBillTo()
@@ -463,7 +472,7 @@ export function InvoiceEditor({
           <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">Tax Invoice {row.erp_ref ?? row.invoice_no ?? ''}<span className="rounded-badge bg-was px-2.5 py-0.5 text-[10px] font-bold text-wa">WAITING FOR TDS LETTER</span></h2>
           <p className="mt-1 text-sm text-body">{row.party_name ?? 'The customer'} cut TDS on this booking, so this Tax Invoice cannot be viewed or downloaded until their TDS letter is uploaded.</p>
         </div>
-        <TdsLetterStrip ff={ff ?? (row.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => void reloadTds()} />
+        <TdsLetterStrip ff={ff ?? (row.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking ?? (row?.booking_id ? { id: row.booking_id } : null)} state={tds} onChanged={() => void reloadTds()} />
       </div>
     )
   }
@@ -508,10 +517,10 @@ export function InvoiceEditor({
       {gstGap && !locked && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
       {/* 1500 (change 1): the bill-to party's KYC status and what is missing, on proformas, tax invoices and notes */}
       {party?.id && <KycNote partyId={party.id} />}
-      {kycBlocked && kycParty && party?.id && (kycBlocksSave || !dmApplies) && <KycBlockedLine partyId={party.id} partyName={party.name} status={kycParty.status} missing={kycParty.missing} what={kycBlocksSave ? 'A proforma and a tax invoice for this bill-to are' : 'The tax invoice is'} />}
+      {kycBlocked && kycParty && party?.id && (kycBlocksSave || !dmApplies || (!!dmBk && !dm)) && <KycBlockedLine partyId={party.id} partyName={party.name} status={kycParty.status} missing={kycParty.missing} what={kycBlocksSave ? 'A proforma and a tax invoice for this bill-to are' : 'The tax invoice is'} />}
       {/* 1530 (change 10): what is still missing before the Tax Invoice (papers, KYC when it holds, TDS letter) */}
       {/* on RKS the Paid-first strip below lists the papers from the same check, so the note shows only where that strip does not */}
-      {dmApplies && !payFirst && <DocsMissingNote state={dm} ffId={dmFf} partyId={party?.id ?? null} />}
+      {dmApplies && !payFirst && <DocsMissingNote state={dm} ffId={dmFf} partyId={party?.id ?? null} docsTo={dmBk ? docsTabHref(dmTarget) : null} />}
       {billToDiffers && <p role="status" data-testid="bill-to-warning" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This booking's customer is {bookingCustomerName || 'another party'}, but this invoice is billed to {party?.name}. Check this is right before you save.{!locked && <button type="button" className="ml-2 underline" onClick={() => void loadParty(bookingCustomerId as string)}>Bill {bookingCustomerName || "the booking's customer"} instead</button>}</p>}
       {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -681,7 +690,7 @@ export function InvoiceEditor({
         </p>
       )}
       {paying && row?.id && <ReceiptsDialog invoice={{ id: row.id, ref: row.erp_ref ?? row.invoice_no ?? 'Draft', currency: row.currency ?? currency, total: Number(row.grand_total ?? row.total_inr ?? 0), party: row.party_name ?? party?.name ?? null }} onClose={() => setPaying(false)} onChanged={() => { void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}
-      {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => { void reloadTds(); void reloadRksCheck() }} />}
+      {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking ?? (row?.booking_id ? { id: row.booking_id } : null)} state={tds} onChanged={() => { void reloadTds(); void reloadRksCheck() }} />}
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-red-600'}`}>{msg.text}</p>}
 
       <Modal
@@ -710,7 +719,7 @@ export function InvoiceEditor({
         <input value={delNote} onChange={(e) => setDelNote(e.target.value)} placeholder="What happened, in a few words" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
-      {row && (isRks || klNvocc) && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks} /></div>}
+      {row && (isRks || klNvocc) && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}
     </div>
   )

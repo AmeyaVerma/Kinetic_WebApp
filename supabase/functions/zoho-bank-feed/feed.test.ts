@@ -29,7 +29,7 @@ function fakeDb(opts: { token?: { access_token: string; expires_at: string }; sa
   return { db, log }
 }
 
-const acct = (id: string, bank_balance: number) => ({ account_id: id, account_name: 'Acc ' + id, account_type: 'bank', currency_code: 'INR', balance: 10, bank_balance, uncategorized_transactions: 1, is_active: true })
+const acct = (id: string, bank_balance: number, uncategorized = 0) => ({ account_id: id, account_name: 'Acc ' + id, account_type: 'bank', currency_code: 'INR', balance: 10, bank_balance, uncategorized_transactions: uncategorized, is_active: true })
 
 function fakeZoho(accounts: Row[], opts: { refuseToken?: string } = {}) {
   const seen: { method: string; path: string; token: string }[] = []
@@ -45,7 +45,10 @@ function fakeZoho(accounts: Row[], opts: { refuseToken?: string } = {}) {
     if (u.pathname.endsWith('/bankaccounts')) return new Response(JSON.stringify({ code: 0, bankaccounts: accounts }))
     if (u.pathname.endsWith('/banktransactions')) {
       const id = u.searchParams.get('account_id')
-      return new Response(JSON.stringify({ code: 0, banktransactions: [{ transaction_id: 'T' + id, date: '2026-12-18', amount: 5, debit_or_credit: 'credit', status: 'uncategorized' }], page_context: { has_more_page: false } }))
+      // Like Zoho: the plain list leaves out uncategorized lines; filter_by=Status.Uncategorized lists only them.
+      if (u.searchParams.get('filter_by') === 'Status.Uncategorized')
+        return new Response(JSON.stringify({ code: 0, banktransactions: [{ transaction_id: 'U' + id, date: '2026-12-19', amount: 7, debit_or_credit: 'debit', status: 'uncategorized' }], page_context: { has_more_page: false } }))
+      return new Response(JSON.stringify({ code: 0, banktransactions: [{ transaction_id: 'T' + id, date: '2026-12-18', amount: 5, debit_or_credit: 'credit', status: 'categorized' }], page_context: { has_more_page: false } }))
     }
     return new Response('{}', { status: 404 })
   }) as typeof fetch
@@ -95,4 +98,17 @@ Deno.test('an expiring kept token is not used', async () => {
   const z = fakeZoho([acct('1', 1)])
   await runFeed(db as never, 't', 'full', { n: 0 })
   assert(z.issued() === 1 && z.seen[0].token === 'new1', 'a token with a minute left is replaced first')
+})
+
+Deno.test('an account with unmatched lines: they are read with their own filter and added (19 Dec, today\'s lines were missing)', async () => {
+  const a1 = acct('1', 100, 3)
+  const { db, log } = fakeDb({ token: { access_token: 'kept', expires_at: later }, saved: [{ account_id: '1', fingerprint: 'old' }] })
+  const z = fakeZoho([a1])
+  const calls = { n: 0 }
+  await runFeed(db as never, 't', 'quick', calls)
+  assert(calls.n === 3, `accounts + list + unmatched list, got ${calls.n}`)
+  const ingest = log.rpc.find(([fn]) => fn === 'zoho_bank_ingest')![1] as { p_reads: { all: boolean; txns: { txn_id: string; direction: string; status: string }[] }[] }
+  const ids = ingest.p_reads[0].txns.map((x) => `${x.txn_id}:${x.direction}:${x.status}`)
+  assert(ids.join(',') === 'T1:out:categorized,U1:in:uncategorized', `both lines saved, got ${ids}`)
+  assert(ingest.p_reads[0].all, 'window still from the plain list')
 })

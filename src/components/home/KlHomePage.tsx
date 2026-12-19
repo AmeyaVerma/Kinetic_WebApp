@@ -13,6 +13,7 @@ import { addDays, fmtDay, inr, isoDay, plural, todayIso, usd } from '../ops/form
 import { readRecent } from '../ops/recent'
 import { FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
 import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
+import { useKlBlPending } from '../kinetic/KlBlPending'
 
 /**
  * Kinetic Home (18 Dec, RKS-style). Kinetic only: RKS keeps OpsHome as it is. Built from the RKS Home's own pieces (Stat, Card,
@@ -161,10 +162,15 @@ function AdminHome({ nv, ff, rate }: { nv: KlNvoccHome; ff: FfHome; rate: ReactN
   const important = useMemo(() => homeApprovals(forMe), [forMe])
   const all = forMe.length
   const m = ff.money
+  // change 11 (19 Dec): NVOCC BLs still to chase (export not surrendered or released, import OBL or line MBL not in); red counted
+  const bl = useKlBlPending()
+  const blN = bl.error ? 'Not read' : bl.count?.n
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <BookingTiles nv={nv} ff={ff} />
+        <Stat label="BL pending" value={blN} tone={bl.count?.red ? 'danger' : bl.count?.n ? 'warn' : undefined} to="/nvocc?show=bl"
+          note={bl.error ? 'Could not read the BL list' : bl.count ? `${bl.count.red} red · NVOCC, ${bl.count.export} export and ${bl.count.import} import` : ''} />
         {/* 006b: important kinds only, test logins left out */}
         <Stat label="Waiting for your approval" value={read ? important.length : undefined} tone={read && important.length ? 'accent' : undefined} to="/approvals"
           note={read ? (all > important.length ? `Important requests only · ${plural(all - important.length, 'other')} on Approvals` : 'Important requests only') : ''} />

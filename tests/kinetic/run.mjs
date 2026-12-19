@@ -27,3 +27,31 @@ try {
   execSync(`npx rolldown tests/kinetic/mail.test.mjs --format cjs --platform node --file ${mailOut}`, { stdio: 'pipe' })
   execSync(`node ${mailOut}`, { stdio: 'inherit' })
 } finally { rmSync(mailOut, { force: true }) }
+
+// BL pending (change 11): which NVOCC bookings wait on a BL, and which are red.
+const blpOut = 'tests/kinetic/_blpending.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/blpending.test.mjs --format cjs --platform node --file ${blpOut}`, { stdio: 'pipe' })
+  execSync(`node ${blpOut}`, { stdio: 'inherit' })
+} finally { rmSync(blpOut, { force: true }) }
+
+// Roll-over (change 7): form check, wording and report grouping.
+const rollOut = 'tests/kinetic/_rollover.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/rollover.test.mjs --format cjs --platform node --file ${rollOut}`, { stdio: 'pipe' })
+  execSync(`node ${rollOut}`, { stdio: 'inherit' })
+} finally { rmSync(rollOut, { force: true }) }
+
+// Enquiries at Kinetic (change 6): what Convert to NVOCC booking fills in.
+const enqOut = 'tests/kinetic/_enquiry.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/enquiry.test.mjs --format cjs --platform node --file ${enqOut}`, { stdio: 'pipe' })
+  execSync(`node ${enqOut}`, { stdio: 'inherit' })
+} finally { rmSync(enqOut, { force: true }) }
+
+// Docs missing on the NVOCC side (change 10, SQL 1750): which check a proforma reads, and the SQL covers every Settings key.
+const dmOut = 'tests/kinetic/_docsmissing.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/docsmissing.test.mjs --format cjs --platform node --file ${dmOut}`, { stdio: 'pipe' })
+  execSync(`node ${dmOut}`, { stdio: 'inherit' })
+} finally { rmSync(dmOut, { force: true }) }

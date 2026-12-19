@@ -34,7 +34,8 @@ export const nvIsDone = (status: string): boolean => NV_DONE.has(status)
 
 /* ── Views and scopes ──────────────────────────────────────────────────────────────────────────────────── */
 
-export type NvView = 'all' | 'arriving' | 'dsr'
+/** 'bl' is Bookings > BL pending (change 11, 19 Dec) */
+export type NvView = 'all' | 'arriving' | 'dsr' | 'bl'
 export type NvScope = 'all' | 'open' | 'cutoff' | 'hold' | 'closed'
 export const NV_SCOPES: NvScope[] = ['open', 'cutoff', 'hold', 'closed']
 export const NV_SCOPE_LABEL: Record<NvScope, string> = { all: 'All', open: 'All open', cutoff: 'Cut-off in the next 7 days', hold: 'On hold', closed: 'Closed' }
@@ -78,6 +79,7 @@ export function nvInScope(r: NvListRow, s: NvScope, now: number): boolean {
 /** A Home card link: ?show=arriving opens the Arriving tab, ?show=open the All open scope; ?show=water stays a Home filter. */
 export function nvFromHome(show: string | null): { view?: NvView; scope?: NvScope; water?: boolean } {
   if (show === 'arriving') return { view: 'arriving' }
+  if (show === 'bl') return { view: 'bl' }
   if (show === 'open') return { view: 'all', scope: 'open' }
   if (show === 'water') return { view: 'all', water: true }
   return {}

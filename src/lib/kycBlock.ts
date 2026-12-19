@@ -78,6 +78,26 @@ export function useFfGate(ffDbId: string | null | undefined): FfGate | null {
   return g
 }
 
+/**
+ * 1730 (Kinetic NVOCC): the same answer as useFfGate, for a Kinetic NVOCC booking (bookings table) through kl_booking_kyc_gate.
+ * null while loading, when the customer is only a typed name, or before SQL 1730 is applied (the screens then grey nothing).
+ */
+export function useKlBookingGate(bookingDbId: string | null | undefined): FfGate | null {
+  const [g, setG] = useState<FfGate | null>(null)
+  const tick = useTick()
+  useEffect(() => {
+    let live = true
+    if (!isUuid(bookingDbId)) { setG(null); return }
+    void supabase.rpc('kl_booking_kyc_gate', { p_booking: bookingDbId }).then(({ data, error }) => {
+      if (!live) return
+      const r = error ? null : data as (Omit<FfGate, 'missing'> & { missing: string[] | null }) | null
+      setG(r ? { ...r, missing: r.missing ?? [] } : null)
+    }, () => undefined)
+    return () => { live = false }
+  }, [bookingDbId, tick])
+  return g
+}
+
 /** The reason on a greyed button: "KYC None for Royale Impex. Missing: Company PAN, GST certificate." */
 export function blockReason(g: { status: string; missing: string[]; partyName?: string | null }, name?: string | null): string {
   const who = g.partyName ?? name

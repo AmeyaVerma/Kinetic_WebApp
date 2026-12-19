@@ -9,6 +9,8 @@ import { useNvoccHold } from '../booking/HoldControl'
 import { useCloneBooking } from '../booking/CloneBookingButton'
 import { MoreMenu } from '../rks-booking/BookingHeader'
 import { Chip, Skel, type ChipKind } from '../rks-booking/ui'
+import { KycBadge } from '../kyc/KycBadge'
+import { KlKycBanner } from '../kyc/KycBlock'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
   Booked: 'booked', 'CRO issued': 'booked', Allocated: 'booked', 'Empty out': 'transit', 'Gated in': 'arrived', 'Gated in full': 'arrived',
@@ -68,6 +70,8 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
               <Chip kind="outline">NVOCC</Chip>
               {statusWaiting ? <span className="inline-block w-20"><Skel h={22} /></span> : shown ? <Chip kind={STATUS_CHIP[shown] ?? 'booked'}>{shown === 'Hold' ? 'On hold' : shown}</Chip> : null}
               {booking.hazmatStatus === 'Haz' && <Chip kind="hold">Haz</Chip>}
+              {/* 1500 (change 1): the booking party's KYC status, with what is missing (same badge as the RKS header) */}
+              <KycBadge partyId={booking.bookingPartyId && /^[0-9a-f-]{36}$/i.test(booking.bookingPartyId) ? booking.bookingPartyId : null} name={booking.bookingPartyName} />
             </div>
             <p className="bk-text-2 mt-1 text-[13px]">
               {[booking.bookingPartyName, lane, vessel, booking.hblNo ? `HBL ${booking.hblNo}` : ''].filter(Boolean).join(' · ')}
@@ -88,6 +92,8 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
             {reuse.error && <p className="bk-note bk-note-danger">{reuse.error}</p>}
           </div>
         )}
+        {/* 1730 (change 5): red banner while Kinetic's KYC block is on and the customer's KYC is short (same as the RKS header) */}
+        {!booking.cancelled && <KlKycBanner bookingDbId={booking.dbId} className="mt-2" />}
         {notes}
       </div>
       <div className="mt-3 border-t px-5 pb-3" style={{ borderColor: 'var(--bk-row)' }}>{ship}</div>

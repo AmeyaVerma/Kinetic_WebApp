@@ -7,6 +7,7 @@ import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
+import { useCompanyKind } from '../../lib/company'
 import { LOSS_REASONS, boxesOf, type Enquiry, type EnquiryBoxes, type EnquiryStatus, type LossReason } from '../../lib/enquiries'
 import '../ops/ops.css'
 
@@ -53,12 +54,14 @@ const fromRow = (e: Enquiry): Form => ({
 const num = (v: string) => (v.trim() === '' ? null : Number(v))
 const badNum = (v: string) => v.trim() !== '' && !(Number(v) >= 0)
 
-export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClose, onSaved }: {
+export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCustomer, onClose, onSaved }: {
   open: boolean
   /** null = Add enquiry */
   enquiry: Enquiry | null
   /** The booking number when the enquiry is linked to a booking. */
   bookingRef?: string | null
+  /** Kinetic (change 6 at Kinetic, SQL 1740): the NVOCC booking this enquiry became, when linked. */
+  nvoccBooking?: { id: string; ref: string } | null
   /** Add from a party page: the customer is filled in. */
   presetCustomer?: Pick | null
   onClose: () => void
@@ -66,6 +69,8 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
 }) {
   const me = useCurrentUser()
   const navigate = useNavigate()
+  // Change 6 at Kinetic (19 Dec): Kinetic converts to an NVOCC booking or a freight booking; RKS converts to a freight booking as before
+  const kinetic = useCompanyKind() === 'kinetic'
   const [f, setF] = useState<Form>(blank)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -117,11 +122,11 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
     return (res.data as { id: string }).id
   }
   const saveAndClose = async () => { if (await save()) onSaved() }
-  const convert = async () => {
+  const convert = async (to: 'freight' | 'nvocc' = 'freight') => {
     const id = await save()
     if (!id) return
     onSaved()
-    navigate(`/freight?fromEnquiry=${id}`)
+    navigate(`${to === 'nvocc' ? '/nvocc' : '/freight'}?fromEnquiry=${id}`)
   }
   const remove = async () => {
     if (!enquiry || !window.confirm(`Delete enquiry ${enquiry.enquiry_no}? It goes from the list and the reports.`)) return
@@ -133,7 +138,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
   }
 
   const { boxes: nBoxes, teu } = boxesOf({ containers: boxes })
-  const linked = enquiry?.booking_id && enquiry.status === 'Won'
+  const linked = (enquiry?.booking_id || (kinetic && nvoccBooking)) && enquiry?.status === 'Won'
   const L = 'ops-cap block'
   const I = 'ops-input mt-1 w-full'
 
@@ -145,7 +150,9 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
         {enquiry && <button type="button" className="ops-btn" disabled={busy} onClick={() => void remove()} title="Delete this enquiry"><Trash2 size={13} aria-hidden="true" />Delete</button>}
         <span className="ops-cap mr-auto" role={missing.length ? 'alert' : undefined}>{missing.length ? `Still needed: ${missing.join(', ')}.` : nBoxes ? `${nBoxes} box${nBoxes === 1 ? '' : 'es'}${teu ? `, ${teu} TEU` : ''}` : ''}</span>
         <button type="button" className="ops-btn" onClick={onClose}>Cancel</button>
-        {f.status === 'Won' && !linked && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert()} data-testid="enquiry-convert">Save and convert to booking</button>}
+        {f.status === 'Won' && !linked && kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert('freight')} data-testid="enquiry-convert-freight">Save and convert to freight booking</button>}
+        {f.status === 'Won' && !linked && kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert('nvocc')} data-testid="enquiry-convert-nvocc">Save and convert to NVOCC booking</button>}
+        {f.status === 'Won' && !linked && !kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert()} data-testid="enquiry-convert">Save and convert to booking</button>}
         <button type="button" className="ops-btn ops-btn-primary" disabled={!!missing.length || busy} onClick={() => void saveAndClose()} data-testid="enquiry-save">{busy ? 'Saving…' : enquiry ? 'Save' : 'Add enquiry'}</button>
       </div>}>
       <div className="ops space-y-5" data-testid="enquiry-form">
@@ -209,9 +216,11 @@ export function EnquiryModal({ open, enquiry, bookingRef, presetCustomer, onClos
                   className={`ops-btn ops-btn-sm ${f.status === s ? 'ops-btn-primary' : ''}`}>{s}</button>
               ))}
             </div>
-            {linked && <span className="ops-cap">Booking <Link className="ops-link font-semibold" to={`/freight/${enquiry?.booking_id}`}>{bookingRef ?? 'linked'}</Link></span>}
+            {linked && enquiry?.booking_id && <span className="ops-cap">Booking <Link className="ops-link font-semibold" to={`/freight/${enquiry.booking_id}`}>{bookingRef ?? 'linked'}</Link></span>}
+            {linked && !enquiry?.booking_id && nvoccBooking && <span className="ops-cap">NVOCC booking <Link className="ops-link font-semibold" to={`/nvocc/${nvoccBooking.ref || nvoccBooking.id}`}>{nvoccBooking.ref || 'linked'}</Link></span>}
           </div>
-          {f.status === 'Won' && !linked && <p className="ops-cap mt-2">Convert to booking opens New booking filled from this enquiry. Once you confirm the booking, it is linked here.</p>}
+          {f.status === 'Won' && !linked && !kinetic && <p className="ops-cap mt-2">Convert to booking opens New booking filled from this enquiry. Once you confirm the booking, it is linked here.</p>}
+          {f.status === 'Won' && !linked && kinetic && <p className="ops-cap mt-2">Convert opens a new NVOCC booking or a new freight booking filled from this enquiry. Once you confirm the booking, it is linked here.</p>}
           {f.status === 'Lost' && (
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className={L}>Reason*

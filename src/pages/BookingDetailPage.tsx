@@ -42,6 +42,7 @@ import { useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
 import { Bk, BkCard, Skel } from '../components/rks-booking/ui'
 import { CommentsView } from '../components/rks-booking/CommentsView'
 import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
+import { KlRolloverCard } from '../components/kinetic/KlRollover'
 import { KlContainerInfo } from '../components/kinetic/KlContainerInfo'
 import { KlHeaderShip, KlLifecycleView } from '../components/kinetic/KlLifecycle'
 import { useAllocatedNos } from '../components/kinetic/klLifecycleSteps'
@@ -537,6 +538,8 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
               <p className="bk-label mb-2 mt-6">Printed on the documents</p>
               <DocumentFieldsSection booking={booking} section="shipment" bare />
             </BkCard>
+            {/* change 7: every roll-over on the booking, with the Roll over button */}
+            <KlRolloverCard booking={booking} />
             <BkCard title="Product info">
               <ProductInfoTab booking={booking} />
               <p className="bk-label mb-2 mt-6">Printed on the documents</p>

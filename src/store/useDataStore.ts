@@ -22,6 +22,7 @@ function forCompany(q: any): any {
 }
 import { syncApprovals, markSynced, rowToApproval } from './approvalSync'
 import { ffRulesOn } from '../lib/company'
+import { docsMissingChanged } from '../lib/docsMissing'
 /** Ameya 14 Dec: RKS asks for no approval when a document is uploaded. KR2: the same at Kinetic (RKS rules company). */
 function rksDocsFree(): boolean {
   return ffRulesOn(useAuthStore.getState().activeCompanyId)
@@ -2949,6 +2950,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       ],
       activities: log(s.activities, bookingId, actor, `Document uploaded: ${docType} (${file.name})`),
     }))
+    docsMissingChanged() // 1750 (change 10): an open NVOCC proforma's Docs missing list reads again
     return { error: null }
   },
 

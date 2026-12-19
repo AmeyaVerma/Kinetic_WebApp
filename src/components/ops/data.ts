@@ -34,6 +34,8 @@ export interface OpsBooking {
   customerKey: string
   agent: string
   theirRef: string
+  /** The shipping line's booking number as typed on the booking (blank when not entered yet). Drives Bookings > Booking pending. */
+  lineBookingNo: string
   pol: string
   pod: string
   /** Final port of discharge, when the booking has one. */
@@ -119,7 +121,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
   return {
     id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
     customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
-    agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no),
+    agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no), lineBookingNo: s(r.line_booking_no).trim(),
     pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
@@ -414,6 +416,12 @@ export async function loadFreeDays(moneyAllowed: boolean): Promise<{ rows: FreeR
 
 /* ── Helpers for views ─────────────────────────────────────── */
 export const isLive = (b: OpsBooking) => !b.closed && !b.cancelled
+/**
+ * Bookings > Booking pending (Ameya, 19 Dec: "a Booking pending list for those bookings who's line Booking number isnt put yet").
+ * Live sea bookings (not closed, not cancelled) with no line booking number. Air and road bookings have no line booking number field,
+ * so they never show.
+ */
+export const lineBookingPending = (b: OpsBooking) => isLive(b) && b.mode !== 'Air' && b.mode !== 'Road' && !b.lineBookingNo
 /** Monday and Sunday of the week that holds `today` (IST calendar days, yyyy-mm-dd). */
 export function weekOf(today = todayIso()): { from: string; to: string } {
   const dow = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7 // Monday 0 ... Sunday 6

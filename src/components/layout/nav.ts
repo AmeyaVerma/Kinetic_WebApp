@@ -81,7 +81,7 @@ export const navShownFor = (item: Pick<NavItem, 'only'>, kind: CompanyKind): boo
  * Tracker, Agents, Customers, Help, Bin and year close and the Workbook library stay where RKS puts them (off the rail:
  * Help in the profile menu, Bin and Workbook library as Settings tabs, Agents and Customers inside Master data).
  */
-export type KlNavGroup = 'main' | 'nvocc' | 'ff' | 'finance' | 'control'
+export type KlNavGroup = 'main' | 'sales' | 'nvocc' | 'ff' | 'finance' | 'control'
 export interface KlNavItem {
   label: string
   path: string
@@ -98,6 +98,8 @@ export interface KlNavItem {
 
 export const KL_NAV_GROUPS: { key: KlNavGroup; title?: string; divider?: boolean }[] = [
   { key: 'main' },
+  // 19 Dec (change 6 at Kinetic): Sales, Admin only, as on the RKS rail
+  { key: 'sales', title: 'Sales' },
   { key: 'nvocc', title: 'NVOCC' },
   // one item only, so no heading (it would repeat the item's name); a thin line sets it apart from the NVOCC group
   { key: 'ff', divider: true },
@@ -107,6 +109,8 @@ export const KL_NAV_GROUPS: { key: KlNavGroup; title?: string; divider?: boolean
 
 export const KL_NAV: KlNavItem[] = [
   { label: 'Home', path: '/home', icon: House, modules: ['home'], group: 'main' },
+  // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
+  { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'sales', adminOnly: true },
   { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
   { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'nvocc', also: ['/master/containers'] },
   { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention', '/fleet/moves'] },
@@ -135,4 +139,4 @@ export function klActivePath(pathname: string): string | null {
 }
 
 /** Kinetic pages guarded as Admin only on top of their ticks (row 003c). Agency agreements and Finance were Admin only already. */
-export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements']
+export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/enquiries']

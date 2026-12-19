@@ -13,6 +13,7 @@ import { VIZ } from './Charts'
 import { useCompanyKind } from '../../../lib/company'
 import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
 import { EnquiryReports } from '../../enquiries/EnquiryReports'
+import { KlEnquiryReports } from '../../kinetic/KlEnquiryReports'
 import { RolloverReport } from './RolloverReport'
 
 /**
@@ -58,8 +59,8 @@ export function OpsReports() {
     // RKS change 7 (19 Dec): roll-overs by agent, line, port and reason, with days added; RKS only
     ...(!kineticCo ? [{ key: 'rollovers' as View, label: 'Roll-overs' }] : []),
     { key: 'builder', label: 'Report builder' },
-    // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only, RKS only
-    ...(admin && !kineticCo ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
+    // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only (Kinetic too since 19 Dec)
+    ...(admin ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
     ...(admin ? [{ key: 'group' as View, label: 'Group view', admin: true }] : []),
   ]
   const rawView = params.get('view') ?? ''
@@ -153,7 +154,8 @@ export function OpsReports() {
           {view === 'arrivals' && <ArrivalsReport rows={data.rows} scope={scope} />}
           {view === 'status' && <StatusReport rows={data.rows} scope={scope} />}
           {view === 'builder' && <ReportBuilder rows={data.rows} />}
-          {view === 'enquiries' && admin && <EnquiryReports rows={data.rows} scope={scope} />}
+          {view === 'enquiries' && admin && !kineticCo && <EnquiryReports rows={data.rows} scope={scope} />}
+          {view === 'enquiries' && admin && kineticCo && <KlEnquiryReports rows={data.rows} scope={scope} />}
           {view === 'rollovers' && <RolloverReport rows={data.rows} scope={scope} />}
         </>
       )}

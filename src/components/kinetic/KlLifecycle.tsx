@@ -14,6 +14,7 @@ import {
   type KlLcStep, type KlLifecycleState,
 } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
+import { KlRollOverButton, RollLine, useRollovers } from './KlRollover'
 
 /** One counter per booking: a save on any tab (Lifecycle, Container info, header) reloads the others, so they always agree. */
 const useLcVersion = create<{ v: Record<string, number>; bump: (id: string) => void }>((set) => ({
@@ -184,6 +185,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const [grid, setGrid] = useState<string | null>(null)
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const [confirmNext, setConfirmNext] = useState(false)
+  // change 7: roll-overs show at the loading and transhipment steps, with the Roll over button there
+  const rolls = useRollovers(booking.dbId)
 
   if (!booking.dbId) return <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
   if (!lc.ready) return <BkCard><p className="bk-muted text-[13px]">Loading the lifecycle…</p></BkCard>
@@ -192,7 +195,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const planOf = (s: KlLcStep): string | null => (plansOn ? lc.plans.get(s.key) ?? null : null)
   /** RKS rule: Done ticks with the planned date once that day has come, otherwise with today. */
   const doneDay = (s: KlLcStep) => { const pl = planOf(s); return pl && pl <= today ? pl : today }
-  const others = states.filter((s) => !s.step.closing && !s.done).length
+  // BL pending steps (optional) never hold up Close
+  const others = states.filter((s) => !s.step.closing && !s.step.optional && !s.done).length
   const tick = async (s: KlLcStep, day: string | null) => {
     if (day && day > today) { setMsg({ text: 'A date in the future cannot be saved as done. Set it as the planned date instead.', bad: true }); return }
     if (day && s.closing && others > 0) { setMsg({ text: `Close needs every other step done (${others} open).`, bad: true }); return }
@@ -293,6 +297,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                             {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                           </p>
                           {box && boxNos.length > 0 && !done && <p className="bk-caption">{boxesDone} of {boxNos.length} boxes</p>}
+                          {s.optional && !done && <p className="bk-caption">Also on Bookings, BL pending. Not needed to close the booking.</p>}
                           {planned && planned === today && <p className="bk-warning text-[11px]">Planned for today, not ticked yet.</p>}
                           {planned && planned > today && <p className="bk-muted text-[11px]">Planned for {bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.</p>}
                         </div>
@@ -311,6 +316,17 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           )}
                         </div>
                       </div>
+                      {(s.key === 'vessel_load' || s.key === 'tranship') && rolls && !rolls.missing && (() => {
+                        const at: 'POL' | 'Transhipment' = s.key === 'vessel_load' ? 'POL' : 'Transhipment'
+                        const mine = rolls.rows.filter((r) => r.atKind === at)
+                        return (
+                          <div className="mt-2 flex flex-wrap items-start gap-2 pl-8">
+                            {mine.length > 0 && <div className="min-w-0 flex-1 space-y-0.5">{mine.map((r) => <RollLine key={r.id} r={r} />)}</div>}
+                            {/* no roll-over once the next leg is under way: POL after Sailed, transhipment after Discharged at POD */}
+                            {!states.some((x) => x.done && x.step.key === (at === 'POL' ? 'vessel_sailed' : 'discharge')) && <KlRollOverButton booking={booking} at={at} />}
+                          </div>
+                        )
+                      })()}
                       {dateFor?.key === s.key && (
                         <div className="bk-note mt-3 space-y-2">
                           {mayPlan && (
