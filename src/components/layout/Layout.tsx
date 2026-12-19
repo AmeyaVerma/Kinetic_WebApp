@@ -8,7 +8,8 @@ import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
+import { noteLocation, onFirstPage, withoutFilters } from '../../lib/arrival'
 import { NAV_ITEMS, KL_NAV, klActivePath } from './nav'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
@@ -32,7 +33,11 @@ const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', p
 
 export function Layout() {
   const user = useCurrentUser()
-  const { pathname, state, search } = useLocation()
+  const { pathname, state, search, hash } = useLocation()
+  // Ameya (19 Dec): Back or Forward to a page opens it with every filter on All; a reload of the page keeps them
+  noteLocation(pathname)
+  const navType = useNavigationType()
+  const cleared = navType === 'POP' && !onFirstPage() ? withoutFilters(search) : null
   // full check bug 20: a page the person may not open sends them here with its address, so say why instead of a silent jump
   const bounced = (state as { noAccess?: string } | null)?.noAccess
 
@@ -118,7 +123,9 @@ export function Layout() {
               </div>
             )}
             <div key={pathname} className="page-in">
-              <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
+              {cleared !== null
+                ? <Navigate to={{ pathname, search: cleared, hash }} replace state={state} />
+                : <Suspense fallback={<PageLoading />}><Outlet /></Suspense>}
             </div>
             <UndoBar />
             <AskTextHost />
