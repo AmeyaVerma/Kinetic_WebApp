@@ -1,0 +1,23 @@
+-- 1510 undo: removes the KYC block, the override table and the switch. The KYC checklist (1500) stays.
+drop trigger if exists ab_guard_kyc_booking on public.ff_shipments;
+drop trigger if exists ab_guard_kyc_invoice on public.invoices;
+drop trigger if exists ab_guard_kyc_doc on public.ff_doc_files;
+drop function if exists public.guard_kyc_booking();
+drop function if exists public.guard_kyc_invoice();
+drop function if exists public.guard_kyc_doc();
+drop function if exists public.kyc_overrides_list();
+drop function if exists public.kyc_override_end(uuid);
+drop function if exists public.kyc_override_grant(uuid, text);
+drop function if exists public.kyc_block_set(boolean);
+drop function if exists public.ff_kyc_gate(uuid);
+drop function if exists public.party_kyc_gate(uuid[]);
+drop function if exists public.kyc_block_settings();
+drop function if exists public.kyc_block_raise(uuid, text);
+drop function if exists public.ff_kyc_running(uuid);
+drop function if exists public.party_kyc_gate_row(uuid);
+drop function if exists public.kyc_block_enforced(uuid);
+drop table if exists public.kyc_overrides;
+alter table public.ff_shipments drop column if exists kyc_override_id;
+alter table public.company_settings drop column if exists kyc_block_by;
+alter table public.company_settings drop column if exists kyc_block_since;
+alter table public.company_settings drop column if exists kyc_block_on;
