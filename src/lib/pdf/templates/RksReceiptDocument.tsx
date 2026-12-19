@@ -8,7 +8,7 @@ import { breakWider, fitSize, TNUM } from './fitText'
  * RKS Payment Receipt (Ameya, 19 Dec 2026: "Make Receipt" for invoices that are paid for). Made only for a Tax Invoice whose
  * status is Paid, after the Paid option recorded the payment. Same look as the revised RKS formats (RksDocument): logo and
  * company header, a party box and a details box, then the payments received against the invoice (date, mode, UTR or
- * reference, cash received, TDS the customer deducted), the settlement summary (invoice total, received, TDS, balance) and
+ * reference, cash received, TDS the customer deducted), the settlement summary  (invoice total, received, TDS, balance) and
  * the amount received in words. No charge lines and no invoice terms: the receipt points to the Tax Invoice for those.
  */
 
@@ -70,7 +70,6 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
   const t = receiptTotals(d)
   const full = Math.abs(t.balance) < 0.01
   const hasTds = t.tds > 0
-  const cur = d.currency
   const curTxt = d.currency === 'INR' ? 'INR' : d.currency
 
   const box = { borderWidth: 0.7, borderColor: C.box, borderRadius: 4, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 8 }
@@ -128,20 +127,6 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
         {kv('Invoice date', d.invoiceDate, 78, pw - 16 - 78)}
         {d.booking ? kv('Booking', d.booking, 78, pw - 16 - 78) : null}
         {d.hbl ? kv('HBL No.', d.hbl, 78, pw - 16 - 78) : null}
-      </View>
-    </View>
-  )
-
-  // the amount band: what came in, and whether the invoice is settled
-  const band = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: C.tint, borderRadius: 4, paddingVertical: 9, paddingHorizontal: 12, marginTop: 9 }}>
-      <View>
-        <T style={{ ...w(700), fontSize: 6.6, letterSpacing: 1.3, color: C.muted }}>AMOUNT RECEIVED</T>
-        {fig(`${cur} ${inr(t.received)}`, 260, 20, { ...w(800), color: C.blue, marginTop: 2 }, true)}
-        {hasTds ? <T style={{ ...w(400), fontSize: 7.6, color: C.muted, marginTop: 1 }}>{`plus TDS deducted by the customer ${cur} ${inr(t.tds)}`}</T> : null}
-      </View>
-      <View style={{ backgroundColor: full ? C.greenBg : '#FEF3C7', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 10 }}>
-        <T style={{ ...w(800), fontSize: 9, letterSpacing: 0.8, color: full ? C.green : '#B45309' }}>{full ? 'PAID IN FULL' : 'PART PAYMENT'}</T>
       </View>
     </View>
   )
@@ -237,7 +222,6 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
         ) : null}
         {header}
         {boxes}
-        {band}
         {table}
         {bottom}
         <View style={{ height: 22 }} />
