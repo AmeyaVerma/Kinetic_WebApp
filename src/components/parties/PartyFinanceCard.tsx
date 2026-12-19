@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useCompanyKind } from '../../lib/company'
 import { AlertTriangle, Landmark } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
@@ -33,7 +32,6 @@ export function PartyFinanceCard({ partyId, canEdit, canMoney, zohoTreatment }: 
   const [obDate, setObDate] = useState('')
   const [zohoRead, setZohoRead] = useState<string | null>(null)
 
-  const rksCo = useCompanyKind() === 'rks'
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('parties').select(COLS).eq('id', partyId).maybeSingle()
     if (error) { setMissing(/column|does not exist/i.test(error.message)); setRow(null); return }
@@ -42,15 +40,13 @@ export function PartyFinanceCard({ partyId, canEdit, canMoney, zohoTreatment }: 
     const n = Number(r?.opening_balance ?? 0)
     setOb(n ? String(Math.abs(n)) : ''); setObSide(n < 0 ? 'Cr' : 'Dr'); setObDate(r?.opening_balance_date ?? '')
     // Zoho's own GST treatment for the linked contact (from the last Reload in Settings > Zoho), when this person may read it
-    // card review (Ameya 20 Dec): no Zoho data outside Finance at RKS, so Zoho's GST treatment is not read there
-    if (rksCo) { setZohoRead(null); return }
     const { data: link } = await supabase.from('party_zoho_links').select('zoho_contact_id').eq('party_id', partyId).maybeSingle()
     const cid = (link?.zoho_contact_id as string | undefined) ?? null
     if (cid) {
       const { data: zc } = await supabase.from('zoho_contacts').select('gst_treatment').eq('zoho_contact_id', cid).maybeSingle()
       setZohoRead((zc?.gst_treatment as string | undefined) ?? null)
     } else setZohoRead(null)
-  }, [partyId, rksCo])
+  }, [partyId])
   useEffect(() => { void load() }, [load])
 
   const save = async (patch: Partial<Row>, done = 'Saved') => {
@@ -83,7 +79,7 @@ export function PartyFinanceCard({ partyId, canEdit, canMoney, zohoTreatment }: 
   const posCode = (row.gstin ?? '').trim().slice(0, 2).match(/^\d{2}$/) ? (row.gstin ?? '').trim().slice(0, 2) : gstStateCodeFromName(row.state)
   const overseas = treat === 'overseas'
   const placeOfSupply = overseas ? 'Outside India' : posCode ? `${gstStateName(posCode) ?? row.state ?? ''} (${posCode})` : 'Add a GSTIN or a state'
-  const zohoT = rksCo ? null : zohoTreatment ?? zohoRead // card review (20 Dec): no Zoho outside Finance at RKS
+  const zohoT = zohoTreatment ?? zohoRead
   const zohoDiffers = !!zohoT && !!treat && zohoT !== treat
   const obSaved = Number(row.opening_balance ?? 0)
   const obTyped = (Number(ob) || 0) * (obSide === 'Cr' ? -1 : 1)
