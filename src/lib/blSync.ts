@@ -4,7 +4,7 @@
  *
  * The plan (what disagrees, what could not be confirmed, what would be filled) is blSyncPlan.ts. This file writes it:
  *   1. the booking fields, through bl_sync_apply (SQL 1370): only EMPTY fields, each logged with its value before and after in bl_sync_log;
- *   2. Container info, through fillContainersFromBls: containers on both BLs that agree, only empty seal, type, packages and weights;
+ *   2. Container info, through fillContainersFromBls: containers printed anywhere on both documents, only empty seal, type, packages and weights;
  *   3. the Container info rows after the fill go back on the same log row, so the log holds the before and after of everything written.
  */
 import { supabase } from './supabaseClient'
@@ -34,39 +34,54 @@ async function boxes(ffId: string) {
 }
 
 /** Would the fill write anything? (Avoids a log row every time the Documents tab opens.) */
-export async function hasSomethingToSync(ffId: string, hbl: BlRead, mbl: BlRead, plan: SyncPlan): Promise<boolean> {
+export async function hasSomethingToSync(ffId: string, hbl: BlRead, second: BlRead, plan: SyncPlan): Promise<boolean> {
   if (Object.keys(plan.patch).length) return true
-  const dry = await fillContainersFromBls(ffId, hbl, mbl, true)
-  return dry.filled.length + dry.updated.length > 0
+  return containersToAdd(ffId, hbl, second)
 }
 
-/** Fills the booking from its HBL and MBL as the plan says. source: auto (clean), manual (Fill anyway), backfill (Check and sync all). */
+/**
+ * The second document the HBL is checked against: the MBL's check, or (19 Dec) the SI's read when the booking has an SI and no MBL
+ * (id null, key the SI file's id and the reader's version).
+ */
+export interface SecondDoc { id: string | null; read: BlRead; key?: string }
+
+/**
+ * Fills the booking from its HBL and MBL (or SI) as the plan says. source: auto (clean), manual (Fill anyway), backfill (Check and sync all).
+ * containersOnly (19 Dec, Ameya: "add containers found anywhere on both BLs"): something on the booking disagrees, so no booking field is
+ * filled, but the containers printed on both documents still go into Container info (logged the same way, with the discrepancies).
+ */
 const autoDone = new Map<string, Promise<SyncOutcome>>()
-export async function applyBlSync(ffId: string, hbl: BlCheck, mbl: BlCheck, plan: SyncPlan, source: 'auto' | 'manual' | 'backfill'): Promise<SyncOutcome> {
+export async function applyBlSync(ffId: string, hbl: BlCheck, second: SecondDoc, plan: SyncPlan, source: 'auto' | 'manual' | 'backfill', opts?: { containersOnly?: boolean }): Promise<SyncOutcome> {
+  const use = opts?.containersOnly ? { ...plan, patch: {} } : plan
   // 19 Dec: the fill runs by itself from the Documents tab and the BL check card; one pair of reads is filled once
   if (source === 'auto') {
-    const key = `${ffId}:${hbl.id}:${mbl.id}`
+    const key = `${ffId}:${hbl.id}:${second.id ?? second.key ?? ''}:${opts?.containersOnly ? 'c' : 'all'}`
     const had = autoDone.get(key)
     if (had) return had.then((o) => ({ ...o, nothing: true }))
-    const p = applyNow(ffId, hbl, mbl, plan, source)
+    const p = applyNow(ffId, hbl, second, use, source, opts?.containersOnly ? plan.issues : null)
     autoDone.set(key, p)
     return p
   }
-  return applyNow(ffId, hbl, mbl, plan, source)
+  return applyNow(ffId, hbl, second, use, source, source === 'manual' ? plan.unconfirmed : null)
 }
-async function applyNow(ffId: string, hbl: BlCheck, mbl: BlCheck, plan: SyncPlan, source: 'auto' | 'manual' | 'backfill'): Promise<SyncOutcome> {
+async function applyNow(ffId: string, hbl: BlCheck, second: SecondDoc, plan: SyncPlan, source: 'auto' | 'manual' | 'backfill', issues: Issue[] | null): Promise<SyncOutcome> {
   const before = await boxes(ffId)
-  const issues: Issue[] | null = source === 'manual' ? plan.unconfirmed : null
   const { data, error } = await supabase.rpc('bl_sync_apply', {
-    p_ff: ffId, p_patch: plan.patch, p_source: source, p_hbl_check: hbl.id, p_mbl_check: mbl.id, p_containers_before: before, p_issues: issues,
+    p_ff: ffId, p_patch: plan.patch, p_source: source, p_hbl_check: hbl.id, p_mbl_check: second.id, p_containers_before: before, p_issues: issues,
   })
   if (error) return { written: {}, refused: {}, fill: null, error: error.message, nothing: false }
   const res = data as { log_id: string; written: Record<string, string>; refused: Record<string, string> }
-  const fill = await fillContainersFromBls(ffId, hbl.read, mbl.read)
+  const fill = await fillContainersFromBls(ffId, hbl.read, second.read)
   const after = await boxes(ffId)
   await supabase.from('bl_sync_log').update({ containers_after: after }).eq('id', res.log_id)
   const nothing = !Object.keys(res.written).length && !fill.filled.length && !fill.updated.length
   return { written: res.written, refused: res.refused, fill, error: fill.error, nothing }
+}
+
+/** 19 Dec: would the containers printed on both documents add or fill anything in Container info? */
+export async function containersToAdd(ffId: string, hbl: BlRead, second: BlRead): Promise<boolean> {
+  const dry = await fillContainersFromBls(ffId, hbl, second, true)
+  return dry.filled.length + dry.updated.length > 0
 }
 
 /** One line on what was filled, for the card and the backfill list. */
@@ -77,7 +92,7 @@ export function outcomeText(o: SyncOutcome): string {
   if (o.fill?.filled.length) parts.push(`added containers ${o.fill.filled.join(', ')}`)
   if (o.fill?.updated.length) parts.push(`filled empty seal, type, packages or weights on ${o.fill.updated.join(', ')}`)
   if (Object.keys(o.refused).length) parts.push(`not filled: ${Object.entries(o.refused).map(([k, m]) => `${SYNC_LABEL[k as keyof typeof SYNC_LABEL] ?? k} (${m})`).join('; ')}`)
-  if (o.fill?.held.length) parts.push(`containers left alone: ${o.fill.held.map((a) => a.no).join(', ')}`)
+  if (o.fill?.held.length) parts.push(`containers not added or details left empty: ${o.fill.held.map((a) => a.no).join(', ')}`)
   if (o.error) parts.push(`stopped: ${o.error}`)
   return parts.join('; ') || 'nothing new to fill'
 }
@@ -151,8 +166,14 @@ async function oneBooking(s: ShipRow, rks: boolean, onProgress: (m: string) => v
   const h = reads.HBL!; const m = reads.MBL!
   const rows = await boxes(s.id)
   const plan = planBlSync(h.read, m.read, factsOf(s, rows), await bookingNow(s.id), rks ? RKS_DETAILS : null)
-  if (plan.issues.length) return { id: s.id, ref, status: 'discrepancies', detail: plan.issues.map((x) => `${x.area}: ${x.text}`) }
-  if (plan.unconfirmed.length) return { id: s.id, ref, status: 'not confirmed', detail: plan.unconfirmed.map((x) => `${x.area}: ${x.text}`) }
+  // 19 Dec: containers printed on both BLs go into Container info even when something else disagrees
+  const boxesOnly = async (): Promise<string[]> => {
+    if (!(await containersToAdd(s.id, h.read, m.read))) return []
+    const o = await applyBlSync(s.id, h, m, plan, source, { containersOnly: true })
+    return [`Container info: ${outcomeText(o)}`]
+  }
+  if (plan.issues.length) return { id: s.id, ref, status: 'discrepancies', detail: [...plan.issues.map((x) => `${x.area}: ${x.text}`), ...(await boxesOnly())] }
+  if (plan.unconfirmed.length) return { id: s.id, ref, status: 'not confirmed', detail: [...plan.unconfirmed.map((x) => `${x.area}: ${x.text}`), ...(await boxesOnly())] }
   if (!(await hasSomethingToSync(s.id, h.read, m.read, plan))) return { id: s.id, ref, status: 'nothing new', detail: ['the booking already has everything the BLs give'] }
   const o = await applyBlSync(s.id, h, m, plan, source)
   return { id: s.id, ref, status: o.error ? 'error' : 'synced', detail: [outcomeText(o)] }

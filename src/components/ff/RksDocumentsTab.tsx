@@ -104,7 +104,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       setBl(st); onChanged?.()
     }
     const o = await fillIfClean(shipment, st)
-    if (o && run === blRun.current) { setMsg(`Booking filled from the HBL and MBL by itself: ${outcomeText(o)}.`); setBl(await blState(shipment, files, rks)); onChanged?.() }
+    if (o && run === blRun.current) { setMsg(`Booking filled from the HBL and ${st.second === 'SI' ? 'SI' : 'MBL'} by itself: ${outcomeText(o)}.`); setBl(await blState(shipment, files, rks)); onChanged?.() }
   }, [shipment, files, rks]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void refreshBl() }, [refreshBl])
 
@@ -278,7 +278,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   function BlRowChecks({ slot }: { slot: 'HBL' | 'MBL' }) {
     const busyMsg = blBusy[slot]
     const mine = bl?.last[slot]
-    const other = slot === 'HBL' ? 'MBL' : 'HBL'
+    // 19 Dec: with an SI and no MBL, the HBL is checked against the SI
+    const other = slot === 'HBL' ? (bl?.second === 'SI' ? 'SI' : 'MBL (or an SI)') : 'HBL'
     const plan = bl?.plan
     const pick = (list: Issue[]) => list.filter((x) => x.slot === slot || x.slot === 'both')
     const issues = plan ? pick(plan.issues) : []

@@ -1,0 +1,66 @@
+// 19 Dec: what the server's automatic check does with one booking, decided from its reads and what the booking holds now. Pure, so it runs
+// in tests (tests/booking/bl-auto-server.test.mjs). The edge function (index.ts) carries it out.
+import { READER_VERSION, type BlRead } from '../_shared/bl/blParse.ts'
+import { RKS_DETAILS } from '../_shared/bl/blOwnDetails.ts'
+import type { BookingFacts } from '../_shared/bl/blCompare.ts'
+import { planBlSync, planHblSi, type BookingNow, type SyncPlan } from '../_shared/bl/blSyncPlan.ts'
+import { containerFillOps, containersOnBoth, type BoxOp, type BoxRow } from '../_shared/bl/blPair.ts'
+
+export { READER_VERSION }
+
+/** The booking columns the check reads (the BL fields it can fill, and the facts it compares). */
+export const SHIP_COLS = 'id, tenant_id, ref, booking_type, hbl_no, mbl_no, hbl_date, mbl_date, shipper, consignee, notify_party, vessel_name, voyage_no, port_of_loading, origin, destination, fpod, packages, package_type, gross_weight_kg, net_weight_kg, commodity, hs_code, hbl_freight_terms, mbl_freight_terms, number_of_containers, line_name, carrier_name, lc_closed, deleted_at'
+export type ShipRow = Record<string, string | number | boolean | null> & { id: string; tenant_id: string; ref: string | null; booking_type: string | null }
+
+const STAND_IN = /^TBAZ9\d{6}$/
+const shownNo = (no: unknown): string | null => { const s = String(no ?? '').trim(); return s && !STAND_IN.test(s.toUpperCase()) ? s : null }
+const str = (v: unknown): string | null => (v == null || v === '' ? null : String(v))
+
+export function factsOf(s: ShipRow, rows: BoxRow[]): BookingFacts {
+  return {
+    hblNo: str(s.hbl_no), mblNo: str(s.mbl_no), shipper: str(s.shipper), consignee: str(s.consignee), notifyParty: str(s.notify_party), vessel: str(s.vessel_name), voyage: str(s.voyage_no),
+    pol: str(s.port_of_loading) || str(s.origin), pod: str(s.destination), fpod: str(s.fpod), packages: str(s.packages), grossKg: str(s.gross_weight_kg), netKg: s.net_weight_kg as number | null,
+    freightTerms: { HBL: str(s.hbl_freight_terms), MBL: str(s.mbl_freight_terms) }, bookingType: s.booking_type === 'Import' || s.booking_type === 'Export' ? s.booking_type : null,
+    containers: rows.map((c) => ({ no: shownNo(c.container_no), seal: c.seal_no, packages: c.packages, gross_kg: c.gross_weight_kg, net_kg: c.net_weight_kg, type: c.size_type })),
+  }
+}
+
+export type Status = 'synced' | 'containers added' | 'nothing new' | 'discrepancies' | 'not confirmed'
+export interface Decision {
+  plan: SyncPlan | null
+  /** booking fields to fill (empty fields only; the server's bl_sync_apply skips any that are no longer empty) */
+  patch: SyncPlan['patch']
+  /** Container info writes */
+  ops: BoxOp[]
+  /** what to log as the reason only containers were filled */
+  issues: SyncPlan['issues'] | null
+  status: Status
+  detail: string[]
+}
+
+/** One booking: the HBL against the MBL (or the SI when there is no MBL), the fill when clean, and containers printed on both always. */
+export function decide(hbl: BlRead, second: BlRead, secondSlot: 'MBL' | 'SI', ship: ShipRow, rows: BoxRow[]): Decision {
+  if (hbl._scanned || second._scanned) return { plan: null, patch: {}, ops: [], issues: null, status: 'not confirmed', detail: [`the ${hbl._scanned ? 'HBL' : secondSlot} is a scan: it is read by OCR when the booking is opened`] }
+  const now = Object.fromEntries(Object.entries(ship)) as BookingNow
+  const facts = factsOf(ship, rows)
+  const own = RKS_DETAILS
+  const plan = secondSlot === 'SI' ? planHblSi(hbl, second, facts, now, own) : planBlSync(hbl, second, facts, now, own)
+  const on = containersOnBoth(hbl, second)
+  const ops = containerFillOps(rows, on.both)
+  const list = (xs: SyncPlan['issues']) => xs.map((x) => `${x.area}: ${x.text}`)
+  if (plan.ready) {
+    const patch = plan.patch
+    const any = Object.keys(patch).length > 0 || ops.length > 0
+    return { plan, patch, ops, issues: null, status: any ? 'synced' : 'nothing new', detail: any ? [] : ['the booking already has everything the documents give'] }
+  }
+  const status: Status = plan.issues.length ? 'discrepancies' : 'not confirmed'
+  const detail = [...list(plan.issues), ...list(plan.unconfirmed)]
+  return { plan, patch: {}, ops, issues: ops.length ? [...plan.issues, ...plan.unconfirmed] : null, status: ops.length ? 'containers added' : status, detail }
+}
+
+/** A file read by the server: whether our details must still be found by OCR (an import's HBL or MBL whose text lacks our GST or PAN). */
+export function needsOurOcr(read: BlRead, slot: 'HBL' | 'MBL' | 'SI', bookingType: string | null): boolean {
+  if (slot === 'SI' || bookingType === 'Export') return false
+  const t = String(read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return !(t.includes(RKS_DETAILS.nameKey) && t.includes(RKS_DETAILS.gst) && t.includes(RKS_DETAILS.pan))
+}

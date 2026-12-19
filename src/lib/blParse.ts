@@ -267,6 +267,17 @@ export function iso6346Ok(no: string): boolean {
   for (let i = 0; i < 10; i++) sum += (i < 4 ? val(s[i]) : Number(s[i])) * 2 ** i
   return (sum % 11) % 10 === Number(s[10])
 }
+/**
+ * 19 Dec (Ameya: "add containers found anywhere on both BLs"): every valid container number printed anywhere on the document, the
+ * container table's rows and any other line the reader kept (a description, an attached list, a remark). Only numbers that pass the
+ * ISO 6346 check digit count, so a reference that only looks like a container number is left out.
+ */
+export function containersAnywhere(read: Pick<BlRead, 'containers' | '_text'> | null | undefined): string[] {
+  const out = new Set<string>()
+  for (const c of read?.containers ?? []) { const n = String(c.no ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (iso6346Ok(n)) out.add(n) }
+  for (const m of String(read?._text ?? '').toUpperCase().matchAll(CONTAINER)) { const n = m[1] + m[2] + m[3]; if (iso6346Ok(n)) out.add(n) }
+  return [...out]
+}
 /** Container size and type as printed: 20GP, 40HC, 40'HC, 20' DV, 45G1, 22G1, 40 HIGH CUBE. */
 const CTYPE = /\b(20|40|45)\s?'?\s?(?:FT\.?\s?)?(GP|DV|DC|HC|HQ|HCRF|RF|RH|OT|FR|TK|HD|ST|STD|DRY|HIGH CUBE|REEFER|G1|R1|U1|P1|T1)\b|\b(22|25|42|45|L5)(G1|R1|U1|P1|T1)\b/i
 /**

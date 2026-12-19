@@ -9,7 +9,7 @@
  * containerAgreement() says, per container, whether the HBL and MBL agree, which is what fills Container info by itself.
  */
 import type { BlContainer, BlField, BlRead } from './blParse'
-import { blNumbers, weightNum } from './blParse.ts'
+import { blNumbers, containersAnywhere, weightNum } from './blParse.ts'
 
 export type RowStatus = 'match' | 'differs' | 'could not read' | 'not on booking'
 export interface CompareRow { key: string; label: string; bl: string | null; other: string | null; status: RowStatus }
@@ -260,6 +260,35 @@ export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
   if (hn.length || mn.length) rows.push({ key: 'containers', label: 'Containers', bl: hn.join(', ') || null, other: mn.join(', ') || null,
     status: !hn.length || !mn.length ? 'could not read' : hn.length === mn.length && hn.every((n) => mn.includes(n)) ? 'match' : 'differs' })
   for (const a of containerAgreement(h, m)) if (a.diffs.length) rows.push({ key: `c:${a.no}`, label: a.no, bl: a.diffs.map((d) => `${d.field} ${d.hbl ?? '-'}`).join(', '), other: a.diffs.map((d) => `${d.field} ${d.mbl ?? '-'}`).join(', '), status: 'differs' })
+  return rows
+}
+
+/**
+ * 19 Dec (Ameya: "when we have SI draft, thaat means only HBL will be uploaded, so check the HBL agaisnt the SI draft"): a booking with an SI
+ * and no MBL has its HBL checked against the SI: shipper, consignee, notify party, containers (any valid number printed anywhere on either),
+ * each container's seal, packages and weights where both print them, and the total packages and weights.
+ */
+export function compareHblSi(h: BlRead, si: BlRead): CompareRow[] {
+  const party = (x: unknown, y: unknown) => sameParty(x, y) || (/SAME AS CONSIGNEE/i.test(String(x)) && /SAME AS CONSIGNEE/i.test(String(y)))
+  const rows: CompareRow[] = [
+    row('shipper', 'Shipper', h.shipper, si.shipper, party),
+    row('consignee', 'Consignee', h.consignee, si.consignee, party),
+    row('notify_party', 'Notify party', h.notify_party, si.notify_party, (x, y) => party(x, y)
+      || (/SAME AS CONSIGNEE/i.test(String(x)) && sameParty(y, h.consignee ?? si.consignee)) || (/SAME AS CONSIGNEE/i.test(String(y)) && sameParty(x, si.consignee ?? h.consignee))),
+    row('packages', 'Packages', h.packages, si.packages, eqNum),
+    row('gross_weight_kg', 'Gross kg', h.gross_weight_kg, si.gross_weight_kg, (x, y) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(si, x)),
+    row('net_weight_kg', 'Net kg', h.net_weight_kg, si.net_weight_kg, (x, y) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(si, x)),
+  ]
+  const hn = containersAnywhere(h); const sn = containersAnywhere(si)
+  if (hn.length || sn.length) {
+    const onlyH = hn.filter((n) => !sn.includes(n)); const onlyS = sn.filter((n) => !hn.includes(n))
+    rows.push({ key: 'containers', label: 'Containers', bl: hn.join(', ') || null, other: sn.join(', ') || null,
+      status: !hn.length || !sn.length ? 'could not read' : !onlyH.length && !onlyS.length ? 'match' : 'differs' })
+  }
+  for (const a of containerAgreement(h, si)) {
+    const d = a.diffs.filter((x) => x.field !== 'on the BL' && x.field !== 'type')
+    if (d.length) rows.push({ key: `c:${a.no}`, label: a.no, bl: d.map((x) => `${x.field} ${x.hbl ?? '-'}`).join(', '), other: d.map((x) => `${x.field} ${x.mbl ?? '-'}`).join(', '), status: 'differs' })
+  }
   return rows
 }
 

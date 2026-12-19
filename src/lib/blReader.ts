@@ -123,7 +123,32 @@ export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
 }
 
 /** Downloads a stored HBL/MBL, reads it (text, else OCR), and saves the check. Returns the check, or an error message. */
-export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'lineName' | 'carrierName' | 'hblNo' | 'mblNo'> & { bookingType?: FfShipment['bookingType'] }, onProgress?: (m: string) => void, opts?: { quiet?: boolean }): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {
+type ShipFacts = Pick<FfShipment, 'lineName' | 'carrierName' | 'hblNo' | 'mblNo'> & { bookingType?: FfShipment['bookingType'] }
+export async function runBlCheck(file: DocFile, shipment: ShipFacts, onProgress?: (m: string) => void, opts?: { quiet?: boolean }): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {
+  const got = await readBlFile(file, shipment, onProgress)
+  if ('error' in got) return { error: got.error }
+  const { read, used, method, lineKey } = got
+
+  // quiet (Check and sync all, SQL 1370): the same check, without the mail and bell to Admin and Documentation
+  const { data, error } = await supabase.rpc(opts?.quiet ? 'save_bl_check_quiet' : 'save_bl_check', { p_file: file.id, p_read: read, p_method: method })
+  if (error) return { error: error.message }
+  const res = data as { id: string; results: BlResult[] }
+  // learn per line: the labels that led to a matching value
+  if (lineKey) {
+    for (const r of res.results ?? []) {
+      const f = (r.field === 'gross_weight' ? 'gross_weight_kg' : r.field) as BlField
+      if (r.status === 'match' && used[f]) void Promise.resolve(supabase.rpc('record_bl_label', { p_line: lineKey, p_field: f, p_label: used[f] })).catch(() => undefined)
+    }
+  }
+  const { data: row } = await supabase.from('bl_checks').select('*').eq('id', res.id).maybeSingle()
+  return { check: (row as BlCheck | null) ?? undefined, scanned: read._scanned, read }
+}
+
+/**
+ * 19 Dec: reads an uploaded HBL, MBL or SI (text, else OCR) without saving anything. runBlCheck saves the HBL/MBL read; an SI read is used
+ * only to check the HBL against it (blAuto.ts) when the booking has an SI and no MBL.
+ */
+export async function readBlFile(file: DocFile, shipment: ShipFacts, onProgress?: (m: string) => void): Promise<{ read: BlRead; used: Partial<Record<BlField, string>>; method: 'text' | 'ocr'; lineKey: string } | { error: string }> {
   const url = await signedUrl(file.storage_path)
   if (!url) return { error: 'Could not open the BL file.' }
   const lineKey = (shipment.lineName || shipment.carrierName || '').trim().toUpperCase()
@@ -153,7 +178,7 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
       const { data } = await supabase.from('bl_profiles').select('labels').eq('line_key', lineKey).maybeSingle()
       extra = ((data as { labels?: Partial<Record<BlField, string[]>> } | null)?.labels) ?? {}
     }
-    ;({ read, used } = parseBl(lines, extra, { blNo: file.slot === 'HBL' ? shipment.hblNo : shipment.mblNo }))
+    ;({ read, used } = parseBl(lines, extra, { blNo: file.slot === 'HBL' ? shipment.hblNo : file.slot === 'MBL' ? shipment.mblNo : null }))
     // 18 Dec (Siddharth: "im sure the pan and gst is there"): on an import, our details (name, GST, PAN) are not all in the PDF's text
     // (a stamp, a pasted picture or a drawn box). Read pages 1 and 2 as pictures too and keep the lines that carry our details, so the
     // check finds them anywhere on the BL.
@@ -179,24 +204,11 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
     }
   }
   // 19 Dec: places a person showed on an earlier BL of the same layout are read first (bl_layout_hints, SQL 1498)
-  if (!read._scanned && buf) {
+  if (!read._scanned && buf && (file.slot === 'HBL' || file.slot === 'MBL')) {
     try { read = await applyLayoutHints(read, file.slot as 'HBL' | 'MBL', { buf, isPdf, type: file.content_type ?? '' }, onProgress) } catch { /* keep the read */ }
   }
   read._method = method
-
-  // quiet (Check and sync all, SQL 1370): the same check, without the mail and bell to Admin and Documentation
-  const { data, error } = await supabase.rpc(opts?.quiet ? 'save_bl_check_quiet' : 'save_bl_check', { p_file: file.id, p_read: read, p_method: method })
-  if (error) return { error: error.message }
-  const res = data as { id: string; results: BlResult[] }
-  // learn per line: the labels that led to a matching value
-  if (lineKey) {
-    for (const r of res.results ?? []) {
-      const f = (r.field === 'gross_weight' ? 'gross_weight_kg' : r.field) as BlField
-      if (r.status === 'match' && used[f]) void Promise.resolve(supabase.rpc('record_bl_label', { p_line: lineKey, p_field: f, p_label: used[f] })).catch(() => undefined)
-    }
-  }
-  const { data: row } = await supabase.from('bl_checks').select('*').eq('id', res.id).maybeSingle()
-  return { check: (row as BlCheck | null) ?? undefined, scanned: read._scanned, read }
+  return { read, used, method, lineKey }
 }
 
 export async function listBlChecks(shipmentDbId: string): Promise<BlCheck[]> {

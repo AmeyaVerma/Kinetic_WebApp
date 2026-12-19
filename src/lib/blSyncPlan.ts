@@ -12,8 +12,8 @@
  * The booking is filled by itself only when both lists are empty. When only unconfirmed items are left, a person can check them on the
  * PDF and press "Fill anyway".
  */
-import { agreedText, agreedWeight, compareHblMbl, compareWithBooking, sameParty, type BookingFacts } from './blCompare.ts'
-import type { BlRead } from './blParse'
+import { agreedText, agreedWeight, compareHblMbl, compareHblSi, compareWithBooking, sameParty, type BookingFacts } from './blCompare.ts'
+import { containersAnywhere, type BlRead } from './blParse.ts'
 import { issueText, ownDetailIssues, type OwnDetails } from './blOwnDetails.ts'
 
 /** 19 Dec: slot is the BL the issue shows beside on the Documents tab ('both' for HBL against MBL); key is the compared field. */
@@ -48,37 +48,8 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
   const issues: Issue[] = []
   const unconfirmed: Issue[] = []
 
-  // 1. RKS on the MBL consignee and the HBL delivery agent, with every detail (imports)
-  if (own && facts.bookingType === 'Import') {
-    for (const [area, box, read] of [['MBL consignee', mbl.consignee_block ?? mbl.consignee, mbl], ['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl]] as const) {
-      // 18 Dec: a detail printed anywhere on that BL counts as there (the box can run on beside or below where the reader stopped)
-      if (!box || !String(box).trim()) {
-        if (read._text && !ownDetailIssues(null, own, read._text).length) continue
-        unconfirmed.push({ area, text: `could not be read, so the ${own.name} details are not confirmed`, slot: read === mbl ? 'MBL' : 'HBL', key: 'own' }); continue
-      }
-      // 18 Dec: the box the reader took is not ours (a neighbouring box), but our name is printed on the BL: check the whole BL
-      const tk = String(box).toUpperCase().replace(/[^A-Z0-9]/g, '')
-      const wk = String(read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-      const useBox = tk.includes(own.nameKey) || !wk.includes(own.nameKey)
-      for (const i of ownDetailIssues(useBox ? box : null, own, read._text)) issues.push({ area, text: issueText(i), slot: read === mbl ? 'MBL' : 'HBL', key: 'own' })
-    }
-  }
-
-  // 2. HBL shipper, consignee and notify against the booking's parties
-  const parties = [['shipper', 'Shipper', facts.shipper, hbl.shipper_block], ['consignee', 'Consignee', facts.consignee, hbl.consignee_block], ['notify_party', 'Notify party', facts.notifyParty, hbl.notify_block]] as const
-  for (const [key, label, mine, box] of parties) {
-    const v = hbl[key]
-    if (!v) { if (mine) unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: 'could not be read', slot: 'HBL', key }); continue }
-    if (!mine) continue
-    if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(v) && (/SAME AS CONSIGNEE/i.test(mine) || sameParty(mine, facts.consignee))) continue
-    if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(mine) && sameParty(v, facts.consignee)) continue
-    // the same name, whatever legal words follow (Siddharth: "its okay as long as the name is same")
-    if (sameParty(v, mine) || (box && sameParty(box, mine))) continue
-    // a scanned HBL (read by OCR): a name that does not match is a reading to check by eye, not a discrepancy (18 Dec, 0001: the scan
-    // lost the consignee's first line and read the box's small print instead)
-    if (hbl._method === 'ocr') { unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: `scanned BL, read as "${v}"; check it shows "${mine}"`, slot: 'HBL', key }); continue }
-    issues.push({ area: `HBL ${label.toLowerCase()}`, text: `HBL says "${v}", the booking has "${mine}"`, slot: 'HBL', key })
-  }
+  ownChecks(own, facts, [['MBL consignee', mbl.consignee_block ?? mbl.consignee, mbl, 'MBL'], ['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl, 'HBL']], issues, unconfirmed)
+  hblPartyChecks(hbl, facts, issues, unconfirmed)
 
   // 3. HBL against MBL
   for (const r of compareHblMbl(hbl, mbl)) {
@@ -110,6 +81,90 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     commodity: first(hbl.commodity, mbl.commodity), hs_code: first(hbl.hs_code, mbl.hs_code),
     hbl_freight_terms: hbl.freight_terms ?? null, mbl_freight_terms: mbl.freight_terms ?? null,
     number_of_containers: agreed.size ? String(agreed.size) : null,
+  }
+  const patch: SyncPlan['patch'] = {}
+  for (const f of SYNC_FIELDS) {
+    const v = want[f]
+    if (v == null || String(v).trim() === '' || !blank(now[f])) continue
+    patch[f] = typeof v === 'string' ? v.trim() : v
+  }
+  return { issues, unconfirmed, patch, ready: issues.length === 0 && unconfirmed.length === 0 }
+}
+
+type OwnBox = readonly [area: string, box: string | null | undefined, read: BlRead, slot: 'HBL' | 'MBL']
+/** 1. RKS on the MBL consignee and the HBL delivery agent, with every detail (imports). */
+function ownChecks(own: OwnDetails | null, facts: BookingFacts, boxes: OwnBox[], issues: Issue[], unconfirmed: Issue[]) {
+  if (!own || facts.bookingType !== 'Import') return
+  for (const [area, box, read, slot] of boxes) {
+    // 18 Dec: a detail printed anywhere on that BL counts as there (the box can run on beside or below where the reader stopped)
+    if (!box || !String(box).trim()) {
+      if (read._text && !ownDetailIssues(null, own, read._text).length) continue
+      unconfirmed.push({ area, text: `could not be read, so the ${own.name} details are not confirmed`, slot, key: 'own' }); continue
+    }
+    // 18 Dec: the box the reader took is not ours (a neighbouring box), but our name is printed on the BL: check the whole BL
+    const tk = String(box).toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const wk = String(read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const useBox = tk.includes(own.nameKey) || !wk.includes(own.nameKey)
+    for (const i of ownDetailIssues(useBox ? box : null, own, read._text)) issues.push({ area, text: issueText(i), slot, key: 'own' })
+  }
+}
+
+/** 2. HBL shipper, consignee and notify against the booking's parties. */
+function hblPartyChecks(hbl: BlRead, facts: BookingFacts, issues: Issue[], unconfirmed: Issue[]) {
+  const parties = [['shipper', 'Shipper', facts.shipper, hbl.shipper_block], ['consignee', 'Consignee', facts.consignee, hbl.consignee_block], ['notify_party', 'Notify party', facts.notifyParty, hbl.notify_block]] as const
+  for (const [key, label, mine, box] of parties) {
+    const v = hbl[key]
+    if (!v) { if (mine) unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: 'could not be read', slot: 'HBL', key }); continue }
+    if (!mine) continue
+    if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(v) && (/SAME AS CONSIGNEE/i.test(mine) || sameParty(mine, facts.consignee))) continue
+    if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(mine) && sameParty(v, facts.consignee)) continue
+    // the same name, whatever legal words follow (Siddharth: "its okay as long as the name is same")
+    if (sameParty(v, mine) || (box && sameParty(box, mine))) continue
+    // a scanned HBL (read by OCR): a name that does not match is a reading to check by eye, not a discrepancy (18 Dec, 0001: the scan
+    // lost the consignee's first line and read the box's small print instead)
+    if (hbl._method === 'ocr') { unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: `scanned BL, read as "${v}"; check it shows "${mine}"`, slot: 'HBL', key }); continue }
+    issues.push({ area: `HBL ${label.toLowerCase()}`, text: `HBL says "${v}", the booking has "${mine}"`, slot: 'HBL', key })
+  }
+}
+
+/**
+ * 19 Dec (Ameya: "when we have SI draft, thaat means only HBL will be uploaded, so check the HBL agaisnt the SI draft"). A booking with an
+ * SI and no MBL: the RKS details on the HBL delivery agent (imports), the HBL parties against the booking, the HBL against the SI (shipper,
+ * consignee, notify party, containers, each container's seal, packages and weights, total packages and weights), and the HBL against what
+ * the booking already has. The fill takes the HBL's values (weights only where the SI does not say otherwise); MBL fields are never filled.
+ * Containers printed on both the HBL and the SI go into Container info (blPair.ts).
+ */
+export function planHblSi(hbl: BlRead, si: BlRead, facts: BookingFacts, now: BookingNow, own: OwnDetails | null): SyncPlan {
+  const issues: Issue[] = []
+  const unconfirmed: Issue[] = []
+  ownChecks(own, facts, [['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl, 'HBL']], issues, unconfirmed)
+  hblPartyChecks(hbl, facts, issues, unconfirmed)
+
+  const hs = compareHblSi(hbl, si)
+  for (const r of hs) {
+    if (r.status === 'differs') issues.push({ area: 'HBL against SI', text: `${r.label}: HBL ${r.bl} / SI ${r.other}`, slot: 'both', key: r.key })
+    // a party the HBL prints that the SI does not (or the other way round) cannot be cross-checked
+    else if (r.status !== 'match' && ['shipper', 'consignee'].includes(r.key) && (r.bl || r.other))
+      unconfirmed.push({ area: 'HBL against SI', text: `${r.label} could not be read on the ${r.bl ? 'SI' : 'HBL'}, so it is not cross-checked`, slot: 'both', key: r.key })
+  }
+  const hn = containersAnywhere(hbl); const sn = containersAnywhere(si)
+  if (!hn.length && !sn.length) unconfirmed.push({ area: 'Containers', text: 'no container number could be read on the HBL or the SI', slot: 'both', key: 'containers' })
+  else if (!hn.length || !sn.length) unconfirmed.push({ area: 'Containers', text: `no container number could be read on the ${hn.length ? 'SI' : 'HBL'}, so they are not cross-checked`, slot: 'both', key: 'containers' })
+
+  for (const r of compareWithBooking('HBL', hbl, facts)) {
+    if (r.status !== 'differs' || ['shipper', 'consignee', 'notify_party'].includes(r.key)) continue
+    issues.push({ area: 'HBL against the booking', text: `${r.label}: HBL ${r.bl} / booking ${r.other}`, slot: 'HBL', key: r.key })
+  }
+
+  const first = (...v: (string | null | undefined)[]) => v.find((x) => x != null && String(x).trim()) ?? null
+  const agreed = hn.filter((n) => sn.includes(n))
+  const want: Partial<Record<SyncField, string | number | null>> = {
+    hbl_no: hbl.bl_no ?? null, hbl_date: hbl.bl_date ?? null, vessel_name: hbl.vessel ?? null, voyage_no: hbl.voyage ?? null,
+    port_of_loading: first(hbl.pol, si.pol), destination: first(hbl.pod, si.pod), fpod: first(hbl.fpod, si.fpod),
+    packages: first(hbl.packages, si.packages), package_type: first(hbl.package_type, si.package_type),
+    gross_weight_kg: kg(agreedWeight(hbl, hbl.gross_weight_kg, si, si.gross_weight_kg)), net_weight_kg: kg(agreedWeight(hbl, hbl.net_weight_kg, si, si.net_weight_kg)),
+    commodity: first(hbl.commodity, si.commodity), hs_code: first(hbl.hs_code, si.hs_code), hbl_freight_terms: hbl.freight_terms ?? null,
+    number_of_containers: agreed.length ? String(agreed.length) : null,
   }
   const patch: SyncPlan['patch'] = {}
   for (const f of SYNC_FIELDS) {

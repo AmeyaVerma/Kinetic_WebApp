@@ -3,10 +3,12 @@ import { AlertTriangle, CheckCircle2, HelpCircle, Minus, RotateCw, ShieldAlert }
 import { supabase } from '../../lib/supabaseClient'
 import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
 import { BL_FIELDS, type BlRead } from '../../lib/blParse'
-import { checkRules, compareHblMbl, compareWithBooking, type BookingFacts, type BlRule, type CompareRow, type RowStatus } from '../../lib/blCompare'
+import { checkRules, compareHblMbl, compareHblSi, compareWithBooking, type BookingFacts, type BlRule, type CompareRow, type RowStatus } from '../../lib/blCompare'
 import { loadBlRules } from '../../lib/blRules'
-import { planBlSync, SYNC_LABEL, type SyncField } from '../../lib/blSyncPlan'
-import { applyBlSync, bookingNow, hasSomethingToSync, lastSync, outcomeText, type SyncOutcome } from '../../lib/blSync'
+import { planBlSync, planHblSi, SYNC_LABEL, type SyncField } from '../../lib/blSyncPlan'
+import { applyBlSync, bookingNow, hasSomethingToSync, lastSync, outcomeText, type SecondDoc, type SyncOutcome } from '../../lib/blSync'
+import { siReadOf } from '../../lib/blAuto'
+import { READER_VERSION } from '../../lib/blParse'
 import { RKS_DETAILS } from '../../lib/blOwnDetails'
 import { useCompanyKind } from '../../lib/company'
 import type { BookingNow } from '../../lib/blSyncPlan'
@@ -26,6 +28,8 @@ import { BkCard, bkDateTime } from './ui'
  * HBL parties against the booking, containers and seals HBL against MBL), show every discrepancy at the top, and once there are none,
  * fill the booking (empty fields only) and Container info from the BLs by itself (blSyncPlan.ts, blSync.ts, SQL 1370). When a check could
  * not be made because a box could not be read, a person checks it on the PDF and presses Fill anyway.
+ *
+ * 19 Dec (Ameya): with an SI and no MBL, the HBL is checked against the SI instead (parties, containers, seals, packages, weights).
  */
 export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShipment; files: DocFile[]; onChanged: () => void }) {
   const [checks, setChecks] = useState<BlCheck[] | null>(null)
@@ -55,6 +59,17 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
   useEffect(() => { void load() }, [load, files])
 
   const last = useMemo(() => ({ HBL: checks?.find((c) => c.slot === 'HBL') ?? null, MBL: checks?.find((c) => c.slot === 'MBL') ?? null }), [checks])
+  // 19 Dec: an SI and no MBL: the HBL is checked against the SI
+  const siFile = useMemo(() => files.some((x) => x.slot === 'MBL' && x.status !== 'Superseded') ? undefined : files.filter((x) => x.slot === 'SI' && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0], [files])
+  const [siRead, setSiRead] = useState<BlRead | null>(null)
+  useEffect(() => {
+    let gone = false
+    setSiRead(null)
+    if (siFile && last.HBL?.read && !last.HBL.read._scanned) void siReadOf(siFile, f).then((r) => { if (!gone) setSiRead(r) })
+    return () => { gone = true }
+  }, [siFile, last.HBL, f])
+  const second: SecondDoc | null = last.MBL ?? (siFile && siRead ? { id: null, read: siRead, key: `si:${siFile.id}:${READER_VERSION}` } : null)
+  const secondName: 'MBL' | 'SI' = last.MBL || !siFile ? 'MBL' : 'SI'
   const facts: BookingFacts = useMemo(() => ({
     hblNo: f.hblNo, mblNo: f.mblNo, shipper: f.shipper, consignee: f.consignee, notifyParty: f.notifyParty, vessel: f.vesselName, voyage: f.voyageNo,
     pol: f.portOfLoading || f.origin, pod: f.destination, fpod: f.fpod, packages: f.packages, grossKg: f.grossWeightKg, netKg: f.netWeightKg,
@@ -63,12 +78,12 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
 
   // both BLs read: the checks, and what would be filled
   const plan = useMemo(() => {
-    const h = last.HBL?.read; const m = last.MBL?.read
+    const h = last.HBL?.read; const m = second?.read
     if (!h || !m || h._scanned || m._scanned || !now) return null
-    return planBlSync(h, m, facts, now, rks ? RKS_DETAILS : null)
-  }, [last, facts, now, rks])
+    return secondName === 'SI' ? planHblSi(h, m, facts, now, rks ? RKS_DETAILS : null) : planBlSync(h, m, facts, now, rks ? RKS_DETAILS : null)
+  }, [last, second, secondName, facts, now, rks])
   const sync = useCallback(async (source: 'auto' | 'manual') => {
-    const h = last.HBL; const m = last.MBL
+    const h = last.HBL; const m = second
     if (!f.dbId || !h || !m || !plan) return
     setSyncing(true)
     try {
@@ -78,16 +93,16 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
       setOutcome(o)
       if (!o.nothing) { await load(); onChanged() }
     } finally { setSyncing(false) }
-  }, [last, plan, f.dbId, load, onChanged])
+  }, [last, second, plan, f.dbId, load, onChanged])
   // nothing disagrees and everything was confirmed: fill the booking by itself (once per pair of reads)
   useEffect(() => {
-    const h = last.HBL; const m = last.MBL
+    const h = last.HBL; const m = second
     if (!plan?.ready || !h || !m) return
-    const key = `${h.id}:${m.id}`
+    const key = `${h.id}:${m.id ?? m.key}`
     if (filledFor.current === key) return
     filledFor.current = key
     void sync('auto')
-  }, [plan, last, sync])
+  }, [plan, last, second, sync])
 
   const latestFile = (slot: 'HBL' | 'MBL') => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
   const readAgain = async (slot: 'HBL' | 'MBL') => {
@@ -109,7 +124,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
     <BkCard title="BL check" tag={failing.length ? <span className="text-[12px] font-medium text-accent-coral">{failing.length} rule{failing.length === 1 ? '' : 's'} not met</span> : undefined}>
       <div className="space-y-3" data-testid="bl-check-card">
         {!last.HBL && !last.MBL && <p className="text-[12.5px] text-muted">Upload the HBL or MBL (PDF, scan or photo) and it is read here by itself. Nothing has been read yet.</p>}
-        {plan && <SyncBlock plan={plan} outcome={outcome} synced={synced} syncing={syncing} onFill={() => void sync('manual')} />}
+        {plan && <SyncBlock plan={plan} second={secondName} outcome={outcome} synced={synced} syncing={syncing} onFill={() => void sync('manual')} />}
         {failing.length > 0 && (
           <div className="space-y-1 rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-[12.5px] text-accent-coral" data-testid="bl-rule-flag">
             {failing.map((r, i) => <div key={i} className="flex items-start gap-2"><ShieldAlert size={14} className="mt-0.5 shrink-0" /><span><b>{r.rule.label}</b> ({r.slot}): {r.detail}</span></div>)}
@@ -122,7 +137,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
             <SlotBlock key={slot} slot={slot} check={c} facts={facts} busy={busy === slot} progress={busy === slot ? progress : ''} canRead={hasFile(slot) && !busy} onRead={() => void readAgain(slot)} />
           )
         })}
-        {last.HBL?.read && last.MBL?.read && <HblMbl h={last.HBL.read} m={last.MBL.read} fill={outcome?.fill ?? null} />}
+        {last.HBL?.read && second?.read && <HblMbl h={last.HBL.read} m={second.read} second={secondName} fill={outcome?.fill ?? null} />}
         {ruleResults.length > 0 && (
           <details className="rounded-btn border border-line bg-surface">
             <summary className="cursor-pointer px-3 py-2 text-[12.5px] font-semibold text-heading">BL check rules · {ruleResults.filter((r) => r.status === 'passes').length} of {ruleResults.length} met</summary>
@@ -194,14 +209,14 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead }: { sl
   )
 }
 
-function HblMbl({ h, m, fill }: { h: BlRead; m: BlRead; fill: FillResult | null }) {
-  const rows = useMemo(() => compareHblMbl(h, m), [h, m])
+function HblMbl({ h, m, fill, second }: { h: BlRead; m: BlRead; fill: FillResult | null; second: 'MBL' | 'SI' }) {
+  const rows = useMemo(() => (second === 'SI' ? compareHblSi(h, m) : compareHblMbl(h, m)), [h, m, second])
   const diffs = rows.filter((r) => r.status === 'differs').length
   return (
     <details className={`rounded-btn border ${diffs ? 'border-accent-coral/50' : 'border-line'} bg-surface`} open={diffs > 0} data-testid="bl-check-hbl-mbl">
-      <summary className="cursor-pointer px-3 py-2 text-[12.5px]"><span className="font-semibold text-heading">HBL against MBL</span> <span className={diffs ? 'text-accent-coral' : 'text-ok'}>{diffs ? `${diffs} difference${diffs === 1 ? '' : 's'}` : 'They agree'}</span></summary>
+      <summary className="cursor-pointer px-3 py-2 text-[12.5px]"><span className="font-semibold text-heading">HBL against {second}</span> <span className={diffs ? 'text-accent-coral' : 'text-ok'}>{diffs ? `${diffs} difference${diffs === 1 ? '' : 's'}` : 'They agree'}</span></summary>
       <table className="w-full border-t border-line text-left text-[12px]">
-        <thead><tr className="text-[10.5px] uppercase tracking-wide text-muted"><th className="w-6 px-2" /><th className="py-1 font-medium">Field</th><th className="py-1 font-medium">HBL</th><th className="py-1 font-medium">MBL</th></tr></thead>
+        <thead><tr className="text-[10.5px] uppercase tracking-wide text-muted"><th className="w-6 px-2" /><th className="py-1 font-medium">Field</th><th className="py-1 font-medium">HBL</th><th className="py-1 font-medium">{second}</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} className="border-t border-line align-top">
@@ -216,26 +231,26 @@ function HblMbl({ h, m, fill }: { h: BlRead; m: BlRead; fill: FillResult | null 
       {fill && (
         <div className="space-y-0.5 border-t border-line px-3 py-2 text-[12px]" data-testid="bl-container-fill">
           {fill.error && <p className="text-accent-coral">Container info could not be filled: {fill.error}</p>}
-          {fill.filled.length > 0 && <p className="text-ok">Added to Container info from the HBL and MBL: {fill.filled.join(', ')}.</p>}
+          {fill.filled.length > 0 && <p className="text-ok">Added to Container info from the HBL and {second}: {fill.filled.join(', ')}.</p>}
           {fill.updated.length > 0 && <p className="text-ok">Empty seal, packages or weights filled on: {fill.updated.join(', ')}.</p>}
-          {fill.held.map((a) => <p key={a.no} className="text-accent-coral">{a.no} not filled: {a.diffs.map((d) => d.field === 'on the BL' ? `on the HBL ${d.hbl}, on the MBL ${d.mbl}` : `${d.field} HBL ${d.hbl ?? '-'} / MBL ${d.mbl ?? '-'}`).join('; ') || 'fails the check digit'}.</p>)}
-          {!fill.error && !fill.filled.length && !fill.updated.length && !fill.held.length && <p className="text-muted">Container info already has everything both BLs agree on.</p>}
+          {fill.held.map((a) => <p key={a.no} className="text-accent-coral">{a.diffs.some((d) => d.field === 'on the BL') ? `${a.no} not added: on the HBL ${a.diffs[0].hbl}, on the ${second} ${a.diffs[0].mbl}` : `${a.no}: left empty because the two differ: ${a.diffs.map((d) => `${d.field} HBL ${d.hbl ?? '-'} / ${second} ${d.mbl ?? '-'}`).join('; ')}`}.</p>)}
+          {!fill.error && !fill.filled.length && !fill.updated.length && !fill.held.length && <p className="text-muted">Container info already has every container both documents print.</p>}
         </div>
       )}
     </details>
   )
 }
 
-const SOURCE: Record<string, string> = { auto: 'by itself', manual: 'with Fill anyway', backfill: 'by Check and sync all' }
+const SOURCE: Record<string, string> = { auto: 'by itself', manual: 'with Fill anyway', backfill: 'by Check and sync all', server: 'by the automatic check on the server' }
 
 /** 18 Dec: the discrepancies to bring to their attention, and the fill of the booking once there are none. */
-function SyncBlock({ plan, outcome, synced, syncing, onFill }: { plan: ReturnType<typeof planBlSync>; outcome: SyncOutcome | null; synced: Awaited<ReturnType<typeof lastSync>>; syncing: boolean; onFill: () => void }) {
+function SyncBlock({ plan, second, outcome, synced, syncing, onFill }: { plan: ReturnType<typeof planBlSync>; second: 'MBL' | 'SI'; outcome: SyncOutcome | null; synced: Awaited<ReturnType<typeof lastSync>>; syncing: boolean; onFill: () => void }) {
   const tone = plan.issues.length ? 'border-accent-coral/50 bg-accent-coral/10' : plan.unconfirmed.length ? 'border-wa/50 bg-wa/10' : 'border-ok/40 bg-ok/10'
   const willFill = Object.keys(plan.patch).length
   return (
     <div className={`space-y-1.5 rounded-btn border px-3 py-2 text-[12.5px] ${tone}`} data-testid="bl-sync">
       {plan.issues.length > 0 && <>
-        <p className="font-semibold text-accent-coral">{plan.issues.length} discrepanc{plan.issues.length === 1 ? 'y' : 'ies'} to check. The booking is not filled from the BLs until they are fixed.</p>
+        <p className="font-semibold text-accent-coral">{plan.issues.length} discrepanc{plan.issues.length === 1 ? 'y' : 'ies'} to check. The booking is not filled from the BLs until they are fixed. Containers printed on both are still added to Container info.</p>
         <ul className="space-y-0.5 text-accent-coral">{plan.issues.map((x, i) => <li key={i} className="flex items-start gap-2"><AlertTriangle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
       </>}
       {plan.unconfirmed.length > 0 && <>
@@ -243,7 +258,7 @@ function SyncBlock({ plan, outcome, synced, syncing, onFill }: { plan: ReturnTyp
         <ul className="space-y-0.5 text-wa">{plan.unconfirmed.map((x, i) => <li key={i} className="flex items-start gap-2"><HelpCircle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
         {!plan.issues.length && <div className="pt-1"><Button size="sm" disabled={syncing} onClick={onFill} data-testid="bl-sync-fill-anyway">{syncing ? 'Filling…' : 'Fill anyway'}</Button> <span className="text-[11.5px] text-muted">Fills only empty booking fields and Container info.</span></div>}
       </>}
-      {plan.ready && <p className="flex items-center gap-2 text-ok"><CheckCircle2 size={14} /> HBL and MBL checked: nothing disagrees.{syncing ? ' Filling the booking…' : ''}</p>}
+      {plan.ready && <p className="flex items-center gap-2 text-ok"><CheckCircle2 size={14} /> HBL and {second} checked: nothing disagrees.{syncing ? ' Filling the booking…' : ''}</p>}
       {!outcome && !plan.issues.length && willFill > 0 && <p className="text-[11.5px] text-muted">Would fill: {Object.keys(plan.patch).map((k) => SYNC_LABEL[k as SyncField]).join(', ')}.</p>}
       {outcome && <p className={outcome.error ? 'text-accent-coral' : 'text-heading'}>Booking: {outcomeText(outcome)}.</p>}
       {!outcome && synced && <p className="text-[11.5px] text-muted">Last filled from the BLs {SOURCE[synced.source] ?? ''}{synced.created_by_name ? ` (${synced.created_by_name})` : ''} {bkDateTime(synced.created_at)}{Object.keys(synced.after ?? {}).length ? `: ${Object.keys(synced.after).map((k) => SYNC_LABEL[k as SyncField] ?? k).join(', ')}` : ''}.</p>}

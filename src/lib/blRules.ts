@@ -5,7 +5,8 @@
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { companyKindOf } from './companyKind'
-import { defaultRulesFor, containerAgreement, ctypeKey, sameCType, type Agreement, type BlRule } from './blCompare'
+import { defaultRulesFor, sameCType, type BlRule } from './blCompare'
+import { containerFillOps, containersOnBoth, ctypeCode, type BoxRow } from './blPair'
 
 export { sameCType }
 import type { BlRead } from './blParse'
@@ -23,57 +24,36 @@ export async function loadBlRules(): Promise<{ rules: BlRule[]; stored: boolean 
   return { rules: data as BlRule[], stored: true }
 }
 
-/** Same container type whatever way it is printed: 40HC = 40'HC = 40 HQ = 45G1; 20GP = 20DV = 20' DC = 22G1. */
-/** The Container info code for a type printed on a BL (40'HC -> 40HC), or null when it is not one of the usual codes. */
-export function ctypeCode(v: string | null | undefined): string | null {
-  const k = ctypeKey(v)
-  return ['20GP', '40GP', '40HC', '20RF', '40RF', '40RH', '20OT', '40OT', '20FR', '40FR', '20TK'].includes(k) ? k : null
-}
+export { ctypeCode }
 
-interface Row { id: string; container_no: string | null; size_type: string | null; seal_no: string | null; packages: string | null; net_weight_kg: number | null; gross_weight_kg: number | null }
-export interface FillResult { filled: string[]; updated: string[]; held: Agreement[]; error: string | null }
-const kg = (v: string | null | undefined) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) && n > 0 ? n : null }
+export interface HeldBox { no: string; diffs: { field: string; hbl: string | null; mbl: string | null }[] }
+export interface FillResult { filled: string[]; updated: string[]; held: HeldBox[]; error: string | null }
 
 /**
- * When both the HBL and the MBL have been read: every container that is on both and agrees (seal, type, packages, weights where both print
- * them, and a valid check digit) goes into Container info. A container already listed gets only its empty seal, packages and weights;
- * a new one takes a blank row (of the same type when there is one) or is added. A container that differs, or is on one BL only, is held and
- * reported, and nothing is written for it. Nothing already typed is overwritten.
+ * 19 Dec (Ameya: "add containers found anywhere on both BLs"): every container whose number is printed anywhere on both documents (HBL and
+ * MBL, or HBL and SI when there is no MBL) goes into Container info, with the seal, type, packages and weights both agree on (blPair.ts).
+ * A container already listed gets only its empty details; a new one takes a blank row (of the same type when there is one) or is added.
+ * A number on one document only is held and reported, and so is a detail the two print differently. Nothing typed is overwritten.
  */
-export async function fillContainersFromBls(ffId: string, hbl: BlRead, mbl: BlRead, dryRun = false): Promise<FillResult> {
-  const ag = containerAgreement(hbl, mbl)
-  const held = ag.filter((a) => !a.both || a.diffs.length > 0 || !a.merged.valid)
-  const ok = ag.filter((a) => !held.includes(a))
+export async function fillContainersFromBls(ffId: string, first: BlRead, second: BlRead, dryRun = false): Promise<FillResult> {
+  const on = containersOnBoth(first, second)
+  const held: HeldBox[] = [
+    ...on.onlyFirst.map((no) => ({ no, diffs: [{ field: 'on the BL', hbl: 'yes', mbl: 'no' }] })),
+    ...on.onlySecond.map((no) => ({ no, diffs: [{ field: 'on the BL', hbl: 'no', mbl: 'yes' }] })),
+    ...on.both.filter((b) => b.left.length).map((b) => ({ no: b.no, diffs: b.left.map((d) => ({ field: d.field, hbl: d.first, mbl: d.second })) })),
+  ]
   const out: FillResult = { filled: [], updated: [], held, error: null }
-  if (!ok.length) return out
+  if (!on.both.length) return out
   const { data, error } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg').eq('ff_shipment_id', ffId).order('created_at')
   if (error) return { ...out, error: error.message }
-  const rows = (data as Row[] | null) ?? []
-  const blanks = rows.filter((r) => !shownNo(r.container_no))
-  for (const a of ok) {
-    const c = a.merged
-    const mine = rows.find((r) => (shownNo(r.container_no) ?? '').replace(/\s+/g, '').toUpperCase() === a.no)
-    const patch: Record<string, unknown> = {}
-    if (mine) {
-      if (!mine.seal_no && c.seal) patch.seal_no = c.seal
-      if (!mine.packages && c.packages) patch.packages = c.packages
-      if (mine.gross_weight_kg == null && kg(c.gross_kg) != null) patch.gross_weight_kg = kg(c.gross_kg)
-      if (mine.net_weight_kg == null && kg(c.net_kg) != null) patch.net_weight_kg = kg(c.net_kg)
-      if (!mine.size_type && ctypeCode(c.type)) patch.size_type = ctypeCode(c.type)
-      if (!Object.keys(patch).length) continue
-      if (!dryRun) { const r = await supabase.from('ff_containers').update(patch).eq('id', mine.id); if (r.error) return { ...out, error: r.error.message } }
-      out.updated.push(a.no)
-      continue
-    }
-    const fill = { container_no: a.no, ...(c.seal ? { seal_no: c.seal } : {}), ...(c.packages ? { packages: c.packages } : {}), ...(kg(c.gross_kg) != null ? { gross_weight_kg: kg(c.gross_kg) } : {}), ...(kg(c.net_kg) != null ? { net_weight_kg: kg(c.net_kg) } : {}) }
-    const i = blanks.findIndex((b) => sameCType(b.size_type, c.type))
-    const slot = blanks.splice(i >= 0 ? i : 0, blanks.length ? 1 : 0)[0]
-    const type = !slot?.size_type && ctypeCode(c.type) ? { size_type: ctypeCode(c.type) } : {}
+  const rows = ((data as BoxRow[] | null) ?? []).map((r) => ({ ...r, container_no: shownNo(r.container_no) }))
+  for (const op of containerFillOps(rows, on.both)) {
+    const isNew = op.kind === 'insert' || !rows.find((r) => r.id === op.id)?.container_no
     if (!dryRun) {
-      const r = slot ? await supabase.from('ff_containers').update({ ...fill, ...type }).eq('id', slot.id) : await supabase.from('ff_containers').insert({ ff_shipment_id: ffId, ...fill, ...type })
+      const r = op.kind === 'insert' ? await supabase.from('ff_containers').insert({ ff_shipment_id: ffId, ...op.fill }) : await supabase.from('ff_containers').update(op.patch).eq('id', op.id)
       if (r.error) return { ...out, error: r.error.message }
     }
-    out.filled.push(a.no)
+    ;(isNew ? out.filled : out.updated).push(op.no)
   }
   return out
 }

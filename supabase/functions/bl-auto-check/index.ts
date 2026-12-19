@@ -1,0 +1,150 @@
+// 19 Dec (Ameya): the RKS BL checker runs by itself, every 20 seconds, with nobody's browser open. SQL 1620 (tables, work lists, the
+// server's doors into save_bl_check and bl_sync_apply) and 1621 (the 20-second schedule, which calls this only when there is work).
+//
+// Each run, within about 100 seconds:
+//   1. reads the newest HBL, MBL and SI of open RKS bookings that this reader version has not read yet. Digital PDFs only: a scan, a photo,
+//      or an import BL whose RKS details are printed as a picture needs OCR, which only a browser runs, so it is recorded and left for the
+//      app to read when the booking is opened. An HBL or MBL read is saved as a BL check (quietly: no mail or bell), an SI read in
+//      bl_auto_reads.
+//   2. checks every booking whose pair of reads (HBL with MBL, or HBL with SI when there is no MBL) or whose details changed: when nothing
+//      disagrees, empty booking fields are filled; containers printed on both documents go into Container info in any case. Every write is
+//      logged in bl_sync_log (source 'server') with before and after. Closed and deleted bookings are never touched.
+// verify_jwt is OFF: the call is checked against the key in bl_auto_config, which only the database can read.
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { getDocumentProxy } from 'npm:unpdf@1.9.1'
+import { parseBl, type BlField, type BlRead } from '../_shared/bl/blParse.ts'
+import { applyShown, sameLayout, type TeachField } from '../_shared/bl/blTeach.ts'
+import type { BoxRow } from '../_shared/bl/blPair.ts'
+import { isScan, pdfLines, textInBox, type PdfDoc } from './reader.ts'
+import { decide, needsOurOcr, READER_VERSION, SHIP_COLS, type ShipRow } from './work.ts'
+
+const BUDGET_MS = 100_000
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const BOX_COLS = 'id, container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg'
+
+interface FileTodo { doc_file_id: string; ff_shipment_id: string; slot: 'HBL' | 'MBL' | 'SI'; storage_path: string; content_type: string | null; file_name: string; tenant_id: string }
+interface BookingTodo { ff_shipment_id: string; tenant_id: string; hbl_check_id: string; second_slot: 'MBL' | 'SI'; mbl_check_id: string | null; si_read_id: string | null; pair_key: string }
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+  const { data: k } = await db.from('bl_auto_config').select('value').eq('key', 'cron_key').maybeSingle()
+  const given = req.headers.get('x-bl-key') ?? ''
+  if (!k?.value || given.length !== k.value.length || given !== k.value) return json({ error: 'Not allowed' }, 401)
+
+  const { data: runId, error: re } = await db.rpc('bl_auto_run_start', { p_version: READER_VERSION })
+  if (re) return json({ error: re.message }, 500)
+  if (!runId) return json({ busy: true })
+  const started = Date.now()
+  const left = () => BUDGET_MS - (Date.now() - started)
+  const summary: string[] = []
+  let filesRead = 0; let checked = 0; let filled = 0; let fatal: string | null = null
+  try {
+    const { data: files } = await db.rpc('bl_auto_files_todo', { p_version: READER_VERSION, p_limit: 8 })
+    for (const f of (files as FileTodo[] | null) ?? []) {
+      if (left() < 30_000) break
+      const r = await readOne(db, f).catch((e: unknown) => ({ outcome: 'error' as const, detail: e instanceof Error ? e.message : String(e) }))
+      filesRead++
+      summary.push(`${f.slot} ${f.file_name}: ${r.outcome}${r.detail ? ` (${r.detail})` : ''}`)
+    }
+    const { data: books } = await db.rpc('bl_auto_bookings_todo', { p_limit: 20 })
+    for (const b of (books as BookingTodo[] | null) ?? []) {
+      if (left() < 10_000) break
+      const o = await checkOne(db, b).catch((e: unknown) => ({ status: 'error' as const, wrote: false, ref: b.ff_shipment_id, detail: [e instanceof Error ? e.message : String(e)] }))
+      checked++
+      if (o.wrote) filled++
+      summary.push(`${o.ref}: ${o.status}`)
+    }
+  } catch (e) {
+    fatal = e instanceof Error ? e.message : String(e)
+  }
+  await db.from('bl_auto_runs').update({ finished_at: new Date().toISOString(), files_read: filesRead, bookings_checked: checked, bookings_filled: filled, summary: summary.slice(0, 60), error: fatal }).eq('id', runId)
+  return json({ files: filesRead, bookings: checked, filled, error: fatal })
+})
+
+/** Reads one file and records what came of it. */
+async function readOne(db: SupabaseClient, f: FileTodo): Promise<{ outcome: string; detail?: string }> {
+  const record = async (outcome: string, extra: Record<string, unknown> = {}) => {
+    const { error } = await db.from('bl_auto_reads').upsert({ tenant_id: f.tenant_id, ff_shipment_id: f.ff_shipment_id, doc_file_id: f.doc_file_id, slot: f.slot, reader_version: READER_VERSION, outcome, read_by: 'server', created_at: new Date().toISOString(), ...extra }, { onConflict: 'doc_file_id,reader_version' })
+    if (error) throw new Error(error.message)
+  }
+  const isPdf = (f.content_type ?? '').includes('pdf') || /\.pdf$/i.test(f.file_name)
+  if (!isPdf) { await record('skipped', { detail: 'not a PDF: read by OCR when the booking is opened' }); return { outcome: 'skipped' } }
+  const { data: blob, error: de } = await db.storage.from('ff-doc-files').download(f.storage_path)
+  if (de || !blob) { await record('error', { detail: `could not download: ${de?.message ?? 'no file'}` }); return { outcome: 'error', detail: 'download' } }
+  const doc = (await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()))) as unknown as PdfDoc
+  const lines = await pdfLines(doc)
+  if (isScan(lines)) { await record('scanned', { detail: 'a scan: read by OCR when the booking is opened' }); return { outcome: 'scanned' } }
+
+  const { data: ship } = await db.from('ff_shipments').select('booking_type, hbl_no, mbl_no, line_name, carrier_name').eq('id', f.ff_shipment_id).maybeSingle()
+  const s = (ship ?? {}) as { booking_type?: string | null; hbl_no?: string | null; mbl_no?: string | null; line_name?: string | null; carrier_name?: string | null }
+  const lineKey = (s.line_name || s.carrier_name || '').trim().toUpperCase()
+  let extra: Partial<Record<BlField, string[]>> = {}
+  if (lineKey) {
+    const { data } = await db.from('bl_profiles').select('labels').eq('line_key', lineKey).maybeSingle()
+    extra = ((data as { labels?: Partial<Record<BlField, string[]>> } | null)?.labels) ?? {}
+  }
+  let { read } = parseBl(lines, extra, { blNo: f.slot === 'HBL' ? s.hbl_no : f.slot === 'MBL' ? s.mbl_no : null })
+  if (needsOurOcr(read, f.slot, s.booking_type ?? null)) { await record('needs_ocr', { detail: 'our details are not in the PDF text: read by OCR when the booking is opened' }); return { outcome: 'needs_ocr' } }
+
+  // places a person showed on an earlier BL of the same layout (SQL 1498), read from the PDF's text; a place with no text needs OCR
+  if (f.slot !== 'SI' && read._layout_key) {
+    const { data: hints } = await db.from('bl_layout_hints').select('id, layout_key, field, page, x0, y0, x1, y1').eq('slot', f.slot)
+    for (const h of ((hints as { id: string; layout_key: string; field: string; page: number; x0: number; y0: number; x1: number; y1: number }[] | null) ?? []).filter((x) => sameLayout(x.layout_key, read._layout_key!))) {
+      const t = await textInBox(doc, h.page, { x0: Number(h.x0), y0: Number(h.y0), x1: Number(h.x1), y1: Number(h.y1) })
+      if (t.replace(/\s/g, '').length < 3) { await record('needs_ocr', { detail: 'a place shown on this layout has no PDF text: read by OCR when the booking is opened' }); return { outcome: 'needs_ocr' } }
+      read = applyShown(read, f.slot, h.field as TeachField, t)
+      read._taught = read._taught?.map((x) => (x.field === h.field ? { ...x, hint: h.id } : x))
+    }
+  }
+  read._method = 'text'
+  if (f.slot === 'SI') { await record('read', { method: 'text', read }); return { outcome: 'read' } }
+  const { data: saved, error: se } = await db.rpc('bl_auto_save_check', { p_file: f.doc_file_id, p_read: read, p_method: 'text' })
+  if (se) { await record('error', { detail: se.message }); return { outcome: 'error', detail: se.message } }
+  await record('read', { method: 'text', check_id: (saved as { id: string }).id })
+  return { outcome: 'read' }
+}
+
+/** Checks one booking and fills what may be filled. */
+async function checkOne(db: SupabaseClient, b: BookingTodo): Promise<{ status: string; wrote: boolean; ref: string }> {
+  const [{ data: ship }, { data: boxes }, { data: hc }, second] = await Promise.all([
+    db.from('ff_shipments').select(SHIP_COLS).eq('id', b.ff_shipment_id).maybeSingle(),
+    db.from('ff_containers').select(BOX_COLS).eq('ff_shipment_id', b.ff_shipment_id).order('created_at'),
+    db.from('bl_checks').select('read').eq('id', b.hbl_check_id).maybeSingle(),
+    b.second_slot === 'MBL'
+      ? db.from('bl_checks').select('read').eq('id', b.mbl_check_id!).maybeSingle()
+      : db.from('bl_auto_reads').select('read').eq('id', b.si_read_id!).maybeSingle(),
+  ])
+  const s = ship as ShipRow | null
+  const ref = s?.ref ?? b.ff_shipment_id
+  const state = async (status: string, detail: string[], logId: string | null) => {
+    const prev = await db.from('bl_auto_state').select('status, detail, log_id').eq('ff_shipment_id', b.ff_shipment_id).maybeSingle()
+    const p = prev.data as { status: string; detail: string[]; log_id: string | null } | null
+    // a fill stays the booking's last news until something new comes up (the fill itself changes the booking, so it is checked again)
+    const keep = status === 'nothing new' && p && (p.status === 'synced' || p.status === 'containers added')
+    await db.from('bl_auto_state').upsert({ ff_shipment_id: b.ff_shipment_id, tenant_id: b.tenant_id, pair_key: b.pair_key, second_slot: b.second_slot,
+      status: keep ? p!.status : status, detail: keep ? p!.detail : detail, log_id: keep ? p!.log_id : logId, checked_at: new Date().toISOString() }, { onConflict: 'ff_shipment_id' })
+  }
+  const hbl = (hc as { read: BlRead } | null)?.read; const other = (second.data as { read: BlRead } | null)?.read
+  if (!s || s.deleted_at || s.lc_closed || !hbl || !other) { await state('not confirmed', ['the booking or a read is no longer there'], null); return { status: 'skipped', wrote: false, ref } }
+  const rows = (boxes as BoxRow[] | null) ?? []
+  const d = decide(hbl, other, b.second_slot, s, rows)
+  if (!Object.keys(d.patch).length && !d.ops.length) { await state(d.status, d.detail, null); return { status: d.status, wrote: false, ref } }
+
+  const { data: res, error } = await db.rpc('bl_auto_sync_apply', { p_ff: b.ff_shipment_id, p_patch: d.patch, p_hbl_check: b.hbl_check_id, p_mbl_check: b.mbl_check_id, p_containers_before: rows, p_issues: d.issues })
+  if (error) { await state('error', [error.message], null); return { status: 'error', wrote: false, ref } }
+  const out = res as { log_id: string; written: Record<string, string>; refused: Record<string, string> }
+  const detail = [...d.detail]
+  if (Object.keys(out.written).length) detail.push(`filled: ${Object.keys(out.written).join(', ')}`)
+  if (Object.keys(out.refused).length) detail.push(`not filled: ${Object.entries(out.refused).map(([k, m]) => `${k} (${m})`).join('; ')}`)
+  for (const op of d.ops) {
+    const r = op.kind === 'insert'
+      ? await db.from('ff_containers').insert({ ff_shipment_id: b.ff_shipment_id, tenant_id: b.tenant_id, ...op.fill })
+      : await db.from('ff_containers').update(op.patch).eq('id', op.id).eq('ff_shipment_id', b.ff_shipment_id)
+    detail.push(r.error ? `container ${op.no} not written: ${r.error.message}` : `container ${op.no} ${op.kind === 'insert' ? 'added' : 'filled'}`)
+  }
+  const { data: after } = await db.from('ff_containers').select(BOX_COLS).eq('ff_shipment_id', b.ff_shipment_id).order('created_at')
+  await db.from('bl_sync_log').update({ containers_after: after ?? [] }).eq('id', out.log_id)
+  await state(d.status, detail, out.log_id)
+  return { status: d.status, wrote: true, ref }
+}
