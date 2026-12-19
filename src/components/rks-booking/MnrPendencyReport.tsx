@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download } from 'lucide-react'
 import type { MnrBox } from '../../lib/rksMnr'
@@ -6,7 +6,8 @@ import { PEND_STATUSES, STATUS_CHIP, pendColumns, pendMatches, pendencyCounts, p
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { shownNo } from '../../lib/containerSlots'
 import { DateInput } from '../ui/DateInput'
-import { BkCard, bkDate } from './ui'
+import { bkDate } from './ui'
+import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrPanel, MnrSearch, MnrSelect, MnrTable, MnrToolbar } from './mnrUi'
 
 /**
  * MNR > Pendency (RKS, Ameya 19 Dec): containers that reached the port of discharge but not the final place (Nhava Sheva, not yet at the ICD),
@@ -28,7 +29,7 @@ const PASTEL: Record<PendStatus, { head: string; cell: string; chip: string; pil
   back: { head: 'bg-emerald-100/70 dark:bg-emerald-300/15', cell: 'bg-emerald-50 dark:bg-emerald-300/10', chip: 'border-emerald-200 bg-emerald-50 dark:border-emerald-300/30 dark:bg-emerald-300/10', pill: 'bg-emerald-100/70 dark:bg-emerald-300/15' },
 }
 
-export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady }: { boxes: MnrBox[]; today: string; companyName: string; logo: string | null | undefined; fpodReady: boolean }) {
+export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, picker }: { boxes: MnrBox[]; today: string; companyName: string; logo: string | null | undefined; fpodReady: boolean; /** the report pick, shown first in this report's toolbar */ picker?: ReactNode }) {
   const navigate = useNavigate()
   const [asOn, setAsOn] = useState(today)
   const [chip, setChip] = useState<Chip>('podonly')
@@ -64,75 +65,78 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady }
   }
 
   const chips: Chip[] = ['podonly', 'arrive', 'atfinal', 'out', 'back', 'all']
+  const anyFilter = !!(pod || fpod || cust || line || q)
   return (
-    <div className="space-y-4" data-testid="mnr-pendency">
+    <div className="space-y-5" data-testid="mnr-pendency">
+      <MnrToolbar left={picker}
+        right={<>
+          <label className="flex h-9 items-center gap-2 text-[12.5px] text-text-muted">As on <DateInput aria-label="As on" value={asOn} onChange={(v) => setAsOn(v || today)} className="w-36" /></label>
+          <MnrButton onClick={() => void excel()} disabled={!rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>
+        </>} />
       {!fpodReady && <p className="bk-note bk-note-warn">The final-place in and out dates (for example ICD TUMB in and out) start once the database update SQL 1612 is run. Until then every container going on to a final place shows as still at its port.</p>}
-      <BkCard title={`Counts as on ${bkDate(on)}`} action={
-        <label className="flex items-center gap-2 text-[13px]">As on <DateInput aria-label="As on" value={asOn} onChange={(v) => setAsOn(v || today)} className="w-36" /></label>}>
-        <div className="overflow-x-auto">
-          <table className="bk-table min-w-[48rem]">
-            <thead><tr><th>Route (from the bookings)</th><th>Containers</th>{PEND_STATUSES.map((s) => <th key={s} className={`${PASTEL[s].head} ${TONE[s]}`}>{STATUS_CHIP[s]}</th>)}</tr></thead>
-            <tbody>
-              {counts.routes.map((c) => (
-                <tr key={c.route}>
-                  <td className="font-semibold">{c.route}</td><td>{c.total}</td>
-                  {PEND_STATUSES.map((s) => <td key={s} className={`${PASTEL[s].cell} ${c.by[s] ? `font-semibold ${TONE[s]}` : 'text-muted'}`}>
-                    {c.same && s === 'podonly' ? '–' : <button className="underline-offset-2 hover:underline" onClick={() => { setChip(s); setPod(c.pod); setFpod(c.fpod) }}>{c.by[s]}</button>}</td>)}
-                </tr>
-              ))}
-              {counts.routes.length > 1 && (
-                <tr className="bg-surface-2/60"><td className="font-semibold">All routes</td><td className="font-semibold">{counts.total.total}</td>
-                  {PEND_STATUSES.map((s) => <td key={s} className={`font-semibold ${PASTEL[s].head} ${TONE[s]}`}>{counts.total.by[s]}</td>)}</tr>
-              )}
-              {!counts.routes.length && <tr><td colSpan={7} className="text-muted">No import containers match.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <p className="bk-caption mt-2">At port, not yet at final place: the container has a Port in date but no in date at the booking's final place (only for bookings whose final place is not the port). Yet to arrive: no Port in date yet. A date after the as-on date does not count yet. Imports only.{noBoxBookings ? ` ${noBoxBookings} import booking${noBoxBookings === 1 ? ' has' : 's have'} no containers added and ${noBoxBookings === 1 ? 'is' : 'are'} not counted.` : ''}</p>
-      </BkCard>
 
-      <BkCard>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2">
-            {chips.map((c) => <button key={c} onClick={() => setChip(c)} className={`rounded-full border px-3 py-1 text-[13px] ${c === 'all' ? (chip === c ? 'border-brand bg-brand/10 font-semibold text-brand' : 'border-line') : `${PASTEL[c].chip} ${TONE[c]} ${chip === c ? 'font-semibold shadow-sm ring-2 ring-black/10 dark:ring-white/25' : ''}`}`}>
-              {c === 'all' ? 'All' : STATUS_CHIP[c]} <span className="ml-1 text-muted">{c === 'all' ? counts.total.total : counts.total.by[c]}</span></button>)}
+      <MnrPanel
+        top={<div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-[14px] font-semibold text-text">Counts as on {bkDate(on)}</h3>
+          <span className="text-[12px] text-text-muted">Click a count to list those containers</span>
+        </div>}
+        footer={<p className="text-[11.5px] leading-relaxed text-text-muted">At port, not yet at final place: the container has a Port in date but no in date at the booking's final place (only for bookings whose final place is not the port). Yet to arrive: no Port in date yet. A date after the as-on date does not count yet. Imports only.{noBoxBookings ? ` ${noBoxBookings} import booking${noBoxBookings === 1 ? ' has' : 's have'} no containers added and ${noBoxBookings === 1 ? 'is' : 'are'} not counted.` : ''}</p>}>
+        <MnrTable minWidth="52rem">
+          <thead><tr><th>Route (from the bookings)</th><th className="text-right">Containers</th>{PEND_STATUSES.map((s) => <th key={s} className={`text-right ${PASTEL[s].head} ${TONE[s]}`}>{STATUS_CHIP[s]}</th>)}</tr></thead>
+          <tbody>
+            {counts.routes.map((c) => (
+              <tr key={c.route}>
+                <td className="font-semibold text-text">{c.route}</td><td className="text-right tabular-nums">{c.total}</td>
+                {PEND_STATUSES.map((s) => <td key={s} className={`text-right tabular-nums ${PASTEL[s].cell} ${c.by[s] ? `font-semibold ${TONE[s]}` : 'text-muted'}`}>
+                  {c.same && s === 'podonly' ? '–' : <button className="rounded px-1.5 py-0.5 underline-offset-2 hover:bg-black/5 hover:underline dark:hover:bg-white/10" onClick={() => { setChip(s); setPod(c.pod); setFpod(c.fpod) }}>{c.by[s]}</button>}</td>)}
+              </tr>
+            ))}
+            {counts.routes.length > 1 && (
+              <tr className="mnr-sub"><td className="text-text">All routes</td><td className="text-right tabular-nums">{counts.total.total}</td>
+                {PEND_STATUSES.map((s) => <td key={s} className={`text-right tabular-nums ${PASTEL[s].head} ${TONE[s]}`}><span className="px-1.5">{counts.total.by[s]}</span></td>)}</tr>
+            )}
+            {!counts.routes.length && <tr><td colSpan={7}><MnrEmpty title="No import containers match" /></td></tr>}
+          </tbody>
+        </MnrTable>
+      </MnrPanel>
+
+      <MnrPanel
+        top={<>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
+            {chips.map((c) => <MnrChip key={c} on={chip === c} onClick={() => setChip(c)} label={c === 'all' ? 'All' : STATUS_CHIP[c]} count={c === 'all' ? counts.total.total : counts.total.by[c]}
+              tint={c === 'all' ? undefined : PASTEL[c].chip} toneText={c === 'all' ? undefined : TONE[c]} />)}
           </div>
-          <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => void excel()} disabled={!rows.length}><Download size={14} /> Excel</button>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
-          <select aria-label="POD" className="bk-input !w-auto" value={pod} onChange={(e) => setPod(e.target.value)}><option value="">POD: All</option>{opts((r) => r.pod).map((v) => <option key={v} value={v}>{v}</option>)}</select>
-          <select aria-label="FPOD" className="bk-input !w-auto" value={fpod} onChange={(e) => setFpod(e.target.value)}><option value="">FPOD: All</option>{opts((r) => r.fpod).map((v) => <option key={v} value={v}>{v}</option>)}</select>
-          <select aria-label="Customer" className="bk-input !w-auto" value={cust} onChange={(e) => setCust(e.target.value)}><option value="">Customer: All</option>{opts((r) => r.customer).map((v) => <option key={v} value={v}>{v}</option>)}</select>
-          <select aria-label="Line" className="bk-input !w-auto" value={line} onChange={(e) => setLine(e.target.value)}><option value="">Line: All</option>{opts((r) => r.line).map((v) => <option key={v} value={v}>{v}</option>)}</select>
-          <input aria-label="Search" className="bk-input !w-72" placeholder="Booking, container, HBL or MBL no." value={q} onChange={(e) => setQ(e.target.value)} />
-          {(pod || fpod || cust || line || q) && <button className="bk-link text-[13px]" onClick={() => { setPod(''); setFpod(''); setCust(''); setLine(''); setQ('') }}>Clear</button>}
-        </div>
-        {!groups.length ? <p className="bk-muted mt-4 text-[13px]">Nothing matches.</p> : groups.map(([route, list]) => {
+          <MnrFilterBar clear={anyFilter ? () => { setPod(''); setFpod(''); setCust(''); setLine(''); setQ('') } : undefined}
+            search={<MnrSearch className="w-full sm:w-80" placeholder="Booking, container, HBL or MBL no." value={q} onChange={setQ} />}>
+            <MnrSelect label="POD" value={pod} onChange={(e) => setPod(e.target.value)}><option value="">All</option>{opts((r) => r.pod).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
+            <MnrSelect label="FPOD" value={fpod} onChange={(e) => setFpod(e.target.value)}><option value="">All</option>{opts((r) => r.fpod).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
+            <MnrSelect label="Customer" value={cust} onChange={(e) => setCust(e.target.value)}><option value="">All</option>{opts((r) => r.customer).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
+            <MnrSelect label="Line" value={line} onChange={(e) => setLine(e.target.value)}><option value="">All</option>{opts((r) => r.line).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
+          </MnrFilterBar>
+        </>}
+        footer={<p className="text-[11.5px] text-text-muted" role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {scoped.length} · one row per container, longest waiting first. Days: days since the date that put the container where it is, as on {bkDate(on)}. Open a row to set its dates on the booking's MNR page.</p>}>
+        {!groups.length ? <MnrEmpty title="No containers match" hint={anyFilter || chip !== 'all' ? 'Try another status, or clear the filters and search.' : undefined} /> : groups.map(([route, list], gi) => {
           const cols = pendColumns(list[0].fpod, list[0].same)
           return (
-            <section key={route} className="mt-4">
-              <h3 className="text-sm font-semibold text-heading">{route} <span className="font-normal text-muted">· {list.length} container{list.length === 1 ? '' : 's'}</span></h3>
-              <div className="mt-1 overflow-x-auto">
-                <table className="bk-table min-w-[64rem]">
-                  <thead><tr><th>Booking no.</th><th>Container</th><th>Customer · line</th><th>Status</th><th>Days</th>{cols.map((c) => <th key={c.label}>{c.label}</th>)}</tr></thead>
-                  <tbody>{list.map((r) => (
-                    <tr key={r.containerId} className="cursor-pointer hover:bg-surface-2/60" tabIndex={0} aria-label={`Open ${r.ref} on MNR`}
-                      onClick={() => navigate(`/mnr-tracking/${r.ffId}`, { state: { back: '/mnr-tracking?tab=Pendency' } })} onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/mnr-tracking/${r.ffId}`, { state: { back: '/mnr-tracking?tab=Pendency' } }) }}>
-                      <td className="font-semibold text-brand">{r.ref}</td>
-                      <td><span className="bk-mono">{shownNo(r.containerNo) ?? 'No number yet'}</span> <span className="bk-caption">{r.sizeType}</span></td>
-                      <td><div>{r.customer}</div><div className="bk-caption">{r.line}</div></td>
-                      <td><span className={`inline-block rounded-full px-2 py-0.5 ${PASTEL[r.status].pill} ${TONE[r.status]}`}>{r.statusText}</span>{r.status === 'arrive' && r.eta && <div className="bk-caption">ETA {bkDate(r.eta, true)}</div>}</td>
-                      <td className={r.status === 'podonly' && (r.days ?? 0) > 3 ? 'font-semibold text-amber-700' : ''}>{r.days ?? '–'}</td>
-                      {r.dates.map((x) => <td key={x.label} className={`bk-mono ${x.value && x.value.slice(0, 10) > on ? 'text-muted' : ''}`} title={x.value && x.value.slice(0, 10) > on ? 'After the as-on date: not counted yet' : undefined}>{x.value ? bkDate(x.value, true) : '–'}</td>)}
-                    </tr>))}</tbody>
-                </table>
-              </div>
+            <section key={route} className={gi ? 'border-t border-border' : ''}>
+              <h3 className="flex items-baseline gap-2 px-5 pb-2 pt-4 text-[13px] font-semibold text-text">{route} <span className="text-[12px] font-normal text-text-muted">{list.length} container{list.length === 1 ? '' : 's'}</span></h3>
+              <MnrTable minWidth="66rem">
+                <thead><tr><th>Booking no.</th><th>Container</th><th>Customer · line</th><th>Status</th><th className="text-right">Days</th>{cols.map((c) => <th key={c.label}>{c.label}</th>)}</tr></thead>
+                <tbody>{list.map((r) => (
+                  <tr key={r.containerId} className="cursor-pointer" tabIndex={0} aria-label={`Open ${r.ref} on MNR`}
+                    onClick={() => navigate(`/mnr-tracking/${r.ffId}`, { state: { back: '/mnr-tracking?tab=Pendency' } })} onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/mnr-tracking/${r.ffId}`, { state: { back: '/mnr-tracking?tab=Pendency' } }) }}>
+                    <td><span className="font-semibold text-accent">{r.ref}</span></td>
+                    <td><div className="bk-mono">{shownNo(r.containerNo) ?? 'No number yet'}</div><div className="bk-caption">{r.sizeType}</div></td>
+                    <td><div className="font-medium text-text">{r.customer}</div><div className="bk-caption">{r.line}</div></td>
+                    <td><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-medium ${PASTEL[r.status].pill} ${TONE[r.status]}`}>{r.statusText}</span>{r.status === 'arrive' && r.eta && <div className="bk-caption mt-0.5">ETA {bkDate(r.eta, true)}</div>}</td>
+                    <td className={`text-right tabular-nums ${r.status === 'podonly' && (r.days ?? 0) > 3 ? 'font-semibold text-amber-700 dark:text-amber-300' : ''}`}>{r.days ?? '–'}</td>
+                    {r.dates.map((x) => <td key={x.label} className={`bk-mono ${x.value && x.value.slice(0, 10) > on ? 'text-muted' : ''}`} title={x.value && x.value.slice(0, 10) > on ? 'After the as-on date: not counted yet' : undefined}>{x.value ? bkDate(x.value, true) : <span className="text-text-muted">–</span>}</td>)}
+                  </tr>))}</tbody>
+              </MnrTable>
             </section>
           )
         })}
-        {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
-        <p className="bk-caption mt-3">One row per container, longest waiting first. Days: days since the date that put the container where it is, as on {bkDate(on)}. Open a row to set its dates on the booking's MNR page. Showing {rows.length} of {scoped.length}.</p>
-      </BkCard>
+      </MnrPanel>
     </div>
   )
 }
