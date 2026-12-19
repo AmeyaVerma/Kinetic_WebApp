@@ -44,3 +44,7 @@ and agent, average agent lag, strongest agents and customers per lane).
   agent's lag and the lane's win rate), enquiries lost on rate (quoted vs wanted, gap), customer capacity vs given.
   Enquiries follow the page's FY/month/direction/customer/agent/POL/POD by enquiry date; Line filter does not apply to enquiries.
 - Live data 19 Dec: 0 enquiries and 0 capacities yet, so those parts show their empty text; agent lag and lane strength have data.
+
+## 19 Dec: menu place and Home button (his ask)
+- Enquiries now sits directly above Bookings in the RKS side menu (main group, no heading). The Sales heading had only Enquiries, so it is gone.
+- RKS Admin Home: "Add enquiry" button beside "New booking". It opens /enquiries?new=1, which opens the same Add enquiry form. Staff see neither (adminOnly menu item, Admin-only Home branch, page redirects non-Admins).
