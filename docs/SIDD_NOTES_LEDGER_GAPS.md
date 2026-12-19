@@ -53,3 +53,24 @@ LEFT TO DO (next session):
 - Then: rebase, npm run check, apply 1540 on live (re-check `pg_get_functiondef('public.party_ledger(uuid)')` is still the 1268
   version first: Kinetic's channel is copying this ledger on the same database), deploy zoho-invoice, push to main.
 - Not in scope but noticed: agent SOA payments (agent_statement_payments) are not in the party ledger. Not built; mention only.
+
+
+## Session 2 (19 Dec, Opus restart)
+
+Built (front end, Zoho read):
+- `src/lib/partyLedger.ts`: kinds TDS deducted (Dr), Advance paid (Dr), Advance received (Cr), Write-off (Cr), Bank charges (Cr),
+  Journal (side from data); `isDebit`; ErpLedgerDoc extra fields (id, alt_ref, zoho_id, zid, matched_by, open_amount, unapplied_inr,
+  side, note); notes show "Matched by name / GSTIN / vendor line" and "Unapplied Rs x / Fully applied".
+  `compareLedgers(erp, zoho, opening, from, to)`: pairs by Zoho payment id, then reference (ERP ref or alt_ref vs Zoho number, or same
+  UTR, same side), then same side + amount within Rs 1 + date within 10 days. ERP TDS netted into its bill. Zoho bank charges folded
+  back into the paired receipt when the ERP holds the gross amount, else shown as their own Zoho-only line.
+  `zohoOwnBalance` (receivable - unused credits - payable + unused vendor credits) and `zohoListedTotal` -> the "not itemised" gap.
+  Tests: tests/ledger/ledger.test.mjs (15 checks).
+- `PartyLedger.tsx`: source chips Compare / Zoho books / ERP. Compare is the default when linked to Zoho: ERP closing, Zoho closing,
+  Difference, Lines that differ; rows orange = amount differs, coral = only in ERP / only in Zoho; "Only differences" toggle; Excel.
+  ERP view: "Record advance" (shown when can_receive / can_pay), Apply (open invoice/debit note or approved bill of the party,
+  amount suggested) and Void (only when nothing applied) on advance lines.
+- `zoho-invoice` action ledger: zid + alt_ref on every line; customer payment = amount + TDS withheld, bank charges split into
+  their own line, unused amount as a note; invoice write_off_amount -> Write-off line; journals (list by customer_id and vendor_id,
+  newest 40 read in detail, lines tagged to the contact on receivable/payable accounts); contact unused credits (bcy first);
+  `warnings` array shown on screen. Field names follow Zoho Books v3 docs; NOT tested against his Zoho (needs his login).

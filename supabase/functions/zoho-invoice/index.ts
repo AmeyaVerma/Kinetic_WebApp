@@ -264,6 +264,7 @@ Deno.serve(async (req) => {
     // as the signed-in user, whether this person may see the ledger (Admin, or the Customer statement tick) and which Zoho contact the
     // party is linked to. Then Zoho is only read: invoices and debit notes, credit notes, customer payments, bills, vendor credits and
     // vendor payments of that one contact, plus the contact's own GST treatment and outstanding amounts. Nothing is written anywhere.
+    // 19 Dec (change 4): also write-offs, bank charges on customer payments and journal lines of this contact, and unused credits.
     if (action === 'ledger') {
       const { data: led, error: lerr } = await asUser.rpc('party_ledger', { p_party: body.party_id })
       if (lerr) return fail(403, lerr.message)
@@ -286,10 +287,16 @@ Deno.serve(async (req) => {
         const rate = Number(x.exchange_rate) || 1
         return Math.round(Number(x[tot] ?? 0) * rate * 100) / 100
       }
-      const doc = (kind: string, x: Record<string, unknown>, no: string, tot = 'total', bcy = 'bcy_total') => ({
+      const str = (v: unknown) => (v == null || v === '' ? null : String(v))
+      const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? 0 : Number(v))
+      // 19 Dec (change 4): each line also carries its Zoho id (zid) and Zoho's reference number (alt_ref), so the screen can pair it
+      // with the ERP line; write-offs, bank charges and journals tagged to this contact are listed too.
+      const doc = (kind: string, x: Record<string, unknown>, no: string, idKey: string, tot = 'total', bcy = 'bcy_total') => ({
         kind, date: String(x.date ?? '').slice(0, 10), ref: String(x[no] ?? kind), booking: (x.reference_number as string) || null,
         currency: String(x.currency_code ?? 'INR'), amount: Number(x[tot] ?? 0), amount_inr: inr(x, tot, bcy), utr: null as string | null,
+        zid: str(x[idKey]), alt_ref: str(x.reference_number), note: null as string | null, side: null as string | null,
       })
+      const rate = (x: Record<string, unknown>) => Number(x.exchange_rate) || 1
       const contact = ((await zoho(c, tok, 'GET', `/contacts/${cid}`)).contact ?? {}) as Record<string, unknown>
       const [invs, cns, cps, bills, vcs, vps] = await Promise.all([
         all('/invoices', ['invoices'], { customer_id: cid }),
@@ -299,19 +306,75 @@ Deno.serve(async (req) => {
         all('/vendorcredits', ['vendor_credits', 'vendorcredits'], { vendor_id: cid }),
         all('/vendorpayments', ['vendorpayments'], { vendor_id: cid }),
       ])
+      const warnings: string[] = []
+      const liveInvs = invs.filter(live)
+      // A customer payment: the customer is credited the amount plus any TDS withheld; Zoho books bank charges apart, so they get
+      // their own line (the screen folds them back in when the ERP holds the full amount). Unused amount stays a note.
+      const receipts = cps.flatMap((x) => {
+        const r = rate(x)
+        const tds = num(x.tax_amount_withheld)
+        const bank = num(x.bank_charges)
+        const gross = num(x.amount) + tds
+        const base = doc('Receipt', x, 'payment_number', 'payment_id', 'amount', 'bcy_amount')
+        const unused = num(x.unused_amount)
+        const notes = [tds ? `TDS ${tds.toFixed(2)}` : '', unused ? `Unused ${unused.toFixed(2)}` : ''].filter(Boolean).join(' · ') || null
+        const lines = [{ ...base, booking: null, utr: (x.reference_number as string) || null, amount: gross - bank, amount_inr: Math.round((gross - bank) * r * 100) / 100, note: notes }]
+        if (bank) lines.push({ ...base, kind: 'Bank charges', booking: null, utr: null, amount: bank, amount_inr: Math.round(bank * r * 100) / 100, note: 'Bank charges on this payment' })
+        return lines
+      })
+      const writeOffs = liveInvs.filter((x) => num(x.write_off_amount) > 0).map((x) => ({
+        ...doc('Write-off', x, 'invoice_number', 'invoice_id'), amount: num(x.write_off_amount), amount_inr: Math.round(num(x.write_off_amount) * rate(x) * 100) / 100,
+        note: `Written off on ${String(x.invoice_number ?? 'the invoice')}`,
+      }))
+      // Journals: the list cannot say which lines belong to this contact, so the detail of each is read (newest 40), and only lines
+      // tagged to this contact on a receivable or payable account count. Anything else Zoho holds shows in the balance gap.
+      const journals: ReturnType<typeof doc>[] = []
+      try {
+        const seen = new Map<string, Record<string, unknown>>()
+        let listed = 0
+        for (const k of ['customer_id', 'vendor_id']) {
+          try { for (const j of await all('/journals', ['journals'], { [k]: cid })) if (j.journal_id) seen.set(String(j.journal_id), j); listed++ } catch { /* the other filter may still work */ }
+        }
+        if (!listed) throw new Error('Zoho did not list journals for this contact')
+        const list = [...seen.values()].sort((x, y) => String(y.journal_date ?? '').localeCompare(String(x.journal_date ?? '')))
+        if (list.length > 40) warnings.push(`Zoho has ${list.length} journals for this contact; the newest 40 are listed.`)
+        for (const j of list.slice(0, 40)) {
+          const d = ((await zoho(c, tok, 'GET', `/journals/${j.journal_id}`)).journal ?? {}) as Record<string, unknown>
+          if (['draft', 'void'].includes(String(d.status ?? '').toLowerCase())) continue
+          const r = rate(d)
+          for (const l of (d.line_items ?? []) as Record<string, unknown>[]) {
+            if (String(l.customer_id ?? l.vendor_id ?? l.contact_id ?? '') !== cid) continue
+            const acct = `${String(l.account_type ?? '')} ${String(l.account_name ?? '')}`
+            if (acct.trim() && !/receivable|payable/i.test(acct)) continue
+            const amt = num(l.amount)
+            const bcy = l.bcy_amount != null ? num(l.bcy_amount) : Math.round(amt * r * 100) / 100
+            if (!bcy) continue
+            journals.push({
+              kind: 'Journal', date: String(d.journal_date ?? '').slice(0, 10), ref: String(d.entry_number ?? 'Journal'), booking: null,
+              currency: String(d.currency_code ?? 'INR'), amount: amt, amount_inr: Math.abs(bcy), utr: null, zid: str(d.journal_id), alt_ref: str(d.reference_number),
+              note: [str(l.account_name), str(l.description ?? d.notes)].filter(Boolean).join(' · ') || null,
+              side: String(l.debit_or_credit ?? '').toLowerCase() === 'debit' ? 'Dr' : 'Cr',
+            })
+          }
+        }
+      } catch (e) { warnings.push(`Zoho journals could not be read: ${(e as Error).message}`) }
       const docs = [
-        ...invs.filter(live).map((x) => doc(/debit/i.test(String(x.invoice_type ?? x.type ?? '')) ? 'Debit note' : 'Sales invoice', x, 'invoice_number')),
-        ...cns.filter(live).map((x) => doc('Credit note', x, 'creditnote_number')),
-        ...cps.map((x) => ({ ...doc('Receipt', x, 'payment_number', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
-        ...bills.filter(live).map((x) => doc('Vendor bill', x, 'bill_number')),
-        ...vcs.filter(live).map((x) => doc('Vendor credit', x, 'vendor_credit_number')),
-        ...vps.map((x) => ({ ...doc('Payment made', x, 'payment_number', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
+        ...liveInvs.map((x) => doc(/debit/i.test(String(x.invoice_type ?? x.type ?? '')) ? 'Debit note' : 'Sales invoice', x, 'invoice_number', 'invoice_id')),
+        ...writeOffs,
+        ...cns.filter(live).map((x) => doc('Credit note', x, 'creditnote_number', 'creditnote_id')),
+        ...receipts,
+        ...bills.filter(live).map((x) => doc('Vendor bill', x, 'bill_number', 'bill_id')),
+        ...vcs.filter(live).map((x) => doc('Vendor credit', x, 'vendor_credit_number', 'vendor_credit_id')),
+        ...vps.map((x) => ({ ...doc('Payment made', x, 'payment_number', 'payment_id', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
+        ...journals,
       ].filter((d) => d.date && d.amount_inr)
       const n = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+      const bcyFirst = (k: string) => n(contact[`${k}_bcy`]) ?? n(contact[k])
       return json({
-        docs, read_at: new Date().toISOString(),
+        docs, read_at: new Date().toISOString(), warnings,
         contact: { name: contact.contact_name ?? null, gst_treatment: contact.gst_treatment ?? null, gst_no: contact.gst_no ?? null, currency: contact.currency_code ?? null,
-          outstanding_receivable: n(contact.outstanding_receivable_amount), outstanding_payable: n(contact.outstanding_payable_amount) },
+          outstanding_receivable: bcyFirst('outstanding_receivable_amount'), outstanding_payable: bcyFirst('outstanding_payable_amount'),
+          unused_credits_receivable: bcyFirst('unused_credits_receivable_amount'), unused_credits_payable: bcyFirst('unused_credits_payable_amount') },
       })
     }
 
