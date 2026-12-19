@@ -1,6 +1,6 @@
 -- 2060 · RKS: "Make Receipt" for a paid Tax Invoice (Ameya 19-20 Dec 2026: "add a "Make Receipt" for invoices which are paid for,
 -- this should only be done after tax invoice is made and the paid option is done and status of the invoice is paid"; format approved
--- in the task thread, "Build it" 20 Dec 12:08am IST). NOT applied: waits for Ameya's merge word. Undo: 2060_undo.sql. Proof: 2060_proof.sql.
+-- in the task thread, "Build it" 20 Dec 12:08am IST). Applied on live 20 Dec 2026 on Ameya's "Merge". Undo: 2060_undo.sql. Proof: 2060_proof.sql.
 --
 -- 1. invoice_receipt_docs: one Payment Receipt per invoice, with its number (RKSR + FY + 3 digits, e.g. RKSR2627001), the receipt
 --    date and who made it. Making it again (re-print) keeps the same number and date. Nobody writes the table directly.
