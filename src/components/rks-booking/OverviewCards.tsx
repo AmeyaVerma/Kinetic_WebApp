@@ -7,7 +7,7 @@ import { containersLabel } from '../../lib/rksBookingStatus'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
-import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate, type AgentRateRow } from '../../lib/agentRates'
+import { agentProfit, bookingRebate, loadAgentRateRows, loadBookingPrepaid, loadPartyNames, rebateLabel, savedAgentRate, type AgentRateRow } from '../../lib/agentRates'
 import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 import { profitTone } from '../../lib/profitTone'
@@ -253,7 +253,7 @@ type RateRow = AgentRateRow
 
 /** Admin only. The component is not mounted for staff, so ff_agent_rates is never queried for them (the database also returns no rows). */
 function MoneyCard({ f }: { f: FfShipment }) {
-  const [m, setM] = useState<{ sell: number; buy: number; rebate: number; fx: number | null; fxDate: string | null; usdOnly: boolean } | null>(null)
+  const [m, setM] = useState<{ sell: number; buy: number; rebate: number; rebateLabel: string; fx: number | null; fxDate: string | null; usdOnly: boolean } | null>(null)
   useEffect(() => {
     if (!f.dbId) return
     let live = true
@@ -262,7 +262,10 @@ function MoneyCard({ f }: { f: FfShipment }) {
       loadAgentRateRows([f.dbId]),
       loadBookingPrepaid(f.dbId),
       supabase.from('fx_rates').select('rate_inr, rate_date').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle(),
-    ]).then(([ctx, rates, prepaid, fx]) => {
+    ]).then(async ([ctx, rates, prepaid, fx]) => {
+      // 1975: who the rebate is from or to (blank party on From = the agent)
+      const br = bookingRebate(rates as RateRow[])
+      const names = await loadPartyNames([br.partyId])
       if (!live) return
       const qty = new Map(((ctx.data as { types?: { type: string; qty: number }[] } | null)?.types ?? []).map((t) => [t.type, Number(t.qty)]))
       const rate = fx.data ? Number((fx.data as { rate_inr: number }).rate_inr) : null
@@ -276,10 +279,10 @@ function MoneyCard({ f }: { f: FfShipment }) {
         rebate += toInr(q * u.rebate, r.currency)
       }
       const usdOnly = !rate && (rates as RateRow[]).some((r) => r.currency !== 'INR')
-      setM({ sell, buy, rebate, fx: rate, fxDate: fx.data ? (fx.data as { rate_date: string }).rate_date : null, usdOnly })
+      setM({ sell, buy, rebate, rebateLabel: rebateLabel(br.dir, br.partyId ? names.get(br.partyId) : f.agentName), fx: rate, fxDate: fx.data ? (fx.data as { rate_date: string }).rate_date : null, usdOnly })
     })
     return () => { live = false }
-  }, [f.dbId])
+  }, [f.dbId, f.agentName])
   const profit = m ? agentProfit(m.sell, m.buy) : 0
   const margin = m && m.sell ? Math.round((profit / m.sell) * 1000) / 10 : null
   return (
@@ -289,7 +292,7 @@ function MoneyCard({ f }: { f: FfShipment }) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Fact label="Sell" value={<span className="amt-sell">{inr(m.sell)}</span>} mono />
             <Fact label="Buy" value={<span className="amt-buy">{inr(m.buy)}</span>} mono />
-            <Fact label="Rebate from agent" value={<span className="amt-rebate">{inr(m.rebate)}</span>} mono />
+            <Fact label={m.rebateLabel} value={<span className="amt-rebate">{inr(m.rebate)}</span>} mono />
             <Fact label="Profit" value={<span className={profitTone(profit)}>{inr(profit)}</span>} mono />
             <Fact label="Margin" value={margin == null ? '' : <span className={profitTone(margin)}>{margin}%</span>} mono />
           </div>

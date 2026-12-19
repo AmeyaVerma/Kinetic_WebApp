@@ -3,6 +3,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { companyKindOf, type CompanyKind } from '../../../lib/company'
 import { todayIst } from '../../../lib/kpi'
 import { zohoFunctionError } from '../../../lib/zohoErrors'
+import { bookingRebate, loadAgentRateRows, loadPartyNames, rebateLabel } from '../../../lib/agentRates'
 
 /**
  * Finance section (change 185 + Siddharth's P&L review): the ONE typed interface every Finance screen reads through.
@@ -98,7 +99,9 @@ export interface SalesRow { key: string; bookings: number; teu: number; revenue:
 export interface AgentProfitRow { agentId: string | null; agent: string; bookings: number; teu: number; gp: Money; rebate: Money; bookingIds: string[] }
 
 /** Rebate from agent (typed per container) × containers (SQL 1243). The engine sends each piece so the screen can show it, never work it out. */
-export interface RebateLine { bookingId: string; ref: string; agent: string; line: string; paidToLine: Money; buy: Money; containers: number; rebate: Money; prepaid?: boolean }
+export interface RebateLine { bookingId: string; ref: string; agent: string; line: string; paidToLine: Money; buy: Money; containers: number; rebate: Money; prepaid?: boolean
+  /** SQL 1975: "Rebate from <party>" or "Rebate to <party>" (From with no party = the booking's agent) */
+  rebateWho?: string }
 
 export interface GpPerTeuRow { key: string; teu: number; gp: Money; gpPerTeu: Money; bookingIds: string[] }
 export interface FxRow { bookingId: string; ref: string; customer: string; currency: string; amount: number; rateBooked: number | null; rateSettled: number | null; gainLoss: Money; noRate: boolean; docType?: string; docNo?: string }
@@ -250,10 +253,18 @@ export const engine: Partial<{
   agentProfit: async (q) => (await rpcRows('fin_agent_profit', period(q))).map((r) => ({
     agentId: s(r.agent_id) || null, agent: s(r.agent) || 'No agent', bookings: n(r.bookings), teu: n(r.teu), gp: toMoney(r.gp), rebate: toMoney(r.rebate), bookingIds: ids(r.booking_ids),
   })),
-  rebates: async (q) => (await rpcRows('fin_rebates', period(q))).map((r) => ({
-    bookingId: s(r.booking_id), ref: s(r.ref), agent: s(r.agent), line: [s(r.line_name), s(r.container_type)].filter((x) => x && x !== '—').join(' · ') || '—',
-    paidToLine: toMoney(r.paid_to_line), buy: toMoney(r.buy), containers: n(r.containers), rebate: toMoney(r.rebate), prepaid: !!r.prepaid,
-  })),
+  rebates: async (q) => {
+    const rows = (await rpcRows('fin_rebates', period(q))).map((r) => ({
+      bookingId: s(r.booking_id), ref: s(r.ref), agent: s(r.agent), line: [s(r.line_name), s(r.container_type)].filter((x) => x && x !== '—').join(' · ') || '—',
+      paidToLine: toMoney(r.paid_to_line), buy: toMoney(r.buy), containers: n(r.containers), rebate: toMoney(r.rebate), prepaid: !!r.prepaid,
+    }) as RebateLine)
+    // 1975: who each booking's rebate is from or to, read from its (Admin-only) rate rows
+    const rates = await loadAgentRateRows([...new Set(rows.map((r) => r.bookingId).filter(Boolean))])
+    const by = new Map<string, ReturnType<typeof bookingRebate>>()
+    for (const id of new Set(rates.map((r) => r.ff_shipment_id))) by.set(id, bookingRebate(rates.filter((r) => r.ff_shipment_id === id)))
+    const names = await loadPartyNames([...by.values()].map((b) => b.partyId))
+    return rows.map((r) => { const b = by.get(r.bookingId); return { ...r, rebateWho: rebateLabel(b?.dir ?? 'from', b?.partyId ? names.get(b.partyId) : r.agent) } })
+  },
   gpPerTeu: async (q, by) => (await rpcRows('fin_gp_per_teu', { ...period(q), p_by: by })).map((r) => ({
     key: s(r.key) || '—', teu: n(r.teu), gp: toMoney(r.gp), gpPerTeu: toMoney(r.gp_per_teu), bookingIds: ids(r.booking_ids),
   })),

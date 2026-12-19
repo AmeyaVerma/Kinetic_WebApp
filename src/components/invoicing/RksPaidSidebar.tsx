@@ -25,6 +25,10 @@ import type { ReceiptInvoice } from './ReceiptsDialog'
  * confirmation that the money came in (pick the matching bank line, or tick it by hand). Paid records it; Pending saves what is there and
  * leaves the job on the pending lists. The database (1611) refuses a receipt with no UTR or no payment advice, and refuses the Tax Invoice
  * while anything is missing, unless an Admin allows it with a reason (it then still shows on the No payment / No TDS declaration lists).
+ *
+ * 19 Dec (Ameya, SQL 2010): the bank line is picked from the live bank feed's money in that is not matched yet, best match for this invoice first
+ * (amount, invoice or booking no. in the bank text, customer name). Paid then records the payment matched to that line, and "if we match a
+ * payment from the live bank, there is no need to upload a payment advise file". Without a bank line the advice file is still needed.
  */
 interface Receipt extends ReceiptLike {
   id: string; received_on: string; currency: string; mode: string; reference: string | null
@@ -33,7 +37,7 @@ interface Receipt extends ReceiptLike {
 }
 interface InvRow { id: string; subtotal: number | null; currency: string | null; doc_kind: string | null; ff_shipment_id: string | null; locked_at: string | null }
 interface Check { missing: string[]; docs: string[]; balance: number; tds_cut: boolean; letter_in: boolean; override: { at: string; by: string | null; reason: string | null } | null }
-interface BankLine { zoho_txn_id: string; txn_date: string | null; amount: number; reference: string | null; payee: string | null; description: string | null }
+interface BankLine { txn_id: string; date: string; amount: number; left: number; reference: string; payee: string; description: string; score: number; confidence: string | null; reasons: string | null }
 
 const MODES = ['Bank transfer', 'UPI', 'Cheque', 'Cash', 'Other']
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
@@ -85,6 +89,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [file, setFile] = useState<File | null>(null)
   const [confirmedBy, setConfirmedBy] = useState<'' | 'hand' | string>('')
   const [lines, setLines] = useState<BankLine[]>([])
+  const [allLines, setAllLines] = useState(false)
+  const [lineQ, setLineQ] = useState('')
   const [dupes, setDupes] = useState(0)
   const [busy, setBusy] = useState(false)
   const [letterBusy, setLetterBusy] = useState(false)
@@ -129,22 +135,27 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const full = Math.abs(cash + tdsNow - balance) < 0.01
   const letterIn = letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
   const needLetter = how === 'without' && tdsNow > 0
-  const hasAdvice = !!file
+  const fromBank = confirmedBy !== '' && confirmedBy !== 'hand'
+  // a payment matched to a live bank line needs no payment advice file (SQL 2010)
+  const hasAdvice = !!file || fromBank
   const hasUtr = utr.trim().length > 0
   const confirmed = confirmedBy !== ''
   const canPaid = canRecord && !!how && cash > 0 && full && hasUtr && hasAdvice && confirmed && (!needLetter || letterIn)
   // Pending saves the payment only when it is confirmed (then only the TDS declaration can be left); otherwise it just closes and nothing is saved
   const pendingSaves = canRecord && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
 
-  // amount-matching suggestions: unmatched bank credits (from Zoho) for about the amount to be received
-  useEffect(() => {
-    if (!how || toReceive <= 0) { setLines([]); return }
-    let live = true
-    void supabase.from('zoho_bank_lines').select('zoho_txn_id, txn_date, amount, reference, payee, description').eq('status', 'Unmatched')
-      .gte('amount', toReceive - 1).lte('amount', toReceive + 1).order('txn_date', { ascending: false }).limit(5)
-      .then(({ data, error }) => { if (live) setLines(error ? [] : ((data as BankLine[]) ?? [])) })
-    return () => { live = false }
-  }, [how, toReceive])
+  // the live bank feed's money in that is not matched yet, best for this invoice first (SQL 2010; empty for people who cannot see bank lines)
+  const loadLines = useCallback(async () => {
+    const { data, error } = await supabase.rpc('bank_lines_for_invoice', { p_invoice: invoice.id })
+    setLines(error ? [] : (((data as { lines?: BankLine[] } | null)?.lines) ?? []))
+  }, [invoice.id])
+  useEffect(() => { if (how) void loadLines() }, [how, loadLines])
+  const lineNeedle = lineQ.trim().toLowerCase()
+  const linesShown = useMemo(() => {
+    const hit = lines.filter((l) => !lineNeedle || `${l.payee} ${l.description} ${l.reference} ${l.amount}`.toLowerCase().includes(lineNeedle))
+    const near = hit.filter((l) => l.score >= 45 || Math.abs(l.left - toReceive) <= 1)
+    return allLines || lineNeedle ? hit : (near.length ? near : hit).slice(0, 5)
+  }, [lines, lineNeedle, allLines, toReceive])
 
   // has this UTR already been used? (fine when one transfer paid several invoices)
   useEffect(() => {
@@ -167,9 +178,10 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   }
 
   const pickLine = (l: BankLine) => {
-    setConfirmedBy(l.zoho_txn_id)
-    if (l.txn_date) setOn(l.txn_date)
-    setAmount(String(l.amount)); setAmountTouched(true)
+    setConfirmedBy(l.txn_id)
+    if (l.date) setOn(l.date > todayIst() ? todayIst() : l.date)
+    // one transfer can pay several invoices: take what is to be received, never more than is free on the line
+    setAmount(String(r2(toReceive > 0 ? Math.min(l.left, toReceive) : l.left))); setAmountTouched(true)
     if (!utr.trim() && l.reference) setUtr(l.reference.slice(0, 60))
   }
 
@@ -194,27 +206,34 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const save = async (asPaid: boolean) => {
     setMsg(null)
     if (!hasUtr) { setMsg({ ok: false, text: mode === 'Cash' ? 'Enter the cash receipt no.' : 'Enter the UTR / reference no.' }); return }
-    if (!file) { setMsg({ ok: false, text: 'Attach the payment advice: paste a screenshot (Ctrl+V) or pick a PDF, JPG or PNG.' }); return }
-    const p = uploadProblem(file); if (p) { setMsg({ ok: false, text: p }); return }
+    if (!file && !fromBank) { setMsg({ ok: false, text: 'Attach the payment advice (paste a screenshot with Ctrl+V or pick a file), or pick the bank line it came in on.' }); return }
+    if (file) { const p = uploadProblem(file); if (p) { setMsg({ ok: false, text: p }); return } }
     if (!confirmed) { setMsg({ ok: false, text: 'Confirm the payment came in: pick the matching bank line or tick it by hand.' }); return }
     if (asPaid && needLetter && !letterIn) { setMsg({ ok: false, text: 'Upload the TDS declaration first, or press Pending.' }); return }
     setBusy(true)
     const tenant = useAuthStore.getState().activeCompanyId
-    const path = `${tenant}/receipts/${invoice.id}/${Date.now()}-${safeName(file.name)}`
-    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { upsert: false })
-    if (up.error) { setBusy(false); setMsg({ ok: false, text: up.error.message }); return }
-    const line = lines.find((l) => l.zoho_txn_id === confirmedBy)
+    let path: string | null = null
+    if (file) {
+      path = `${tenant}/receipts/${invoice.id}/${Date.now()}-${safeName(file.name)}`
+      const up = await supabase.storage.from('ff-doc-files').upload(path, file, { upsert: false })
+      if (up.error) { setBusy(false); setMsg({ ok: false, text: up.error.message }); return }
+    }
+    const line = lines.find((l) => l.txn_id === confirmedBy)
     const note = confirmedBy === 'hand' ? `${how === 'without' ? 'Paid without TDS' : 'Paid with TDS'}. Confirmed by hand.`
-      : line ? `${how === 'without' ? 'Paid without TDS' : 'Paid with TDS'}. Matched to bank line ${fmtDate(line.txn_date ?? '')} ${money(line.amount)}.`
+      : line ? `${how === 'without' ? 'Paid without TDS' : 'Paid with TDS'}. Matched to bank line ${fmtDate(line.date)} ${money(line.amount)}.`
       : `${how === 'without' ? 'Paid without TDS' : 'Paid with TDS'}.`
-    const { error } = await supabase.rpc('record_receipt', {
-      p_invoice: invoice.id, p_on: on, p_amount: cash, p_mode: mode, p_reference: utr.trim(), p_tds: r2(tdsNow), p_tds_cert: '',
-      p_proof_path: path, p_proof_name: file.name, p_note: note.slice(0, 120),
-    })
+    const args = {
+      p_invoice: invoice.id, p_on: on, p_amount: cash, p_mode: mode, p_reference: utr.trim(), p_tds: r2(tdsNow),
+      p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note.slice(0, 120),
+    }
+    // matched to a live bank line: recorded and linked in one step (SQL 2010), so the line cannot be used twice
+    const { error } = line
+      ? await supabase.rpc('bank_record_receipt', { ...args, p_txn: line.txn_id })
+      : await supabase.rpc('record_receipt', { ...args, p_tds_cert: '' })
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setDupes(0)
-    await Promise.all([load(), reloadCheck(), reloadLetter()])
+    await Promise.all([load(), reloadCheck(), reloadLetter(), loadLines()])
     onChanged()
     const { data } = await supabase.rpc('rks_tax_invoice_check', { p_invoice: invoice.id })
     const left = ((data as Check | null)?.missing ?? [])
@@ -338,7 +357,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                     </div>
                     <div className="mt-3 rounded-btn border border-dashed border-line p-4 text-[13px]">
                       <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" data-testid="paid-advice" />
-                      <span className="mt-1 block text-muted">{file ? <span className="text-primary">Payment advice attached: {file.name}</span> : 'Payment advice: pick a file, or paste a screenshot with Ctrl+V.'}</span>
+                      <span className="mt-1 block text-muted">{file ? <span className="text-primary">Payment advice attached: {file.name}</span>
+                        : fromBank ? <span className="text-primary">Not needed: the payment is matched to the bank line below. You can still attach it.</span>
+                        : 'Payment advice: pick a file, or paste a screenshot with Ctrl+V. Not needed if you pick the bank line below.'}</span>
                     </div>
                     {cash > 0 && !full && <p className="mt-2 text-[11px] text-muted">This is a part payment: {cur} {money(r2(balance - tdsNow - cash))} will still be due.</p>}
                   </div>
@@ -348,19 +369,28 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                   <div>
                     {step(how === 'without' ? 4 : 3, confirmed, 'Payment confirmed')}
                     {lines.length > 0 && (
-                      <div className="mb-2 space-y-1">
-                        <p className="text-[11px] text-muted">Bank credits for about {cur} {money(toReceive)}:</p>
-                        {lines.map((l) => (
-                          <div key={l.zoho_txn_id} className={`flex items-center justify-between gap-2 rounded-btn border px-2 py-1.5 text-xs ${confirmedBy === l.zoho_txn_id ? 'border-primary bg-surface-2' : 'border-line'}`}>
-                            <span className="min-w-0 truncate">{fmtDate(l.txn_date ?? '')} · <b className="font-mono">{money(l.amount)}</b> · {l.payee || l.reference || l.description || '—'}</span>
-                            {confirmedBy === l.zoho_txn_id ? <span className="text-primary">Confirmed</span> : <Button size="sm" variant="secondary" onClick={() => pickLine(l)}>Confirm</Button>}
+                      <div className="mb-3 space-y-1" data-testid="paid-bank-lines">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] text-muted">Money in from the live bank, not matched yet. Best match for this invoice first:</p>
+                          <input type="search" value={lineQ} onChange={(e) => setLineQ(e.target.value)} placeholder="Search payee, ref, amount" aria-label="Search bank lines"
+                            className="h-7 w-48 rounded-btn border border-line bg-surface px-2 text-[11.5px] text-body" />
+                        </div>
+                        {linesShown.map((l) => (
+                          <div key={l.txn_id} className={`flex items-center justify-between gap-2 rounded-btn border px-2 py-1.5 text-xs ${confirmedBy === l.txn_id ? 'border-primary bg-surface-2' : 'border-line'}`} data-testid="paid-bank-line">
+                            <span className="min-w-0">
+                              <span className="block truncate">{fmtDate(l.date)} · <b className="font-mono">{money(l.amount)}</b>{l.left < l.amount - 0.005 ? <span className="text-muted"> ({money(l.left)} free)</span> : null} · {l.payee || l.description || '—'}{l.reference ? ` · Ref ${l.reference}` : ''}</span>
+                              {l.confidence && <span className="block truncate text-[11px] text-muted"><b className={l.confidence === 'High' ? 'text-primary' : ''}>{l.confidence}</b>: {l.reasons}</span>}
+                            </span>
+                            {confirmedBy === l.txn_id ? <span className="shrink-0 text-primary">Picked</span> : <Button size="sm" variant="secondary" onClick={() => pickLine(l)}>Pick</Button>}
                           </div>
                         ))}
+                        {!lineNeedle && lines.length > linesShown.length && <button type="button" className="text-[11px] text-link hover:underline" onClick={() => setAllLines(true)}>Show all {lines.length} lines</button>}
+                        {allLines && !lineNeedle && <button type="button" className="ml-3 text-[11px] text-link hover:underline" onClick={() => setAllLines(false)}>Show fewer</button>}
                       </div>
                     )}
                     <label className="flex items-center gap-2 text-xs">
                       <input type="checkbox" checked={confirmedBy === 'hand'} onChange={(e) => setConfirmedBy(e.target.checked ? 'hand' : '')} data-testid="paid-confirm-hand" />
-                      I checked the money is in the bank account
+                      {lines.length > 0 ? 'Not in the list: I checked the money is in the bank account' : 'I checked the money is in the bank account'}
                     </label>
                   </div>
                 )}

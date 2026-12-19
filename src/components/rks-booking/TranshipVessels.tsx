@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
@@ -20,9 +20,11 @@ const d = (v: string | null | undefined) => (v ? bkDate(v, true) : '-')
  * FPOD ETA like the main vessel (table ff_tranship_vessels, 0733).
  * Saved straight away (not through the header Edit / Save); every change is audited and shows in History.
  */
-export function VesselOrder({ shipment: f, canEdit, data, main }: {
+export function VesselOrder({ shipment: f, canEdit, data, main, roll }: {
   shipment: FfShipment; canEdit: boolean; data: TranshipData
   main: { vessel: string; voyage: string; polEtd: string; podEta: string; fpodEta: string }
+  /** 1995: Roll over beside Add transhipment vessel, and its form and roll-over lines under the list */
+  roll?: { button: ReactNode; panel: ReactNode }
 }) {
   const { rows, missing, hasEtas, reload } = data
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -31,7 +33,7 @@ export function VesselOrder({ shipment: f, canEdit, data, main }: {
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
 
   if (missing || !f.dbId) return null
-  if (rows && rows.length === 0 && !canEdit) return null
+  if (rows && rows.length === 0 && !canEdit && !roll?.button && !roll?.panel) return null
 
   const save = async () => {
     if (!draft) return
@@ -66,11 +68,12 @@ export function VesselOrder({ shipment: f, canEdit, data, main }: {
   }
   const set = (k: keyof Draft, v: string) => setDraft((x) => ({ ...(x ?? EMPTY), [k]: v }))
 
-  const addBtn = canEdit && !draft && (
+  const add = canEdit && !draft && (
     <button type="button" className="bk-link text-[12px]" disabled={busy} onClick={() => { setDraft(EMPTY); setEditId(null); setMsg(null) }}>
       <Plus size={12} aria-hidden="true" className="inline align-[-2px]" /> Add transhipment vessel
     </button>
   )
+  const addBtn = (add || roll?.button) ? <span className="inline-flex flex-wrap items-center gap-4">{add}{roll?.button}</span> : null
   const list = rows ?? []
 
   return (
@@ -140,6 +143,7 @@ export function VesselOrder({ shipment: f, canEdit, data, main }: {
         </div>
       )}
       {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
+      {roll?.panel}
     </div>
   )
 }
