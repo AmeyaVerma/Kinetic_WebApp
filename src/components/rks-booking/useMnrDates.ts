@@ -10,6 +10,7 @@ import { samePlace } from '../../lib/rksPendency'
 import { useCompanyKind } from '../../lib/company'
 import { bkDate } from './ui'
 import { closedLockedFor } from '../../lib/bookingLock'
+import { useClosedDateGrant } from '../../lib/closedDateGrant'
 
 /**
  * MNR page (16 Dec, Siddharth: "i want it to be edited in mnr and sync in lifecycle"): the container dates and numbers of one booking,
@@ -50,7 +51,8 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
       .then(({ data }) => { if (live) setClosed({ closedAt: (data?.closed_at as string | null) ?? null, reopenUntil: (data?.reopen_until as string | null) ?? null }) })
     return () => { live = false }
   }, [b.ff_id])
-  const locked = !!closed && closedLockedFor(closed, String(user?.role) === 'admin')
+  const grant = useClosedDateGrant() // SQL 1990: a time-limited grant lets a named login set dates on closed bookings
+  const locked = !!closed && closedLockedFor(closed, String(user?.role) === 'admin') && !grant
   const canEdit = canSetContainerDates(user?.role) && !!closed && !locked
   const imp = b.type === 'Import'
   const h = b.head

@@ -20,6 +20,7 @@ import { LC_GROUPS, cleanStepName, ownSteps, stepGroup, type LcGroup } from './l
 import type { BkStep } from './useBookingSteps'
 import { DateInput } from '../ui/DateInput'
 import { bookingLockedFor } from '../../lib/bookingLock'
+import { useClosedDateGrant } from '../../lib/closedDateGrant'
 import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
 import { RollMarkers, RollOverForm } from './RollOver'
 import { useTranshipVessels } from './useTranshipVessels'
@@ -66,7 +67,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   // 1212: container dates need no tick, only a staff login (the step itself still ticks by itself once every container has its date)
   const me = useCurrentUser()
   // 19 Dec: a closed booking takes container dates only from an Admin (guard_closed_booking), so the grid is read-only for anyone else
-  const canDates = canSetContainerDates(me?.role) && !f.lcClosed && !bookingLockedFor(f, String(me?.role) === 'admin')
+  const dateGrant = useClosedDateGrant() // SQL 1990
+  const canDates = canSetContainerDates(me?.role) && !f.lcClosed && (dateGrant || !bookingLockedFor(f, String(me?.role) === 'admin'))
   // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed.
   // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
   const rks = useFfKind() === 'rks'
