@@ -89,6 +89,7 @@ export function BookingMoney() {
             </Panel>
             <DocTables invoices={invoices} bills={bills} />
             <ZohoBillsOfBooking id={id} />
+            <BankOfBooking id={id} />
           </div>
         )}
       </FeedView>
@@ -154,6 +155,35 @@ function ZohoBillsOfBooking({ id }: { id: string }) {
         { key: 'inr', label: 'In INR', num: true, value: (r) => r.inr, render: (r) => fmtInr(r.inr) },
         { key: 'status', label: 'Status', value: (r) => docStatusLabel(r.status) },
         { key: 'how', label: 'Matched', value: (r) => (r.counts ? matchLabel(r) : `${matchLabel(r)} (not counted)`) },
+      ]} />
+  )
+}
+
+/**
+ * 2010 (19 Dec, Ameya): the bank lines matched to this booking or its invoices (money in and out), for people who can see bank lines.
+ * They show what was paid; profit above does not change (it counts the invoices and bills).
+ */
+interface BankRow { id: string; kind: 'receipt' | 'booking' | 'bill'; direction: 'in' | 'out'; amount: number; doc_no: string | null; party: string | null; date: string; payee: string; reference: string; note: string | null; by: string | null }
+function BankOfBooking({ id }: { id: string }) {
+  const [rows, setRows] = useState<BankRow[] | null>(null)
+  useEffect(() => {
+    if (!id) return
+    void supabase.rpc('bank_links_for_booking', { p_booking: id }).then(({ data, error }) => setRows(error || data == null ? null : (data as BankRow[])))
+  }, [id])
+  if (!rows) return null
+  const net = rows.reduce((t, r) => t + (r.direction === 'in' ? 1 : -1) * Number(r.amount), 0)
+  return (
+    <FinTable title="Bank lines matched to this booking" subtitle={['From the live bank feed. Shows what was paid; profit does not change.']} rows={rows}
+      initialSort={{ col: 'date', desc: true }} empty="No bank line is matched to this booking yet."
+      total={{ date: 'Net in', amount: fmtInr(net) }}
+      cols={[
+        { key: 'date', label: 'Date', value: (r) => r.date },
+        { key: 'dir', label: 'In / out', value: (r) => (r.direction === 'in' ? 'In' : 'Out') },
+        { key: 'what', label: 'Matched to', value: (r) => (r.kind === 'receipt' ? `Payment on ${r.doc_no ?? ''}` : r.kind === 'bill' ? `Bill ${r.doc_no ?? ''}` : (r.note || 'Booking')) },
+        { key: 'payee', label: 'Payee', value: (r) => r.payee || r.party || '' },
+        { key: 'ref', label: 'Reference', value: (r) => r.reference },
+        { key: 'amount', label: 'Amount', num: true, value: (r) => (r.direction === 'in' ? 1 : -1) * Number(r.amount), render: (r) => fmtInr((r.direction === 'in' ? 1 : -1) * Number(r.amount)) },
+        { key: 'by', label: 'Matched by', value: (r) => r.by ?? '' },
       ]} />
   )
 }
