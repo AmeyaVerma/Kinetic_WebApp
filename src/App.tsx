@@ -91,6 +91,7 @@ const AddAirPortPage = lazy(() => import('./pages/master/AddAirPortPage').then((
 const AirPortDetailPage = lazy(() => import('./pages/master/AirPortDetailPage').then((m) => ({ default: m.AirPortDetailPage })))
 const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ default: m.AgentsPage })))
 const HrPage = lazy(() => import('./pages/HrPage').then((m) => ({ default: m.HrPage })))
+const RksHrPage = lazy(() => import('./pages/rks/RksHrPage').then((m) => ({ default: m.RksHrPage })))
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { CompanyPickerPage } from './pages/CompanyPickerPage'
@@ -417,7 +418,7 @@ export default function App() {
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
           {/* RKS Finance section: RKS only; Admin, or staff with Finance boxes in Detailed access (FinanceGuard turns everyone else away). */}
           <Route path="/finance/*" element={<FinanceSection />} />
-          <Route path="/hr" element={kind === 'kinetic' ? <MovedTo path="/admin/users" tab="hr" /> : <Guard module="hr"><HrPage /></Guard>} />
+          <Route path="/hr" element={kind === 'kinetic' ? <MovedTo path="/admin/users" tab="hr" /> : kind === 'rks' ? <RksHrPage /> : <Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
           {/* RKS final (241): the person's own settings, from the profile menu (other companies are sent back to Settings) */}
           <Route path="/my-settings" element={<MySettingsPage />} />

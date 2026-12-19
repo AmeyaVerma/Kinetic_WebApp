@@ -210,7 +210,7 @@ export function RksWarnings() {
     for (const n of nvWarns) out.push({ key: n.key, type: n.type, sev: n.sev, ffId: null, ref: n.ref, message: n.message, link: n.link })
     if (myKyc.needs) out.push({ key: 'kyc:me', type: 'my_kyc', sev: 1, ffId: null, ref: '', link: '/my-kyc',
       message: myKyc.status === 'Rejected' ? 'An Admin returned your KYC. Upload the corrected documents.' : 'Upload your KYC documents (PAN, Aadhaar and the rest).' })
-    for (const p of kycPending) out.push({ key: `kyc:${p.user_id}`, type: 'staff_kyc', sev: 2, ffId: null, ref: '', link: '/admin/users',
+    for (const p of kycPending) out.push({ key: `kyc:${p.user_id}`, type: 'staff_kyc', sev: 2, ffId: null, ref: '', link: kl ? '/admin/users' : '/hr',
       message: `${p.name}: ${p.status === 'Rejected' ? 'KYC returned, waiting for new documents' : 'KYC not uploaded yet'}` })
     const day = istDay()
     // Row 005a (Kinetic audit): at Kinetic, a line naming another company's booking or invoice number is left out

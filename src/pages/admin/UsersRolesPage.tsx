@@ -1,4 +1,3 @@
-import { SalaryRunsTab } from '../../components/admin/RksPeopleSalary'
 import { useEffect, useState } from 'react'
 import { UserPlus, ShieldCheck, KeyRound, Trash2, Eye, Check, X, UserCheck } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -42,13 +41,14 @@ import { USER_TONE as STATUS_TONE } from '../../lib/statusTone'
 const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 
 export function UsersRolesPage() {
-  const [tab, setTab] = useState('people2')
+  // RKS (19 Dec, Ameya: "change people and permissions to permissions only"): People, Salary and Add people and KYC moved to the HR page
+  // (/hr, SQL 2050); this page is Permissions, and opens on the Permissions tab.
+  const rksCo = useCompanyKind() === 'rks'
+  const [tab, setTab] = useState(rksCo ? 'roles2' : 'people2')
   const rks = useRksLook() // P0: Kinetic uses the RKS people and ticks pages
   const ticks = useTicksOn()
   const kineticCo = useCompanyKind() === 'kinetic'
-  // RKS final (People and salary): the page is "People and Permissions" at RKS, with a Salary tab (Admin only, SQL 1103)
-  const rksCo = useCompanyKind() === 'rks'
-  const title = rks ? 'People and Permissions' : 'Users and Roles' // KR1 (PM answer 4): Kinetic reads 'People and Permissions' too. P11 K20: Kinetic adds its role matrix under Permissions
+  const title = rksCo ? 'Permissions' : rks ? 'People and Permissions' : 'Users and Roles' // KR1 (PM answer 4): Kinetic reads 'People and Permissions' too. P11 K20: Kinetic adds its role matrix under Permissions
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
   const isAdmin = useCurrentUser()?.role === 'admin'
   // bug 41: the page is Admin only, so show Overview from the start while the server check runs, instead of popping it in late
@@ -61,13 +61,12 @@ export function UsersRolesPage() {
   if (!isAdmin) return rks ? <AdminLock title={title} what={title} /> : <AdminLock />
   return (
     <div className="space-y-5">
-      <PageHeader title={title} subtitle={rksCo ? 'Everyone who works for the company, with or without an ERP login: their profile, KYC, ticks, salary and sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : rks ? 'Each person, their own ticks and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : 'Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.'} actions={<Badge tone="info" label="Admin only" />} />
+      <PageHeader title={title} subtitle={rksCo ? 'What each person may see and do, portal logins and sign-in history. Changes take effect at once and are recorded in the audit trail. People, KYC and salary are on HR.' : rks ? 'Each person, their own ticks and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : 'Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.'} actions={<Badge tone="info" label="Admin only" />} />
 
       <Tabs
         tabs={[
-          { key: 'people2', label: 'People' },
+          ...(rksCo ? [] : [{ key: 'people2', label: 'People' }]),
           { key: 'roles2', label: 'Permissions' },
-          ...(rksCo ? [{ key: 'salary', label: 'Salary' }] : []),
           ...(rks ? (overviewOk ? [{ key: 'overview', label: 'Overview' }] : []) : [{ key: 'compare2', label: 'Compare roles' }]),
           { key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined },
           { key: 'portal', label: 'Portal logins' },
@@ -75,7 +74,7 @@ export function UsersRolesPage() {
           ...(rks ? [] : [{ key: 'security', label: 'Security' }]),
           ...(rks ? [] : [{ key: 'users', label: 'Older: Users', badge: users.length }]),
           // Siddharth 143: on RKS the tabs are what is still used; adding people, maintenance and KYC checks are in use, so they lose the "Older" label.
-          ...(rks ? [{ key: 'access', label: 'Add people and KYC' }] : []),
+          ...(rks && !rksCo ? [{ key: 'access', label: 'Add people and KYC' }] : []),
           ...(rks ? [] : [{ key: 'roles', label: 'Older: Roles & permissions' }]),
           ...(ticks && !rks ? [{ key: 'detailed', label: 'Older: Detailed access' }] : []),
           { key: 'audit', label: 'Audit trail', badge: undefined },
@@ -86,13 +85,12 @@ export function UsersRolesPage() {
       />
 
       {tab === 'pending' && <PendingApprovalsTab />}
-      {tab === 'salary' && rksCo && <SalaryRunsTab />}
-      {tab === 'people2' && (rks ? <RksEmployees /> : <PeopleRoles />)}
+      {tab === 'people2' && !rksCo && (rks ? <RksEmployees /> : <PeopleRoles />)}
       {tab === 'roles2' && (rks ? <div className="space-y-5"><RksPermissions />{kineticCo && <KlRoleMatrix />}</div> : <RolesEditor />)}
       {tab === 'compare2' && !rks && <CompareRoles />}
       {tab === 'overview' && rks && overviewOk && <RksPermissions view="overview" />}
       {tab === 'users' && !rks && <UsersTab />}
-      {tab === 'access' && rks && <AccessTab />}
+      {tab === 'access' && rks && !rksCo && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
       {tab === 'roles' && !rks && <RolesTab />}
       {tab === 'detailed' && ticks && !rks && <KineticDetailedAccess />}

@@ -19,6 +19,7 @@ import {
   FileText,
   Scale,
   Handshake,
+  Briefcase,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -61,7 +62,11 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, module: 'approvals', badgeKey: 'approvals', group: 'control' },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports', group: 'control' },
   { label: 'Master data', path: '/master', icon: Database, module: 'master', group: 'control' },
-  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', labelFor: { rks: 'People and Permissions', kinetic: 'People and Permissions' }, group: 'control' },
+  // RKS HR (19 Dec, Ameya: "add a hr tab below the master data"): people, KYC, agreements, attendance and salary. Admins and the box
+  // hr.rks.view (Chitra, SQL 2050) see it; the rail and the route check that, and the database enforces it (rks_salary_ok).
+  { label: 'HR', path: '/hr', icon: Briefcase, module: 'hr', group: 'control', only: 'rks' },
+  // RKS: "change people and permissions to permissions only" (19 Dec). Kinetic keeps People and Permissions.
+  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', labelFor: { rks: 'Permissions', kinetic: 'People and Permissions' }, group: 'control' },
   { label: 'Settings', path: '/settings', icon: Settings, module: 'settings', group: 'control' },
   { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', group: 'control' },
   { label: 'Workbook library', path: '/admin/database', icon: Database, module: 'users', group: 'control' },
