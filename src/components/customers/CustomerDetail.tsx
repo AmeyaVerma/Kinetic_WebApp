@@ -15,6 +15,7 @@ import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
 import { PartyFinanceCard } from '../parties/PartyFinanceCard'
+import { PartyNoDuesCard } from '../parties/PartyNoDuesCard'
 import { PartyLedger } from '../parties/PartyLedger'
 import { CustomerAccountTab } from './CustomerAccountTab'
 import { RksCustomerAccountTab } from './RksCustomerAccountTab'
@@ -114,6 +115,8 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
           <div className="space-y-6">
             <section><h4 className="mb-2 text-sm font-semibold text-text">General</h4><div className="space-y-3"><PartyIdClashHint gstin={c.gstin ?? ''} iec={c.iec ?? ''} excludeId={c.id} /><GeneralTab c={c} /></div></section>
             <section><h4 className="mb-2 text-sm font-semibold text-text">Finance and GST</h4><PartyFinanceCard partyId={c.id} canEdit={canEditParty} canMoney={canLedger} /></section>
+            {/* change 3 (19 Dec): no-dues certificate status per financial year (shows only to Admin and the No-dues see box) */}
+            <PartyNoDuesCard partyId={c.id} />
             <section><h4 className="mb-2 text-sm font-semibold text-text">Commercial terms</h4><RksCommercialTab c={c} /></section>
           </div>
         )}

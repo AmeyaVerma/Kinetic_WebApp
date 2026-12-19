@@ -26,6 +26,7 @@ import { ZohoContactLink } from '../../components/master/ZohoContactLink'
 import { Loading } from '../../components/ui/Loading'
 import { CustomerStatement } from '../../components/customers/CustomerStatement'
 import { PartyFinanceCard } from '../../components/parties/PartyFinanceCard'
+import { PartyNoDuesCard } from '../../components/parties/PartyNoDuesCard'
 import { PartyLedger } from '../../components/parties/PartyLedger'
 import { RecordHistory } from '../../components/admin/RecordHistory'
 import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
@@ -301,6 +302,8 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
         <h3 className="mb-2 text-sm font-semibold text-heading">Finance and GST</h3>
         <PartyFinanceCard partyId={p.id} canEdit={isAdmin} canMoney={canMoney} />
       </section>
+      {/* change 3 (19 Dec): no-dues certificate status per financial year (shows only to Admin and the No-dues see box) */}
+      <PartyNoDuesCard partyId={p.id} />
       {(['admin', 'finance'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('master.parties.zoho_link.use'))) && <ZohoContactLink partyId={p.id} partyName={p.legalName || p.displayName} gstin={(p as { gstin?: string | null }).gstin ?? null} />}
       <IdentityChangeRequest subject="party" id={p.id} />
       {isAdmin && <PartyMerge survivorId={p.id} survivorName={p.displayName || p.legalName} />}

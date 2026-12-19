@@ -10,12 +10,12 @@ import { useIsAdmin } from '../shared'
  */
 export type FinStem =
   | 'fin.home' | 'fin.unmatched_bills' | 'fin.overview' | 'fin.booking_profit' | 'fin.sales' | 'fin.receivables' | 'fin.payables'
-  | 'fin.purchases' | 'fin.agents' | 'fin.taxes' | 'fin.drill' | `fin.rep.${string}`
+  | 'fin.purchases' | 'fin.agents' | 'fin.taxes' | 'fin.no_dues' | 'fin.drill' | `fin.rep.${string}`
 
 /** Each menu path and the box that opens it. */
 export const FIN_PATH_STEM: Record<string, FinStem> = {
   '': 'fin.home', 'booking-profit': 'fin.booking_profit', sales: 'fin.sales', receivables: 'fin.receivables',
-  payables: 'fin.payables', purchases: 'fin.purchases', taxes: 'fin.taxes',
+  payables: 'fin.payables', purchases: 'fin.purchases', taxes: 'fin.taxes', 'no-dues': 'fin.no_dues',
 }
 /* Final decisions (15 Dec): Overview merged into Home (its box still opens Home) and the Agents tab removed (the SOA page has agent
    balances and rebate due). The fin.overview and fin.agents boxes stay in Detailed access so saved ticks still read. */

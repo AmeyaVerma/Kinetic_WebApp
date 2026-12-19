@@ -19,6 +19,7 @@ const Payables = lazy(() => import('./screens').then((m) => ({ default: m.Payabl
 const Purchases = lazy(() => import('./screens').then((m) => ({ default: m.Purchases })))
 const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZoho })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
+const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
 const ReportsIndex = lazy(() => import('./reports').then((m) => ({ default: m.ReportsIndex })))
 const FinanceReport = lazy(() => import('./reports').then((m) => ({ default: m.FinanceReport })))
 const BookingsBehind = lazy(() => import('./drill').then((m) => ({ default: m.BookingsBehind })))
@@ -38,6 +39,7 @@ export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: 'payables', label: 'Payables' },
   { path: 'purchases', label: 'Purchases and expenses' },
   { path: 'taxes', label: 'Taxes' },
+  { path: 'no-dues', label: 'No-dues certificates' },
   { path: 'bank', label: 'Bank (Zoho)' },
   { path: 'reports', label: 'Reports' },
 ]
@@ -65,12 +67,14 @@ function ReportsRoute({ children }: { children: ReactNode }) {
 
 export function FinancePage() {
   const { full } = useFinanceAccess()
+  const { pathname } = useLocation()
   return (
     <div className="space-y-4" data-testid="finance-section">
       {/* final decisions: no subtitle line */}
       <PageHeader title="Finance" tag={full ? <AdminOnlyTag /> : undefined} />
       <FinanceMenu />
-      <FilterBar />
+      {/* the no-dues list has its own financial-year picker; the period and currency do not apply to it */}
+      {!pathname.endsWith('/no-dues') && <FilterBar />}
       <Suspense fallback={<div className="py-10"><Loading /></div>}>
         <Routes>
           <Route index element={<FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
@@ -84,6 +88,8 @@ export function FinancePage() {
           <Route path="agents" element={<Navigate to="/soa" replace />} />
           <Route path="bank" element={<BankZoho />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
+          {/* change 3 (19 Dec): no-dues certificates per financial year, SQL 1550 */}
+          <Route path="no-dues" element={<FinRoute stem="fin.no_dues"><NoDues /></FinRoute>} />
           <Route path="reports" element={<ReportsRoute><ReportsIndex /></ReportsRoute>} />
           <Route path="reports/:key" element={<FinanceReport />} />
           <Route path="bookings" element={<FinRoute stem="fin.drill"><BookingsBehind /></FinRoute>} />
