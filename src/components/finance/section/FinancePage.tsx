@@ -12,6 +12,7 @@ import { FinanceAccessProvider, FIN_PATH_STEM, FinRoute, OVERVIEW_STEMS, finRepo
 import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
 import { useZohoBooksAccess } from '../../../lib/zohoBooks'
 import { NoAccessNote } from '../../ui/LockPage'
+import { RksFinanceNav, RksPeriodBar, useRksPageTitle } from './FinanceNav'
 
 const FinanceHome = lazy(() => import('./FinanceHome').then((m) => ({ default: m.FinanceHome })))
 const BookingProfit = lazy(() => import('./screens').then((m) => ({ default: m.BookingProfit })))
@@ -91,18 +92,15 @@ export function FinancePage() {
   const { full } = a
   const { pathname } = useLocation()
   const rks = useCompanyKind() === 'rks'
-  return (
-    <div className="space-y-4" data-testid="finance-section">
-      {/* final decisions: no subtitle line */}
-      <PageHeader title="Finance" tag={full ? <AdminOnlyTag /> : undefined} />
-      <FinanceMenu />
-      {/* the no-dues list has its own financial-year picker; the period and currency do not apply to it */}
-      {!pathname.endsWith('/no-dues') && <FilterBar />}
-      <Suspense fallback={<div className="py-10"><Loading /></div>}>
+  const show = useMenuShow()
+  const head = useRksPageTitle()
+  const body = (
+    <Suspense fallback={<div className="py-10"><Loading /></div>}>
         <Routes>
-          {/* 1980: on RKS, someone without the Home box (GP) starts on the Overview, which has no GP */}
-          <Route index element={rks && a.loaded && !a.see('fin.home') && OVERVIEW_STEMS.some((x) => a.see(x)) ? <KeepSearch to="/finance/overview" />
+          {/* 19 Dec (Ameya, "it still looks the same"): on RKS everyone starts on the Overview; the GP dashboard moved to Admin only > Profit */}
+          <Route index element={rks && a.loaded && OVERVIEW_STEMS.some((x) => a.see(x)) ? <KeepSearch to="/finance/overview" />
             : <FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
+          {rks && <Route path="profit" element={<FinRoute stem="fin.home"><FinanceHome /></FinRoute>} />}
           {/* final decisions: Overview is part of Home; Agents moved to the SOA page */}
           <Route path="overview" element={rks ? <FinRoute stem={OVERVIEW_STEMS[0]} alt={OVERVIEW_STEMS}><FinanceOverview /></FinRoute> : <KeepSearch to="/finance" />} />
           {rks && <Route path="sales-register" element={<FinRoute stem="fin.sales_register"><SalesRegister /></FinRoute>} />}
@@ -125,21 +123,57 @@ export function FinancePage() {
           <Route path="booking/:id" element={<FinRoute stem="fin.drill"><BookingMoney /></FinRoute>} />
           <Route path="*" element={<Navigate to="/finance" replace />} />
         </Routes>
-      </Suspense>
+    </Suspense>
+  )
+  if (rks) {
+    // RKS: grouped side menu, one clean header per page with the period on the right
+    return (
+      <div className="flex gap-7" data-testid="finance-section">
+        <RksFinanceNav show={show} admin={full} />
+        <div className="min-w-0 flex-1 space-y-5">
+          <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+                Finance{head.group && <><span className="text-border">/</span><span className={head.adminOnly ? 'text-warning' : ''}>{head.group}</span></>}
+              </p>
+              <h1 className="mt-1 text-[24px] font-bold leading-tight tracking-tight text-text">{head.title}</h1>
+            </div>
+            {!pathname.endsWith('/no-dues') && !pathname.endsWith('/bank') && <RksPeriodBar currency={head.adminOnly || pathname.includes('/reports/')} />}
+          </header>
+          {body}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-4" data-testid="finance-section">
+      {/* final decisions: no subtitle line */}
+      <PageHeader title="Finance" tag={full ? <AdminOnlyTag /> : undefined} />
+      <FinanceMenu />
+      {/* the no-dues list has its own financial-year picker; the period and currency do not apply to it */}
+      {!pathname.endsWith('/no-dues') && <FilterBar />}
+      {body}
     </div>
   )
 }
 
-function FinanceMenu() {
-  const { qs } = useFinanceFilters()
+/** Whether the person may open a Finance page (the menu shows only these; each route checks again, and so does the database). */
+function useMenuShow(): (path: string) => boolean {
   const a = useFinanceAccess()
   const zoho = useZohoBooksAccess()
   const rks = useCompanyKind() === 'rks'
-  const items = FINANCE_MENU.filter((m) => m.path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : m.path === 'zoho-bookings' ? zoho.show
-    : m.path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
-    : m.path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))
-    : m.path === 'sales-register' ? rks && a.see('fin.sales_register')
-    : m.path === '' ? (rks && !a.full ? a.see('fin.home') : a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview')) : a.see(FIN_PATH_STEM[m.path]))
+  return (path) => path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
+    : path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
+    : path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))
+    : path === 'sales-register' ? rks && a.see('fin.sales_register')
+    : path === 'profit' ? rks && a.see('fin.home')
+    : path === '' ? (rks && !a.full ? a.see('fin.home') : a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview')) : a.see(FIN_PATH_STEM[path])
+}
+
+function FinanceMenu() {
+  const { qs } = useFinanceFilters()
+  const show = useMenuShow()
+  const items = FINANCE_MENU.filter((m) => m.path !== 'profit' && show(m.path))
   return (
     <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Finance">
       {items.map((m, i) => (

@@ -23,7 +23,7 @@ export const FIN_PATH_STEM: Record<string, FinStem> = {
   // RKS invoice payment reports (SQL 1611): same box as Receivables
   'invoice-payments': 'fin.receivables',
   // 1980: RKS only (the menu and routes check the company); sales register with no GP, and bank lines without balances
-  'sales-register': 'fin.sales_register', bank: 'fin.bank',
+  'sales-register': 'fin.sales_register', bank: 'fin.bank', profit: 'fin.home',
 }
 
 /** 1980: the RKS Overview (money in and out, no GP) opens for anyone holding one of these. */
@@ -97,7 +97,7 @@ export function firstFinancePath(a: FinanceAccess, reportKeys: string[] = FIN_RE
   if (a.see('fin.home')) return '/finance'
   if (rks && OVERVIEW_STEMS.some((x) => a.see(x))) return '/finance/overview'
   for (const [path, stem] of Object.entries(FIN_PATH_STEM)) {
-    if (!rks && (path === 'sales-register' || path === 'bank')) continue
+    if (!rks && (path === 'sales-register' || path === 'bank' || path === 'profit')) continue
     if (a.see(stem)) return path ? `/finance/${path}` : '/finance'
   }
   if (a.see('fin.unmatched_bills') || a.see('fin.overview')) return '/finance'
