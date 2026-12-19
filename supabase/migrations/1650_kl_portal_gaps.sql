@@ -7,7 +7,7 @@
 --   D. kl_customer_detention(p_booking)      detention running per box: chargeable days so far and the amount so far.
 --   E. kl_agent_my_agreement()               the agent's own agency agreement and its charges, read only.
 --   F. portal_staff_agent_login_precheck / _finish / _logins   staff add an agent portal login from the agent page (the
---                                           customer side is 1620's, shared with RKS). Needs 1620 applied first.
+--                                           customer side is 1620's, shared with RKS). Does not need 1620 first.
 --   G. kl_portal_company / kl_portal_report_payment   Pay now: bank details and the customer's payment advice.
 --
 -- Nothing here returns buy rates, rebate, profit or another party's rows. Every portal function checks the login kind and
@@ -178,8 +178,17 @@ begin
 end $$;
 
 -- F. Staff add an agent portal login from the agent's page -----------------------------------------------------------
--- The agent twin of 1620's customer functions (needs 1620 first: _portal_staff_can and the cap-free handle_new_user).
+-- The agent twin of 1620's customer functions. Until 1620 is applied, a new portal login counts toward the 50-login cap.
 -- Same "who may" rule, same queued invite (nothing is sent while ERP mail is off), same audit row.
+-- Same definition as 1620's (who may add portal logins), repeated so 1650 does not wait for 1620. Applying either first is fine.
+create or replace function public._portal_staff_can(p_user uuid, p_tenant uuid) returns boolean
+language sql stable security definer set search_path to 'public' as $function$
+  select exists (select 1 from public.memberships m where m.user_id = p_user and m.tenant_id = p_tenant)
+     and (exists (select 1 from public.memberships m where m.user_id = p_user and m.tenant_id = p_tenant and m.role = 'admin')
+          or public.access_new(p_tenant, p_user, (select pr.role from public.profiles pr where pr.id = p_user), 'cust.portal.use'))
+$function$;
+revoke all on function public._portal_staff_can(uuid, uuid) from public, anon, authenticated;
+
 create or replace function public.portal_staff_agent_login_precheck(p_agent uuid, p_email text, p_name text, p_role text)
 returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$
 declare v_t uuid := public.auth_tenant_id(); v_email text := lower(btrim(coalesce(p_email, ''))); v_uid uuid; v_prof public.profiles%rowtype;
