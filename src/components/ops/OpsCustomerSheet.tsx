@@ -11,6 +11,7 @@ import { chipOf, loadPortCountries, portCountry, type OpsBooking, vesselVoyage }
 import { fmtDay, plural, todayIso } from './format'
 import { pushRecent } from './recent'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
@@ -21,7 +22,7 @@ import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
 
 type Kind = 'Import' | 'Export'
 /** 'added' is no column: it orders by when the booking was added, newest on top (Ameya 17 Dec: the default view is booking-wise). */
-type SortKey = 'added' | 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'remark'
+type SortKey = 'added' | 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'payment' | 'remark'
 interface Sort { key: SortKey; dir: 'asc' | 'desc' }
 interface Filters { type: Kind; customer: string; country: string; line: string; port: string; q: string; sort: Sort }
 
@@ -50,7 +51,9 @@ function sheetStatus(b: OpsBooking): string {
   return k === 'transit' ? 'Sailed' : k === 'arrived' || k === 'customs' ? 'Arrived' : k === 'delivered' ? 'Delivered' : 'Booked'
 }
 
-function colsFor(type: Kind, x?: ExtraMap): SheetCol[] {
+const PAY_STORE = 'rks-customer-sheet-payment'
+
+function colsFor(type: Kind, x?: ExtraMap, pay = false): SheetCol[] {
   return [
     { key: 'booking', header: 'Booking No.', text: (b) => sheetBookingNo(b, x), mono: true },
     { key: 'bl', header: 'HBL No.', text: (b) => b.hbl, mono: true },  // Siddharth 12 Dec: HBL number only, no MBL
@@ -69,6 +72,8 @@ function colsFor(type: Kind, x?: ExtraMap): SheetCol[] {
     // Final decisions: "ETA POD" for both directions, since Hazira shipments show here too
     { key: 'eta', header: 'ETA POD', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => dayIso(b.eta), center: true },
     { key: 'status', header: 'Status', text: sheetStatus, center: true },
+    // 1610 (RKS, Ameya 19 Dec): Paid, Pending or Not invoiced; a word only, never an amount. "Payment column" in the filters turns it off.
+    ...(pay ? [{ key: 'payment' as const, header: 'Payment', text: (b: OpsBooking) => b.payStatus ?? '', center: true }] : []),
     { key: 'remark', header: 'Remarks', text: (b) => x?.get(b.id)?.remark ?? '' },
   ]
 }
@@ -146,7 +151,10 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
     return ''
   }, [remarkDb])
 
-  const cols = useMemo(() => colsFor(f.type, extra), [f.type, extra])
+  const rksCo = useCompanyKind() === 'rks'
+  const [payOn, setPayOnRaw] = useState(() => { try { return window.localStorage.getItem(PAY_STORE) !== 'off' } catch { return true } })
+  const setPayOn = (v: boolean) => { setPayOnRaw(v); try { window.localStorage.setItem(PAY_STORE, v ? 'on' : 'off') } catch { /* private mode */ } }
+  const cols = useMemo(() => colsFor(f.type, extra, rksCo && payOn), [f.type, extra, rksCo, payOn])
   const portWord = f.type === 'Import' ? 'POL' : 'POD'
   const word = f.type.toUpperCase()
 
@@ -255,6 +263,8 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
           {bookingDir === 'asc' ? 'Booking no. low to high' : bookingDir === 'desc' ? 'Booking no. high to low' : 'Order by booking no.'}
         </button>
         {filtered && <button type="button" className="ops-btn" onClick={() => set({ customer: '', country: '', line: '', port: '', q: '' })}>Clear filters</button>}
+        {rksCo && <label className="ops-cap flex items-center gap-1.5 pb-1.5" title="Paid, Pending or Not invoiced for each booking. It also goes into the Excel and PDF while it is on.">
+          <input type="checkbox" checked={payOn} onChange={(e) => setPayOn(e.target.checked)} />Payment column</label>}
         <span className="ml-auto flex flex-wrap items-center gap-2">
           {access.can('dsr.download_xlsx.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!total.ships} onClick={() => void run(downloadXlsx, 'xlsx')}>Download Excel</button>}
           {access.can('dsr.download_pdf.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!total.ships} onClick={() => void run(downloadPdf, 'pdf')}>Download PDF</button>}

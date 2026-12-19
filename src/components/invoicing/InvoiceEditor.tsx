@@ -5,7 +5,7 @@ import { useFfGate, usePartyGate, blockReason } from '../../lib/kycBlock'
 import { RecordHistory } from '../admin/RecordHistory'
 import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { loadPrintIdentity } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
@@ -29,6 +29,7 @@ import { DateBox } from '../ui/DateInput'
 import { addDays, loadCreditDays } from '../../lib/creditDays'
 import { useIsAdmin } from '../finance/shared'
 import { fitWidth } from '../../lib/fitWidth'
+import { ReceiptsDialog } from './ReceiptsDialog'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -169,6 +170,18 @@ export function InvoiceEditor({
   const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? null)
   const tdsWait = !!tds?.pending && docType === 'sales' && !isNoteDoc(row?.doc_kind)
   const tdsHeld = tdsWait && row?.doc_kind === 'Tax Invoice'
+  // 1610 (Ameya 19 Dec): on RKS a draft (Proforma) becomes a Tax Invoice only once it is paid in full; the database refuses it otherwise
+  const payFirst = coKind === 'rks' && docType === 'sales' && !isNoteDoc(row?.doc_kind) && !row?.locked_at
+  const [pfDue, setPfDue] = useState<number | null>(null)
+  const [paying, setPaying] = useState(false)
+  const loadPfDue = useCallback(async () => {
+    if (!payFirst || !row?.id) { setPfDue(null); return }
+    const { data } = await supabase.rpc('invoice_balances', { p_ids: [row.id] })
+    const b = ((data as { invoice_id: string; balance: number }[] | null) ?? [])[0]
+    setPfDue(b ? Number(b.balance) : null)
+  }, [payFirst, row?.id])
+  useEffect(() => { void loadPfDue() }, [loadPfDue])
+  const unpaid = payFirst && (!row?.id || pfDue == null || pfDue > 0.005)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
   const kycSales = docType === 'sales' && !locked
@@ -455,7 +468,8 @@ export function InvoiceEditor({
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!locked && canCreate && <span title={tdsWait ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsWait || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
+          {!locked && canCreate && unpaid && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>Mark paid</Button>}
+          {!locked && canCreate && <span title={tdsWait ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsWait || unpaid || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
           {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
@@ -621,6 +635,13 @@ export function InvoiceEditor({
           {row.discount_approved_by && <span className="text-primary">Discount approved by {row.discount_approved_by}</span>}
         </div>
       )}
+      {payFirst && unpaid && (
+        <p className="rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="pay-before-tax">
+          {!row?.id ? 'Save the draft, then mark it paid. A Tax Invoice is made only once the draft is paid in full.'
+            : `Not paid yet${pfDue != null ? `: ${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due` : ''}. Mark the draft paid with the UTR and the payment advice, then create the Tax Invoice.`}
+        </p>
+      )}
+      {paying && row?.id && <ReceiptsDialog invoice={{ id: row.id, ref: row.erp_ref ?? row.invoice_no ?? 'Draft', currency: row.currency ?? currency, total: Number(row.grand_total ?? row.total_inr ?? 0), party: row.party_name ?? party?.name ?? null }} onClose={() => setPaying(false)} onChanged={() => void loadPfDue()} />}
       {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => void reloadTds()} />}
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-red-600'}`}>{msg.text}</p>}
 

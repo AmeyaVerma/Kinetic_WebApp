@@ -34,6 +34,7 @@ import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { Tabs } from '../components/ui/Tabs'
 import { AgeingPage } from './AgeingPage'
 import { PayablesPage } from './PayablesPage'
+import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
 
 /**
@@ -388,6 +389,8 @@ export function AccountsPage() {
               // #101: Receipts and ageing and Payables are tabs of Invoicing, not separate pages
               ...(access.can('acc.ageing.view') ? [{ key: 'ageing', label: 'Receipts and ageing' }] : []),
               ...(access.can('acc.payables.view') ? [{ key: 'payables', label: 'Payables' }] : []),
+              // 1610: Invoice status and Outstanding by customer
+              ...(isAdmin || access.can('acc.invoices.view') ? [{ key: 'reports', label: 'Reports' }] : []),
               { key: 'fx', label: 'Exchange rates' },
               ...(isAdmin || access.can('acc.zoho.use') ? [{ key: 'zoho', label: 'Zoho sync' }] : []),
               ...(isAdmin || access.can('acc.invoice.restore.use') ? [{ key: 'deleted', label: `Deleted${deletedCount ? ` ${deletedCount}` : ''}` }] : []),
@@ -401,6 +404,7 @@ export function AccountsPage() {
           {hubTab === 'ageing' && rks && access.can('acc.zoho.use') && <ZohoPaymentQueue />}
           {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}
           {hubTab === 'payables' && rks && access.can('acc.zoho.use') && <ZohoBillMatches />}
+          {hubTab === 'reports' && (isAdmin || access.can('acc.invoices.view')) && <RksInvoiceReports />}
           {hubTab === 'fx' && <FxRatesPage />}
           {hubTab === 'zoho' && <ZohoSyncPage />}
           {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}

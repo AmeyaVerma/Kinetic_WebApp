@@ -13,11 +13,14 @@ import { chipOf, isLive, loadBookings, type OpsBooking, vesselVoyage } from './d
 import { fmtDay, plural } from './format'
 import { pushRecent } from './recent'
 import { OpsCustomerSheet } from './OpsCustomerSheet'
+import { useBookingPayStatus, payChipCls } from './payStatus'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * 35 DSR (T2), the customer's status report: pick a customer, see their open bookings. Columns: booking, their ref, containers, vessel,
  * from, ETA, status, remarks. Download Excel and Columns. Email to customer is shown but off: nothing is sent from here yet.
  * No money column exists in this report, for anyone (the rows come from loadBookings, which reads no money).
+ * 1610 (RKS): a Payment column says Paid, Pending or Not invoiced (a word, never an amount); it can be hidden in Columns.
  */
 
 /** Ameya 14 Dec (RKS): a closed booking (Close booking, or every step ticked) stays in the DSR and its status reads CLOSED. Cancelled stays out. */
@@ -42,8 +45,10 @@ const COLS: DsrCol[] = [
   // M6 40/53/152: the DSR status word comes from the database stage (0800) when it is applied, else the list chip's rule.
   { key: 'status', header: 'Status', text: (b) => dsrStatus(b), render: (b) => <Chip kind={isClosed(b) ? 'delivered' : chipOf(b).kind}>{dsrStatus(b)}</Chip> },
   { key: 'remarks', header: 'Remarks', text: (b) => b.remark },
+  { key: 'payment', header: 'Payment', text: (b) => b.payStatus ?? '', render: (b) => (b.payStatus ? <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payChipCls(b.payStatus)}`}>{b.payStatus}</span> : '—') },
 ]
 const KEYS = COLS.map((c) => c.key)
+const KEYS_NO_PAY = KEYS.filter((k) => k !== 'payment')
 
 /**
  * Siddharth 55: the Remarks cell edits in place. Click, type, Enter or click away to save; Esc puts the old text back.
@@ -88,7 +93,9 @@ export function OpsDsr() {
   const [err, setErr] = useState('')
   const [customer, setCustomer] = useState('')
   const [msg, setMsg] = useState('')
-  const [visible, setVisible] = useSavedColumns('t2-dsr', KEYS, KEYS)
+  const rksCo = useCompanyKind() === 'rks'
+  const keys = rksCo ? KEYS : KEYS_NO_PAY
+  const [visible, setVisible] = useSavedColumns('t2-dsr', keys, keys)
   // Siddharth 12 Dec: the DSR has two views, the status report and the Customer sheet (his customer format); the choice is kept for this tab
   const canSheet = access.can('dsr.sheets.view')
   const [pane, setPaneRaw] = useState<'report' | 'sheet'>(() => { try { return window.sessionStorage.getItem('rks-dsr-pane') === 'sheet' ? 'sheet' : 'report' } catch { return 'report' } })
@@ -101,7 +108,9 @@ export function OpsDsr() {
     return () => { live = false }
   }, [keepClosed])
   // the Customer sheet never lists a closed booking (Ameya 14 Dec): it gets the open ones only
-  const openRows = useMemo(() => rows?.filter(isLive), [rows])
+  const ids = useMemo(() => rows?.map((b) => b.id), [rows])
+  const pay = useBookingPayStatus(ids, rksCo)
+  const openRows = useMemo(() => rows?.filter(isLive).map((b) => ({ ...b, payStatus: pay.get(b.id) })), [rows, pay])
 
   // one name per customer, whatever the capitals (loadBookings already merged the spellings)
   const customers = useMemo(() => {
@@ -109,10 +118,10 @@ export function OpsDsr() {
     for (const b of rows ?? []) if (b.customerKey) { const c = m.get(b.customerKey) ?? { name: b.customer, n: 0 }; c.n++; m.set(b.customerKey, c) }
     return [...m.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name))
   }, [rows])
-  const list = useMemo(() => (rows ?? []).filter((b) => !customer || b.customerKey === customer)
+  const list = useMemo(() => (rows ?? []).filter((b) => !customer || b.customerKey === customer).map((b) => ({ ...b, payStatus: pay.get(b.id) }))
     // Ameya 17 Dec: booking-wise by default, the newest-added booking on top (the Excel download follows this order too)
-    .sort((a, b) => b.created.localeCompare(a.created) || b.ref.localeCompare(a.ref, undefined, { numeric: true })), [rows, customer])
-  const shown = COLS.filter((c) => c.key === 'booking' || visible.includes(c.key))
+    .sort((a, b) => b.created.localeCompare(a.created) || b.ref.localeCompare(a.ref, undefined, { numeric: true })), [rows, customer, pay])
+  const shown = COLS.filter((c) => c.key === 'booking' || (visible.includes(c.key) && (rksCo || c.key !== 'payment')))
   const canEditRemark = access.can('rb.shipment.use')
   const remarkSaved = (id: string, remark: string) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, remark } : r)))
   const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono,
@@ -174,7 +183,7 @@ export function OpsDsr() {
               </select></label>
             <button type="button" className="ops-btn ops-btn-sm" disabled title="Sending from the ERP is off for now. Download the Excel and attach it to your mail.">Email to customer</button>
             {access.can('dsr.download_xlsx.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!list.length} onClick={() => void download()}>Download Excel</button>}
-            <ColumnChooser columns={COLS.filter((c) => c.key !== 'booking').map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} fixed={['Booking no.']} />
+            <ColumnChooser columns={COLS.filter((c) => c.key !== 'booking' && (rksCo || c.key !== 'payment')).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} fixed={['Booking no.']} />
           </>}
         />
       </Card>

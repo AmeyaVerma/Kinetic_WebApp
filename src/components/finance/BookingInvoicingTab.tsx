@@ -7,6 +7,9 @@ import { InvoicingPanel, type PrefillCharge } from '../invoicing/InvoicingPanel'
 import { InvoicePdfButton } from '../invoicing/InvoicePdfButton'
 import { fmtDate } from '../../lib/dates'
 import { AdminTag, amountIn, thCls, useIsAdmin } from './shared'
+import { useCompanyKind } from '../../lib/company'
+import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
+import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
 
 /**
  * Screen 13, Booking invoicing. Drop-in for <InvoicingPanel> in the booking's Invoicing tab (same props).
@@ -14,8 +17,24 @@ import { AdminTag, amountIn, thCls, useIsAdmin } from './shared'
  * Push draft to Zoho and Preview PDF. Cost totals (from vendor bills) are Admin only.
  * Staff see charge, quantity and status only, with "Ask Admin to raise". Accounts see amounts when ticked.
  * The full editor (add, edit, notes, receipts) stays underneath as "All documents".
+ * 1610 (RKS): a "Payment" strip lists every saved draft (Proforma) and issued Tax Invoice with received, balance and Paid / Part paid /
+ * Pending / Overdue, and Mark paid (UTR + payment advice) for Finance and Admin (acc.receipts.use). A draft becomes a Tax Invoice only once
+ * it is paid in full (Ameya 19 Dec; the database refuses it otherwise).
  */
-interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; invoice_date: string; locked_at: string | null; zoho_invoice_id: string | null; zoho_status: string | null; type: string; tax_treatment: string | null }
+interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; total_inr: number | null; invoice_date: string; due_date: string | null; locked_at: string | null; zoho_invoice_id: string | null; zoho_status: string | null; type: string; tax_treatment: string | null; party_name: string | null }
+interface Rec extends ReceiptLike { invoice_id: string; received_on: string }
+
+/** Paid / Part paid / Overdue / Pending for one issued Tax Invoice (same rule as rks_invoice_report in SQL 1610). */
+function payWord(i: { status: string; zoho_status: string | null; due_date: string | null }, total: number, recs: ReceiptLike[]): { word: string; bal: number; got: number } {
+  const got = settledOf(recs)
+  const paidFlag = i.status === 'Paid' || i.zoho_status === 'Paid'
+  const bal = paidFlag ? 0 : balanceOf(total, recs)
+  if (bal <= 0.005) return { word: 'Paid', bal: 0, got }
+  if (got > 0.005) return { word: 'Part paid', bal, got }
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  return { word: i.due_date && i.due_date < today ? 'Overdue' : 'Pending', bal, got }
+}
+const payTone = (w: string) => (w === 'Paid' ? 'bg-emerald-100 text-emerald-800' : w === 'Overdue' ? 'bg-red-100 text-red-800' : w === 'Part paid' ? 'bg-amber-100 text-amber-800' : 'bg-surface-head text-text-2')
 interface Line { id: string; invoice_id: string; line_no: number | null; particulars: string; qty: number; uom: string | null; rate: number; amount: number; gst_rate: number | null }
 
 type Props = { onHold?: boolean; booking?: { id: string; ref: string }; ff?: { id: string; ref: string }; partyId?: string | null; prefill?: { lines: PrefillCharge[]; nonce: number }; lane?: { mode?: string | null; origin?: string | null; destination?: string | null } }
@@ -37,16 +56,24 @@ export function BookingInvoicingTab(props: Props) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(true)
+  const rks = useCompanyKind() === 'rks'
+  const [recs, setRecs] = useState<Rec[]>([])
+  const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
 
   const load = useCallback(async () => {
     if (!id) { setInv([]); return }
-    const { data } = await supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, currency, grand_total, invoice_date, locked_at, zoho_invoice_id, zoho_status, type, tax_treatment').eq(col, id).eq('type', 'AR').is('deleted_at', null).in('doc_kind', ['Proforma', 'Tax Invoice']).neq('status', 'Cancelled').order('created_at', { ascending: false })
+    const { data } = await supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, currency, grand_total, total_inr, invoice_date, due_date, locked_at, zoho_invoice_id, zoho_status, type, tax_treatment, party_name').eq(col, id).eq('type', 'AR').is('deleted_at', null).in('doc_kind', ['Proforma', 'Tax Invoice']).neq('status', 'Cancelled').order('created_at', { ascending: false })
     const list = (data as Inv[]) ?? []
     setInv(list)
     if (list.length) {
       const { data: l } = await supabase.from('invoice_lines').select('id, invoice_id, line_no, particulars, qty, uom, rate, amount, gst_rate').in('invoice_id', list.map((x) => x.id)).order('line_no')
       setLines((l as Line[]) ?? [])
-    } else setLines([])
+      const tax = list.filter((x) => x.doc_kind === 'Proforma' || x.status !== 'Draft').map((x) => x.id)
+      if (tax.length) {
+        const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, voided_at').in('invoice_id', tax)
+        setRecs((r as Rec[]) ?? [])
+      } else setRecs([])
+    } else { setLines([]); setRecs([]) }
     if (admin && col === 'ff_shipment_id') {
       const { data: v } = await supabase.from('vendor_bills').select('currency, amount').eq('ff_shipment_id', id)
       const c: Record<string, number> = {}
@@ -71,9 +98,48 @@ export function BookingInvoicingTab(props: Props) {
 
   if (!inv) return <Loading />
   const state = (i: Inv) => (i.zoho_invoice_id ? 'In Zoho' : i.locked_at ? 'Created' : 'Draft')
+  const taxInvs = rks && seeAmounts ? inv.filter((i) => i.doc_kind === 'Proforma' || i.status !== 'Draft') : []
+  const mayPay = access.can('acc.receipts.use')
+  const numberOf = (i: Inv) => i.erp_ref ?? i.invoice_no ?? (i.doc_kind === 'Proforma' ? 'Draft' : 'Tax Invoice')
+  const totalOf = (i: Inv) => Number(i.grand_total ?? i.total_inr ?? 0)
 
   return (
     <div className="space-y-4">
+      {payFor && <ReceiptsDialog invoice={payFor} onClose={() => setPayFor(null)} onChanged={() => void load()} />}
+      {taxInvs.length > 0 && (
+        <section className="rounded-card border border-border bg-surface" data-testid="tax-invoice-payments">
+          <header className="border-b border-border px-4 py-3">
+            <h3 className="text-[14px] font-semibold text-text">Payment</h3>
+            <p className="text-[12px] text-text-muted">Mark the draft paid with the UTR and the payment advice. Part payments are fine. A draft becomes a Tax Invoice only once it is paid in full.</p>
+          </header>
+          <table className="w-full text-[12px]">
+            <thead><tr className="bg-surface-head"><th className={thCls}>Invoice</th><th className={thCls}>Type</th><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Total</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Balance</th><th className={thCls}>Status</th><th className={thCls} /></tr></thead>
+            <tbody>
+              {taxInvs.map((i) => {
+                const mine = recs.filter((r) => r.invoice_id === i.id)
+                const p = payWord(i, totalOf(i), mine)
+                const ri: ReceiptInvoice = { id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: totalOf(i), party: i.party_name }
+                return (
+                  <tr key={i.id} className="h-11 border-t border-border">
+                    <td className="px-3 font-mono text-text">{numberOf(i)}</td>
+                    <td className="px-3 text-text-2">{i.doc_kind === 'Proforma' ? 'Draft' : 'Tax Invoice'}</td>
+                    <td className="px-3 text-text-2">{fmtDate(i.invoice_date)}</td>
+                    <td className="px-3 text-right font-mono text-text">{amountIn(i.currency, totalOf(i))}</td>
+                    <td className="px-3 text-right font-mono text-text-2">{amountIn(i.currency, p.got)}</td>
+                    <td className="px-3 text-right font-mono text-text">{amountIn(i.currency, p.bal)}</td>
+                    <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
+                    <td className="px-3 text-right">
+                      {p.bal > 0.005 && mayPay
+                        ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">Mark paid</Button>
+                        : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{mine.length ? 'Payments' : 'View'}</button>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {KINDS.map((k) => {
           const mine = inv.filter((i) => i.currency === k.cur)

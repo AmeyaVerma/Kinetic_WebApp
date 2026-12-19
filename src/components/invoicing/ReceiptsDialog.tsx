@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ClipboardEvent } from 'react'
 import { useAccess } from '../../lib/access'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
@@ -12,6 +12,7 @@ import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { signedUrl } from '../../lib/ffDocs'
 import { openInTab } from '../../lib/openFile'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Receipts on one Tax Invoice (E1.5). Finance records each receipt (part-payments allowed): date, amount, mode, reference, the TDS amount
@@ -20,6 +21,9 @@ import { openInTab } from '../../lib/openFile'
  * 1520 (change 2, 19 Dec 2026): receipts can also go on a Proforma. When cash is entered with no TDS and the rest is about the TDS rate on the
  * taxable amount (party's TDS section, +/- Rs 10), the database records the rest as "TDS deducted"; this screen shows that before saving.
  * Then the job waits for the customer's TDS letter before the Tax Invoice can be made, viewed or downloaded.
+ * 1610 (RKS, 19 Dec 2026): on RKS this is "Mark paid". The amount starts at the balance, a bank or UPI payment needs the UTR and the
+ * payment advice (a screenshot can be pasted with Ctrl+V), and a UTR already used on another receipt is shown (fine when one transfer paid
+ * several invoices). Kinetic and Fedrex keep the screen as it was.
  */
 export interface ReceiptInvoice { id: string; ref: string; currency: string; total: number; party: string | null }
 interface Receipt extends ReceiptLike {
@@ -39,6 +43,7 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
   const access = useAccess()
   const canRecord = access.can('acc.receipts.use')
   const isAdmin = role === 'admin'
+  const rks = useCompanyKind() === 'rks'
   const [rows, setRows] = useState<Receipt[] | null>(null)
   const [on, setOn] = useState(todayIst())
   const [amount, setAmount] = useState('')
@@ -53,6 +58,8 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
   const [voiding, setVoiding] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [hint, setHint] = useState<TdsHint | null>(null)
+  const [dupes, setDupes] = useState<number>(0)
+  const [prefilled, setPrefilled] = useState(false)
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, tds_auto, currency, mode, reference, tds_cert_ref, proof_path, proof_name, note, created_by_name, voided_at, void_reason, voided_by_name').eq('invoice_id', invoice.id).order('received_on').order('created_at')
@@ -62,6 +69,39 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
 
   const balance = balanceOf(invoice.total, rows ?? [])
   const settled = settledOf(rows ?? [])
+
+  // RKS: start the amount at the balance once the receipts have loaded, so a full payment is one click
+  useEffect(() => {
+    if (!rks || prefilled || rows === null) return
+    setPrefilled(true)
+    if (balance > 0.005) setAmount(String(balance))
+  }, [rks, prefilled, rows, balance])
+
+  // RKS: has this UTR already been used on another receipt? (allowed: one transfer can pay several invoices)
+  useEffect(() => {
+    const ref = reference.trim()
+    if (!rks || ref.length < 4) { setDupes(0); return }
+    let live = true
+    const t = setTimeout(() => {
+      void supabase.from('invoice_receipts').select('id', { count: 'exact', head: true }).eq('reference', ref).is('voided_at', null)
+        .then(({ count }) => { if (live) setDupes(count ?? 0) })
+    }, 400)
+    return () => { live = false; clearTimeout(t) }
+  }, [rks, reference])
+
+  const needsAdvice = rks && Number(amount || 0) > 0 && mode !== 'Cash'
+  const fullPay = Math.abs(Number(amount || 0) + Number(tds || 0) - balance) < 0.005
+
+  // RKS: a payment advice screenshot pasted anywhere in the form becomes the proof file
+  const onPaste = (e: ClipboardEvent) => {
+    if (!rks) return
+    const item = Array.from(e.clipboardData.items).find((i) => i.kind === 'file' && /^image\/(png|jpe?g)$/.test(i.type))
+    const blob = item?.getAsFile()
+    if (!blob) return
+    e.preventDefault()
+    const ext = blob.type === 'image/png' ? 'png' : 'jpg'
+    setFile(new File([blob], `payment-advice-${Date.now()}.${ext}`, { type: blob.type }))
+  }
 
   // 1520: with cash typed and no TDS, ask the database whether the rest counts as TDS (same rule record_receipt uses)
   useEffect(() => {
@@ -77,6 +117,9 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
   const record = async () => {
     setMsg('')
     if (file) { const p = uploadProblem(file); if (p) { setMsg(p); return } }
+    if (needsAdvice && !reference.trim()) { setMsg('Enter the UTR / reference no. of the payment.'); return }
+    if (needsAdvice && !file) { setMsg('Attach the payment advice: paste a screenshot (Ctrl+V) or pick a PDF, JPG or PNG.'); return }
+    const paying = rks && fullPay
     setBusy(true)
     let path: string | null = null
     if (file) {
@@ -88,12 +131,12 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
     const { data: res, error } = await supabase.rpc('record_receipt', { p_invoice: invoice.id, p_on: on, p_amount: Number(amount || 0), p_mode: mode, p_reference: reference, p_tds: Number(tds || 0), p_tds_cert: tdsCert, p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note })
     setBusy(false)
     if (error) { setMsg(error.message); return }
-    setAmount(''); setReference(''); setTds(''); setTdsCert(''); setNote(''); setFile(null)
+    setAmount(''); setReference(''); setTds(''); setTdsCert(''); setNote(''); setFile(null); setDupes(0)
     await load()
     onChanged()
     const r = (res ?? {}) as { tds?: number; tds_auto?: boolean; tds_letter_pending?: boolean }
     setMsg(r.tds_auto ? `Receipt recorded. The rest, ${invoice.currency} ${money(Number(r.tds))}, was recorded as TDS deducted.${r.tds_letter_pending ? ' Waiting for TDS letter: upload it on the booking before the Tax Invoice.' : ''}`
-      : r.tds_letter_pending ? 'Receipt recorded. TDS deducted: waiting for TDS letter on the booking before the Tax Invoice.' : 'Receipt recorded.')
+      : r.tds_letter_pending ? 'Receipt recorded. TDS deducted: waiting for TDS letter on the booking before the Tax Invoice.' : paying ? 'Marked paid.' : 'Receipt recorded.')
   }
 
   const voidIt = async (id: string) => {
@@ -111,7 +154,7 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
   }
 
   return (
-    <Modal open onClose={onClose} wide title={`Receipts: ${invoice.ref}`} subtitle={`${invoice.party ?? ''} · invoice total ${invoice.currency} ${money(invoice.total)}`}>
+    <Modal open onClose={onClose} wide title={rks ? `Payment: ${invoice.ref}` : `Receipts: ${invoice.ref}`} subtitle={`${invoice.party ?? ''} · invoice total ${invoice.currency} ${money(invoice.total)}`}>
       {rows === null ? <Loading /> : (
         <div className="space-y-4 text-sm">
           <div className="grid grid-cols-3 gap-3">
@@ -145,16 +188,21 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
           )}
 
           {canRecord && balance > 0.005 && (
-            <div className="rounded-btn border border-line p-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Record a receipt (part-payments are fine)</p>
+            <div className="rounded-btn border border-line p-3" onPaste={onPaste}>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{rks ? 'Mark paid (part payments are fine)' : 'Record a receipt (part-payments are fine)'}</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} /></Field>
                 <Field label={`Amount received (${invoice.currency})`} required help="Cash actually received in the bank. Leave blank if only TDS is being recorded."><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
                 <Field label="Mode" required><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
-                <Field label="Reference (UTR / cheque no.)" required={mode !== 'Cash'}><TextInput value={reference} onChange={(e) => setReference(e.target.value)} maxLength={60} /></Field>
+                <Field label={rks ? 'UTR / reference no.' : 'Reference (UTR / cheque no.)'} required={mode !== 'Cash'}><TextInput value={reference} onChange={(e) => setReference(e.target.value)} maxLength={60} />{dupes > 0 && <span className="mt-1 block text-[11px] text-amber-800">Already on {dupes} other receipt{dupes === 1 ? '' : 's'}. Fine if one transfer paid several invoices.</span>}</Field>
                 <Field label={`TDS deducted (${invoice.currency})`} help="Tax the customer deducted at source. It settles part of the invoice, like cash."><TextInput type="number" min="0" step="any" value={tds} onChange={(e) => setTds(e.target.value)} /></Field>
                 <Field label="TDS certificate reference" help="From the customer's Form 16A. If it has not arrived yet, leave it blank: the receipt shows pending."><TextInput value={tdsCert} onChange={(e) => setTdsCert(e.target.value)} maxLength={60} /></Field>
-                <Field label="Proof (PDF, JPG, PNG)"><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" /></Field>
+                {rks ? (
+                  <Field label="Payment advice (screenshot or PDF)" required={needsAdvice}>
+                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" />
+                    <span className="mt-1 block text-[11px] text-muted">{file ? `Attached: ${file.name}` : 'Or paste a screenshot here with Ctrl+V.'}</span>
+                  </Field>
+                ) : <Field label="Proof (PDF, JPG, PNG)"><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" /></Field>}
                 <Field label="Note"><TextInput value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} /></Field>
               </div>
               {hint && (hint.match_rate != null ? (
@@ -169,13 +217,13 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
                 </p>
               ))}
               <div className="mt-3 flex items-center gap-3">
-                <Button size="sm" disabled={busy || (!Number(amount) && !Number(tds))} className="disabled:opacity-50" onClick={() => void record()}>{busy ? 'Saving…' : 'Record receipt'}</Button>
+                <Button size="sm" disabled={busy || (!Number(amount) && !Number(tds))} className="disabled:opacity-50" onClick={() => void record()}>{busy ? 'Saving…' : rks ? (fullPay ? 'Mark paid' : 'Record part payment') : 'Record receipt'}</Button>
                 <span className="text-xs text-muted">The balance is {invoice.currency} {money(balance)}; a receipt cannot be more than that.</span>
               </div>
             </div>
           )}
           {!canRecord && <p className="text-xs text-muted">Only Finance and Admin record receipts.</p>}
-          {msg && <p className={`text-xs ${msg === 'Receipt recorded.' ? 'text-primary' : 'text-accent-coral'}`}>{msg}</p>}
+          {msg && <p className={`text-xs ${msg === 'Receipt recorded.' || msg === 'Marked paid.' ? 'text-primary' : 'text-accent-coral'}`}>{msg}</p>}
         </div>
       )}
     </Modal>

@@ -25,6 +25,8 @@ const BOOKING_COLS = [
 
 export interface OpsBooking {
   id: string
+  /** 1610 (RKS): Paid, Pending or Not invoiced, filled in by the DSR and Customer sheet from rks_booking_pay_status. Never an amount. */
+  payStatus?: string
   ref: string
   type: 'Import' | 'Export' | ''
   mode: string
