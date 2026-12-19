@@ -12,6 +12,7 @@ import type { Booking, MilestoneDef, MilestoneEntry } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
 import { KlDetentionToInvoice } from '../kinetic/KlDetentionToInvoice'
 import { KlInvoiceChain } from '../kinetic/KlInvoiceChain'
+import { TdsLetterStrip, useTdsLetter } from '../invoicing/TdsLetterStrip'
 import { KlMnrToInvoice } from '../kinetic/KlMnrToInvoice'
 import { useKlMoney } from '../../lib/klMoney'
 import { supabase } from '../../lib/supabaseClient'
@@ -90,6 +91,9 @@ export function InvoicingTab({
     <div className="space-y-6">
       {/* Kinetic K07: chain stepper, Zoho sync and rules; a status-only list for those who may not see amounts */}
       {kineticNvocc && booking.dbId && <KlInvoiceChain bookingId={booking.dbId} listOnly={!sees} />}
+      {/* Change 2 at Kinetic (19 Dec): people who see the status only still see "Waiting for TDS letter" and, with the documents
+          tick, can upload it; no amounts (the Invoicing panel below carries the full strip for those who see amounts) */}
+      {kineticNvocc && booking.dbId && !sees && <KlTdsLetterNoAmounts bookingId={booking.dbId} />}
 
       {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
@@ -214,4 +218,10 @@ export function InvoicingTab({
       </>)}
     </div>
   )
+}
+
+/** Kinetic NVOCC, status-only readers: the TDS letter strip with the amounts and invoice numbers left out. */
+function KlTdsLetterNoAmounts({ bookingId }: { bookingId: string }) {
+  const { state, reload } = useTdsLetter(null, bookingId)
+  return <TdsLetterStrip booking={{ id: bookingId }} state={state ? { ...state, receipts: null } : null} onChanged={() => void reload()} />
 }

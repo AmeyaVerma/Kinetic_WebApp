@@ -174,7 +174,7 @@ export function InvoiceEditor({
   const locked = !!row?.locked_at || !!heldBy
   // 1520 (change 2, 19 Dec 2026): the customer cut TDS on this booking and their TDS letter is not in. Then no Tax Invoice is created
   // (the button is off and says why; the database refuses it too), and a created Tax Invoice is not shown or printed until it is in.
-  const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? null)
+  const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? row?.booking_id ?? null)
   const tdsWait = !!tds?.pending && docType === 'sales' && !isNoteDoc(row?.doc_kind)
   const tdsHeld = tdsWait && row?.doc_kind === 'Tax Invoice'
   // 1610 (Ameya 19 Dec): on RKS a draft (Proforma) becomes a Tax Invoice only once it is paid in full; the database refuses it otherwise
@@ -468,7 +468,7 @@ export function InvoiceEditor({
           <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">Tax Invoice {row.erp_ref ?? row.invoice_no ?? ''}<span className="rounded-badge bg-was px-2.5 py-0.5 text-[10px] font-bold text-wa">WAITING FOR TDS LETTER</span></h2>
           <p className="mt-1 text-sm text-body">{row.party_name ?? 'The customer'} cut TDS on this booking, so this Tax Invoice cannot be viewed or downloaded until their TDS letter is uploaded.</p>
         </div>
-        <TdsLetterStrip ff={ff ?? (row.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => void reloadTds()} />
+        <TdsLetterStrip ff={ff ?? (row.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking ?? (row?.booking_id ? { id: row.booking_id } : null)} state={tds} onChanged={() => void reloadTds()} />
       </div>
     )
   }
@@ -686,7 +686,7 @@ export function InvoiceEditor({
         </p>
       )}
       {paying && row?.id && <ReceiptsDialog invoice={{ id: row.id, ref: row.erp_ref ?? row.invoice_no ?? 'Draft', currency: row.currency ?? currency, total: Number(row.grand_total ?? row.total_inr ?? 0), party: row.party_name ?? party?.name ?? null }} onClose={() => setPaying(false)} onChanged={() => { void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}
-      {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking} state={tds} onChanged={() => { void reloadTds(); void reloadRksCheck() }} />}
+      {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking ?? (row?.booking_id ? { id: row.booking_id } : null)} state={tds} onChanged={() => { void reloadTds(); void reloadRksCheck() }} />}
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-red-600'}`}>{msg.text}</p>}
 
       <Modal
