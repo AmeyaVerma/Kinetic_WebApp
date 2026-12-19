@@ -13,6 +13,7 @@ import { ContainerPanel } from './ContainerPanel'
 import { OneDocFlagFor } from './OneDocFlag'
 import { samePlace } from '../../lib/rksPendency'
 import { useCompanyKind } from '../../lib/company'
+import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -51,7 +52,9 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
 
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const user = useCurrentUser()
-  const canEdit = canSetContainerDates(user?.role) && !f.lcClosed // 1212: any staff login, no tick
+  // 19 Dec: a closed booking (closed_at, no edit window) takes dates only from an Admin (guard_closed_booking); show it read-only with why
+  const locked = bookingLockedFor(f, String(user?.role) === 'admin')
+  const canEdit = canSetContainerDates(user?.role) && !f.lcClosed && !locked // 1212: any staff login, no tick
   const [rows, setRows] = useState<Row[] | null>(null)
   // SQL 1612 (Ameya 19 Dec): a booking whose FPOD is not its POD (Nhava Sheva, then ICD TUMB) records "<FPOD> in" and "<FPOD> out"
   // in place of CFS in and out. Before 1612 is run the containers have no FPOD columns and the CFS columns stay.
@@ -145,7 +148,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : 'Company staff change container dates.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}

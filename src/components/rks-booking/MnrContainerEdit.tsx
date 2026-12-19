@@ -4,6 +4,7 @@ import { leftText, leftTone, type MnrBooking, type MnrBox, type Tone } from '../
 import { DateInput } from '../ui/DateInput'
 import { bkDate } from './ui'
 import { useMnrDates, val } from './useMnrDates'
+import { CLOSED_DATES_NOTE } from '../../lib/bookingLock'
 
 /** Kinetic's container dates table on the MNR booking page (RKS uses MnrContainerDates). Saves and checks live in useMnrDates. */
 const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-muted' }
@@ -19,7 +20,7 @@ function infoLine(x: MnrBox, imp: boolean): string {
 }
 
 export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; onSaved: () => Promise<void>; info?: boolean }) {
-  const { canEdit, imp, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = useMnrDates(b, onSaved)
+  const { canEdit, locked, imp, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = useMnrDates(b, onSaved)
 
   return (
     <div data-testid="mnr-edit">
@@ -72,7 +73,7 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
       </table>
       {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w} It does not stop the save.</p>)}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
-      <p className="bk-caption mt-1">{canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : 'Company staff change container dates.'}</p>
+      <p className="bk-caption mt-1">{canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
     </div>
   )
 }
