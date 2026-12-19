@@ -7,13 +7,15 @@ import { Modal } from '../ui/Modal'
 import { Card } from './ui'
 import { fmtDay, todayIso } from './format'
 import { pushRecent } from './recent'
-import { BL_CHOICES, fileLabel, fileNeeded, loadBlPending, markBl, markLabel, setBlType, type BlChoice, type BlPendingRow } from '../../lib/blPending'
+import { RELEASE_TYPES, fileLabel, fileNeeded, loadBlPending, markBl, markLabel, releaseLine, type BlChoice, type BlPendingRow } from '../../lib/blPending'
 
 /**
  * RKS change 11 (19 Dec, SQL 1590): the BL pending list under Bookings. Siddharth: "whoever hasnt surrender/released their bl or
  * submitted, will be shown to us as a list". Columns as approved: booking, customer, BL no, type (OBL/Telex/Seaway), status, ETA POD,
  * days pending. Red: an export from 3 days before its POD ETA, an import once it has arrived. Staff mark it Surrendered, Released or
  * OBL received with the surrender copy or OBL scan; the date goes on the lifecycle and the row drops.
+ * 19 Dec (Ameya): the Type column is gone; the release type is set in the booking's Documents tab and shows under the status as
+ * "<release type> BL not handed in".
  */
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png'
@@ -42,12 +44,6 @@ export function OpsBlPending({ onCount }: { onCount?: (n: number) => void }) {
   const list = useMemo(() => (rows ?? []).filter((r) => (!dir || r.booking_type === dir) && (!redOnly || r.red)), [rows, dir, redOnly])
   const redN = (rows ?? []).filter((r) => r.red).length
 
-  const changeType = async (r: BlPendingRow, c: BlChoice) => {
-    const e = await setBlType(r.ff_id, c)
-    if (e) { setErr(e); return }
-    setRows((rs) => rs?.map((x) => (x.ff_id === r.ff_id ? { ...x, bl_choice: c, bl_type: BL_CHOICES.find((b) => b.value === c)!.label, status: statusOf(x.booking_type, c) } : x)) ?? null)
-  }
-
   const columns: Column<BlPendingRow>[] = [
     { key: 'booking', header: 'Booking', mono: true, sortValue: (r) => r.ref,
       render: (r) => <span className="inline-flex items-center gap-1.5">{r.red && <span className="ops-dot-miss inline-block h-2 w-2 rounded-full" aria-label="Red" />}{r.ref}<span className="ops-cap">{r.booking_type}</span></span> },
@@ -56,16 +52,8 @@ export function OpsBlPending({ onCount }: { onCount?: (n: number) => void }) {
       render: (r) => (r.hbl_no || r.mbl_no
         ? <span className="flex flex-col leading-tight">{r.hbl_no && <span>HBL {r.hbl_no}</span>}{r.mbl_no && <span className="ops-cap">MBL {r.mbl_no}</span>}</span>
         : '—') },
-    { key: 'type', header: 'Type', sortValue: (r) => r.bl_type, cellOpens: canMark,
-      render: (r) => (canMark
-        ? <select data-cell-open className="ops-input py-0.5 text-[12px]" aria-label={`BL type of ${r.ref}`} value={r.bl_choice ?? ''} onClick={(e) => e.stopPropagation()}
-            onChange={(e) => { if (e.target.value) void changeType(r, e.target.value as BlChoice) }}>
-            {!r.bl_choice && <option value="">Not set</option>}
-            {BL_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-          </select>
-        : r.bl_type) },
     { key: 'status', header: 'Status', sortValue: (r) => r.status,
-      render: (r) => <span className="flex flex-col leading-tight"><span className={r.red ? 'ops-danger font-semibold' : ''}>{r.status}</span>{r.red_reason && <span className="ops-cap ops-danger">{r.red_reason}</span>}</span> },
+      render: (r) => <span className="flex flex-col leading-tight"><span className={r.red ? 'ops-danger font-semibold' : ''}>{r.status}</span>{releaseLine(r.bl_choice) && <span className="ops-cap" data-testid="bl-release-line">{releaseLine(r.bl_choice)}</span>}{r.red_reason && <span className="ops-cap ops-danger">{r.red_reason}</span>}</span> },
     { key: 'eta', header: 'ETA POD', sortValue: (r) => r.eta_pod, render: (r) => <span className={r.red ? 'ops-danger font-semibold' : ''}>{r.eta_pod ? fmtDay(r.eta_pod) : '—'}</span> },
     { key: 'days', header: 'Days pending', align: 'n', sortValue: (r) => r.days_pending, render: (r) => r.days_pending },
     ...(canMark ? [{ key: 'mark', header: '', cellOpens: true,
@@ -108,10 +96,6 @@ export function OpsBlPending({ onCount }: { onCount?: (n: number) => void }) {
   )
 }
 
-const statusOf = (type: 'Import' | 'Export', c: BlChoice | null) => (type === 'Export'
-  ? (c === 'Telex' ? 'Telex release not given' : c === 'SWB' ? 'Seaway not released' : 'Not surrendered')
-  : (c === 'Telex' || c === 'SWB' ? 'MBL not released by the line' : 'OBL not handed in'))
-
 function MarkDialog({ row, onClose, onDone }: { row: BlPendingRow; onClose: () => void; onDone: (what: string) => void }) {
   const [choice, setChoice] = useState<BlChoice>(row.bl_choice ?? 'Original')
   const [date, setDate] = useState('')
@@ -140,9 +124,9 @@ function MarkDialog({ row, onClose, onDone }: { row: BlPendingRow; onClose: () =
       </div>}>
       <div className="space-y-3 text-sm">
         <div>
-          <p className="ops-cap mb-1">BL type</p>
-          <div role="radiogroup" aria-label="BL type" className="inline-flex rounded-btn border border-line p-0.5">
-            {BL_CHOICES.map((c) => (
+          <p className="ops-cap mb-1">Release type</p>
+          <div role="radiogroup" aria-label="Release type" className="inline-flex rounded-btn border border-line p-0.5">
+            {RELEASE_TYPES.map((c) => (
               <button key={c.value} type="button" role="radio" aria-checked={choice === c.value} onClick={() => setChoice(c.value)}
                 className={`ops-btn ops-btn-sm border-0 ${choice === c.value ? 'ops-btn-primary' : ''}`}>{c.label}</button>
             ))}

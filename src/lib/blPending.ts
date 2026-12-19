@@ -13,6 +13,26 @@ export const BL_CHOICES: { value: BlChoice; label: string }[] = [
   { value: 'Original', label: 'OBL' }, { value: 'Telex', label: 'Telex' }, { value: 'SWB', label: 'Seaway' },
 ]
 
+/**
+ * Release type (Ameya, 19 Dec: "inside the booking documents, add a Release type option with Original, Seaway, Telex"). It is the
+ * same stored value as the BL step's choice above (ff_step_dates.choice on exp_bl_released / imp_obl_received), so the Documents
+ * tab, the lifecycle step and the BL pending list always agree. No new column.
+ */
+export const RELEASE_TYPES: { value: BlChoice; label: string }[] = [
+  { value: 'Original', label: 'Original' }, { value: 'SWB', label: 'Seaway' }, { value: 'Telex', label: 'Telex' },
+]
+export const releaseLabel = (c: BlChoice | null | undefined): string | null => RELEASE_TYPES.find((r) => r.value === c)?.label ?? null
+/** The line under the BL pending status: "Seaway BL not handed in". None when no release type is set. */
+export const releaseLine = (c: BlChoice | null | undefined): string | null => { const l = releaseLabel(c); return l ? `${l} BL not handed in` : null }
+/** The BL step that holds the release type for this booking. */
+export const releaseStep = (type: 'Import' | 'Export' | null | undefined) => (type === 'Export' ? 'exp_bl_released' : 'imp_obl_received')
+
+export async function loadReleaseType(ffId: string, type: 'Import' | 'Export' | null | undefined): Promise<BlChoice | null> {
+  const { data } = await supabase.from('ff_step_dates').select('choice').eq('ff_shipment_id', ffId).eq('step_code', releaseStep(type)).maybeSingle()
+  const c = (data as { choice: string | null } | null)?.choice
+  return c === 'Original' || c === 'Telex' || c === 'SWB' ? c : null
+}
+
 export interface BlPendingRow {
   ff_id: string
   ref: string

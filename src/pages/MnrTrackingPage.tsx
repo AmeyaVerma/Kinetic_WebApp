@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronRight, Download } from 'lucide-react'
+import { CalendarDays, ChevronRight, Download, ListChecks } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
 import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
-import { BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
+import { Bk, BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
+import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable, MnrToolbar } from '../components/rks-booking/mnrUi'
+import { Tabs as UiTabs } from '../components/ui/Tabs'
 import { Modal } from '../components/ui/Modal'
 import { shownNo } from '../lib/containerSlots'
 import { useInTab } from '../components/ui/inTab'
 import { MnrPendencyReport } from '../components/rks-booking/MnrPendencyReport'
 import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
 import { useCompanyKind } from '../lib/company'
+import { samePlace } from '../lib/rksPendency'
 
 /**
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
@@ -29,6 +32,9 @@ export type Tab = 'All' | 'Import' | 'Export' | 'Pendency' | 'Repairs'
 const TABS: Tab[] = ['All', 'Import', 'Export']
 const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-muted' }
 const DOT: Record<Tone, string> = { red: 'bg-red-500', amber: 'bg-amber-400', green: 'bg-emerald-500', grey: 'bg-slate-300' }
+/** RKS (19 Dec redesign): the same tones, readable in dark mode, and a soft pill behind the days left. */
+const TONE_RKS: Record<Tone, string> = { red: 'text-red-700 dark:text-red-300', amber: 'text-amber-700 dark:text-amber-300', green: 'text-emerald-700 dark:text-emerald-300', grey: 'text-text-muted' }
+const PILL_RKS: Record<Tone, string> = { red: 'bg-red-50 dark:bg-red-400/10', amber: 'bg-amber-50 dark:bg-amber-300/10', green: 'bg-emerald-50 dark:bg-emerald-300/10', grey: '' }
 
 export function MnrTrackingPage() {
   const inTab = useInTab() // shown as a tab of a merged Kinetic page: the title is above the tabs
@@ -86,13 +92,27 @@ export function MnrTrackingPage() {
 
   const excel = async () => {
     // All: one sheet with the import and the export columns side by side, a Type column first; each row fills its own side
-    const impCols = ['Where', 'Port in', 'Port out', 'CFS in', 'CFS out', 'Empty return', 'Free days end', 'Left']
+    // RKS (Ameya 19 Dec): a booking whose FPOD is not its POD exports "<FPOD> in" and "<FPOD> out" under the port's own name, the same
+    // columns as its MNR page; bookings whose final place is the port keep CFS in and out. Kinetic keeps the fixed CFS columns.
+    const onwardOf = (b: MnrBooking) => isRks && fpodReady && b.type === 'Import' && !samePlace(b.head.pod, b.head.fpod, b.head.pod_port_id, b.head.fpod_port_id)
+    const fpodOf = (b: MnrBooking) => (b.head.fpod ?? '').trim()
+    const impRows = rows.filter((b) => b.type === 'Import')
+    const fpods = [...new Set(impRows.filter(onwardOf).map(fpodOf))].sort()
+    const anyCfs = !isRks || !fpods.length || impRows.some((b) => !onwardOf(b))
+    const mid = [...(anyCfs ? ['CFS in', 'CFS out'] : []), ...fpods.flatMap((f) => [`${f} in`, `${f} out`])]
+    const impCols = ['Where', 'Port in', 'Port out', ...mid, 'Empty return', 'Free days end', 'Left']
     const expCols = ['Empty picked up', 'Stuffed', 'Gated in at POL', 'Loaded', 'Gate-in cut-off', 'POL free days left']
     const both = tab === 'All'
     const cols = [...(both ? ['Type'] : []), 'Booking', 'Route', tab === 'Import' ? 'Customer' : tab === 'Export' ? 'Shipper' : 'Customer or shipper', 'Line', 'Container', 'Container type',
       ...(tab !== 'Export' ? impCols : []), ...(tab !== 'Import' ? expCols : [])]
     const d = (v: string | null) => (v ? bkDate(v, true) : '')
     const list: string[][] = []
+    const midOf = (b: MnrBooking, x: MnrBox) => {
+      const on = onwardOf(b), f = fpodOf(b)
+      return mid.map((label) => on
+        ? (label === `${f} in` ? d(x.fpod_in_on ?? null) : label === `${f} out` ? d(x.fpod_out_on ?? null) : '')
+        : (label === 'CFS in' ? d(x.cfs_in_on) : label === 'CFS out' ? d(x.cfs_out_on) : ''))
+    }
     for (const b of rows) {
       const imp = b.type === 'Import'
       const pol = b.polStopped ? 'Stopped' : b.polLeft === null ? '' : b.polLeft < 0 ? `${-b.polLeft} over` : `${b.polLeft} left`
@@ -100,7 +120,7 @@ export function MnrTrackingPage() {
       const lead = (x: MnrBox | null) => [...(both ? [b.type] : []), b.ref, b.route, b.customer, b.line, x ? shownNo(x.container_no) ?? '' : 'No containers added', x ? x.size_type ?? '' : b.sizes]
       if (b.noBoxes) { list.push([...lead(null), ...side(['No containers added', ...impCols.slice(1).map(() => '')], [...expCols.slice(0, 4).map(() => ''), d(b.head.cutoff_on), ''])]); continue }
       for (const x of b.boxes) list.push([...lead(x),
-        ...side([boxStageOf(x), d(x.port_in_on), d(x.port_out_on), d(x.cfs_in_on), d(x.cfs_out_on), d(x.empty_return_on), d(x.free_ends_on), x.empty_return_on ? '' : leftText(x)],
+        ...side([boxStageOf(x), d(x.port_in_on), d(x.port_out_on), ...midOf(b, x), d(x.empty_return_on), d(x.free_ends_on), x.empty_return_on ? '' : leftText(x)],
           [d(x.empty_pickup_on), d(x.stuffed_on), d(x.gate_in_on), d(x.loaded_on), d(x.cutoff_on), pol])])
     }
     const m = await downloadXlsx({ title: `MNR ${tab}`, ...sheetBrand(companyName, logo), heading: [`MNR ${tab}`, `Date: ${bkDate(today)}`], cols: cols.map((label) => ({ label, group: 'MNR' })), rows: list, noGroups: true }, `MNR_${tab}_${today}.xlsx`)
@@ -108,6 +128,82 @@ export function MnrTrackingPage() {
   }
 
   if (err) return <div className="p-6 text-sm text-muted">{err}</div>
+  if (isRks) {
+    // RKS (Ameya 19 Dec, "make the mnr section more organised ... spacious and professional"): the same lists, filters and reports in a calmer
+    // layout: one header with the date and buttons, Tracking / Reports tabs, each list in one card (chips, a filter bar, the table, a footer).
+    const custLabel = tab === 'Import' ? 'Customer' : tab === 'Export' ? 'Shipper' : 'Customer or shipper'
+    const desc = tab === 'Repairs' ? 'Container repairs: where each one stands, and the damage cost per line and per customer. Repairs are entered on each booking\'s MNR page.'
+      : tab === 'Pendency' ? 'Import containers that reached the port of discharge but not yet the final place on the booking (for example at Nhava Sheva, not yet at ICD TUMB), with counts as on a date.'
+      : tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD. Open a booking to see and change its container dates.'
+      : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board. Open a booking to see and change its container dates.'
+      : 'Every open import and export booking: imports until the empty is returned, exports until every box is loaded. Open a booking to see and change its container dates; they save to the booking.'
+    const picker = (
+      <MnrSelect label="Report" strong value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
+        <option value="Pendency">Pendency report</option><option value="Repairs">Repairs report</option>
+      </MnrSelect>
+    )
+    const anyFilter = !!(where || cust || line || q)
+    return (
+      <Bk className="space-y-5 p-1">
+        <div className="space-y-5" data-testid="mnr-page">
+          <header className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0 max-w-3xl">
+              {!inTab && <h1 className="text-[22px] font-semibold tracking-[-0.01em] text-text">MNR</h1>}
+              <p className={`text-[13px] leading-relaxed text-text-muted ${inTab ? '' : 'mt-1'}`}>{desc}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-9 items-center gap-2 rounded-md bg-surface-head px-3 text-[12.5px] text-text-2"><CalendarDays size={14} aria-hidden="true" />Today <span className="font-semibold text-text">{bkDate(today)}</span></span>
+              {!isReport && <>
+                <MnrButton onClick={() => setDaily(true)} disabled={boxes === null}><ListChecks size={15} aria-hidden="true" /> Daily list</MnrButton>
+                <MnrButton onClick={() => void excel()} disabled={!rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>
+              </>}
+            </div>
+          </header>
+
+          <UiTabs tabs={[{ key: 'Tracking', label: 'Tracking', badge: boxes === null ? undefined : shown.length }, { key: 'Reports', label: 'Reports' }]}
+            active={isReport ? 'Reports' : 'Tracking'} onChange={(k) => setTab(k === 'Reports' ? lastReport : lastTrack)} />
+
+          {tab === 'Repairs' ? <MnrRepairReports today={today} companyName={companyName} logo={logo} picker={picker} />
+            : tab === 'Pendency' ? (boxes === null ? <div className="space-y-4"><MnrToolbar left={picker} /><MnrPanel><MnrLoading /></MnrPanel></div>
+              : <MnrPendencyReport boxes={boxes} today={today} companyName={companyName} logo={logo} fpodReady={fpodReady} picker={picker} />) : (
+            <MnrPanel testId="mnr-tracking"
+              top={<>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Quick filters">
+                  {filters.map((f) => <MnrChip key={f.id} on={filter === f.id} onClick={() => setFilter(f.id)} label={f.label} count={boxes === null ? undefined : counts[f.id]} />)}
+                </div>
+                <MnrFilterBar clear={anyFilter ? () => { setWhere(''); setCust(''); setLine(''); setQ('') } : undefined}
+                  search={<MnrSearch className="w-full sm:w-80" placeholder="Booking, container, HBL or MBL no." value={q} onChange={setQ} />}>
+                  <MnrSelect label="Type" strong value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
+                    {TABS.map((t) => <option key={t} value={t}>{t === 'All' ? 'Imports and exports' : `${t}s`} · {nOf[t]}</option>)}
+                  </MnrSelect>
+                  {tab === 'Import' && <MnrSelect label="Where" value={where} onChange={(e) => setWhere(e.target.value)}><option value="">All</option>{IMPORT_STAGES.filter((s) => whereCounts[s]).map((s) => <option key={s} value={s}>{s} ({whereCounts[s]})</option>)}</MnrSelect>}
+                  <MnrSelect label={custLabel} value={cust} onChange={(e) => setCust(e.target.value)}><option value="">All</option>{customers.map((c) => <option key={c} value={c}>{c}</option>)}</MnrSelect>
+                  <MnrSelect label="Line" value={line} onChange={(e) => setLine(e.target.value)}><option value="">All</option>{lines.map((c) => <option key={c} value={c}>{c}</option>)}</MnrSelect>
+                </MnrFilterBar>
+              </>}
+              footer={<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[11.5px] text-text-muted">
+                <MnrLegend items={[[DOT.red, 'Over free days'], [DOT.amber, '3 days or fewer left'], [DOT.green, 'More than 3 days'], [DOT.grey, 'Not started or done']]} />
+                <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last</span>
+              </div>}>
+              {boxes === null ? <MnrLoading /> : !rows.length ? (anyFilter || filter !== 'all' || tab !== 'All' ? <MnrEmpty title="No bookings match" hint="Try another quick filter, or clear the filters and search." /> : <MnrEmpty title="No open bookings on MNR" hint="Open imports and exports show here once they are booked." />) : (
+                <MnrTable minWidth={tab === 'Export' ? '68rem' : '60rem'}>
+                  <thead>{tab === 'All'
+                    ? <tr><th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>Free days end · cut-off</th><th>Left</th></tr>
+                    : tab === 'Import'
+                    ? <tr><th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>Free days end</th><th>Left</th></tr>
+                    : <tr><th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
+                  <tbody>
+                    {rows.map((b) => <BookingRow key={b.ff_id} b={b} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} arrow={false} />)}
+                  </tbody>
+                </MnrTable>
+              )}
+            </MnrPanel>)}
+        </div>
+        {daily && <DailyModal bookings={all} today={today} companyName={companyName} logo={logo} onClose={() => setDaily(false)} />}
+      </Bk>
+    )
+  }
+  // Kinetic: unchanged (Ameya 19 Dec: the redesign is RKS only)
   return (
     <div className="space-y-4 p-1" data-testid="mnr-page">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -210,35 +306,39 @@ const D = (v: string | null) => (v ? bkDate(v, true) : '–')
 function BookingRow({ b, mixed, onOpen, today, q, arrow }: { b: MnrBooking; mixed: boolean; onOpen: () => void; today: string; q: string; arrow: boolean }) {
   const imp = b.type === 'Import'
   const w = b.worst
-  const count = (n: number) => <span className={n === b.boxes.length ? 'text-emerald-700' : n ? 'text-amber-700' : 'text-muted'}>{n} of {b.boxes.length}</span>
+  const rks = !arrow // Kinetic keeps its arrow and its look; RKS gets the 19 Dec styling
+  const TONES = rks ? TONE_RKS : TONE
+  const count = (n: number) => <span className={n === b.boxes.length ? `text-emerald-700${rks ? ' dark:text-emerald-300 font-medium' : ''}` : n ? `text-amber-700${rks ? ' dark:text-amber-300 font-medium' : ''}` : 'text-muted'}>{n} of {b.boxes.length}</span>
+  // the days-left value; on RKS in a soft pill of its tone
+  const left = (v: ReactNode) => (rks && b.tone !== 'grey' ? <span className={`inline-flex rounded-full px-2 py-0.5 ${PILL_RKS[b.tone]}`}>{v}</span> : v)
   const latest = (f: (x: MnrBox) => string | null) => { const ds = b.boxes.map(f).filter(Boolean) as string[]; return ds.length ? bkDate(ds.sort()[ds.length - 1], true) : '' }
   const cutoff = b.head.cutoff_on
   const cutoffCell = cutoff ? (!b.noBoxes && b.nLoaded === b.boxes.length ? 'Sailed' : <><span className="font-semibold">{bkDate(cutoff, true)}</span><div className="bk-caption">{daysBetween(today, cutoff) < 0 ? 'passed' : daysBetween(today, cutoff) === 0 ? 'today' : `in ${daysBetween(today, cutoff)} day${daysBetween(today, cutoff) === 1 ? '' : 's'}`}</div></>) : <span className="bk-muted">–</span>
-  const polCell = b.polStopped ? <>Stopped<div className="bk-caption font-normal">all gated in</div></> : b.polLeft === null ? <span className="bk-muted font-normal">{b.noBoxes ? '–' : 'No clock'}</span> : b.polLeft < 0 ? `${-b.polLeft} over` : `${b.polLeft} left`
-  const noBox = <><div className="font-semibold text-amber-700">No containers added</div><div className="bk-caption">{imp ? (b.stage === 'Sailed' ? `sailed ${D(b.head.sailed_on)}` : `ETD ${D(b.head.etd)} · ETA ${D(b.head.eta)}`) : `ETD ${D(b.head.etd)}`}</div></>
+  const polCell = b.polStopped ? <>Stopped<div className="bk-caption font-normal">all gated in</div></> : b.polLeft === null ? <span className="bk-muted font-normal">{b.noBoxes ? '–' : 'No clock'}</span> : left(b.polLeft < 0 ? `${-b.polLeft} over` : `${b.polLeft} left`)
+  const noBox = <><div className={`font-semibold text-amber-700${rks ? ' dark:text-amber-300' : ''}`}>No containers added</div><div className="bk-caption">{imp ? (b.stage === 'Sailed' ? `sailed ${D(b.head.sailed_on)}` : `ETD ${D(b.head.etd)} · ETA ${D(b.head.eta)}`) : `ETD ${D(b.head.etd)}`}</div></>
   // the HBL or MBL number shows under the route when the search found the booking by it
   const s = q.trim().toLowerCase().replace(/\s+/g, '')
   const hit = (v: string | null | undefined) => !!s && !!v && v.toLowerCase().replace(/\s+/g, '').includes(s)
   const bl = [hit(b.head.hbl_no) ? `HBL ${b.head.hbl_no}` : '', hit(b.head.mbl_no) ? `MBL ${b.head.mbl_no}` : ''].filter(Boolean).join(' · ')
   return (
-      <tr className="cursor-pointer hover:bg-surface-2/60" onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }} tabIndex={0} aria-label={`Open ${b.ref} on MNR`}>
+      <tr className={rks ? 'cursor-pointer' : 'cursor-pointer hover:bg-surface-2/60'} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }} tabIndex={0} aria-label={`Open ${b.ref} on MNR`}>
         {arrow && <td className="w-6 text-muted"><ChevronRight size={14} /></td>}
         <td><div className="flex items-center gap-2"><span className={`inline-block h-2 w-2 rounded-full ${DOT[b.tone]}`} />
-          <div><div className="flex items-center gap-1.5"><span className="font-semibold text-brand">{b.ref}</span>
-            {mixed && <span className={`rounded px-1.5 text-[11px] font-semibold ${imp ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{imp ? 'Import' : 'Export'}</span>}</div>
+          <div><div className="flex items-center gap-1.5"><span className={`font-semibold ${rks ? 'text-accent' : 'text-brand'}`}>{b.ref}</span>
+            {mixed && <span className={rks ? `rounded-full px-2 py-px text-[10.5px] font-semibold ${imp ? 'bg-sky-50 text-sky-800 dark:bg-sky-300/10 dark:text-sky-200' : 'bg-violet-50 text-violet-800 dark:bg-violet-300/10 dark:text-violet-200'}` : `rounded px-1.5 text-[11px] font-semibold ${imp ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{imp ? 'Import' : 'Export'}</span>}</div>
             <div className="bk-caption">{b.route}</div>{bl && <div className="bk-caption bk-mono text-brand">{bl}</div>}</div></div></td>
-        <td><div>{b.customer}</div><div className="bk-caption">{b.line}</div></td>
+        <td><div className={rks ? 'font-medium text-text' : ''}>{b.customer}</div><div className="bk-caption">{b.line}</div></td>
         <td><div>{b.sizes || <span className="bk-muted">–</span>}</div>{b.noBoxes && b.sizes && <div className="bk-caption">as booked</div>}</td>
         {imp ? (<>
           <td>{b.noBoxes ? noBox : <><div className={b.notStarted ? 'font-semibold' : ''}>{b.stageText}</div>
-            {b.datesMissing.length > 0 && <div className="bk-caption text-amber-700">⚠ {b.datesMissing.length} date{b.datesMissing.length > 1 ? 's' : ''} missing</div>}
+            {b.datesMissing.length > 0 && <div className={`bk-caption text-amber-700${rks ? ' dark:text-amber-300' : ''}`}>⚠ {b.datesMissing.length} date{b.datesMissing.length > 1 ? 's' : ''} missing</div>}
             {b.notStarted && <div className="bk-caption">{b.stage === 'Sailed' ? `sailed ${D(b.head.sailed_on)}` : `ETD ${D(b.head.etd)}`}</div>}</>}</td>
           <td>{w ? <><div>{D(w.free_ends_on)}</div><div className="bk-caption">from port in {D(w.clock_from)}</div></> : <span className="bk-muted">{b.notStarted ? <>Starts at port in<div className="bk-caption">ETA {D(b.head.eta)}</div></> : '–'}</span>}</td>
-          <td className={`font-semibold ${TONE[b.tone]}`}>{w ? leftText(w) : '–'}</td>
+          <td className={`font-semibold ${TONES[b.tone]}`}>{w ? left(leftText(w)) : '–'}</td>
         </>) : mixed ? (<>
           <td>{b.noBoxes ? noBox : <><div className={b.nLoaded === b.boxes.length ? 'font-semibold' : ''}>{b.exportText}</div><div className="bk-caption">ETD {D(b.head.etd)}</div></>}</td>
           <td>{cutoff ? <><div className="bk-caption">Gate-in cut-off</div>{cutoffCell}</> : <span className="bk-muted">–</span>}</td>
-          <td className={`font-semibold ${TONE[b.tone]}`}>{b.polLeft !== null || b.polStopped ? <>{polCell}<div className="bk-caption font-normal">POL free days</div></> : <span className="bk-muted font-normal">–</span>}</td>
+          <td className={`font-semibold ${TONES[b.tone]}`}>{b.polLeft !== null || b.polStopped ? <>{polCell}<div className="bk-caption font-normal">POL free days</div></> : <span className="bk-muted font-normal">–</span>}</td>
         </>) : b.noBoxes ? (<>
           <td colSpan={4}>{noBox}</td>
           <td>{cutoffCell}</td>
@@ -249,7 +349,7 @@ function BookingRow({ b, mixed, onOpen, today, q, arrow }: { b: MnrBooking; mixe
           <td>{count(b.nGated)}<div className="bk-caption">{latest((x) => x.gate_in_on)}</div></td>
           <td>{count(b.nLoaded)}<div className="bk-caption">{latest((x) => x.loaded_on)}</div></td>
           <td>{cutoffCell}</td>
-          <td className={`font-semibold ${TONE[b.tone]}`}>{polCell}</td>
+          <td className={`font-semibold ${TONES[b.tone]}`}>{polCell}</td>
         </>)}
       </tr>
   )
