@@ -19,8 +19,9 @@ import { booksLine, docStatusLabel, matchLabel, type BooksDoc } from './zohoBook
  * document to a booking or marks it as not a booking document (only in the ERP; nothing is written to Zoho).
  * Only an Admin or a listed viewer sees this page; the server refuses everyone else.
  */
-interface Row { ff_id: string; ref: string; customer: string | null; booking_type: string | null; sales: number; purchases: number; margin: number; invoices: number; bills: number; sales_balance: number; purchase_balance: number }
-interface ByBooking { rows: Row[]; unmatched: { invoices: number; bills: number; sales: number; purchases: number } }
+interface Row { ff_id: string; ref: string; customer: string | null; booking_type: string | null; sales: number | null; purchases: number | null; margin: number | null; invoices: number; bills: number; sales_balance: number; purchase_balance: number }
+/** 2070: sales, purchases and margin come back empty for anyone but an Admin; `admin` says which. */
+interface ByBooking { admin?: boolean; rows: Row[]; unmatched: { invoices: number; bills: number; sales: number | null; purchases: number | null } }
 
 const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
 
@@ -66,12 +67,13 @@ export function ZohoByBooking() {
     void load()
   }
 
-  const totals = useMemo(() => (data?.rows ?? []).reduce((t, r) => ({ sales: t.sales + r.sales, purchases: t.purchases + r.purchases }), { sales: 0, purchases: 0 }), [data])
+  const totals = useMemo(() => (data?.rows ?? []).reduce((t, r) => ({ sales: t.sales + (r.sales ?? 0), purchases: t.purchases + (r.purchases ?? 0) }), { sales: 0, purchases: 0 }), [data])
 
   if (!access) return <div className="py-10"><Loading /></div>
   if (!show) return <p className="py-6 text-[13px] text-text-muted">This page is for an Admin and the people an Admin named. <Link className="text-link hover:underline" to="/finance">Back to Finance</Link></p>
   const line = booksLine(access, Date.now())
   const margin = totals.sales - totals.purchases
+  const admin = data?.admin !== false
   return (
     <div className="space-y-4" data-testid="finance-zoho-bookings">
       <RuleNote>Sales invoices and purchase bills from Zoho Books, matched to each booking: invoices sent from the ERP by their ERP link, bills by the booking no. or HBL no. typed in Zoho's Order Number box (or written in their notes or lines). Amounts are before tax, in INR. Nothing is written to Zoho.</RuleNote>
@@ -89,23 +91,28 @@ export function ZohoByBooking() {
       {data && (
         <Panel title="Bookings">
           <div className="mb-2 flex flex-wrap gap-4 text-[13px]">
-            <span>Sales <b className="amt-sell">{fmtInr(totals.sales)}</b></span>
-            <span>Purchases <b className="amt-buy">{fmtInr(totals.purchases)}</b></span>
-            <span>Margin <b className={profitTone(margin)}>{fmtInr(margin)}</b></span>
+            {/* 2070 (Ameya, 20 Dec: "Hide margin"): totals and margin for an Admin only */}
+            {admin && <>
+              <span>Sales <b className="amt-sell">{fmtInr(totals.sales)}</b></span>
+              <span>Purchases <b className="amt-buy">{fmtInr(totals.purchases)}</b></span>
+              <span>Margin <b className={profitTone(margin)}>{fmtInr(margin)}</b></span>
+            </>}
             {(data.unmatched.invoices + data.unmatched.bills) > 0 && (
-              <span className="text-text-muted">Not matched yet: {data.unmatched.invoices} invoice(s) {fmtInr(data.unmatched.sales)}, {data.unmatched.bills} bill(s) {fmtInr(data.unmatched.purchases)}</span>
+              <span className="text-text-muted">Not matched yet: {data.unmatched.invoices} invoice(s){admin ? ` ${fmtInr(data.unmatched.sales ?? 0)}` : ''}, {data.unmatched.bills} bill(s){admin ? ` ${fmtInr(data.unmatched.purchases ?? 0)}` : ''}</span>
             )}
           </div>
           <FinTable title="Zoho sales and purchases by booking" subtitle={[allDates ? 'All dates' : `${f.query.from} to ${f.query.to}`]} rows={data.rows}
             initialSort={{ col: 'ref', desc: true }} empty="No Zoho document is matched to a booking for these dates."
-            total={{ ref: 'Total', sales: fmtInr(totals.sales), purchases: fmtInr(totals.purchases), margin: fmtInr(margin) }}
+            total={admin ? { ref: 'Total', sales: fmtInr(totals.sales), purchases: fmtInr(totals.purchases), margin: fmtInr(margin) } : undefined}
             cols={[
               { key: 'ref', label: 'Booking', value: (r) => r.ref, render: (r) => <Link className="text-link hover:underline" to={`/freight/${encodeURIComponent(r.ref)}`}>{r.ref}</Link> },
               { key: 'customer', label: 'Customer', value: (r) => r.customer ?? '' },
               { key: 'type', label: 'Type', value: (r) => r.booking_type ?? '' },
-              { key: 'sales', label: 'Sales', num: true, value: (r) => r.sales, render: (r) => fmtInr(r.sales) },
-              { key: 'purchases', label: 'Purchases', num: true, value: (r) => r.purchases, render: (r) => fmtInr(r.purchases) },
-              { key: 'margin', label: 'Margin', num: true, value: (r) => r.margin, render: (r) => <span className={profitTone(r.margin)}>{fmtInr(r.margin)}</span> },
+              ...(admin ? [
+                { key: 'sales', label: 'Sales', num: true, value: (r: Row) => r.sales ?? 0, render: (r: Row) => fmtInr(r.sales ?? 0) },
+                { key: 'purchases', label: 'Purchases', num: true, value: (r: Row) => r.purchases ?? 0, render: (r: Row) => fmtInr(r.purchases ?? 0) },
+                { key: 'margin', label: 'Margin', num: true, value: (r: Row) => r.margin ?? 0, render: (r: Row) => <span className={profitTone(r.margin ?? 0)}>{fmtInr(r.margin ?? 0)}</span> },
+              ] : []),
               { key: 'docs', label: 'Invoices / bills', value: (r) => `${r.invoices} / ${r.bills}` },
               { key: 'due_in', label: 'To receive', num: true, value: (r) => r.sales_balance, render: (r) => fmtInr(r.sales_balance) },
               { key: 'due_out', label: 'To pay', num: true, value: (r) => r.purchase_balance, render: (r) => fmtInr(r.purchase_balance) },

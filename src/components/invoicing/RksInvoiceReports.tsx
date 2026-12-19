@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
@@ -20,7 +21,8 @@ import { useUrlParam } from '../../lib/useUrlState'
  *  - Invoice status: every saved draft and issued Tax Invoice, with booking, POL, POD, containers, received, balance and status
  *    (Paid / Part paid / Pending / Overdue / TDS declaration pending).
  *  - Outstanding payments: what each customer still owes; filters for customer, POL and POD; a Total row per currency under the table and in
- *    the Excel (Ameya 19 Dec 2026).
+ *    the Excel (Ameya 19 Dec 2026). Only what is still owed (no Billed / Received), with the number of containers. Clicking a customer opens
+ *    their unpaid invoices under their row, oldest overdue first, with a customer total; the Excel lists every customer that way (Ameya 20 Dec 2026).
  *  - Payments received: every payment with UTR, payment advice, TDS, booking, POL and POD; filters for customer, POL, POD, dates, mode, TDS.
  *  - TDS declaration pending: payments where the customer cut TDS and their TDS declaration is not in, with how many customers and bookings.
  *  - With / without TDS: per customer, how many payments came in full (Paid with TDS) and how many with TDS cut (Paid without TDS).
@@ -55,6 +57,7 @@ const td = 'px-3 py-2 align-top'
 const lbl = 'flex flex-col gap-1 text-[11px] text-text-muted'
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const notYet = (m: string) => /does not exist|could not find|schema cache/i.test(m)
+const ctrCount = (nos: string | null) => (nos ?? '').split(',').filter((x) => x.trim()).length
 const sumByCur = (items: { currency: string; v: number }[]) => {
   const m = new Map<string, number>()
   for (const i of items) if (Math.abs(i.v) > 0.005) m.set(i.currency, (m.get(i.currency) ?? 0) + i.v)
@@ -89,6 +92,7 @@ export function RksInvoiceReports() {
   const [q, setQ] = useState('')
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
   const [msg, setMsg] = useState('')
+  const [openCust, setOpenCust] = useState<Set<string>>(new Set())
 
   const load = useCallback(async () => {
     const [a, b, c] = await Promise.all([
@@ -139,36 +143,41 @@ export function RksInvoiceReports() {
   }, [rows, party, pol, pod, status, doc, cur, from, to, q])
 
   const outstanding = useMemo(() => {
-    const m = new Map<string, { party_id: string | null; party: string; currency: string; docs: number; bookings: Set<string>; billed: number; cash: number; tds: number; due: number; overdue: number; oldest: number; last: string | null }>()
+    const m = new Map<string, { key: string; party_id: string | null; party: string; currency: string; docs: number; bookings: Set<string>; ctrs: Map<string, number>; due: number; overdue: number; oldest: number; last: string | null; invs: Row[] }>()
     for (const r of rows ?? []) {
       if ((cur !== 'All' && r.currency !== cur) || (party && r.party_id !== party) || (pol && r.pol !== pol) || (pod && r.pod !== pod)) continue
       const k = `${r.party_id ?? r.party_name}|${r.currency}`
-      const o = m.get(k) ?? { party_id: r.party_id, party: r.party_name ?? '—', currency: r.currency, docs: 0, bookings: new Set<string>(), billed: 0, cash: 0, tds: 0, due: 0, overdue: 0, oldest: 0, last: null }
-      o.billed += r.total; o.cash += r.cash; o.tds += r.tds
+      const o = m.get(k) ?? { key: k, party_id: r.party_id, party: r.party_name ?? '—', currency: r.currency, docs: 0, bookings: new Set<string>(), ctrs: new Map<string, number>(), due: 0, overdue: 0, oldest: 0, last: null, invs: [] }
       if (r.balance > 0.005) {
-        o.docs += 1; o.due += r.balance
-        if (r.ff_shipment_id) o.bookings.add(r.ff_shipment_id)
+        o.docs += 1; o.due += r.balance; o.invs.push(r)
+        if (r.ff_shipment_id) { o.bookings.add(r.ff_shipment_id); o.ctrs.set(r.ff_shipment_id, ctrCount(r.container_nos)) }
         if (r.days_past_due > 0) { o.overdue += r.balance; o.oldest = Math.max(o.oldest, r.days_past_due) }
       }
       if (r.last_paid_on && (!o.last || r.last_paid_on > o.last)) o.last = r.last_paid_on
       m.set(k, o)
     }
-    return [...m.values()].filter((o) => o.due > 0.005).sort((a, b) => b.overdue - a.overdue || b.due - a.due)
+    // a customer's invoices: oldest overdue first, then oldest date first. Containers count each booking once.
+    return [...m.values()].filter((o) => o.due > 0.005)
+      .map((o) => ({ ...o, containers: [...o.ctrs.values()].reduce((a, b) => a + b, 0),
+        invs: [...o.invs].sort((a, b) => b.days_past_due - a.days_past_due || a.invoice_date.localeCompare(b.invoice_date) || (a.invoice_ref ?? '').localeCompare(b.invoice_ref ?? '')) }))
+      .sort((a, b) => b.overdue - a.overdue || b.due - a.due)
   }, [rows, cur, party, pol, pod])
 
   // Total outstanding: one row per currency (INR and USD are never added together), over the customers the filters show.
   const outTotals = useMemo(() => {
-    const m = new Map<string, { currency: string; customers: Set<string>; docs: number; bookings: Set<string>; billed: number; cash: number; tds: number; due: number; overdue: number; oldest: number; last: string | null }>()
+    const m = new Map<string, { currency: string; customers: Set<string>; docs: number; bookings: Set<string>; ctrs: Map<string, number>; due: number; overdue: number; oldest: number; last: string | null }>()
     for (const o of outstanding) {
-      const t = m.get(o.currency) ?? { currency: o.currency, customers: new Set<string>(), docs: 0, bookings: new Set<string>(), billed: 0, cash: 0, tds: 0, due: 0, overdue: 0, oldest: 0, last: null }
+      const t = m.get(o.currency) ?? { currency: o.currency, customers: new Set<string>(), docs: 0, bookings: new Set<string>(), ctrs: new Map<string, number>(), due: 0, overdue: 0, oldest: 0, last: null }
       t.customers.add(o.party_id ?? o.party); t.docs += o.docs
       for (const b of o.bookings) t.bookings.add(b)
-      t.billed += o.billed; t.cash += o.cash; t.tds += o.tds; t.due += o.due; t.overdue += o.overdue; t.oldest = Math.max(t.oldest, o.oldest)
+      for (const [b, n] of o.ctrs) t.ctrs.set(b, n)
+      t.due += o.due; t.overdue += o.overdue; t.oldest = Math.max(t.oldest, o.oldest)
       if (o.last && (!t.last || o.last > t.last)) t.last = o.last
       m.set(o.currency, t)
     }
-    return [...m.values()].sort((a, b) => a.currency.localeCompare(b.currency))
+    return [...m.values()].map((t) => ({ ...t, containers: [...t.ctrs.values()].reduce((a, b) => a + b, 0) })).sort((a, b) => a.currency.localeCompare(b.currency))
   }, [outstanding])
+  const toggleCust = (k: string) => setOpenCust((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const totalLabel = (n: number) => `Total (${n} customer${n === 1 ? '' : 's'})`
 
   const received = useMemo(() => {
@@ -227,7 +236,7 @@ export function RksInvoiceReports() {
   const laneOf = (ff: string | null) => (ff ? lane.get(ff) : undefined)
   const allowedBy = (g: Gap) => (g.override_at ? `${g.override_by ?? 'Admin'}: ${g.override_reason ?? ''}` : '')
 
-  const sheet = (title: string, cols: string[], data: string[][], file: string, rowKinds?: ('row' | 'total')[]) => {
+  const sheet = (title: string, cols: string[], data: string[][], file: string, rowKinds?: ('row' | 'band' | 'total')[]) => {
     const today = todayIst()
     return downloadXlsx({
       title, ...sheetBrand(companyName, brandLogo), noGroups: true, heading: [title, `Date: ${fmtDate(today)}`], subtitle: [filterLine() || 'All'],
@@ -242,10 +251,18 @@ export function RksInvoiceReports() {
         shown.map((r) => [r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.party_name ?? '', r.booking_ref ?? '', r.shipper ?? '', r.consignee ?? '', r.pol ?? '', r.pod ?? '', r.container_nos ?? '', r.hbl_no ?? '', r.currency,
           money(r.total), money(r.cash), money(r.tds), money(r.balance), r.pay_status, r.days_past_due ? String(r.days_past_due) : '', r.last_paid_on ? fmtDate(r.last_paid_on) : '', r.utrs ?? '']), 'invoice-status')
     } else if (view === 'outstanding') {
-      m = await sheet('Outstanding payments', ['Customer', 'Currency', 'Unpaid invoices', 'Bookings', 'Billed', 'Received', 'TDS', 'Outstanding', 'Overdue', 'Oldest days overdue', 'Last payment'],
-        [...outstanding.map((o) => [o.party, o.currency, String(o.docs), String(o.bookings.size), money(o.billed), money(o.cash), money(o.tds), money(o.due), money(o.overdue), o.oldest ? String(o.oldest) : '', o.last ? fmtDate(o.last) : '']),
-          ...outTotals.map((t) => [totalLabel(t.customers.size), t.currency, String(t.docs), String(t.bookings.size), money(t.billed), money(t.cash), money(t.tds), money(t.due), money(t.overdue), t.oldest ? String(t.oldest) : '', t.last ? fmtDate(t.last) : ''])],
-        'outstanding-payments', [...outstanding.map(() => 'row' as const), ...outTotals.map(() => 'total' as const)])
+      // Ameya (20 Dec): each customer, their unpaid invoices under them, a customer total, then the total outstanding
+      const data: string[][] = [], kinds: ('row' | 'band' | 'total')[] = []
+      for (const o of outstanding) {
+        data.push([`${o.party} · ${o.currency} · ${o.docs} unpaid invoice${o.docs === 1 ? '' : 's'} · last payment ${o.last ? fmtDate(o.last) : 'none'}`]); kinds.push('band')
+        for (const r of o.invs) {
+          data.push([r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.booking_ref ?? '', r.pol ?? '', r.pod ?? '', String(ctrCount(r.container_nos) || ''), r.currency, money(r.balance), r.days_past_due ? String(r.days_past_due) : '', r.pay_status])
+          kinds.push('row')
+        }
+        data.push([`${o.party} total (${o.docs} invoice${o.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', String(o.containers || ''), o.currency, money(o.due), o.oldest ? String(o.oldest) : '', '']); kinds.push('total')
+      }
+      for (const t of outTotals) { data.push([`Total outstanding (${t.customers.size} customer${t.customers.size === 1 ? '' : 's'}, ${t.docs} invoice${t.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', String(t.containers || ''), t.currency, money(t.due), t.oldest ? String(t.oldest) : '', '']); kinds.push('total') }
+      m = await sheet('Outstanding payments', ['Invoice', 'Type', 'Date', 'Due', 'Booking', 'POL', 'POD', 'Containers', 'Currency', 'Outstanding', 'Days overdue', 'Status'], data, 'outstanding-payments', kinds)
     } else if (view === 'received') {
       m = await sheet('Payments received', ['Date', 'Customer', 'Invoice', 'Type', 'Booking', 'POL', 'POD', 'Mode', 'UTR / reference', 'Currency', 'Amount', 'TDS', 'How paid', 'Payment advice', 'TDS declaration', 'Recorded by'],
         received.map((r) => [fmtDate(r.received_on), r.party_name ?? '', r.invoice_ref ?? '', r.doc, r.booking_ref ?? '', r.pol ?? '', r.pod ?? '', r.mode ?? '', r.reference ?? '', r.currency, money(r.amount), money(r.tds),
@@ -275,6 +292,10 @@ export function RksInvoiceReports() {
   const searchF = (ph: string) => <label className={`${lbl} min-w-[12rem] flex-1`}>Search<TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={ph} /></label>
   const docF = <label className={lbl}>Type<Select value={doc} onChange={(e) => setDoc(e.target.value)}><option>All</option><option>Draft</option><option>Tax Invoice</option></Select></label>
   const bookingCell = (ff: string | null, ref: string | null) => (ff ? <Link className="text-link hover:underline" to={`/freight/${ff}`}>{ref ?? 'Booking'}</Link> : '—')
+  // Ameya (20 Dec): the invoice number opens that invoice (draft or Tax Invoice) on its booking, where View PDF is
+  const invoiceCell = (r: Row) => (r.ff_shipment_id
+    ? <Link className="text-link hover:underline" to={`/freight/${r.ff_shipment_id}?tab=invoicing&invoice=${r.invoice_id}`}>{r.invoice_ref ?? 'Draft'}</Link>
+    : (r.invoice_ref ?? '—'))
 
   return (
     <Card className="space-y-4 p-5" data-testid="rks-invoice-reports">
@@ -308,7 +329,7 @@ export function RksInvoiceReports() {
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.invoice_id} className="border-b border-border last:border-0">
-                    <td className={`${td} whitespace-nowrap font-mono`}>{r.invoice_ref ?? '—'}<span className="block font-sans text-[10px] text-text-muted">{r.doc}</span></td>
+                    <td className={`${td} whitespace-nowrap font-mono`}>{invoiceCell(r)}<span className="block font-sans text-[10px] text-text-muted">{r.doc}</span></td>
                     <td className={`${td} whitespace-nowrap`}>{fmtDate(r.invoice_date)}</td>
                     <td className={`${td} whitespace-nowrap`}>{r.due_date ? fmtDate(r.due_date) : '—'}</td>
                     <td className={td}>{r.party_name ?? '—'}</td>
@@ -336,30 +357,73 @@ export function RksInvoiceReports() {
       {view === 'outstanding' && !blocked && (
         <>
           <div className="flex flex-wrap items-end gap-2 text-[13px]">{customerF}{polF}{podF}{curF}</div>
-          <p className="text-[12px] text-text-muted">What each customer still owes on drafts and Tax Invoices, after cash and TDS{outstanding.length ? `: ${sumByCur(outstanding.map((o) => ({ currency: o.currency, v: o.due })))} in all` : ''}. Click a customer to see their unpaid invoices.</p>
+          <p className="text-[12px] text-text-muted">What each customer still owes on drafts and Tax Invoices, after cash and TDS{outstanding.length ? `: ${sumByCur(outstanding.map((o) => ({ currency: o.currency, v: o.due })))} in all` : ''}. Click a customer to open their unpaid invoices here.</p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-[12px]">
               <thead><tr className="border-b-2 border-border">
                 <th className={th}>Customer</th><th className={th}>Currency</th>
-                {['Unpaid invoices', 'Bookings', 'Billed', 'Received', 'Outstanding', 'Overdue', 'Oldest days overdue'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
+                {['Unpaid invoices', 'Bookings', 'Containers', 'Outstanding', 'Overdue', 'Oldest days overdue'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
                 <th className={th}>Last payment</th>
               </tr></thead>
               <tbody>
-                {outstanding.map((o) => (
-                  <tr key={`${o.party_id}|${o.currency}`} className="cursor-pointer border-b border-border last:border-0 hover:bg-surface-head" onClick={() => { setParty(o.party_id ?? ''); setCur(o.currency); setStatus('Unpaid'); setDoc('All'); setQ(''); setFrom(''); setTo(''); setView('status') }}>
-                    <td className={`${td} font-medium text-link`}>{o.party}</td>
-                    <td className={td}>{o.currency}</td>
-                    <td className={`${td} text-right font-mono`}>{o.docs}</td>
-                    <td className={`${td} text-right font-mono`}>{o.bookings.size}</td>
-                    <td className={`${td} text-right font-mono`}>{money(o.billed)}</td>
-                    <td className={`${td} text-right font-mono`}>{money(o.cash + o.tds)}</td>
-                    <td className={`${td} text-right font-mono font-semibold`}>{money(o.due)}</td>
-                    <td className={`${td} text-right font-mono ${o.overdue > 0.005 ? 'text-red-700' : ''}`}>{money(o.overdue)}</td>
-                    <td className={`${td} text-right font-mono`}>{o.oldest || '—'}</td>
-                    <td className={td}>{o.last ? fmtDate(o.last) : '—'}</td>
-                  </tr>
-                ))}
-                {outstanding.length === 0 && <tr><td colSpan={10} className="px-3 py-8 text-center text-text-muted">Nothing outstanding.</td></tr>}
+                {outstanding.map((o) => {
+                  const open = openCust.has(o.key)
+                  return (
+                    <Fragment key={o.key}>
+                      <tr data-testid="outstanding-customer" className={`cursor-pointer ${open ? 'bg-primary/5' : 'border-b border-border hover:bg-surface-head'}`} onClick={() => toggleCust(o.key)}>
+                        <td className={`${td} font-medium text-link`}>
+                          <span className="inline-flex items-center gap-1">{open ? <ChevronDown size={14} className="text-text-muted" /> : <ChevronRight size={14} className="text-text-muted" />}<span className={open ? 'font-semibold' : ''}>{o.party}</span></span>
+                        </td>
+                        <td className={td}>{o.currency}</td>
+                        <td className={`${td} text-right font-mono`}>{o.docs}</td>
+                        <td className={`${td} text-right font-mono`}>{o.bookings.size}</td>
+                        <td className={`${td} text-right font-mono`}>{o.containers || '—'}</td>
+                        <td className={`${td} text-right font-mono font-semibold`}>{money(o.due)}</td>
+                        <td className={`${td} text-right font-mono ${o.overdue > 0.005 ? 'text-red-700' : ''}`}>{money(o.overdue)}</td>
+                        <td className={`${td} text-right font-mono`}>{o.oldest || '—'}</td>
+                        <td className={td}>{o.last ? fmtDate(o.last) : '—'}</td>
+                      </tr>
+                      {open && (
+                        <tr data-testid="outstanding-invoices" className="border-b border-border bg-primary/5">
+                          <td colSpan={9} className="px-3 pb-3 pl-7 pt-0">
+                            <table className="w-full rounded-btn border border-border bg-surface text-[12px]">
+                              <thead><tr className="border-b border-border">
+                                {['Invoice', 'Date', 'Due', 'Booking', 'POL', 'POD'].map((h) => <th key={h} className={th}>{h}</th>)}
+                                {['Containers', 'Outstanding'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
+                                <th className={th}>Status</th>
+                              </tr></thead>
+                              <tbody>
+                                {o.invs.map((r) => {
+                                  const n = ctrCount(r.container_nos)
+                                  return (
+                                    <tr key={r.invoice_id} className="border-b border-border">
+                                      <td className={`${td} whitespace-nowrap font-mono`}>{invoiceCell(r)}<span className="block font-sans text-[10px] text-text-muted">{r.doc}</span></td>
+                                      <td className={`${td} whitespace-nowrap`}>{fmtDate(r.invoice_date)}</td>
+                                      <td className={`${td} whitespace-nowrap`}>{r.due_date ? fmtDate(r.due_date) : '—'}</td>
+                                      <td className={`${td} whitespace-nowrap font-mono`}>{bookingCell(r.ff_shipment_id, r.booking_ref)}</td>
+                                      <td className={td}>{r.pol ?? '—'}</td>
+                                      <td className={td}>{r.pod ?? '—'}</td>
+                                      <td className={`${td} text-right font-mono`}>{n || '—'}</td>
+                                      <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{money(r.balance)}</td>
+                                      <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && <span className="block text-[10px] text-red-700">{r.days_past_due} days</span>}</td>
+                                    </tr>
+                                  )
+                                })}
+                                <tr className="bg-surface-head font-semibold">
+                                  <td className={td} colSpan={6}>{o.party} total ({o.docs} invoice{o.docs === 1 ? '' : 's'})</td>
+                                  <td className={`${td} text-right font-mono`}>{o.containers || '—'}</td>
+                                  <td className={`${td} whitespace-nowrap text-right font-mono font-bold`}>{o.currency} {money(o.due)}</td>
+                                  <td className={td} />
+                                </tr>
+                              </tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
+                {outstanding.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-text-muted">Nothing outstanding.</td></tr>}
               </tbody>
               {outTotals.length > 0 && (
                 <tfoot data-testid="outstanding-totals">
@@ -369,8 +433,7 @@ export function RksInvoiceReports() {
                       <td className={td}>{t.currency}</td>
                       <td className={`${td} text-right font-mono`}>{t.docs}</td>
                       <td className={`${td} text-right font-mono`}>{t.bookings.size}</td>
-                      <td className={`${td} text-right font-mono`}>{money(t.billed)}</td>
-                      <td className={`${td} text-right font-mono`}>{money(t.cash + t.tds)}</td>
+                      <td className={`${td} text-right font-mono`}>{t.containers || '—'}</td>
                       <td className={`${td} text-right font-mono font-bold`}>{money(t.due)}</td>
                       <td className={`${td} text-right font-mono ${t.overdue > 0.005 ? 'text-red-700' : ''}`}>{money(t.overdue)}</td>
                       <td className={`${td} text-right font-mono`}>{t.oldest || '—'}</td>

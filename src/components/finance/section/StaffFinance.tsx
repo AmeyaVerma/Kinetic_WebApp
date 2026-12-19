@@ -7,6 +7,7 @@ import { amountIn } from '../shared'
 import { useFinanceFilters } from './financeFilters'
 import { useFinanceAccess } from './financeAccess'
 import { FeedView, FinTable, RuleNote, splitLabel, useFeed, type FinCol } from './ui'
+import { BillBookingCell, useBillLinks, type BillLinks } from './BillBookingLink'
 import { ALL_FROM, ALL_TO, staffAp, staffAr, staffReceipts } from './staffFinanceApi'
 import {
   AGE_BUCKETS, ageing, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
@@ -374,7 +375,9 @@ function ArTable({ title, rows, today, onRow, withTotal, subtitle }: { title: st
 
 /* ── Payables / creditors ────────────────────────────────────────────────────── */
 
-function ApTable({ title, rows, today, onRow, total, subtitle, balance = true }: { title: string; rows: ApDoc[]; today?: string; onRow: (r: ApDoc) => void; total?: Record<string, string | number>; subtitle?: string[]; balance?: boolean }) {
+function ApTable({ title, rows, today, onRow, total, subtitle, balance = true, links }: { title: string; rows: ApDoc[]; today?: string; onRow: (r: ApDoc) => void; total?: Record<string, string | number>; subtitle?: string[]; balance?: boolean; links?: BillLinks }) {
+  const lk = links
+  const linkCell = lk?.can ? (r: ApDoc) => <BillBookingCell row={r} links={lk} /> : null
   const cols: FinCol<ApDoc>[] = [
     { key: 'no', label: 'Bill', value: (r) => r.number, render: (r) => <span className="font-medium text-text">{r.number}</span> },
     { key: 'vendor', label: 'Vendor', value: (r) => r.vendor },
@@ -386,7 +389,7 @@ function ApTable({ title, rows, today, onRow, total, subtitle, balance = true }:
     { key: 'total', label: 'Bill total', num: true, value: (r) => r.total, render: (r) => amountIn(r.currency, r.total, 0) },
     ...(balance ? [{ key: 'balinr', label: 'Balance (₹)', num: true, value: (r: ApDoc) => Math.round(r.balance_inr), render: (r: ApDoc) => <b>{inr(r.balance_inr)}</b> }] : []),
     { key: 'ref', label: 'Reference', value: (r) => r.reference },
-    { key: 'booking', label: 'Booking', value: (r) => r.booking_ref ?? '' },
+    { key: 'booking', label: 'Booking', value: (r) => r.booking_ref ?? '', ...(linkCell ? { render: linkCell } : {}) },
   ]
   return <FinTable title={title} subtitle={subtitle} rows={rows} cols={cols} initialSort={{ col: today ? 'late' : 'date', desc: true }} onRow={onRow} empty="No bills for this choice." total={total} />
 }
@@ -398,11 +401,13 @@ export function StaffPayables() {
   const open = useOpenDoc()
   const [q, setQ] = useState('')
   const feed = useFeed(() => staffAp('open', ALL_FROM, ALL_TO), [])
+  const links = useBillLinks()
   const view = lp.view === 'bill' ? 'bill' : 'vendor'
   return (
     <div className="space-y-4" data-testid="finance-staff-payables">
       <FeedView feed={feed}>
-        {(rows) => {
+        {(raw) => {
+          const rows = links.apply(raw)
           const list = rows.filter((r) => (!lp.party || r.vendor === lp.party) && inAge(daysLate(r.due_date, r.doc_date, f.today), lp.age) && matches(q, r.number, r.vendor, r.reference, r.booking_ref))
           const age = ageing(rows.filter((r) => !lp.party || r.vendor === lp.party), (r) => ({ due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today)
           const parties = byParty(list, (r) => ({ party: r.vendor, due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today)
@@ -426,7 +431,7 @@ export function StaffPayables() {
                 ? <FinTable title="Creditors" subtitle={['Open now, in ₹', 'Zoho bills']} rows={parties} initialSort={{ col: 'total', desc: true }} empty="Nothing is owed for this choice."
                     total={{ party: 'Total', n: parties.reduce((s, p) => s + p.count, 0), total: inr(total), ...Object.fromEntries(AGE_BUCKETS.map((_, i) => [`b${i}`, inr(parties.reduce((s, p) => s + p.byBucket[i], 0))])) }}
                     onRow={(p) => { lp.set('party', p.party); lp.set('view', 'bill') }} cols={partyCols('Vendor', (p) => lp.set('party', p))} />
-                : <ApTable title="Open bills" rows={list} today={f.today} onRow={(r) => open({ kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref })} total={{ no: 'Total', balinr: inr(total) }} />}
+                : <ApTable title="Open bills" rows={list} today={f.today} links={links} onRow={(r) => open({ kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref })} total={{ no: 'Total', balinr: inr(total) }} />}
             </>
           )
         }}
@@ -519,11 +524,13 @@ export function PurchaseRegister() {
   const lp = useListParams()
   const [q, setQ] = useState('')
   const feed = useFeed(() => staffAp('period', f.query.from, f.query.to), [f.query.from, f.query.to])
+  const links = useBillLinks()
   const view = (lp.view === 'vendor' || lp.view === 'month' ? lp.view : 'doc') as 'doc' | 'vendor' | 'month'
   return (
     <div className="space-y-4" data-testid="finance-purchase-register">
       <FeedView feed={feed}>
-        {(rows) => {
+        {(raw) => {
+          const rows = links.apply(raw)
           const list = rows.filter((r) => (!lp.party || r.vendor === lp.party) && matches(q, r.number, r.vendor, r.reference, r.booking_ref))
           const tot = registerTotals(list, (r) => r.total_inr, a.full)
           const byVendor = [...list.reduce((m, r) => { const x = m.get(r.vendor) ?? { vendor: r.vendor, n: 0, inr: 0, open: 0 }; x.n++; x.inr += r.total_inr; x.open += r.balance_inr; return m.set(r.vendor, x) }, new Map<string, { vendor: string; n: number; inr: number; open: number }>()).values()]
@@ -541,7 +548,7 @@ export function PurchaseRegister() {
                 <SearchBox value={q} onChange={setQ} placeholder="Search bill, vendor, reference" />
                 {lp.party && <Chip onClear={() => lp.set('party', null)}>{lp.party}</Chip>}
               </div>
-              {view === 'doc' && <ApTable title="Purchase register" subtitle={[f.label, 'Zoho bills']} rows={list} onRow={(r) => open({ kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref })} balance={false}
+              {view === 'doc' && <ApTable title="Purchase register" subtitle={[f.label, 'Zoho bills']} rows={list} links={links} onRow={(r) => open({ kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref })} balance={false}
                 total={tot != null ? { no: 'Total', total: inr(tot) } : undefined} />}
               {view === 'vendor' && <FinTable title="Purchase register by vendor" subtitle={[f.label]} rows={byVendor} initialSort={{ col: a.full ? 'inr' : 'n', desc: true }}
                 onRow={(r) => { lp.set('party', r.vendor); lp.set('view', null) }}
