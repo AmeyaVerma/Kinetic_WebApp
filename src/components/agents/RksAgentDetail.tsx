@@ -57,7 +57,8 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
   const canContacts = access.can('agents.contacts.use')
   const canSeeInvoices = access.can('agents.invoices.view')
   const financeOnly = !access.can('agents.profile.view') && canSeeInvoices
-  const canAgreement = access.can('agents.agreement.view')
+  // 20 Dec (page plan, Ameya "Build it"): at RKS the rebate terms are Admin only (staff never see rebate); Kinetic keeps the box
+  const canAgreement = useCompanyKind() === 'rks' ? isAdmin : access.can('agents.agreement.view')
   const canAskCharge = access.can('agents.agreement.request_change.use')
   const canDocs = access.can('agents.documents.view')
   const canDocsUse = access.can('agents.documents.use')

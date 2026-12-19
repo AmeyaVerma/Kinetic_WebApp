@@ -346,6 +346,7 @@ function NoteRow({ n, onOpen, kl = false }: { n: Note; onOpen: (n: Note) => void
  * Counts only, read for an Admin (the Approvals tab is Admin only): Tax Invoices raised, how many are paid, vendor bills matched in Zoho, documents uploaded.
  */
 function CloseDone({ ff }: { ff: string }) {
+  const rksCo = useCompanyKind() === 'rks'
   const [t, setT] = useState<string | null>(null)
   useEffect(() => {
     let live = true
@@ -357,16 +358,18 @@ function CloseDone({ ff }: { ff: string }) {
       ])
       const tax = ((inv.data as { status: string | null }[] | null) ?? []).filter((i) => i.status !== 'Cancelled' && i.status !== 'Void')
       const billIds = ((bills.data as { id: string }[] | null) ?? []).map((b) => b.id)
+      // 20 Dec (page plan, Ameya: Zoho cards only in Finance): at RKS the bell counts vendor bills on the booking, not how many matched in
+      // Zoho (Finance > Zoho by booking shows the matching). Kinetic keeps the Zoho count.
       let matched = 0
-      if (billIds.length) {
+      if (!rksCo && billIds.length) {
         const z = await supabase.from('zoho_bills').select('bill_id').in('bill_id', billIds)
         matched = ((z.data as unknown[] | null) ?? []).length
       }
       const slots = new Set(((docs.data as { slot: string; status: string | null }[] | null) ?? []).filter((d) => d.status !== 'Superseded').map((d) => d.slot))
       if (!live) return
-      setT(`${tax.length} invoice${tax.length === 1 ? '' : 's'} raised · ${tax.filter((i) => i.status === 'Paid').length} paid · ${matched} of ${billIds.length} vendor bills matched · ${slots.size} document${slots.size === 1 ? '' : 's'} uploaded`)
+      setT(`${tax.length} invoice${tax.length === 1 ? '' : 's'} raised · ${tax.filter((i) => i.status === 'Paid').length} paid · ${rksCo ? `${billIds.length} vendor bill${billIds.length === 1 ? '' : 's'}` : `${matched} of ${billIds.length} vendor bills matched`} · ${slots.size} document${slots.size === 1 ? '' : 's'} uploaded`)
     })()
     return () => { live = false }
-  }, [ff])
+  }, [ff, rksCo])
   return <span className="mt-0.5 block truncate text-fs-caption text-text-muted" title={t ?? undefined}>{t ?? 'Checking what is done…'}</span>
 }
