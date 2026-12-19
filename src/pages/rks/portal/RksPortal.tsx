@@ -18,7 +18,6 @@ import {
   loadRksReceipts, loadRksStatement, loadRksDetention, boxLine, statementExcel, statementPdf,
   type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice, type RksReceipt, type RksBox,
 } from './rksPortal'
-import { payNowEntry } from './payNow'
 import { RequestsPage, NotificationsPage } from '../../../components/portalShell/PortalRequests'
 import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
 import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
@@ -384,20 +383,12 @@ function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { c
   const [reporting, setReporting] = useState<RksInvoice | null>(null)
   const [err, setErr] = useState('')
   const [receipts, setReceipts] = useState<RksReceipt[] | null>(null)
-  const [paying, setPaying] = useState('')
   useEffect(() => { void loadRksReceipts().then(setReceipts).catch(() => setReceipts([])) }, [invoices])
   const c = invoiceCounters(invoices.map((i) => ({ amount: i.amount, paidAt: i.paidAt, reportedAt: i.reportedAt, dueDate: i.dueDate })), t)
   const cur = invoices[0]?.currency ?? 'INR'
   const bucket = (i: RksInvoice): InvTab => { const st = invoiceState(i, t); return st === 'paid' ? 'paid' : st === 'sent' ? 'sent' : 'due' }
   const shown = invoices.filter((i) => bucket(i) === tab)
   const pdf = async (id: string) => { setErr(''); try { startDownload(await fetchDownloadUrl({ invoice_id: id })) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the invoice.') } }
-  const receiptPdf = async (invoiceId: string) => { setErr(''); try { startDownload(await fetchDownloadUrl({ invoice_id: invoiceId, kind: 'receipt' })) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the receipt.') } }
-  // Features 19 Dec, section 4: Pay now opens online payment (feature 1). Until that build is live the button explains itself.
-  const pay = async (i: RksInvoice) => {
-    if (!payNowEntry) return
-    setErr(''); setPaying(i.id)
-    try { await payNowEntry(i.id) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the payment page.') } finally { setPaying('') }
-  }
   return (
     <>
       <PageHead title="Invoices and payments" note="Invoices we have sent you. We mark an invoice paid once the money reaches our bank." />
@@ -417,11 +408,10 @@ function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { c
               {receipts.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-semibold">Payment for <span className={MONO}>{r.invoiceNo ?? 'invoice'}</span></p>
+                    <p className="text-[13px] font-semibold">{r.receiptNo ? <><span className={MONO}>{r.receiptNo}</span> · </> : null}Payment for <span className={MONO}>{r.invoiceNo ?? 'invoice'}</span></p>
                     <p className="text-[12px] text-[#64748B]">{day(r.receivedOn)}{r.bookingRef ? <> · <span className={MONO}>{r.bookingRef}</span></> : null}{r.mode ? ` · ${r.mode}` : ''}{r.reference ? ` · ${r.reference}` : ''}{r.tdsAmount ? ` · TDS ${money(r.tdsAmount, r.currency)}` : ''}</p>
                   </div>
                   <p className="text-[14px] font-semibold tabular-nums">{money(r.amount, r.currency)}</p>
-                  {r.hasReceiptPdf && <button type="button" onClick={() => void receiptPdf(r.invoiceId)} className="rounded-[6px] border border-[#E2E8F0] px-2.5 py-1 text-[12px]">Receipt</button>}
                 </li>
               ))}
             </ul>
@@ -442,11 +432,9 @@ function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { c
                     </div>
                     <p className="text-[14px] font-semibold tabular-nums">{money(i.amount, i.currency)}</p>
                     {i.hasPdf && <button type="button" onClick={() => void pdf(i.id)} className="rounded-[6px] border border-[#E2E8F0] px-2.5 py-1 text-[12px]">PDF</button>}
-                    {open && canReport && (payNowEntry
-                      ? <button type="button" disabled={paying === i.id} onClick={() => void pay(i)} className="rounded-[6px] px-2.5 py-1 text-[12px] font-semibold text-white disabled:opacity-50" style={{ background: site.colour }}>{paying === i.id ? 'Opening…' : 'Pay now'}</button>
-                      : <button type="button" disabled title="Online payment opens here soon. Until then, pay by bank transfer and tell us below." className="cursor-not-allowed rounded-[6px] px-2.5 py-1 text-[12px] font-semibold text-white opacity-50" style={{ background: site.colour }}>Pay now</button>)}
+                    {/* Feature 1 changed 19 Dec (Siddharth): no online payment page; customers pay by bank transfer and upload the advice */}
                     {open && canReport && (
-                      <button type="button" onClick={() => setReporting(i)} className="rounded-[6px] border px-2.5 py-1 text-[12px] font-semibold" style={{ borderColor: site.colour, color: site.colourDark }}>I have paid</button>
+                      <button type="button" onClick={() => setReporting(i)} className="rounded-[6px] px-2.5 py-1 text-[12px] font-semibold text-white" style={{ background: site.colour }}>I have paid</button>
                     )}
                     {st === 'sent' && <span className="text-[12px] text-[#64748B]">We are checking your payment</span>}
                   </li>
@@ -454,7 +442,6 @@ function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { c
               })}
             </ul>
           )}
-          {!payNowEntry && invoices.some((i) => bucket(i) === 'due') && <p className="border-t border-[#EEF2F6] px-4 py-2 text-[12px] text-[#64748B]">Online payment opens here soon. Until then, pay by bank transfer and use I have paid.</p>}
         </PCard>
       )}
       <StatementCard colour={site.colour} />

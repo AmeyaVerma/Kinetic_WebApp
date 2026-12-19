@@ -7,7 +7,7 @@
 --      portal_staff_logins / portal_staff_login_role / portal_staff_login_remove for the list on the party page.
 --   2. Portal logins made this way do not count toward the 50-account cap in handle_new_user, and customer/agent profiles
 --      stop counting toward it, so the cap stays a cap on staff logins (Ameya raised it to 50 on 17 Dec, 1282).
---   3. rks_portal_receipts(): receipts on the customer's own published invoices.
+--   3. (receipts are the payment build's portal_receipts, SQL 1600s)
 --   4. rks_portal_statement(from, to): customer statement (published invoices, debit and credit notes, receipts, TDS,
 --      advances), opening balance, running balance in INR. Downloaded as PDF and Excel on the portal.
 --   5. rks_portal_detention(): detention running per box on the customer's own import boxes (days over and the amount
@@ -180,21 +180,7 @@ end $function$;
 revoke all on function public.portal_staff_login_remove(uuid) from public, anon;
 grant execute on function public.portal_staff_login_remove(uuid) to authenticated;
 
--- 3. Receipts ----------------------------------------------------------------------------------------------------------
-create or replace function public.rks_portal_receipts()
-returns table (id uuid, invoice_id uuid, invoice_no text, booking_ref text, received_on date, currency text, amount numeric,
-               tds_amount numeric, mode text, reference text, has_receipt_pdf boolean)
-language sql stable security definer set search_path to 'public' as $function$
-  select r.id, i.id, i.invoice_no, i.booking_ref, r.received_on, coalesce(r.currency, i.currency), r.amount, coalesce(r.tds_amount, 0),
-         r.mode, r.reference, inv.receipt_path is not null
-    from public.rks_portal_invoices() i
-    join public.invoice_receipts r on r.invoice_id = i.id
-    join public.invoices inv on inv.id = i.id
-   where r.voided_at is null and (not coalesce(r.is_test, false) or public.rks_portal_is_test_login())
-   order by r.received_on desc, r.created_at desc
-$function$;
-revoke all on function public.rks_portal_receipts() from public, anon;
-grant execute on function public.rks_portal_receipts() to authenticated;
+-- 3. Receipts: left to the payment build (feature 1, SQL 1600s: portal_receipts with receipt numbers).
 
 -- 4. Statement ---------------------------------------------------------------------------------------------------------
 -- Published sales documents only (never a proforma, an unpublished invoice or one held for a TDS letter). Amounts in INR,

@@ -66,8 +66,6 @@ begin
   h := public.rks_portal_home();
   insert into pr (check_name, ok, detail) values ('portal home answers for RKS', h->>'company_code' = 'rks', h::text);
   select exists (select 1 from public.rks_portal_invoices() where id = '33e28ad5-20da-45c3-80e0-ea2e0beedabe') into v_inv_seen;
-  select count(*) into v_n from public.rks_portal_receipts();
-  insert into pr (check_name, ok, detail) values ('receipts follow the invoices the portal shows', (v_inv_seen and v_n = 1) or (not v_inv_seen and v_n = 0), v_inv_seen::text || '/' || v_n);
   st := public.rks_portal_statement(current_date - 30, current_date);
   insert into pr (check_name, ok, detail) values ('statement: invoice, payment and TDS lines',
     (not v_inv_seen) or (jsonb_array_length(st->'rows') = 3

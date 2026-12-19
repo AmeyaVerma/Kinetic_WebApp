@@ -2,7 +2,6 @@
 begin;
 drop function if exists public.rks_portal_detention();
 drop function if exists public.rks_portal_statement(date, date);
-drop function if exists public.rks_portal_receipts();
 drop function if exists public.portal_staff_login_remove(uuid);
 drop function if exists public.portal_staff_login_role(uuid, text);
 drop function if exists public.portal_staff_logins(uuid);
