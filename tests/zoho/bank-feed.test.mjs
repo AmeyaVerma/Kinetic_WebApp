@@ -27,9 +27,9 @@ eq(pickAccounts('quick', [{ ...icici, bank_balance: 9 }, card], seen), [{ accoun
 eq(pickAccounts('full', all, seen), [{ account_id: '1', pages: 1 }, { account_id: '2', pages: 1 }], 'full run: page 1 of each')
 eq(pickAccounts('deep', all, seen), [{ account_id: '1', pages: 5 }, { account_id: '2', pages: 5 }], 'deep run: up to 5 pages of each')
 
-eq(mapTxn({ transaction_id: 'T1', date: '2026-12-18', amount: -250, debit_or_credit: 'debit', status: 'Categorized', description: 'Rent', payee: 'X', reference_number: 'R' }, icici),
-  { txn_id: 'T1', date: '2026-12-18', amount: 250, direction: 'out', status: 'categorized', description: 'Rent', payee: 'X', reference: 'R', currency: 'INR' }, 'a debit is money out, amount positive')
-eq(mapTxn({ transaction_id: 'T2', date: '2026-12-18', amount: 90, debit_or_credit: 'credit' }, icici).direction, 'in', 'a credit is money in')
+eq(mapTxn({ transaction_id: 'T1', date: '2026-12-18', amount: -250, debit_or_credit: 'credit', status: 'Categorized', description: 'Rent', payee: 'X', reference_number: 'R' }, icici),
+  { txn_id: 'T1', date: '2026-12-18', amount: 250, direction: 'out', status: 'categorized', description: 'Rent', payee: 'X', reference: 'R', currency: 'INR' }, 'a credit to the bank account is money out, amount positive')
+eq(mapTxn({ transaction_id: 'T2', date: '2026-12-18', amount: 90, debit_or_credit: 'debit' }, icici).direction, 'in', 'a debit to the bank account is money in (a customer pays us)')
 
 eq(windowOf('2026-12-01', false, 40), { all: true, window_from: null }, 'no more pages: the whole history was read')
 eq(windowOf('2026-12-01', true, 200), { all: false, window_from: '2026-12-02' }, 'more pages: complete from the day after the oldest date read')
