@@ -85,7 +85,7 @@ begin
     if v_id is null or not exists (select 1 from public.zoho_books_docs d where d.tenant_id = p_tenant and d.kind = 'bill' and d.zoho_id = v_id) then continue; end if;
     -- a line set by hand keeps its choice while it is the same charge
     create temp table if not exists _keep (line_no int, name text, manual_kind text, set_by uuid, set_at timestamptz) on commit drop;
-    delete from _keep;
+    delete from _keep where true;
     insert into _keep select l.line_no, l.name, l.manual_kind, l.set_by, l.set_at from public.zoho_bill_lines l
      where l.tenant_id = p_tenant and l.zoho_id = v_id and l.manual_kind is not null;
     delete from public.zoho_bill_lines where tenant_id = p_tenant and zoho_id = v_id;
