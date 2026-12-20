@@ -29,3 +29,7 @@ Sidd: "lets make this card a glass just like the others and not just a colour bl
 The pane read as a solid blue block (flat colour behind it, blur + saturate 140% only deepened it). Now: picker-card glass (11-3% white,
 bright edge, top highlight, soft diagonal sheen, blur 26px, saturate 115%) and a third light (glow c, red for RKS, amber for Fedrex) drifting
 behind the pane, so colour moves through the glass. Picture: /mnt/project-files/company-opening/glass-pane.png.
+
+## 20 Dec, 4:18 PM: RKS letters centred
+Sidd: "make sure the rks is in the middle, the lines can be out of middle doesnt matter". The RKS logo keeps its speed lines and moves left
+by 15.4% of its width (translate), so the R K S letters sit on the pane's centre line over the name. Picture: company-opening/rks-centred.png.
