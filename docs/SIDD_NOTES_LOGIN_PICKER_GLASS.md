@@ -1,0 +1,18 @@
+# Sign-in and company picker in the glass look (20 Dec)
+
+Sidd's ask (main chat, 20 Dec 1:22 PM IST): "make the login screen and company choose match in the shippingdesk the new ui style as rks and fedrex, fix the logos, theyre a little cut from the bottom". Go given in the rks-erp channel.
+
+What changed (no SQL):
+- New src/styles/auth-glass.css (loaded in main.tsx after glass.css). These screens sit outside the app shell, so they carry their own colours:
+  - Sign-in pages (AuthShell: sign in, forgot password, check your inbox, OTP, new password): `.sd-auth[data-brand]` from loginBrand()
+    (RKS blue to red, Kinetic teal, Fedrex amber). Left: the company's gradient hero with the globe (TradeGlobe unchanged). Right: the form on
+    a glass card with a brand bar on top, 8 px fields and button, Inter. Dark: aurora page, see-through card, gradient button. Phone: the
+    gradient fills the screen behind the card with the line "Every shipment, one clear picture." above it. Still no logo on sign-in (Ameya, 16 Dec).
+  - Company picker (CompanyChooserPage): `.sd-pick`. Navy glass hero holds the bar (ShippingDesk mark in white, name, light/dark, log out)
+    and the title; the three cards rise up into it. One look for all three (Siddharth 39); blue to red bar on each card, white logo plaque,
+    "Last used" chip, Open button (gradient in dark).
+- Logos: the plaque was 72 x 52 with 8 px padding and the img used max-h/max-w on a flex child, so tall marks were squeezed and
+  clipped at the bottom. Now a fixed 132 x 64 plaque with the img at 100% x 100% object-fit: contain, so the whole logo always fits.
+  A logo that fails to load (e.g. /brand/rks.png not bundled yet) falls back to the company letter instead of a broken image.
+- Kept: the globe, the sign-in to picker fade (login-out), card rise, pick fade/scale, keyboard arrows, Ameya's ship, and company
+  animations only after a company is picked (loadingBrand, CompanyIntro untouched).

@@ -1,0 +1,168 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Sign-in pages and the company picker in the glass look (Siddharth, 20 Dec: "make the login screen and company choose
+   match ... the new ui style as rks and fedrex"). Same language as glass.css: gradient hero, glass cards, Inter,
+   12 px cards, 8 px fields and buttons. These screens sit outside the app shell (no html[data-tenant]), so the colours
+   here are set by the screen itself: .sd-auth[data-brand] for the sign-in pages (the company of the address), .sd-pick for
+   the picker (shared by all three companies). The globe, the sign-in to picker fade and the card motion are unchanged.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* ── Brand colours per address ── */
+.sd-auth { --au-acc: #083FB4; --au-acc-hover: #06318C; --au-link: #083FB4; --au-ring: rgba(8, 63, 180, 0.28);
+  --au-hero: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.62), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
+    linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
+  --au-bar: linear-gradient(90deg, #083FB4, #A71717);
+  --au-btn-dark: linear-gradient(90deg, #3B6FE0, #C22D24);
+  --au-link-dark: #7BA8FF;
+  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(8, 63, 180, 0.40), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(167, 23, 23, 0.28), transparent 70%),
+    radial-gradient(640px 420px at 70% 95%, rgba(8, 63, 180, 0.22), transparent 70%), #060B1A;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+.sd-auth[data-brand='kinetic'] { --au-acc: #0F766E; --au-acc-hover: #0D6B64; --au-link: #0F766E; --au-ring: rgba(15, 118, 110, 0.28);
+  --au-hero: radial-gradient(680px 320px at 88% -15%, rgba(45, 212, 191, 0.38), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(15, 118, 110, 0.85), transparent 72%),
+    linear-gradient(125deg, #062424 0%, #0F5F59 55%, #0B2B2B 100%);
+  --au-bar: linear-gradient(90deg, #0F766E, #2DD4BF);
+  --au-btn-dark: linear-gradient(90deg, #14B8A6, #0F766E);
+  --au-link-dark: #5EEAD4;
+  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(20, 184, 166, 0.30), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(15, 118, 110, 0.26), transparent 70%), #05100F;
+}
+.sd-auth[data-brand='fedrex'] { --au-acc: #B45309; --au-acc-hover: #92400E; --au-link: #B45309; --au-ring: rgba(180, 83, 9, 0.28);
+  --au-hero: radial-gradient(680px 320px at 88% -15%, rgba(239, 68, 68, 0.45), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(245, 158, 11, 0.70), transparent 72%),
+    linear-gradient(125deg, #2A1A0B 0%, #8A4A0C 55%, #6D1D14 100%);
+  --au-bar: linear-gradient(90deg, #F59E0B, #EF4444);
+  --au-btn-dark: linear-gradient(90deg, #F59E0B, #DC2626);
+  --au-link-dark: #FBBF24;
+  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(245, 158, 11, 0.26), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(220, 38, 38, 0.22), transparent 70%), #120B05;
+}
+
+/* ── Page: the hero on the left; the form on a light grey page (light) or the aurora (dark) ── */
+.sd-auth { background: #F1F4F9; color: #0F172A; }
+.dark .sd-auth { background: var(--au-aurora); color: #F8FAFC; }
+.sd-auth-hero { background: var(--au-hero); }
+.sd-auth-hero::after { /* a soft glass edge where the hero meets the form */
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 30%);
+}
+
+/* the form sits on a glass card */
+.sd-auth-card {
+  position: relative; border-radius: 16px; padding: 32px 28px 28px;
+  background: rgba(255, 255, 255, 0.92); border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 48px rgba(15, 23, 42, 0.08);
+}
+.sd-auth-card::before { /* the brand bar along the top edge */
+  content: ''; position: absolute; left: 20px; right: 20px; top: -1px; height: 3px; border-radius: 0 0 3px 3px; background: var(--au-bar);
+}
+.dark .sd-auth-card { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.13); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .sd-auth-card { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+}
+
+/* fields */
+.sd-auth-input {
+  width: 100%; border-radius: 8px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A;
+  padding: 11px 12px; transition: border-color .15s ease, box-shadow .15s ease;
+}
+.sd-auth-input::placeholder { color: #94A3B8; }
+.sd-auth-input:focus { outline: none; border-color: var(--au-acc); box-shadow: 0 0 0 3px var(--au-ring); }
+.dark .sd-auth-input { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); color: #F8FAFC; }
+.dark .sd-auth-input::placeholder { color: #64748B; }
+.dark .sd-auth-input:focus { border-color: var(--au-link-dark); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.10); }
+.sd-auth-label { color: #1E293B; }
+.dark .sd-auth-label { color: #CBD5E1; }
+
+/* the sign-in button: solid brand colour (light), the brand gradient (dark) */
+.sd-auth-btn { background: var(--au-acc); color: #FFFFFF; box-shadow: 0 6px 18px rgba(6, 26, 77, 0.18); }
+.sd-auth-btn:hover:not(:disabled) { background: var(--au-acc-hover); }
+.dark .sd-auth-btn { background: var(--au-btn-dark); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+.dark .sd-auth-btn:hover:not(:disabled) { filter: brightness(1.08); }
+
+/* links and small text in the form follow the brand, not the app's default accent */
+.sd-auth :is(.text-accent) { color: var(--au-link); }
+.dark .sd-auth :is(.text-accent) { color: var(--au-link-dark); }
+.sd-auth .bg-accent-tint { background: color-mix(in srgb, var(--au-acc) 12%, transparent); }
+.sd-auth input[type='checkbox'] { accent-color: var(--au-acc); }
+.sd-auth-muted { color: #64748B; }
+.dark .sd-auth-muted { color: #94A3B8; }
+
+/* phone: the hero fills the screen behind the form card */
+@media (max-width: 767px) {
+  .sd-auth { background: var(--au-hero); }
+  .dark .sd-auth { background: var(--au-aurora); }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Company picker: one look for all three companies (Siddharth 39). Navy glass hero with the title, glass cards below it.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+.sd-pick {
+  --pk-hero: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.50), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
+    linear-gradient(125deg, #061A4D 0%, #083FB4 60%, #4A1230 100%);
+  --pk-acc: #083FB4; --pk-acc-hover: #06318C;
+  --c-acc: #083FB4;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  background: #F1F4F9; color: #0F172A;
+}
+.dark .sd-pick {
+  --c-acc: #7BA8FF;
+  background:
+    radial-gradient(780px 440px at 10% 0%, rgba(8, 63, 180, 0.52), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(167, 23, 23, 0.38), transparent 70%),
+    radial-gradient(760px 460px at 80% 95%, rgba(8, 63, 180, 0.32), transparent 70%),
+    radial-gradient(640px 420px at 15% 88%, rgba(167, 23, 23, 0.22), transparent 70%),
+    #060B1A;
+  color: #F8FAFC;
+}
+.sd-pick-hero { background: var(--pk-hero); color: #FFFFFF; }
+.dark .sd-pick-hero { background: transparent; }
+.sd-pick-bar { color: #FFFFFF; }
+.sd-pick-bar :is(button, a) { color: rgba(255, 255, 255, 0.88); }
+.sd-pick-bar :is(button, a):hover { color: #FFFFFF; background-color: rgba(255, 255, 255, 0.12); }
+.sd-pick-bar :is(button, a) { border-radius: 8px; }
+.sd-pick-sub { color: rgba(255, 255, 255, 0.78); }
+
+/* cards: white with a soft shadow (light), glass (dark); they rise up into the hero */
+.sd-pick .chooser-card-pearl {
+  background: #FFFFFF; border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px rgba(15, 23, 42, 0.10);
+}
+.dark .sd-pick .chooser-card-pearl { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.14); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .dark .sd-pick .chooser-card-pearl { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+}
+.sd-pick .chooser-card::before { /* blue to red bar along the top edge */
+  content: ''; position: absolute; left: 24px; right: 24px; top: 0; height: 3px; border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, #083FB4, #A71717); z-index: 11;
+}
+.dark .sd-pick .chooser-card::before { background: linear-gradient(90deg, #3B6FE0, #C22D24); }
+.sd-pick .chooser-rings { border-color: rgba(8, 63, 180, 0.08); box-shadow: 0 0 0 36px rgba(8, 63, 180, 0.035), 0 0 0 72px rgba(8, 63, 180, 0.025); }
+.dark .sd-pick .chooser-rings { border-color: rgba(123, 168, 255, 0.10); box-shadow: 0 0 0 36px rgba(123, 168, 255, 0.04), 0 0 0 72px rgba(123, 168, 255, 0.025); }
+.sd-pick .chooser-card:not([aria-disabled='true']):hover, .sd-pick .chooser-card:focus-visible { box-shadow: 0 28px 60px rgba(6, 26, 77, 0.22); }
+.sd-pick .chooser-card:focus-visible { outline-color: #083FB4; }
+.dark .sd-pick .chooser-card:focus-visible { outline-color: #7BA8FF; }
+
+/* the logo plaque: white in both modes so every logo keeps its own colours; the logo always fits whole */
+.sd-pick-plaque { display: flex; align-items: center; justify-content: center; width: 132px; height: 64px; padding: 10px 12px;
+  border-radius: 12px; background: #FFFFFF; border: 1px solid #E2E8F0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); overflow: visible; }
+.dark .sd-pick-plaque { border-color: rgba(255, 255, 255, 0.20); }
+.sd-pick-plaque > img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
+
+.sd-pick-name { color: #0F172A; }
+.dark .sd-pick-name { color: #F8FAFC; }
+.sd-pick-type { color: #64748B; }
+.dark .sd-pick-type { color: #94A3B8; }
+.sd-pick-open { background: var(--pk-acc); color: #FFFFFF; }
+.sd-pick .chooser-card:not([aria-disabled='true']):hover .sd-pick-open { background: var(--pk-acc-hover); }
+.dark .sd-pick-open { background: linear-gradient(90deg, #3B6FE0, #C22D24); }
+.dark .sd-pick .chooser-card:not([aria-disabled='true']):hover .sd-pick-open { filter: brightness(1.08); }
+.sd-pick-closed { background: #F1F5F9; color: #64748B; }
+.dark .sd-pick-closed { background: rgba(255, 255, 255, 0.06); color: #94A3B8; }
+.sd-pick-last { background: #E8EEFA; color: #083FB4; border: 1px solid rgba(8, 63, 180, 0.22); }
+.dark .sd-pick-last { background: rgba(123, 168, 255, 0.14); color: #A9C5FF; border-color: rgba(123, 168, 255, 0.30); }
+.sd-pick-foot { color: #64748B; }
+.dark .sd-pick-foot { color: #94A3B8; }
