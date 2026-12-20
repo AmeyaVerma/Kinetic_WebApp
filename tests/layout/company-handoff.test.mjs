@@ -31,4 +31,5 @@ assert.ok(/prefers-reduced-motion: reduce/.test(css) && /html\.reduce-motion \.s
 const intro = fs.readFileSync('src/components/ui/CompanyIntro.tsx', 'utf8')
 assert.ok(/intro-kl-stage/.test(intro), 'Kinetic keeps its own intro')
 assert.ok(!/intro-rks-stage/.test(intro), 'the old RKS ribbon screen is gone')
-console.log('company-handoff: 16 checks passed')
+assert.ok(/useState\(\(\) => !!veilKind && handoffKind\(\) === veilKind/.test(intro), 'RKS and Fedrex: the veil is up from the first render (no frame of the shell before its colours are set)')
+console.log('company-handoff: 17 checks passed')
