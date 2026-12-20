@@ -62,3 +62,6 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   those animations in the globe too": the page globe is no longer faded as a whole; TradeGlobe gained bodyAlpha (sphere, grid, land, rim drawn at
   45%) and glow (routes, moving lights and ports at full strength with a teal glow). 8 more ports and 10 more lanes (Colombo, Jeddah, Hamburg,
   Felixstowe, Busan, Los Angeles, Sydney, Mombasa) and 2 more featured routes. The beside-the-form use keeps its defaults.
+- 2:53 PM IST, his words: "make the globe even more transparent but leave the lines on the globe as they are, so users can see the gradient
+  through the globe": bodyAlpha now only dims the fills (halo, sphere shading, land) and is 20%; grid lines, coastlines and rim draw at full
+  strength, routes and lights keep their glow.

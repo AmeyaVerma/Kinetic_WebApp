@@ -185,7 +185,7 @@ function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
  */
 /** hue: degrees to turn the globe's teal toward the company's colour (final decisions, Login: different colours per company). */
 /** maxSize: the largest the globe draws (490 beside a form; larger as a page background). pills: the route and status labels (off as a background). */
-/** bodyAlpha: how strongly the globe itself (sphere, grid, land, rim) is drawn; glow: routes, moving lights and ports glow (page background use). */
+/** bodyAlpha: how strongly the globe's fills (halo, sphere shading, land) are drawn, its lines stay as they are; glow: routes, moving lights and ports glow (page background use). */
 export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1, glow = false }: { hue?: number; maxSize?: number; pills?: boolean; bodyAlpha?: number; glow?: boolean } = {}) {
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -251,7 +251,7 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, size, size)
 
-      // the globe itself, drawn at bodyAlpha
+      // the globe's fills (halo, sphere, land) at bodyAlpha; its lines (grid, coastlines, rim) stay as they are
       ctx.globalAlpha = bodyAlpha
       ctx.shadowBlur = 0
       // Atmospheric outer glow
@@ -278,6 +278,7 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
       ctx.fillStyle = sphereGrad
       ctx.fillRect(0, 0, size, size)
 
+      ctx.globalAlpha = 1
       // Latitude & Longitude Graticules
       ctx.strokeStyle = 'rgba(94, 234, 212, 0.09)'
       ctx.lineWidth = 1
@@ -320,7 +321,9 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
         }
         if (started) {
           ctx.closePath()
+          ctx.globalAlpha = bodyAlpha
           ctx.fill()
+          ctx.globalAlpha = 1
           ctx.stroke()
         }
       }
