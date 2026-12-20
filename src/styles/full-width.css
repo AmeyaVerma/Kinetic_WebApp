@@ -30,3 +30,14 @@ html[data-shell='full'] main.app-main .page-in > * > :is([class*='mx-auto'][clas
 }
 /* a thin line between the tools and the menu */
 html[data-shell='full'][data-tenant='rks'] .rks-topnav .shell-tools-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
+
+/* RKS top bar on a computer: one row at every width. From 1280 px the menu shows, so the search shrinks first (never under 9rem)
+   and, up to 1535 px, the company button shows its short code (RKS) instead of the full name. */
+@media (min-width: 768px) {
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav { flex-wrap: nowrap; }
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav .rks-search { min-width: 9rem; }
+}
+@media (min-width: 1280px) and (max-width: 1535px) {
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav-tools > div > button > span.sm\:inline { display: none; }
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav-tools > div > button > span.sm\:hidden { display: inline; }
+}
