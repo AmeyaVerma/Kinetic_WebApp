@@ -69,3 +69,6 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   2%), figure tiles 6%; the faint circle watermark in the lower half of each card removed (read as "the logo"; company logos kept).
 - 2:57 PM IST, his words: "CHANGE FEDREX TO FEDREX TERMINALS" and "REMOVE SINCE 1 APRIL ON ALL CARDS": Fedrex card title and button say Fedrex
   Terminals; the "Since 1 April" line under the figures is gone (figures still count from 1 April, SQL 2296).
+- 3:08 PM IST, his words: "why is it glowing differently than the others": the minor lanes were drawn thinner and dimmer. With glow (sign-in page)
+  every lane, moving light, port dot and label now uses the major style. Hamburg and Felixstowe (labels overlapped Rotterdam) replaced by
+  Piraeus and Algeciras.

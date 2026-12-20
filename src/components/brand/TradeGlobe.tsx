@@ -22,8 +22,8 @@ const PORTS: Port[] = [
   // more lanes on the globe (Siddharth 20 Dec: "add more of those animations in the globe too")
   { code: 'LKCMB', lat: 6.93, lon: 79.85 },
   { code: 'SAJED', lat: 21.48, lon: 39.17 },
-  { code: 'DEHAM', lat: 53.55, lon: 9.99 },
-  { code: 'GBFXT', lat: 51.96, lon: 1.35 },
+  { code: 'GRPIR', lat: 37.94, lon: 23.64 },
+  { code: 'ESALG', lat: 36.13, lon: -5.45 },
   { code: 'KRPUS', lat: 35.1, lon: 129.04 },
   { code: 'USLAX', lat: 33.74, lon: -118.27 },
   { code: 'AUSYD', lat: -33.86, lon: 151.2 },
@@ -44,8 +44,8 @@ const LANES: [string, string, boolean][] = [
   ['LKCMB', 'SGSIN', true],
   ['INNSA', 'SAJED', true],
   ['SAJED', 'ITGOA', false],
-  ['NLRTM', 'DEHAM', false],
-  ['NLRTM', 'GBFXT', false],
+  ['TRMER', 'GRPIR', false],
+  ['ITGOA', 'ESALG', false],
   ['CNSHA', 'KRPUS', true],
   ['KRPUS', 'USLAX', true],
   ['SGSIN', 'AUSYD', false],
@@ -355,10 +355,12 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
           const depth = Math.min(a.z, b.z)
           if (depth < -0.02) continue
           const vis = Math.min(1, Math.max(0.18, depth * 1.45))
-          ctx.strokeStyle = lane.major
+          // with glow (page background): every route drawn alike, as the major ones (Siddharth 20 Dec: "why is it glowing differently")
+          const major = glow || lane.major
+          ctx.strokeStyle = major
             ? `rgba(94, 234, 212, ${0.78 * vis})`
             : `rgba(45, 212, 191, ${0.42 * vis})`
-          ctx.lineWidth = lane.major ? 2 : 1.25
+          ctx.lineWidth = major ? 2 : 1.25
           ctx.beginPath()
           ctx.moveTo(a.x, a.y)
           ctx.lineTo(b.x, b.y)
@@ -366,17 +368,17 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
         }
 
         // Moving vessel light pulse along lane
-        const pulseT = Math.abs((animPhase * (lane.major ? 0.26 : 0.19) + idx * 0.27) % 1)
+        const pulseT = Math.abs((animPhase * (glow || lane.major ? 0.26 : 0.19) + idx * 0.27) % 1)
         const pIdx = Math.max(0, Math.min(projected.length - 1, Math.floor(pulseT * (projected.length - 1))))
         const pulse = projected[pIdx]
         if (pulse && pulse.z > 0.05) {
           ctx.fillStyle = 'rgba(45, 212, 191, 0.38)'
           ctx.beginPath()
-          ctx.arc(pulse.x, pulse.y, lane.major ? 5.5 : 3.8, 0, Math.PI * 2)
+          ctx.arc(pulse.x, pulse.y, glow || lane.major ? 5.5 : 3.8, 0, Math.PI * 2)
           ctx.fill()
           ctx.fillStyle = '#ECFDF5'
           ctx.beginPath()
-          ctx.arc(pulse.x, pulse.y, lane.major ? 2.4 : 1.7, 0, Math.PI * 2)
+          ctx.arc(pulse.x, pulse.y, glow || lane.major ? 2.4 : 1.7, 0, Math.PI * 2)
           ctx.fill()
         }
         ctx.restore()
@@ -401,12 +403,12 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
 
         ctx.fillStyle = `rgba(45, 212, 191, ${0.3 * alpha})`
         ctx.beginPath()
-        ctx.arc(p.x, p.y, port.primary ? 5.5 : 4.2, 0, Math.PI * 2)
+        ctx.arc(p.x, p.y, glow || port.primary ? 5.5 : 4.2, 0, Math.PI * 2)
         ctx.fill()
 
         ctx.fillStyle = `rgba(204, 251, 241, ${alpha})`
         ctx.beginPath()
-        ctx.arc(p.x, p.y, port.primary ? 2.8 : 2.1, 0, Math.PI * 2)
+        ctx.arc(p.x, p.y, glow || port.primary ? 2.8 : 2.1, 0, Math.PI * 2)
         ctx.fill()
 
         if (portMap.has(port.code)) {
@@ -420,7 +422,7 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
           ctx.fill()
           ctx.stroke()
 
-          ctx.fillStyle = port.primary
+          ctx.fillStyle = glow || port.primary
             ? `rgba(230, 255, 250, ${alpha})`
             : `rgba(153, 246, 228, ${0.92 * alpha})`
           ctx.fillText(port.code, lx + 4.5, ly + 8.5)
