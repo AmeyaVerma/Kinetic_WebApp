@@ -39,3 +39,5 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   (picker and sign-in) are 62% white with a 26 px blur, so the gradient shows through blurred; card text darker for contrast.
 - 2:15 PM IST, his words: "increase transparency and decrease white more": light-mode cards (picker and sign-in) are 32 to 22% white with a
   26 px blur and white text again (dark text no longer readable on that much see-through). Dark mode unchanged.
+- 2:20 PM IST, his words: "increase more transparnency and decrease more white, same for the sign in": light-mode cards and the sign-in card
+  now 15 to 7% white (border 28%), fields 6% white.

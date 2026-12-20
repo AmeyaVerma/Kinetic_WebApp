@@ -75,7 +75,7 @@
 
 /* fields: glass too */
 .sd-auth-input {
-  width: 100%; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.10); color: #FFFFFF;
+  width: 100%; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.06); color: #FFFFFF;
   padding: 11px 12px; transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
 }
 .sd-auth-input::placeholder { color: rgba(255, 255, 255, 0.55); }
@@ -153,15 +153,15 @@
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    Light mode: see-through white frosted glass (Siddharth 20 Dec, 2:15 PM: "increase transparency and decrease white more"):
-   30% white with a strong blur, so the gradient shows through; text stays white. Dark mode keeps its darker glass.
+   15 to 7% white with a strong blur (2:20 PM: "increase more transparency and decrease more white, same for the sign in"), so the gradient shows through; text stays white. Dark mode keeps its darker glass.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 html:not(.dark) .sd-auth-card, html:not(.dark) .sd-pick .chooser-card-pearl {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.22));
-  border-color: rgba(255, 255, 255, 0.38);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 24px 60px rgba(2, 8, 23, 0.30);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.07));
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 60px rgba(2, 8, 23, 0.30);
   -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
 }
-html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.6); background: linear-gradient(160deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.26)); }
+html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.6); background: linear-gradient(160deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.10)); }
 html:not(.dark) .sd-pick .chooser-rings { border-color: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 36px rgba(255, 255, 255, 0.05), 0 0 0 72px rgba(255, 255, 255, 0.03); }
 
 /* what each company's workspace holds, on the picker cards (Siddharth, 20 Dec) */
