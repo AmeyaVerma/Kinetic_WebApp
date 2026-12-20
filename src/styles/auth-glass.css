@@ -211,5 +211,5 @@ html.reduce-motion :is(.sd-auth, .sd-pick)::before, html.reduce-motion :is(.sd-a
 /* live figures on the picker cards (SQL 2296) */
 .sd-pick-stat { background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.16); color: #FFFFFF; }
 /* the headline above the sign-in card stays white (the app's heading colour was turning it dark) */
-.sd-auth .sd-auth-head h1 { color: #FFFFFF; }
-.sd-auth .sd-auth-head p { color: rgba(255, 255, 255, 0.78); }
+.sd-auth .sd-auth-head h1 { color: #FFFFFF !important; font-size: clamp(26px, 3vw, 32px) !important; font-weight: 700 !important; }
+.sd-auth .sd-auth-head p { color: rgba(255, 255, 255, 0.78) !important; font-size: 14px !important; }
