@@ -89,12 +89,13 @@ export function FedrexTopbar() {
   // Siddharth, 20 Dec: full width with the page; the bell and light or dark sit on the left with the company (TOOLS_ON_LEFT)
   const tools = <div className={`flex shrink-0 items-center gap-1.5 sm:gap-2.5 ${TOOLS_ON_LEFT ? 'shell-tools-left' : ''}`}><ThemeMoonButton /><CfsBell /></div>
   return (
-    <header className="fedrex-topbar sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-2.5 border-b border-line bg-card px-3 sm:gap-3.5 sm:px-5 lg:px-7 print:hidden">
+    <header className="fedrex-topbar sticky top-0 z-30 flex min-h-[60px] shrink-0 flex-wrap items-center gap-2.5 py-2 sm:h-[60px] sm:flex-nowrap sm:py-0 border-b border-line bg-card px-3 sm:gap-3.5 sm:px-5 lg:px-7 print:hidden">
       <button onClick={toggleSidebar} aria-label="Menu" className="flex h-9 w-9 items-center justify-center rounded-[8px] text-mut hover:bg-hov lg:hidden"><Menu size={20} /></button>
       {TOOLS_ON_LEFT && tools}
       <CompanySwitcher />
       <CfsSelector />
-      <div className="flex min-w-0 flex-1 justify-end"><CfsSearch /></div>
+      {/* on a phone the search takes its own row under the bar, so nothing is squeezed */}
+      <div className="order-last flex min-w-0 basis-full justify-end sm:order-none sm:flex-1 sm:basis-auto"><CfsSearch /></div>
       {!TOOLS_ON_LEFT && tools}
     </header>
   )
