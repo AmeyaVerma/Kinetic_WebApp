@@ -102,9 +102,6 @@ html[data-tenant='fedrex'].dark main :is(.bk-card, .ops-card, .metric-card, .rou
   background: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)), rgba(20, 11, 10, 0.6);
   border-color: rgba(255, 255, 255, 0.13);
 }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  html[data-tenant='fedrex'].dark main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-}
 html[data-tenant='fedrex'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *):hover { background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), rgba(20, 11, 10, 0.6); }
 html[data-tenant='fedrex'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *) { border-color: rgba(255, 255, 255, 0.15); }
 /* ── Buttons: primary blue; in dark the main page button is the blue to red gradient ── */
@@ -239,9 +236,7 @@ html[data-tenant='fedrex'].dark .rks-hero-slot .metric-card:hover { background: 
 /* light: the glass card on the band carries a light dark-red tint so white text holds 4.5:1 over the amber end of the band */
 html[data-tenant='fedrex']:not(.dark) .rks-hero-slot .metric-card { background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)), rgba(42, 14, 12, 0.22); }
 html[data-tenant='fedrex']:not(.dark) .rks-hero-slot .metric-card:hover { background: linear-gradient(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.18)), rgba(42, 14, 12, 0.22); }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  html[data-tenant='fedrex'] .rks-hero-slot .metric-card { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-}
+
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card :is(.text-text, .text-text-2) { color: #FFFFFF; }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-text-muted { color: rgba(255, 255, 255, 0.88); } /* 0.74 on RKS; the amber end of the Fedrex band needs more */
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-danger { color: #FFB1AA; }
@@ -304,9 +299,6 @@ html[data-tenant='fedrex'].dark .fx-card:not(:is([role='dialog'], [role='menu'],
   border-color: rgba(255, 255, 255, 0.13);
   box-shadow: none;
 }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  html[data-tenant='fedrex'].dark .fx-card:not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-}
 /* the figures on Home: the RKS figure card (edge 0.15, a touch lighter on hover) */
 html[data-tenant='fedrex'].dark .fx-tile { border-color: rgba(255, 255, 255, 0.15); }
 html[data-tenant='fedrex'].dark .fx-tile:hover { background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), rgba(20, 11, 10, 0.6); }
@@ -318,3 +310,9 @@ html[data-tenant='fedrex'].dark .fx-card thead.bg-card { background-color: #1E14
 html[data-tenant='fedrex'].dark .fx-card :is(.text-ink, h2, b) { color: #FFFFFF; }
 html[data-tenant='fedrex'].dark .fx-card .text-mut { color: #C9BBB4; }
 html[data-tenant='fedrex'].dark .fx-card { color: #F3ECE9; }
+
+/* light and dark switch, smooth (Siddharth 20 Dec: "the transition from light mode to dark mode is very rusty, smoothen it out").
+   One cross-fade of the whole page, a little slower and eased; while it runs no element plays its own colour transition
+   (motionKit.withThemeFade sets .fx-theme-swap). The cards carry no blur, so every frame of the fade is cheap to draw. */
+html.fx-theme-swap[data-tenant='fedrex'] *, html.fx-theme-swap[data-tenant='fedrex'] *::before, html.fx-theme-swap[data-tenant='fedrex'] *::after { transition: none !important; }
+html[data-tenant='fedrex']::view-transition-old(root), html[data-tenant='fedrex']::view-transition-new(root) { animation-duration: 360ms; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }

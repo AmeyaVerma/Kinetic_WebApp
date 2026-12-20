@@ -63,9 +63,18 @@ export function onSaved(btn: HTMLElement) {
 
 /** 6: light and dark cross-fade. Runs `apply` inside a view transition where the browser has one. */
 export function withThemeFade(apply: () => void) {
-  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown }
-  if (!motionOn() || !d.startViewTransition) { apply(); return }
-  d.startViewTransition(() => apply())
+  const d = document as Document & { startViewTransition?: (cb: () => void) => { finished?: Promise<unknown> } }
+  const root = document.documentElement
+  // Fedrex (Siddharth 20 Dec: "the transition from light mode to dark mode is very rusty, smoothen it out"): during the switch
+  // nothing runs its own colour transition (links, buttons, cards and the top bar each faded on their own timer after the
+  // cross-fade, so the page changed in pieces). The whole page changes as one picture instead.
+  const fx = root.getAttribute('data-tenant') === 'fedrex'
+  if (fx) root.classList.add('fx-theme-swap')
+  const done = () => { if (fx) requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('fx-theme-swap'))) }
+  if (!motionOn() || !d.startViewTransition) { apply(); done(); return }
+  const vt = d.startViewTransition(() => apply())
+  if (vt?.finished) vt.finished.then(done, done)
+  else window.setTimeout(done, 500)
 }
 
 /** 2 and 9: a bar slides from the old underline to the new one (FLIP), then the real underline takes over. */

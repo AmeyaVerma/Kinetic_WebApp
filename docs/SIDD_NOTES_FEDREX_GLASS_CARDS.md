@@ -23,3 +23,10 @@ which none of the RKS glass rules match, so in dark every Fedrex card was a flat
 ## Checked
 Mock-data render of 19 Fedrex pages, dark and light, measuring every text inside a card against the pixel behind it: all at or above
 WCAG AA (4.5:1 body, 3:1 large). RKS Home dark and light: 0 changed pixels.
+
+## Light and dark switch, smooth (20 Dec, his words: "the transition from light mode to dark mode is very rusty, smoothen it out, for all pages in fedrex")
+- Cause: after the page cross-fade, about 80 links, buttons, cards and the top bar each ran their own 150 to 600 ms colour fade,
+  so the page changed in pieces. motionKit.withThemeFade now puts .fx-theme-swap on <html> for Fedrex during the switch, and
+  fedrex-glass.css turns every element transition off while it is there. Result: 0 element transitions during the switch on every page.
+- The cross-fade is 360 ms, eased (RKS stays 250 ms). The card blurs added earlier today are gone (the tint carries the contrast,
+  and a blur under every card made each frame of the fade costly).
