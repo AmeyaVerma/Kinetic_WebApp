@@ -27,6 +27,19 @@ const legendFmt = (v: string) => <span style={{ color: 'var(--text-2)', fontSize
 
 export interface Series { key: string; label: string; color: string }
 
+/** Test fix 20 Dec: the value axis was a fixed 60 px pulled 12 px left, so money axes (₹1,00,00,000) lost their first digits
+ *  ("00,000" on Finance > Overview). The axis is now as wide as its longest label, about 7.5 px a character at 12 px. */
+function axisWidth(data: object[], series: Series[], stacked: boolean): number {
+  let max = 0
+  for (const row of data as Record<string, unknown>[]) {
+    const vals = series.map((s) => Number(row[s.key]) || 0)
+    const v = stacked ? vals.reduce((a, b) => a + Math.max(0, b), 0) : Math.max(0, ...vals)
+    if (v > max) max = v
+  }
+  // the top tick can round up past the largest value, so allow one more digit group
+  return Math.max(32, Math.ceil(fmtNum(Math.round(max * 1.25)).length * 7.5) + 10)
+}
+
 /** A titled panel that holds one chart or table. */
 export function Panel({ title, note, right, children, className = '' }: { title: ReactNode; note?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -47,10 +60,10 @@ export function Bars({ data, x, series, height = 260, stacked = false }: { data:
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -12 }} barGap={2} barCategoryGap="22%">
+        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="22%">
           <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
           <XAxis dataKey={x} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={4} />
-          <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(v: number) => fmtNum(v)} />
+          <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} width={axisWidth(data, series, stacked)} tickFormatter={(v: number) => fmtNum(v)} />
           <Tooltip cursor={{ fill: 'var(--surface-head)' }} contentStyle={tipStyle} labelStyle={tipLabel} itemStyle={tipItem} formatter={(v) => fmtNum(Number(v))} />
           {series.length > 1 && <Legend iconType="square" iconSize={10} formatter={legendFmt} />}
           {series.map((s, i) => (
@@ -70,10 +83,10 @@ export function Trend({ data, x, series, height = 240 }: { data: object[]; x: st
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+        <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
           <XAxis dataKey={x} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={4} />
-          <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(v: number) => fmtNum(v)} />
+          <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} width={axisWidth(data, series, false)} tickFormatter={(v: number) => fmtNum(v)} />
           <Tooltip cursor={{ stroke: 'var(--border)' }} contentStyle={tipStyle} labelStyle={tipLabel} itemStyle={tipItem} formatter={(v) => fmtNum(Number(v))} />
           {series.length > 1 && <Legend iconType="plainline" iconSize={14} formatter={legendFmt} />}
           {series.map((s) => (
@@ -93,7 +106,7 @@ export function RankBars({ items, color = VIZ[0], unit = 'TEU', limit = 10, onPi
   return (
     <ol className="space-y-2">
       {top.map((it, i) => (
-        <li key={it.label} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 text-[12px]">
+        <li key={it.label} className="keep-grid grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 text-[12px]">
           <span className="text-right font-mono text-[11px] text-text-muted">{i + 1}</span>
           <div className="min-w-0">
             {onPick

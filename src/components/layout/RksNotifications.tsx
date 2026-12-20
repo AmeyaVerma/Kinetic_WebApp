@@ -20,7 +20,7 @@ import { motionOn, replay } from '../../lib/motionKit'
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
  * Rows are made by the server and read through the person's own rows only; new ones arrive over Supabase Realtime. Read state is kept on the server.
  */
-interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string; times?: number }
+interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string; times?: number; live?: boolean }
 
 /** Staff sweep 12 Dec: a decision on your own request showed a green tick even when it was rejected. */
 const isRejected = (n: Pick<Note, 'type' | 'title' | 'body'>) => n.type === 'request_decided' && /\b(rejected|declined|refused)\b/i.test(`${n.title} ${n.body ?? ''}`)
@@ -88,7 +88,7 @@ export function RksNotifications() {
     // the alerts query is the heaviest one in the shell: it waits 2.5 s after load and its answer is kept for 90 s, so moving between screens does not repeat it
     // Row 005a: at Kinetic the kept answer is per company too, so a switch never shows the other company's alerts from the last 90 s
     const key = kl ? `rks-alerts-${user?.id ?? ''}-${company ?? ''}` : `rks-alerts-${user?.id ?? ''}`
-    const apply = (data: unknown) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString() })))
+    const apply = (data: unknown) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString(), live: true })))
     try { const c = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { at: number; data: unknown } | null; if (c && Date.now() - c.at < 90_000) { apply(c.data); return } } catch { /* no cache */ }
     const t = setTimeout(() => { void Promise.resolve(supabase.rpc('rks_alerts')).then(({ data }) => { try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })) } catch { /* full */ }; apply(data) }, () => undefined) }, 2500)
     return () => clearTimeout(t)
@@ -356,7 +356,7 @@ function NoteRow({ n, onOpen, kl = false, fresh = false }: { n: Note; onOpen: (n
     <li className={fresh ? 'm-drop' : undefined}>
       <button ref={btn} className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
         <NoteIcon n={n} kl={kl} />
-        <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{fmtDayTime(n.created_at)}{(n.times ?? 1) > 1 && ` · ${n.times} times`}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{n.live ? 'Live check, as of now' : fmtDayTime(n.created_at)}{(n.times ?? 1) > 1 && ` · ${n.times} times`}</span></span>
         {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />}
       </button>
     </li>
