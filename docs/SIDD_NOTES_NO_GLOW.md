@@ -13,3 +13,8 @@ Fix: one central file, `src/styles/no-glow.css`, imported last in `src/main.tsx`
 - Cards that sit in the page keep their soft card shadow.
 
 Guard: `tests/layout/no-glow.test.mjs` (in `npm run check`).
+
+## 20 Dec: "why is admin in a box, fix it"
+- Cause: in no-glow.css the `:not(.sd-auth *)` part sat on its own line after the panel selector. The line break counts as a space, so the rule matched every element inside a menu, list or dialog, and each name, role and label got its own slim shadow, which looked like a box (company switcher rows, Admin line).
+- Fix: `:not(.sd-auth *)` now sits on the panel selector itself. Only the floating panel gets the slim shadow; text inside it is plain. Same in dark (no stray `box-shadow: none` on everything inside dialogs).
+- Applies to RKS and Fedrex (Kinetic never had the rule). Guarded by tests/layout/no-glow.test.mjs.
