@@ -5,6 +5,7 @@ import { Download, Printer } from 'lucide-react'
 import { useAccess } from '../../lib/access'
 import { exportExcel, type Tone } from '../../lib/cfs/core'
 import { Button } from '../ui/Button'
+import { CountUp, useChangeClass } from '../ui/motionKit'
 
 /** Fedrex screens use the RKS tokens only (bg-card, border-line, text-mut, bg-acc ...). These are thin wrappers so the screens stay short and identical. */
 
@@ -14,13 +15,15 @@ const TONES: Record<Tone, string> = {
   green: 'bg-oks text-ok', amber: 'bg-was text-wa', red: 'bg-ers text-er', blue: 'bg-[#E6EEFB] text-[#1D4ED8] dark:bg-[#1E2A47] dark:text-[#93C5FD]', gray: 'bg-hov text-mut',
 }
 export function Chip({ tone = 'gray', children, dot = true }: { tone?: Tone; children: ReactNode; dot?: boolean }) {
-  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-[3px] text-[12px] font-semibold ${TONES[tone]}`}>{dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}{children}</span>
+  // RKS motion (Fedrex too, 20 Dec): a chip whose words change gives a small pop
+  const pop = useChangeClass(typeof children === 'string' || typeof children === 'number' ? children : null)
+  return <span className={`${pop} inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-[3px] text-[12px] font-semibold ${TONES[tone]}`}>{dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}{children}</span>
 }
 export function Tag({ children }: { children: ReactNode }) { return <span className="rounded-[6px] bg-hov px-1.5 py-0.5 text-[11px] font-semibold text-mut">{children}</span> }
 
 export function Card({ title, right, children, className = '', pad = true }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (
-    <section className={`rounded-[16px] border border-line bg-card shadow-card ${className}`}>
+    <section className={`m-rise rounded-[16px] border border-line bg-card shadow-card ${className}`}>
       {(title || right) && <div className="flex items-center justify-between gap-3 px-5 pt-4"><h2 className="text-[15px] font-bold text-ink">{title}</h2><div className="text-[12.5px] text-mut">{right}</div></div>}
       <div className={pad ? 'p-5' : ''}>{children}</div>
     </section>
@@ -29,9 +32,9 @@ export function Card({ title, right, children, className = '', pad = true }: { t
 
 export function Tile({ label, value, sub, to, tone }: { label: string; value: ReactNode; sub?: ReactNode; to?: string; tone?: Tone }) {
   const body = (
-    <div className="h-full rounded-[16px] border border-line bg-card p-5 shadow-card transition-colors hover:bg-hov">
+    <div className={`h-full rounded-[16px] border border-line bg-card p-5 shadow-card transition-colors hover:bg-hov ${to ? 'm-lift m-press' : ''}`}>
       <p className="text-[13.5px] text-mut">{label}</p>
-      <p className={`mt-1.5 text-[32px] font-bold leading-none tracking-[-0.02em] ${tone === 'red' ? 'text-er' : tone === 'amber' ? 'text-wa' : 'text-ink'}`}>{value}</p>
+      <p className={`mt-1.5 text-[32px] font-bold leading-none tracking-[-0.02em] ${tone === 'red' ? 'text-er' : tone === 'amber' ? 'text-wa' : 'text-ink'}`}><CountUp value={value} /></p>
       {sub && <p className="mt-2.5 text-[13px] text-mut">{sub}</p>}
     </div>
   )
@@ -42,7 +45,7 @@ export function Table({ head, children, empty, loading }: { head: ReactNode[]; c
   const none = !loading && empty && !(Array.isArray(children) ? children.length : children)
   return (
     <div className="overflow-x-auto rounded-[16px] border border-line bg-card shadow-card">
-      <table className="w-full min-w-[640px] text-left text-[13.5px]">
+      <table className="cfs-table w-full min-w-[640px] text-left text-[13.5px]">
         <thead><tr className="border-b border-line">{head.map((h, i) => <th key={i} className="whitespace-nowrap px-4 py-3 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-mut">{h}</th>)}</tr></thead>
         <tbody>{children}</tbody>
       </table>
@@ -73,7 +76,7 @@ export function Pills<T extends string>({ items, value, onChange }: { items: { k
   return (
     <div className="mb-4 flex flex-wrap gap-2">
       {items.map((i) => (
-        <button key={i.key} type="button" onClick={() => onChange(i.key)} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors ${value === i.key ? 'border-acc bg-acc text-accink' : 'border-line bg-card text-ink hover:bg-hov'}`}>
+        <button key={i.key} type="button" onClick={() => onChange(i.key)} className={`m-press rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors ${value === i.key ? 'border-acc bg-acc text-accink' : 'border-line bg-card text-ink hover:bg-hov'}`}>
           {i.label}{i.n !== undefined ? ` ${i.n}` : ''}
         </button>
       ))}

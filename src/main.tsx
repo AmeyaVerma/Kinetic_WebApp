@@ -2,6 +2,15 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './styles/glass.css' // RKS glass design (Ameya, 20 Dec); after index.css so its RKS rules win
+import './styles/fedrex-glass.css' // Fedrex: the same glass layout in the Fedrex logo colours (20 Dec)
+import './styles/full-width.css' // RKS and Fedrex use the whole screen at any width (Siddharth, 20 Dec); after glass.css so it wins
+import './styles/auth-glass.css' // sign-in pages and the company picker in the glass look (Siddharth, 20 Dec)
+import './styles/motion.css' // RKS animations (Siddharth's 60, 20 Dec); RKS only, off under reduce motion
+import './styles/motion-shell.css'
+import './styles/motion-ops.css'
+import './styles/motion-pages.css'
+import './styles/motion-more-b.css'
+import './styles/motion-more-a.css'
 import App from './App'
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'
@@ -11,6 +20,7 @@ import { installDateFormat } from './lib/dates'
 import { registerServiceWorker } from './lib/push'
 import { installVersionWatch } from './lib/appVersion'
 import { installSaveFeedback } from './lib/saveFeedback'
+import { installMotion } from './lib/motionKit'
 import { Toaster } from './components/ui/Toast'
 import { useAuthStore } from './store/useAuthStore'
 import { companyKindOf } from './lib/company'
@@ -23,6 +33,7 @@ installDateFormat()
 registerServiceWorker()
 installVersionWatch()
 // Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17). RKS only: the open RKS company, or the RKS portal tab.
+installMotion()
 installSaveFeedback(() => {
   const s = useAuthStore.getState()
   return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks' || tabCompanyKind() === 'rks'

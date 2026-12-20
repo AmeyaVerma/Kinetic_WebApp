@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -41,6 +41,15 @@ export function CfsInvoicePage() {
     const c = await supabase.from('cfs_invoice_containers').select('*').eq('invoice_id', id).order('sr'); setSavedC((c.data as InvContV[]) ?? [])
   })() }, [id, isNew, rev])
   const jo = y.list.find((j) => j.id === f.jo)
+  // From a job order's Invoicing tab: /cfs/invoices/new?jo=<id> opens the new invoice with that job order and its customer picked
+  const [qs] = useSearchParams()
+  const preJo = isNew ? qs.get('jo') : null
+  useEffect(() => {
+    if (!preJo || f.jo) return
+    const j = y.list.find((x) => x.id === preJo); if (!j) return
+    setF((p) => ({ ...p, partner_code: j.partner_code, jo: j.id }))
+    const c = customers.rows.find((x) => x.id === j.customer_id) ?? customers.rows.find((x) => x.name === j.customer_name); if (c) pickParty(c.id)
+  }, [preJo, y.list, customers.rows]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (jo) void supabase.from('cfs_lots').select('id, lot_no').eq('job_order_id', jo.id).order('lot_no').then((r) => setLots((r.data as { id: string; lot_no: number }[]) ?? [])) }, [jo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const last = invs.rows.filter((i) => i.partner_code === f.partner_code).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.invoice_no

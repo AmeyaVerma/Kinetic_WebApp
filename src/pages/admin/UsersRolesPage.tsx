@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { replay } from '../../lib/motionKit'
 import { UserPlus, ShieldCheck, KeyRound, Trash2, Eye, Check, X, UserCheck } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { supabase } from '../../lib/supabaseClient'
@@ -43,6 +44,11 @@ import { useInTab } from '../../components/ui/inTab'
 
 const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 
+function popTick(e: FormEvent<HTMLDivElement>) {
+  const t = e.target
+  if (t instanceof HTMLInputElement && t.type === 'checkbox' && t.checked) replay(t, 'm-pop', 320)
+}
+
 export function UsersRolesPage() {
   // RKS (19 Dec, Ameya: "change people and permissions to permissions only"): People, Salary and Add people and KYC moved to the HR page
   // (/hr, SQL 2050); this page is Permissions, and opens on the Permissions tab (an old link to a moved tab opens Permissions too).
@@ -64,7 +70,8 @@ export function UsersRolesPage() {
 
   if (!isAdmin) return rks ? <AdminLock title={title} what={title} /> : <AdminLock />
   return (
-    <div className="space-y-5">
+    // RKS animation 57: a permission tick pops the moment it is ticked (nothing for other companies or under reduce motion)
+    <div className="space-y-5" onChangeCapture={popTick}>
       <PageHeader title={title} subtitle={rksCo ? 'What each person may see and do, portal logins and sign-in history. Changes take effect at once and are recorded in the audit trail. People, KYC and salary are on HR.' : rks ? 'Each person, their own ticks and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : 'Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.'} actions={<Badge tone="info" label="Admin only" />} />
 
       <Tabs

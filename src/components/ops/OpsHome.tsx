@@ -1,11 +1,13 @@
 import { InHero } from '../ui/heroSlot'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
 import { useAccess } from '../../lib/access'
-import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
+import { Card, Chip, OpsPage, Skel, Stat as BaseStat, AdminOnly } from './ui'
+import { CountUp } from '../ui/motionKit'
+import { motionOn } from '../../lib/motionKit'
 import { KycOverridesCard } from '../kyc/KycBlock'
 import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step, vesselVoyage } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
@@ -29,6 +31,55 @@ const greeting = () => {
   const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()))
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
+/** RKS motion 27: every Home figure counts up from 0 the first time it shows (600 ms); CountUp shows it at once outside RKS or under reduce motion. */
+function Stat(p: Parameters<typeof BaseStat>[0]) {
+  const since = useSinceLastVisit(p.label, p.value)
+  const value = p.value === undefined ? undefined : since ? <span className={`inline-block ${since.cls}`}><CountUp value={p.value} /></span> : <CountUp value={p.value} />
+  const note = since?.line ? <>{p.note}<span className="m-since" data-testid="since-last-visit">{since.line}</span></> : p.note
+  return <BaseStat {...p} value={value} note={note} />
+}
+
+/**
+ * RKS motion 75: a plain number on a Home card that changed since this person's last visit pops once, with a line
+ * "up 2 since your last visit". Last-seen figures are kept in this browser per person and card; the comparison runs once,
+ * a moment after the figure first arrives (so a count that fills in two steps is read when it has settled), and then the
+ * new figures are kept for next time. RKS only.
+ */
+const SINCE_KEY = (uid: string) => `rks.home.lastSeen.${uid}`
+function useSinceLastVisit(label: string, value: unknown): { cls: string; line: string } | null {
+  const uid = useCurrentUser()?.id
+  const latest = useRef(value)
+  latest.current = value
+  const done = useRef(false)
+  const [res, setRes] = useState<{ cls: string; line: string } | null>(null)
+  const ready = typeof value === 'number' && Number.isFinite(value)
+  useEffect(() => {
+    if (!ready || done.current || !uid) return
+    if (document.documentElement.getAttribute('data-tenant') !== 'rks') return
+    let popT: ReturnType<typeof setTimeout> | undefined
+    const t = setTimeout(() => {
+      const now = latest.current
+      if (typeof now !== 'number' || !Number.isFinite(now)) return
+      done.current = true
+      let seen: Record<string, number> = {}
+      try { seen = (JSON.parse(localStorage.getItem(SINCE_KEY(uid)) ?? '{}') as Record<string, number>) ?? {} } catch { /* none kept */ }
+      const before = seen[label]
+      try { localStorage.setItem(SINCE_KEY(uid), JSON.stringify({ ...seen, [label]: now })) } catch { /* storage full or off */ }
+      if (typeof before !== 'number' || before === now) return
+      const d = now - before
+      const line = `${d > 0 ? 'up' : 'down'} ${Math.abs(d).toLocaleString('en-IN')} since your last visit`
+      setRes({ cls: '', line })
+      // after the count-up (600 ms) the figure pops once
+      if (motionOn()) {
+        popT = setTimeout(() => { setRes({ cls: 'm-pop', line }); popT = setTimeout(() => setRes({ cls: '', line }), 350) }, 450)
+      }
+    }, 1500)
+    return () => { clearTimeout(t); if (popT) clearTimeout(popT) }
+  }, [ready, uid, label])
+  return res
+}
+/** RKS motion 28: Home cards rise in one after another, 40 ms apart (motion.css m-stagger, RKS only). */
+const STAGGER = { ['--m-step' as string]: '40ms' } as CSSProperties
 const todayLong = () => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
 
 export function OpsHome() {
@@ -101,8 +152,9 @@ export function RateTile({ fx, rks, onSaved }: { fx: Fx | null | undefined; rks?
   // Final decisions (Home): when today's USD rate is missing the tile offers "Enter rate", to everyone, not only Admin (SQL 1101)
   if (rks && fx && !fresh) return (
     <div className="ops-card ops-stat" data-testid="rate-tile">
-      <div className="ops-stat-label">USD rate</div>
-      <div className="ops-stat-num ops-warn">{u ? `₹${Number(u.rate).toFixed(2)}` : 'Not entered'}</div>
+      {/* RKS motion 31: a small red dot with a soft pulse while today's rate is missing (the only looping animation) */}
+      <div className="ops-stat-label flex items-center gap-1.5"><span className="m-pulse inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: 'var(--danger, var(--er))' }} aria-hidden="true" />USD rate</div>
+      <div className="ops-stat-num ops-warn"><CountUp value={u ? `₹${Number(u.rate).toFixed(2)}` : 'Not entered'} /></div>
       <div className="ops-cap mt-1">{u ? `Last rate, ${fmtDay(u.rate_date)}. Today's is missing.` : 'No rate entered yet'}</div>
       <div className="mt-2"><EnterRateButton onSaved={onSaved} /></div>
     </div>
@@ -156,7 +208,7 @@ export function ByStage({ bookings, rks }: { bookings: OpsBooking[] | undefined;
         {order.map((o) => (
           <button key={o.kind} type="button" className="flex w-full items-center gap-3 text-left" onClick={() => nav(o.kind === 'hold' ? '/freight?view=hold' : rks ? `/freight?view=all&stage=${o.kind}` : '/freight?view=all')}>
             <span className="w-24 shrink-0"><Chip kind={o.kind}>{o.label}</Chip></span>
-            <span className="ops-bar-track flex-1">{bookings && <span className="ops-bar-fill block" style={{ width: `${((counts.get(o.kind) ?? 0) / max) * 100}%` }} />}</span>
+            <span className="ops-bar-track flex-1">{bookings && <span className="ops-bar-fill m-scale-x block" style={{ width: `${((counts.get(o.kind) ?? 0) / max) * 100}%` }} />}</span>
             <span className="w-10 text-right mono">{bookings ? counts.get(o.kind) ?? 0 : <Skel w={20} />}</span>
           </button>
         ))}
@@ -266,7 +318,8 @@ export async function loadRksOutstanding(): Promise<{ inr: number; usd: number; 
   const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false })
   if (error) return null
   const open = ((data as { balance: number; currency: string; party_id: string | null; party_name: string | null; doc: string | null }[] | null) ?? []).filter((r) => Number(r.balance) > 0.005)
-  const pf = open.filter((r) => r.doc === 'Proforma')
+  // rks_invoice_report names a proforma 'Draft' (a Tax Invoice is 'Tax Invoice'); 'Proforma' kept in case the report is renamed
+  const pf = open.filter((r) => r.doc === 'Draft' || r.doc === 'Proforma')
   return {
     inr: open.filter((r) => (r.currency || 'INR') === 'INR').reduce((a, r) => a + Number(r.balance), 0),
     usd: open.filter((r) => r.currency === 'USD').reduce((a, r) => a + Number(r.balance), 0),
@@ -379,7 +432,7 @@ function AdminHome() {
           <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>
         </>}>
         {err && <p className="ops-err">{err}</p>}
-        <InHero><div className="rks-hero-kpis grid grid-cols-2 gap-3 xl:grid-cols-4" data-testid="home-ops-cards">
+        <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER} data-testid="home-ops-cards">
           <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
           <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/freight?view=all&stage=transit'} />
           <Stat label="Free days" value={ready ? endingBookings : undefined} tone={ready && underDetention ? 'danger' : ready && ending!.length ? 'warn' : undefined}
@@ -391,7 +444,7 @@ function AdminHome() {
 
         <section>
           <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money</h2><AdminOnly /></div>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" data-testid="home-money-cards">
+          <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER} data-testid="home-money-cards">
             {/* Ameya (20 Dec): Outstanding payments, the same total as that report, and opens it */}
             <Stat label="Outstanding payments" value={owed === undefined ? undefined : owed === null ? '—' : inr(owed.inr)} tone={owed && owed.n ? 'danger' : undefined}
               note={owed === null ? 'Could not load' : owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''} to={'/finance/invoice-payments?iview=outstanding'} />
@@ -403,12 +456,12 @@ function AdminHome() {
           </div>
         </section>
 
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+        <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
           <Arriving bookings={ready ? base!.bookings : undefined} />
           <ByStage bookings={ready ? base!.bookings : undefined} rks />
         </div>
 
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
           <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
           <ReleaseHoldTile />
           {needs && ready && !!approvals && (
@@ -428,7 +481,7 @@ function AdminHome() {
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>
       </>}>
       {err && <p className="ops-err">{err}</p>}
-      <InHero><div className="rks-hero-kpis grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
         <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/freight?view=all&stage=transit'} />
         <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
@@ -439,7 +492,7 @@ function AdminHome() {
 
       <section>
         <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
           {/* Ameya (20 Dec): on RKS this card is Outstanding payments, the same total as that report, and opens it */}
           {rksCo ? (
             <Stat label="Outstanding payments" value={owed === undefined ? undefined : owed === null ? '—' : inr(owed.inr)} tone={owed && owed.n ? 'danger' : undefined}
@@ -454,12 +507,12 @@ function AdminHome() {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
         <Arriving bookings={ready ? base!.bookings : undefined} />
         <ByStage bookings={ready ? base!.bookings : undefined} rks />
       </div>
 
-      <div className={`grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`}>
+      <div className={`m-stagger grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`} style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         {rksCo && (
           <Stat label="BL pending" value={bl === undefined ? undefined : bl === null ? '—' : bl.n}
@@ -477,7 +530,7 @@ function AdminHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Admin view`}
       actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>}>
       {err && <p className="ops-err">{err}</p>}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=all'} />
         <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/tracker?view=live'} />
         <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
@@ -486,7 +539,7 @@ function AdminHome() {
 
       <section>
         <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
           <Stat label="Overdue receivables" value={ready ? inr(money!.overdueInr) : undefined} tone={ready && money!.overdueN ? 'danger' : undefined}
             note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/accounts'} />
           <Stat label="Unbilled shipments" value={ready ? money!.unbilled : undefined} tone={ready && money!.unbilled ? 'warn' : undefined} note="Moving or delivered, no tax invoice" to={'/accounts'} />
@@ -495,15 +548,15 @@ function AdminHome() {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
         <Attention rows={ready ? attention : undefined} />
         <div className="space-y-3">
           <Card title="SOA status" right={<AdminOnly />}>
             {!ready ? <div className="p-4"><Skel h={40} /></div> : (
               <div className="keep-grid grid grid-cols-3 gap-2 px-4 py-3 text-center">
-                <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num">{money!.soa.draft}</div><div className="ops-cap">Draft</div></button>
-                <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num ops-warn">{money!.soa.reopened}</div><div className="ops-cap">Reopened</div></button>
-                <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num ops-success">{money!.soa.settled}</div><div className="ops-cap">Settled</div></button>
+                <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num"><CountUp value={money!.soa.draft} /></div><div className="ops-cap">Draft</div></button>
+                <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num ops-warn"><CountUp value={money!.soa.reopened} /></div><div className="ops-cap">Reopened</div></button>
+                <button type="button" onClick={() => nav('/soa')}><div className="ops-stat-num ops-success"><CountUp value={money!.soa.settled} /></div><div className="ops-cap">Settled</div></button>
               </div>
             )}
           </Card>
@@ -513,7 +566,7 @@ function AdminHome() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         <WarningsTile n={ready ? warnings : undefined} />
         <RateTile fx={ready ? fx : undefined} />
@@ -548,7 +601,14 @@ export function MyDay({ extra }: { extra?: MyDayExtraRow[] | null } = {}) {
   const [items, setItems] = useState<TodayItem[] | undefined>(undefined)
   const load = useCallback(() => { void Promise.resolve(supabase.rpc('rks_today_items')).then(({ data }) => setItems(Array.isArray(data) ? (data as TodayItem[]) : []), () => setItems([])) }, [])
   useEffect(() => { load() }, [load])
+  // RKS motion 30: a cleared row slides out (200 ms) before the list closes up; at once outside RKS or under reduce motion
+  const [leaving, setLeaving] = useState<Set<string>>(() => new Set())
   const done = async (it: TodayItem) => {
+    if (motionOn()) {
+      setLeaving((cur) => new Set(cur).add(it.item_key))
+      await new Promise((r) => window.setTimeout(r, 200))
+      setLeaving((cur) => { const n = new Set(cur); n.delete(it.item_key); return n })
+    }
     setItems((cur) => (cur ?? []).filter((x) => x.item_key !== it.item_key))
     await supabase.rpc('rks_today_mark', { p_key: it.item_key, p_title: it.title + (it.detail ? ` ${it.detail}` : ''), p_link: it.link, p_action: 'done' })
     load()
@@ -581,7 +641,7 @@ export function MyDay({ extra }: { extra?: MyDayExtraRow[] | null } = {}) {
             const it = m.it
             const act = actionOf(it.item_key)
             return (
-              <div key={it.item_key} className="ops-row">
+              <div key={it.item_key} className={`ops-row ${leaving.has(it.item_key) ? 'm-out-l pointer-events-none' : ''}`}>
                 <span className="mono ops-cap w-12 shrink-0">{it.due_at ? fmtTime(it.due_at) : it.band === 'overdue' ? 'Late' : 'Today'}</span>
                 <span className="min-w-0 flex-1"><span className={`block font-medium ${it.band === 'overdue' ? 'ops-danger' : ''}`}>{it.title}</span>{it.detail && <span className="ops-cap block truncate">{it.detail}</span>}</span>
                 {act === 'Mark done'
@@ -678,7 +738,7 @@ function StaffHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()}
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
-      <InHero><div className="rks-hero-kpis grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Open bookings" value={ready ? liveAll.length : undefined} note="Every live booking" to={'/freight?view=open'} />
         <Stat label="Arriving in 7 days" value={ready ? liveAll.filter((b) => { const d = isoDay(b.eta); return !!d && d >= today && d <= addDays(today, 7) }).length : undefined} note="POD ETA in the next 7 days" to={'/freight?view=arriving'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
@@ -686,7 +746,7 @@ function StaffHome() {
         <Stat label="My requests" value={ready ? requests : undefined} note="Close requests waiting for an Admin" to={'/my-requests'} />
       </div></InHero>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
         <MyDay />
         <div className="space-y-3">
           <Arriving bookings={ready ? base!.bookings : undefined} />
@@ -702,7 +762,7 @@ function StaffHome() {
       </div>
 
       {/* card review (20 Dec): Documents pending and BL pending; TEU moved to Reports; the USD rate shows only when today's is missing */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         {rksCo && <ReleaseHoldTile />}
         {rksCo && bl !== null && (
@@ -718,7 +778,7 @@ function StaffHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Staff view`}
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" to={'/freight?view=mine'} />
         <Stat label="Arriving this week" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your imports with POD ETA this week (Monday to Sunday)" to={'/freight?view=arriving&mine=1'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
@@ -727,7 +787,7 @@ function StaffHome() {
         <Stat label="My requests" value={ready ? requests : undefined} note="Waiting for an Admin" to={access.can('appr.page.view') ? '/approvals' : undefined} />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
         <MyDay />
         <div className="space-y-3">
           <Card title="Your bookings by vessel">
@@ -751,7 +811,7 @@ function StaffHome() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? mine.filter((b) => base!.docsIncomplete.has(b.id)).length : undefined} note="Your bookings, checklist incomplete" to={'/freight?view=docs&mine=1'} />
         <WarningsTile n={ready ? warnings : undefined} />
         <TeuRing teu={ready ? base!.teu : undefined} />

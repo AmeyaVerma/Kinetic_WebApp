@@ -10,6 +10,8 @@ import { Panel } from '../../reports/ops/Charts'
 import { Loading } from '../../ui/Loading'
 import { useFinanceFilters } from './financeFilters'
 import { FinTable, RuleNote, fmtInr } from './ui'
+import { MTick } from '../../ui/motionKit'
+import { motionOn } from '../../../lib/motionKit'
 import { booksLine, docStatusLabel, matchLabel, type BooksDoc } from './zohoBooksText'
 
 /**
@@ -33,6 +35,13 @@ export function ZohoByBooking() {
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
   const [syncing, setSyncing] = useState(false)
+  // RKS animation 51: the sync icon spins while Zoho is read, then turns into a tick for a second
+  const [synced, setSynced] = useState(false)
+  useEffect(() => {
+    if (!synced) return
+    const t = window.setTimeout(() => setSynced(false), 1000)
+    return () => window.clearTimeout(t)
+  }, [synced])
   const [kind, setKind] = useState<'' | 'invoice' | 'bill'>('')
   const [allDates, setAllDates] = useState(false)
   const from = allDates ? null : f.query.from
@@ -57,6 +66,7 @@ export function ZohoByBooking() {
     setSyncing(false)
     if (r.error) { setNote(await zohoFunctionError(r.error)); return }
     const d = r.data as { busy?: boolean; message?: string; docs_new?: number; details_read?: number }
+    if (!d.busy && motionOn()) setSynced(true)
     setNote(d.busy ? (d.message ?? 'A sync is running now.') : `Synced. ${d.docs_new ?? 0} new document(s), ${d.details_read ?? 0} read in full.`)
     reload(); void load()
   }
@@ -80,7 +90,7 @@ export function ZohoByBooking() {
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="inline-flex items-center gap-1.5 rounded-btn border border-border px-3 py-1.5 text-[12px] hover:bg-surface-head disabled:opacity-60"
           disabled={syncing} onClick={() => void syncNow()}>
-          <RefreshCw size={13} className={syncing || access.running ? 'animate-spin' : ''} />{syncing ? 'Reading Zoho…' : 'Sync now'}
+          {synced ? <span className="inline-flex text-success"><MTick size={13} /></span> : <RefreshCw size={13} className={syncing || access.running ? 'animate-spin m-spin' : ''} />}{syncing ? 'Reading Zoho…' : 'Sync now'}
         </button>
         <span className={`text-[12px] ${line.tone === 'bad' ? 'text-danger' : line.tone === 'quiet' ? 'text-text-muted' : 'text-text'}`}>{line.text}</span>
         {note && <span className="text-[12px] text-text-muted">{note}</span>}

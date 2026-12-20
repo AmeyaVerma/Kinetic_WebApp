@@ -8,6 +8,25 @@ import { EnquiryModal } from '../components/enquiries/EnquiryModal'
 import { useCompanyKind } from '../lib/company'
 import { loadNvoccLinks } from '../components/kinetic/klEnquiries'
 import { boxesLabel, boxesOf, laneOf, loadEnquiries, lossLabel, pct, type Enquiry, type EnquiryStatus } from '../lib/enquiries'
+import { MTick, useChangeClass } from '../components/ui/motionKit'
+import { motionOn } from '../lib/motionKit'
+
+// RKS animation 46: enquiries seen without a booking, so the list can tell which ones were just converted (kept across the trip to New booking)
+const UNLINKED_KEY = 'rks-enq-unlinked'
+function justConverted(list: Enquiry[]): Set<string> {
+  let prev: string[] = []
+  try { prev = JSON.parse(sessionStorage.getItem(UNLINKED_KEY) ?? '[]') as string[] } catch { prev = [] }
+  try { sessionStorage.setItem(UNLINKED_KEY, JSON.stringify(list.filter((e) => !e.booking_id).map((e) => e.id))) } catch { /* storage full or off */ }
+  if (!motionOn()) return new Set()
+  const was = new Set(prev)
+  return new Set(list.filter((e) => e.booking_id && was.has(e.id)).map((e) => e.id))
+}
+
+/** 46: the outcome chip pops when the status changes. */
+function OutcomeChip({ status }: { status: EnquiryStatus }) {
+  const pop = useChangeClass(status)
+  return <span className={`inline-block ${pop}`}><Chip kind={status === 'Won' ? 'delivered' : status === 'Lost' ? 'hold' : 'customs'}>{status}</Chip></span>
+}
 
 /**
  * Enquiries (RKS change 6, 19 Dec). Admin only: the menu item, this page and the table itself (SQL 1560) are closed to staff.
@@ -36,12 +55,19 @@ function EnquiriesList() {
   // Change 6 at Kinetic (19 Dec): Won enquiries that became NVOCC bookings (SQL 1740; empty until it is applied)
   const kinetic = useCompanyKind() === 'kinetic'
   const [nvLinks, setNvLinks] = useState<Map<string, { id: string; ref: string }>>(new Map())
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!fresh.size) return
+    const t = window.setTimeout(() => setFresh(new Set()), 2500)
+    return () => window.clearTimeout(t)
+  }, [fresh])
 
   const load = useCallback(async () => {
     setErr('')
     try {
       const list = await loadEnquiries()
       setRows(list)
+      setFresh(justConverted(list))
       const ids = [...new Set(list.map((e) => e.booking_id).filter(Boolean))] as string[]
       if (ids.length) {
         const { data } = await supabase.from('ff_shipments').select('id, ref').in('id', ids)
@@ -119,7 +145,7 @@ function EnquiriesList() {
                 {shown.map((e) => {
                   const { teu } = boxesOf(e)
                   return (
-                    <tr key={e.id} className="ops-click" onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => { if (k.key === 'Enter') setOpen(e) }}>
+                    <tr key={e.id} className={`ops-click ${fresh.has(e.id) ? 'm-flash' : ''}`} onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => { if (k.key === 'Enter') setOpen(e) }}>
                       <td className="mono font-medium">{e.enquiry_no}</td>
                       <td className="whitespace-nowrap">{fmtDay(e.enquiry_date)}</td>
                       <td><div className="font-medium">{e.customer_name}</div>{e.shipper_name && <div className="ops-cap">Shipper: {e.shipper_name}</div>}</td>
@@ -128,9 +154,9 @@ function EnquiriesList() {
                       <td>{e.agent_name ?? <span className="ops-muted">—</span>}</td>
                       <td className="whitespace-nowrap text-right tabular-nums">{money(e.quoted_rate, e.quoted_currency) || <span className="ops-muted">—</span>}</td>
                       <td>
-                        <Chip kind={e.status === 'Won' ? 'delivered' : e.status === 'Lost' ? 'hold' : 'customs'}>{e.status}</Chip>
+                        <OutcomeChip status={e.status} />
                         {e.status === 'Lost' && <div className="ops-cap mt-0.5">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, wanted ${money(e.wanted_rate, e.quoted_currency)}` : ''}</div>}
-                        {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className="ops-link" to={`/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
+                        {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className={`ops-link ${fresh.has(e.id) ? 'm-popin inline-flex items-center gap-1' : ''}`} to={`/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{fresh.has(e.id) && <MTick size={12} />}{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
                         {e.status === 'Won' && !e.booking_id && nvLinks.get(e.id) && <div className="ops-cap mt-0.5"><Link className="ops-link" to={`/nvocc/${nvLinks.get(e.id)!.ref || nvLinks.get(e.id)!.id}`} onClick={(ev) => ev.stopPropagation()}>{nvLinks.get(e.id)!.ref}</Link></div>}
                       </td>
                     </tr>

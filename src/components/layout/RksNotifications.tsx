@@ -13,12 +13,14 @@ import { approvalSummary } from '../../lib/approvalText'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
+import { useChangeClass } from '../ui/motionKit'
+import { motionOn, replay } from '../../lib/motionKit'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
  * Rows are made by the server and read through the person's own rows only; new ones arrive over Supabase Realtime. Read state is kept on the server.
  */
-interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string; times?: number }
+interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string; times?: number; live?: boolean }
 
 /** Staff sweep 12 Dec: a decision on your own request showed a green tick even when it was rejected. */
 const isRejected = (n: Pick<Note, 'type' | 'title' | 'body'>) => n.type === 'request_decided' && /\b(rejected|declined|refused)\b/i.test(`${n.title} ${n.body ?? ''}`)
@@ -67,6 +69,10 @@ export function RksNotifications() {
   const [prefs, setPrefs] = useState<Map<string, { enabled: boolean; email: boolean }>>(new Map())
   const [toasts, setToasts] = useState<Note[]>([])
   const [ring, setRing] = useState(false)
+  // Motion 66 (RKS): a notice that arrives while the list is open drops in at the top and gets a short tint
+  const openRef = useRef(false)
+  openRef.current = open
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
   const box = useRef<HTMLDivElement>(null)
   // Cut-off nudges (moved here from the old bell, so there is one bell): a booking whose SI, CY or gate-close cut-off is within 3 days.
   // They are live facts rather than stored messages, so their read state is kept per person in notification_reads under the key cutoff-<id>.
@@ -82,7 +88,7 @@ export function RksNotifications() {
     // the alerts query is the heaviest one in the shell: it waits 2.5 s after load and its answer is kept for 90 s, so moving between screens does not repeat it
     // Row 005a: at Kinetic the kept answer is per company too, so a switch never shows the other company's alerts from the last 90 s
     const key = kl ? `rks-alerts-${user?.id ?? ''}-${company ?? ''}` : `rks-alerts-${user?.id ?? ''}`
-    const apply = (data: unknown) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString() })))
+    const apply = (data: unknown) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString(), live: true })))
     try { const c = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { at: number; data: unknown } | null; if (c && Date.now() - c.at < 90_000) { apply(c.data); return } } catch { /* no cache */ }
     const t = setTimeout(() => { void Promise.resolve(supabase.rpc('rks_alerts')).then(({ data }) => { try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })) } catch { /* full */ }; apply(data) }, () => undefined) }, 2500)
     return () => clearTimeout(t)
@@ -192,6 +198,10 @@ export function RksNotifications() {
       if (company && n.tenant_id && n.tenant_id !== company) return // another company's notice (bug 16)
       if (n.type === 'approval_waiting' || n.type === 'request_decided') void fetchApprovals()
       setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur : [n, ...cur]))
+      if (openRef.current && motionOn()) {
+        setFresh((cur) => new Set(cur).add(n.id))
+        setTimeout(() => setFresh((cur) => { const next = new Set(cur); next.delete(n.id); return next }), 1500)
+      }
       setToasts((cur) => [n, ...cur].slice(0, 3))
       setRing(true); setTimeout(() => setRing(false), 900)
       setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
@@ -228,13 +238,14 @@ export function RksNotifications() {
   }
   const adminTypes: [string, string][] = kl ? ADMIN_TYPES : ADMIN_TYPES.filter(([k]) => k !== 'payment_paid').map(([k, l]) => [k, RKS_ADMIN_LABEL[k] ?? l])
   const typeRows = [...MEMBER_TYPES, ...(isAdmin ? adminTypes : []), ...(isAdmin || finance ? FINANCE_TYPES : [])]
+  const countPop = useChangeClass(needsCount)
 
   return (
     <>
       <div ref={box} className="relative">
         <button type="button" aria-label={`Notifications${needsCount ? `, ${needsCount} need you` : ''}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-text-2 transition-colors hover:bg-accent-tint">
           <Bell size={18} className={ring ? 'bell-ring' : ''} />
-          {needsCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">{needsCount > 99 ? '99+' : needsCount}</span>}
+          {needsCount > 0 && <span className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ${countPop}`}>{needsCount > 99 ? '99+' : needsCount}</span>}
         </button>
         {open && (
           <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-border bg-surface shadow-[var(--sh)]">
@@ -275,13 +286,13 @@ export function RksNotifications() {
                     <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
                 ))}
-                {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {pendingApprovals.length + approvalNotes.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{isAdmin ? 'Nothing is waiting for your approval.' : 'No decisions on your requests yet.'}</li>}
               </ul>
             )}
             {!settings && tab === 'mentions' && (
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {mentions.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {mentions.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {mentions.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">No one has mentioned you yet.</li>}
               </ul>
             )}
@@ -293,7 +304,7 @@ export function RksNotifications() {
                 ))}
               </div>
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {all.filter(inFilter).length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{nf ? 'Nothing under this filter.' : 'Nothing yet. Work assigned to you and decisions on your requests appear here.'}</li>}
               </ul>
               </>
@@ -338,12 +349,14 @@ export function RksNotifications() {
   )
 }
 
-function NoteRow({ n, onOpen, kl = false }: { n: Note; onOpen: (n: Note) => void; kl?: boolean }) {
+function NoteRow({ n, onOpen, kl = false, fresh = false }: { n: Note; onOpen: (n: Note) => void; kl?: boolean; fresh?: boolean }) {
+  const btn = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (fresh) replay(btn.current, 'm-flash') }, [fresh])
   return (
-    <li>
-      <button className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
+    <li className={fresh ? 'm-drop' : undefined}>
+      <button ref={btn} className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
         <NoteIcon n={n} kl={kl} />
-        <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{fmtDayTime(n.created_at)}{(n.times ?? 1) > 1 && ` · ${n.times} times`}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{n.live ? 'Live check, as of now' : fmtDayTime(n.created_at)}{(n.times ?? 1) > 1 && ` · ${n.times} times`}</span></span>
         {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />}
       </button>
     </li>

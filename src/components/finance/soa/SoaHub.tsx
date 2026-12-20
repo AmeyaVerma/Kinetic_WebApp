@@ -10,6 +10,7 @@ import { freightKind, type FreightKind } from '../../../lib/agentRates'
 import { amountIn, AdminTag, LockPage, useIsAdmin } from '../shared'
 import { CustomerStatement } from './PartyStatement'
 import { STEPS, agentStep, type Step } from './soaSteps'
+import { CountUp } from '../../ui/motionKit'
 
 const SoaReports = lazy(() => import('../../../pages/soa/SoaPage').then((m) => ({ default: m.SoaPage })))
 
@@ -312,7 +313,8 @@ function StepBar({ step }: { step: Step }) {
   const at = STEPS.indexOf(step)
   return (
     <div className="keep-grid grid grid-cols-5 gap-1" aria-label={`Step: ${step}`}>
-      {STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full ${i <= at ? 'bg-accent' : 'bg-row-line'}`} />)}
+      {/* RKS animation 52: the reached steps grow in from the left, one after another */}
+      {STEPS.map((s, i) => <span key={s} className="h-1.5 overflow-hidden rounded-full bg-row-line">{i <= at && <span className="m-scale-x block h-full rounded-full bg-accent" style={{ animationDelay: `${i * 60}ms` }} />}</span>)}
       {STEPS.map((s, i) => <span key={s + 'l'} className={`text-[11px] ${i === at ? 'font-semibold text-accent' : 'text-text-muted'}`}>{s}</span>)}
     </div>
   )
@@ -385,19 +387,19 @@ function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd, ad
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-card border border-row-line bg-surface-head px-3.5 py-3">
           <p className="text-[12px] text-text-muted">Bookings in {monthTitle(ym)}</p>
-          <p className="mt-1 font-mono text-[20px] font-semibold text-text">{cur.n}</p>
+          <p className="mt-1 font-mono text-[20px] font-semibold text-text"><CountUp value={cur.n} /></p>
           <p className="text-[11.5px] text-text-muted">{cur.n ? `${cur.collect} collect · ${cur.prepaid} prepaid${cur.notSet ? ` · ${cur.notSet} not set` : ''}` : `${total.n} in all · ${total.collect} collect · ${total.prepaid} prepaid`}</p>
         </div>
         {admin && (
           <div className="rounded-card border border-row-line bg-surface-head px-3.5 py-3">
             <p className="text-[12px] text-text-muted">Rebate due, {monthTitle(ym)}</p>
-            <p className="mt-1 font-mono text-[20px] font-semibold text-text">{rebateUsd === null ? '—' : amountIn('USD', rebateUsd)}</p>
+            <p className="mt-1 font-mono text-[20px] font-semibold text-text">{rebateUsd === null ? '—' : <CountUp value={amountIn('USD', rebateUsd)} />}</p>
             <p className="text-[11.5px] text-text-muted">Collect bookings only</p>
           </div>
         )}
         <div className="rounded-card border border-row-line bg-surface-head px-3.5 py-3">
           <p className="text-[12px] text-text-muted">Open balance</p>
-          <p className="mt-1 font-mono text-[20px] font-semibold text-text">{amountIn('USD', openBal)}</p>
+          <p className="mt-1 font-mono text-[20px] font-semibold text-text"><CountUp value={amountIn('USD', openBal)} /></p>
           <p className="text-[11.5px] text-text-muted">Months not settled yet</p>
         </div>
       </div>

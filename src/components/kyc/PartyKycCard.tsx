@@ -7,6 +7,9 @@ import { useDataStore } from '../../store/useDataStore'
 import { openInTab } from '../../lib/openFile'
 import { KYC_FIRM_TYPES, KYC_TONE, fetchKycDetail, kycChanged, setKyc, type KycDetail, type KycItem } from '../../lib/partyKyc'
 import { fmtDate } from '../../lib/dates'
+import { MTick } from '../ui/motionKit'
+import { motionOn } from '../../lib/motionKit'
+import { KycProgress } from './KycProgress'
 
 /**
  * 1500 (19 Dec, Siddharth change 1): the KYC checklist on the party's Documents tab. Pick the firm type, and the papers that
@@ -71,6 +74,8 @@ export function PartyKycCard({ partyId, actor, canEdit = true }: { partyId: stri
         }
       />
       {error && <p role="alert" className="px-5 pb-2 text-xs text-er">{error}</p>}
+      {/* RKS animation 58: the papers in, as a bar that fills */}
+      {k.status !== 'Not needed' && k.need > 0 && <div className="px-5 pb-2"><KycProgress have={k.have} need={k.need} /></div>}
       {/* 1510 (change 5): blocked or allowed past the KYC block, and (Admin) Allow 30 days; shows only while the block is on */}
       <div className="px-5 pb-2 empty:hidden"><PartyKycOverrideLine partyId={partyId} /></div>
       {k.status === 'Not needed' ? (
@@ -101,7 +106,8 @@ function KycRow({ item, canEdit, busy, notMsme, onUpload, onOpen }: {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-2.5 text-xs last:border-0">
       <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${item.have ? 'bg-oks text-ok' : 'text-muted'}`} aria-hidden="true">
-        {item.have ? <Check size={12} /> : <Circle size={12} />}
+        {/* 58: a paper that is in shows a tick that draws itself (RKS) */}
+        {item.have ? (motionOn() ? <MTick size={12} /> : <Check size={12} />) : <Circle size={12} />}
       </span>
       <span className="min-w-[12rem] flex-1 font-medium text-heading">{item.label}<span className="sr-only">{item.have ? ' (in)' : ' (missing)'}</span></span>
       {last && (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Lock, LogOut } from 'lucide-react'
+import { Check, Lock, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { companyKindOf } from '../lib/company'
 import { trimMargins, rksLogoSrc } from '../lib/useCompanyBrand'
@@ -30,14 +30,15 @@ function WarehouseMark() {
   )
 }
 
-/** The company's sharp logo seated inside its crisp white 72×52 plaque (stays high-contrast in both light & dark modes). */
+/** The company's logo inside its white 132×64 plaque (stays high-contrast in both light and dark; sized by .sd-pick-plaque > img). */
 function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; isWarehouse?: boolean }) {
+  const [broken, setBroken] = useState<string | null>(null)
   if (isWarehouse) return <WarehouseMark />
-  if (mark) return <img src={mark} alt="" className="max-h-full max-w-full object-contain" />
-  return <span className="text-lg font-extrabold tracking-tight text-accent">{letter}</span>
+  if (mark && broken !== mark) return <img src={mark} alt="" draggable={false} onError={() => setBroken(mark)} />
+  return <span className="text-xl font-extrabold tracking-tight text-[#083FB4]">{letter}</span>
 }
 const ORDER = { kinetic: 0, rks: 1, fedrex: 2 }
-type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean; locked?: boolean }
+type Card = { key: string; id?: string; name: string; short: string; type: string; points: string[]; mark?: string; letter: string; live: boolean; locked?: boolean }
 
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
@@ -88,8 +89,14 @@ export function CompanyChooserPage() {
       return {
         // Final decisions: only the logos are fixed: the bundled screen logo where there is one (Kinetic, Fedrex), RKS's own stored logo or its kept copy
         key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: kind === 'kinetic' ? '/brand/kinetic-line.png' : kind === 'fedrex' ? '/brand/fedrex.png' : logos.get(c.id) ?? rksLogoSrc(), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
-        name: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex' : c.name,
-        type: kind === 'kinetic' ? 'NVOCC and freight forwarding' : kind === 'rks' ? 'Freight Forwarding · Mumbai' : kind === 'fedrex' ? 'CFS / Warehouse' : '',
+        // Siddharth 20 Dec: the cards show the registered names; the button keeps the short name
+        name: kind === 'kinetic' ? 'Kinetic International Logistics Private Limited' : kind === 'rks' ? 'RKS Global Logistics Private Limited' : kind === 'fedrex' ? 'Fedrex' : c.name,
+        short: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex' : c.name,
+        type: kind === 'kinetic' ? 'NVOCC and freight forwarding' : kind === 'rks' ? 'Freight forwarding' : kind === 'fedrex' ? 'CFS and warehouse' : '',
+        // Siddharth 20 Dec: something on the card so it does not look empty: what each company's workspace holds (fixed text, no figures)
+        points: kind === 'kinetic' ? ['NVOCC bookings and containers', 'Free days and detention', 'Invoicing and agent SOA']
+          : kind === 'rks' ? ['Import and export bookings', 'Documents and BL checks', 'Invoicing, payables and SOA']
+          : kind === 'fedrex' ? ['CFS job orders', 'Containers in and out', 'Approvals and billing'] : [],
       }
     })
 
@@ -117,31 +124,36 @@ export function CompanyChooserPage() {
 
   if (companies.length === 0 && !(all && all.length)) {
     return (
-      <div className="chooser flex min-h-screen flex-col items-center justify-center px-4">
-        <div className="max-w-sm rounded-[16px] border border-[var(--c-line)] bg-[var(--c-card)] p-6 text-center">
+      <div className="chooser sd-pick flex min-h-screen flex-col items-center justify-center px-4">
+        <div className="chooser-card-pearl max-w-sm rounded-[16px] p-6 text-center">
           <p className="text-sm font-semibold">You have not been given access to a company yet.</p>
-          <p className="mt-1 text-xs text-[var(--c-mut)]">An Admin can grant it from Users and Roles.</p>
-          <button type="button" onClick={() => void signOut()} className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--c-mut)] hover:underline"><LogOut size={13} /> Log out</button>
+          <p className="sd-pick-type mt-1 text-xs">An Admin can grant it from Users and Roles.</p>
+          <button type="button" onClick={() => void signOut()} className="sd-pick-type mt-4 inline-flex items-center gap-1.5 text-xs font-medium hover:underline"><LogOut size={13} /> Log out</button>
         </div>
       </div>
     )
   }
 
   return (
-    <div className={`chooser relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${ghost ? 'chooser-in' : ''}`} style={ghost && !still ? { animationDelay: '300ms' } : undefined}>
-      <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--c-line)] bg-[var(--c-card)]/90 px-5 text-sm font-semibold backdrop-blur-md md:px-10">
-        <ShippingDeskLogo size={32} className="whitespace-nowrap text-[var(--c-ink)]" />
-        <div className="flex items-center gap-3">
-          <span className="hidden truncate font-medium text-[var(--c-mut)] sm:inline">{profile ? profile.name : '' /* final decisions: the name only, no role */}</span>
-          <ThemeMoonButton />
-          <button type="button" onClick={() => void signOut()} aria-label="Log out" title="Log out" className="text-[var(--c-mut)] hover:text-[var(--c-ink)]"><LogOut size={16} /></button>
+    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${ghost ? 'chooser-in' : ''}`} style={ghost && !still ? { animationDelay: '300ms' } : undefined}>
+      {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): one gradient across the page, the cards are frosted glass on it. */}
+      <div className="sd-pick-hero">
+        <header className="sd-pick-bar mx-auto flex h-16 w-full max-w-[1480px] shrink-0 items-center justify-between gap-3 px-5 text-sm font-semibold md:px-10">
+          <ShippingDeskLogo size={30} tone="dark" className="whitespace-nowrap text-white" />
+          <div className="flex items-center gap-2">
+            <span className="hidden truncate px-1 font-medium text-white/80 sm:inline">{profile ? profile.name : '' /* final decisions: the name only, no role */}</span>
+            <ThemeMoonButton />
+            <button type="button" onClick={() => void signOut()} aria-label="Log out" title="Log out" className="flex h-9 w-9 items-center justify-center"><LogOut size={16} /></button>
+          </div>
+        </header>
+        <div className="px-4 pb-8 pt-6 text-center md:pb-10 md:pt-12">
+          <h1 className="text-[28px] font-bold tracking-[-0.025em] text-white md:text-[34px]">Choose a company</h1>
+          <p className="sd-pick-sub mt-2 text-[15px]">Select where you want to work.</p>
         </div>
-      </header>
+      </div>
 
-      <main className="flex flex-1 flex-col items-center justify-center px-4 pb-20 pt-8 md:pt-10">
-        <h1 className="text-center text-[32px] font-extrabold tracking-[-0.025em]">Choose a company</h1>
-        <p className="mb-10 mt-2 text-center text-[15px] text-[var(--c-mut)]">Select where you want to work.</p>
-        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-7 md:flex-row">
+      <main className="relative flex flex-1 flex-col items-center px-4 pb-24">
+        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-4 md:flex-row md:gap-7">
           {cards.map((c, i) => {
             const isLast = !c.locked && !!c.id && c.id === lastId
             return (
@@ -151,42 +163,53 @@ export function CompanyChooserPage() {
                 data-last={isLast}
                 aria-disabled={!c.live}
                 onClick={() => open(c)}
-                className={`chooser-card chooser-card-pearl card-rise relative flex min-h-[340px] w-full flex-col overflow-hidden rounded-[24px] p-7 text-left md:h-[390px] md:w-[320px] ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
+                className={`chooser-card chooser-card-pearl card-rise relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
                 style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
-                <div className="relative z-10 flex items-center justify-between gap-2">
-                  <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-border bg-white p-2 shadow-sm">
+                <div className="relative z-10 flex items-start justify-between gap-2">
+                  {/* the whole logo always fits: a fixed plaque with the image contained inside its padding (was cut at the bottom) */}
+                  <span className="sd-pick-plaque shrink-0">
                     <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
                   </span>
-                  {c.locked && <Lock size={18} className="text-[var(--c-mut)]" aria-label="Locked" />}
+                  {c.locked && <Lock size={18} className="sd-pick-type mt-1" aria-label="Locked" />}
                   {isLast && (
-                    <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-bold text-accent">
+                    <span className="sd-pick-last mt-1 rounded-full px-2.5 py-1 text-[12px] font-semibold">
                       Last used
                     </span>
                   )}
                 </div>
 
-                <div className="relative z-10 mt-6">
-                  <span className="block text-[22px] font-extrabold tracking-[-0.02em] text-[var(--c-ink)]">
+                <div className="relative z-10 mb-5 mt-4 md:mb-0 md:mt-6">
+                  <span className="sd-pick-name block text-[20px] font-bold leading-[1.2] tracking-[-0.02em]">
                     {c.name}
                   </span>
-                  {/* Final decisions (Company picker): no extra info line on the cards */}
+                  {c.type && <span className="sd-pick-type mt-1.5 block text-[13px]">{c.type}</span>}
                 </div>
+                {c.points.length > 0 && (
+                  <ul className="relative z-10 mb-5 grid gap-2.5 md:mb-0 md:mt-6">
+                    {c.points.map((p) => (
+                      <li key={p} className="sd-pick-point flex items-center gap-2.5 text-[13.5px]">
+                        <span className="sd-pick-tick flex h-5 w-5 shrink-0 items-center justify-center rounded-full"><Check size={12} strokeWidth={3} /></span>
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
                 <span
-                  className={`relative z-10 mt-auto block w-full rounded-[12px] py-3 text-center text-[13.5px] ${
-                    c.live ? 'bg-accent font-bold text-accent-ink' : 'bg-surface-head font-semibold text-text-muted'
+                  className={`relative z-10 mt-auto block w-full rounded-[8px] py-3 text-center text-[14px] font-semibold ${
+                    c.live ? 'sd-pick-open' : 'sd-pick-closed'
                   }`}
                 >
-                  {c.locked ? 'No access' : c.live ? `Open ${c.name}` : 'Coming soon'}
+                  {c.locked ? 'No access' : c.live ? `Open ${c.short}` : 'Coming soon'}
                 </span>
               </button>
             )
           })}
         </div>
+        <p className="sd-pick-foot mt-8 text-center text-[13px]">You can switch company any time from the top bar.</p>
       </main>
-      <p className="absolute bottom-7 w-full text-center text-[12.5px] text-[var(--c-mut)]">You can switch company any time from the top bar.</p>
 
       {ghost && (
         <div className="login-out fixed inset-0 z-50" aria-hidden="true">

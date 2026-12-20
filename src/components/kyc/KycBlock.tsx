@@ -126,7 +126,7 @@ export function KycBlockSwitch() {
         </div>
         <button type="button" role="switch" aria-checked={s.on} disabled={busy} onClick={() => void flip()}
           className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${s.on ? 'bg-primary' : 'bg-surface-2 border border-line'}`}>
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${s.on ? 'left-[22px]' : 'left-0.5'}`} />
+          <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${s.on ? 'translate-x-5' : 'translate-x-0'}`} />
           <span className="sr-only">{s.on ? 'Turn off' : 'Turn on'}</span>
         </button>
       </div>

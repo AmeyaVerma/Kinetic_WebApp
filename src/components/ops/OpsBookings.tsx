@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { replay } from '../../lib/motionKit'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -354,6 +355,13 @@ export function OpsBookings() {
 
   // Show: the scopes on All, then (RKS) the three working lists that used to be tabs
   const showValue = view === 'all' ? scope : view
+  // RKS motion 33: the list fades in when the view picker changes (replay checks motionOn, so nothing for Kinetic or reduce motion)
+  const listRef = useRef<HTMLDivElement>(null)
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return }
+    replay(listRef.current, 'm-view-in', 200)
+  }, [view, scope])
   const showPick = (
     <label className="ops-cap flex items-center gap-2">{rksCo ? 'View' : 'Show'}
       <select className="ops-input" data-testid="show-pick" value={showValue} onChange={(e) => {
@@ -398,6 +406,7 @@ export function OpsBookings() {
       {err && <p className="ops-err">{err}</p>}
 
       {(view === 'bl' || view === 'release' || (rksCo && view === 'dsr')) && <div className="flex items-center">{showPick}</div>}
+      <div ref={listRef} className="space-y-4">
       {view === 'dsr' ? <OpsDsr /> : view === 'bl' ? <OpsBlPending onCount={setBlN} /> : view === 'release' ? <OpsReleaseHold onCount={setReleaseN} /> : <>
         {docsOnly && (
           <p className="ops-note flex items-center gap-2">
@@ -409,7 +418,7 @@ export function OpsBookings() {
         {nFilters > 0 && (
           <div className="flex flex-wrap items-center gap-1.5" data-testid="active-filters">
             {chips.map((c) => (
-              <span key={c.key} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[12px] text-text">
+              <span key={c.key} className="m-popin inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[12px] text-text">
                 {c.label}
                 <button type="button" aria-label={`Remove ${c.label}`} className="ml-0.5 text-text-muted hover:text-text" onClick={c.remove}>×</button>
               </span>
@@ -448,6 +457,7 @@ export function OpsBookings() {
           />
         </Card>
       </>}
+      </div>
 
       <RksBookingWizard
         open={wizardOpen}

@@ -14,17 +14,19 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { openReportProblem } from '../ui/ReportProblem'
+import { useExit } from '../ui/motionKit'
 
 const label = (i: NavItem) => i.labelFor?.rks ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
 
 /** A group of the menu (Finance, Control) as one button with a dropdown; the button names the page you are on when it is in the group. */
-function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
+export function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
   useEffect(() => { setOpen(false) }, [pathname])
+  const exit = useExit(open, 120)
   const current = items.find((i) => isOn(pathname, i.path))
   return (
     <div ref={box} className="relative">
@@ -32,8 +34,8 @@ function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
         className={`rks-nav-link ${current ? 'is-active' : ''}`}>
         {current ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      {open && (
-        <div role="menu" className="absolute left-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card">
+      {exit.show && (
+        <div role="menu" className={`absolute left-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
           {items.map((i) => {
             const Icon = i.icon
             return (
@@ -49,7 +51,8 @@ function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
   )
 }
 
-function ProfileMenu() {
+/** Fedrex (20 Dec) uses the same menu; it has no My requests page. */
+export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   const { user } = useRksNav()
   const { signOut, signOutForgetDevice } = useAuthStore()
   const nav = useNavigate()
@@ -58,32 +61,33 @@ function ProfileMenu() {
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
   useEffect(() => { setOpen(false) }, [pathname])
+  const exit = useExit(open, 120)
   if (!user) return null
   const initials = (user.name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const go = (to: string) => { setOpen(false); nav(to) }
   const item = 'flex w-full items-center gap-2 px-3 py-2.5 text-left text-fs-body font-medium text-text hover:bg-surface-head'
   return (
     <div ref={box} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-label="Profile menu" aria-expanded={open} className="rks-avatar" title={user.name ?? ''}>{initials}</button>
-      {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card">
-          <div className="border-b border-border px-3 py-2.5">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-label="Profile menu" aria-haspopup="menu" aria-expanded={open} className="rks-avatar" title={user.name ?? ''}>{initials}</button>
+      {exit.show && (
+        <div role="menu" aria-label="Profile menu" className={`absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
+          <div role="presentation" className="border-b border-border px-3 py-2.5">
             <p className="truncate text-fs-body font-semibold text-text">{user.name}</p>
             <p className="truncate font-mono text-fs-caption text-text-muted">{user.email}</p>
           </div>
           {!isStandalone() && (canPromptInstall() || isIos()) && (
-            <button onClick={() => { if (canPromptInstall()) { setOpen(false); void promptInstall() } }} className={item}>
+            <button role="menuitem" onClick={() => { if (canPromptInstall()) { setOpen(false); void promptInstall() } }} className={item}>
               <Download size={14} className="shrink-0" />
               <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-fs-caption font-normal text-text-muted">Tap Share, then Add to Home Screen.</span>}</span>
             </button>
           )}
-          <button onClick={() => go('/me')} className={item}>My page</button>
-          <button onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
-          <button onClick={() => go('/help')} className={item}>Help</button>
-          <button onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
-          <button onClick={() => go('/my-requests')} className={item}>My requests</button>
-          <button onClick={() => { setOpen(false); void signOut() }} className={`${item} border-t border-border`}><LogOut size={14} /> Log out</button>
-          <button onClick={() => { setOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh"
+          <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>
+          <button role="menuitem" onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
+          <button role="menuitem" onClick={() => go('/help')} className={item}>Help</button>
+          <button role="menuitem" onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
+          {!fedrex && <button role="menuitem" onClick={() => go('/my-requests')} className={item}>My requests</button>}
+          <button role="menuitem" onClick={() => { setOpen(false); void signOut() }} className={`${item} border-t border-border`}><LogOut size={14} /> Log out</button>
+          <button role="menuitem" onClick={() => { setOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh"
             className="flex w-full items-center px-3 pb-2.5 pl-[34px] text-left text-fs-caption text-text-muted hover:bg-surface-head hover:text-text">Also forget this device</button>
         </div>
       )}
@@ -91,8 +95,10 @@ function ProfileMenu() {
   )
 }
 
-/** RKS top bar (Ameya's glass design, 20 Dec): logo, main menu (Finance and Control as dropdowns), search, company, light or dark, warnings, bell, profile.
- *  On a phone the menu folds into the drawer, which keeps the full side menu. */
+/** RKS top bar (Ameya's glass design, 20 Dec), full width (Siddharth, 20 Dec):
+ *  logo and company switcher in the top-left corner, then the main menu (Finance and Control as dropdowns),
+ *  then a compact search and, in the top-right corner, light or dark, warnings, bell and profile.
+ *  On a phone the menu folds into the drawer, which keeps the full side menu, and the search takes its own row. */
 export function RksTopNav() {
   const { visible } = useRksNav()
   const { toggleSidebar } = useUiStore()
@@ -102,16 +108,18 @@ export function RksTopNav() {
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
         <button type="button" onClick={toggleSidebar} aria-label="Menu" className="rks-icon-btn inline-flex xl:hidden"><Menu size={20} /></button>
         <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="shrink-0"><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>
+        <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
+        <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
         <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
           {groups.map((g) => (!g.title || g.items.length === 1)
             ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link ${isActive ? 'is-active' : ''}`}>{label(i)}</NavLink>)
             : <NavGroup key={g.key} title={g.title} items={g.items} />)}
         </nav>
       </div>
-      {/* one search box: in the bar from a tablet up, on its own row under the bar on a phone */}
-      <div className="rks-search order-last flex w-full basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[17rem] md:flex-1 md:basis-auto md:pb-0"><GlobalSearch /></div>
+      {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}
+      <div className="rks-search order-last flex w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0"><GlobalSearch /></div>
+      {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}
       <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <CompanySwitcher />
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
         <RksWarnings />
         <RksNotifications />
@@ -120,4 +128,3 @@ export function RksTopNav() {
     </header>
   )
 }
-

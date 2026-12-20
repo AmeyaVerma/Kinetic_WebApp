@@ -3,6 +3,8 @@ import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Trash2 } from 'lucide-react'
+import { replay } from '../../lib/motionKit'
+import { RollFigure } from '../ff/RollFigure'
 import { supabase } from '../../lib/supabaseClient'
 import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -105,6 +107,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const dirty = useRef(false)
   const steps = useMemo(() => STEPS.filter((s) => s !== 'Rates' || admin), [admin])
   const name = steps[step]
+  // RKS motion 36: the step's content slides in sideways when the step changes (replay checks motionOn)
+  const stepBody = useRef<HTMLDivElement>(null)
+  const shownStep = useRef(step)
+  useEffect(() => {
+    if (shownStep.current === step) return
+    shownStep.current = step
+    replay(stepBody.current, 'm-slide-r', 260)
+  }, [step])
   const set = useCallback(<K extends keyof Form>(k: K, v: Form[K]) => { dirty.current = true; setForm((f) => ({ ...f, [k]: v })) }, [])
 
   // open: from a draft, or fresh (with the agent from an agent's page)
@@ -291,18 +301,18 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       }
     >
       <div className="bk space-y-4">
-        <ol className="flex flex-wrap gap-4" aria-label="Steps">
+        <ol className="bk-wizard-steps flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
               <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => need(x).length > 0)} onClick={() => go(i)} aria-current={i === step ? 'step' : undefined}>
-                <span className="bk-wizard-num">{i < step ? <Check size={12} aria-hidden="true" /> : i + 1}</span>{s}
+                <span className="bk-wizard-num">{i < step ? <Check size={12} className="m-tick" aria-hidden="true" /> : i + 1}</span>{s}
               </button>
             </li>
           ))}
         </ol>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
-          <div className="space-y-4">
+          <div ref={stepBody} className="space-y-4">
             {name === 'Basics' && (
               <BkCard title="Basics">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -534,7 +544,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
             </tbody>
           </table>
           </div>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell">{usd(tot('sell'))}</b>, buy <b className="amt-buy">{usd(tot('buy'))}</b>, payable to line <b className="amt-line">{usd(tot('paid'))}</b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate">{usd(tot('rebate'))}</b>, incentive <b className="amt-incentive">{usd(tot('incentive'))}</b>, profit (sell − buy − incentive) <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy'), tot('incentive')))}`}>{usd(agentProfit(tot('sell'), tot('buy'), tot('incentive')))}</b>. Buy should equal payable to line {sign} rebate (collect); a prepaid booking uses sell and buy only.</p>
+          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell"><RollFigure value={usd(tot('sell'))} /></b>, buy <b className="amt-buy"><RollFigure value={usd(tot('buy'))} /></b>, payable to line <b className="amt-line"><RollFigure value={usd(tot('paid'))} /></b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate"><RollFigure value={usd(tot('rebate'))} /></b>, incentive <b className="amt-incentive"><RollFigure value={usd(tot('incentive'))} /></b>, profit (sell − buy − incentive) <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy'), tot('incentive')))}`}><RollFigure value={usd(agentProfit(tot('sell'), tot('buy'), tot('incentive')))} /></b>. Buy should equal payable to line {sign} rebate (collect); a prepaid booking uses sell and buy only.</p>
         </>
       )}
     </BkCard>

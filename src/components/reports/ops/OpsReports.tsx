@@ -149,6 +149,8 @@ export function OpsReports() {
       )}
 
       {err && <p className="rounded-card border border-border bg-surface px-4 py-3 text-[12px] text-danger">{err}</p>}
+      {/* RKS animation 55: switching report cross-fades the report below */}
+      <div key={view} className="m-fade space-y-4">
       {view === 'nvocc' && kineticCo && <NvoccReports />}
       {view === 'group' && admin && <GroupVolumes fy={scope.fy} />}
       {view === 'mnr' && rksOnly && <MnrReportsTab />}
@@ -168,6 +170,7 @@ export function OpsReports() {
           {view === 'transit' && <TransitReport rows={data.rows} scope={scope} />}
         </>
       )}
+      </div>
     </div>
   )
 }

@@ -2,6 +2,14 @@ import type { ReactNode } from 'react'
 import { MetricCard } from '../../ui/MetricCard'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmtNum, nBookings } from './opsReportData'
+import { motionOn } from '../../../lib/motionKit'
+import { reducedMotion } from '../../ui/motion'
+
+/** RKS animation 54: chart bars and lines draw in 500 ms, easing out. Other companies keep recharts' default; reduce motion turns it off. */
+export function chartAnim(): { animationDuration?: number; animationEasing?: 'ease-out'; isAnimationActive?: boolean } {
+  if (typeof document !== 'undefined' && reducedMotion()) return { isAnimationActive: false }
+  return motionOn() ? { animationDuration: 500, animationEasing: 'ease-out' } : {}
+}
 
 /**
  * Charts for the operations reports. Colours come only from the --viz-* tokens (light and dark each have their own steps), in a
@@ -18,6 +26,19 @@ const tipItem = { color: 'var(--text-2)' }
 const legendFmt = (v: string) => <span style={{ color: 'var(--text-2)', fontSize: 12 }}>{v}</span>
 
 export interface Series { key: string; label: string; color: string }
+
+/** Test fix 20 Dec: the value axis was a fixed 60 px pulled 12 px left, so money axes (₹1,00,00,000) lost their first digits
+ *  ("00,000" on Finance > Overview). The axis is now as wide as its longest label, about 7.5 px a character at 12 px. */
+function axisWidth(data: object[], series: Series[], stacked: boolean): number {
+  let max = 0
+  for (const row of data as Record<string, unknown>[]) {
+    const vals = series.map((s) => Number(row[s.key]) || 0)
+    const v = stacked ? vals.reduce((a, b) => a + Math.max(0, b), 0) : Math.max(0, ...vals)
+    if (v > max) max = v
+  }
+  // the top tick can round up past the largest value, so allow one more digit group
+  return Math.max(32, Math.ceil(fmtNum(Math.round(max * 1.25)).length * 7.5) + 10)
+}
 
 /** A titled panel that holds one chart or table. */
 export function Panel({ title, note, right, children, className = '' }: { title: ReactNode; note?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
@@ -39,16 +60,16 @@ export function Bars({ data, x, series, height = 260, stacked = false }: { data:
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -12 }} barGap={2} barCategoryGap="22%">
+        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="22%">
           <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
           <XAxis dataKey={x} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={4} />
-          <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(v: number) => fmtNum(v)} />
+          <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} width={axisWidth(data, series, stacked)} tickFormatter={(v: number) => fmtNum(v)} />
           <Tooltip cursor={{ fill: 'var(--surface-head)' }} contentStyle={tipStyle} labelStyle={tipLabel} itemStyle={tipItem} formatter={(v) => fmtNum(Number(v))} />
           {series.length > 1 && <Legend iconType="square" iconSize={10} formatter={legendFmt} />}
           {series.map((s, i) => (
             <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} stackId={stacked ? 'a' : undefined}
               radius={stacked ? (i === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]) : [4, 4, 0, 0]} maxBarSize={36}
-              stroke={stacked ? 'var(--surface)' : undefined} strokeWidth={stacked ? 1 : 0} />
+              stroke={stacked ? 'var(--surface)' : undefined} strokeWidth={stacked ? 1 : 0} {...chartAnim()} />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -62,14 +83,14 @@ export function Trend({ data, x, series, height = 240 }: { data: object[]; x: st
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+        <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
           <XAxis dataKey={x} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={4} />
-          <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(v: number) => fmtNum(v)} />
+          <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} width={axisWidth(data, series, false)} tickFormatter={(v: number) => fmtNum(v)} />
           <Tooltip cursor={{ stroke: 'var(--border)' }} contentStyle={tipStyle} labelStyle={tipLabel} itemStyle={tipItem} formatter={(v) => fmtNum(Number(v))} />
           {series.length > 1 && <Legend iconType="plainline" iconSize={14} formatter={legendFmt} />}
           {series.map((s) => (
-            <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={{ r: 3, strokeWidth: 2, fill: 'var(--surface)' }} activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} />
+            <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={{ r: 3, strokeWidth: 2, fill: 'var(--surface)' }} activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} {...chartAnim()} />
           ))}
         </LineChart>
       </ResponsiveContainer>
@@ -85,13 +106,13 @@ export function RankBars({ items, color = VIZ[0], unit = 'TEU', limit = 10, onPi
   return (
     <ol className="space-y-2">
       {top.map((it, i) => (
-        <li key={it.label} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 text-[12px]">
+        <li key={it.label} className="keep-grid grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 text-[12px]">
           <span className="text-right font-mono text-[11px] text-text-muted">{i + 1}</span>
           <div className="min-w-0">
             {onPick
               ? <button type="button" onClick={() => onPick(it.label)} className="block max-w-full truncate text-left text-text hover:underline" title={it.label}>{it.label}</button>
               : <span className="block max-w-full truncate text-text" title={it.label}>{it.label}</span>}
-            <div className="mt-1 h-2 rounded bg-surface-head"><div className="h-2 rounded" style={{ width: `${Math.max(2, (it.value / max) * 100)}%`, background: color }} /></div>
+            <div className="mt-1 h-2 rounded bg-surface-head"><div className="m-scale-x h-2 rounded" style={{ width: `${Math.max(2, (it.value / max) * 100)}%`, background: color, animationDelay: `${i * 30}ms` }} /></div>
           </div>
           <span className="whitespace-nowrap text-right font-mono text-text">{fmtNum(it.value)} <span className="text-[10px] text-text-muted">{unit}</span>{it.sub && <span className="block text-[10px] text-text-muted">{it.sub}</span>}</span>
         </li>

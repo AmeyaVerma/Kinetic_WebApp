@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { create } from 'zustand'
 import { Check, AlertTriangle, X } from 'lucide-react'
+import { motionOn } from '../../lib/motionKit'
+import { MTick } from './motionKit'
 
 type Tone = 'plain' | 'ok' | 'error'
 interface ToastItem { id: number; text: string; tone: Tone }
@@ -31,15 +33,19 @@ const LOOK: Record<Tone, string> = {
 
 function One({ item }: { item: ToastItem }) {
   const drop = useToasts((s) => s.drop)
-  useEffect(() => { const t = setTimeout(() => drop(item.id), item.tone === 'error' ? 8000 : 2200); return () => clearTimeout(t) }, [item.id, item.tone, drop])
+  const life = item.tone === 'error' ? 8000 : 2200
+  useEffect(() => { const t = setTimeout(() => drop(item.id), life); return () => clearTimeout(t) }, [item.id, life, drop])
+  // Motion 12 (RKS): the ok tick draws itself, and a thin line along the bottom runs out over the toast's life
+  const [moving] = useState(motionOn)
   return (
-    <div role={item.tone === 'error' ? 'alert' : 'status'} className={`toast-up flex max-w-[min(92vw,420px)] items-start gap-2 rounded-[8px] px-4 py-2.5 text-[13px] font-medium shadow-lg ${LOOK[item.tone]}`}>
-      {item.tone === 'ok' && <Check size={15} className="mt-px shrink-0" aria-hidden="true" />}
+    <div role={item.tone === 'error' ? 'alert' : 'status'} className={`toast-up relative overflow-hidden flex max-w-[min(92vw,420px)] items-start gap-2 rounded-[8px] px-4 py-2.5 text-[13px] font-medium shadow-lg ${LOOK[item.tone]}`}>
+      {item.tone === 'ok' && (moving ? <MTick size={15} className="mt-px shrink-0" /> : <Check size={15} className="mt-px shrink-0" aria-hidden="true" />)}
       {item.tone === 'error' && <AlertTriangle size={15} className="mt-px shrink-0" aria-hidden="true" />}
       <span className="min-w-0 break-words">{item.text}</span>
       {item.tone === 'error' && (
         <button type="button" onClick={() => drop(item.id)} aria-label="Close" className="-mr-1 ml-1 shrink-0 rounded opacity-80 hover:opacity-100"><X size={15} /></button>
       )}
+      {moving && <span aria-hidden="true" className="m-timer pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-current opacity-40" style={{ '--m-dur': `${life}ms` } as CSSProperties} />}
     </div>
   )
 }

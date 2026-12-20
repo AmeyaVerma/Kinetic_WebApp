@@ -1,0 +1,194 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Sign-in pages and the company picker in the glass look (Siddharth, 20 Dec: "make the login screen and company choose
+   match ... the new ui style as rks and fedrex"). Same language as glass.css: gradient hero, glass cards, Inter,
+   12 px cards, 8 px fields and buttons. These screens sit outside the app shell (no html[data-tenant]), so the colours
+   here are set by the screen itself: .sd-auth[data-brand] for the sign-in pages (the company of the address), .sd-pick for
+   the picker (shared by all three companies). The globe, the sign-in to picker fade and the card motion are unchanged.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* ── Brand colours per address ── */
+.sd-auth { --au-acc: #083FB4; --au-acc-hover: #06318C; --au-link: #083FB4; --au-ring: rgba(8, 63, 180, 0.28);
+  --au-hero: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.62), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
+    linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
+  --au-bar: linear-gradient(90deg, #083FB4, #A71717);
+  --au-btn-dark: linear-gradient(90deg, #3B6FE0, #C22D24);
+  --au-link-dark: #7BA8FF;
+  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(8, 63, 180, 0.40), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(167, 23, 23, 0.28), transparent 70%),
+    radial-gradient(640px 420px at 70% 95%, rgba(8, 63, 180, 0.22), transparent 70%), #060B1A;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+.sd-auth[data-brand='kinetic'] { --au-acc: #0F766E; --au-acc-hover: #0D6B64; --au-link: #0F766E; --au-ring: rgba(15, 118, 110, 0.28);
+  --au-hero: radial-gradient(680px 320px at 88% -15%, rgba(45, 212, 191, 0.38), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(15, 118, 110, 0.85), transparent 72%),
+    linear-gradient(125deg, #062424 0%, #0F5F59 55%, #0B2B2B 100%);
+  --au-bar: linear-gradient(90deg, #0F766E, #2DD4BF);
+  --au-btn-dark: linear-gradient(90deg, #14B8A6, #0F766E);
+  --au-link-dark: #5EEAD4;
+  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(20, 184, 166, 0.30), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(15, 118, 110, 0.26), transparent 70%), #05100F;
+}
+.sd-auth[data-brand='fedrex'] { --au-acc: #B45309; --au-acc-hover: #92400E; --au-link: #B45309; --au-ring: rgba(180, 83, 9, 0.28);
+  --au-hero: radial-gradient(680px 320px at 88% -15%, rgba(239, 68, 68, 0.45), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(245, 158, 11, 0.70), transparent 72%),
+    linear-gradient(125deg, #2A1A0B 0%, #8A4A0C 55%, #6D1D14 100%);
+  --au-bar: linear-gradient(90deg, #F59E0B, #EF4444);
+  --au-btn-dark: linear-gradient(90deg, #F59E0B, #DC2626);
+  --au-link-dark: #FBBF24;
+  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(245, 158, 11, 0.26), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(220, 38, 38, 0.22), transparent 70%), #120B05;
+}
+
+/* ShippingDesk's own sign-in (shippingdesk.in): navy to teal glass from the ShippingDesk mark, no company colour (Siddharth, 20 Dec) */
+.sd-auth[data-brand='desk'] { --au-acc: #0F4C6E; --au-acc-hover: #0C3E5A; --au-link: #0E7C74; --au-ring: rgba(14, 124, 116, 0.25);
+  --au-hero: radial-gradient(700px 340px at 85% -10%, rgba(45, 212, 191, 0.32), transparent 68%),
+    radial-gradient(640px 360px at 10% 110%, rgba(30, 64, 175, 0.55), transparent 72%),
+    linear-gradient(135deg, #071426 0%, #0B2A4A 48%, #0D5A5A 100%);
+  --au-bar: linear-gradient(90deg, #1E3A8A, #14B8A6);
+  --au-btn: linear-gradient(90deg, #12366E, #0F766E);
+  --au-btn-dark: linear-gradient(90deg, #2563EB, #14B8A6);
+  --au-link-dark: #5EEAD4;
+  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(37, 99, 235, 0.28), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(20, 184, 166, 0.22), transparent 70%),
+    radial-gradient(640px 420px at 70% 95%, rgba(30, 64, 175, 0.18), transparent 70%), #050B14;
+}
+
+/* ── Page: one gradient across the whole screen (light: the brand gradient; dark: the deeper aurora). Siddharth 20 Dec 1:44 PM:
+   "make the whole bg gradient and add the sign in and company choosers as glass". The globe side and the form side share it. ── */
+.sd-auth { background: var(--au-hero); background-attachment: fixed; color: #FFFFFF; }
+.dark .sd-auth { background: var(--au-aurora); background-attachment: fixed; }
+.sd-auth-hero { background: transparent; }
+
+/* the form sits on frosted glass, white text, in both modes */
+.sd-auth-card {
+  position: relative; border-radius: 20px; padding: 34px 30px 30px; color: #FFFFFF;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 24px 60px rgba(2, 8, 23, 0.35);
+}
+.dark .sd-auth-card { background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03)); border-color: rgba(255, 255, 255, 0.14); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .sd-auth-card { -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%); }
+}
+.sd-auth-card :is(h2) { color: #FFFFFF; }
+
+/* fields: glass too */
+.sd-auth-input {
+  width: 100%; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.10); color: #FFFFFF;
+  padding: 11px 12px; transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.sd-auth-input::placeholder { color: rgba(255, 255, 255, 0.55); }
+.sd-auth-input:focus { outline: none; background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.60); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14); }
+.sd-auth-input:-webkit-autofill { -webkit-text-fill-color: #FFFFFF; transition: background-color 9999s ease 0s; }
+.sd-auth-label { color: rgba(255, 255, 255, 0.85); }
+
+/* the sign-in button: the brand gradient, bright on the glass */
+.sd-auth-btn { background: var(--au-btn-dark); color: #FFFFFF; box-shadow: 0 8px 24px rgba(2, 8, 23, 0.35); }
+.sd-auth-btn:hover:not(:disabled) { filter: brightness(1.1); }
+
+/* links and small text on the glass */
+.sd-auth :is(.text-accent) { color: var(--au-link-dark); }
+.sd-auth .bg-accent-tint { background: rgba(255, 255, 255, 0.14); }
+.sd-auth input[type='checkbox'] { accent-color: var(--au-link-dark); }
+.sd-auth-muted, .sd-auth-card :is(.text-text-muted) { color: rgba(255, 255, 255, 0.72); }
+.sd-auth-card :is(.hover\:text-text):hover { color: #FFFFFF; }
+.sd-auth-card :is(.text-danger, .text-accent-coral) { color: #FECACA; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Company picker: one look for all three companies (Siddharth 39). Neutral navy glass hero with the title, glass cards below it (no company colour).
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+.sd-pick {
+  /* ShippingDesk's own screen: navy to teal glass from the ShippingDesk mark, no company colour (Siddharth, 20 Dec) */
+  --pk-hero: radial-gradient(700px 340px at 85% -10%, rgba(45, 212, 191, 0.32), transparent 68%),
+    radial-gradient(640px 360px at 10% 110%, rgba(30, 64, 175, 0.55), transparent 72%),
+    linear-gradient(135deg, #071426 0%, #0B2A4A 48%, #0D5A5A 100%);
+  --pk-acc: #1E3A8A; --pk-acc-hover: #172E6E;
+  --c-acc: #1E3A8A;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  background: var(--pk-hero); background-attachment: fixed; color: #FFFFFF;
+}
+.dark .sd-pick {
+  --c-acc: #5EEAD4;
+  background:
+    radial-gradient(780px 440px at 10% 0%, rgba(37, 99, 235, 0.28), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(20, 184, 166, 0.22), transparent 70%),
+    radial-gradient(760px 460px at 80% 95%, rgba(30, 64, 175, 0.20), transparent 70%),
+    #050B14;
+  color: #F8FAFC;
+}
+.sd-pick-hero { background: transparent; color: #FFFFFF; }
+.sd-pick-bar { color: #FFFFFF; }
+.sd-pick-bar :is(button, a) { color: rgba(255, 255, 255, 0.88); }
+.sd-pick-bar :is(button, a):hover { color: #FFFFFF; background-color: rgba(255, 255, 255, 0.12); }
+.sd-pick-bar :is(button, a) { border-radius: 8px; }
+.sd-pick-sub { color: rgba(255, 255, 255, 0.78); }
+
+/* cards: frosted glass on the gradient, white text, in both modes */
+.sd-pick .chooser-card-pearl {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06)); border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 24px 60px rgba(2, 8, 23, 0.30);
+}
+.dark .sd-pick .chooser-card-pearl { background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03)); border-color: rgba(255, 255, 255, 0.14); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .sd-pick .chooser-card-pearl { -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%); }
+}
+/* no line along the top edge of the cards (Siddharth, 20 Dec) */
+.sd-pick .chooser-rings { border-color: rgba(255, 255, 255, 0.07); box-shadow: 0 0 0 36px rgba(255, 255, 255, 0.025), 0 0 0 72px rgba(255, 255, 255, 0.015); }
+.sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.40); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 30px 70px rgba(2, 8, 23, 0.40); }
+.sd-pick .chooser-card:focus-visible { outline-color: #FFFFFF; }
+
+/* the logo plaque: white in both modes so every logo keeps its own colours; the logo always fits whole */
+.sd-pick-plaque { display: flex; align-items: center; justify-content: center; width: 132px; height: 64px; padding: 10px 12px;
+  border-radius: 12px; background: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 6px 18px rgba(2, 8, 23, 0.25); overflow: visible; }
+.sd-pick-plaque > img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
+
+.sd-pick-name { color: #FFFFFF; }
+.sd-pick-type { color: rgba(255, 255, 255, 0.72); }
+.sd-pick-open { background: linear-gradient(90deg, #2563EB, #14B8A6); color: #FFFFFF; box-shadow: 0 8px 22px rgba(2, 8, 23, 0.30); }
+.sd-pick .chooser-card:not([aria-disabled='true']):hover .sd-pick-open { filter: brightness(1.1); }
+.sd-pick-closed { background: rgba(255, 255, 255, 0.10); color: rgba(255, 255, 255, 0.70); }
+.sd-pick-last { background: rgba(255, 255, 255, 0.16); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.30); }
+.sd-pick-foot { color: rgba(255, 255, 255, 0.70); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Light mode: white frosted glass, 62% white with a strong blur so the gradient shows through (Siddharth 2:07 PM: "less white on the cards so the background is visible but blurred"; earlier 1:52 PM: "decrease glass transparency, white just like rks's").
+   The gradient stays behind; the sign-in card and the company cards are near-solid white with dark text. Dark mode keeps the glass.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html:not(.dark) .sd-auth-card {
+  color: #0F172A; background: rgba(255, 255, 255, 0.62); border-color: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 24px 60px rgba(2, 8, 23, 0.28);
+}
+html:not(.dark) .sd-auth-card :is(h2) { color: #0F172A; }
+html:not(.dark) .sd-auth-label { color: #1E293B; }
+html:not(.dark) .sd-auth-muted, html:not(.dark) .sd-auth-card :is(.text-text-muted) { color: #334155; }
+html:not(.dark) .sd-auth-card :is(.hover\:text-text):hover { color: #0F172A; }
+html:not(.dark) .sd-auth-card :is(.text-danger, .text-accent-coral) { color: #B42318; }
+html:not(.dark) .sd-auth-card :is(.text-accent) { color: var(--au-link); }
+html:not(.dark) .sd-auth-card .bg-accent-tint { background: color-mix(in srgb, var(--au-acc) 12%, transparent); }
+html:not(.dark) .sd-auth-card input[type='checkbox'] { accent-color: var(--au-acc); }
+html:not(.dark) .sd-auth-input { background: #FFFFFF; border-color: #CBD5E1; color: #0F172A; }
+html:not(.dark) .sd-auth-input::placeholder { color: #94A3B8; }
+html:not(.dark) .sd-auth-input:focus { background: #FFFFFF; border-color: var(--au-acc); box-shadow: 0 0 0 3px var(--au-ring); }
+html:not(.dark) .sd-auth-input:-webkit-autofill { -webkit-text-fill-color: #0F172A; }
+
+html:not(.dark) .sd-pick .chooser-card-pearl {
+  background: rgba(255, 255, 255, 0.62); border-color: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 24px 60px rgba(2, 8, 23, 0.28);
+}
+html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.70); box-shadow: 0 30px 70px rgba(2, 8, 23, 0.36); }
+html:not(.dark) .sd-pick .chooser-card:focus-visible { outline-color: #FFFFFF; }
+html:not(.dark) .sd-pick .chooser-rings { border-color: rgba(255, 255, 255, 0.25); box-shadow: 0 0 0 36px rgba(255, 255, 255, 0.10), 0 0 0 72px rgba(255, 255, 255, 0.06); }
+html:not(.dark) .sd-pick .sd-pick-plaque { border-color: #E2E8F0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
+html:not(.dark) .sd-pick-name { color: #0F172A; }
+html:not(.dark) .sd-pick-type { color: #334155; }
+html:not(.dark) .sd-pick-closed { background: #F1F5F9; color: #64748B; }
+html:not(.dark) .sd-pick-last { background: #EEF2FB; color: #1E3A8A; border-color: rgba(30, 58, 138, 0.20); }
+
+/* what each company's workspace holds, on the picker cards (Siddharth, 20 Dec) */
+.sd-pick-point { color: rgba(255, 255, 255, 0.88); }
+.sd-pick-tick { background: rgba(45, 212, 191, 0.18); color: #5EEAD4; }
+html:not(.dark) .sd-pick-point { color: #1E293B; }
+html:not(.dark) .sd-pick-tick { background: rgba(255, 255, 255, 0.75); color: #0F766E; }

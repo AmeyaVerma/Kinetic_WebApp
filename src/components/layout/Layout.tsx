@@ -16,7 +16,7 @@ import { RksTopbar } from './RksTopbar'
 import { RksTopNav } from './RksTopNav'
 import { HeroSlotContext } from '../ui/heroSlot'
 import { FedrexSidebar } from './FedrexSidebar'
-import { FedrexTopbar } from './FedrexTopbar'
+import { FedrexTopNav } from './FedrexTopNav'
 import { useUiStore } from '../../store/useUiStore'
 import { applySavedTheme, resyncSavedTheme } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -30,6 +30,8 @@ import { KycBanner } from './KycBanner'
 import { BlAutoSync } from './BlAutoSync'
 import { NoDuesBanner } from './NoDuesBanner'
 import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
+import { BackToTop, TopBanners, useStickyHeadShadow } from './MotionExtras'
+import { fullWidthShell } from './shellPrefs'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
@@ -54,9 +56,13 @@ export function Layout() {
   useEffect(() => {
     document.documentElement.dataset.company = 'rks' // K4: both companies wear the RKS look; `kind` still decides content
     // Final decisions (Shell): RKS's own colours (blue #0A3FB4, red #EC3501, navy rail) apply to RKS alone
-    if (kind === 'rks') document.documentElement.dataset.tenant = 'rks'
+    // Fedrex (Siddharth 20 Dec): the same glass layout as RKS, in the Fedrex logo colours (styles/fedrex-glass.css)
+    if (kind === 'rks' || kind === 'fedrex') document.documentElement.dataset.tenant = kind
     else delete document.documentElement.dataset.tenant
-    return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant }
+    // Siddharth, 20 Dec: RKS and Fedrex fill the whole screen (styles/full-width.css); Kinetic keeps its centred page
+    if (fullWidthShell(kind)) document.documentElement.dataset.shell = 'full'
+    else delete document.documentElement.dataset.shell
+    return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant; delete document.documentElement.dataset.shell }
   }, [kind])
   const companyId = useAuthStore((s) => s.activeCompanyId)
   useEffect(() => { if (user && kind !== 'fedrex') void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
@@ -101,7 +107,7 @@ export function Layout() {
 
   // RKS glass design (Ameya, 20 Dec): the page title row and Home's figures sit in the gradient hero under the top bar.
   // The bar is see-through over the hero and takes its own glass once the page scrolls.
-  const glass = kind === 'rks'
+  const glass = kind === 'rks' || kind === 'fedrex'
   const [heroEl, setHeroEl] = useState<HTMLElement | null>(null)
   const [stuck, setStuck] = useState(false)
   // the hero runs up under the bar, by the bar's own height (one row on a computer, two on a phone with the search row)
@@ -121,6 +127,9 @@ export function Layout() {
     return () => window.removeEventListener('scroll', on)
   }, [glass])
 
+  // Motion 65 (RKS): sticky table headers get a soft shadow once their box is scrolled
+  useStickyHeadShadow()
+
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const maint = useMaintenance(true)
@@ -131,13 +140,16 @@ export function Layout() {
     <div className={`flex min-h-screen bg-bg font-sans text-text ${glass ? 'rks-app' : ''}`}>
       <UnreachableOverlay />
       <TopProgress />
+      {/* Motion 72, 73 (RKS): sign-out warning and connection banner; 64: Back to top */}
+      {(rksLook || kind === 'fedrex') && <TopBanners />}
+      {(rksLook || kind === 'fedrex') && <BackToTop />}
       <StartScreen />
       <CompanyIntro />
-      {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar drawerOnly={glass} />}
+      {kind === 'fedrex' ? <FedrexSidebar drawerOnly /> : <RksSidebar drawerOnly={glass} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}><RksTopNav /></div>}
+        {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}>{kind === 'fedrex' ? <FedrexTopNav /> : <RksTopNav />}</div>}
         {glass && user && <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}><div ref={setHeroEl} className="rks-hero-slot" /></section>}
-        {user && !glass && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
+        {user && !glass && <RksTopbar user={user} />}
         {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {rksLook && !previewAs && <KycBanner />}
         {!previewAs && <BlAutoSync />}
@@ -149,7 +161,10 @@ export function Layout() {
           </div>
         )}
         <HeroSlotContext.Provider value={glass ? heroEl : null}>
-        <main className={`mx-auto w-full max-w-[1480px] flex-1 px-4 lg:p-page ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6'}`}>
+        {/* RKS and Fedrex: no width cap, side padding from full-width.css (Siddharth, 20 Dec). Kinetic: the old centred 1480 px page */}
+        <main className={fullWidthShell(kind)
+          ? `app-main w-full min-w-0 flex-1 ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6 lg:py-page'}`
+          : `mx-auto w-full max-w-[1480px] flex-1 px-4 lg:p-page ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6'}`}>
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
             {bounced && bounced !== pathname && (
               <div role="status" className="mb-4 rounded-card border border-border bg-surface-head px-3 py-2 text-fs-body text-text-muted" data-testid="no-access-note">
@@ -164,7 +179,7 @@ export function Layout() {
             <UndoBar />
             <AskTextHost />
             {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
-            {rksLook && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemHost /><ReportProblemButton /></>}
+            {(rksLook || kind === 'fedrex') && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemHost /><ReportProblemButton /></>}
           </ErrorBoundary>
         </main>
         </HeroSlotContext.Provider>

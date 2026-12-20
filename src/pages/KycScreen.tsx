@@ -7,6 +7,9 @@ import { useAuthStore } from '../store/useAuthStore'
 import { forgetKycCache } from '../lib/staffKyc'
 import { useFfKind } from '../lib/company'
 import { askText } from '../components/ui/askText'
+import { MTick } from '../components/ui/motionKit'
+import { motionOn } from '../lib/motionKit'
+import { KycProgress } from '../components/kyc/KycProgress'
 
 /**
  * The only screen a Pending KYC or Rejected employee sees. They give their PAN and Aadhaar numbers (only the last four Aadhaar digits are ever shown
@@ -98,6 +101,7 @@ export function KycScreen({ onSignOut, inApp = false }: { onSignOut?: () => void
   }
 
   const ready = SLOTS.filter((s) => s[2]).every((s) => slots.has(s[0])) && !!kyc?.pan && !!kyc?.aadhaar_last4
+  const required = SLOTS.filter((s) => s[2])
   return (
     <div className={inApp ? '' : 'flex min-h-screen items-start justify-center bg-bg p-6'}>
       <Card className="w-full max-w-2xl space-y-5 p-6">
@@ -121,6 +125,8 @@ export function KycScreen({ onSignOut, inApp = false }: { onSignOut?: () => void
         <p className="text-[11px] text-muted">Only the last four digits of your Aadhaar number are kept and shown. The full number is never stored.</p>
 
         <div className="space-y-2">
+          {/* RKS animation 58: how many of the required documents are in, as a bar that fills */}
+          <KycProgress have={required.filter((s) => slots.has(s[0])).length} need={required.length} />
           {SLOTS.map(([key, label, required]) => {
             const waiting = changes.find((c) => c.slot === key && c.status === 'Pending')
             const lastNo = changes.find((c) => c.slot === key && c.status !== 'Withdrawn')
@@ -131,7 +137,7 @@ export function KycScreen({ onSignOut, inApp = false }: { onSignOut?: () => void
             <div key={key} className="flex flex-wrap items-center gap-3 rounded-btn border border-line px-3 py-2.5">
               <p className="min-w-[14rem] flex-1 text-sm text-heading">{label}{required ? ' *' : ' (optional)'}
                 {lastNo?.status === 'Rejected' && !waiting && <span className="block text-[11px] text-accent-coral">Your last request was rejected{lastNo.reject_reason ? `: ${lastNo.reject_reason}` : ''}.</span>}</p>
-              <span className={`text-xs font-semibold ${slots.has(key) ? 'text-primary' : 'text-muted'}`}>{waiting ? `${waiting.action === 'replace' ? 'Replace' : 'Remove'} waiting for an Admin` : slots.has(key) ? 'Uploaded' : 'Missing'}</span>
+              <span className={`inline-flex items-center gap-1 text-xs font-semibold ${slots.has(key) ? 'text-primary' : 'text-muted'}`}>{slots.has(key) && !waiting && motionOn() && <MTick size={12} />}{waiting ? `${waiting.action === 'replace' ? 'Replace' : 'Remove'} waiting for an Admin` : slots.has(key) ? 'Uploaded' : 'Missing'}</span>
               {freeUpload && <label className="cursor-pointer rounded-btn border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-2">{busy === key ? 'Uploading…' : slots.has(key) ? 'Replace' : 'Upload'}<input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { void upload(key, e.target.files?.[0]); e.target.value = '' }} /></label>}
               {viaAdmin && waiting && <button type="button" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium hover:bg-surface-2" onClick={() => void withdraw(waiting.id)}>Take back</button>}
               {viaAdmin && !waiting && <>

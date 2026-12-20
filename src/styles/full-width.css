@@ -1,0 +1,68 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Full-width shell (Siddharth, 20 Dec): RKS and Fedrex use the whole screen at every desktop size.
+   Layout sets html[data-shell='full'] for RKS and Fedrex only; Kinetic keeps its centred page.
+   One side padding for the top bar, the hero and the page, so their left edges line up at any width:
+   16 px on a phone, about 2% of the screen on a computer, never more than 40 px.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-shell='full'] { --shell-pad: clamp(16px, 2vw, 40px); }
+
+/* the page area: no cap, edge to edge with the shell padding */
+html[data-shell='full'] main.app-main { max-width: none; margin-left: 0; margin-right: 0; padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
+
+/* RKS top bar and hero: no cap either */
+html[data-shell='full'][data-tenant='rks'] .rks-topnav,
+html[data-shell='full'][data-tenant='rks'] .rks-hero-slot { max-width: none; margin-left: 0; margin-right: 0; padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
+
+/* Fedrex top bar lines up with its page */
+html[data-shell='full'] .fedrex-topbar { padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
+
+/* Enforced for every page, so a new page can't bring a width cap back:
+   a page's own outer box, and a centred box directly inside it, always take the full width.
+   Pop-ups, dialogs and anything fixed or absolute keep their own width, and so does a paper preview marked .keep-width
+   (an invoice drawn at A4 size, for example). */
+html[data-shell='full'] main.app-main .page-in > :not(.fixed):not(.absolute):not([role='dialog']):not(.keep-width),
+html[data-shell='full'] main.app-main .page-in > * > :is([class*='mx-auto'][class*='max-w-']):not(.fixed):not(.absolute):not([role='dialog']):not(.keep-width) { max-width: none; }
+
+/* The company switcher sits on the left beside the logo (.shell-tools-left): from a tablet up its list opens to the right of the button.
+   On a phone it keeps opening leftwards. Light or dark, warnings, bell and profile are in the top-right corner and open leftwards as before. */
+@media (min-width: 640px) {
+  html[data-shell='full'] .shell-tools-left > * > .absolute.right-0 { right: auto; left: 0; }
+}
+/* a thin line between the tools and the menu */
+html[data-shell='full'][data-tenant='rks'] .rks-topnav .shell-tools-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
+
+/* RKS top bar on a computer: one row at every width. From 1280 px the menu shows, so the search shrinks first (never under 9rem)
+   and, up to 1535 px, the company button shows its short code (RKS) instead of the full name. */
+@media (min-width: 768px) {
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav { flex-wrap: nowrap; }
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav .rks-search { min-width: 9rem; }
+}
+@media (min-width: 1280px) and (max-width: 1535px) {
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav-tools > div > button > span.sm\:inline { display: none; }
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav-tools > div > button > span.sm\:hidden { display: inline; }
+}
+
+/* Fedrex uses the same glass top bar as RKS (fedrex-glass.css): the same full-width rules apply (20 Dec) */
+html[data-shell='full'][data-tenant='fedrex'] .rks-topnav,
+html[data-shell='full'][data-tenant='fedrex'] .rks-hero-slot { max-width: none; margin-left: 0; margin-right: 0; padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
+html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .shell-tools-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
+@media (min-width: 768px) {
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav { flex-wrap: nowrap; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .rks-search { min-width: 9rem; }
+}
+@media (min-width: 1280px) and (max-width: 1535px) {
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav-tools > div > button > span.sm\:inline { display: none; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav-tools > div > button > span.sm\:hidden { display: inline; }
+}
+
+/* Fedrex has more menu items than RKS: from 1280 to 1535 px the menu links, the CFS picker and the search tighten up so the bar
+   stays on one row without anything running under the search (20 Dec, after the icons moved to the top right). */
+@media (min-width: 1280px) and (max-width: 1535px) {
+  html[data-shell='full'] .rks-topnav .shell-tools-sep { display: none; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .rks-nav-link { padding: 0 6px; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav nav { gap: 0; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .fx-cfs { padding: 0 8px; gap: 4px; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .fx-cfs > svg { display: none; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .rks-search { min-width: 7rem; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav > div:first-child { gap: 10px; }
+}

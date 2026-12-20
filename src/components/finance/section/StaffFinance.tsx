@@ -42,7 +42,7 @@ export function AgeStrip({ data, active, onPick, money = true }: { data: Ageing[
   const total = data.reduce((s, d) => s + (money ? d.inr : d.count), 0)
   return (
     <div className="space-y-2.5">
-      <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-surface-head">
+      <div className="m-scale-x flex h-3.5 w-full overflow-hidden rounded-full bg-surface-head">
         {data.map((d, i) => {
           const v = money ? d.inr : d.count
           return v > 0 ? <button key={d.bucket} type="button" title={`${d.bucket}: ${money ? inr(d.inr) : d.count}`} onClick={() => onPick?.(active === d.bucket ? null : d.bucket)}

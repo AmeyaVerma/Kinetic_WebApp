@@ -153,6 +153,10 @@ export function InvoiceEditor({
   const [currencies, setCurrencies] = useState<string[]>(['INR', 'USD'])
   const [heldBy, setHeldBy] = useState('')
   const [lines, setLines] = useState<EditorLine[]>(prefillLines ?? [])
+  // RKS animation 43: a line added after the editor first showed its lines slides in (keys known at first show stay still)
+  const seenKeys = useRef<Set<string> | null>(null)
+  useEffect(() => { if (!seenKeys.current && lines.length) seenKeys.current = new Set(lines.map((l) => l.key)) }, [lines])
+  const newLine = (k: string) => (seenKeys.current && !seenKeys.current.has(k) ? 'm-rise' : '')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -573,7 +577,7 @@ export function InvoiceEditor({
           )
           const field = (label: string, el: ReactNode) => <label className="block min-w-0"><span className="mb-0.5 block text-[12px] text-muted">{label}</span>{el}</label>
           return (
-            <li key={l.key} className="rounded-card border border-line bg-surface p-3">
+            <li key={l.key} className={`rounded-card border border-line bg-surface p-3 ${newLine(l.key)}`}>
               <div className="flex items-start gap-2">
                 <span className="mt-1 text-[12px] text-muted">{i + 1}.</span>
                 <div className="min-w-0 flex-1">
@@ -628,7 +632,7 @@ export function InvoiceEditor({
               const c = calcLine(l, currency, taxType, rks)
               const same = isRks ? l.currency === 'INR' : l.currency === currency
               return (
-                <tr key={l.key} className="border-b border-line align-middle">
+                <tr key={l.key} className={`border-b border-line align-middle ${newLine(l.key)}`}>
                   <td className="px-2 py-2">
                     {/* 17 Dec (Siddharth): the item name can be changed for this invoice only; the Invoice Items master keeps its own name */}
                     {locked ? <p className="text-[13px] text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-48 rounded-input border border-line bg-surface px-2 py-1 text-[13px] text-heading focus:border-primary focus:outline-none" />}

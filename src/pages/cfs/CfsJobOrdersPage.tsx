@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { useYard } from '../../lib/cfs/yard'
-import { stageOf, stageTone, daysBetween, todayIso } from '../../lib/cfs/core'
+import { stageOf, stageTone, daysBetween, todayIso, fmtDate } from '../../lib/cfs/core'
 import { Chip, ExportBar, Pills, Table, Tag, Td, Tr, useCan, ErrorLine } from '../../components/cfs/ui'
 
 type F = 'all' | 'Enbloc' | 'DPD' | 'Non-DPD' | 'MSWC' | 'DRT' | 'notmailed' | 'pending' | 'month' | 'hold'
@@ -37,7 +37,7 @@ export function CfsJobOrdersPage() {
             <Tr key={j.id} onClick={() => nav(`/cfs/job-orders/${j.id}`)}>
               <Td bold>{j.jo_no}</Td><Td>{j.bl_no || j.edi_ref}</Td><Td>{j.customer_name}</Td><Td><Tag>{j.source}</Tag></Td>
               <Td><Chip tone={TYPE_TONE[j.jo_type]}>{j.jo_type}</Chip></Td><Td>{j.partner_code}</Td><Td right>{byJo.get(j.id)?.length ?? 0}</Td>
-              <Td><span className={late ? 'font-semibold text-er' : ''}>{j.eta ?? ''}</span></Td>
+              <Td><span className={late ? 'font-semibold text-er' : ''}>{fmtDate(j.eta)}</span></Td>
               <Td><span className="inline-flex items-center gap-1.5"><Chip tone={j.hold ? 'amber' : stageTone(s)}>{j.hold ? 'On hold' : s}</Chip></span></Td>
             </Tr>
           )
