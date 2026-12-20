@@ -30,3 +30,5 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   gradient button; logo plaques stay white so logos keep their own colours.
 - 1:52 PM IST, his words: "decrease glass transpecny, white just like rks's": in light mode the sign-in card and the company cards are 94% white
   with dark text and white fields (like RKS's white cards), on the same gradient. Dark mode keeps the frosted glass.
+- 1:53 PM IST (his screenshot): no line along the top of the picker cards; cards taller on desktop, filling down the page
+  (height clamp(340px, 100vh - 330px, 540px)).
