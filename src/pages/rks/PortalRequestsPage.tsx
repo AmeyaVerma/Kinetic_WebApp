@@ -43,8 +43,8 @@ export function PortalRequestsPage() {
     <div className="space-y-5">
       <PageHeader title="Portal requests" subtitle="Questions customers and agents sent from the portals. Internal notes never reach them."
         actions={<div className="flex gap-1">{(['Open', 'Closed'] as const).map((s) => (
-          <Button key={s} variant={!asking && status === s ? 'primary' : 'secondary'} onClick={() => { setAsking(false); setStatus(s); setOpenId(null) }}>{s}</Button>
-        ))}<Button variant={asking ? 'primary' : 'secondary'} onClick={() => setAsking(true)}>Documents asked</Button></div>} />
+          <Button key={s} variant={!asking && status === s ? 'primary' : 'secondary'} aria-pressed={!asking && status === s} onClick={() => { setAsking(false); setStatus(s); setOpenId(null) }}>{s}</Button>
+        ))}<Button variant={asking ? 'primary' : 'secondary'} aria-pressed={asking} onClick={() => setAsking(true)}>Documents asked</Button></div>} />
       {err && <p className="text-fs-body text-danger" role="alert">{err}</p>}
       {asking ? <StaffDocAsks onOpenThread={(id, closed) => { setAsking(false); setStatus(closed ? 'Closed' : 'Open'); setOpenId(id) }} />
         : !threads ? <Loading /> : (

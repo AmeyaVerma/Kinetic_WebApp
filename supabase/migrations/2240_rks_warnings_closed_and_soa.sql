@@ -155,3 +155,15 @@ begin
 end $$;
 revoke all on function public.rks_gstin_lookup_on() from public, anon;
 grant execute on function public.rks_gstin_lookup_on() to authenticated;
+
+-- 5. The bell's live alerts (rks_alerts) had the same gap: closed bookings 001 and 006 showed "ETA passed ... no container is marked
+--    discharged yet". Every booking filter there reads `coalesce(f.lc_closed, false) = false` (10 places, all on alias f); each now
+--    also needs closed_at empty. Patched in place, as 0681 did, so nothing else in the function changes. Safe to run twice.
+do $$
+declare d text;
+begin
+  d := pg_get_functiondef('public.rks_alerts()'::regprocedure);
+  if d like '%f.closed_at is null%' then return; end if;
+  d := replace(d, 'coalesce(f.lc_closed, false) = false', 'coalesce(f.lc_closed, false) = false and f.closed_at is null');
+  execute d;
+end $$;

@@ -124,3 +124,12 @@ begin
 end $function$;
 
 drop function if exists public.rks_gstin_lookup_on();
+
+do $$
+declare d text;
+begin
+  d := pg_get_functiondef('public.rks_alerts()'::regprocedure);
+  if d not like '%f.closed_at is null%' then return; end if;
+  d := replace(d, 'coalesce(f.lc_closed, false) = false and f.closed_at is null', 'coalesce(f.lc_closed, false) = false');
+  execute d;
+end $$;
