@@ -274,3 +274,29 @@ html[data-tenant='fedrex'] .rks-topnav .fx-cfs select:not([type='x1']):not([type
 html[data-tenant='fedrex'] .fx-ship { animation: fx-sail 1.2s cubic-bezier(.3,.7,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { html[data-tenant='fedrex'] .fx-ship { animation: none; } }
 html.reduce-motion[data-tenant='fedrex'] .fx-ship { animation: none; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Full-width check (Siddharth, 20 Dec: "make sure whole desktop screens are used for any screen size")
+   1. The CFS picker on the bar: index.css gives every field a white fill (!important), which showed a white box in the glass bar.
+   2. From 1280 to 1599 px the menu, the tools on the left and a full search box don't fit on one row, and the search box sat on top of
+      Reports and Control. There the search folds to its magnifier and opens over the right end of the bar while you type or read results.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* index.css's field rule weighs (0,5,2) with !important, so this one carries the extra attribute, classes and :not to outweigh it */
+html[data-tenant='fedrex'][data-company] .rks-topnav .fx-cfs.relative select:not([multiple]) { background-color: transparent !important; border: 0 !important; border-radius: 0 !important; color: #FFFFFF; padding-left: 0; box-shadow: none; }
+@media (min-width: 1280px) and (max-width: 1599px) {
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav.tools-left { position: relative; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav.tools-left .rks-search { flex: 0 0 40px; width: 40px; min-width: 40px; max-width: 40px; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav.tools-left .rks-search > div > input { width: 40px; padding-left: 38px !important; padding-right: 0 !important; cursor: pointer; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav.tools-left .rks-search > div > kbd { display: none; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav.tools-left .rks-search:is(:focus-within, :has(> div > div.absolute)) {
+    position: absolute; z-index: 60; top: 9px; right: var(--shell-pad); width: min(22rem, 40vw); max-width: none; flex: none;
+  }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav.tools-left .rks-search:is(:focus-within, :has(> div > div.absolute)) > div > input { width: 100%; padding-left: 2.25rem !important; padding-right: 0.75rem !important; cursor: text; }
+  /* solid behind the open box, so the menu under it doesn't show through the glass field */
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav.tools-left .rks-search:is(:focus-within, :has(> div > div.absolute)) > div { background: #8E2620; border-radius: 10px; box-shadow: 0 6px 20px rgba(42, 14, 12, 0.35); }
+  html.dark[data-shell='full'][data-tenant='fedrex'] .rks-topnav.tools-left .rks-search:is(:focus-within, :has(> div > div.absolute)) > div { background: #2A1412; }
+}
+/* from 1280 to 1439 px a menu group named after a long page (Vessels and voyages, Masters and tariffs) still reached the search icon: slimmer menu buttons there */
+@media (min-width: 1280px) and (max-width: 1439px) {
+  html[data-tenant='fedrex'] .rks-topnav .rks-nav-link { padding: 0 8px; }
+}
