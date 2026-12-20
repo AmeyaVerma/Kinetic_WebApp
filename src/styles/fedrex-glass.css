@@ -267,7 +267,8 @@ html[data-tenant='fedrex'] .rks-topnav .fx-cfs { color: #FFFFFF; border-color: r
 html[data-tenant='fedrex'] .rks-topnav .fx-cfs svg, html[data-tenant='fedrex'] .rks-topnav .fx-cfs span { color: rgba(255, 255, 255, 0.8); }
 html[data-tenant='fedrex'] .rks-topnav .fx-cfs option { color: var(--text); background: var(--surface); }
 /* the CFS picker's own box stays see-through on the bar (it showed as a white box, 20 Dec) */
-html[data-tenant='fedrex'] .rks-topnav .fx-cfs select { background: transparent !important; color: inherit !important; border: 0 !important; box-shadow: none !important; }
+/* (the :not chain only lifts this above the app-wide field rule in index.css, which is written the same way) */
+html[data-tenant='fedrex'] .rks-topnav .fx-cfs select:not([type='x1']):not([type='x2']):not([type='x3']):not([type='x4']) { background-color: transparent !important; color: #FFFFFF !important; border: 0 !important; box-shadow: none !important; }
 /* the lifecycle ship sails in on a job order (respects Reduce animations) */
 @keyframes fx-sail { from { left: 0%; } }
 html[data-tenant='fedrex'] .fx-ship { animation: fx-sail 1.2s cubic-bezier(.3,.7,.2,1) both; }
