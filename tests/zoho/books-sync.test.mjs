@@ -1,7 +1,7 @@
 // 19 Dec (Ameya): the Zoho sales and purchases sync (supabase/functions/zoho-books-sync): how Zoho rows are saved, when paging
 // stops, and one whole run against a stand-in database and a fake Zoho (only GET is sent, the call budget is kept, the shared token
 // is reused). Run: node tests/zoho/books-sync.test.mjs
-import { afterPage, detailText, mapDetail, mapListRow, pagesFor } from '../../supabase/functions/zoho-books-sync/work.ts'
+import { afterPage, billPdf, detailText, looksFreight, mapDetail, mapListRow, noteUsd, pagesFor, pdfFx, pdfRow, splitBill } from '../../supabase/functions/zoho-books-sync/work.ts'
 import { runSync } from '../../supabase/functions/zoho-books-sync/sync.ts'
 import { booksLine, docStatusLabel, matchLabel } from '../../src/components/finance/section/zohoBooksText.ts'
 
@@ -22,6 +22,26 @@ const det = { reference_number: 'R1', notes: 'Job RKSF2627000018', terms: 'Pay i
 eq(detailText(det), 'R1 | Job RKSF2627000018 | RKSF2627000019 | Ocean freight | MEDU 1234567', 'detail text: reference, notes, custom fields, lines; no terms')
 eq(mapDetail('invoice', '9', det).sub_total, 100, 'sub-total kept')
 eq(mapDetail('bill', 'B', {}).sub_total, null, 'no sub-total: null, not 0')
+
+// 2250: line bills split into ocean freight (USD) and locals (INR)
+eq(noteUsd('Lift on/ Lift off charges 1Cont. X 130 X 93.55'), { usd: 130, fx: 93.55 }, 'line text: count x USD x rate')
+eq(noteUsd('2 x USD 650 @ 88.5'), { usd: 1300, fx: 88.5 }, 'line text: 2 x USD 650 @ rate')
+eq(noteUsd('Balance TDS deduct @ Rs. 3047'), null, 'a rupee figure is not USD')
+eq(pdfFx('Ex. Rate : 88.50'), 88.5, 'rate printed on the invoice'); eq(pdfFx('Total 1500'), null, 'no rate')
+eq([looksFreight('OCEAN FREIGHT CHARGES'), looksFreight('SEA FREIGHT'), looksFreight('INLAND HAULAGE CHARGES')], [true, true, false], 'freight by name')
+const pdf = 'Sr. PARTICULARS HSN/SAC QTY UOM RATE CUR EX RT\n1 CONGESTION\nSURCHARGE 996521 1 NOS 150.00 USD 96.53 18.00\n2 TERMINAL HANDLING CHARGE 996719 1 NOS 12000.00 INR 1.00\n3 SEA FREIGHT USD 1,200.00 88.50 1,06,200.00'
+eq(pdfRow(pdf, 'Congestion surcharge', ['TERMINAL HANDLING CHARGE'], 14479.5), { currency: 'USD', usd: 150, fx: 96.53 }, 'wrapped charge name: USD, figure and rate from the row')
+eq(pdfRow(pdf, 'TERMINAL HANDLING CHARGE', ['SEA FREIGHT'], 12000)?.currency, 'INR', 'INR row')
+eq(pdfRow(pdf, 'SEA FREIGHT', [], 106200), { currency: 'USD', usd: 1200, fx: 88.5 }, '"USD <amount> <rate>" row')
+eq(pdfRow(pdf, 'TOLL CHARGES', []), null, 'a charge not on the invoice: nothing')
+const sb = splitBill('B7', { currency_code: 'INR', exchange_rate: 1, last_modified_time: 'm1', line_items: [
+  { name: 'CONGESTION SURCHARGE', item_total: 14479.5 }, { name: 'TERMINAL HANDLING CHARGE', item_total: 12000 },
+  { name: 'OCEAN FREIGHT CHARGES', item_total: 9653 }, { name: 'SEAL CHARGES', item_total: 400 }, { name: 'Lift on', description: '1Cont. X 130 X 93.55', item_total: 12161.5 }] }, pdf, 'read')
+eq(sb.lines.map((l) => [l.currency, l.how, l.usd]), [['USD', 'pdf', 150], ['INR', 'pdf', null], ['USD', 'name', 100], [null, 'none', null], ['USD', 'note', 130]], 'each line: currency, how it was found, USD')
+eq([sb.fx, sb.modified, sb.pdf], [96.53, 'm1', 'read'], 'bill rate from its PDF row; Zoho modified time kept')
+eq(splitBill('U', { currency_code: 'USD', exchange_rate: 88, line_items: [{ name: 'THC', item_total: 50 }] }, '', 'none').lines[0], { line_no: 1, name: 'THC', description: '', amount: 50, currency: 'USD', usd: 50, how: 'bill' }, 'a bill in USD: every line USD')
+eq(splitBill('N', { line_items: [{ name: 'SEA FREIGHT', item_total: 100 }] }, 'SEA FREIGHT USD 1', 'no_text').lines[0].how, 'name', 'PDF not read: never read from it')
+eq([billPdf({ documents: [{ file_type: 'pdf' }] }), billPdf({ documents: [{ file_name: 'x.jpg', file_type: 'jpg' }] }), billPdf({ has_attachment: true }), billPdf({})], ['pdf', 'other', 'pdf', 'none'], 'which bills have a PDF')
 
 // paging
 const rows = (dates) => dates.map((d) => ({ date: d }))
@@ -91,6 +111,30 @@ const d3 = fakeDb(); const c3 = { n: 0 }
 await runSync(d3.db, { ...start, kind: 'quick', budget: 10 }, c3)
 eq(d3.log.rpc.find((r) => r[0] === 'zoho_books_ingest')[1].p_complete, [], 'quick run never marks anything removed')
 eq(seen.filter((s) => s.path.endsWith('/invoices')).length, 1, 'quick run reads one invoice page')
+
+// 2250: a run splits the waiting bills: GET the bill and its attachment only, the PDF read by the given reader, all saved together
+seen.length = 0
+const realFetch = globalThis.fetch
+globalThis.fetch = async (input, init) => {
+  const u = new URL(String(input))
+  seen.push({ method: init?.method ?? 'GET', path: u.pathname })
+  if (u.pathname.endsWith('/bills/L1')) return new Response(JSON.stringify({ code: 0, bill: { currency_code: 'INR', last_modified_time: 'm', documents: [{ file_type: 'pdf' }], line_items: [{ name: 'SEA FREIGHT', item_total: 88500 }, { name: 'THC', item_total: 9000 }] } }))
+  if (u.pathname.endsWith('/bills/L2')) return new Response(JSON.stringify({ code: 0, bill: { currency_code: 'INR', last_modified_time: 'm', line_items: [{ name: 'LABOUR', item_total: 900 }] } }))
+  if (u.pathname.endsWith('/bills/L1/attachment')) return new Response(new Uint8Array([37, 80, 68, 70, 45, 49]), { headers: { 'content-type': 'application/pdf' } })
+  return realFetch(input, init)
+}
+const d4 = fakeDb(); const c4 = { n: 0 }
+const rpc4 = d4.db.rpc
+d4.db.rpc = (fn, args) => fn === 'zoho_bill_lines_need' ? Promise.resolve({ data: ['L1', 'L2'], error: null }) : rpc4(fn, args)
+const r4 = await runSync(d4.db, { ...start, kind: 'detail', budget: 20, lines_per_run: 10 }, c4, async () => 'SEA FREIGHT USD 1000 88.50 88500\nTHC INR 9000')
+eq(seen.filter((x) => x.path.includes('/bills/L')).map((x) => x.path), ['/books/v3/bills/L1', '/books/v3/bills/L1/attachment', '/books/v3/bills/L2'], 'bill, its PDF, next bill (no attachment: not asked for)')
+eq(seen.every((x) => x.method === 'GET'), true, 'still only GET')
+const ingL = d4.log.rpc.find((r) => r[0] === 'zoho_bill_lines_ingest')[1].p_bills
+eq(ingL.map((b) => [b.zoho_id, b.pdf, b.lines.map((l) => l.currency)]), [['L1', 'read', ['USD', 'INR']], ['L2', 'none', [null]]], 'split saved: SEA FREIGHT USD, THC INR, labour locals')
+eq([ingL[0].lines[0].usd, ingL[0].fx, r4.bills_split], [1000, 88.5, 2], 'USD figure and rate from the PDF row; two bills split')
+const d5 = fakeDb(); seen.length = 0
+await runSync(d5.db, { ...start, kind: 'detail', budget: 20 }, { n: 0 })
+eq(d5.log.rpc.some((r) => r[0] === 'zoho_bill_lines_need'), false, 'without lines_per_run (before 2250) no bill is split')
 
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('zoho books sync: all passed')

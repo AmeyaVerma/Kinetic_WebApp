@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   ArrowDownLeft, ArrowUpRight, BadgeIndianRupee, BarChart3, BookOpenCheck, CalendarRange, FileCheck2, FileSpreadsheet, Landmark, LayoutDashboard,
-  Link2, Lock, ShoppingCart, TrendingUp, Wallet,
+  Link2, Lock, Ship, ShoppingCart, TrendingUp, Wallet,
 } from 'lucide-react'
 import { DateInput } from '../../ui/DateInput'
 import { fmtDay } from '../../ui/format'
@@ -40,6 +40,7 @@ export const RKS_NAV: Group[] = [
     { path: 'booking-profit', label: 'Booking profit', icon: <BookOpenCheck size={I} /> },
     { path: 'sales', label: 'Sales and GP', icon: <Wallet size={I} /> },
     { path: 'zoho-bookings', label: 'Zoho by booking', icon: <Link2 size={I} /> },
+    { path: 'line-freight', label: 'Line freight', icon: <Ship size={I} /> },
   ] },
 ]
 
