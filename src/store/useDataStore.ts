@@ -91,7 +91,6 @@ import { mockFleet } from '../mocks/mnrSeed'
 import { endAccessFor } from '../lib/endAccess'
 import type { FfLegDraft } from '../lib/types'
 import { CREDIT_LIMIT_USD, buyTotal, overTolerance } from '../lib/ff'
-import { mockFfShipments } from '../mocks/ffSeed'
 import { balanceFor, daysBetween } from '../lib/hr'
 import {
   mockAgents,
@@ -3670,7 +3669,9 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   /* ── Freight Forwarding actions ──────────────────────────── */
 
-  ffShipments: mockFfShipments,
+  // starts empty (stability check 20 Dec): the five demo shipments used to show in the bell, the last-booking hint and the
+  // booking lookups until the real list loaded, and stayed for good if that read failed
+  ffShipments: [],
 
   fetchFfShipments: () => fetchFfShipmentsOnce(),
   // (the body lives in fetchFfShipmentsImpl below so that simultaneous callers share one read)
@@ -3692,10 +3693,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     const fetched = sortNewestFirst((data as any[]).map((r) => ({ ...rowToFfShipment(r), requestDate: reqDates.get(r.id) ?? null, containerTypes: contTypes.get(r.id) })))
     set((s) => {
       // The database rows are the truth. Kept besides them: a shipment just created whose insert has not landed
-      // yet (no dbId). The seeded demo shipments are dropped as soon as real data has loaded.
+      // yet (no dbId).
       const fetchedRefs = new Set(fetched.map((f) => f.ref))
-      const mockIds = new Set(mockFfShipments.map((m) => m.id))
-      const pending = s.ffShipments.filter((f) => !fetchedRefs.has(f.ref) && !mockIds.has(f.id) && !f.dbId)
+      const pending = s.ffShipments.filter((f) => !fetchedRefs.has(f.ref) && !f.dbId)
       return { ffShipments: [...pending, ...fetched] }
     })
   },
