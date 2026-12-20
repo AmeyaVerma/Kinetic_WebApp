@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Lock, LogOut } from 'lucide-react'
+import { Lock, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { companyKindOf } from '../lib/company'
 import { trimMargins, rksLogoSrc } from '../lib/useCompanyBrand'
@@ -39,7 +39,7 @@ function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; is
   return <span className="text-xl font-extrabold tracking-tight text-[#083FB4]">{letter}</span>
 }
 const ORDER = { kinetic: 0, rks: 1, fedrex: 2 }
-type Card = { key: string; id?: string; name: string; short: string; type: string; points: string[]; mark?: string; letter: string; live: boolean; locked?: boolean }
+type Card = { key: string; id?: string; name: string; short: string; type: string; kind: string; mark?: string; letter: string; live: boolean; locked?: boolean }
 
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
@@ -79,6 +79,18 @@ export function CompanyChooserPage() {
     return () => { live = false }
   }, [companies.length])
 
+  // SQL 2296: live figures for each company this person belongs to, since 1 April (Siddharth 20 Dec: "real time data only 2 or 3,
+  // teus, bookings and port lanes used, make something like that for cfs too")
+  const [stats, setStats] = useState<Map<string, { a: number; b: number; c: number }>>(new Map())
+  useEffect(() => {
+    let live = true
+    void supabase.rpc('chooser_stats').then(({ data, error }) => {
+      if (!live || error || !Array.isArray(data)) return
+      setStats(new Map((data as { tenant_id: string; a: number; b: number; c: number }[]).map((r) => [r.tenant_id, { a: r.a, b: r.b, c: r.c }])))
+    })
+    return () => { live = false }
+  }, [companies.length])
+
   const lastId = lastCompanyId()
 
   const listed = all && all.length ? all.map((t) => ({ id: t.id, name: t.name, locked: !t.has_access && !companies.some((c) => c.id === t.id) })) : companies.map((c) => ({ id: c.id, name: c.name, locked: false }))
@@ -93,12 +105,10 @@ export function CompanyChooserPage() {
         key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: kind === 'kinetic' ? '/brand/kinetic-line-light.png' : kind === 'fedrex' ? '/brand/fedrex-clear.png' : logos.get(c.id) ?? rksLogoSrc(), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
         // Siddharth 20 Dec: the cards show the registered names; the button keeps the short name
         name: kind === 'kinetic' ? 'Kinetic International Logistics Private Limited' : kind === 'rks' ? 'RKS Global Logistics Private Limited' : kind === 'fedrex' ? 'Fedrex' : c.name,
+        kind,
         short: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex' : c.name,
         type: kind === 'kinetic' ? 'NVOCC and freight forwarding' : kind === 'rks' ? 'Freight forwarding' : kind === 'fedrex' ? 'CFS and warehouse' : '',
-        // Siddharth 20 Dec: something on the card so it does not look empty: what each company's workspace holds (fixed text, no figures)
-        points: kind === 'kinetic' ? ['NVOCC bookings and containers', 'Free days and detention', 'Invoicing and agent SOA']
-          : kind === 'rks' ? ['Import and export bookings', 'Documents and BL checks', 'Invoicing, payables and SOA']
-          : kind === 'fedrex' ? ['CFS job orders', 'Containers in and out', 'Approvals and billing'] : [],
+
       }
     })
 
@@ -188,16 +198,24 @@ export function CompanyChooserPage() {
                   </span>
                   {c.type && <span className="sd-pick-type mt-1.5 block text-[13px]">{c.type}</span>}
                 </div>
-                {c.points.length > 0 && (
-                  <ul className="relative z-10 mb-5 grid gap-2.5 md:mb-0 md:mt-6">
-                    {c.points.map((p) => (
-                      <li key={p} className="sd-pick-point flex items-center gap-2.5 text-[13.5px]">
-                        <span className="sd-pick-tick flex h-5 w-5 shrink-0 items-center justify-center rounded-full"><Check size={12} strokeWidth={3} /></span>
-                        {p}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {!c.locked && c.id && (() => {
+                  const st = stats.get(c.id)
+                  const labels = c.kind === 'fedrex' ? ['Job orders', 'In CFS now', 'Containers handled'] : ['Bookings', 'TEUs', 'Port lanes']
+                  const vals = st ? [st.a, st.b, st.c] : [null, null, null]
+                  return (
+                    <div className="relative z-10 mb-5 md:mb-0 md:mt-7">
+                      <div className="grid grid-cols-3 gap-2">
+                        {labels.map((l, k) => (
+                          <div key={l} className="sd-pick-stat rounded-[10px] px-2.5 py-2.5">
+                            <div className="text-[22px] font-bold leading-none tabular-nums">{vals[k] === null ? '–' : vals[k]!.toLocaleString('en-IN')}</div>
+                            <div className="sd-pick-type mt-1.5 text-[12px] leading-tight">{l}</div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="sd-pick-type mt-2 text-[12px]">Since 1 April</div>
+                    </div>
+                  )
+                })()}
 
                 <span
                   className={`relative z-10 mt-auto block w-full rounded-[8px] py-3 text-center text-[14px] font-semibold ${

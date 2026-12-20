@@ -208,3 +208,5 @@ html.reduce-motion :is(.sd-auth, .sd-pick)::before, html.reduce-motion :is(.sd-a
   -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 72%); mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 72%); }
 .sd-auth-globe > div { margin-bottom: 0 !important; }
 @media (max-width: 767px) { .sd-auth-globe { right: -30vw; bottom: -18vh; width: 110vw; height: 110vw; opacity: 0.30; } }
+/* live figures on the picker cards (SQL 2296) */
+.sd-pick-stat { background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.16); color: #FFFFFF; }

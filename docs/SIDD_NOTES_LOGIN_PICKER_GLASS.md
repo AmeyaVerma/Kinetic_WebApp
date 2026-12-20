@@ -51,3 +51,10 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 2:32 PM IST, his words: "DECREASE TRANSPARENCY IN THE COMPANY CHOOSER CARDS, ALSO FIX THE LOGOS ... MAKE THEM PNG SO THEY COME WITHOUT THE
   WHITE BACKGROUND": picker cards 24 to 14% white (dark 13 to 6%); no white box: new public/brand/kinetic-line-light.png (lettering white,
   arrows kept) and public/brand/fedrex-clear.png (white background removed), RKS drawn with RksGlassLogo (white R and S, red K), 48 px high.
+- 2:33 PM IST, his words: "let the information on the card be real time data only 2 or 3, teus, bookings and port lanes used, make something
+  like that for cfs too": SQL 2296 public.chooser_stats() (security definer, only companies the signed-in person belongs to, since 1 April;
+  tests, deleted, cancelled, voided left out). RKS from ff_shipments + ff_containers, Kinetic from bookings: Bookings, TEUs, Port lanes.
+  Fedrex: Job orders, In CFS now, Containers handled. Applied on live 20 Dec after the proof (supabase/migrations/2296_proof.sql); undo in
+  2296_undo.sql. The fixed "what it holds" lines are gone. Locked companies show no figures.
+- 2:35 PM IST, his words: "in the fedrex erp, you can make the whole logo white so it is visible on the background, just like rks": new
+  public/brand/fedrex-mark-white.png; the Fedrex top bar shows it with no white tile (the side menu keeps its tile).
