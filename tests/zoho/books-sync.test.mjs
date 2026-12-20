@@ -23,7 +23,7 @@ eq(detailText(det), 'R1 | Job RKSF2627000018 | RKSF2627000019 | Ocean freight | 
 eq(mapDetail('invoice', '9', det).sub_total, 100, 'sub-total kept')
 eq(mapDetail('bill', 'B', {}).sub_total, null, 'no sub-total: null, not 0')
 
-// 2250: line bills split into ocean freight (USD) and locals (INR)
+// 2280: line bills split into ocean freight (USD) and locals (INR)
 eq(noteUsd('Lift on/ Lift off charges 1Cont. X 130 X 93.55'), { usd: 130, fx: 93.55 }, 'line text: count x USD x rate')
 eq(noteUsd('2 x USD 650 @ 88.5'), { usd: 1300, fx: 88.5 }, 'line text: 2 x USD 650 @ rate')
 eq(noteUsd('Balance TDS deduct @ Rs. 3047'), null, 'a rupee figure is not USD')
@@ -112,7 +112,7 @@ await runSync(d3.db, { ...start, kind: 'quick', budget: 10 }, c3)
 eq(d3.log.rpc.find((r) => r[0] === 'zoho_books_ingest')[1].p_complete, [], 'quick run never marks anything removed')
 eq(seen.filter((s) => s.path.endsWith('/invoices')).length, 1, 'quick run reads one invoice page')
 
-// 2250: a run splits the waiting bills: GET the bill and its attachment only, the PDF read by the given reader, all saved together
+// 2280: a run splits the waiting bills: GET the bill and its attachment only, the PDF read by the given reader, all saved together
 seen.length = 0
 const realFetch = globalThis.fetch
 globalThis.fetch = async (input, init) => {
@@ -134,7 +134,7 @@ eq(ingL.map((b) => [b.zoho_id, b.pdf, b.lines.map((l) => l.currency)]), [['L1', 
 eq([ingL[0].lines[0].usd, ingL[0].fx, r4.bills_split], [1000, 88.5, 2], 'USD figure and rate from the PDF row; two bills split')
 const d5 = fakeDb(); seen.length = 0
 await runSync(d5.db, { ...start, kind: 'detail', budget: 20 }, { n: 0 })
-eq(d5.log.rpc.some((r) => r[0] === 'zoho_bill_lines_need'), false, 'without lines_per_run (before 2250) no bill is split')
+eq(d5.log.rpc.some((r) => r[0] === 'zoho_bill_lines_need'), false, 'without lines_per_run (before 2280) no bill is split')
 
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('zoho books sync: all passed')

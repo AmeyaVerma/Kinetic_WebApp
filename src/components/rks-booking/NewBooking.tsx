@@ -27,7 +27,7 @@ const NONE: Pick = { id: null, name: '' }
 interface ContRow { type: string; no: string }
 // 16 Dec: every figure is typed: Sell, Buy, Payable to line, Rebate from agent. Buy should equal Payable to line − Rebate; a row that does not
 // is flagged, never blocked (lib/agentRates). rebate is optional so an older draft still opens.
-interface RateRow { type: string; sell: string; buy: string; paid: string; rebate?: string; /** 2240: incentive per container */ incentive?: string }
+interface RateRow { type: string; sell: string; buy: string; paid: string; rebate?: string; /** 2270: incentive per container */ incentive?: string }
 const optNum = (v: string | undefined) => (v === '' || v === undefined ? null : Number(v) || 0)
 type Mode = 'Sea FCL' | 'Sea LCL' | 'Air'
 

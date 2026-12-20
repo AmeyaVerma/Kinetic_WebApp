@@ -1,4 +1,4 @@
--- 2250 (20 Dec 2026, Ameya): "the line's payment usd charges are all ocean freight, the inr are locals here, use that info, scan the
+-- 2280 (20 Dec 2026, Ameya): "the line's payment usd charges are all ocean freight, the inr are locals here, use that info, scan the
 -- purchase invoices yourself". Line bills come from Zoho (charges in INR, freight converted from USD). The sync now reads each bill's
 -- lines and its attached PDF, and marks every line USD (ocean freight) or INR (locals). Finance > Line freight shows, per booking,
 -- the line's freight beside the freight buy entered, so the real freight profit shows. Admin only.
@@ -16,7 +16,7 @@
 --    Admin only. Only bills linked to a booking count (Order Number or a person's link), as everywhere else.
 --      expected line freight = Payable to line (collect; Buy when it is blank), Buy (prepaid)
 --      actual buy            = line freight − rebate received + rebate paid (collect), line freight (prepaid)
---      actual freight profit = Sell − actual buy − Incentive (2240; 0 before it), shown only once a line bill has freight on it.
+--      actual freight profit = Sell − actual buy − Incentive (2270; 0 before it), shown only once a line bill has freight on it.
 --    All in USD at the booking request date's rate (same as the rates card); a freight line's own USD figure is used when found.
 begin;
 
@@ -47,7 +47,7 @@ create table if not exists public.zoho_bill_lines (
 alter table public.zoho_bill_reads enable row level security;
 alter table public.zoho_bill_lines enable row level security;
 revoke all on public.zoho_bill_reads, public.zoho_bill_lines from anon, authenticated;
-comment on table public.zoho_bill_lines is '2250: Zoho bill lines with the currency found (USD = ocean freight, INR = locals, Ameya 20 Dec). Read through fin_line_freight* only.';
+comment on table public.zoho_bill_lines is '2280: Zoho bill lines with the currency found (USD = ocean freight, INR = locals, Ameya 20 Dec). Read through fin_line_freight* only.';
 
 -- freight or locals for one line
 create or replace function public.zoho_bill_line_kind(p_currency text, p_manual text) returns text
@@ -114,15 +114,15 @@ create or replace function pg_temp.patch_fn(p_fn regprocedure, p_old text, p_new
 declare d text := pg_get_functiondef(p_fn); n int;
 begin
   n := (length(d) - length(replace(d, p_old, ''))) / greatest(length(p_old), 1);
-  if n <> p_times then raise exception '2250: % has % match(es) of the text to change, expected %', p_fn, n, p_times; end if;
+  if n <> p_times then raise exception '2280: % has % match(es) of the text to change, expected %', p_fn, n, p_times; end if;
   execute replace(d, p_old, p_new);
 end $$;
 select pg_temp.patch_fn('public.zoho_books_run_start(uuid, boolean)'::regprocedure,
   $o$if v_kind = 'detail' and public.zoho_books_detail_pending(p_tenant) = 0 then return null; end if;$o$,
-  $n$if v_kind = 'detail' and public.zoho_books_detail_pending(p_tenant) = 0 and public.zoho_bill_lines_pending(p_tenant) = 0 /*2250*/ then return null; end if;$n$, 1);
+  $n$if v_kind = 'detail' and public.zoho_books_detail_pending(p_tenant) = 0 and public.zoho_bill_lines_pending(p_tenant) = 0 /*2280*/ then return null; end if;$n$, 1);
 select pg_temp.patch_fn('public.zoho_books_run_start(uuid, boolean)'::regprocedure,
   $o$'detail_per_run', public.zoho_books_cfg('detail_per_run', '50')::int,$o$,
-  $n$'detail_per_run', public.zoho_books_cfg('detail_per_run', '50')::int, 'lines_per_run', public.zoho_books_cfg('lines_per_run', '10')::int /*2250*/,$n$, 1);
+  $n$'detail_per_run', public.zoho_books_cfg('detail_per_run', '50')::int, 'lines_per_run', public.zoho_books_cfg('lines_per_run', '10')::int /*2280*/,$n$, 1);
 
 -- Admin only (not the Zoho viewers: this is margin)
 create or replace function public._line_freight_admin() returns uuid

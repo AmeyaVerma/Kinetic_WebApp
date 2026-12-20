@@ -20,7 +20,7 @@ export { agentSideRebate, bookingRebate, buyMismatch, rebateDirOf, rebateLabel, 
  *   Profit stays Sell − Buy, so the rebate reaches the profit through the typed Buy either way.
  *   Only a From rebate whose party is blank or the agent's own party is money the agent owes us (agent SOA, debit note, statements).
  *
- * 20 Dec (Ameya, SQL 2240): an Incentive per unit on every row (prepaid and collect). Profit = Sell − Buy − Incentive everywhere
+ * 20 Dec (Ameya, SQL 2270): an Incentive per unit on every row (prepaid and collect). Profit = Sell − Buy − Incentive everywhere
  * the rate profit is shown (booking rates, Rates tab, Finance estimated GP, unbilled jobs, agent money report). Admin only, like the rest.
  * The agent statements and SOA keep Sell − Buy: that is what the agent settles with us, and the incentive is our own cost.
  */
@@ -28,7 +28,7 @@ export { agentSideRebate, bookingRebate, buyMismatch, rebateDirOf, rebateLabel, 
 /** Rebate from the agent for one unit (or one total): as typed, never below 0; 0 on a prepaid shipment. */
 export const agentRebate = (rebate: number | null | undefined, prepaid: boolean) => (prepaid ? 0 : Math.max(rebate ?? 0, 0))
 
-/** Profit = Sell − Buy − Incentive (2240). The rebate is never added on top. */
+/** Profit = Sell − Buy − Incentive (2270). The rebate is never added on top. */
 export const agentProfit = (sell: number | null | undefined, buy: number | null | undefined, incentive?: number | null) => (sell ?? 0) - (buy ?? 0) - (incentive ?? 0)
 
 /** Prepaid as the profit engine reads it (SQL 0851, rule R8): the MBL freight terms, else the booking's freight terms. */
@@ -64,7 +64,7 @@ export interface AgentRateRow {
   line_paid_rate: number | null; saved_qty: number | null
   /** SQL 1975; 'from' and null on a server without it */
   rebate_direction: RebateDir; rebate_party_id: string | null
-  /** SQL 2240; 0 on a server without it */
+  /** SQL 2270; 0 on a server without it */
   incentive_rate: number
 }
 
@@ -91,7 +91,7 @@ export async function loadAgentRateRows(shipIds: string[]): Promise<AgentRateRow
 
 /** The rebate columns from SQL 1975 (direction and party); readers fall back without them before 1975 is on. */
 export const REBATE_COLS = 'rebate_direction, rebate_party_id'
-/** The incentive column from SQL 2240; readers fall back without it before 2240 is on. */
+/** The incentive column from SQL 2270; readers fall back without it before 2270 is on. */
 export const INCENTIVE_COL = 'incentive_rate'
 
 /** Is this booking prepaid (rule R8)? Read from its freight terms. */

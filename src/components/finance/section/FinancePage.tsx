@@ -26,7 +26,7 @@ const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZ
 const BankFeed = lazy(() => import('./BankFeed').then((m) => ({ default: m.BankFeed })))
 // 19 Dec (Ameya): Zoho sales and purchases matched to bookings, Admins and Sudarshan only (SQL 1950)
 const ZohoByBooking = lazy(() => import('./ZohoByBooking').then((m) => ({ default: m.ZohoByBooking })))
-// 20 Dec (Ameya, SQL 2250): line bills split into ocean freight (USD) and locals (INR), beside the freight buy; Admin only
+// 20 Dec (Ameya, SQL 2280): line bills split into ocean freight (USD) and locals (INR), beside the freight buy; Admin only
 const LineFreight = lazy(() => import('./LineFreight').then((m) => ({ default: m.LineFreight })))
 // 19 Dec (Ameya): RKS Finance for staff with GP hidden (SQL 1980): Overview, Sales register, debtors, creditors, purchase register
 const FinanceOverview = lazy(() => import('./StaffFinance').then((m) => ({ default: m.FinanceOverview })))

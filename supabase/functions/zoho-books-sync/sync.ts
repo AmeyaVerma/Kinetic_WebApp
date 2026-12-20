@@ -11,8 +11,8 @@ export const HOSTS: Record<string, { accounts: string; api: string }> = {
   jp: { accounts: 'https://accounts.zoho.jp', api: 'https://www.zohoapis.jp' },
 }
 export interface Cfg { clientId: string; clientSecret: string; refreshToken: string; orgId: string; dc: string }
-export interface Start { run_id: string; kind: RunKind; tenant_id: string; budget: number; detail_per_run: number; from_date: string; /** 2250: bills split into freight and locals per run (0 or missing: none) */ lines_per_run?: number }
-/** 2250: the text of a PDF (index.ts gives one; tests give a stand-in). */
+export interface Start { run_id: string; kind: RunKind; tenant_id: string; budget: number; detail_per_run: number; from_date: string; /** 2280: bills split into freight and locals per run (0 or missing: none) */ lines_per_run?: number }
+/** 2280: the text of a PDF (index.ts gives one; tests give a stand-in). */
 export type PdfText = (bytes: Uint8Array) => Promise<string>
 type Z = Record<string, unknown>
 
@@ -36,7 +36,7 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
     }
     throw new Error('Zoho refused the access token twice.')
   }
-  /** 2250: a file attached to a document (GET only). Zoho answers JSON when there is none, or on an error. */
+  /** 2280: a file attached to a document (GET only). Zoho answers JSON when there is none, or on an error. */
   const getFile = async (path: string): Promise<Uint8Array | null> => {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (calls.n >= s.budget) throw new OutOfCalls()
@@ -107,7 +107,7 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
     if (error) throw new Error(`Zoho was read, but the details could not be saved (${error.message})`)
     Object.assign(summary, data as Z)
   }
-  // 3. 2250: line bills split into ocean freight (USD) and locals (INR): each bill's lines and its attached line invoice (PDF)
+  // 3. 2280: line bills split into ocean freight (USD) and locals (INR): each bill's lines and its attached line invoice (PDF)
   let split = 0
   if ((s.lines_per_run ?? 0) > 0 && !outOfCalls) {
     const { data } = await svc.rpc('zoho_bill_lines_need', { p_tenant: s.tenant_id, p_limit: s.lines_per_run })

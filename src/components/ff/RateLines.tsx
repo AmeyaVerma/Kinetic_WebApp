@@ -36,7 +36,7 @@ const INR_PER_USD = 84 // only used for the credit-limit figure, never for an in
 export const rateTotalUsd = (lines: RateLine[]) =>
   lines.reduce((a, l) => a + (l.currency === 'USD' ? l.quantity * l.sellRate : (l.quantity * l.sellRate) / INR_PER_USD), 0)
 
-/** Profit of one line or a set of lines: Sell − Buy − Incentive (Siddharth, 15 Dec; incentive Ameya 20 Dec, SQL 2240; the rebate is not added on top). Same as lib/agentRates agentProfit. */
+/** Profit of one line or a set of lines: Sell − Buy − Incentive (Siddharth, 15 Dec; incentive Ameya 20 Dec, SQL 2270; the rebate is not added on top). Same as lib/agentRates agentProfit. */
 export const rateProfit = (sell: number, buy: number, incentive = 0) => sell - buy - incentive
 
 export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: RateLine[]; onChange: (l: RateLine[]) => void; readOnly?: boolean; /** The booking's containers by type, so a size as Unit fills the quantity */ sizes?: { name: string; count: number }[] }) {

@@ -2,7 +2,7 @@
 // bookings but only for admin and sudarshan sir"). SQL 1950 (tables, matching, the doors), 1951 (the schedule).
 //
 // READ ONLY ON ZOHO: only GET /invoices, /invoices/{id}, /bills, /bills/{id} and /bills/{id}/attachment are ever called. Nothing is written to Zoho.
-// 2250 (20 Dec, Ameya): after the details, up to lines_per_run bills (linked to a booking first) are read with their attached line
+// 2280 (20 Dec, Ameya): after the details, up to lines_per_run bills (linked to a booking first) are read with their attached line
 // invoice, and each line is marked USD (ocean freight) or INR (locals); see work.ts splitBill.
 // What it does, per run, for one company (RKS only, by the 'tenants' row of zoho_books_config):
 //   quick (hourly): the newest page of 200 invoices and of 200 bills; full (every 6 hours, first run, "Sync now"): every page back
@@ -16,7 +16,7 @@
 // Admin or listed viewer pressing "Sync now" (checked by zoho_books_manual_start as that user). verify_jwt is OFF for that reason.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { runSync, type Start } from './sync.ts'
-// 2250: the text of a line invoice (PDF) attached to a Zoho bill, to see which charges are in USD
+// 2280: the text of a line invoice (PDF) attached to a Zoho bill, to see which charges are in USD
 import { extractText, getDocumentProxy } from 'npm:unpdf@3.1.0'
 
 const pdfText = async (bytes: Uint8Array): Promise<string> => {

@@ -10,7 +10,7 @@ import { agentProfit, bookingRebate, loadAgentRateRows, loadBookingPrepaid, load
 import { profitTone } from '../../lib/profitTone'
 
 /**
- * Screen 14, Rates: sell, buy, rebate (from or to its party, SQL 1975), incentive (SQL 2240) and profit per charge. 15 Dec: profit = sell − buy; 20 Dec (Ameya): profit = sell − buy − incentive; rebate = payable to line − buy, collect only. Admin only; the database returns nothing to staff, and staff get the lock page here.
+ * Screen 14, Rates: sell, buy, rebate (from or to its party, SQL 1975), incentive (SQL 2270) and profit per charge. 15 Dec: profit = sell − buy; 20 Dec (Ameya): profit = sell − buy − incentive; rebate = payable to line − buy, collect only. Admin only; the database returns nothing to staff, and staff get the lock page here.
  * Top: one table (charge, basis, qty, currency, sell, buy, rebate, profit) with totals in INR at the booking-date rate.
  * Below: the existing editors, opened by Add charge, and Use lane rates (the last bookings for this customer and lane).
  * Drop-in for the Rates tab of the booking (T3 passes the same values it gives <RatesPanel>).

@@ -71,7 +71,7 @@ export function isTokenProblem(status: number, body: Z): boolean {
   return status === 401 || body.code === 57 || body.code === 14
 }
 
-// ── 2250 (20 Dec, Ameya): line bills split into ocean freight and locals. "The line's payment usd charges are all ocean freight, the
+// ── 2280 (20 Dec, Ameya): line bills split into ocean freight and locals. "The line's payment usd charges are all ocean freight, the
 // inr are locals here, use that info, scan the purchase invoices yourself." Zoho keeps these bills in INR (freight converted from
 // USD), so the currency of each line is found from, in this order: the whole bill in USD; the line's own text ("1Cont. X 130 X
 // 93.55", "USD 650 @ 88.5"); the attached line invoice (PDF), on that charge's row; a plainly freight charge name (a guess, flagged).

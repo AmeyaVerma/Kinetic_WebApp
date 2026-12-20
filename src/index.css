@@ -459,7 +459,7 @@ html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
    other amount on the same line is bold in its own colour. One set of classes so every page matches:
    amt-sell  Sell (green)                amt-buy    Buy / cost / vendor bills (amber)
    amt-line  Payable to line (blue)      amt-rebate Rebate from agent (purple)
-   amt-incentive Incentive (pink, 20 Dec, SQL 2240)
+   amt-incentive Incentive (pink, 20 Dec, SQL 2270)
    Profit keeps profitTone (green above 0, red at 0 or below) and is made bold with amt-profit. ── */
 :root {
   --amt-sell: #067647;

@@ -9,7 +9,7 @@ import { useFinanceFilters } from './financeFilters'
 import { FinTable, RuleNote, fmtInr, fmtUsd } from './ui'
 
 /**
- * Finance › Line freight, RKS, Admin only (20 Dec, Ameya, SQL 2250): "the line's payment usd charges are all ocean freight, the inr
+ * Finance › Line freight, RKS, Admin only (20 Dec, Ameya, SQL 2280): "the line's payment usd charges are all ocean freight, the inr
  * are locals here, use that info, scan the purchase invoices yourself". The sync reads each Zoho bill's lines and its attached line
  * invoice, and marks each line USD (ocean freight) or INR (locals). Per booking: the line's freight beside the freight buy entered,
  * and the real freight profit = Sell − (line freight − rebate received + rebate paid) − Incentive. Opening a booking shows its bill

@@ -23,7 +23,7 @@ import { profitTone } from '../../lib/profitTone'
  * 19 Dec (Ameya, SQL 1975): the Rebate has a direction (From = we receive it, To = we pay it) and a party picked from the parties master,
  * one for the booking. From with no party = the booking's agent (every older rate). Buy check: From = Payable to line − Rebate,
  * To = Payable to line + Rebate. Profit stays Sell − Buy. The debit note is raised only for a From rebate, to its party.
- * 20 Dec (Ameya, SQL 2240): an Incentive per unit on every row, prepaid or collect. Profit = Sell − Buy − Incentive. Shown and saved
+ * 20 Dec (Ameya, SQL 2270): an Incentive per unit on every row, prepaid or collect. Profit = Sell − Buy − Incentive. Shown and saved
  * only in the Admin view, like the profit.
  */
 interface Ctx { request_date: string; fx_rate: number | null; fx_date: string | null; fx_exact: boolean | null; types: { type: string; qty: number }[]; version: string | null; types_from?: 'containers' | 'booked_count' }
@@ -58,7 +58,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const [reb, setReb] = useState<{ dir: RebateDir; partyId: string | null; partyName: string }>({ dir: 'from', partyId: null, partyName: '' })
   const [rebBase, setRebBase] = useState('')
   const [hasRebateCols, setHasRebateCols] = useState(true)
-  // 2240: the incentive column (false on a server without it: the column hides and nothing is sent)
+  // 2270: the incentive column (false on a server without it: the column hides and nothing is sent)
   const [hasIncentive, setHasIncentive] = useState(true)
   const [agentParty, setAgentParty] = useState<{ id: string | null; name: string }>({ id: null, name: '' })
 
@@ -71,7 +71,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       supabase.from('ff_agent_rates').select(`${cols}, line_paid_rate, ${REBATE_COLS}, ${INCENTIVE_COL}`).eq('ff_shipment_id', shipmentDbId),
       supabase.from('ff_shipments').select('mbl_freight_terms, freight_terms').eq('id', shipmentDbId).maybeSingle(),
     ])
-    // before SQL 2240 there is no incentive column: read without it
+    // before SQL 2270 there is no incentive column: read without it
     const noInc = withInc.error?.code === '42703'
     setHasIncentive(!noInc)
     const first = noInc ? await supabase.from('ff_agent_rates').select(`${cols}, line_paid_rate, ${REBATE_COLS}`).eq('ff_shipment_id', shipmentDbId) : withInc
@@ -152,7 +152,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       // Payable to line − Rebate is only flagged, and still saves.
       container_type: r.type, currency: r.currency, sell_rate: r.sell ?? 0, buy_rate: r.buy ?? 0,
       rebate_rate: Math.max(r.rebate ?? 0, 0), line_paid_rate: r.paid,
-      // 2240: the incentive is sent only from the Admin view (where it shows), so a save elsewhere keeps it
+      // 2270: the incentive is sent only from the Admin view (where it shows), so a save elsewhere keeps it
       ...(hasIncentive && showProfit ? { incentive_rate: Math.max(r.incentive ?? 0, 0) } : {}),
       // 1975: the booking's rebate direction and party on every row (blank party on From = the agent)
       ...(hasRebateCols ? { rebate_direction: reb.dir, rebate_party_id: reb.partyId } : {}),
@@ -209,7 +209,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     if (!error) onNoteCreated?.()
   }
 
-  // 2240: the incentive shows with the profit (Admin view) once the database has the column
+  // 2270: the incentive shows with the profit (Admin view) once the database has the column
   const incOn = hasIncentive && showProfit
   if (!mayView) return null
   if (loading) return <Loading />

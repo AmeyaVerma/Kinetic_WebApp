@@ -1,4 +1,4 @@
--- 2240 (20 Dec 2026, Ameya): "in buy sell payable to line rates for every shipment, add incentive option.
+-- 2270 (20 Dec 2026, Ameya): "in buy sell payable to line rates for every shipment, add incentive option.
 -- profit will now be sell - buy - incentive".
 --
 -- What changes
@@ -25,13 +25,13 @@ do $$ begin
     alter table public.ff_agent_rates add constraint ff_agent_rates_incentive_chk check (incentive_rate >= 0);
   end if;
 end $$;
-comment on column public.ff_agent_rates.incentive_rate is '2240: incentive per container of this type (row currency). Rate profit = Sell − Buy − Incentive.';
+comment on column public.ff_agent_rates.incentive_rate is '2270: incentive per container of this type (row currency). Rate profit = Sell − Buy − Incentive.';
 
 create or replace function pg_temp.patch_fn(p_fn regprocedure, p_old text, p_new text, p_times int) returns void language plpgsql as $$
 declare d text := pg_get_functiondef(p_fn); n int;
 begin
   n := (length(d) - length(replace(d, p_old, ''))) / greatest(length(p_old), 1);
-  if n <> p_times then raise exception '2240: % has % match(es) of the text to change, expected %', p_fn, n, p_times; end if;
+  if n <> p_times then raise exception '2270: % has % match(es) of the text to change, expected %', p_fn, n, p_times; end if;
   execute replace(d, p_old, p_new);
 end $$;
 
@@ -39,23 +39,23 @@ end $$;
 select pg_temp.patch_fn('public._fin_lines(uuid[])'::regprocedure,
   $o$('est_buy', q.n * r.buy_rate),$o$,
   $n$('est_buy', q.n * r.buy_rate),
-        ('est_incentive', q.n * coalesce(r.incentive_rate, 0)) /*2240*/,$n$, 1);
+        ('est_incentive', q.n * coalesce(r.incentive_rate, 0)) /*2270*/,$n$, 1);
 
 -- 2. booking profit: est_cost = Buy + Incentive, est_gp = Sell − Buy − Incentive
 select pg_temp.patch_fn('public._fin_core_fin_booking_profit(text, date, date, uuid)'::regprocedure,
   $o$count(*) filter (where l.kind = 'est_buy' and (l.inr is null or l.usd is null))) as eb,$o$,
   $n$count(*) filter (where l.kind = 'est_buy' and (l.inr is null or l.usd is null))) as eb,
-      public.fin_m(sum(l.inr) filter (where l.kind = 'est_incentive'), sum(l.usd) filter (where l.kind = 'est_incentive'), sum(l.amount) filter (where l.kind = 'est_incentive' and l.currency = 'USD'), count(*) filter (where l.kind = 'est_incentive' and (l.inr is null or l.usd is null))) as ei /*2240*/,$n$, 1);
+      public.fin_m(sum(l.inr) filter (where l.kind = 'est_incentive'), sum(l.usd) filter (where l.kind = 'est_incentive'), sum(l.amount) filter (where l.kind = 'est_incentive' and l.currency = 'USD'), count(*) filter (where l.kind = 'est_incentive' and (l.inr is null or l.usd is null))) as ei /*2270*/,$n$, 1);
 select pg_temp.patch_fn('public._fin_core_fin_booking_profit(text, date, date, uuid)'::regprocedure,
   $o$coalesce(a.es, public.fin_m(0, 0, 0, 0)), coalesce(a.eb, public.fin_m(0, 0, 0, 0)), coalesce(a.er,$o$,
-  $n$coalesce(a.es, public.fin_m(0, 0, 0, 0)), public.fin_m_add(coalesce(a.eb, public.fin_m(0, 0, 0, 0)), coalesce(a.ei, public.fin_m(0, 0, 0, 0))) /*2240 cost*/, coalesce(a.er,$n$, 1);
+  $n$coalesce(a.es, public.fin_m(0, 0, 0, 0)), public.fin_m_add(coalesce(a.eb, public.fin_m(0, 0, 0, 0)), coalesce(a.ei, public.fin_m(0, 0, 0, 0))) /*2270 cost*/, coalesce(a.er,$n$, 1);
 select pg_temp.patch_fn('public._fin_core_fin_booking_profit(text, date, date, uuid)'::regprocedure,
   $o$public.fin_m_sub(coalesce(a.es, public.fin_m(0, 0, 0, 0)), coalesce(a.eb, public.fin_m(0, 0, 0, 0))),$o$,
-  $n$public.fin_m_sub(coalesce(a.es, public.fin_m(0, 0, 0, 0)), public.fin_m_add(coalesce(a.eb, public.fin_m(0, 0, 0, 0)), coalesce(a.ei, public.fin_m(0, 0, 0, 0)))) /*2240 gp*/,$n$, 1);
+  $n$public.fin_m_sub(coalesce(a.es, public.fin_m(0, 0, 0, 0)), public.fin_m_add(coalesce(a.eb, public.fin_m(0, 0, 0, 0)), coalesce(a.ei, public.fin_m(0, 0, 0, 0)))) /*2270 gp*/,$n$, 1);
 
 -- 3. unbilled jobs: estimated GP takes off the incentive
 select pg_temp.patch_fn('public._fin_core_fin_unbilled_jobs(text, date, date, date)'::regprocedure,
-  $o$y.kind in ('proforma', 'est_sell', 'est_buy', 'est_rebate')$o$, $n$y.kind in ('proforma', 'est_sell', 'est_buy', 'est_rebate', 'est_incentive' /*2240*/)$n$, 1);
+  $o$y.kind in ('proforma', 'est_sell', 'est_buy', 'est_rebate')$o$, $n$y.kind in ('proforma', 'est_sell', 'est_buy', 'est_rebate', 'est_incentive' /*2270*/)$n$, 1);
 select pg_temp.patch_fn('public._fin_core_fin_unbilled_jobs(text, date, date, date)'::regprocedure,
   $o$when 'est_buy' then -l.inr end$o$, $n$when 'est_buy' then -l.inr when 'est_incentive' then -l.inr end$n$, 1);
 select pg_temp.patch_fn('public._fin_core_fin_unbilled_jobs(text, date, date, date)'::regprocedure,
@@ -74,12 +74,12 @@ language sql stable security definer set search_path to 'public' as $$
 $$;
 revoke all on function public._stmt_incentive_usd(uuid) from public, anon, authenticated;
 select pg_temp.patch_fn('public.agent_report_money(uuid, date, date)'::regprocedure,
-  $o$f.sell_usd - f.buy_usd, f.unconverted$o$, $n$f.sell_usd - f.buy_usd - public._stmt_incentive_usd(s.id) /*2240*/, f.unconverted$n$, 1);
+  $o$f.sell_usd - f.buy_usd, f.unconverted$o$, $n$f.sell_usd - f.buy_usd - public._stmt_incentive_usd(s.id) /*2270*/, f.unconverted$n$, 1);
 
 -- 5. save_agent_rates: incentive per unit as typed (rows without the key, from older screens, keep theirs)
 select pg_temp.patch_fn('public.save_agent_rates(uuid, jsonb, text)'::regprocedure,
   $o$  -- 1975: rebate direction and party as sent$o$,
-  $n$  -- 2240: incentive per unit as typed (blank = 0); rows without the key keep theirs
+  $n$  -- 2270: incentive per unit as typed (blank = 0); rows without the key keep theirs
   update public.ff_agent_rates a
      set incentive_rate = x.inc, updated_at = now()
     from (select nullif(trim(e->>'container_type'), '') as t, greatest(coalesce(nullif(e->>'incentive_rate', '')::numeric, 0), 0) as inc
@@ -90,7 +90,7 @@ select pg_temp.patch_fn('public.save_agent_rates(uuid, jsonb, text)'::regprocedu
 -- 6. audit: incentive changes
 select pg_temp.patch_fn('public.audit_agent_rates()'::regprocedure,
   $o$    if new.currency is distinct from old.currency then$o$,
-  $n$    if new.incentive_rate is distinct from old.incentive_rate then insert into public.ff_agent_rates_audit (tenant_id, ff_shipment_id, container_type, field, old_value, new_value) values (new.tenant_id, new.ff_shipment_id, new.container_type, 'Incentive per unit', old.incentive_rate::text, new.incentive_rate::text); end if; /*2240*/
+  $n$    if new.incentive_rate is distinct from old.incentive_rate then insert into public.ff_agent_rates_audit (tenant_id, ff_shipment_id, container_type, field, old_value, new_value) values (new.tenant_id, new.ff_shipment_id, new.container_type, 'Incentive per unit', old.incentive_rate::text, new.incentive_rate::text); end if; /*2270*/
     if new.currency is distinct from old.currency then$n$, 1);
 
 commit;
