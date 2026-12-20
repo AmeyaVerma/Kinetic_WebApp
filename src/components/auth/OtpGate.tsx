@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { deviceKey, deviceLabel, registerThisDevice, setStayIn, stayIn } from '../../lib/device'
 import { AuthShell, authButton, authInput, authLabel } from '../ui/AuthShell'
 import { Loading } from '../ui/Loading'
+import { VeilWhileOpening } from '../ui/CompanyVeil'
 
 /**
  * Sign-in code by email (spec A1). Built, and OFF until an Admin switches on "Require OTP" (Settings), which waits for the real email sender.
@@ -52,7 +53,7 @@ export function OtpGate({ children, onSignOut }: { children: ReactNode; onSignOu
     if (data === true) setNeeded(false); else setMsg('That code is not right.')
   }
 
-  if (needed === null) return <div className="flex min-h-screen items-center justify-center bg-bg"><Loading /></div>
+  if (needed === null) return <VeilWhileOpening><div className="flex min-h-screen items-center justify-center bg-bg"><Loading /></div></VeilWhileOpening>
   if (!needed) return <>{children}</>
   return (
     <AuthShell title="Enter your sign-in code" subtitle="We emailed you a 6-digit code. It works for 10 minutes.">

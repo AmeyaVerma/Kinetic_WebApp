@@ -15,6 +15,7 @@ import { forgetOpenCompany } from '../lib/loadingBrand'
 import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setStaffCompany, setTabCompany, signInErrorFor, tabCompanyKind, type LoginCheck } from '../lib/portalHost'
 import { addressMovesOn, companyAddressKind, companyAddressUrl, homeAddressFor, keptPath, switchAddressFor } from '../lib/companyAddress'
 import { companyKindOf, type CompanyKind } from '../lib/companyKind'
+import { startHandoff, withHandoffParam } from '../lib/companyHandoff'
 import { cookieStorage } from '../lib/sharedSession'
 import { disablePush } from '../lib/push'
 import { create } from 'zustand'
@@ -622,9 +623,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // had no company picked yet), the picked company opens that same page, not Home. A switch from the top bar still
     // starts at Home, since the page on screen belongs to the other company.
     const keep = !get().activeCompanyId ? keptPath(window.location.pathname, window.location.search, window.location.hash) : '/'
-    const target = switchAddressFor(window.location.hostname, get().companies.find((c) => c.id === companyId)?.kind ?? null, addressMovesOn())
+    const picked = get().companies.find((c) => c.id === companyId)
+    // Siddharth 20 Dec: RKS and Fedrex open behind their own colour screen, carried across the reload (lib/companyHandoff.ts)
+    const handoff = startHandoff(picked?.kind ?? companyKindOf(picked?.name))
+    const target = switchAddressFor(window.location.hostname, picked?.kind ?? null, addressMovesOn())
     if (target) {
-      window.location.assign(companyAddressUrl(target, keep))
+      window.location.assign(withHandoffParam(companyAddressUrl(target, keep), handoff))
       return
     }
 

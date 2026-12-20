@@ -11,6 +11,7 @@ import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
 import { reducedMotion } from '../components/ui/motion'
 import { applySavedTheme } from '../lib/themePref'
+import { endHandoff, type HandoffKind } from '../lib/companyHandoff'
 import { useUiStore } from '../store/useUiStore'
 
 /**
@@ -102,11 +103,49 @@ export function CompanyChooserPage() {
       }
     })
 
-  const open = (card: Card) => {
+  // Siddharth 20 Dec ("let the transition animation be better"): RKS and Fedrex grow the picked card into the company's colour screen,
+  // which stays up across the reload and lifts off the app (lib/companyHandoff.ts, styles/company-handoff.css). Kinetic is unchanged.
+  const flood = useRef<HTMLDivElement>(null)
+  const [handing, setHanding] = useState<{ kind: HandoffKind; clip: string } | null>(null)
+  useEffect(() => {
+    if (!handing || !flood.current || typeof flood.current.animate !== 'function') return
+    const a = flood.current.animate(
+      [
+        { clipPath: handing.clip, opacity: 0 },
+        { clipPath: handing.clip, opacity: 1, offset: 0.24 },
+        { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 },
+      ],
+      { duration: 780, easing: 'cubic-bezier(0.65, 0, 0.25, 1)', fill: 'both' },
+    )
+    return () => a.cancel()
+  }, [handing])
+  // back to this page from the browser's memory (Back after the company opened): show the cards again, not the colour screen
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => { if (e.persisted) { setHanding(null); setPicked(null) } }
+    window.addEventListener('pageshow', back)
+    return () => window.removeEventListener('pageshow', back)
+  }, [])
+
+  const open = (card: Card, el: HTMLElement) => {
     if (!card.live || !card.id || picked) return
     setPicked(card.key)
-    // the other cards fade (0.3 s) and this one grows a little, then the app opens
-    setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 450)
+    const kind = card.kind === 'rks' || card.kind === 'fedrex' ? card.kind : null
+    if (!kind || still) {
+      // the other cards fade (0.3 s) and this one grows a little, then the app opens
+      setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 450)
+      return
+    }
+    const r = el.getBoundingClientRect()
+    const clip = `inset(${Math.max(0, r.top)}px ${Math.max(0, window.innerWidth - r.right)}px ${Math.max(0, window.innerHeight - r.bottom)}px ${Math.max(0, r.left)}px round 16px)`
+    setHanding({ kind, clip })
+    setTimeout(() => {
+      const before = useAuthStore.getState().authError
+      void setActiveCompany(card.id!).then(() => {
+        // the company could not be opened (a new error shows): give the cards back
+        const after = useAuthStore.getState().authError
+        if (after && after !== before) { endHandoff(); setHanding(null); setPicked(null) }
+      })
+    }, 800)
   }
 
   // Left and Right move between the cards (Enter opens the focused one: they are real buttons)
@@ -138,7 +177,7 @@ export function CompanyChooserPage() {
 
   return (
     <>
-    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${intro && !settled ? 'sd-intro' : ''}`} style={clock}>
+    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${handing ? 'handing' : ''} ${intro && !settled ? 'sd-intro' : ''}`} style={clock}>
       {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): one gradient across the page, the cards are frosted glass on it. */}
       <div className="sd-pick-hero">
         <header className="sd-pick-bar mx-auto flex h-16 w-full max-w-[1480px] shrink-0 items-center justify-between gap-3 px-5 text-sm font-semibold md:px-10">
@@ -165,7 +204,7 @@ export function CompanyChooserPage() {
                 type="button"
                 data-last={isLast}
                 aria-disabled={!c.live}
-                onClick={() => open(c)}
+                onClick={(e) => open(c, e.currentTarget)}
                 className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
                 style={settled ? undefined : { animationDelay: intro ? `${240 + i * 80}ms` : `${i * 100}ms` }}
               >
@@ -219,6 +258,7 @@ export function CompanyChooserPage() {
       </main>
 
     </div>
+    {handing && <div ref={flood} className={`sd-veil sd-veil-${handing.kind} sd-veil-flood`} style={{ clipPath: handing.clip, opacity: 0 }} aria-hidden="true" />}
     {ghost && (
       <div className={`sd-intro-ghost fixed inset-0 z-50 ${intro ? '' : 'login-out'}`} aria-hidden="true">
         <SignInHold />

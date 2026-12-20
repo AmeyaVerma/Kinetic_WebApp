@@ -2,24 +2,36 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { KineticLogo } from '../brand/KineticLogo'
+import { CompanyVeil } from './CompanyVeil'
+import { endHandoff, veilElapsed, type HandoffKind } from '../../lib/companyHandoff'
 
 /**
- * Company launch intro: plays on sign-in and every time a company is selected or switched.
+ * Company launch intro: plays on sign-in and every time a company is selected or switched, only for the company opened.
  * - Kinetic Line: 2.0 s Laser Convergence & Shockwave (twin teal & coral beams collide into shockwaves, then the real logo: its three arrows slide in, then the wordmark).
- * - RKS Global Logistics: 2.1 s Dual Ember Ribbon Trace & Pillar Flash (crossing RKS blue & red ribbons + flash).
- * CSS only (see .intro-* in index.css). A click or Esc skips it. With "reduce motion" it never shows.
+ * - RKS Global Logistics and Fedrex Terminals (Siddharth, 20 Dec: "let the transition animation be better ... its weird now"): the
+ *   company veil (CompanyVeil, styles/company-handoff.css). After a pick it is already on screen from the picker and the loading
+ *   screen, so it carries on from where it is; it holds until the logo has been seen (about 1.3 s from its start), then the pane lifts
+ *   and the gradient clears to the app, which has been drawing underneath.
+ * A click or Esc skips it. With "reduce motion" it never shows.
  */
-const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
+// RKS and Fedrex also follow the app's own "Reduce motion" setting (html.reduce-motion); Kinetic keeps the system setting only, as before.
+const reduced = (appSetting: boolean) => {
+  try { return (appSetting && document.documentElement.classList.contains('reduce-motion')) || window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
+}
+/** How long the veil stays before it lifts (from its first frame), and how long the lift takes (keep with .sd-veil-leave). */
+const VEIL_HOLD_MS = 1300
+const VEIL_LEAVE_MS = 640
 
 export function CompanyIntro() {
   const session = useAuthStore((s) => s.session)
   const companyId = useAuthStore((s) => s.activeCompanyId)
   const brand = useCompanyBrand()
   const isKinetic = brand.kind === 'kinetic'
-  const isRks = brand.kind === 'rks'
-  const vectorIntro = isKinetic || isRks
+  const veilKind: HandoffKind | null = brand.kind === 'rks' || brand.kind === 'fedrex' ? brand.kind : null
+  const vectorIntro = isKinetic || !!veilKind
   const [show, setShow] = useState(false)
   const [go, setGo] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const done = useRef<string | null>(null)
 
   // Plays once per sign-in/company reload, and always plays when switching companies (kinetic.introForce).
@@ -36,10 +48,10 @@ export function CompanyIntro() {
       }
     } catch { /* private window */ }
     done.current = key
-    if ((!forced && seen === key) || reduced()) return
+    if ((!forced && seen === key) || reduced(!!veilKind)) { endHandoff(); return }
     try { sessionStorage.setItem('kinetic.introFor', key) } catch { /* private window */ }
-    setGo(false); setShow(true)
-  }, [key, companyId])
+    setGo(false); setLeaving(false); setShow(true)
+  }, [key, companyId, veilKind])
 
   // Vector intros start immediately; generic logo intros wait at most 700 ms for their logo URL.
   useEffect(() => {
@@ -49,25 +61,37 @@ export function CompanyIntro() {
     return () => clearTimeout(t0)
   }, [show, vectorIntro, brand.loading])
   useEffect(() => { if (show && (vectorIntro || !brand.loading)) setGo(true) }, [show, vectorIntro, brand.loading])
+  // Kinetic and the generic intro end on their own clock
   useEffect(() => {
-    if (!go) return
-    const duration = isRks ? 2100 : isKinetic ? 2000 : 1200
-    const t = setTimeout(() => setShow(false), duration)
+    if (!go || veilKind) return
+    const t = setTimeout(() => setShow(false), isKinetic ? 2000 : 1200)
     return () => clearTimeout(t)
-  }, [go, isKinetic, isRks])
+  }, [go, isKinetic, veilKind])
+  // RKS and Fedrex: hold the veil until the logo has been seen, then lift it
+  useEffect(() => {
+    if (!go || !veilKind || leaving) return
+    const t = setTimeout(() => setLeaving(true), Math.max(0, VEIL_HOLD_MS - veilElapsed()))
+    return () => clearTimeout(t)
+  }, [go, veilKind, leaving])
+  useEffect(() => {
+    if (!leaving) return
+    const t = setTimeout(() => { setShow(false); endHandoff() }, VEIL_LEAVE_MS)
+    return () => clearTimeout(t)
+  }, [leaving])
+  const skip = () => { if (veilKind) setLeaving(true); else setShow(false) }
   useEffect(() => {
     if (!show) return
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setShow(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (veilKind) setLeaving(true); else setShow(false) } }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [show])
+  }, [show, veilKind])
 
   if (!show) return null
-  const modeClass = isKinetic ? 'intro-kl' : isRks ? 'intro-rks' : ''
+  if (veilKind) return <CompanyVeil kind={veilKind} leaving={leaving} onClick={skip} />
   return (
     <div
-      className={`intro-screen ${modeClass} ${go ? 'intro-go' : ''}`}
-      onClick={() => setShow(false)}
+      className={`intro-screen ${isKinetic ? 'intro-kl' : ''} ${go ? 'intro-go' : ''}`}
+      onClick={skip}
       role="presentation"
       aria-hidden="true"
     >
@@ -81,19 +105,6 @@ export function CompanyIntro() {
           <div className="intro-kl-core">
             {/* Row 002 (Kinetic audit): the real logo (three arrows and the wordmark), wordmark in white on the dark intro */}
             <KineticLogo play={go} tone="light" width={420} className="intro-kl-mark" />
-          </div>
-        </div>
-      ) : isRks ? (
-        <div className="intro-rks-stage">
-          <svg className="intro-rks-svg" viewBox="0 0 420 240" fill="none">
-            <path className="intro-rks-path intro-rks-path-o" d="M 10 30 Q 140 20 210 120 T 410 210" stroke="#0A3FB4" strokeWidth="3.2" strokeLinecap="round" />
-            <path className="intro-rks-path intro-rks-path-t" d="M 410 30 Q 280 20 210 120 T 10 210" stroke="#EC3501" strokeWidth="2.8" strokeLinecap="round" />
-          </svg>
-          <div className="intro-rks-pillar" />
-          <div className="intro-rks-core">
-            {/* Final decisions (Shell): the original RKS logo on a white tile; the lettering shows only until the logo is known */}
-            {brand.logoUrl ? <div className="intro-rks-logo"><img src={brand.logoUrl} alt="RKS Global Logistics" /></div> : <p className="intro-rks-name">RKS <span>GLOBAL</span></p>}
-            <div className="intro-rks-line" />
           </div>
         </div>
       ) : (

@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Loading } from '../ui/Loading'
+import { VeilWhileOpening } from '../ui/CompanyVeil'
 
 /**
  * The data-use rule (spec D6.9): RKS staff accept it at first login, before anything else opens. The acceptance (who, when, device, version) is written by the
@@ -32,7 +33,7 @@ export function DataUseGate({ children, onSignOut }: { children: ReactNode; onSi
     setBusy(false)
     if (error) setMsg(error.message); else setNeeded(false)
   }
-  if (needed === null) return <div className="flex min-h-screen items-center justify-center bg-bg"><Loading /></div>
+  if (needed === null) return <VeilWhileOpening><div className="flex min-h-screen items-center justify-center bg-bg"><Loading /></div></VeilWhileOpening>
   if (!needed) return <>{children}</>
   return (
     <div className="flex min-h-screen items-start justify-center bg-bg p-6">

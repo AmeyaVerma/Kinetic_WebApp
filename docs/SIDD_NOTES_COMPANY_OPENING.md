@@ -1,0 +1,25 @@
+# Opening RKS or Fedrex: one colour screen from the picker to the app (20 Dec)
+
+Sidd's ask (main chat, 3:53 PM): "also, when we choose rks and fedrex, in the company, let the transition animation be better than what it is now, its weird now, make it better".
+
+What it was: picked card grows a little (0.45 s), then the page reloads (white page), a spinner or "Checking sign-in security..." on a plain
+page, then a dark RKS ribbon screen (white logo tile) or, for Fedrex, the generic intro (white logo box, Kinetic green line), then the app.
+Four different looks in about 3 seconds.
+
+Now (RKS and Fedrex only; Kinetic unchanged):
+1. Picker: the other cards and the title sink and blur; the picked card fills with the company gradient and grows to the whole screen (0.78 s).
+2. Reload: index.html paints the same gradient before any script runs (html[data-handoff]), so no white page. When the address moves
+   (rks./fedrex.shippingdesk.in) the note rides along as ?sd-in=<kind> and is taken off the address straight away.
+3. Loading steps (BootLoading, MfaGate, OtpGate, DataUseGate): the company veil instead of a spinner: two slow glows, the logo rising out
+   of a blur on a frosted pane (RKS glass logo, Fedrex white logo, no white boxes), the name, a thin light running along a line.
+4. App ready (CompanyIntro): the same veil carries on (one clock across screens, so the logo never restarts), holds until about 1.3 s
+   from its first frame, then the pane lifts and the gradient clears to the app (0.64 s). Click or Esc skips.
+- Plays only for the company picked (the note is written in setActiveCompany for that company; opening Kinetic clears any older note).
+- Reduce motion (system or the app's own setting): no flood, the veil stands still and goes without a fade.
+- RKS's plain start screen now shows only under reduce motion (the veil used to lift onto it for a moment).
+- Back button to the picker (browser memory) shows the cards again. A failed company switch gives the cards back.
+- Ameya's ship on the lifecycle and the sign-in globe are untouched. Old RKS ribbon CSS removed from index.css.
+
+Files: src/lib/companyHandoff.ts, src/components/ui/CompanyVeil.tsx, src/styles/company-handoff.css, index.html, CompanyIntro.tsx,
+CompanyChooserPage.tsx, useAuthStore.ts (setActiveCompany), App.tsx (BootLoading), MfaGate/OtpGate/DataUseGate, StartScreen.tsx,
+main.tsx. Test: node tests/layout/company-handoff.test.mjs (16 checks; also in npm run check). No SQL.

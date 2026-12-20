@@ -135,6 +135,8 @@ import { isExternal, LANDING } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
 import { KineticBootScreen } from './components/brand/KineticLogo'
 import { browserLoadingKind } from './lib/loadingBrand'
+import { handoffKind } from './lib/companyHandoff'
+import { CompanyVeil } from './components/ui/CompanyVeil'
 
 /**
  * Row 001 (Kinetic audit): the loading screens before the shell (checking the sign-in, the profile, "Loading your companies…").
@@ -143,6 +145,9 @@ import { browserLoadingKind } from './lib/loadingBrand'
  */
 function BootLoading({ text }: { text?: string }) {
   const activeName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name)
+  // Siddharth 20 Dec: RKS or Fedrex just picked: their colour screen stays up while the company loads (no white page, no spinner)
+  const opening = handoffKind()
+  if (opening) return <CompanyVeil kind={opening} waiting />
   if (browserLoadingKind(activeName) === 'kinetic') return <KineticBootScreen text={text} />
   return text ? (
     <div className="flex min-h-screen items-center justify-center bg-bg">

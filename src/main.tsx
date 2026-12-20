@@ -11,6 +11,7 @@ import './styles/motion-ops.css'
 import './styles/motion-pages.css'
 import './styles/motion-more-b.css'
 import './styles/motion-more-a.css'
+import './styles/company-handoff.css' // opening RKS or Fedrex: one colour screen from the picker to the app (Siddharth, 20 Dec)
 import './styles/no-glow.css' // RKS + Fedrex: no glow behind menus, pop-ups and panels (Siddharth, 20 Dec); last so it wins
 import App from './App'
 import './store/persistedSlices'

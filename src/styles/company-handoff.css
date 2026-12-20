@@ -1,0 +1,116 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Opening RKS or Fedrex from the company picker (Siddharth, 20 Dec: "let the transition animation be better than what it is
+   now, its weird now"). One company-coloured screen carries the whole way (lib/companyHandoff.ts):
+     1. picker: the picked glass card grows into the company gradient (.sd-veil-flood, CompanyChooserPage)
+     2. reload: index.html paints the same gradient before any script (html[data-handoff]), so no white page
+     3. loading: the veil, the logo rising in on the glass, a thin line running while the company loads (CompanyVeil)
+     4. app ready: the logo lifts and the veil clears to the app underneath (CompanyIntro)
+   The gradients are the RKS and Fedrex hero gradients (glass.css, fedrex-glass.css). Keep the html[data-handoff] copies in
+   index.html identical, or the reload shows a jump. Kinetic keeps its own intro. Reduce motion: everything stands still.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+.sd-veil {
+  --veil-t: 0ms;
+  position: fixed; inset: 0; z-index: 300; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  color: #FFFFFF; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  background: var(--veil-bg); cursor: default; user-select: none;
+}
+.sd-veil-rks {
+  --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.62), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
+    linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
+  --veil-glow-a: rgba(91, 141, 255, 0.55); --veil-glow-b: rgba(236, 53, 1, 0.38);
+  --veil-line: linear-gradient(90deg, #7BA8FF, #FFFFFF 50%, #FF6B57);
+}
+.sd-veil-fedrex {
+  --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(232, 160, 40, 0.62), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(196, 55, 47, 0.90), transparent 72%),
+    linear-gradient(125deg, #2A0E0C 0%, #C4372F 55%, #D88A1E 100%);
+  --veil-glow-a: rgba(250, 208, 104, 0.50); --veil-glow-b: rgba(250, 96, 88, 0.48);
+  --veil-line: linear-gradient(90deg, #FAD068, #FFFFFF 50%, #FA6058);
+}
+
+/* two soft glows drifting slowly behind the glass (they fade in, so the flood and the reload paint match the first frame) */
+.sd-veil-glow { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; pointer-events: none; opacity: 0; will-change: transform, opacity; }
+.sd-veil-glow-a { left: -18vmax; top: -24vmax; background: radial-gradient(circle, var(--veil-glow-a) 0%, transparent 62%); }
+.sd-veil-glow-b { right: -20vmax; bottom: -28vmax; background: radial-gradient(circle, var(--veil-glow-b) 0%, transparent 62%); }
+.sd-veil .sd-veil-glow-a { animation: sd-veil-glow-in 900ms ease-out var(--veil-t) both, sd-veil-drift-a 7s ease-in-out calc(var(--veil-t) + 200ms) infinite alternate; }
+.sd-veil .sd-veil-glow-b { animation: sd-veil-glow-in 900ms ease-out calc(var(--veil-t) + 120ms) both, sd-veil-drift-b 8s ease-in-out calc(var(--veil-t) + 200ms) infinite alternate; }
+
+/* the logo on a frosted pane: rises out of a blur, then the name, then the line draws */
+.sd-veil-core {
+  position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 16px;
+  padding: 34px 46px 30px; border-radius: 22px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 30px 80px rgba(2, 8, 23, 0.35);
+  animation: sd-veil-core-in 620ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--veil-t) both;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .sd-veil-core { -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); }
+}
+.sd-veil-logo { display: block; height: auto; animation: sd-veil-logo-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--veil-t) + 120ms) both; }
+.sd-veil-logo-rks { width: 230px; }
+.sd-veil-logo-fx { width: 240px; }
+.sd-veil-name { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 255, 255, 0.82);
+  animation: sd-veil-fade-up 500ms ease-out calc(var(--veil-t) + 380ms) both; }
+.sd-veil-line { position: relative; width: 168px; height: 3px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, 0.16);
+  animation: sd-veil-line-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--veil-t) + 520ms) both; transform-origin: left center; }
+.sd-veil-line > span { position: absolute; inset: 0; border-radius: inherit; background: var(--veil-line);
+  animation: sd-veil-line-fill 700ms cubic-bezier(0.4, 0, 0.2, 1) calc(var(--veil-t) + 620ms) both; transform-origin: left center; }
+/* still loading: a light keeps running along the line */
+.sd-veil-wait .sd-veil-line > span { animation: sd-veil-line-run 1300ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--veil-t) + 620ms) infinite; }
+
+/* the app is ready: the pane lifts a little and clears, the gradient dissolves to the app */
+.sd-veil-leave { animation: sd-veil-out 640ms cubic-bezier(0.4, 0, 0.2, 1) both; pointer-events: none; }
+.sd-veil-leave .sd-veil-core { animation: sd-veil-core-out 460ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+.sd-veil-leave .sd-veil-glow { animation: sd-veil-glow-out 640ms ease-out both; }
+
+@keyframes sd-veil-glow-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes sd-veil-drift-a { from { transform: translate(0, 0) scale(1) } to { transform: translate(8vmax, 6vmax) scale(1.08) } }
+@keyframes sd-veil-drift-b { from { transform: translate(0, 0) scale(1.05) } to { transform: translate(-7vmax, -5vmax) scale(0.96) } }
+@keyframes sd-veil-core-in { from { opacity: 0; transform: translateY(14px) scale(0.97) } to { opacity: 1; transform: none } }
+@keyframes sd-veil-logo-in { from { opacity: 0; filter: blur(10px); transform: translateY(8px) scale(0.96) } to { opacity: 1; filter: blur(0); transform: none } }
+@keyframes sd-veil-fade-up { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+@keyframes sd-veil-line-in { from { opacity: 0; transform: scaleX(0.2) } to { opacity: 1; transform: none } }
+@keyframes sd-veil-line-fill { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+@keyframes sd-veil-line-run { 0% { transform: translateX(-100%) scaleX(0.5) } 60% { transform: translateX(0) scaleX(1) } 100% { transform: translateX(100%) scaleX(0.5) } }
+@keyframes sd-veil-out { 0% { opacity: 1 } 35% { opacity: 1 } 100% { opacity: 0; visibility: hidden } }
+@keyframes sd-veil-core-out { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(-16px) scale(1.04) } }
+@keyframes sd-veil-glow-out { from { opacity: 1; transform: scale(1) } to { opacity: 0; transform: scale(1.25) } }
+
+/* the picker's flood: the gradient only (no glows, no pane), grown from the picked card by CompanyChooserPage */
+.sd-veil-flood { z-index: 60; pointer-events: none; }
+.sd-veil-flood .sd-veil-glow, .sd-veil-flood .sd-veil-core { display: none; }
+/* while the flood grows, the picked card brightens and everything else sinks out of the way */
+.chooser.handing .sd-pick-hero, .chooser.handing .sd-pick-foot { transition: opacity 280ms ease, filter 280ms ease; opacity: 0; filter: blur(6px); }
+.chooser.handing .chooser-card:not(.picked) { transition: opacity 260ms ease, transform 360ms ease, filter 260ms ease; opacity: 0; transform: translateY(12px) scale(0.97); filter: blur(4px); }
+.chooser.handing .chooser-card.picked { transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 300ms ease 240ms; transform: scale(1.03); }
+
+/* big screens: a larger logo */
+@media (min-width: 1024px) {
+  .sd-veil-logo-rks { width: 260px; }
+  .sd-veil-logo-fx { width: 270px; }
+  .sd-veil-line { width: 190px; }
+}
+/* phones: a smaller pane */
+@media (max-width: 639px) {
+  .sd-veil-core { padding: 26px 30px 24px; gap: 14px; border-radius: 18px; }
+  .sd-veil-logo-rks { width: 180px; }
+  .sd-veil-logo-fx { width: 190px; }
+  .sd-veil-name { font-size: 11.5px; letter-spacing: 0.2em; }
+}
+
+/* reduce motion: the veil stands still (logo already in place) and goes without a fade */
+@media (prefers-reduced-motion: reduce) {
+  .sd-veil, .sd-veil *, .chooser.handing * { animation: none !important; transition: none !important; }
+  .sd-veil-glow { opacity: 1; }
+  .sd-veil-leave { display: none; }
+}
+html.reduce-motion .sd-veil, html.reduce-motion .sd-veil *, html.reduce-motion .chooser.handing * { animation: none !important; transition: none !important; }
+html.reduce-motion .sd-veil-glow { opacity: 1; }
+html.reduce-motion .sd-veil-leave { display: none; }
+
+/* the reload: until the veil is drawn, the page keeps the gradient index.html painted (body and #root stay see-through) */
+html[data-handoff] body, html[data-handoff] #root { background: transparent; }

@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import type { Role } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
+import { VeilWhileOpening } from '../ui/CompanyVeil'
 
 type State = 'loading' | 'ok' | 'enrol' | 'verify' | 'email'
 
@@ -60,9 +61,11 @@ export function MfaGate({ role, onSignOut, children }: { role: Role; onSignOut: 
 
   if (state === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg">
-        <p className="text-sm text-muted">Checking sign-in security…</p>
-      </div>
+      <VeilWhileOpening>
+        <div className="flex min-h-screen items-center justify-center bg-bg">
+          <p className="text-sm text-muted">Checking sign-in security…</p>
+        </div>
+      </VeilWhileOpening>
     )
   }
   if (state === 'ok') return <>{children}</>
