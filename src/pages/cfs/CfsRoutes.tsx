@@ -22,6 +22,7 @@ const Bank = lazy(() => import('./CfsF9').then((m) => ({ default: m.CfsBankPage 
 const MastersPage = lazy(() => import('./CfsMastersPage').then((m) => ({ default: m.CfsMastersPage })))
 const Dsr = lazy(() => import('./CfsDsrPage').then((m) => ({ default: m.CfsDsrPage })))
 const Vessels = lazy(() => import('./CfsVesselsPage').then((m) => ({ default: m.CfsVesselsPage })))
+const Finance = lazy(() => import('./CfsFinancePage').then((m) => ({ default: m.CfsFinancePage })))
 const UsersPage = lazy(() => import('./CfsUsersPage').then((m) => ({ default: m.CfsUsersPage })))
 
 /** One gate for every Fedrex screen: the person must hold at least one of the ticks (Admin holds all). The database refuses the data regardless. */
@@ -42,6 +43,7 @@ export function CfsRoutes() {
       <Route path="job-orders/:id" element={<Need any={['cfs.jo.view']}><JobOrderPage /></Need>} />
       <Route path="dsr" element={<Need any={['cfs.jo.view', 'cfs.reports.view']}><Dsr /></Need>} />
       <Route path="vessels" element={<Need any={['cfs.masters.view', 'cfs.jo.view']}><Vessels /></Need>} />
+      <Route path="finance" element={<Need any={['cfs.invoices.view', 'cfs.bills.view', 'cfs.bank.view']}><Finance /></Need>} />
       <Route path="pipeline" element={<Need any={['cfs.pipeline.view']}><Pipeline /></Need>} />
       <Route path="port" element={<Need any={['cfs.port.view']}><Port /></Need>} />
       <Route path="in-cfs" element={<Need any={['cfs.incfs.view']}><InCfs /></Need>} />
