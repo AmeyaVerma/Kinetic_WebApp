@@ -1,5 +1,5 @@
 import { InHero } from '../components/ui/heroSlot'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useUrlSync } from '../lib/useUrlState'
 import { CalendarDays, ChevronRight, Download, ListChecks } from 'lucide-react'
@@ -18,6 +18,7 @@ import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
 import { useCompanyKind } from '../lib/company'
 import { samePlace } from '../lib/rksPendency'
 import { useChangeClass } from '../components/ui/motionKit'
+import { HeroRoute } from '../components/ui/rksCards'
 
 /**
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
@@ -79,7 +80,13 @@ export function MnrTrackingPage() {
   }, [])
   useEffect(() => { void load() }, [load])
   const [firstTab, setFirstTab] = useState(true)
-  useEffect(() => { if (firstTab) { setFirstTab(false); return } setFilter('all'); setWhere(''); setCust(''); setLine(''); setQ('') }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the route card picks Imports and a stage or chip at once: kept here so the tab change below does not clear it
+  const pending = useRef<{ where?: string; filter?: string } | null>(null)
+  useEffect(() => { if (firstTab) { setFirstTab(false); return } const p = pending.current; pending.current = null; setFilter(p?.filter ?? 'all'); setWhere(p?.where ?? ''); setCust(''); setLine(''); setQ('') }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pickImport = (p: { where?: string; filter?: string }) => {
+    if (tab === 'Import') { setWhere(p.where ?? ''); setFilter(p.filter ?? 'all'); setCust(''); setLine(''); setQ(''); return }
+    pending.current = p; setTab('Import')
+  }
 
   const all = useMemo(() => (boxes ? groupBookings(boxes, today) : []), [boxes, today])
   // an export stays here until every box is loaded, and for a week after
@@ -87,6 +94,10 @@ export function MnrTrackingPage() {
   const base = useMemo(() => shown.filter((b) => tab === 'All' || b.type === tab), [shown, tab])
   const filters = tab === 'Import' ? IMPORT_FILTERS : tab === 'Export' ? EXPORT_FILTERS : ALL_FILTERS
   const counts = useMemo(() => Object.fromEntries(filters.map((f) => [f.id, base.filter((b) => f.test(b, today)).length])), [base, filters, today])
+  // RKS route card (Ameya, 21 Dec): open import bookings by where their containers are, and the chips that need a hand
+  const imports = useMemo(() => shown.filter((b) => b.type === 'Import'), [shown])
+  const impStage = useMemo(() => { const m: Record<string, number> = {}; for (const b of imports) m[b.stage] = (m[b.stage] ?? 0) + 1; return m }, [imports])
+  const impChip = useMemo(() => Object.fromEntries(IMPORT_FILTERS.map((f) => [f.id, imports.filter((b) => f.test(b, today)).length])), [imports, today])
   const customers = useMemo(() => [...new Set(base.map((b) => b.customer).filter(Boolean))].sort(), [base])
   const lines = useMemo(() => [...new Set(base.map((b) => b.line).filter(Boolean))].sort(), [base])
   const whereCounts = useMemo(() => { const m: Record<string, number> = {}; for (const b of base) m[b.stage] = (m[b.stage] ?? 0) + 1; return m }, [base])
@@ -142,11 +153,12 @@ export function MnrTrackingPage() {
     // RKS (Ameya 19 Dec, "make the mnr section more organised ... spacious and professional"): the same lists, filters and reports in a calmer
     // layout: one header with the date and buttons, Tracking / Reports tabs, each list in one card (chips, a filter bar, the table, a footer).
     const custLabel = tab === 'Import' ? 'Customer' : tab === 'Export' ? 'Shipper' : 'Customer or shipper'
-    const desc = tab === 'Repairs' ? 'Container repairs: where each one stands, and the damage cost per line and per customer. Repairs are entered on each booking\'s MNR page.'
-      : tab === 'Pendency' ? 'Import containers that reached the port of discharge but not yet the final place on the booking (for example at Nhava Sheva, not yet at ICD TUMB), with counts as on a date.'
-      : tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD. Open a booking to see and change its container dates.'
-      : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board. Open a booking to see and change its container dates.'
-      : 'Every open import and export booking: imports until the empty is returned, exports until every box is loaded. Open a booking to see and change its container dates; they save to the booking.'
+    // RKS (Ameya, 21 Dec): one line; the route card under it shows where the containers are
+    const desc = tab === 'Repairs' ? 'Container repairs: where each one stands, and the damage cost per line and per customer.'
+      : tab === 'Pendency' ? 'Import containers at the port of discharge, not yet at the final place on the booking.'
+      : 'Open a booking to see and change its container dates; they save to the booking.'
+    const sel = (st: string) => tab === 'Import' && where === st
+    const stop = (key: string, st: string, stage: string, label: string, extra?: { warn?: boolean; sub?: string }) => ({ key, stage, label, n: boxes === null ? undefined : impStage[st] ?? 0, active: sel(st), onClick: () => pickImport(sel(st) ? {} : { where: st }), ...extra })
     const anyFilter = !!(where || cust || line || q)
     return (
       <Bk className="space-y-5 p-1">
@@ -164,6 +176,22 @@ export function MnrTrackingPage() {
               <Link to="/reports?view=mnr" className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold text-link hover:underline" data-testid="mnr-reports-link">Reports <ChevronRight size={14} aria-hidden="true" /></Link>
             </div>
           </header>
+          {(tab === 'All' || tab === 'Import') && (
+            <HeroRoute title="Import containers, where they are" note="Bookings at each stop; click to filter" testId="mnr-route"
+              counts={{ title: 'Needs a hand', rows: [
+                { key: 'over', label: 'Over free days', n: boxes === null ? undefined : impChip.over, onClick: () => pickImport({ filter: 'over' }) },
+                { key: 'soon', label: 'Free days end in 3 days', n: boxes === null ? undefined : impChip.soon, onClick: () => pickImport({ filter: 'soon' }) },
+                { key: 'missing', label: 'Container dates to enter', n: boxes === null ? undefined : impChip.missing, onClick: () => pickImport({ filter: 'missing' }) },
+              ] }}
+              stops={[
+                stop('sailed', 'Sailed', 'At sea', 'sailed'),
+                stop('port', 'In port', 'POD', 'in port'),
+                stop('out', 'Out of port', 'Moving', 'out of port'),
+                stop('fpod', 'At FPOD', 'ICD', 'at the final place'),
+                stop('cfs', 'At CFS', 'CFS', 'at the CFS'),
+                stop('cfsout', 'Out of CFS', 'Customer', 'empty not back'),
+              ]} />
+          )}
           </HeroOrHere>
 
           {(

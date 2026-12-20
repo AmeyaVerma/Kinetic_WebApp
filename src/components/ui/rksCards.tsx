@@ -64,7 +64,7 @@ export function HeroRoute({ title, note, stops, counts, testId }: {
       )}
       <div className="bkj-right">
         <p className="bkj-label rkc-route-head"><span>{title}</span>{note && <span className="rkc-route-note">{note}</span>}</p>
-        <ol className="bkj-route m-stagger" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, ['--bkj-inset' as string]: `${(50 / n).toFixed(2)}%` }}>
+        <ol className="bkj-route rkc-route-n m-stagger" style={{ ['--bkj-n' as string]: n, ['--bkj-inset' as string]: `${(50 / n).toFixed(2)}%` }}>
           {stops.map((s) => (
             <li key={s.key} className={s.warn ? 'bkj-warn' : undefined}>
               {s.to ? <Link to={s.to} className="bkj-stop" aria-current={s.active ? 'true' : undefined}>{stopBody(s)}</Link>
@@ -165,6 +165,35 @@ export function Meters({ rows }: { rows: { key: string; label: string; n: number
               {r.to && r.n > 0 && <Link to={r.to} className="rkc-link">{r.action ?? 'Fix'}</Link>}
             </span>
             <span className="rkc-meter-bar"><span className={`rkc-meter-fill rkc-bg-${tone}`} style={{ width: `${pct}%` }} /></span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Ranked bars: who or what is biggest, with its figure, each row a link. Used for "Who owes us" on Invoicing. */
+export function Bars({ rows, empty }: { rows: { key: string; label: string; value: number; shown: string; note?: string; to?: string; onClick?: () => void }[] | undefined; empty: string }) {
+  if (!rows) return <div className="rkc-pad"><span className="shimmer block h-8 rounded-chip" aria-busy="true" /></div>
+  if (!rows.length) return <p className="rkc-pad rkc-muted">{empty}</p>
+  const max = Math.max(...rows.map((r) => r.value), 1)
+  return (
+    <ul className="rkc-meters">
+      {rows.map((r) => {
+        const body = (
+          <>
+            <span className="rkc-meter-top">
+              <span className="min-w-0 truncate">{r.label}</span>
+              <b className="rkc-meter-n tabular-nums">{r.shown}</b>
+            </span>
+            <span className="rkc-meter-bar"><span className="rkc-meter-fill rkc-seg-a" style={{ width: `${Math.max(3, (r.value / max) * 100)}%` }} /></span>
+            {r.note && <span className="rkc-muted mt-1 block text-[12px]">{r.note}</span>}
+          </>
+        )
+        return (
+          <li key={r.key} className="rkc-meter">
+            {r.to ? <Link to={r.to} className="block text-inherit no-underline hover:opacity-90">{body}</Link>
+              : r.onClick ? <button type="button" className="block w-full text-left" onClick={r.onClick}>{body}</button> : body}
           </li>
         )
       })}

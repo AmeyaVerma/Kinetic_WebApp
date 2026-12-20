@@ -35,7 +35,8 @@ export function NavGroup({ title, items }: { title: string; items: NavItem[] }) 
     <div ref={box} className="relative shrink-0">
       <button ref={btn} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
         className={`rks-nav-link ${current ? 'is-active' : ''}`}>
-        {current ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        {/* RKS (Ameya, 21 Dec): the group keeps its own name (Finance, Control); the highlight says you are in it. Fedrex is unchanged. */}
+        {current && document.documentElement.dataset.tenant !== 'rks' ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {exit.show && (
         <div role="menu" style={spot} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>

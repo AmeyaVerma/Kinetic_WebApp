@@ -8,8 +8,8 @@ import { todayIst } from './ui'
 
 /** Short names for a phone, where eight full names do not fit under the water. */
 const SHORT: Record<'Import' | 'Export', string[]> = {
-  Import: ['Booking', 'Docs', 'Sailing', 'Arrival', 'DO', 'Out', 'Billing', 'Close'],
-  Export: ['Booking', 'Boxes', 'Docs', 'Gate-in', 'Sailing', 'BL', 'Billing', 'Close'],
+  Import: ['Book', 'Docs', 'Sail', 'Arr.', 'DO', 'Out', 'Bill', 'Close'],
+  Export: ['Book', 'Boxes', 'Docs', 'Gate', 'Sail', 'BL', 'Bill', 'Close'],
 }
 const BILLING = 7
 
@@ -64,9 +64,11 @@ export function PhaseVoyage({ shipment: f, steps, fallback }: { shipment: FfShip
         stepsDone={Math.round(frac * scale)} totalSteps={scale}
         mode={f.mode === 'Air' ? 'air' : 'sea'} status={status}
         originLabel={f.portOfLoading || f.origin} destinationLabel={f.destination}
-        currentStepName={curIdx >= 0 ? `${rows[curIdx].name}: ${rows[curIdx].done} of ${rows[curIdx].total} steps` : 'Every phase done'}
+        currentStepName={curIdx >= 0 ? `${rows[curIdx].name}, ${rows[curIdx].done} of ${rows[curIdx].total} steps` : 'Every phase done'}
         nextStepName={steps.nextName} lastDate={steps.lastOn}
-        holdReason={f.holdReason} cancelledReason={f.cancelledReason} overdueDays={overdueDays} nameLateStep
+        holdReason={f.holdReason} cancelledReason={f.cancelledReason} overdueDays={overdueDays} nameLateStep hideNextAction
+        countText={curIdx >= 0 ? `Phase ${curIdx + 1} of ${rows.length}` : `${steps.done} of ${steps.total} steps done`}
+        pctOverride={steps.total ? Math.round((steps.done / steps.total) * 100) : 0}
       />
       <ol className="mt-2 grid gap-1 px-[16px]" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))` }} aria-label="Lifecycle phases">
         {rows.map((r, i) => {
@@ -79,10 +81,10 @@ export function PhaseVoyage({ shipment: f, steps, fallback }: { shipment: FfShip
               <span className="block h-[4px] overflow-hidden rounded-full" style={{ background: 'var(--bk-row, #E2E8F0)' }}>
                 <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: tone }} />
               </span>
-              <span className={`mt-1 block truncate text-[12px] ${cur ? 'font-semibold' : ''}`} style={{ color: cur || done ? 'var(--bk-text, inherit)' : 'var(--bk-muted, #64748B)' }}>
+              <span className={`mt-1 block truncate text-[11px] sm:text-[12px] ${cur ? 'font-semibold' : ''}`} style={{ color: cur || done ? 'var(--bk-text, inherit)' : 'var(--bk-muted, #64748B)' }}>
                 <span className="hidden sm:inline">{r.name}</span><span className="sm:hidden">{r.short}</span>
               </span>
-              <span className="block text-[12px] tabular-nums" style={{ color: tone }}>{r.total ? `${r.done}/${r.total}` : '–'}</span>
+              <span className="block text-[11px] tabular-nums sm:text-[12px]" style={{ color: tone }}>{r.total ? `${r.done}/${r.total}` : '–'}</span>
             </li>
           )
         })}

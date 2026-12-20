@@ -33,6 +33,9 @@ export interface LifecycleVesselLineProps {
   celebrationsEnabled?: boolean
   /** Fedrex job order (Siddharth, 20 Dec: "rather than a ship in this animation, add a container"): a box in the logo colours rides the line instead of the ship. RKS and Kinetic keep the ship. */
   vehicle?: 'ship' | 'container'
+  /** RKS booking page (PhaseVoyage): the ship moves by phase, but the words and the % give the booking's real step count. */
+  countText?: string
+  pctOverride?: number
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -77,6 +80,8 @@ export function LifecycleVesselLine({
   reducedMotion,
   celebrationsEnabled,
   vehicle = 'ship',
+  countText,
+  pctOverride,
 }: LifecycleVesselLineProps) {
   const storeReduce = useUiStore((s) => s.reduceMotion)
   const storeCelebrate = useUiStore((s) => s.celebrationsEnabled)
@@ -242,11 +247,11 @@ export function LifecycleVesselLine({
           <p className="text-xs font-medium text-heading sm:text-[13px]">
             {stepsDone === 0 ? (
               <>
-                <b>{stepCountText(0, totalSteps, optionalSteps)}:</b> Not started
+                <b>{countText ?? stepCountText(0, totalSteps, optionalSteps)}:</b> Not started
               </>
             ) : (
               <>
-                <b>{stepCountText(stepsDone, totalSteps, optionalSteps)}:</b> {currentStepName ?? 'Updated'}
+                <b>{countText ?? stepCountText(stepsDone, totalSteps, optionalSteps)}:</b> {currentStepName ?? 'Updated'}
                 {lastDate ? <span className="ml-1.5 font-mono text-[11px] text-muted">({fmtDate(lastDate)})</span> : null}
               </>
             )}
@@ -295,7 +300,7 @@ export function LifecycleVesselLine({
             {status === 'normal' && !complete && nextStepName && !hideNextAction && <span>Next action: {nextStepName}</span>}
           </p>
         </div>
-        <span className="rounded-btn border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-heading">{pct}%</span>
+        <span className="rounded-btn border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-heading">{pctOverride ?? pct}%</span>
       </div>
 
       {(originLabel || destinationLabel) && (

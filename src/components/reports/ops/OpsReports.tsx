@@ -30,6 +30,11 @@ import { TransitReport } from './TransitReport'
  * Agents; Open exceptions (the warnings bell lists them) and Team (no booking belongs to one person) are gone. Old links to those
  * tabs land on the tab that now holds them.
  */
+const TAB_GROUPS = ['Volumes', 'Movements', 'Tools', 'Admin'] as const
+const groupOf = (v: string): (typeof TAB_GROUPS)[number] =>
+  ['nvocc', 'overview', 'lanes', 'customers', 'agents'].includes(v) ? 'Volumes'
+    : ['enquiries', 'group'].includes(v) ? 'Admin'
+    : v === 'builder' ? 'Tools' : 'Movements'
 type View = 'overview' | 'lanes' | 'customers' | 'agents' | 'arrivals' | 'status' | 'builder' | 'group' | 'nvocc' | 'enquiries' | 'rollovers' | 'transit' | 'mnr'
 const OLD_VIEW: Record<string, View> = { volume: 'overview', mom: 'customers', exceptions: 'overview', team: 'overview' }
 
@@ -50,7 +55,7 @@ export function OpsReports() {
   }, [])
   useEffect(() => { if (canSee) void load() }, [load, canSee])
 
-  const tabs: { key: View; label: string; admin?: boolean }[] = [
+  const tabs: { key: View; label: string; admin?: boolean; group?: string }[] = [
     ...(kineticCo ? [{ key: 'nvocc' as View, label: 'NVOCC' }] : []),
     // sweep item 8: at Kinetic these tabs count freight jobs (KLF) only; NVOCC bookings have their own tab
     { key: 'overview', label: kineticCo ? 'Freight overview' : 'Overview' },
@@ -105,12 +110,20 @@ export function OpsReports() {
       <PageHeader title="Reports" subtitle={`${kineticCo ? 'Freight jobs (KLF): bookings, containers and TEU; NVOCC bookings are on the NVOCC tab.' : 'Operations: bookings, containers and TEU.'} Test bookings are left out. The current month is month to date. Click a tile to open its bookings.`}
         actions={<button type="button" onClick={() => { setData(null); void load() }} className="inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-text hover:bg-surface-head"><RefreshCw size={13} />Refresh</button>} />
 
-      <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Reports">
-        {tabs.map((t, i) => (
-          <button key={t.key} type="button" onClick={() => go(t.key)} aria-current={view === t.key ? 'page' : undefined}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[13px] font-medium ${view === t.key ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`}>
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: VIZ[i % VIZ.length] }} />{t.label}{t.admin && <AdminOnlyTag />}
-          </button>
+      {/* RKS (Ameya, 21 Dec): the tabs in four plain groups, with no coloured dots */}
+      <nav className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-border pb-2" aria-label="Reports">
+        {TAB_GROUPS.map((g) => ({ g, ts: tabs.filter((t) => groupOf(t.key) === g) })).filter((x) => x.ts.length).map(({ g, ts }) => (
+          <div key={g} className="flex flex-col gap-1">
+            <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-text-muted">{g}</span>
+            <div className="flex flex-wrap gap-1">
+              {ts.map((t) => (
+                <button key={t.key} type="button" onClick={() => go(t.key)} aria-current={view === t.key ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[13px] font-medium ${view === t.key ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`}>
+                  {t.label}{t.admin && <AdminOnlyTag />}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </nav>
 

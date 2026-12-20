@@ -186,7 +186,8 @@ export function Layout() {
             <UndoBar />
             <AskTextHost />
             {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
-            {(rksLook || kind === 'fedrex') && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemHost /><ReportProblemButton /></>}
+            {/* RKS (Ameya, 21 Dec): the floating button covered cards; Report a problem stays in the profile menu */}
+            {(rksLook || kind === 'fedrex') && <>{kind !== 'rks' && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemButton /></>}<ReportProblemHost /></>}
           </ErrorBoundary>
         </main>
         </HeroSlotContext.Provider>

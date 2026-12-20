@@ -29,7 +29,11 @@ html[data-tenant='rks'] .rkc-loading { opacity: 0.5; }
 
 /* a page's one route card: the Bookings route with any number of stops */
 html[data-tenant='rks'] .bkj.rkc-route-only { grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 768px) { html[data-tenant='rks'] .bkj-route::before { left: var(--bkj-inset, 16.67%); right: var(--bkj-inset, 16.67%); } }
+@media (min-width: 768px) {
+  html[data-tenant='rks'] .bkj-route::before { left: var(--bkj-inset, 16.67%); right: var(--bkj-inset, 16.67%); }
+  /* the stops in one row on a wide screen; a phone keeps the journey's own one-column list */
+  html[data-tenant='rks'] .rkc-route-n { grid-template-columns: repeat(var(--bkj-n, 3), minmax(0, 1fr)); }
+}
 html[data-tenant='rks'] .rkc-route-head { display: flex; justify-content: space-between; gap: 12px; }
 html[data-tenant='rks'] .rkc-route-note { text-transform: none; letter-spacing: 0; font-weight: 500; }
 html[data-tenant='rks'] .rkc-sub-ok { color: #A7F3D0; }

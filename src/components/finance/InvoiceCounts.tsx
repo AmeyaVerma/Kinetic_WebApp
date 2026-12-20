@@ -6,6 +6,8 @@ import type { Booking, FfShipment } from '../../lib/types'
 import { StatCard } from '../ui/StatCard'
 import { amountIn, todayIst, useIsAdmin } from './shared'
 import { loadSteps, loadTicks, type Step, type TickMap } from '../ops/data'
+import { HeroRoute } from '../ui/rksCards'
+import { InHero } from '../ui/heroSlot'
 
 /**
  * Screen 17, the four count cards: unbilled, raised this month, overdue, waiting for Zoho.
@@ -48,7 +50,7 @@ export type CountTile = 'unbilled' | 'raised' | 'overdue' | 'waiting'
  * Sweep item 9 (Kinetic only, nvoccBookings given): NVOCC bookings with no Tax Invoice are counted beside the freight jobs, the step
  * chooser is not offered (NVOCC has no freight lifecycle step), and an empty Waiting for Zoho says nothing was issued.
  */
-export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = null, onPick }: { invoices: unknown[]; ffShipments: FfShipment[]; nvoccBookings?: Booking[]; active?: CountTile | null; onPick?: (t: CountTile | null) => void }) {
+export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = null, onPick, route = false }: { invoices: unknown[]; ffShipments: FfShipment[]; nvoccBookings?: Booking[]; active?: CountTile | null; onPick?: (t: CountTile | null) => void; route?: boolean }) {
   const withNvocc = !!nvoccBookings
   const admin = useIsAdmin()
   const access = useAccess()
@@ -145,8 +147,22 @@ export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = n
     // card review (20 Dec): the one card style; first click filters the list, a second click clears it
     <StatCard label={label} value={n} tone={warn && n > 0 ? 'danger' : undefined} hint={oneLine(sub(amt, words))} active={active === k} onClick={() => onPick?.(active === k ? null : k)} />
   )
+  const toggle = (k: CountTile) => onPick?.(active === k ? null : k)
+  // RKS (Ameya, 21 Dec): the Invoicing page's one route card, in the hero: a booking is billed, raised, sent to Zoho, and chased when overdue
+  const routeCard = route && (
+    <InHero>
+      <HeroRoute title="From booking to paid" note="Click a stop to filter the list" testId="invoice-counts" stops={[
+        { key: 'unbilled', stage: 'Bill', n: c.unbilled.n, label: 'not billed yet', sub: sub(c.unbilled.amt, withNvocc ? pickLine : 'no Tax Invoice yet'), warn: c.unbilled.n > 0, active: active === 'unbilled', onClick: () => toggle('unbilled') },
+        { key: 'raised', stage: 'Raise', n: c.raised.n, label: 'raised this month', sub: sub(c.raised.amt, c.raised.proformas ? `${c.raised.proformas} proforma${c.raised.proformas === 1 ? '' : 's'} too` : 'Tax Invoices only'), active: active === 'raised', onClick: () => toggle('raised') },
+        { key: 'waiting', stage: 'Zoho', n: c.waiting.n, label: 'waiting for Zoho', sub: c.waiting.n ? 'issued, not sent yet' : c.waiting.issued === 0 ? 'nothing issued yet' : 'all issued are in Zoho', ok: c.waiting.n === 0, active: active === 'waiting', onClick: () => toggle('waiting') },
+        { key: 'overdue', stage: 'Collect', n: c.overdue.n, label: 'overdue', sub: sub(c.overdue.amt, c.overdue.n ? `oldest ${c.overdue.oldestDays} day${c.overdue.oldestDays === 1 ? '' : 's'}` : 'nothing past due'), warn: c.overdue.n > 0, ok: c.overdue.n === 0, active: active === 'overdue', onClick: () => toggle('overdue') },
+      ]} />
+    </InHero>
+  )
   return (
     <div className="space-y-3">
+    {routeCard}
+    {!route && (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="invoice-counts">
       <div className="relative">
         <Pick k="unbilled"><StatCard label="Unbilled bookings" value={c.unbilled.n} hint={
@@ -175,12 +191,26 @@ export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = n
       <Card k="waiting" label="Waiting for Zoho" n={c.waiting.n} amt={c.waiting.amt}
         words={c.waiting.n ? 'issued, not sent to Zoho yet' : c.waiting.issued === 0 ? 'nothing issued yet' : 'everything issued is in Zoho'} />
     </div>
+    )}
     {active === 'unbilled' && (
       <div className="rounded-card border border-border bg-surface px-4 py-3" data-testid="unbilled-list">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold text-text">Unbilled bookings ({c.unbilled.n})</p>
+          {route && !withNvocc && <button type="button" className="ml-auto text-xs text-link hover:underline" onClick={() => setChoosing((v) => !v)} title="Count a booking as unbilled once a chosen step is ticked">{choosing ? 'Done' : 'Count from a step'}</button>}
           <button type="button" className="text-xs text-link hover:underline" onClick={() => onPick?.(null)}>Close</button>
         </div>
+        {route && choosing && !withNvocc && (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {(['Import', 'Export'] as const).map((d) => (
+              <label key={d} className="block text-xs text-text">{d}s
+                <select className={selCls} value={pick[d]} onChange={(e) => choose(d, e.target.value)}>
+                  <option value="">Any step (every booking)</option>
+                  {stepNames(d).map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
         {c.unbilled.n === 0 ? <p className="mt-2 text-xs text-text-muted">Every booking has a Tax Invoice.</p> : (
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             {c.unbilled.ships.map((f) => (

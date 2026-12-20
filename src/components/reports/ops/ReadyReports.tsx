@@ -32,6 +32,13 @@ const inRange = (r: OpsRow, s: Scope) => (!s.fromMonth || r.month >= s.fromMonth
 export const scoped = (rows: OpsRow[], s: Scope) => rows.filter((r) => inFy(r, s.fy) && inRange(r, s) && matchesScope(r, s))
 /** The FY's months, cut to the month range. */
 export const scopeMonths = (s: Scope) => fyMonths(s.fy).filter((m) => (!s.fromMonth || m >= s.fromMonth) && (!s.toMonth || m <= s.toMonth))
+/** RKS (Ameya, 21 Dec): month tables start at the first month with a booking, so a year that began on the ERP in November shows no empty April to October. A chosen From month is kept as asked. */
+export const dataMonths = (s: Scope, rows: OpsRow[]) => {
+  const ms = scopeMonths(s)
+  if (s.fromMonth) return ms
+  const first = ms.findIndex((m) => rows.some((r) => r.month === m))
+  return first > 0 ? ms.slice(first) : ms
+}
 const scopeLine = (s: Scope) => [
   fyLabel(s.fy) + (s.fromMonth || s.toMonth ? ` (${s.fromMonth ? monthShort(s.fromMonth) : 'start'} to ${s.toMonth ? monthShort(s.toMonth) : 'now'})` : ''),
   s.direction ? `${s.direction} only` : 'Import and export', s.customer ? `Customer: ${s.customer}` : 'All customers',
@@ -108,7 +115,7 @@ const monthBefore = (m: string) => { const y = Number(m.slice(0, 4)), mm = Numbe
 
 /* ── Volume per month (with the Import TEU fix): now the table at the foot of Overview ─────────────────── */
 function VolumeTable({ rows: fyRows, scope }: { rows: OpsRow[]; scope: Scope }) {
-  const months = byMonth(fyRows, scopeMonths(scope))
+  const months = byMonth(fyRows, dataMonths(scope, fyRows))
   const t = totalsOf(fyRows)
   const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), monthKey: m.month, impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
   const cols: Col[] = [
@@ -121,7 +128,7 @@ function VolumeTable({ rows: fyRows, scope }: { rows: OpsRow[]; scope: Scope }) 
 
 export function VolumeReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }) {
   const fyRows = useMemo(() => scoped(rows, scope), [rows, scope])
-  const months = byMonth(fyRows, scopeMonths(scope))
+  const months = byMonth(fyRows, dataMonths(scope, fyRows))
   const t = totalsOf(fyRows)
   const data = months.map((m) => ({ label: m.label, Import: m.importTeu, Export: m.exportTeu }))
   const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), monthKey: m.month, impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
@@ -185,7 +192,7 @@ function ByFieldTotals({ rows, scope, field, title, color, onCustomer, switcher 
 export function MonthOnMonthReport({ rows, scope, field = 'customer', title = 'Customer' }: { rows: OpsRow[]; scope: Scope; field?: FieldKey; title?: string }) {
   const [measure, setMeasure] = useState<'teu' | 'bookings' | 'containers'>('teu')
   const fyRows = useMemo(() => scoped(rows, scope), [rows, scope])
-  const months = scopeMonths(scope)
+  const months = dataMonths(scope, fyRows)
   const customers = sortBy(groupRows(fyRows, [field]), (g) => g[measure], true)
   const cell = new Map<string, number>()
   for (const r of fyRows) { const k = `${FIELD[field].of(r) || '—'}|${r.month}`; cell.set(k, (cell.get(k) ?? 0) + (measure === 'bookings' ? 1 : measure === 'containers' ? r.containers : r.teu)) }

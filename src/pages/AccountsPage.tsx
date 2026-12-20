@@ -30,6 +30,9 @@ import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
 import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
+import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
+import { Bars } from '../components/ui/rksCards'
+import { Card as OpsCard } from '../components/ops/ui'
 import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { Tabs } from '../components/ui/Tabs'
@@ -277,6 +280,28 @@ export function AccountsPage() {
     return Object.entries(o).sort(([a], [b]) => a.localeCompare(b))
   }, [shown, bal])
 
+  // RKS Invoicing (Ameya, 21 Dec): "Who owes us", the open balance on Tax Invoices per customer, largest first (in INR; a USD invoice at its own rate)
+  const zohoLate = useZohoLate()
+  const owedBy = useMemo(() => {
+    if (!rksCoOnly) return undefined
+    if (loading) return undefined
+    const m = new Map<string, { inr: number; n: number }>()
+    for (const r of live) {
+      if (r.type !== 'AR' || r.doc_kind !== 'Tax Invoice' || ['Cancelled', 'Void', 'Draft', 'Paid'].includes(String(r.status))) continue
+      const b = bal.has(r.id) ? (bal.get(r.id) as number) : Number(r.grand_total ?? 0)
+      if (!(b > 0.5)) continue
+      const rate = r.currency === 'INR' || !r.grand_total ? 1 : Number(r.total_inr ?? 0) / Number(r.grand_total) || 1
+      const k = r.party_name || 'No party'
+      const o = m.get(k) ?? { inr: 0, n: 0 }
+      o.inr += b * rate; o.n += 1
+      m.set(k, o)
+    }
+    return [...m.entries()].sort((a, b) => b[1].inr - a[1].inr).slice(0, 5).map(([k, o]) => ({
+      key: k, label: k, value: o.inr, shown: `₹${Math.round(o.inr).toLocaleString('en-IN')}`,
+      note: `${o.n} invoice${o.n === 1 ? '' : 's'} open`, onClick: () => { setQ(k); setStatus('All'); setTile(null) },
+    }))
+  }, [rksCoOnly, loading, live, bal])
+
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
   const COLS = [{ key: 'booking', label: 'Booking / shipment' }, { key: 'date', label: 'Date' }, { key: 'party', label: 'Party' }, { key: 'kind', label: 'Kind' }, { key: 'tax', label: 'Tax' }, { key: 'total', label: 'Total' }, { key: 'status', label: 'Status' }, ...(companyKind === 'rks' ? [{ key: 'balance', label: 'Balance' }, { key: 'docs', label: 'Docs missing' }] : []), { key: 'zoho', label: 'Zoho' }]
@@ -331,10 +356,12 @@ export function AccountsPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader title={title} subtitle={<>
+        <PageHeader title={title} subtitle={companyKind === 'rks'
+          // RKS (Ameya, 21 Dec): one line in the hero; the route card below it says the rest
+          ? <ZohoLastRun />
+          : <>
             Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
-            {companyKind === 'rks' && <span className="mt-1 block"><ZohoLastRun /></span>}
           </>} />
         {companyKind !== 'rks' && (
           <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
@@ -345,7 +372,7 @@ export function AccountsPage() {
 
       {companyKind === 'rks' && (
         <>
-          <InvoiceCounts invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
+          <InvoiceCounts route={rksCoOnly} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },
@@ -389,6 +416,14 @@ export function AccountsPage() {
       )}
 
       {hubTab === 'invoices' && <>
+      {rksCoOnly && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <ZohoNotBookedCard rows={zohoLate} />
+              <OpsCard title="Who owes us" right={owedBy?.length ? <span className="text-xs text-muted">Top {owedBy.length} by balance · click to filter</span> : undefined}>
+                <div data-testid="who-owes-us"><Bars rows={owedBy} empty="Nobody owes us on a Tax Invoice." /></div>
+              </OpsCard>
+            </div>
+          )}
       <FilterChips options={TYPE_CHIPS} value={typeChip} onChange={setTypeChip} />
 
       <Card className="overflow-hidden">
