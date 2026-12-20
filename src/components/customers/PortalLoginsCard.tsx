@@ -32,9 +32,18 @@ export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
+  // Stability check 20 Dec: until SQL 1620 is run on a database the list function is not there, so the card hides itself
+  // instead of showing an empty list and an Add button that would fail. Any other error is shown with a retry, not as "no logins".
+  const [state, setState] = useState<'ok' | 'missing' | 'error'>('ok')
+  const [loadErr, setLoadErr] = useState('')
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('portal_staff_logins', { p_party: partyId })
-    setRows(error ? [] : ((data ?? []) as LoginRow[]))
+    if (error) {
+      const missing = error.code === 'PGRST202' || error.code === '42883'
+      setState(missing ? 'missing' : 'error'); setLoadErr(error.message); setRows([])
+      return
+    }
+    setState('ok'); setLoadErr(''); setRows((data ?? []) as LoginRow[])
   }, [partyId])
   useEffect(() => { void load() }, [load])
 
@@ -64,6 +73,7 @@ export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }
     if (error) toastError(error.message); else { toastOk('Portal access removed.'); void load() }
   }
 
+  if (state === 'missing') return null
   return (
     <div className="rounded-card border border-line bg-surface p-4">
       <h4 className="flex items-center gap-2 text-sm font-semibold text-heading"><KeyRound size={15} className="text-primary" /> Customer portal logins</h4>
@@ -72,7 +82,12 @@ export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }
         documents, invoices and statement, never buy, profit or rebate. No mail goes out from here while ERP mail is off: tell them to open
         {' '}<span className="font-mono">{portalHost}</span> and use Forgot password to set their password.
       </p>
-      {!rows ? <Loading /> : (
+      {state === 'error' ? (
+        <p className="mt-3 text-xs text-danger">
+          Could not load the portal logins: {loadErr}{' '}
+          <button type="button" className="underline" onClick={() => { setRows(null); void load() }}>Try again</button>
+        </p>
+      ) : !rows ? <Loading /> : (
         <>
           <ul className="mt-3 space-y-1.5">
             {rows.map((r) => (
