@@ -147,7 +147,7 @@ export function CompanyChooserPage() {
       </div>
 
       <main className="relative -mt-[104px] flex flex-1 flex-col items-center px-4 pb-24 md:-mt-[118px]">
-        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-5 md:flex-row md:gap-7">
+        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-4 md:flex-row md:gap-7">
           {cards.map((c, i) => {
             const isLast = !c.locked && !!c.id && c.id === lastId
             return (
@@ -157,7 +157,7 @@ export function CompanyChooserPage() {
                 data-last={isLast}
                 aria-disabled={!c.live}
                 onClick={() => open(c)}
-                className={`chooser-card chooser-card-pearl card-rise relative flex min-h-[260px] w-full flex-col overflow-hidden rounded-[16px] p-6 text-left md:h-[340px] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
+                className={`chooser-card chooser-card-pearl card-rise relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[300px] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
                 style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
@@ -174,7 +174,7 @@ export function CompanyChooserPage() {
                   )}
                 </div>
 
-                <div className="relative z-10 mt-6">
+                <div className="relative z-10 mb-5 mt-4 md:mb-0 md:mt-6">
                   <span className="sd-pick-name block text-[22px] font-bold tracking-[-0.02em]">
                     {c.name}
                   </span>
