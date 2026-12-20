@@ -129,14 +129,15 @@ main h1 { font-family: var(--font-sans); letter-spacing: -0.01em; }
 .intro-logo { display: flex; height: 84px; min-width: 84px; max-width: 260px; align-items: center; justify-content: center; border-radius: 20px; background: #fff; padding: 14px; font: 800 28px var(--font-display, inherit); color: #0B1220; opacity: 0; transform: scale(.5); }
 .intro-logo img { max-height: 100%; max-width: 100%; object-fit: contain; }
 .intro-go .intro-logo { animation: intro-zoom 560ms cubic-bezier(.2, .8, .3, 1.25) 60ms both; }
-.intro-line { height: 3px; width: 0; border-radius: 3px; }
+/* grows with scaleX, not width (stability check 20 Dec): width changes re-lay the page every frame */
+.intro-line { height: 3px; width: 180px; border-radius: 3px; transform: scaleX(0); transform-origin: left center; }
 .intro-line-rks { background: #EC3501; }
 .intro-line-kl { background: #10B981; }
 .intro-go .intro-line { animation: intro-sweep 420ms ease-out 480ms both; }
 .intro-name { margin: 0; font: 700 15px/1 var(--font-display, inherit); letter-spacing: .18em; color: #E2E8F0; opacity: 0; }
 .intro-go .intro-name { animation: intro-fade-in 300ms ease-out 700ms both; }
 @keyframes intro-zoom { 0% { opacity: 0; transform: scale(.5) } 70% { opacity: 1; transform: scale(1.08) } 100% { opacity: 1; transform: scale(1) } }
-@keyframes intro-sweep { from { width: 0 } to { width: 180px } }
+@keyframes intro-sweep { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 @keyframes intro-fade-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
 @keyframes intro-out { 0%, 82% { opacity: 1 } 100% { opacity: 0 } }
 

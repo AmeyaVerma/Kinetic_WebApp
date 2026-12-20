@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useUiStore } from '../../store/useUiStore'
 
 interface Port {
@@ -196,7 +196,8 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
   const [routeIdx, setRouteIdx] = useState(0)
   const [boxSize, setBoxSize] = useState(460)
 
-  useEffect(() => {
+  // measured before the first paint (stability check 20 Dec), so the globe never shows at 460 and then jumps to its real size
+  useLayoutEffect(() => {
     const el = hostRef.current?.parentElement
     if (!el) return
     const update = () => {
@@ -348,7 +349,10 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
 
       // routes, lights and ports at full strength, with a glow when asked
       ctx.globalAlpha = 1
-      if (glow) { ctx.shadowColor = 'rgba(45, 212, 191, 0.9)'; ctx.shadowBlur = 12 }
+      // Speed (stability check 20 Dec): a canvas shadow blur on each of the ~500 short route strokes, every frame, under the page's
+      // frosted glass made the sign-in screen stutter on laptops. The routes now get a soft wide stroke underneath instead (the same
+      // look, a small fraction of the work); only the few pulses and ports below keep the real blur.
+      ctx.shadowBlur = 0
       // Elevated Shipping Route Arcs
       PRECOMPUTED_LANES.forEach((lane, idx) => {
         const projected = lane.pts.map((pt) => projectPoint(pt.lat, pt.lon, rotLon, tilt, R, cx, cy, pt.alt))
@@ -365,12 +369,23 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
           ctx.strokeStyle = major
             ? `rgba(94, 234, 212, ${0.78 * vis})`
             : `rgba(45, 212, 191, ${0.42 * vis})`
+          if (glow) {
+            ctx.save()
+            ctx.strokeStyle = `rgba(45, 212, 191, ${0.16 * vis})`
+            ctx.lineWidth = 7
+            ctx.beginPath()
+            ctx.moveTo(a.x, a.y)
+            ctx.lineTo(b.x, b.y)
+            ctx.stroke()
+            ctx.restore()
+          }
           ctx.lineWidth = major ? 2 : 1.25
           ctx.beginPath()
           ctx.moveTo(a.x, a.y)
           ctx.lineTo(b.x, b.y)
           ctx.stroke()
         }
+        if (glow) { ctx.shadowColor = 'rgba(45, 212, 191, 0.9)'; ctx.shadowBlur = 12 }
 
         // Moving vessel light pulse along lane
         const pulseT = Math.abs((animPhase * (glow || lane.major ? 0.26 : 0.19) + idx * 0.27) % 1)
@@ -389,7 +404,8 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
         ctx.restore()
       })
 
-      // Port Nodes & UN/LOCODE Labels
+      // Port Nodes & UN/LOCODE Labels (the glow is back on for these, as before)
+      if (glow) { ctx.shadowColor = 'rgba(45, 212, 191, 0.9)'; ctx.shadowBlur = 12 }
       const fontSize = size < 340 ? 9.5 : 10.5
       ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
       ctx.textBaseline = 'middle'

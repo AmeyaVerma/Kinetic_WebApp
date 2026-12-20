@@ -83,7 +83,8 @@
 @keyframes sd-veil-drift-a { from { transform: translate(0, 0) scale(1) } to { transform: translate(8vmax, 6vmax) scale(1.08) } }
 @keyframes sd-veil-drift-b { from { transform: translate(0, 0) scale(1.05) } to { transform: translate(-7vmax, -5vmax) scale(0.96) } }
 @keyframes sd-veil-core-in { from { opacity: 0; transform: translateY(14px) scale(0.97) } to { opacity: 1; transform: none } }
-@keyframes sd-veil-logo-in { from { opacity: 0; filter: blur(10px); transform: translateY(8px) scale(0.96) } to { opacity: 1; filter: blur(0); transform: none } }
+/* stability check 20 Dec: opacity and movement only. A blur animated on top of the frosted pane re-blurred the whole pane every frame */
+@keyframes sd-veil-logo-in { from { opacity: 0; transform: translateY(8px) scale(0.96) } to { opacity: 1; transform: none } }
 @keyframes sd-veil-fade-up { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 @keyframes sd-veil-line-in { from { opacity: 0; transform: scaleX(0.2) } to { opacity: 1; transform: none } }
 @keyframes sd-veil-line-fill { from { transform: scaleX(0) } to { transform: scaleX(1) } }
@@ -96,8 +97,8 @@
 .sd-veil-flood { z-index: 60; pointer-events: none; }
 .sd-veil-flood .sd-veil-glow, .sd-veil-flood .sd-veil-core { display: none; }
 /* while the flood grows, the picked card brightens and everything else sinks out of the way */
-.chooser.handing .sd-pick-hero, .chooser.handing .sd-pick-foot { transition: opacity 280ms ease, filter 280ms ease; opacity: 0; filter: blur(6px); }
-.chooser.handing .chooser-card:not(.picked) { transition: opacity 260ms ease, transform 360ms ease, filter 260ms ease; opacity: 0; transform: translateY(12px) scale(0.97); filter: blur(4px); }
+.chooser.handing .sd-pick-hero, .chooser.handing .sd-pick-foot { transition: opacity 280ms ease, transform 280ms ease; opacity: 0; transform: translateY(6px); }
+.chooser.handing .chooser-card:not(.picked) { transition: opacity 260ms ease, transform 360ms ease; opacity: 0; transform: translateY(12px) scale(0.97); }
 .chooser.handing .chooser-card.picked { transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 300ms ease 240ms; transform: scale(1.03); }
 
 /* big screens: a larger logo */
