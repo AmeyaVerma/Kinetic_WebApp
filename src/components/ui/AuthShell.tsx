@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { TradeGlobe } from '../brand/TradeGlobe'
-import { loginBrand } from '../../lib/loginBrand'
+import { hostCompanyKind, loginBrand } from '../../lib/loginBrand'
 
 /** The shared frame of the sign-in, reset-request, "check your inbox", OTP and new-password screens (K1).
  *  Glass look (Siddharth, 20 Dec; styles/auth-glass.css): the company's gradient hero with the globe on the left, the form on a glass
- *  card on the right. On a phone the hero fills the screen behind the card. Colours follow the company of the address (RKS blue and red,
- *  Kinetic teal, Fedrex amber) in light and dark. No logo here (Ameya, 16 Dec). */
+ *  card on the right. On a phone the hero fills the screen behind the card. Colours: neutral navy glass on shippingdesk.in itself; a company
+ *  address keeps its own (RKS blue and red, Kinetic teal, Fedrex amber), in light and dark. No logo here (Ameya, 16 Dec). */
 export const authInput = 'sd-auth-input text-sm max-md:text-base'
 export const authLabel = 'sd-auth-label mb-1.5 mt-3.5 block text-xs font-semibold'
 /** The sign-in button in the company's colour (gradient in dark), presses to .97 */
@@ -24,8 +24,11 @@ export function AuthShell({
   footer?: ReactNode
 }) {
   const brand = loginBrand()
+  // Siddharth 20 Dec: the ShippingDesk sign-in (shippingdesk.in, www, previews) wears its own neutral navy glass, not a company's colours.
+  // A company address (rks., kinetic., fedrex.) keeps that company's colours.
+  const desk = !hostCompanyKind()
   return (
-    <div className="sd-auth flex min-h-screen flex-col md:flex-row" data-brand={brand.kind}>
+    <div className="sd-auth flex min-h-screen flex-col md:flex-row" data-brand={desk ? 'desk' : brand.kind}>
       {/* left: promise and the rotating trade globe on the company's gradient. Hidden on a phone, where the gradient is the page itself. */}
       <div className="sd-auth-hero relative hidden shrink-0 flex-col overflow-hidden text-white md:flex md:h-screen md:w-[55%] md:p-10 lg:p-14 xl:p-16">
         <div className="relative z-10 shrink-0">
@@ -33,7 +36,7 @@ export function AuthShell({
           <p className="max-w-[420px] text-[15px] leading-relaxed text-white/80 lg:text-base">Bookings, documents, containers and finance, in one place.</p>
         </div>
         <div className="relative flex min-h-0 flex-1 items-end justify-end pt-3">
-          <TradeGlobe hue={brand.globeHue} />
+          <TradeGlobe hue={desk ? 38 : brand.globeHue} />
         </div>
       </div>
       {/* right: the form on a glass card */}

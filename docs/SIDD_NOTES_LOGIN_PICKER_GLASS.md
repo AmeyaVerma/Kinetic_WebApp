@@ -16,3 +16,9 @@ What changed (no SQL):
   A logo that fails to load (e.g. /brand/rks.png not bundled yet) falls back to the company letter instead of a broken image.
 - Kept: the globe, the sign-in to picker fade (login-out), card rise, pick fade/scale, keyboard arrows, Ameya's ship, and company
   animations only after a company is picked (loadingBrand, CompanyIntro untouched).
+
+Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have to follow a logo's colour, just make it professional and make sure it follows the glassy look rks and fedrex have"):
+- shippingdesk.in itself (www, previews: any address that is not rks., kinetic. or fedrex.) now signs in on `data-brand='desk'`: neutral navy glass
+  (#070D1C to #16306B with a soft blue glow), navy button (blue to indigo in dark), blue globe. No red, teal or amber.
+- The company picker uses the same neutral navy (bar on cards navy to light blue, Open button navy, blue to indigo in dark).
+- Company addresses keep their own colours on their sign-in pages.
