@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
 import { PageLoading } from '../ui/Loading'
 import { TopProgress } from '../ui/TopProgress'
@@ -52,8 +52,9 @@ export function Layout() {
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const kind = useCompanyKind()
   const rksLook = rksLookOf(kind)
-  // The RKS look (spec A13) is scoped by this attribute, so Kinetic screens keep their own look
-  useEffect(() => {
+  // The RKS look (spec A13) is scoped by this attribute, so Kinetic screens keep their own look.
+  // Set before the browser paints (useLayoutEffect), so the shell never shows one frame in the wrong colours or width.
+  useLayoutEffect(() => {
     document.documentElement.dataset.company = 'rks' // K4: both companies wear the RKS look; `kind` still decides content
     // Final decisions (Shell): RKS's own colours (blue #0A3FB4, red #EC3501, navy rail) apply to RKS alone
     // Fedrex (Siddharth 20 Dec): the same glass layout as RKS, in the Fedrex logo colours (styles/fedrex-glass.css)
