@@ -30,6 +30,14 @@ function signedInTick(btn: HTMLButtonElement | null) {
   window.setTimeout(() => ghost.remove(), 800)
 }
 
+/* 20 Dec (Ameya): after signing in, everyone starts on Home. The login form shows at whatever address the browser
+   was on (a sign-out or an expired session on Finance left /finance/overview there), and the app used to open that
+   page. Resetting the address to / sends staff to their landing page (LANDING, Home for most roles) and portal
+   users to their portal home. A reload while signed in still keeps the page; this runs only on a real sign-in. */
+function openHomeAfterSignIn() {
+  try { if (window.location.pathname !== '/') window.history.replaceState(null, '', '/') } catch { /* old browser: leave the address */ }
+}
+
 /**
  * Sign in. There is no public sign-up: an Admin adds people (Users & Roles, Add member) and they set their own password from the link they are sent.
  * The first field takes a username or an email; a username is turned into its email on the server.
@@ -70,7 +78,7 @@ export function LoginPage() {
         setStayIn(stay)
         const { error } = await signIn(email, password)
         if (error) setError(error)
-        else { signedInTick(submitBtn.current); markSignedIn() }
+        else { signedInTick(submitBtn.current); markSignedIn(); openHomeAfterSignIn() }
       } else {
         const { error } = await sendPasswordReset(email)
         if (error) setError(error)

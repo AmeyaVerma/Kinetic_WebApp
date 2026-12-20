@@ -203,7 +203,7 @@ export function SaveScope({ children, className = '' }: { children: ReactNode; c
       <div className={className}>
         {children}
         {bar.show && (
-          <div className="pointer-events-none sticky bottom-3 z-30 mt-4 flex justify-end">
+          <div className="pointer-events-none sticky bottom-3 z-30 mt-4 flex justify-end" data-save-bar="">
             <div
               role="status"
               aria-live="polite"

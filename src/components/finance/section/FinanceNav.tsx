@@ -78,7 +78,7 @@ export function RksFinanceNav({ show, admin }: { show: (path: string) => boolean
         </div>
       </nav>
       {/* narrow screens: one scrolling row */}
-      <nav aria-label="Finance" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
+      <nav aria-label="Finance" className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
         {groups.flatMap((g) => g.items.map((i) => (
           <NavLink key={i.path} to={link(i.path)}
             className={({ isActive }) => `inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium ${isActive ? 'border-accent bg-accent text-accent-ink' : g.adminOnly ? 'border-warning/40 text-text-2' : 'border-border text-text-2'}`}>
@@ -110,11 +110,11 @@ export function useRksPageTitle(): { title: string; group: string; adminOnly: bo
 export function RksPeriodBar({ currency = true }: { currency?: boolean }) {
   const f = useFinanceFilters()
   const quick: PeriodKey[] = ['this-month', 'last-month', 'this-quarter', 'this-fy']
-  const chip = (on: boolean) => `rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${on ? 'bg-text text-surface' : 'text-text-2 hover:bg-surface-head'}`
+  const chip = (on: boolean) => `shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${on ? 'bg-text text-surface' : 'text-text-2 hover:bg-surface-head'}`
   const sel = 'rounded-input border border-border bg-surface px-2 py-1 text-[12px] text-text'
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="finance-filters">
-      <div className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-border bg-surface p-0.5" role="group" aria-label="Period">
+      <div className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-surface p-0.5" role="group" aria-label="Period">
         {quick.map((k) => <button key={k} type="button" className={chip(f.period === k)} aria-pressed={f.period === k} onClick={() => f.set({ period: k })}>{PERIODS.find((p) => p.key === k)!.label.replace('This financial year', 'This FY')}</button>)}
         <label className={`${chip(!quick.includes(f.period))} inline-flex items-center gap-1`}>
           <CalendarRange size={12} />

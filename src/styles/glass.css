@@ -218,6 +218,11 @@ html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):n
 html[data-tenant='rks'].dark .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
   background-color: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.18);
 }
+/* test fix 20 Dec: a picked filter in the title row (Inbox: Open, Closed, Documents asked) is a choice, not the page's main button, so it
+   reads as a selected glass chip instead of the white (light) or blue to red (dark) main button */
+html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a)[aria-pressed='true']:is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: rgba(255, 255, 255, 0.24); border-color: rgba(255, 255, 255, 0.55); color: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); filter: none;
+}
 /* a disabled main button still reads as disabled */
 html[data-tenant='rks'] .rks-hero .page-header > div:last-child button:disabled { opacity: 0.55; }
 
