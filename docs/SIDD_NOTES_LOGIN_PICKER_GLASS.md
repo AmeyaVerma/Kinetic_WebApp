@@ -67,3 +67,5 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   strength, routes and lights keep their glow.
 - 2:54 PM IST, his words: "remove the logo from here, make the tiles more transparent like more than more": picker cards 9 to 3% white (dark 7 to
   2%), figure tiles 6%; the faint circle watermark in the lower half of each card removed (read as "the logo"; company logos kept).
+- 2:57 PM IST, his words: "CHANGE FEDREX TO FEDREX TERMINALS" and "REMOVE SINCE 1 APRIL ON ALL CARDS": Fedrex card title and button say Fedrex
+  Terminals; the "Since 1 April" line under the figures is gone (figures still count from 1 April, SQL 2296).

@@ -104,9 +104,9 @@ export function CompanyChooserPage() {
         // Siddharth 20 Dec: logos straight on the glass, no white box (light-lettered Kinetic, see-through Fedrex, RKS drawn as RksGlassLogo)
         key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: kind === 'kinetic' ? '/brand/kinetic-line-light.png' : kind === 'fedrex' ? '/brand/fedrex-clear.png' : logos.get(c.id) ?? rksLogoSrc(), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
         // Siddharth 20 Dec: the cards show the registered names; the button keeps the short name
-        name: kind === 'kinetic' ? 'Kinetic International Logistics Private Limited' : kind === 'rks' ? 'RKS Global Logistics Private Limited' : kind === 'fedrex' ? 'Fedrex' : c.name,
+        name: kind === 'kinetic' ? 'Kinetic International Logistics Private Limited' : kind === 'rks' ? 'RKS Global Logistics Private Limited' : kind === 'fedrex' ? 'Fedrex Terminals' : c.name,
         kind,
-        short: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex' : c.name,
+        short: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex Terminals' : c.name,
         type: kind === 'kinetic' ? 'NVOCC and freight forwarding' : kind === 'rks' ? 'Freight forwarding' : kind === 'fedrex' ? 'CFS and warehouse' : '',
 
       }
@@ -212,7 +212,6 @@ export function CompanyChooserPage() {
                           </div>
                         ))}
                       </div>
-                      <div className="sd-pick-type mt-2 text-[12px]">Since 1 April</div>
                     </div>
                   )
                 })()}
