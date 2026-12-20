@@ -12,6 +12,7 @@
  */
 import { SaveWatch, isSaveLabel, isWriteRequest, isRowChange, failureText, normaliseLabel, NETWORK_TEXT, type WriteResult } from './saveFeedbackCore'
 import { toastOk, toastError, toastCount } from '../components/ui/Toast'
+import { onSaved } from './motionKit'
 
 let toastsAtArm = 0
 let enabled: () => boolean = () => true
@@ -24,7 +25,9 @@ const watch = new SaveWatch<HTMLElement>({
     if (busy) { el.setAttribute('data-saving', ''); el.setAttribute('aria-busy', 'true') }
     else { el.removeAttribute('data-saving'); if (el.getAttribute('aria-busy') === 'true' && !el.hasAttribute('disabled')) el.removeAttribute('aria-busy') }
   },
-  onDone: (_el, outcome) => {
+  onDone: (el, outcome) => {
+    // RKS animations 15 and 18: the button shows a tick and its row glows (motionKit; nothing for Kinetic, Fedrex or reduce motion)
+    if (outcome.kind === 'saved') onSaved(el)
     // The screen already told the person (its own toast during this save): one message is enough.
     if (toastCount() !== toastsAtArm) return
     if (outcome.kind === 'saved') toastOk(outcome.word)

@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { useExit } from './motionKit'
 
 interface Props {
   open: boolean
@@ -19,12 +20,14 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide }
     document.addEventListener('keydown', k)
     return () => document.removeEventListener('keydown', k)
   }, [open, onClose])
-  if (!open) return null
+  // Motion 10 (RKS): on close the window shrinks out and the backdrop fades for 150 ms; what is inside stays mounted until then
+  const { show, closing } = useExit(open, 150)
+  if (!show) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-0">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+    <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-0 ${closing ? 'pointer-events-none' : ''}`} aria-hidden={closing || undefined}>
+      <div className={`absolute inset-0 bg-black/40 ${closing ? 'm-x-fade' : 'm-fade'}`} onClick={onClose} />
       <div
-        className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-card max-md:h-full max-md:max-h-full max-md:max-w-none max-md:rounded-none max-md:border-0 border border-line bg-surface shadow-card ${
+        className={`${closing ? 'm-x-shrink ' : ''}relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-card max-md:h-full max-md:max-h-full max-md:max-w-none max-md:rounded-none max-md:border-0 border border-line bg-surface shadow-card ${
           wide ? 'max-w-3xl lg:max-w-5xl' : 'max-w-lg'
         }`}
       >

@@ -10,6 +10,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { amountIn, AdminTag, LockPage, thCls, useIsAdmin } from '../shared'
 import { Stepper } from './Stepper'
 import { STEPS, STEP_TONE, type Step } from './soaSteps'
+import { CountUp } from '../../ui/motionKit'
 
 /**
  * SOA option B, the statement page for one party (agent or customer). Admin only.
@@ -124,7 +125,7 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
         <table className="w-full text-[12px]">
           <thead><tr className="bg-surface-head"><th className={thCls}>Month</th><th className={thCls}>Step</th><th className={`${thCls} text-right`}>Opening</th><th className={`${thCls} text-right`}>Invoiced</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Closing</th><th className={thCls} /></tr></thead>
           <tbody>
-            {months.map((m) => {
+            {months.map((m, mi) => {
               const n = nextOf(m.step)
               return (
                 <>
@@ -134,7 +135,8 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
                     <td className="px-3 text-right font-mono text-text-2">{amountIn(cur, m.opening, 0)}</td>
                     <td className="px-3 text-right font-mono text-text-2">{amountIn(cur, m.raised, 0)}</td>
                     <td className="px-3 text-right font-mono text-text-2">{amountIn(cur, m.got, 0)}</td>
-                    <td className="px-3 text-right font-mono text-text">{amountIn(cur, m.closing, 0)}</td>
+                    {/* RKS animation 52: the closing balance counts up (first 15 months only) */}
+                    <td className="px-3 text-right font-mono text-text">{mi < 15 ? <CountUp key={cur} value={amountIn(cur, m.closing, 0)} /> : amountIn(cur, m.closing, 0)}</td>
                     <td className="px-3 text-right"><div className="flex justify-end gap-2">
                       <Button size="sm" variant="secondary" onClick={() => print(m.ym)}>A4 PDF</Button>
                       {n && <Button size="sm" onClick={() => void next(m.ym, n)}>{label[n]}</Button>}
@@ -142,7 +144,8 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
                   </tr>
                   {openYm === m.ym && (
                     <tr key={m.ym + 'd'} className="border-t border-border bg-surface-head"><td colSpan={7} className="px-4 py-3">
-                      <table className="w-full text-[12px]"><thead><tr><th className={thCls}>Invoice</th><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Amount</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Balance</th><th className={thCls}>Matched</th></tr></thead>
+                      {/* 52: the month's invoices rise in when the month is opened */}
+                      <table className="m-rise w-full text-[12px]"><thead><tr><th className={thCls}>Invoice</th><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Amount</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Balance</th><th className={thCls}>Matched</th></tr></thead>
                         <tbody>{detail(m.ym).map((r) => <tr key={r.i.id} className="h-9 border-t border-border"><td className="px-3 font-mono text-text">{r.i.erp_ref ?? r.i.invoice_no}</td><td className="px-3 text-text-2">{fmtDate(r.i.invoice_date)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.i.grand_total, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.got, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.bal, 0)}</td><td className="px-3"><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${r.bal <= 0.005 ? STEP_TONE.Settled : STEP_TONE.Draft}`}>{r.bal <= 0.005 ? 'Paid' : 'Open'}</span></td></tr>)}</tbody></table>
                     </td></tr>
                   )}

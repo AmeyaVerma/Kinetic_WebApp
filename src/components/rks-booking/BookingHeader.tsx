@@ -63,7 +63,8 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
               <h1 className="bk-title bk-mono">{f.ref}</h1>
               {f.bookingType ? <Chip kind={f.bookingType === 'Import' ? 'transit' : 'arrived'}>{f.bookingType}</Chip> : <Chip kind="customs">Type not set</Chip>}
               <Chip kind="outline">{f.mode}</Chip>
-              {st ? <Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip> : <span className="inline-block w-20"><Skel h={22} /></span>}
+              {/* RKS motion 37: the status chip drops in (again when the status changes) */}
+              {st ? <span key={st.label} className="m-drop inline-flex"><Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip></span> : <span className="inline-block w-20"><Skel h={22} /></span>}
               {/* final decisions 14 Dec: never At risk on a closed booking */}
               {f.dbId && !f.closedAt && !f.lcClosed && <AtRiskBadge reasons={risk} />}
               <OnSoaChip shipmentId={f.dbId ?? null} />
@@ -111,12 +112,14 @@ function usePortName(value: string, on: boolean): string {
   return code && name?.code === code ? name.name : value
 }
 
+/** RKS motion 37: the next-step bar drops in 80 ms after the status chip (only the delay is set here; the class is RKS only). */
+const DROP_2 = { animationDelay: '80ms' }
 function NextActionLine({ steps, onOpen, type }: { steps: BookingSteps; onOpen?: () => void; type: string | null }) {
   if (!type) return <p className="bk-note bk-note-warn mt-3">Next action: choose Import or Export (Edit, Shipment) to start the lifecycle.</p>
   if (!steps.ready) return <div className="mt-3"><Skel h={34} /></div>
-  if (!steps.next) return <p className="bk-note bk-note-ok mt-3 flex items-center gap-2"><Check size={14} /> Every lifecycle step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
+  if (!steps.next) return <p className="bk-note bk-note-ok m-drop mt-3 flex items-center gap-2" style={DROP_2}><Check size={14} /> Every lifecycle step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
   return (
-    <div role="status" aria-label="Next action" className="bk-note mt-3 flex flex-wrap items-center gap-2">
+    <div key={steps.nextName ?? ''} role="status" aria-label="Next action" className="bk-note m-drop mt-3 flex flex-wrap items-center gap-2" style={DROP_2}>
       <ArrowRight size={14} className="bk-accent" aria-hidden="true" />
       <span className="font-semibold" style={{ color: 'var(--bk-text)' }}>Next action: {steps.nextName}</span>
       <span className="bk-caption">{stepCount(steps.done, steps.total)}</span>

@@ -2,6 +2,14 @@ import type { ReactNode } from 'react'
 import { MetricCard } from '../../ui/MetricCard'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmtNum, nBookings } from './opsReportData'
+import { motionOn } from '../../../lib/motionKit'
+import { reducedMotion } from '../../ui/motion'
+
+/** RKS animation 54: chart bars and lines draw in 500 ms, easing out. Other companies keep recharts' default; reduce motion turns it off. */
+export function chartAnim(): { animationDuration?: number; animationEasing?: 'ease-out'; isAnimationActive?: boolean } {
+  if (typeof document !== 'undefined' && reducedMotion()) return { isAnimationActive: false }
+  return motionOn() ? { animationDuration: 500, animationEasing: 'ease-out' } : {}
+}
 
 /**
  * Charts for the operations reports. Colours come only from the --viz-* tokens (light and dark each have their own steps), in a
@@ -48,7 +56,7 @@ export function Bars({ data, x, series, height = 260, stacked = false }: { data:
           {series.map((s, i) => (
             <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} stackId={stacked ? 'a' : undefined}
               radius={stacked ? (i === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]) : [4, 4, 0, 0]} maxBarSize={36}
-              stroke={stacked ? 'var(--surface)' : undefined} strokeWidth={stacked ? 1 : 0} />
+              stroke={stacked ? 'var(--surface)' : undefined} strokeWidth={stacked ? 1 : 0} {...chartAnim()} />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -69,7 +77,7 @@ export function Trend({ data, x, series, height = 240 }: { data: object[]; x: st
           <Tooltip cursor={{ stroke: 'var(--border)' }} contentStyle={tipStyle} labelStyle={tipLabel} itemStyle={tipItem} formatter={(v) => fmtNum(Number(v))} />
           {series.length > 1 && <Legend iconType="plainline" iconSize={14} formatter={legendFmt} />}
           {series.map((s) => (
-            <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={{ r: 3, strokeWidth: 2, fill: 'var(--surface)' }} activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} />
+            <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={{ r: 3, strokeWidth: 2, fill: 'var(--surface)' }} activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} {...chartAnim()} />
           ))}
         </LineChart>
       </ResponsiveContainer>
@@ -91,7 +99,7 @@ export function RankBars({ items, color = VIZ[0], unit = 'TEU', limit = 10, onPi
             {onPick
               ? <button type="button" onClick={() => onPick(it.label)} className="block max-w-full truncate text-left text-text hover:underline" title={it.label}>{it.label}</button>
               : <span className="block max-w-full truncate text-text" title={it.label}>{it.label}</span>}
-            <div className="mt-1 h-2 rounded bg-surface-head"><div className="h-2 rounded" style={{ width: `${Math.max(2, (it.value / max) * 100)}%`, background: color }} /></div>
+            <div className="mt-1 h-2 rounded bg-surface-head"><div className="m-scale-x h-2 rounded" style={{ width: `${Math.max(2, (it.value / max) * 100)}%`, background: color, animationDelay: `${i * 30}ms` }} /></div>
           </div>
           <span className="whitespace-nowrap text-right font-mono text-text">{fmtNum(it.value)} <span className="text-[10px] text-text-muted">{unit}</span>{it.sub && <span className="block text-[10px] text-text-muted">{it.sub}</span>}</span>
         </li>

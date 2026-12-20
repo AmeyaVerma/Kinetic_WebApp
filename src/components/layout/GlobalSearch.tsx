@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useAccess } from '../../lib/access'
 import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
 import { useNavigate } from 'react-router-dom'
@@ -373,7 +373,7 @@ export function GlobalSearch() {
       )}
 
       {open && needle.length >= 2 && (
-        <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-border bg-surface py-1 shadow-card">
+        <div className="m-grow absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] origin-top max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-border bg-surface py-1 shadow-card">
           {smart && smart.chips.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2" data-testid="smart-chips">
               <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">Understood</span>
@@ -391,7 +391,8 @@ export function GlobalSearch() {
               Nothing matches “{q.trim()}”.
             </p>
           ) : (
-            hits.map((hit, i) => {
+            <div className="m-stagger" style={{ '--m-step': '20ms' } as CSSProperties}>
+            {hits.map((hit, i) => {
               const header = hit.group !== lastGroup ? hit.group : null
               lastGroup = hit.group
               return (
@@ -414,7 +415,8 @@ export function GlobalSearch() {
                   </button>
                 </div>
               )
-            })
+            })}
+            </div>
           )}
           {!seeAll && hits.length > 0 && groupsCut && (
             <div className="sticky bottom-0 border-t border-border bg-surface px-3 py-2">

@@ -4,6 +4,7 @@ import { SiBlCompare } from './SiBlCompare'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { motionOn } from '../../lib/motionKit'
 import { ChevronDown, ChevronRight, Download, Eye, FileText, Globe2, Lock, Trash2, Upload, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
@@ -108,9 +109,16 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   }, [shipment, files, rks]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void refreshBl() }, [refreshBl])
 
+  // RKS motion 40: a file that arrives after the first load (an upload, a new version) pops in; nothing pops on first load
+  const knownFiles = useRef<Set<string> | null>(null)
+  const [freshFiles, setFreshFiles] = useState<Set<string>>(() => new Set())
   const load = useCallback(async () => {
     if (!shipment.dbId) return
-    setFiles(await listFiles(shipment.dbId))
+    const got = await listFiles(shipment.dbId)
+    const before = knownFiles.current
+    knownFiles.current = new Set(got.map((x) => x.id))
+    setFreshFiles(before && motionOn() ? new Set(got.filter((x) => !before.has(x.id)).map((x) => x.id)) : new Set())
+    setFiles(got)
     setDrafts(await listDraftKinds(shipment.dbId))
   }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
@@ -237,7 +245,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           {pending.length > 0 && (
             <div className="mt-2 space-y-1.5">
               {pending.map((x, i) => (
-                <div key={`${x.file.name}-${i}`} className="flex flex-wrap items-center gap-2">
+                <div key={`${x.file.name}-${i}`} className="m-popin flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-body">{x.file.name} <span className="text-muted">· {size(x.file.size)}</span></span>
                   <Select aria-label={`Type of ${x.file.name}`} className="!w-56 !py-1 text-xs" value={x.slot} onChange={(e) => setPending((p) => p.map((y, j) => (j === i ? { ...y, slot: e.target.value } : y)))}>
                     <option value="">Pick the type…</option>
@@ -327,7 +335,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 {/* 12 Dec: "Missing" only on the documents that are mandatory to close (or block a step); the others show nothing until a file is in */}
                 {(state !== 'Missing' || item?.mandatory || item?.blocks) && <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>}
                 {item?.mandatory && <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er" title={item.either ? `Mandatory before closing: ${slotLabel(item.slot)} or ${slotLabel(item.either)}` : 'Mandatory before closing'}>{item.either ? 'Mandatory (either)' : 'Mandatory'}</span>}
-                {latest && <span className="text-[11px] text-muted">{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
+                {latest && <span key={latest.id} className={`inline-block text-[11px] text-muted ${freshFiles.has(latest.id) ? 'm-popin' : ''}`}>{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
                 {(slot.key === 'HBL' || slot.key === 'MBL') && latest && bl?.plan && (() => { const n = bl.plan.issues.filter((x) => x.slot === slot.key || x.slot === 'both').length; return n ? <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">{n} discrepanc{n === 1 ? 'y' : 'ies'}</span> : null })()}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}
                 {draftAt && <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
@@ -353,7 +361,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 <div className="mt-3 space-y-1.5 rounded-btn bg-surface-2/40 p-3">
                   {mine.length === 0 && <p className="text-xs text-muted">Nothing here yet.</p>}
                   {mine.map((v) => (
-                    <div key={v.id} className={`flex flex-wrap items-center gap-2 text-[12px] ${v.status === 'Superseded' ? 'opacity-70' : ''}`}>
+                    <div key={v.id} className={`flex flex-wrap items-center gap-2 text-[12px] ${v.status === 'Superseded' ? 'opacity-70' : ''} ${freshFiles.has(v.id) ? 'm-popin' : ''}`}>
                       <span className="w-8 font-mono text-muted">v{v.kind === 'issued' ? (v.revision ?? 0) + 1 : v.version}</span>
                       <span className="min-w-0 flex-1 truncate text-body">
                         {v.kind === 'issued' ? <><Lock size={11} className="mr-1 inline text-muted" />{v.doc_number} · {revisionLabel(v.revision ?? 0)} · </> : null}{v.file_name}

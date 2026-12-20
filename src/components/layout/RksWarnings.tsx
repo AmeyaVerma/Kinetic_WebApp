@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { loadBookings, isMine, type OpsBooking } from '../ops/data'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
+import { useChangeClass } from '../ui/motionKit'
 import { useMyKyc, useKycPendingStaff } from '../../lib/staffKyc'
 import { useCompanyKind } from '../../lib/company'
 import { namesOtherCompany } from '../../lib/alertCompany'
@@ -259,6 +260,7 @@ export function RksWarnings() {
   // final decisions: the badge counts only urgent items (the list still shows everything); the Home tile shows the same number
   const urgent = items.filter((i) => i.sev === 0).length
   const badge = loaded ? urgent : 0
+  const badgePop = useChangeClass(badge)
   useEffect(() => {
     if (!loaded) return
     lastCount = urgent
@@ -272,7 +274,7 @@ export function RksWarnings() {
     <div ref={box} className="relative">
       <button type="button" aria-label={!loaded ? 'Warnings, checking' : badge ? `Warnings, ${badge} urgent` : total ? `Warnings, ${total}, none urgent` : 'Warnings, none'} title={!loaded ? 'Checking for warnings' : total ? undefined : 'No warnings'} onClick={() => setOpen((v) => !v)} className={`relative rounded-btn p-2 transition-colors hover:bg-surface-2 ${total ? 'text-body' : 'text-muted'}`}>
         <AlertTriangle size={18} />
-        {badge > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-er px-1 text-[10px] font-bold text-white">{badge > 99 ? '99+' : badge}</span>}
+        {badge > 0 && <span className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-er px-1 text-[10px] font-bold text-white ${badgePop}`}>{badge > 99 ? '99+' : badge}</span>}
       </button>
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(0,0,0,.18)]">

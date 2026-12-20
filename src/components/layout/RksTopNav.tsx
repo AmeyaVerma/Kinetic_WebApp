@@ -14,6 +14,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { openReportProblem } from '../ui/ReportProblem'
+import { useExit } from '../ui/motionKit'
 
 const label = (i: NavItem) => i.labelFor?.rks ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
@@ -25,6 +26,7 @@ function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
   useEffect(() => { setOpen(false) }, [pathname])
+  const exit = useExit(open, 120)
   const current = items.find((i) => isOn(pathname, i.path))
   return (
     <div ref={box} className="relative">
@@ -32,8 +34,8 @@ function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
         className={`rks-nav-link ${current ? 'is-active' : ''}`}>
         {current ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      {open && (
-        <div role="menu" className="absolute left-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card">
+      {exit.show && (
+        <div role="menu" className={`absolute left-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
           {items.map((i) => {
             const Icon = i.icon
             return (
@@ -58,32 +60,33 @@ function ProfileMenu() {
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
   useEffect(() => { setOpen(false) }, [pathname])
+  const exit = useExit(open, 120)
   if (!user) return null
   const initials = (user.name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const go = (to: string) => { setOpen(false); nav(to) }
   const item = 'flex w-full items-center gap-2 px-3 py-2.5 text-left text-fs-body font-medium text-text hover:bg-surface-head'
   return (
     <div ref={box} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-label="Profile menu" aria-expanded={open} className="rks-avatar" title={user.name ?? ''}>{initials}</button>
-      {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card">
-          <div className="border-b border-border px-3 py-2.5">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-label="Profile menu" aria-haspopup="menu" aria-expanded={open} className="rks-avatar" title={user.name ?? ''}>{initials}</button>
+      {exit.show && (
+        <div role="menu" aria-label="Profile menu" className={`absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
+          <div role="presentation" className="border-b border-border px-3 py-2.5">
             <p className="truncate text-fs-body font-semibold text-text">{user.name}</p>
             <p className="truncate font-mono text-fs-caption text-text-muted">{user.email}</p>
           </div>
           {!isStandalone() && (canPromptInstall() || isIos()) && (
-            <button onClick={() => { if (canPromptInstall()) { setOpen(false); void promptInstall() } }} className={item}>
+            <button role="menuitem" onClick={() => { if (canPromptInstall()) { setOpen(false); void promptInstall() } }} className={item}>
               <Download size={14} className="shrink-0" />
               <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-fs-caption font-normal text-text-muted">Tap Share, then Add to Home Screen.</span>}</span>
             </button>
           )}
-          <button onClick={() => go('/me')} className={item}>My page</button>
-          <button onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
-          <button onClick={() => go('/help')} className={item}>Help</button>
-          <button onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
-          <button onClick={() => go('/my-requests')} className={item}>My requests</button>
-          <button onClick={() => { setOpen(false); void signOut() }} className={`${item} border-t border-border`}><LogOut size={14} /> Log out</button>
-          <button onClick={() => { setOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh"
+          <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>
+          <button role="menuitem" onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
+          <button role="menuitem" onClick={() => go('/help')} className={item}>Help</button>
+          <button role="menuitem" onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
+          <button role="menuitem" onClick={() => go('/my-requests')} className={item}>My requests</button>
+          <button role="menuitem" onClick={() => { setOpen(false); void signOut() }} className={`${item} border-t border-border`}><LogOut size={14} /> Log out</button>
+          <button role="menuitem" onClick={() => { setOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh"
             className="flex w-full items-center px-3 pb-2.5 pl-[34px] text-left text-fs-caption text-text-muted hover:bg-surface-head hover:text-text">Also forget this device</button>
         </div>
       )}

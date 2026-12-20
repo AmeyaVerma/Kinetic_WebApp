@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, AlertTriangle } from 'lucide-react'
 import { Button } from './Button'
+import { useExit } from './motionKit'
 import { timeAt } from '../../lib/klClock'
 
 /**
@@ -170,17 +171,19 @@ export function SaveScope({ children, className = '' }: { children: ReactNode; c
 
   const value = useMemo<SaveCtx>(() => ({ stage, peek, count, resetToken, saving, mount, act, saveAll }), [stage, peek, count, resetToken, saving, mount, act, saveAll])
   const show = mounted > 0 || count > 0 || status !== null
+  // Motion 14 (RKS): the bar slides up when it appears and slides back down when it goes
+  const bar = useExit(show, 200)
 
   return (
     <Ctx.Provider value={value}>
       <div className={className}>
         {children}
-        {show && (
+        {bar.show && (
           <div className="pointer-events-none sticky bottom-3 z-30 mt-4 flex justify-end">
             <div
               role="status"
               aria-live="polite"
-              className={`pointer-events-auto flex max-w-full flex-wrap items-center gap-3 rounded-card border bg-surface px-4 py-2 shadow-lg ${count > 0 ? 'border-accent-orange/60' : status && !status.ok ? 'border-danger' : 'border-line'}`}
+              className={`${bar.closing ? 'm-x-savebar pointer-events-none' : 'm-savebar-in pointer-events-auto'} flex max-w-full flex-wrap items-center gap-3 rounded-card border bg-surface px-4 py-2 shadow-lg ${count > 0 ? 'border-accent-orange/60' : status && !status.ok ? 'border-danger' : 'border-line'}`}
             >
               <span className="flex min-w-0 items-center gap-1.5 text-xs">
                 {saving ? (

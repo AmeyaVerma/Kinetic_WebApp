@@ -13,6 +13,7 @@ import { approvalSummary } from '../../lib/approvalText'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
+import { useChangeClass } from '../ui/motionKit'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
@@ -228,13 +229,14 @@ export function RksNotifications() {
   }
   const adminTypes: [string, string][] = kl ? ADMIN_TYPES : ADMIN_TYPES.filter(([k]) => k !== 'payment_paid').map(([k, l]) => [k, RKS_ADMIN_LABEL[k] ?? l])
   const typeRows = [...MEMBER_TYPES, ...(isAdmin ? adminTypes : []), ...(isAdmin || finance ? FINANCE_TYPES : [])]
+  const countPop = useChangeClass(needsCount)
 
   return (
     <>
       <div ref={box} className="relative">
         <button type="button" aria-label={`Notifications${needsCount ? `, ${needsCount} need you` : ''}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-text-2 transition-colors hover:bg-accent-tint">
           <Bell size={18} className={ring ? 'bell-ring' : ''} />
-          {needsCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">{needsCount > 99 ? '99+' : needsCount}</span>}
+          {needsCount > 0 && <span className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ${countPop}`}>{needsCount > 99 ? '99+' : needsCount}</span>}
         </button>
         {open && (
           <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-border bg-surface shadow-[var(--sh)]">

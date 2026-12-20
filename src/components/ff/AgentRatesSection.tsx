@@ -11,6 +11,7 @@ import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { agentProfit, agentRebate, bookingRebate, buyMismatch, isPrepaidTerms, loadPartyNames, REBATE_COLS, rebateLabel, savedPayableToLine, type RebateDir } from '../../lib/agentRates'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { profitTone } from '../../lib/profitTone'
+import { RollFigure } from './RollFigure'
 
 /**
  * R2 (spec section 10): "Agent rates (Admin only)" inside the Rates tab. One row per container type on the booking; the types and quantities are read
@@ -292,19 +293,20 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                   <td className="px-3 py-2 text-right font-mono text-[13px] amt-buy">{sym(r.currency)}{money(calc.per[i].buy)}</td>
                   {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px] amt-line">{sym(r.currency)}{money(calc.per[i].paid)}</td>}
                   {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px] amt-rebate">{sym(r.currency)}{money(calc.per[i].reb)}</td>}
-                  {showProfit && <td className={`px-3 py-2 text-right font-mono text-[13px] ${profitTone(calc.per[i].profitUsd)}`}>{calc.per[i].profitUsd === null ? 'no rate' : money(calc.per[i].profitUsd as number)}</td>}
+                  {showProfit && <td className={`px-3 py-2 text-right font-mono text-[13px] ${profitTone(calc.per[i].profitUsd)}`}>{calc.per[i].profitUsd === null ? 'no rate' : <RollFigure value={money(calc.per[i].profitUsd as number)} />}</td>}
                   <td className="px-3 py-2 text-[11px] text-muted">{r.currency === 'INR' ? 'on this line' : 'none (USD)'}</td>
                 </tr>
               ))}
               <tr className="border-t border-line bg-surface-2/40 text-[13px] font-semibold">
+                {/* RKS motion 42: the totals roll to the new figure when a line changes */}
                 <td className="px-3 py-2">Total</td>
                 <td className="px-3 py-2 font-mono">{rows.reduce((a, r) => a + r.qty, 0)}</td>
                 <td colSpan={prepaid ? 3 : 5} />
-                <td className="px-3 py-2 text-right font-mono amt-sell">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.sell)}</div>)}</td>
-                <td className="px-3 py-2 text-right font-mono amt-buy">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.buy)}</div>)}</td>
-                {!prepaid && <td className="px-3 py-2 text-right font-mono amt-line">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.paid)}</div>)}</td>}
-                {!prepaid && <td className="px-3 py-2 text-right font-mono amt-rebate">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.reb)}</div>)}</td>}
-                {showProfit && <td className={`px-3 py-2 text-right font-mono ${profitTone(calc.profitUsd)}`}>{calc.profitUsd === null ? 'no rate' : money(calc.profitUsd)}</td>}
+                <td className="px-3 py-2 text-right font-mono amt-sell">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.sell)}`} /></div>)}</td>
+                <td className="px-3 py-2 text-right font-mono amt-buy">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.buy)}`} /></div>)}</td>
+                {!prepaid && <td className="px-3 py-2 text-right font-mono amt-line">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.paid)}`} /></div>)}</td>}
+                {!prepaid && <td className="px-3 py-2 text-right font-mono amt-rebate">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.reb)}`} /></div>)}</td>}
+                {showProfit && <td className={`px-3 py-2 text-right font-mono ${profitTone(calc.profitUsd)}`}>{calc.profitUsd === null ? 'no rate' : <RollFigure value={money(calc.profitUsd)} />}</td>}
                 <td />
               </tr>
             </tbody>

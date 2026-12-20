@@ -63,7 +63,8 @@ export function PortalRequestsPage() {
               </ul>
             )}
           </Card>
-          {current ? <StaffThreadView thread={current} onChanged={() => void load()} /> : <Card className="p-5 text-fs-body text-text-muted">Pick a request.</Card>}
+          {/* RKS animation 48: the opened request slides in from the right, each time another one is opened */}
+          {current ? <div key={current.id} className="m-slide-r min-w-0"><StaffThreadView thread={current} onChanged={() => void load()} /></div> : <Card className="p-5 text-fs-body text-text-muted">Pick a request.</Card>}
         </div>
       )}
     </div>

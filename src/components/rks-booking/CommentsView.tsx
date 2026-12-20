@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { motionOn } from '../../lib/motionKit'
 import { Paperclip, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { staffLabel } from '../../lib/rbac'
@@ -48,15 +49,23 @@ export function CommentsView({ shipment, record, onCount }: { shipment?: FfShipm
     setFiles((cur) => [...cur, ...add.filter((x) => x.size <= MAX_BYTES)].slice(0, MAX_FILES))
   }
 
+  // RKS motion 44: a comment that arrives after the first load (one just posted) rises into place; nothing moves on first load
+  const knownIds = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set())
+  const take = useCallback((list: Comment[]) => {
+    const before = knownIds.current
+    knownIds.current = new Set(list.map((c) => c.id))
+    setFresh(before && motionOn() ? new Set(list.filter((c) => !before.has(c.id)).map((c) => c.id)) : new Set())
+    setRows(list); onCount?.(list.length)
+  }, [onCount])
   const load = useCallback(async () => {
     if (!f.dbId) return
     const r = table === 'bookings' ? await supabase.rpc('kl_booking_comments', { p_booking: f.dbId }) : await supabase.rpc('rks_booking_comments', { p_ff: f.dbId })
-    if (!r.error) { const list = (r.data as Comment[]) ?? []; setRows(list); onCount?.(list.length); return }
+    if (!r.error) { take((r.data as Comment[]) ?? []); return }
     const cols: string = table === 'bookings' ? 'id, author_id, author_name, body, created_at, files' : 'id, author_id, author_name, body, created_at'
     const { data } = await supabase.from('record_comments').select(cols).eq('table_name', table).eq('record_id', f.dbId).order('created_at')
-    const list = ((data as unknown as Omit<Comment, 'author_role'>[]) ?? []).map((c) => ({ ...c, author_role: null }))
-    setRows(list); onCount?.(list.length)
-  }, [f.dbId, onCount, table])
+    take(((data as unknown as Omit<Comment, 'author_role'>[]) ?? []).map((c) => ({ ...c, author_role: null })))
+  }, [f.dbId, take, table])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     if (!f.dbId) return
@@ -115,7 +124,7 @@ export function CommentsView({ shipment, record, onCount }: { shipment?: FfShipm
         {rows === null ? <p className="bk-caption">Loading</p> : rows.length === 0 ? <p className="bk-muted text-[13px]">No comments yet.</p> : (
           <ul className="bk-divide" data-testid="record-comments">
             {rows.map((c) => (
-              <li key={c.id} className="flex gap-3 py-3">
+              <li key={c.id} className={`flex gap-3 py-3 ${fresh.has(c.id) ? 'm-rise' : ''}`}>
                 <span className="bk-avatar" aria-hidden="true">{initials(c.author_name ?? 'S')}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px]">

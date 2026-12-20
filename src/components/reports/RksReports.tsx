@@ -42,10 +42,10 @@ export function ReportLayout({ title, hint, filters, tiles, chart, columns, rows
       <Card className="p-4">
         {chart.length === 0 ? <p className="py-6 text-center text-sm text-muted">{empty}</p> : (
           <ul className="space-y-2">
-            {chart.map((c) => (
+            {chart.map((c, ci) => (
               <li key={c.label}>
                 <div className="flex justify-between text-xs"><span className="truncate pr-2 text-heading">{c.label}</span><span className={`font-semibold ${profitChart ? profitTone(c.value) : 'text-body'}`}>{c.value.toLocaleString()}</span></div>
-                <div className="mt-0.5 h-2 bg-surface-2"><div className="h-2" style={{ width: `${(Math.max(0, profitChart ? Math.abs(c.value) : c.value) / max) * 100}%`, background: profitChart ? profitColor(c.value) : '#047857' }} /></div>
+                <div className="mt-0.5 h-2 bg-surface-2"><div className={`h-2 ${ci < 15 ? 'm-scale-x' : ''}`} style={{ width: `${(Math.max(0, profitChart ? Math.abs(c.value) : c.value) / max) * 100}%`, background: profitChart ? profitColor(c.value) : '#047857' }} /></div>
               </li>
             ))}
           </ul>

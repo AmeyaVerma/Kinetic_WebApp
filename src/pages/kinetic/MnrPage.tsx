@@ -21,6 +21,7 @@ import {
 } from './klMnr'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
+import { useChangeClass } from '../../components/ui/motionKit'
 
 /**
  * K12 Maintenance and repair (Kinetic, 1008). The depot's estimate comes in; M&R types the repair lines (no amounts) and
@@ -37,6 +38,11 @@ const inTab = (j: MnrJob, t: TabKey) => t === 'open' ? !['closed', 'rejected'].i
   : t === 'closed' ? ['closed', 'rejected'].includes(j.stage) : j.stage === t
 const STAGE_CHIP: Record<MnrStage, ChipVariant> = {
   estimate_received: 'booked', waiting_approval: 'hold', in_repair: 'transit', to_recover: 'customs', closed: 'delivered', rejected: 'arrived',
+}
+/** RKS animation 47: a repair's stage chip pops when the stage changes (nothing for Kinetic or under reduce motion). */
+function StageChip({ stage }: { stage: MnrStage }) {
+  const pop = useChangeClass(stage)
+  return <span className={`inline-block ${pop}`}><Chip variant={STAGE_CHIP[stage]}>{STAGE_LABEL[stage]}</Chip></span>
 }
 const CHARGE_LABEL: Record<ChargeTo, string> = { customer: 'customer', agent: 'agent', kinetic: 'wear and tear' }
 const chargeText = (j: MnrJob) => j.chargeTo === 'kinetic' ? 'Kinetic (wear and tear)' : `${j.chargeToName ?? 'Not set'} (${CHARGE_LABEL[j.chargeTo]})`
@@ -101,7 +107,7 @@ export function MnrPage() {
                   <td className="px-4 py-2.5 text-text">{j.damage}</td>
                   <td className="px-4 py-2.5 text-text">{chargeText(j)}</td>
                   {seesAmounts && <td className="px-4 py-2.5 text-right font-mono tabular-nums text-text">{money(j.total, j.currency)}</td>}
-                  <td className="px-4 py-2.5"><Chip variant={STAGE_CHIP[j.stage]}>{STAGE_LABEL[j.stage]}</Chip></td>
+                  <td className="px-4 py-2.5"><StageChip stage={j.stage} /></td>
                 </tr>
               ))}
             </tbody>
@@ -156,7 +162,7 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
 
   return (
     <Card>
-      <CardHeader title={`${job.jobNo} · ${displayContainerNo(job.containerNo)}`} tag={<Chip variant={STAGE_CHIP[job.stage]}>{STAGE_LABEL[job.stage]}</Chip>} />
+      <CardHeader title={`${job.jobNo} · ${displayContainerNo(job.containerNo)}`} tag={<StageChip stage={job.stage} />} />
       <div className="px-5 pb-5 text-fs-body">
         <p className="-mt-2 mb-3 text-fs-caption text-text-muted">
           {[job.depot ? `Estimate from ${job.depot}` : 'Estimate', job.estimateRef ? `no. ${job.estimateRef}` : null, job.eirNo ? `${job.eirNo} photos with the depot` : null,

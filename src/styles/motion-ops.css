@@ -1,0 +1,22 @@
+/* RKS motion kit, ops part. Same rules as motion.css: every rule under html[data-tenant='rks'], transform and opacity only. */
+
+/* 33: the bookings list fades in when the view picker changes (OpsBookings replays this class) */
+html[data-tenant='rks'] .m-view-in { animation: m-fade 150ms ease-out backwards; }
+
+/* 35: a sortable column's arrow pops each time its direction changes. The arrow is a glyph that swaps in place, so each
+   direction has its own keyframe name: when aria-sort flips, the name changes and the animation runs again. */
+@keyframes m-sort-a { from { opacity: 0; transform: scale(.6) rotate(-90deg) } }
+@keyframes m-sort-d { from { opacity: 0; transform: scale(.6) rotate(90deg) } }
+html[data-tenant='rks'] main th[aria-sort] > button > span[aria-hidden] { display: inline-block; }
+html[data-tenant='rks'] main th[aria-sort='ascending'] > button > span[aria-hidden] { animation: m-sort-a 180ms ease-out backwards; }
+html[data-tenant='rks'] main th[aria-sort='descending'] > button > span[aria-hidden] { animation: m-sort-d 180ms ease-out backwards; }
+
+/* 36: New booking wizard: a finished step's circle fills from its middle (a scaled layer behind the number) and its tick draws */
+html[data-tenant='rks'] .bk-wizard-steps .bk-wizard-num { position: relative; isolation: isolate; }
+html[data-tenant='rks'] .bk-wizard-steps .bk-wizard-num::before { content: ''; position: absolute; inset: -1.5px; z-index: -1; border-radius: inherit; background: var(--bk-accent); transform: scale(0); transition: transform 300ms cubic-bezier(.2, .8, .2, 1); }
+html[data-tenant='rks'] .bk-wizard-steps .bk-wizard-done .bk-wizard-num { background: transparent; }
+html[data-tenant='rks'] .bk-wizard-steps .bk-wizard-done .bk-wizard-num::before { transform: scale(1); }
+
+/* 38: a lifecycle step just ticked: a light green tint on its row that fades (LifecycleView replays this class) */
+@keyframes m-done-tint { from { background-color: color-mix(in srgb, var(--success, #16a34a) 18%, transparent) } }
+html[data-tenant='rks'] .m-done-flash { animation: m-done-tint 1200ms ease-out; }

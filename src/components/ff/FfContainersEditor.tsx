@@ -1,5 +1,6 @@
 import { containerCount, groupInOrder, mixSummary } from '../../lib/containerLabel'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { motionOn } from '../../lib/motionKit'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
@@ -59,7 +60,18 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const [busy, setBusy] = useState(false)
   const imp = shipment.bookingType === 'Import'
 
-  const load = useCallback(async () => { if (shipment.dbId) setRows(await loadContainers(shipment.dbId)) }, [shipment.dbId])
+  // RKS motion 39: a container row added here slides in, a removed one slides out (only when motionOn: RKS, no reduce motion)
+  const known = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set())
+  const [leaving, setLeaving] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    if (!shipment.dbId) return
+    const next = await loadContainers(shipment.dbId)
+    const before = known.current
+    known.current = new Set(next.map((r) => r.id))
+    setFresh(before && motionOn() ? new Set(next.filter((r) => !before.has(r.id)).slice(0, 15).map((r) => r.id)) : new Set())
+    setRows(next)
+  }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
 
   const limit = containerCount(shipment.numberOfContainers)
@@ -207,11 +219,13 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   }
   // removing a container lowers the number of containers by one, so the two stay equal (the number never drops below 1)
   const remove = async (id: string) => {
+    if (motionOn()) { setLeaving(id); await new Promise((r) => window.setTimeout(r, 200)) }
     const { error } = await supabase.from('ff_containers').delete().eq('id', id)
     if (!error && shipment.dbId && rows.length - 1 >= 1 && limit === rows.length) {
       const r = await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length - 1) }).eq('id', shipment.dbId)
       setMsg(r.error ? r.error.message : '')
     } else setMsg(error ? error.message : '')
+    setLeaving(null)
     await load()
     await fetchFfShipments()
   }
@@ -308,7 +322,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
           </thead>
           <tbody>
             {rows.map((c) => editing === c.id ? <FormRow key={c.id}>{form}</FormRow> : (
-              <tr key={c.id} className="border-b border-line last:border-0">
+              <tr key={c.id} className={`border-b border-line last:border-0 ${leaving === c.id ? 'm-out-l' : fresh.has(c.id) ? 'm-slide-r' : ''}`}>
                 <td className="px-3 py-2 font-mono text-xs" tabIndex={canEdit ? 0 : undefined} onPaste={onPasteCell(c.id)} title={canEdit ? 'Paste a column of container numbers here to fill this row and the rows below' : undefined}>
                   {shownNo(c.container_no) || (canEdit && editing === null
                     ? <button type="button" onClick={() => startEdit(c)} className="font-sans text-muted underline decoration-dotted hover:text-heading" title="Type the container number">No number yet</button>

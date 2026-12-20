@@ -100,11 +100,11 @@ export function ShipmentsByReport({ shipments }: { shipments: FfShipment[] }) {
                 </table>
               ) : (
                 <ul className="space-y-1.5 px-5 py-3">
-                  {list.map((r) => (
+                  {list.map((r, ri) => (
                     <li key={r.name} className="grid grid-cols-[minmax(6rem,10rem)_1fr] items-center gap-3 text-xs">
                       <span className="truncate text-heading" title={r.name}>{r.name}</span>
                       <span className="flex items-center gap-2">
-                        <span className="h-4 rounded-r-[4px] bg-primary/80" style={{ width: `${Math.max(2, (r.containers / max) * 100)}%` }} />
+                        <span className={`h-4 rounded-r-[4px] bg-primary/80 ${ri < 15 ? 'm-scale-x' : ''}`} style={{ width: `${Math.max(2, (r.containers / max) * 100)}%` }} />
                         <span className="whitespace-nowrap font-mono text-[11px] text-muted">{r.containers} cont · {r.shipments} shp</span>
                       </span>
                     </li>

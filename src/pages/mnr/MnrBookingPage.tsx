@@ -10,6 +10,7 @@ import { samePlace } from '../../lib/rksPendency'
 import { MnrRepairs } from '../../components/rks-booking/MnrRepairs'
 import { useCompanyKind } from '../../lib/company'
 import type { MnrListState } from '../MnrTrackingPage'
+import { useChangeClass } from '../../components/ui/motionKit'
 
 /**
  * MNR booking page (18 Dec, Siddharth: "instead of a drop down make it look like we go inside the booking but keep only the dates there
@@ -23,6 +24,12 @@ import type { MnrListState } from '../MnrTrackingPage'
  */
 const TONE_CHIP: Record<Tone, ChipKind> = { red: 'hold', amber: 'customs', green: 'delivered', grey: 'outline' }
 const D = (v: string | null | undefined) => (v ? bkDate(v) : '')
+
+/** RKS animation 47: the stage chip pops when the stage changes (a date saved moves it on). */
+function StatusChip({ status }: { status: string }) {
+  const pop = useChangeClass(status)
+  return <span className={`inline-block ${pop}`}><Chip kind="outline">{status}</Chip></span>
+}
 
 export function MnrBookingPage() {
   const { id } = useParams<{ id: string }>()
@@ -84,7 +91,7 @@ export function MnrBookingPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="bk-title bk-mono">{b.ref}</h1>
                 <Chip kind={imp ? 'transit' : 'arrived'}>{b.type}</Chip>
-                <Chip kind="outline">{status}</Chip>
+                <StatusChip status={status} />
                 {leftChip && <Chip kind={TONE_CHIP[b.tone]}>{leftChip}</Chip>}
               </div>
               <p className="bk-text-2 mt-1 text-[13px]">{[b.customer, b.route.replace(' → ', ' to '), b.sizes].filter(Boolean).join(' · ')}</p>

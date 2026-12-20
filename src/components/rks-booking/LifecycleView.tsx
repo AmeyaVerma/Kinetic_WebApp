@@ -28,6 +28,8 @@ import { RollMarkers, RollOverForm } from './RollOver'
 import { useTranshipVessels } from './useTranshipVessels'
 import { loadRollovers, type Rollover } from '../../lib/rollovers'
 import { askText } from '../ui/askText'
+import { motionOn, replay } from '../../lib/motionKit'
+import { useChangeClass } from '../ui/motionKit'
 
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
@@ -99,6 +101,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [folds, setFolds] = useState<Map<string, boolean>>(new Map())
   // 62: Mark next step done asks once before it ticks
   const [confirmNext, setConfirmNext] = useState(false)
+  // RKS motion 38: the step just ticked here draws its tick and gets a green tint that fades
+  const [justDone, setJustDone] = useState<string | null>(null)
   const [form, setForm] = useState<{ id: string; date: string; note: string } | null>(null)
   const [editDate, setEditDate] = useState<string | null>(null)
   const [grid, setGrid] = useState<string | null>(null)
@@ -184,7 +188,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     if (error) { setMsg({ text: error.message, bad: true }); return false }
     setMsg({ text: `${cleanStepName(s.name)}: done.` })
     setForm(null)
+    if (motionOn()) setJustDone(s.id)
     await after()
+    if (motionOn()) replay(document.getElementById(`lc-step-${s.id}`), 'm-done-flash', 1300)
     if (!s.is_closing) {
       useUndo.getState().offer(`${cleanStepName(s.name)} done.`, async () => {
         const r = await supabase.rpc('undo_ff_tick', { p_ff: f.dbId, p_step: s.id })
@@ -297,7 +303,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         )
         const facts = (
           <span className="bk-caption">
-            {gDone} of {base.length}
+            <PopCount value={gDone} /> of {base.length}
             {lateN > 0 && <span className="bk-danger font-semibold">, {lateN} late</span>}
             {phased && phaseNext && <span>, next: {cleanStepName(phaseNext.name)}</span>}
           </span>
@@ -335,8 +341,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                   <li key={s.id} id={`lc-step-${s.id}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                     <div className="flex flex-wrap items-center gap-3">
                       {t ? (canUntick && (!money || admin)
-                        ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} aria-hidden="true" /></button>
-                        : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
+                        ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" /></button>
+                        : <span className="bk-step-done"><Check size={12} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" /></span>)
                         : canPress
                           ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy || closeBlocked}
                               title={closeBlocked ? closeTitle : `Tick ${name} as done`} aria-label={`Tick ${name} as done`} onClick={() => void done(s)} />
@@ -465,4 +471,10 @@ function EarlierTicks({ ticks }: { ticks: Tick[] }) {
       </ul>
     </details>
   )
+}
+
+/** RKS motion 38: a phase's "x of y done" count pops when a step in it is ticked or unticked (useChangeClass: nothing on first show, outside RKS or under reduce motion). */
+function PopCount({ value }: { value: number }) {
+  const pop = useChangeClass(value)
+  return <span className={`inline-block ${pop}`}>{value}</span>
 }

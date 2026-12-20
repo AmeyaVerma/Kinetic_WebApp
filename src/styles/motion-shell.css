@@ -1,0 +1,28 @@
+/* RKS motion kit, shell part. Same rules as motion.css: every rule under html[data-tenant='rks'], transform and opacity only. */
+
+/* Closing animations (useExit keeps the element for a moment and gives it one of these). An element that closes may also match an
+   opening rule in motion.css or index.css (a menu's drop, a dialog's rise, a backdrop's fade) that is as strong or stronger, so these
+   take an id-strength selector (:is with an id nobody uses) to win without !important, which would beat "Reduce motion". */
+/* 1: Finance, Control and profile menus fade out */
+html[data-tenant='rks'] :is(.m-x-menu, #m-x) { animation: m-fade-out 120ms ease-in forwards; pointer-events: none; }
+/* 3, 10: a backdrop fades out */
+html[data-tenant='rks'] :is(.m-x-fade, #m-x) { animation: m-fade-out 150ms ease-in forwards; }
+/* 3: the phone menu drawer slides back out to the left */
+html[data-tenant='rks'] :is(.m-x-slide-l, #m-x) { animation: m-slide-l-out 200ms ease-in forwards; }
+/* 10: a dialog's window shrinks out */
+html[data-tenant='rks'] :is(.m-x-shrink, #m-x) { animation: m-shrink-out 150ms ease-in forwards; }
+
+/* 11: a toolbar panel (PopoverPanel): drops in under its button on desktop, slides up as a bottom sheet on a phone.
+   Its role is dialog, so this has to beat index.css's dialog rise. */
+html[data-tenant='rks'] .m-pp { animation: m-drop 140ms ease-out backwards; }
+@media (max-width: 767px) { html[data-tenant='rks'] .m-pp { animation: m-slide-up 220ms cubic-bezier(.2, .8, .2, 1) backwards; } }
+
+/* 13: the undo bar is centred with a translate, so it slides with its own keyframes that keep the -50% */
+@keyframes m-undo-in { from { opacity: 0; transform: translate(-50%, calc(100% + 1rem)) } }
+@keyframes m-undo-out { to { opacity: 0; transform: translate(-50%, calc(100% + 1rem)) } }
+html[data-tenant='rks'] .m-undo-in { animation: m-undo-in 220ms cubic-bezier(.2, .8, .2, 1) backwards; }
+html[data-tenant='rks'] :is(.m-x-undo, #m-x) { animation: m-undo-out 200ms ease-in forwards; }
+
+/* 14: the Save bar slides up (and fades) when it appears, back down when it goes */
+html[data-tenant='rks'] .m-savebar-in { animation: m-slide-up 220ms cubic-bezier(.2, .8, .2, 1) backwards, m-fade 180ms ease-out backwards; }
+html[data-tenant='rks'] :is(.m-x-savebar, #m-x) { animation: m-slide-up-out 200ms ease-in forwards, m-fade-out 200ms ease-in forwards; }

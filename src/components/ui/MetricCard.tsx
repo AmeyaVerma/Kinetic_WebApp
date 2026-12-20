@@ -52,7 +52,8 @@ export function MetricCard({ label, value, sub, tone, color, loading, to, onOpen
       {children ?? (
         <>
           <div className={`mt-2.5 ${size === 'sm' ? 'text-[20px] leading-7' : 'text-[21px] leading-7 sm:text-[26px] sm:leading-8'} min-h-[28px] break-words font-semibold tracking-tight tabular-nums ${figCls}`}>
-            {loading ? <span className="shimmer mt-1 block h-6 w-20 rounded-chip" aria-hidden="true" /> : value}
+            {/* motion 19 (RKS): the figure fades in once when it arrives */}
+            {loading ? <span className="shimmer mt-1 block h-6 w-20 rounded-chip" aria-hidden="true" /> : <span key="value" className="m-fade">{value}</span>}
           </div>
           {sub !== undefined && <div className="mt-1 min-h-[16px] text-[12px] leading-4 text-text-muted">{loading ? '' : sub}</div>}
         </>
