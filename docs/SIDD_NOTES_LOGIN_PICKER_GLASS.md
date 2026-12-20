@@ -58,3 +58,7 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   2296_undo.sql. The fixed "what it holds" lines are gone. Locked companies show no figures.
 - 2:35 PM IST, his words: "in the fedrex erp, you can make the whole logo white so it is visible on the background, just like rks": new
   public/brand/fedrex-mark-white.png; the Fedrex top bar shows it with no white tile (the side menu keeps its tile).
+- 2:52 PM IST, his words: "the whole globe can stay the same, the animations on it can be normally visible like before with a glow, add more of
+  those animations in the globe too": the page globe is no longer faded as a whole; TradeGlobe gained bodyAlpha (sphere, grid, land, rim drawn at
+  45%) and glow (routes, moving lights and ports at full strength with a teal glow). 8 more ports and 10 more lanes (Colombo, Jeddah, Hamburg,
+  Felixstowe, Busan, Los Angeles, Sydney, Mombasa) and 2 more featured routes. The beside-the-form use keeps its defaults.

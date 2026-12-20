@@ -19,6 +19,15 @@ const PORTS: Port[] = [
   { code: 'ZADUR', lat: -29.85, lon: 31.02 },
   { code: 'USNYC', lat: 40.71, lon: -74.01, primary: true },
   { code: 'BRSSZ', lat: -23.96, lon: -46.33 },
+  // more lanes on the globe (Siddharth 20 Dec: "add more of those animations in the globe too")
+  { code: 'LKCMB', lat: 6.93, lon: 79.85 },
+  { code: 'SAJED', lat: 21.48, lon: 39.17 },
+  { code: 'DEHAM', lat: 53.55, lon: 9.99 },
+  { code: 'GBFXT', lat: 51.96, lon: 1.35 },
+  { code: 'KRPUS', lat: 35.1, lon: 129.04 },
+  { code: 'USLAX', lat: 33.74, lon: -118.27 },
+  { code: 'AUSYD', lat: -33.86, lon: 151.2 },
+  { code: 'KEMBA', lat: -4.04, lon: 39.67 },
 ]
 
 const LANES: [string, string, boolean][] = [
@@ -31,10 +40,22 @@ const LANES: [string, string, boolean][] = [
   ['SGSIN', 'CNSHA', true],
   ['NLRTM', 'USNYC', true],
   ['USNYC', 'BRSSZ', false],
+  ['INNSA', 'LKCMB', false],
+  ['LKCMB', 'SGSIN', true],
+  ['INNSA', 'SAJED', true],
+  ['SAJED', 'ITGOA', false],
+  ['NLRTM', 'DEHAM', false],
+  ['NLRTM', 'GBFXT', false],
+  ['CNSHA', 'KRPUS', true],
+  ['KRPUS', 'USLAX', true],
+  ['SGSIN', 'AUSYD', false],
+  ['INNSA', 'KEMBA', false],
 ]
 
 const FEATURED_ROUTES = [
   'INNSA → TRMER',
+  'INNSA → SAJED',
+  'KRPUS → USLAX',
   'INNSA → NLRTM',
   'INNSA → SGSIN',
   'NLRTM → USNYC',
@@ -164,7 +185,8 @@ function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
  */
 /** hue: degrees to turn the globe's teal toward the company's colour (final decisions, Login: different colours per company). */
 /** maxSize: the largest the globe draws (490 beside a form; larger as a page background). pills: the route and status labels (off as a background). */
-export function TradeGlobe({ hue = 0, maxSize = 490, pills = true }: { hue?: number; maxSize?: number; pills?: boolean } = {}) {
+/** bodyAlpha: how strongly the globe itself (sphere, grid, land, rim) is drawn; glow: routes, moving lights and ports glow (page background use). */
+export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1, glow = false }: { hue?: number; maxSize?: number; pills?: boolean; bodyAlpha?: number; glow?: boolean } = {}) {
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const reduceMotion = useUiStore((s) => s.reduceMotion)
@@ -229,6 +251,9 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true }: { hue?: num
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, size, size)
 
+      // the globe itself, drawn at bodyAlpha
+      ctx.globalAlpha = bodyAlpha
+      ctx.shadowBlur = 0
       // Atmospheric outer glow
       const halo = ctx.createRadialGradient(cx + R * 0.14, cy - R * 0.18, R * 0.4, cx, cy, R * 1.15)
       halo.addColorStop(0, 'rgba(45, 212, 191, 0.24)')
@@ -313,6 +338,9 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true }: { hue?: num
       ctx.arc(cx, cy, R, 0, Math.PI * 2)
       ctx.stroke()
 
+      // routes, lights and ports at full strength, with a glow when asked
+      ctx.globalAlpha = 1
+      if (glow) { ctx.shadowColor = 'rgba(45, 212, 191, 0.9)'; ctx.shadowBlur = 12 }
       // Elevated Shipping Route Arcs
       PRECOMPUTED_LANES.forEach((lane, idx) => {
         const projected = lane.pts.map((pt) => projectPoint(pt.lat, pt.lon, rotLon, tilt, R, cx, cy, pt.alt))
@@ -401,7 +429,7 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true }: { hue?: num
 
     drawFrame(performance.now())
     return () => window.cancelAnimationFrame(raf)
-  }, [reduceMotion, boxSize])
+  }, [reduceMotion, boxSize, bodyAlpha, glow])
 
   return (
     <div
