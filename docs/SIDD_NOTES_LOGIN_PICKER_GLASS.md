@@ -65,3 +65,5 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 2:53 PM IST, his words: "make the globe even more transparent but leave the lines on the globe as they are, so users can see the gradient
   through the globe": bodyAlpha now only dims the fills (halo, sphere shading, land) and is 20%; grid lines, coastlines and rim draw at full
   strength, routes and lights keep their glow.
+- 2:54 PM IST, his words: "remove the logo from here, make the tiles more transparent like more than more": picker cards 9 to 3% white (dark 7 to
+  2%), figure tiles 6%; the faint circle watermark in the lower half of each card removed (read as "the logo"; company logos kept).
