@@ -130,7 +130,7 @@ export function CompanyChooserPage() {
 
   return (
     <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${ghost ? 'chooser-in' : ''}`} style={ghost && !still ? { animationDelay: '300ms' } : undefined}>
-      {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): the navy hero holds the bar and the title; the cards rise up into it. */}
+      {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): one gradient across the page, the cards are frosted glass on it. */}
       <div className="sd-pick-hero">
         <header className="sd-pick-bar mx-auto flex h-16 w-full max-w-[1480px] shrink-0 items-center justify-between gap-3 px-5 text-sm font-semibold md:px-10">
           <ShippingDeskLogo size={30} tone="dark" className="whitespace-nowrap text-white" />
@@ -140,13 +140,13 @@ export function CompanyChooserPage() {
             <button type="button" onClick={() => void signOut()} aria-label="Log out" title="Log out" className="flex h-9 w-9 items-center justify-center"><LogOut size={16} /></button>
           </div>
         </header>
-        <div className="px-4 pb-[132px] pt-8 text-center md:pb-[150px] md:pt-12">
+        <div className="px-4 pb-8 pt-6 text-center md:pb-10 md:pt-12">
           <h1 className="text-[28px] font-bold tracking-[-0.025em] text-white md:text-[34px]">Choose a company</h1>
           <p className="sd-pick-sub mt-2 text-[15px]">Select where you want to work.</p>
         </div>
       </div>
 
-      <main className="relative -mt-[104px] flex flex-1 flex-col items-center px-4 pb-24 md:-mt-[118px]">
+      <main className="relative flex flex-1 flex-col items-center px-4 pb-24">
         <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-4 md:flex-row md:gap-7">
           {cards.map((c, i) => {
             const isLast = !c.locked && !!c.id && c.id === lastId
@@ -192,7 +192,7 @@ export function CompanyChooserPage() {
             )
           })}
         </div>
-        <p className="sd-pick-foot mt-10 text-center text-[13px]">You can switch company any time from the top bar.</p>
+        <p className="sd-pick-foot mt-8 text-center text-[13px]">You can switch company any time from the top bar.</p>
       </main>
 
       {ghost && (

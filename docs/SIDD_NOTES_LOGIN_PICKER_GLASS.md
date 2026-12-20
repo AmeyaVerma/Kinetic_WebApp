@@ -24,3 +24,7 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - Company addresses keep their own colours on their sign-in pages.
 - 1:35 PM IST, his words: "it can follow the shippong desk logo if you want just use a gradient and use the glassy looks": desk sign-in and the
   picker now take the ShippingDesk mark's colours: navy to teal hero, navy to teal button and card bars (blue to teal in dark), teal links, globe hue 14.
+- 1:44 PM IST, his words: "i dont see a glass look here , you can make the whole bg gradient and add the sign in and company choosers as glass":
+  one gradient now covers the whole sign-in page (globe side and form side) and the whole picker page (light: brand gradient; dark: aurora).
+  The sign-in form and the company cards are frosted glass (white tint, blur, light border) with white text, glass fields and a bright
+  gradient button; logo plaques stay white so logos keep their own colours.
