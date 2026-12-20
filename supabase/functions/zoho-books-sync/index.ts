@@ -16,10 +16,10 @@
 // Admin or listed viewer pressing "Sync now" (checked by zoho_books_manual_start as that user). verify_jwt is OFF for that reason.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { runSync, type Start } from './sync.ts'
-// 2280: the text of a line invoice (PDF) attached to a Zoho bill, to see which charges are in USD
-import { extractText, getDocumentProxy } from 'npm:unpdf@3.1.0'
-
+// 2280: the text of a line invoice (PDF) attached to a Zoho bill, to see which charges are in USD. Loaded only when a PDF is read, so a
+// problem with the PDF reader can never stop the sync itself (that bill is saved as "could not be opened" and split from its lines).
 const pdfText = async (bytes: Uint8Array): Promise<string> => {
+  const { extractText, getDocumentProxy } = await import('npm:unpdf@3.1.0')
   const doc = await getDocumentProxy(bytes)
   const { text } = await extractText(doc, { mergePages: true })
   return Array.isArray(text) ? text.join('\n') : String(text ?? '')
