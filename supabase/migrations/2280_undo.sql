@@ -1,4 +1,4 @@
--- 2280 undo: the run start goes back as it was, the line freight functions and the two tables go (the bill lines read from Zoho
+-- Run 2281_undo.sql first. 2280 undo: the run start goes back as it was, the line freight functions and the two tables go (the bill lines read from Zoho
 -- and any Freight/Locals set by hand are lost; nothing in Zoho or in the bills themselves changes).
 begin;
 create or replace function pg_temp.patch_fn(p_fn regprocedure, p_old text, p_new text, p_times int) returns void language plpgsql as $$
