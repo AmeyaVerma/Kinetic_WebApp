@@ -276,7 +276,7 @@ export function CfsJobOrderPage() {
             <LifecycleVesselLine stepsDone={sum.done} totalSteps={sum.total} optionalSteps={steps.filter((x) => x.optional).length} mode="sea"
               status={cancelled ? 'cancelled' : jo.hold ? 'hold' : lateDays ? 'overdue' : 'normal'} originLabel={jo.port_of_loading ?? 'Port of loading'} destinationLabel={f.partner_code ? `${f.partner_code} CFS` : 'CFS'}
               currentStepName={sum.current?.name ?? null} nextStepName={sum.next?.name ?? null} holdReason={jo.hold_reason} cancelledReason={(jo as JobOrder & { cancel_reason?: string | null }).cancel_reason ?? null}
-              overdueDays={lateDays} onOverdueClick={() => go('lifecycle')} nameLateStep compact vehicle="container" />
+              overdueDays={lateDays} onOverdueClick={() => go('lifecycle')} nameLateStep compact vehicle="truck" />
           </div>
         )}
       </section>

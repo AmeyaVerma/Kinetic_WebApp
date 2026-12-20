@@ -31,8 +31,9 @@ export interface LifecycleVesselLineProps {
   compact?: boolean
   reducedMotion?: boolean
   celebrationsEnabled?: boolean
-  /** Fedrex job order (Siddharth, 20 Dec: "rather than a ship in this animation, add a container"): a box in the logo colours rides the line instead of the ship. RKS and Kinetic keep the ship. */
-  vehicle?: 'ship' | 'container'
+  /** Fedrex job order (Siddharth, 20 Dec: "rather than a ship in this animation, add a container"): a box in the logo colours rides the line instead of the ship. RKS and Kinetic keep the ship.
+   *  'truck' (Ameya, 21 Dec: "add the container animation on a truck on a road"): the box rides a truck on a road, the driven part in the logo colours. */
+  vehicle?: 'ship' | 'container' | 'truck'
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -216,6 +217,7 @@ export function LifecycleVesselLine({
   const bridgeFill = G?.window ?? 'var(--surface)'
   const boxCoral = 'var(--fx-coral, var(--primary))'
   const boxAmber = 'var(--fx-amber, #F59E0B)'
+  const truck = vehicle === 'truck' && mode !== 'air'
 
   const spEnv = status === 'cancelled' || effectiveReduce ? 0 : splash.env
   const s1 = Math.abs(Math.sin(splash.phase))
@@ -327,6 +329,15 @@ export function LifecycleVesselLine({
           </svg>
         </span>
 
+        {truck ? (<>
+          {/* the road: asphalt with a dashed centre line; the part already driven in the Fedrex logo colours */}
+          <div className="absolute bottom-[6px] overflow-hidden rounded-full" style={{ left: END, right: END, height: 10, background: dark ? '#2A201E' : '#4A3F3C' }}>
+            {stepsDone > 0 && (
+              <div className="h-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : 'linear-gradient(90deg, var(--fx-coral, #C4372F), var(--fx-amber, #C98512))', opacity: status === 'cancelled' ? 0.35 : 0.9 }} />
+            )}
+          </div>
+          <div className={`fx-road-dash absolute ${dashPaused ? 'paused' : ''}`} style={{ left: END + 4, right: END + 4, bottom: 10.5, height: 1.5 }} />
+        </>) : (<>
         {/* sea track with the sailed part filled */}
         <div className="absolute bottom-[8px] rounded-full" style={{ left: END, right: END, height: 8, background: seaTop, boxShadow: `0 3px 0 ${seaSide}55` }}>
           {stepsDone > 0 && (
@@ -335,6 +346,7 @@ export function LifecycleVesselLine({
         </div>
         {/* 7 Dec (Phase 34): rolling waves on the sea track instead of the dashed line */}
         <div className={`sd-waves absolute bottom-[8px] ${dashPaused ? 'paused' : ''}`} style={{ left: END, right: END, height: 8, background: waveColor, opacity: 0.9 }} />
+        </>)}
 
         {/* the ship (a fixed small size; only its position moves) */}
         <div className="absolute bottom-[10px]" style={{ left: shipLeft, width: 0 }}>
@@ -347,6 +359,24 @@ export function LifecycleVesselLine({
                   <path fill="var(--surface)" stroke={hullMain} strokeWidth="0.8" d="M-15,-1 L14,-4 Q22,-4 25,-1 L13,0 L-14,1 Z" />
                   <path fill="var(--primary)" d="M-3,-1 L-12,9 L-5,9 L7,-1 Z" />
                   <path fill={seaSide} d="M-1,-4 L-8,-10 L-3,-10 L6,-4 Z" />
+                </g>
+              ) : truck ? (
+                <g>
+                  {/* a container on a truck, facing the CFS: coral box with ribs and an amber roof, amber cab, three wheels on the road */}
+                  <rect x="-28" y="-22" width="36" height="16" rx="1" fill={boxCoral} />
+                  <rect x="-28" y="-22" width="36" height="2.2" fill={boxAmber} />
+                  <g stroke="#000" strokeOpacity="0.2" strokeWidth="0.8">
+                    {[-24, -20, -16, -12, -8, -4, 0, 4].map((x) => <line key={x} x1={x} y1="-19" x2={x} y2="-7.5" />)}
+                  </g>
+                  <rect x="-29.5" y="-6" width="52" height="2.6" rx="1" fill={dark ? '#D9CDC8' : '#2A1F1D'} />
+                  <path d="M10,-3.5 V-15 Q10,-17 12,-17 H18.5 L24.5,-10 V-3.5 Z" fill={boxAmber} />
+                  <path d="M13,-15 H18 L22,-10.6 H13 Z" fill="#2A0E0C" fillOpacity="0.55" />
+                  {[-22, -15, 18].map((x) => (
+                    <g key={x}>
+                      <circle cx={x} cy="-1.2" r="3.4" fill="#1A1312" />
+                      <circle cx={x} cy="-1.2" r="1.3" fill="#D9CDC8" />
+                    </g>
+                  ))}
                 </g>
               ) : vehicle === 'container' ? (
                 <g>
@@ -383,7 +413,7 @@ export function LifecycleVesselLine({
                 </g>
               )}
             </g>
-            {spEnv > 0.01 && (
+            {spEnv > 0.01 && !truck && (
               <g opacity={Math.min(1, spEnv * 1.15).toFixed(2)}>
                 {mode === 'air' ? (
                   <path d="M-22,2 Q-36,2 -50,7 M-20,-2 Q-34,-3 -46,1" fill="none" stroke={seaSide} strokeWidth="1.6" strokeLinecap="round" />

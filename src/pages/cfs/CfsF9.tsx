@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { InHero } from '../../components/ui/heroSlot'
-import { OpsPage, Stat, Card as OpsCard } from '../../components/ops/ui'
+import { OpsPage, Stat } from '../../components/ops/ui'
 import { firstName } from '../../lib/firstName'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -14,6 +14,8 @@ import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
 import { useConfig, useRows, fmtDate, fmtDT, inr, daysBetween, todayIso } from '../../lib/cfs/core'
 import { Card, Chip, ErrorLine, Note, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { FxMeters, FxPanel, FxSplit, FxTodo, FxWeek, type Meter, type SplitPart, type TodoItem, type WeekDay, type WeekItem } from '../../components/cfs/FxCards'
+import { NotInZohoCard } from '../../components/cfs/NotInZoho'
 
 interface Appr { id: string; kind: string; title: string; reason: string | null; status: 'pending' | 'approved' | 'rejected'; requested_by_name: string | null; decided_by_name: string | null; created_at: string }
 
@@ -85,10 +87,8 @@ export function CfsHome() {
     }
     return (keys[to] ?? []).some((k) => can(k))
   }
-  const work = ([
-    [y.notMailed.length, 'job orders ready but not mailed to the CFS', '/cfs/job-orders'], [portRed.length, `containers at the port over ${y.redDays} days`, '/cfs/port'],
-    [y.freeEnding.length, 'containers with free days ending', '/cfs/in-cfs'], [y.customsPending.length, 'containers with customs pending', '/cfs/customs'], [can('cfs.unbilled.view') ? y.outNotInvoiced.length : 0, 'containers out but not invoiced', '/cfs/reports'], [pend, 'approvals waiting', '/cfs/approvals'],
-  ] as [number, string, string][]).filter((w) => may(w[2]))
+  const gate = may('/cfs/in-cfs') || may('/cfs/out')
+  const overFree = y.inCfs.filter((r) => (y.fd(r)?.left ?? 0) < 0)
   // Siddharth 20 Dec ("like rks, some data should be shown in glass mode with the bg in fedrex home too"): the RKS Home layout.
   // Greeting and date in the band, the four key numbers as RKS glass figure cards on the band, the rest on the page below,
   // with the same figure card (ops/ui Stat) and panel (ops/ui Card) RKS Home uses.
@@ -99,22 +99,45 @@ export function CfsHome() {
     may('/cfs/job-orders') && <Stat key="jo" label="Job orders open" value={v(y.list.filter((j) => !j.invoiced).length)} note={ld ? '' : `${y.notMailed.length} ready, not mailed to the CFS`} to="/cfs/job-orders" />,
     may('/cfs/port') && <Stat key="port" label="At the port" value={v(y.port.length)} tone={portRed.length ? 'danger' : undefined} note={ld ? '' : `${portRed.length} over ${y.redDays} days`} to="/cfs/port" />,
     may('/cfs/in-cfs') && <Stat key="in" label="In CFS" value={v(y.inCfs.length)} note={ld ? '' : `${y.teu} TEU in the yard`} to="/cfs/in-cfs" />,
-    may('/cfs/in-cfs') && <Stat key="free" label="Free days ending" value={v(y.freeEnding.length)} tone={y.freeEnding.length ? 'warn' : undefined} note={ld ? '' : `${y.longOut.length} long outstanding`} to="/cfs/in-cfs" />,
+    may('/cfs/in-cfs') && <Stat key="free" label="Free days ending" value={v(y.freeEnding.length)} tone={y.freeEnding.length ? 'warn' : undefined} note={ld ? '' : overFree.length ? `${overFree.length} already past free days` : `${y.longOut.length} long outstanding`} to="/cfs/in-cfs" />,
   ].filter(Boolean)
-  const yard: ReactNode[] = [
-    may('/cfs/pipeline') && <Stat key="pipe" label="Pipeline" value={v(y.pipeline.length)} note={ld ? '' : `${y.arriving.length} arriving this week`} to="/cfs/pipeline" />,
-    may('/cfs/customs') && <Stat key="customs" label="Customs pending" value={v(y.customsPending.length)} tone={y.customsPending.length ? 'warn' : undefined} note="Waiting for out of charge" to="/cfs/customs" />,
-    may('/cfs/out') && <Stat key="cleared" label="Cleared, awaiting delivery" value={v(y.cleared.length)} note="Customs done, not gated out" to="/cfs/out" />,
-    may('/cfs/in-cfs') && <Stat key="long" label="Long outstanding" value={v(y.longOut.length)} tone={y.longOut.length ? 'danger' : undefined} note={`In the yard over ${y.longDays} days`} to="/cfs/in-cfs" />,
-  ].filter(Boolean)
-  const billing: ReactNode[] = [
-    can('cfs.unbilled.view') && <Stat key="unbilled" label="Out, not invoiced" value={v(y.outNotInvoiced.length)} tone={y.outNotInvoiced.length ? 'warn' : undefined} note="Gated out, no tax invoice" to="/cfs/reports" />,
-    may('/cfs/approvals') && <Stat key="appr" label="Approvals" value={appr.loading ? undefined : pend} tone={pend ? 'accent' : undefined} note="Waiting for a decision" to="/cfs/approvals" />,
-  ].filter(Boolean)
-  const gate = may('/cfs/in-cfs') || may('/cfs/out')
   const title = `${greeting()}${first ? `, ${first}` : ''}`
   if (!access.loaded) return <><PageHeader title={title} subtitle={todayLong()} /><PageLoading /></>
-  const none = hero.length + yard.length + billing.length === 0 && !gate
+  // Ameya (21 Dec, "do the same for fedrex pages"): the RKS card set, not all the same: a to-do list with buttons, a week strip,
+  // a split bar, meters and the gate chart. No route card on Home. Each card shows only to someone who holds the tick of the screen it opens.
+  const todo: TodoItem[] = [
+    { key: 'mail', n: may('/cfs/job-orders') ? y.notMailed.length : 0, title: 'Job orders not mailed to the CFS', note: 'Ready, waiting for Send to CFS', tone: 'coral', to: '/cfs/job-orders', action: 'Send' },
+    { key: 'port', n: may('/cfs/port') ? portRed.length : 0, title: `Boxes at the port over ${y.redDays} days`, note: 'Port pendency is running', tone: 'red', to: '/cfs/port', action: 'Port' },
+    { key: 'over', n: may('/cfs/in-cfs') ? overFree.length : 0, title: 'Boxes past their free days', note: 'Ground rent is running', tone: 'red', to: '/cfs/in-cfs', action: 'In CFS' },
+    { key: 'free', n: may('/cfs/in-cfs') ? y.freeEnding.length : 0, title: 'Free days ending soon', note: `Within ${y.alertDays} days`, tone: 'amber', to: '/cfs/in-cfs', action: 'In CFS' },
+    { key: 'customs', n: may('/cfs/customs') ? y.customsPending.length : 0, title: 'Customs not cleared', note: 'Waiting for out of charge', tone: 'amber', to: '/cfs/customs', action: 'Customs' },
+    { key: 'unbilled', n: can('cfs.unbilled.view') ? y.outNotInvoiced.length : 0, title: 'Out, not invoiced', note: 'Gated out, no tax invoice yet', tone: 'coral', to: '/cfs/reports', action: 'Invoice' },
+    { key: 'appr', n: may('/cfs/approvals') ? pend : 0, title: 'Approvals waiting', note: 'Need an Admin decision', tone: 'gray', to: '/cfs/approvals', action: 'Decide' },
+  ]
+  const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
+    const iso = y.addDays(y.today, i)
+    const d = new Date(`${iso}T00:00:00Z`)
+    return { iso, dow: d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }), day: String(d.getUTCDate()), n: new Set(y.pipeline.filter((r) => r.jo.eta === iso).map((r) => r.jo.id)).size, today: i === 0 }
+  })
+  const due = [...new Map(y.arriving.map((r) => [r.jo.id, r])).values()].slice(0, 5)
+  const weekItems: WeekItem[] = due.map((r) => {
+    const boxes = y.pipeline.filter((x) => x.jo.id === r.jo.id).length
+    const d = new Date(`${r.jo.eta}T00:00:00Z`)
+    return { key: r.jo.id, when: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }), title: r.jo.jo_no, sub: [r.jo.customer_name, r.jo.vessel, `${r.jo.partner_code} CFS`].filter(Boolean).join(' · '), to: `/cfs/job-orders/${r.jo.id}`, tag: `${boxes} box${boxes === 1 ? '' : 'es'}` }
+  })
+  const plainIn = y.inCfs.filter((r) => !r.c.customs_status).length
+  const split: SplitPart[] = [
+    { key: 'pipe', label: 'Coming', n: y.pipeline.length, color: '#B9A9A3', to: may('/cfs/pipeline') ? '/cfs/pipeline' : undefined },
+    { key: 'port', label: 'At the port', n: y.port.length, color: 'var(--fx-amber)', to: may('/cfs/port') ? '/cfs/port' : undefined },
+    { key: 'in', label: 'In CFS', n: plainIn, color: 'var(--fx-coral)', to: may('/cfs/in-cfs') ? '/cfs/in-cfs' : undefined },
+    { key: 'customs', label: 'Customs', n: y.inCfs.length - plainIn, color: '#7A2A23', to: may('/cfs/customs') ? '/cfs/customs' : undefined },
+    { key: 'out', label: 'Out this month', n: outM, color: 'var(--success)', to: may('/cfs/out') ? '/cfs/out' : undefined },
+  ]
+  const meters: Meter[] = y.inCfs.map((r) => ({ r, f: y.fd(r) })).filter((x) => x.f && (x.r.c.free_days ?? 0) > 0).sort((a, b) => a.f!.left - b.f!.left).slice(0, 5).map(({ r, f }) => ({
+    key: r.c.id, label: r.c.container_no, to: `/cfs/job-orders/${r.jo.id}`, pct: (f!.used / Math.max(1, r.c.free_days ?? 1)) * 100,
+    tone: f!.left < 0 ? 'red' : f!.left <= y.alertDays ? 'amber' : 'green', sub: f!.left < 0 ? `${-f!.left} days over` : f!.left === 0 ? 'last free day today' : `${f!.left} days left`,
+  }))
+  const none = hero.length === 0 && !gate && !may('/cfs/pipeline') && !can('cfs.invoices.view')
   return (
     <OpsPage title={title} sub={todayLong()}
       actions={can('cfs.jo.use') ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/cfs/job-orders/new')}>New job order</button> : undefined}>
@@ -123,17 +146,17 @@ export function CfsHome() {
       ) : (<>
         <ErrorLine msg={y.error} />
         {hero.length > 0 && <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER} data-testid="fx-home-hero-cards">{hero}</div></InHero>}
-        {yard.length > 0 && <section>
-          <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Yard</h2></div>
-          <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>{yard}</div>
-        </section>}
-        {billing.length > 0 && <section>
-          <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Billing</h2></div>
-          <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>{billing}</div>
-        </section>}
-        <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-2" style={STAGGER}>
-          <OpsCard title="Work to do today"><div className="px-5 pb-4">{work.filter((w) => w[0] > 0).map(([n, t, to]) => <a key={t} href={to} className="flex justify-between border-b border-row-line py-2.5 text-[13.5px] text-text last:border-0 hover:text-accent"><span>{t}</span><b className="tabular-nums">{n}</b></a>)}{!work.some((w) => w[0] > 0) && <p className="py-2 text-[13.5px] text-text-muted">Nothing needs attention.</p>}</div></OpsCard>
-          {gate && <OpsCard title="Gate in and out this month"><div className="flex items-end gap-8 px-5 pb-5 pt-2">{[['Gate in', inM, 'bg-accent'], ['Gate out', outM, 'bg-success']].map(([l, val, c]) => <div key={l as string} className="flex-1 text-center text-[13px] text-text-2"><div className="mx-auto flex h-[120px] items-end"><div className={`w-full rounded-t ${c}`} style={{ height: `${Math.max(4, (Number(val) / Math.max(inM, outM, 1)) * 120)}px` }} /></div><b className="mt-1 block text-[15px] text-text">{val}</b>{l}</div>)}</div></OpsCard>}
+        <div className="grid items-start gap-4 xl:grid-cols-[1.25fr_1fr]" data-testid="fx-home-cards">
+          <div className="space-y-4">
+            <FxPanel title="Needs you today"><FxTodo items={todo} /></FxPanel>
+            {may('/cfs/pipeline') && <FxPanel title="Arriving this week" link={{ to: '/cfs/pipeline', label: 'Pipeline' }}><FxWeek days={week} items={weekItems} empty={`Nothing due at the port in the next ${y.ahead} days.`} /></FxPanel>}
+            {gate && <FxPanel title="Gate in and out this month" link={may('/cfs/out') ? { to: '/cfs/out', label: 'CFS OUT' } : undefined}><div className="flex items-end gap-8 pt-1">{[['Gate in', inM, 'bg-accent'], ['Gate out', outM, 'bg-success']].map(([l, val, c]) => <div key={l as string} className="flex-1 text-center text-[13px] text-text-2"><div className="mx-auto flex h-[96px] items-end"><div className={`w-full rounded-t ${c}`} style={{ height: `${Math.max(4, (Number(val) / Math.max(inM, outM, 1)) * 96)}px` }} /></div><b className="mt-1 block text-[15px] text-text">{val}</b>{l}</div>)}</div></FxPanel>}
+          </div>
+          <div className="space-y-4">
+            {(may('/cfs/pipeline') || may('/cfs/in-cfs')) && <FxPanel title="Boxes by place"><FxSplit parts={split} note={ld ? undefined : `${y.open.length} boxes on live job orders, ${y.teu} TEU inside the CFS.`} /></FxPanel>}
+            {can('cfs.invoices.view') && <NotInZohoCard />}
+            {may('/cfs/in-cfs') && <FxPanel title="Free days" link={{ to: '/cfs/in-cfs', label: 'In CFS' }}><FxMeters items={meters} empty="No box inside the CFS has free days running." /></FxPanel>}
+          </div>
         </div>
       </>)}
     </OpsPage>

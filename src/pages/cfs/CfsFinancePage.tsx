@@ -5,6 +5,8 @@ import { Tabs } from '../../components/ui/Tabs'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCfsUi, useConfig, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Card, Chip, ErrorLine, ExportBar, Note, Table, Td, Tile, Tr, useCan } from '../../components/cfs/ui'
+import { Stat } from '../../components/ops/ui'
+import { FxHeroFigures } from '../../components/cfs/FxCards'
 
 interface Inv { id: string; invoice_no: string; invoice_date: string; partner_code: string; customer_name: string; subtotal: number; cgst: number; sgst: number; igst: number; total: number; paid_amount: number; paid_on: string | null; status: string; job_order_id: string | null }
 interface Bill { id: string; bill_no: string; bill_date: string; vendor_name: string; partner_code: string | null; subtotal: number; gst: number; total: number; paid_amount: number; due_date: string | null; job_order_id: string | null; zoho_ref: string | null }
@@ -61,17 +63,17 @@ export function CfsFinancePage() {
   return (
     <>
       <PageHeader title="Finance" subtitle="Sales, money owed, bills, bank and GST for Fedrex. The CFS selector at the top applies." />
+      <FxHeroFigures>{[
+        <Stat key="s" label="Sales this month (taxable)" value={inv.loading ? undefined : `₹ ${inr(d.sales)}`} note={`₹ ${inr(d.salesFy)} this financial year`} onClick={() => go('sales')} />,
+        <Stat key="r" label="Customers owe" value={inv.loading ? undefined : `₹ ${inr(d.recv)}`} tone={d.over30 > 0 ? 'warn' : undefined} note={`₹ ${inr(d.over30)} over 30 days`} onClick={() => go('receivables')} />,
+        <Stat key="p" label="We owe vendors" value={bills.loading ? undefined : `₹ ${inr(d.pay)}`} tone={d.payOver > 0 ? 'danger' : undefined} note={`₹ ${inr(d.payOver)} past due date`} onClick={() => go('payables')} />,
+        <Stat key="g" label="GST this month" value={inv.loading ? undefined : `₹ ${inr(d.gstOut - d.gstIn)}`} note={`₹ ${inr(d.gstOut)} on sales less ₹ ${inr(d.gstIn)} on bills`} onClick={() => go('taxes')} />,
+      ]}</FxHeroFigures>
       <ErrorLine msg={inv.error ?? bills.error} />
       {!zohoOn && <Note tone="amber">Fedrex's Zoho Books is not connected yet. Figures come from the invoices, bills and payments in this app. Once Ameya connects it, balances and the bank feed come from Zoho, and this note goes away.</Note>}
       <div className="mb-5"><Tabs tabs={tabs} active={sec} onChange={go} /></div>
       <div role="tabpanel" key={sec} className="space-y-5">
         {sec === 'home' && (<>
-          <div className="m-stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Tile label="Sales this month (taxable)" value={`₹ ${inr(d.sales)}`} sub={`₹ ${inr(d.salesFy)} this financial year`} />
-            <Tile label="Customers owe" value={`₹ ${inr(d.recv)}`} sub={`₹ ${inr(d.over30)} over 30 days`} tone={d.over30 > 0 ? 'amber' : undefined} to="/cfs/finance?s=receivables" />
-            <Tile label="We owe vendors" value={`₹ ${inr(d.pay)}`} sub={`₹ ${inr(d.payOver)} past due date`} tone={d.payOver > 0 ? 'red' : undefined} to="/cfs/finance?s=payables" />
-            <Tile label="GST this month" value={`₹ ${inr(d.gstOut - d.gstIn)}`} sub={`₹ ${inr(d.gstOut)} on sales less ₹ ${inr(d.gstIn)} on bills`} to="/cfs/finance?s=taxes" />
-          </div>
           <div className="grid gap-5 xl:grid-cols-2">
             <Card title="Waiting on you">
               <ul className="space-y-2 text-[13.5px]">
