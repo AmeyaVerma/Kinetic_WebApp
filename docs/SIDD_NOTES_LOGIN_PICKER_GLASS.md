@@ -72,3 +72,6 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 3:08 PM IST, his words: "why is it glowing differently than the others": the minor lanes were drawn thinner and dimmer. With glow (sign-in page)
   every lane, moving light, port dot and label now uses the major style. Hamburg and Felixstowe (labels overlapped Rotterdam) replaced by
   Piraeus and Algeciras.
+- 3:09 PM IST, his words: "it has a yellowish tint to it, fix it i want the background to be able to be seen through the globe but mildly like the
+  glass cards": no hue turn on shippingdesk.in (the 14 deg turn gave the yellow tint), the hue filter moved to the canvas only, and under the drawn
+  globe sits a frosted glass disc (10 to 3% white, 14 px blur, like the cards). Fills down to 14%; the wrapper's edge mask removed so the blur works.

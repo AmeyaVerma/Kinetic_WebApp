@@ -441,9 +441,16 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
       ref={hostRef}
       aria-hidden="true"
       className="pointer-events-none relative -mb-8 select-none"
-      style={{ width: boxSize, height: boxSize, filter: hue ? `hue-rotate(${hue}deg)` : undefined }}
+      style={{ width: boxSize, height: boxSize }}
     >
-      <canvas ref={canvasRef} style={{ width: boxSize, height: boxSize }} className="block" />
+      {/* glow (page background): a frosted glass disc under the drawn globe, so the page shows through softly like the glass cards */}
+      {glow && (
+        <div
+          className="sd-globe-glass absolute rounded-full"
+          style={{ left: boxSize * (0.52 - 0.415), top: boxSize * (0.54 - 0.415), width: boxSize * 0.83, height: boxSize * 0.83 }}
+        />
+      )}
+      <canvas ref={canvasRef} style={{ width: boxSize, height: boxSize, filter: hue ? `hue-rotate(${hue}deg)` : undefined }} className="relative block" />
 
       {pills && <>
       {/* Live rotating corridor pill anchored cleanly beside upper-left rim */}

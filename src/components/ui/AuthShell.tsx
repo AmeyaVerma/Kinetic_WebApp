@@ -33,7 +33,7 @@ export function AuthShell({
       {/* Siddharth 20 Dec 2:31 PM: the globe becomes part of the background (large, faded, half off the bottom-right corner, no labels),
           the ShippingDesk logo and name sit at the top, and the sign-in card is in the middle. */}
       <div className="sd-auth-globe" aria-hidden="true">
-        <TradeGlobe hue={desk ? 14 : brand.globeHue} maxSize={760} pills={false} bodyAlpha={0.2} glow />
+        <TradeGlobe hue={desk ? 0 : brand.globeHue} maxSize={760} pills={false} bodyAlpha={0.14} glow />
       </div>
       <header className="relative z-10 flex shrink-0 items-center px-6 pt-6 md:px-10 md:pt-8">
         <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />
