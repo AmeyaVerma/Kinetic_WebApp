@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { TradeGlobe } from '../brand/TradeGlobe'
+import { ShippingDeskLogo } from '../brand/ShippingDeskLogo'
 import { hostCompanyKind, loginBrand } from '../../lib/loginBrand'
 
 /** The shared frame of the sign-in, reset-request, "check your inbox", OTP and new-password screens (K1).
  *  Glass look (Siddharth, 20 Dec; styles/auth-glass.css): the company's gradient hero with the globe on the left, the form on a glass
  *  card on the right. On a phone the hero fills the screen behind the card. Colours: neutral navy glass on shippingdesk.in itself; a company
- *  address keeps its own (RKS blue and red, Kinetic teal, Fedrex amber), in light and dark. No logo here (Ameya, 16 Dec). */
+ *  address keeps its own (RKS blue and red, Kinetic teal, Fedrex amber), in light and dark. Siddharth 20 Dec: ShippingDesk logo and name at the top, card in the middle, globe faded into the background. */
 export const authInput = 'sd-auth-input text-sm max-md:text-base'
 export const authLabel = 'sd-auth-label mb-1.5 mt-3.5 block text-xs font-semibold'
 /** The sign-in button in the company's colour (gradient in dark), presses to .97 */
@@ -28,31 +29,28 @@ export function AuthShell({
   // A company address (rks., kinetic., fedrex.) keeps that company's colours.
   const desk = !hostCompanyKind()
   return (
-    <div className="sd-auth flex min-h-screen flex-col md:flex-row" data-brand={desk ? 'desk' : brand.kind}>
-      {/* left: promise and the rotating trade globe on the company's gradient. Hidden on a phone, where the gradient is the page itself. */}
-      <div className="sd-auth-hero relative hidden shrink-0 flex-col overflow-hidden text-white md:flex md:h-screen md:w-[55%] md:p-10 lg:p-14 xl:p-16">
-        <div className="relative z-10 shrink-0">
-          <h1 className="font-sans text-[34px] font-bold leading-[1.12] tracking-[-0.02em] text-white md:mb-3 md:mt-6 lg:mt-8 lg:text-[40px] xl:text-[42px]">Every shipment,<br /> one clear picture.</h1>
-          <p className="max-w-[420px] text-[15px] leading-relaxed text-white/80 lg:text-base">Bookings, documents, containers and finance, in one place.</p>
-        </div>
-        <div className="relative flex min-h-0 flex-1 items-end justify-end pt-3">
-          <TradeGlobe hue={desk ? 14 : brand.globeHue} />
-        </div>
+    <div className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind}>
+      {/* Siddharth 20 Dec 2:31 PM: the globe becomes part of the background (large, faded, half off the bottom-right corner, no labels),
+          the ShippingDesk logo and name sit at the top, and the sign-in card is in the middle. */}
+      <div className="sd-auth-globe" aria-hidden="true">
+        <TradeGlobe hue={desk ? 14 : brand.globeHue} maxSize={760} pills={false} />
       </div>
-      {/* right: the form on a glass card */}
-      <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 md:px-8">
-        <div className="mb-6 w-full max-w-[400px] text-white md:hidden">
-          <p className="text-[24px] font-bold leading-[1.15] tracking-[-0.02em]">Every shipment, one clear picture.</p>
-          <p className="mt-1.5 text-[13px] text-white/80">Bookings, documents, containers and finance, in one place.</p>
+      <header className="relative z-10 flex shrink-0 items-center px-6 pt-6 md:px-10 md:pt-8">
+        <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />
+      </header>
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-16 pt-6">
+        <div className="mb-7 w-full max-w-[420px] text-center text-white">
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] md:text-[34px]">Every shipment, one clear picture.</h1>
+          <p className="mt-2 text-[14px] text-white/75">Bookings, documents, containers and finance, in one place.</p>
         </div>
-        <div className="sd-auth-card rise-in w-full max-w-[400px]">
+        <div className="sd-auth-card rise-in w-full max-w-[420px]">
           <h2 className="mb-1.5 font-sans text-[26px] font-bold leading-tight tracking-[-0.02em]">{title}</h2>
           {subtitle && <p className="sd-auth-muted mb-[22px] text-sm">{subtitle}</p>}
           {!subtitle && <div className="mb-[22px]" />}
           {children}
           {footer && <div className="sd-auth-muted mt-5 text-center text-[12px]">{footer}</div>}
         </div>
-      </div>
+      </main>
     </div>
   )
 }

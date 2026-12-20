@@ -129,7 +129,7 @@
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06)); border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 24px 60px rgba(2, 8, 23, 0.30);
 }
-.dark .sd-pick .chooser-card-pearl { background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03)); border-color: rgba(255, 255, 255, 0.14); }
+.dark .sd-pick .chooser-card-pearl { background: linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.06)); border-color: rgba(255, 255, 255, 0.18); }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .sd-pick .chooser-card-pearl { -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%); }
 }
@@ -139,9 +139,10 @@
 .sd-pick .chooser-card:focus-visible { outline-color: #FFFFFF; }
 
 /* the logo plaque: white in both modes so every logo keeps its own colours; the logo always fits whole */
-.sd-pick-plaque { display: flex; align-items: center; justify-content: center; width: 132px; height: 64px; padding: 10px 12px;
-  border-radius: 12px; background: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.6); box-shadow: 0 6px 18px rgba(2, 8, 23, 0.25); overflow: visible; }
-.sd-pick-plaque > img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
+/* the logo straight on the glass, no white box (Siddharth 20 Dec, 2:32 PM); see-through or light-lettered files so it reads on the dark glass */
+.sd-pick-plaque { display: flex; align-items: center; justify-content: flex-start; height: 48px; max-width: 200px; padding: 0; background: none; border: 0; box-shadow: none; }
+.sd-pick-plaque > img { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: left center; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.25)); }
+.sd-pick-plaque > svg { height: 100%; width: auto; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.25)); }
 
 .sd-pick-name { color: #FFFFFF; }
 .sd-pick-type { color: rgba(255, 255, 255, 0.72); }
@@ -161,7 +162,8 @@ html:not(.dark) .sd-auth-card, html:not(.dark) .sd-pick .chooser-card-pearl {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 60px rgba(2, 8, 23, 0.30);
   -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
 }
-html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.6); background: linear-gradient(160deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.10)); }
+html:not(.dark) .sd-pick .chooser-card-pearl { background: linear-gradient(160deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.14)); border-color: rgba(255, 255, 255, 0.32); } /* 2:32 PM: less see-through than the sign-in card */
+html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.6); background: linear-gradient(160deg, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0.18)); }
 html:not(.dark) .sd-pick .chooser-rings { border-color: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 36px rgba(255, 255, 255, 0.05), 0 0 0 72px rgba(255, 255, 255, 0.03); }
 
 /* what each company's workspace holds, on the picker cards (Siddharth, 20 Dec) */
@@ -199,3 +201,10 @@ html:not(.dark) .sd-pick .chooser-rings { border-color: rgba(255, 255, 255, 0.14
 @keyframes sd-drift-b { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-42vw, -28vh) scale(1.2); } 100% { transform: translate(-70vw, -6vh) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .sd-auth::before, .sd-auth::after, .sd-pick::before, .sd-pick::after { animation: none; } }
 html.reduce-motion :is(.sd-auth, .sd-pick)::before, html.reduce-motion :is(.sd-auth, .sd-pick)::after { animation: none; }
+
+/* the globe as part of the background (Siddharth 20 Dec, 2:31 PM): large, faded, half off the bottom-right corner; the card's blur passes over it */
+.sd-auth-globe { position: fixed; right: -12vmin; bottom: -22vmin; z-index: 0; pointer-events: none; width: min(92vmin, 820px); height: min(92vmin, 820px);
+  display: flex; align-items: center; justify-content: center; opacity: 0.42;
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 72%); mask-image: radial-gradient(circle at 50% 50%, #000 52%, transparent 72%); }
+.sd-auth-globe > div { margin-bottom: 0 !important; }
+@media (max-width: 767px) { .sd-auth-globe { right: -30vw; bottom: -18vh; width: 110vw; height: 110vw; opacity: 0.30; } }

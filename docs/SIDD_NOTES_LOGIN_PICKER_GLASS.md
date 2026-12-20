@@ -44,3 +44,10 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 2:21 PM IST, his words: "make the sign in and the choose gradients move? so it shows moving from the translucent cards too": two soft
   blurred colour blobs (::before/::after, fixed, z -1 in an isolated stack) drift across the page in 22 s and 26 s loops; the cards' blur
   shows them moving. ShippingDesk: blue and teal; company addresses use their own colours. Transform only; still under reduce motion.
+- 2:31 PM IST, his words: "make the globe feel like it belongs ... add the shipping desk logo and name on the login page, you can move the login
+  card in the middle and put the globe (increased transperency) somewhere it would look nice": sign-in is now one centred column (headline +
+  glass card) with the ShippingDesk logo and name top-left; the globe (TradeGlobe maxSize 760, no labels) sits faded (42%, 30% on a phone)
+  half off the bottom-right corner, its edge masked into the gradient. TradeGlobe gained maxSize and pills props (defaults unchanged).
+- 2:32 PM IST, his words: "DECREASE TRANSPARENCY IN THE COMPANY CHOOSER CARDS, ALSO FIX THE LOGOS ... MAKE THEM PNG SO THEY COME WITHOUT THE
+  WHITE BACKGROUND": picker cards 24 to 14% white (dark 13 to 6%); no white box: new public/brand/kinetic-line-light.png (lettering white,
+  arrows kept) and public/brand/fedrex-clear.png (white background removed), RKS drawn with RksGlassLogo (white R and S, red K), 48 px high.

@@ -163,7 +163,8 @@ function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
  * or laptop viewport height without overlapping typography.
  */
 /** hue: degrees to turn the globe's teal toward the company's colour (final decisions, Login: different colours per company). */
-export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
+/** maxSize: the largest the globe draws (490 beside a form; larger as a page background). pills: the route and status labels (off as a background). */
+export function TradeGlobe({ hue = 0, maxSize = 490, pills = true }: { hue?: number; maxSize?: number; pills?: boolean } = {}) {
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const reduceMotion = useUiStore((s) => s.reduceMotion)
@@ -176,14 +177,14 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
     const update = () => {
       const rect = el.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) return
-      const next = Math.round(Math.max(240, Math.min(rect.width - 8, rect.height + 28, 490)))
+      const next = Math.round(Math.max(240, Math.min(rect.width - 8, rect.height + 28, maxSize)))
       setBoxSize((prev) => (Math.abs(prev - next) >= 4 ? next : prev))
     }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [maxSize])
 
   useEffect(() => {
     const sysReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -411,6 +412,7 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
     >
       <canvas ref={canvasRef} style={{ width: boxSize, height: boxSize }} className="block" />
 
+      {pills && <>
       {/* Live rotating corridor pill anchored cleanly beside upper-left rim */}
       <div
         className="sd-pill-float absolute flex items-center gap-2 rounded-lg border border-[#5EEAD4]/25 bg-[#071D1F]/85 px-3 py-1.5 text-[12px] font-medium tracking-wide text-[#E6FFFA] shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md"
@@ -428,6 +430,7 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
         <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4]" />
         <span>Vessel Sailed</span>
       </div>
+      </>}
     </div>
   )
 }

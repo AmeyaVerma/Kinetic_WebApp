@@ -8,6 +8,7 @@ import { takeSignedIn } from '../lib/authTransition'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
+import { RksGlassLogo } from '../components/layout/RksGlassLogo'
 import { reducedMotion } from '../components/ui/motion'
 import { applySavedTheme } from '../lib/themePref'
 import { useUiStore } from '../store/useUiStore'
@@ -30,7 +31,7 @@ function WarehouseMark() {
   )
 }
 
-/** The company's logo inside its white 132×64 plaque (stays high-contrast in both light and dark; sized by .sd-pick-plaque > img). */
+/** The company's logo straight on the glass card (sized by .sd-pick-plaque > img). */
 function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; isWarehouse?: boolean }) {
   const [broken, setBroken] = useState<string | null>(null)
   if (isWarehouse) return <WarehouseMark />
@@ -88,7 +89,8 @@ export function CompanyChooserPage() {
       const kind = companyKindOf(c.name)
       return {
         // Final decisions: only the logos are fixed: the bundled screen logo where there is one (Kinetic, Fedrex), RKS's own stored logo or its kept copy
-        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: kind === 'kinetic' ? '/brand/kinetic-line.png' : kind === 'fedrex' ? '/brand/fedrex.png' : logos.get(c.id) ?? rksLogoSrc(), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
+        // Siddharth 20 Dec: logos straight on the glass, no white box (light-lettered Kinetic, see-through Fedrex, RKS drawn as RksGlassLogo)
+        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: kind === 'kinetic' ? '/brand/kinetic-line-light.png' : kind === 'fedrex' ? '/brand/fedrex-clear.png' : logos.get(c.id) ?? rksLogoSrc(), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
         // Siddharth 20 Dec: the cards show the registered names; the button keeps the short name
         name: kind === 'kinetic' ? 'Kinetic International Logistics Private Limited' : kind === 'rks' ? 'RKS Global Logistics Private Limited' : kind === 'fedrex' ? 'Fedrex' : c.name,
         short: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex' : c.name,
@@ -170,7 +172,7 @@ export function CompanyChooserPage() {
                 <div className="relative z-10 flex items-start justify-between gap-2">
                   {/* the whole logo always fits: a fixed plaque with the image contained inside its padding (was cut at the bottom) */}
                   <span className="sd-pick-plaque shrink-0">
-                    <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
+                    {c.letter === 'R' ? <RksGlassLogo className="h-full w-auto" /> : <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />}
                   </span>
                   {c.locked && <Lock size={18} className="sd-pick-type mt-1" aria-label="Locked" />}
                   {isLast && (
