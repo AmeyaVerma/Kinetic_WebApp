@@ -184,3 +184,9 @@ html:not(.dark) .sd-pick-name { color: #0F172A; }
 html:not(.dark) .sd-pick-type { color: #64748B; }
 html:not(.dark) .sd-pick-closed { background: #F1F5F9; color: #64748B; }
 html:not(.dark) .sd-pick-last { background: #EEF2FB; color: #1E3A8A; border-color: rgba(30, 58, 138, 0.20); }
+
+/* what each company's workspace holds, on the picker cards (Siddharth, 20 Dec) */
+.sd-pick-point { color: rgba(255, 255, 255, 0.88); }
+.sd-pick-tick { background: rgba(45, 212, 191, 0.18); color: #5EEAD4; }
+html:not(.dark) .sd-pick-point { color: #334155; }
+html:not(.dark) .sd-pick-tick { background: #E6F4F1; color: #0F766E; }

@@ -32,3 +32,6 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   with dark text and white fields (like RKS's white cards), on the same gradient. Dark mode keeps the frosted glass.
 - 1:53 PM IST (his screenshot): no line along the top of the picker cards; cards taller on desktop, filling down the page
   (height clamp(340px, 100vh - 330px, 540px)).
+- 2:05 PM IST, his words: "change the name to RKS Global Logistics Private limited, Kinetic international logistics private limited ... add something
+  on the card so it doesnt look empty": cards show the registered names (Fedrex unchanged), a type line, and three fixed lines on what each
+  workspace holds, with ticks. The Open button keeps the short name (Open RKS Global, Open Kinetic Line).
