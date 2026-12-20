@@ -37,3 +37,5 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   workspace holds, with ticks. The Open button keeps the short name (Open RKS Global, Open Kinetic Line).
 - 2:07 PM IST, his words: "i need less transparency that is less white on the cards so the backgroudn is visible but blurred": light-mode cards
   (picker and sign-in) are 62% white with a 26 px blur, so the gradient shows through blurred; card text darker for contrast.
+- 2:15 PM IST, his words: "increase transparency and decrease white more": light-mode cards (picker and sign-in) are 32 to 22% white with a
+  26 px blur and white text again (dark text no longer readable on that much see-through). Dark mode unchanged.
