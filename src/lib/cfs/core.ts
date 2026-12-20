@@ -30,15 +30,26 @@ export function useRows<T = any>(table: string, opts: { select?: string; order?:
     let live = true
     setLoading(true)
     void (async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let q: any = supabase.from(table).select(opts.select ?? '*').eq('tenant_id', tenant)
-      if (opts.build) q = opts.build(q)
-      if (opts.order) q = q.order(opts.order, { ascending: opts.asc ?? false })
-      q = q.limit(opts.limit ?? 1000)
-      const { data, error: e } = await q
+      // Full check #95 (20 Dec): the server hands back at most 1,000 rows a read, so read page by page up to the limit (counts and lists never fall short)
+      const want = opts.limit ?? 1000
+      const PAGE = 1000
+      const out: T[] = []
+      let e: { message: string } | null = null
+      for (let from = 0; from < want; from += PAGE) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let q: any = supabase.from(table).select(opts.select ?? '*').eq('tenant_id', tenant)
+        if (opts.build) q = opts.build(q)
+        if (opts.order) q = q.order(opts.order, { ascending: opts.asc ?? false })
+        q = q.order('id', { ascending: true }).range(from, Math.min(from + PAGE, want) - 1)
+        const { data, error: err } = await q
+        if (err) { e = err; break }
+        const got = (data as T[]) ?? []
+        out.push(...got)
+        if (got.length < Math.min(PAGE, want - from)) break
+      }
       if (!live) return
       setError(e ? e.message : null)
-      setRows((data as T[]) ?? [])
+      setRows(out)
       setLoading(false)
     })()
     return () => { live = false }
@@ -60,7 +71,8 @@ export function useConfig() {
 
 // ------------------------------------------------------------ dates and numbers
 const DAY = 86400000
-export const todayIso = () => new Date().toISOString().slice(0, 10)
+/** Full check #63 (20 Dec): today on the India day (the UTC day is a day behind before 05:30 IST). */
+export const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const toMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))
 /** whole days from a to b (b later = positive). Both ISO dates (or timestamps). */
 export const daysBetween = (a: string | null | undefined, b: string | null | undefined) => (a && b ? Math.round((toMs(b.slice(0, 10)) - toMs(a.slice(0, 10))) / DAY) : null)

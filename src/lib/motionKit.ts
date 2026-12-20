@@ -1,12 +1,12 @@
 /**
  * RKS motion kit, the parts that need a little script (Siddharth's 60 animations, 20 Dec). CSS is in src/styles/motion.css.
- * Everything here does nothing for Kinetic or Fedrex (html[data-tenant] is not 'rks') or when "Reduce motion" is on.
+ * RKS and Fedrex (20 Dec, his ask: same animations in Fedrex). Nothing for Kinetic or when "Reduce motion" is on.
  */
 import { reducedMotion } from '../components/ui/motion'
 
 export function motionOn(): boolean {
   if (typeof document === 'undefined') return false
-  return document.documentElement.getAttribute('data-tenant') === 'rks' && !reducedMotion()
+  return ['rks', 'fedrex'].includes(document.documentElement.getAttribute('data-tenant') ?? '') && !reducedMotion()
 }
 
 /** Restart a CSS animation class on an element (pop, shake, flash...). */
