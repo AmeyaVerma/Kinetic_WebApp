@@ -3,7 +3,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { KineticLogo } from '../brand/KineticLogo'
 import { CompanyVeil } from './CompanyVeil'
-import { endHandoff, veilElapsed, type HandoffKind } from '../../lib/companyHandoff'
+import { endHandoff, handoffKind, veilElapsed, type HandoffKind } from '../../lib/companyHandoff'
 
 /**
  * Company launch intro: plays on sign-in and every time a company is selected or switched, only for the company opened.
@@ -29,7 +29,9 @@ export function CompanyIntro() {
   const isKinetic = brand.kind === 'kinetic'
   const veilKind: HandoffKind | null = brand.kind === 'rks' || brand.kind === 'fedrex' ? brand.kind : null
   const vectorIntro = isKinetic || !!veilKind
-  const [show, setShow] = useState(false)
+  // Fedrex check (20 Dec): when RKS or Fedrex is being opened, the veil is drawn on the very first render. Waiting for the effect below
+  // left one frame between the loading veil and this one where the shell showed before Layout had set the Fedrex colours.
+  const [show, setShow] = useState(() => !!veilKind && handoffKind() === veilKind && !reduced(true))
   const [go, setGo] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const done = useRef<string | null>(null)
@@ -48,7 +50,7 @@ export function CompanyIntro() {
       }
     } catch { /* private window */ }
     done.current = key
-    if ((!forced && seen === key) || reduced(!!veilKind)) { endHandoff(); return }
+    if ((!forced && seen === key) || reduced(!!veilKind)) { endHandoff(); setShow(false); return }
     try { sessionStorage.setItem('kinetic.introFor', key) } catch { /* private window */ }
     setGo(false); setLeaving(false); setShow(true)
   }, [key, companyId, veilKind])
