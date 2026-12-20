@@ -193,7 +193,9 @@ export function RksNotifications() {
   // live: this person's own new rows arrive as they are made
   useEffect(() => {
     if (!user?.id) return
-    const ch = supabase.channel(`notes-${user.id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
+    // unique name per mount (stability check 20 Dec): a company switch re-subscribes before the old channel is gone, and a reused name
+    // could hand back the closing channel, so the bell stopped getting live notices until a reload
+    const ch = supabase.channel(`notes-${user.id}-${Math.random().toString(36).slice(2, 8)}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
       const n = payload.new as Note & { tenant_id?: string }
       if (company && n.tenant_id && n.tenant_id !== company) return // another company's notice (bug 16)
       if (n.type === 'approval_waiting' || n.type === 'request_decided') void fetchApprovals()

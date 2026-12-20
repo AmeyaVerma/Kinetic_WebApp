@@ -9,7 +9,7 @@ import type { Role } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
 import { VeilWhileOpening } from '../ui/CompanyVeil'
 
-type State = 'loading' | 'ok' | 'enrol' | 'verify' | 'email'
+type State = 'loading' | 'ok' | 'enrol' | 'verify' | 'email' | 'failed'
 
 // the last time a code was asked for, so a re-render or a second check does not mail two codes
 let lastSent = 0
@@ -55,9 +55,13 @@ export function MfaGate({ role, onSignOut, children }: { role: Role; onSignOut: 
     setState(aal?.currentLevel === 'aal2' ? 'ok' : 'verify')
   }, [role, kind])
 
-  useEffect(() => {
-    void check()
+  // Stability check 20 Dec: a dropped connection during the check used to leave "Checking sign-in security…" on screen for good.
+  // It now stops on a Try again screen. It never lets the person in on an error (fails closed).
+  const run = useCallback(() => {
+    setState('loading')
+    check().catch(() => setState('failed'))
   }, [check])
+  useEffect(() => { run() }, [run])
 
   if (state === 'loading') {
     return (
@@ -69,6 +73,19 @@ export function MfaGate({ role, onSignOut, children }: { role: Role; onSignOut: 
     )
   }
   if (state === 'ok') return <>{children}</>
+  if (state === 'failed') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg px-4">
+        <div className="rounded-card border border-line bg-surface p-6 text-center shadow-card">
+          <p className="text-sm text-heading">Could not check sign-in security. Check your connection and try again.</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Button onClick={run}>Try again</Button>
+            <Button variant="ghost" onClick={onSignOut}>Sign out</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg px-4 py-10">

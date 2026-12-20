@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { readAll } from './readAll'
 
 /** One order for every bookings list: booking request date (lifecycle step 1), then creation date, then booking number. Newest first. */
 export interface OrderKey { requestDate?: string | null; createdAt?: string | null; ref?: string | null }
@@ -20,9 +21,13 @@ export const sortNewestFirst = <T extends OrderKey>(rows: T[]): T[] => [...rows]
 /** Step 1 date ("Booking request received") for the given bookings, keyed by booking id. */
 export async function loadRequestDates(ids?: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  let q = supabase.from('ff_step_dates').select('ff_shipment_id, step_date').in('step_code', ['imp_request', 'exp_request']).not('step_date', 'is', null)
-  if (ids) { if (!ids.length) return out; q = q.in('ff_shipment_id', ids.slice(0, 1000)) }
-  const { data } = await q.limit(20000)
+  if (ids && !ids.length) return out
+  // every page (stability check 20 Dec): one request stops at 1000 rows whatever .limit() asks for
+  const { data } = await readAll<{ ff_shipment_id: string; step_date: string }>((from, to) => {
+    let q = supabase.from('ff_step_dates').select('ff_shipment_id, step_date').in('step_code', ['imp_request', 'exp_request']).not('step_date', 'is', null)
+    if (ids) q = q.in('ff_shipment_id', ids.slice(0, 1000))
+    return q.order('id').range(from, to)
+  })
   for (const r of (data as { ff_shipment_id: string; step_date: string }[]) ?? []) out.set(r.ff_shipment_id, r.step_date)
   return out
 }
@@ -56,7 +61,8 @@ export function sortBookings<T extends DateKey>(rows: T[], mode: SortMode, today
 /** Typed container rows per booking, grouped by type ("40'RF" x 8, "20'GP" x 8), keyed by booking id. Containers with no type are not counted here. */
 export async function loadContainerTypes(): Promise<Map<string, { t: string; n: number }[]>> {
   const out = new Map<string, { t: string; n: number }[]>()
-  const { data } = await supabase.from('ff_containers').select('ff_shipment_id, size_type').not('size_type', 'is', null).limit(100000)
+  const { data } = await readAll<{ ff_shipment_id: string; size_type: string | null }>((from, to) =>
+    supabase.from('ff_containers').select('id, ff_shipment_id, size_type').not('size_type', 'is', null).order('id').range(from, to))
   const per = new Map<string, Map<string, number>>()
   for (const r of (data as { ff_shipment_id: string; size_type: string | null }[]) ?? []) {
     const t = (r.size_type ?? '').trim()

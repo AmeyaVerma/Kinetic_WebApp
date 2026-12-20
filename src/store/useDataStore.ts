@@ -3682,12 +3682,13 @@ export const useDataStore = create<DataState>((set, get) => ({
     let { data, error } = await forCompany(supabase
       .rpc('ff_shipments_read'))
       .order('created_at', { ascending: false })
-    // until 0831 is applied the function does not exist yet: fall back to the plain table read
-    if (error) ({ data, error } = await forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }))
+    // until 0831 is applied the function does not exist yet: fall back to the plain table read. Only for a missing function
+    // (stability check 20 Dec): a timeout or any other error no longer swaps to the unmasked table read.
+    if (error && (error.code === 'PGRST202' || error.code === '42883')) ({ data, error } = await forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }))
     if (error || !data) return
+    // the two side reads run together instead of one after the other
+    const [reqDates, contTypes] = await Promise.all([loadRequestDates(), loadContainerTypes()])
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const reqDates = await loadRequestDates()
-    const contTypes = await loadContainerTypes()
     const fetched = sortNewestFirst((data as any[]).map((r) => ({ ...rowToFfShipment(r), requestDate: reqDates.get(r.id) ?? null, containerTypes: contTypes.get(r.id) })))
     set((s) => {
       // The database rows are the truth. Kept besides them: a shipment just created whose insert has not landed

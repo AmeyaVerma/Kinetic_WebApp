@@ -243,9 +243,15 @@ function logAudit(list: AuditEntry[], actor: string, action: string): AuditEntry
 }
 
 async function fetchProfileRow(userId: string): Promise<ProfileRow | null> {
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single()
-  if (error || !data) return null
-  return data as ProfileRow
+  // Stability check 20 Dec: a dropped connection here used to show "Awaiting Admin approval" to an approved user.
+  // A network or server error is tried twice more; only "no profile row" (PGRST116) or a third failure gives null.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single()
+    if (!error && data) return data as ProfileRow
+    if (error?.code === 'PGRST116' || (!error && !data)) return null
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 500 * (attempt + 1) ** 2))
+  }
+  return null
 }
 
 interface LockState { locked?: boolean; retry_after_seconds?: number }

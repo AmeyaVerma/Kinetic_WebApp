@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { readAll } from './readAll'
 import { isoFromTyped } from './ffDocs'
 import { addDaysIso, type HomeData, type HomeBooking, type HomeContainer } from './kpi'
 
@@ -9,14 +10,15 @@ import { addDaysIso, type HomeData, type HomeBooking, type HomeContainer } from 
  */
 export async function loadHomeData(): Promise<HomeData> {
   const [ship, cont, docs, can, steps, exc, track] = await Promise.all([
-    supabase.from('ff_shipments')
+    // every page of each list (stability check 20 Dec): one request stops at 1000 rows whatever .limit() asks for
+    readAll((from, to) => supabase.from('ff_shipments')
       .select('id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_closed, lc_last_at, created_at, pod_eta, pol_etd')
-      .eq('is_test', false).is('deleted_at', null).limit(20000),
-    supabase.from('ff_containers').select('ff_shipment_id, size_type').limit(100000),
-    supabase.from('ff_doc_files').select('ff_shipment_id, slot').is('deleted_at', null).in('slot', ['MBL', 'HBL', 'DO', 'CAN']).limit(100000),
-    supabase.from('ff_doc_files').select('ff_shipment_id, revision, payload').is('deleted_at', null).eq('slot', 'CAN').eq('kind', 'issued').order('revision', { ascending: false }).limit(20000),
+      .eq('is_test', false).is('deleted_at', null).order('id').range(from, to)),
+    readAll((from, to) => supabase.from('ff_containers').select('id, ff_shipment_id, size_type').order('id').range(from, to)),
+    readAll((from, to) => supabase.from('ff_doc_files').select('id, ff_shipment_id, slot').is('deleted_at', null).in('slot', ['MBL', 'HBL', 'DO', 'CAN']).order('id').range(from, to)),
+    readAll((from, to) => supabase.from('ff_doc_files').select('id, ff_shipment_id, revision, payload').is('deleted_at', null).eq('slot', 'CAN').eq('kind', 'issued').order('revision', { ascending: false }).order('id').range(from, to)),
     supabase.from('lifecycle_steps').select('direction, seq, name, code').eq('active', true),
-    supabase.from('ff_exceptions').select('ff_shipment_id').is('closed_at', null).limit(20000),
+    readAll((from, to) => supabase.from('ff_exceptions').select('id, ff_shipment_id').is('closed_at', null).order('id').range(from, to)),
     // the free-day tracker (E1.8): discharge date plus free days, for a booking whose empties are not back yet
     supabase.rpc('rks_detention_tracker', { p_include_test: false }),
   ])
