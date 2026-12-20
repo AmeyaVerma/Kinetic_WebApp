@@ -26,6 +26,7 @@ import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type Bloc
 import { firstName } from '../lib/firstName'
 import { useUrlParam } from '../lib/useUrlState'
 import { useInTab } from '../components/ui/inTab'
+import { motionOn } from '../lib/motionKit'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -240,6 +241,8 @@ export function ApprovalsPage() {
   const raisedByMe = kList.filter((a) => !!me && a.requestedBy.trim().toLowerCase() === me)
   const forOthers = kList.filter((a) => !raisedByMe.includes(a))
   const [decideError, setDecideError] = useState('')
+  // RKS motion 74: a request just approved slides out to the right, a rejected one to the left (250 ms), then the list drops it
+  const [leaving, setLeaving] = useState<Record<string, 'Approved' | 'Rejected'>>({})
 
   const filtered = useMemo(() => {
     let list = approvals
@@ -294,7 +297,8 @@ export function ApprovalsPage() {
     Status: a.status,
   }))
 
-  const rowFor = (a: Approval) => (
+  const rowFor = (a: Approval) => {
+    const row = (
     <ApprovalRow
 key={a.id}
       approval={a}
@@ -314,7 +318,14 @@ key={a.id}
             return
           }
         }
+        // the row leaves the "Waiting for you" list once decided, so it slides out first (RKS only, not under "Reduce motion")
+        const slides = rk && !kl && approverView && rksView === 'waiting' && motionOn()
+        if (slides) {
+          setLeaving((m) => ({ ...m, [a.id]: d }))
+          await new Promise((r) => window.setTimeout(r, 250))
+        }
         decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: (!ticks || KINETIC_ONLY_TYPES.includes(a.entityType)) && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
+        if (slides) window.setTimeout(() => setLeaving(({ [a.id]: _, ...rest }) => rest), 50)
         // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
         if (d === 'Approved' && a.entityType === 'booking_change') void fetchFfShipments()
         if (d === 'Approved' && a.entityType === 'booking_reuse' && a.entityId) {
@@ -323,7 +334,11 @@ key={a.id}
         }
       }}
     />
-  )
+    )
+    if (!rk || kl) return row
+    const out = leaving[a.id]
+    return <div key={a.id} className={out === 'Approved' ? 'm-leave-r' : out === 'Rejected' ? 'm-leave-l' : undefined} aria-hidden={out ? true : undefined}>{row}</div>
+  }
 
   return (
     <div className="space-y-5">

@@ -6,6 +6,7 @@ import { listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
 import { COMPARE_FIELDS, compareValueOf, readCompare, sameValue, teachCompare, type CompareField, type CompareValues } from '../../lib/docCompare'
 import { BlShowWhere } from '../ff/BlShowWhere'
+import { replay } from '../../lib/motionKit'
 import { MapPin } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
 import { blockReason, useFfGate } from '../../lib/kycBlock'
@@ -226,7 +227,7 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
                 {COMPARE_FIELDS.map((k) => {
                   const bad = diffs.includes(k)
                   return (
-                    <tr key={k} style={bad ? { background: 'var(--chip-hold-bg)' } : undefined}>
+                    <tr key={k} data-cmp-field={k} style={bad ? { background: 'var(--chip-hold-bg)' } : undefined}>
                       <td className="bk-muted">{k}</td>
                       <td>{vals.a[k] || <><span className="bk-caption">not found</span>{showBtn('a', k)}</>}</td>
                       <td>{vals.b[k] || <><span className="bk-caption">not found</span>{showBtn('b', k)}</>}</td>
@@ -267,7 +268,12 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
           <BlShowWhere file={file} slot={file.slot === 'SI' ? 'SI' : 'HBL_DRAFT'} field={teach.field} label={teach.field.toLowerCase()} docName={docName} ffId={f.dbId}
             issue={`The ${teach.field.toLowerCase()} was not found on the ${docName}.`}
             onClose={() => setTeach(null)}
-            onDone={(_c, m) => { setTeach(null); setMsg(m) }}
+            onDone={(_c, m) => {
+              setTeach(null); setMsg(m)
+              // RKS motion 41: the field just shown comes into view and flashes (replay checks motionOn)
+              const fld = teach.field
+              window.setTimeout(() => { const el = document.querySelector(`[data-cmp-field="${fld}"]`); if (el) { el.scrollIntoView({ block: 'nearest' }); replay(el, 'm-flash', 1300) } }, 200)
+            }}
             save={async (page, box, text, src) => {
               takeShown(teach.side, teach.field, text)
               const r = await teachCompare({ file, field: teach.field, page, box, text, src, ffId: f.dbId!, layoutKey: teach.side === 'a' ? vals?.ka : vals?.kb })

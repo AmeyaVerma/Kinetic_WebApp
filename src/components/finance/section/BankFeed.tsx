@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Landmark, RefreshCw, Search, X } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -12,7 +12,10 @@ import { useFinanceAccess } from './financeAccess'
 import { FinanceExport, splitLabel } from './ui'
 import { BankMatchChip, BankMatchPanel, useBankMatches, type MatchLine } from './BankMatch'
 import { matchHover } from './bankMatchText'
+import { MTick } from '../../ui/motionKit'
+import { motionOn } from '../../../lib/motionKit'
 import type { ExportTable } from '../../reports/ops/exportReport'
+import { chartAnim } from '../../reports/ops/Charts'
 import {
   accountTag, addDays, balanceTrail, compactAmount, dailyFlow, dayLabel, feedLine, groupByDay, shortDate, sinceText, staleness, STALE_DAYS, STATUS_LABEL,
 } from './bankFeedText'
@@ -73,6 +76,22 @@ export function BankFeed() {
   const [openLine, setOpenLine] = useState<MatchLine | null>(null)
   const [onlySuggested, setOnlySuggested] = useState(false)
   const matches = useBankMatches(addDays(today, -90), canMatch, tick)
+  // RKS animation 50: a line that has just been matched shows a tick, then slides out of a list it no longer belongs in
+  // (kept on screen for that moment); a matched line that stays rises into its new state. Off for Kinetic and under reduce motion.
+  const [justMatched, setJustMatched] = useState<{ ids: Set<string>; phase: 'tick' | 'out' } | null>(null)
+  const matchedBefore = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const now = new Set(Object.entries(matches.state).filter(([, m]) => (m.links?.length ?? 0) > 0 && Number(m.left) <= 0.005).map(([id]) => id))
+    const before = matchedBefore.current
+    matchedBefore.current = now
+    if (!before || !motionOn()) return
+    const ids = new Set([...now].filter((id) => !before.has(id)))
+    if (!ids.size) return
+    setJustMatched({ ids, phase: 'tick' })
+    const t1 = window.setTimeout(() => setJustMatched({ ids, phase: 'out' }), 700)
+    const t2 = window.setTimeout(() => setJustMatched(null), 920)
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2) }
+  }, [matches.state])
 
   const load = useCallback(async () => {
     const floor = addDays(todayIst(), -90)
@@ -149,9 +168,11 @@ export function BankFeed() {
   const needle = q.trim().toLowerCase()
   // The period and account set the chart and the totals; direction, unmatched and search narrow the list on top of that.
   const inPeriod = useMemo(() => (txns ?? []).filter((x) => (!account || x.account_id === account) && x.date >= from && x.date <= to), [txns, account, from, to])
-  const shown = useMemo(() => inPeriod.filter((x) => (dir === 'all' || x.direction === dir) && (!onlyUncat || x.status === 'uncategorized')
+  const passes = useCallback((x: (typeof inPeriod)[number]) => (dir === 'all' || x.direction === dir) && (!onlyUncat || x.status === 'uncategorized')
     && (!onlySuggested || ((matches.state[x.txn_id]?.suggestions.length ?? 0) > 0 && Number(matches.state[x.txn_id]?.left ?? 0) > 0.005))
-    && (!needle || `${x.description} ${x.payee} ${x.reference}`.toLowerCase().includes(needle))), [inPeriod, dir, onlyUncat, onlySuggested, matches.state, needle])
+    && (!needle || `${x.description} ${x.payee} ${x.reference}`.toLowerCase().includes(needle)), [dir, onlyUncat, onlySuggested, matches.state, needle])
+  // 50: a line just matched stays for its tick and slide even when the filter would hide it now
+  const shown = useMemo(() => inPeriod.filter((x) => passes(x) || !!justMatched?.ids.has(x.txn_id)), [inPeriod, passes, justMatched])
   const suggestedCount = useMemo(() => inPeriod.filter((x) => (matches.state[x.txn_id]?.suggestions.length ?? 0) > 0 && Number(matches.state[x.txn_id]?.left ?? 0) > 0.005).length, [inPeriod, matches.state])
   const days = useMemo(() => groupByDay(shown), [shown])
   const flow = useMemo(() => dailyFlow(inPeriod, from, to), [inPeriod, from, to])
@@ -326,8 +347,8 @@ export function BankFeed() {
                     contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12, color: 'var(--text)' }}
                     labelFormatter={(d) => dayLabel(String(d), today)}
                     formatter={(v, k) => [amountIn('INR', Math.abs(Number(v)), 0), k === 'inn' ? 'Money in' : 'Money out']} />
-                  <Bar dataKey="inn" stackId="f" fill="var(--success)" radius={[3, 3, 0, 0]} maxBarSize={22} />
-                  <Bar dataKey="out" stackId="f" fill="var(--danger)" radius={[3, 3, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="inn" stackId="f" fill="var(--success)" radius={[3, 3, 0, 0]} maxBarSize={22} {...chartAnim()} />
+                  <Bar dataKey="out" stackId="f" fill="var(--danger)" radius={[3, 3, 0, 0]} maxBarSize={22} {...chartAnim()} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -400,8 +421,10 @@ export function BankFeed() {
                 {g.rows.map((x) => {
                   const fresh = now - Date.parse(x.first_seen_at) < NEW_MS
                   const isIn = x.direction === 'in'
+                  const jm = justMatched?.ids.has(x.txn_id) ? justMatched.phase : null
+                  const leaving = !!jm && !passes(x)
                   return (
-                    <li key={x.txn_id} className={`flex items-center gap-3 border-t border-row-line px-5 py-3 first:border-t-0 hover:bg-surface-head ${canMatch && !matches.missing ? 'cursor-pointer' : ''}`}
+                    <li key={x.txn_id} className={`flex items-center gap-3 border-t border-row-line px-5 py-3 first:border-t-0 hover:bg-surface-head ${canMatch && !matches.missing ? 'cursor-pointer' : ''} ${leaving && jm === 'out' ? 'm-out-l' : jm && !leaving ? 'm-rise' : ''}`}
                       onClick={canMatch && !matches.missing ? () => setOpenLine(x) : undefined} data-testid="bank-line">
                       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${isIn ? 'bg-[color-mix(in_srgb,var(--success)_13%,transparent)] text-success' : 'bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] text-danger'}`}>
                         {isIn ? <ArrowDownLeft size={17} aria-label="Money in" /> : <ArrowUpRight size={17} aria-label="Money out" />}
@@ -416,7 +439,7 @@ export function BankFeed() {
                           {x.payee ? x.description.trim() : ''}{x.reference ? `${x.payee && x.description.trim() ? '  ·  ' : ''}Ref ${x.reference}` : ''}
                         </p>
                         {active.length > 1 && !account && <p className="mt-0.5 truncate text-[11px] text-text-2">{label(x.account_id)}</p>}
-                        {canMatch && !matches.missing && <BankMatchChip line={x} m={matches.state[x.txn_id]} onOpen={() => setOpenLine(x)} />}
+                        {canMatch && !matches.missing && <span className="inline-flex max-w-full items-center gap-1">{jm && <span className="mt-1 text-success" aria-hidden="true"><MTick size={13} /></span>}<BankMatchChip line={x} m={matches.state[x.txn_id]} onOpen={() => setOpenLine(x)} /></span>}
                       </div>
                       <div className="shrink-0 text-right">
                         <p className={`text-[15px] font-bold tabular-nums ${isIn ? 'text-success' : 'text-danger'}`}>{isIn ? '+' : '−'} {amountIn(x.currency, x.amount, 2)}</p>

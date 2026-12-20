@@ -4,9 +4,10 @@ import type { ReactNode } from 'react'
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-1.5 px-5 py-10 text-center">
-      <p className="text-sm font-semibold text-heading">{title}</p>
-      {hint && <p className="max-w-sm text-xs text-muted">{hint}</p>}
-      {action && <div className="mt-2">{action}</div>}
+      {/* motion 20 (RKS): title, hint and button rise in one after another */}
+      <p className="m-rise text-sm font-semibold text-heading">{title}</p>
+      {hint && <p className="m-rise max-w-sm text-xs text-muted" style={{ animationDelay: '60ms' }}>{hint}</p>}
+      {action && <div className="m-rise mt-2" style={{ animationDelay: '100ms' }}>{action}</div>}
     </div>
   )
 }

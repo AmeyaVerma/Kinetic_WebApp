@@ -12,6 +12,7 @@ import { staffLabel, effectiveAccess } from '../../lib/rbac'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { openReportProblem } from '../ui/ReportProblem'
+import { useExit } from '../ui/motionKit'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
 const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
@@ -244,15 +245,16 @@ export function RksSidebar({ drawerOnly = false }: { drawerOnly?: boolean } = {}
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(key) === '1' } catch { return false } })
   useEffect(() => { try { setCollapsed(localStorage.getItem(key) === '1') } catch { /* private mode */ } }, [key])
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(key, c ? '0' : '1') } catch { /* private mode */ } return !c })
+  const drawer = useExit(sidebarOpen, 200)
   useEffect(() => { if (!sidebarOpen) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSidebar() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [sidebarOpen, closeSidebar])
   return (
     <>
       {!drawerOnly && <aside className={`sticky top-0 hidden h-screen shrink-0 transition-[width] lg:block ${collapsed ? 'w-[68px]' : 'w-rail'}`}><RksSidebarContent collapsed={collapsed} onToggleCollapsed={toggle} /></aside>}
       {/* phone: a drawer */}
-      {sidebarOpen && (
-        <div className={`fixed inset-0 z-40 ${drawerOnly ? 'xl:hidden' : 'lg:hidden'}`} role="dialog" aria-label="Menu">
-          <div className="absolute inset-0 bg-[color:var(--overlay)]" onClick={closeSidebar} />
-          <aside className="absolute left-0 top-0 h-full w-[260px] max-w-[85vw] shadow-xl"><RksSidebarContent /></aside>
+      {drawer.show && (
+        <div className={`fixed inset-0 z-40 ${drawerOnly ? 'xl:hidden' : 'lg:hidden'} ${drawer.closing ? 'pointer-events-none' : ''}`} role="dialog" aria-label="Menu">
+          <div className={`absolute inset-0 bg-[color:var(--overlay)] ${drawer.closing ? 'm-x-fade' : 'm-fade'}`} onClick={closeSidebar} />
+          <aside className={`absolute left-0 top-0 h-full w-[260px] max-w-[85vw] shadow-xl ${drawer.closing ? 'm-x-slide-l' : 'm-slide-l'}`}><RksSidebarContent /></aside>
         </div>
       )}
     </>

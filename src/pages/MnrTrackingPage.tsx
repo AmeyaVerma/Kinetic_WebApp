@@ -17,6 +17,7 @@ import { MnrPendencyReport } from '../components/rks-booking/MnrPendencyReport'
 import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
 import { useCompanyKind } from '../lib/company'
 import { samePlace } from '../lib/rksPendency'
+import { useChangeClass } from '../components/ui/motionKit'
 
 /**
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
@@ -308,9 +309,11 @@ function BookingRow({ b, mixed, onOpen, today, q, arrow }: { b: MnrBooking; mixe
   const w = b.worst
   const rks = !arrow // Kinetic keeps its arrow and its look; RKS gets the 19 Dec styling
   const TONES = rks ? TONE_RKS : TONE
+  // RKS motion 61: the days-left pill pops once when the booking moves into a new band (green, amber at 3 days or fewer, red when over)
+  const bandPop = useChangeClass(b.tone, 'm-pop', 320)
   const count = (n: number) => <span className={n === b.boxes.length ? `text-emerald-700${rks ? ' dark:text-emerald-300 font-medium' : ''}` : n ? `text-amber-700${rks ? ' dark:text-amber-300 font-medium' : ''}` : 'text-muted'}>{n} of {b.boxes.length}</span>
   // the days-left value; on RKS in a soft pill of its tone
-  const left = (v: ReactNode) => (rks && b.tone !== 'grey' ? <span className={`inline-flex rounded-full px-2 py-0.5 ${PILL_RKS[b.tone]}`}>{v}</span> : v)
+  const left = (v: ReactNode) => (rks && b.tone !== 'grey' ? <span className={`inline-flex rounded-full px-2 py-0.5 ${PILL_RKS[b.tone]} ${bandPop}`}>{v}</span> : v)
   const latest = (f: (x: MnrBox) => string | null) => { const ds = b.boxes.map(f).filter(Boolean) as string[]; return ds.length ? bkDate(ds.sort()[ds.length - 1], true) : '' }
   const cutoff = b.head.cutoff_on
   const cutoffCell = cutoff ? (!b.noBoxes && b.nLoaded === b.boxes.length ? 'Sailed' : <><span className="font-semibold">{bkDate(cutoff, true)}</span><div className="bk-caption">{daysBetween(today, cutoff) < 0 ? 'passed' : daysBetween(today, cutoff) === 0 ? 'today' : `in ${daysBetween(today, cutoff)} day${daysBetween(today, cutoff) === 1 ? '' : 's'}`}</div></>) : <span className="bk-muted">–</span>

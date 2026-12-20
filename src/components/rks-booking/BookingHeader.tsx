@@ -16,6 +16,7 @@ import { RksEditBar } from '../ff/RksBookingTabs'
 import { Chip, Skel, bkDate, todayIst, type ChipKind } from './ui'
 import { lateText, stepCount } from '../../lib/stepProgress'
 import { STAGES, type BookingSteps } from './useBookingSteps'
+import { MTick } from '../ui/motionKit'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
   Cancelled: 'booked', 'On hold': 'hold', Delivered: 'delivered', 'Check route': 'hold', Booked: 'booked',
@@ -48,7 +49,8 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
   const cancelled = f.workflowStatus === 'Cancelled'
   const fixed = cancelled || f.onHold || own.label === 'Check route'
   const st = fixed ? own : steps.engine ? { label: steps.engine.status } : steps.ready ? own : null
-  const kinetic = useCompanyKind() === 'kinetic'
+  const kind = useCompanyKind()
+  const kinetic = kind === 'kinetic'
   const polShown = usePortName(f.portOfLoading || f.origin || '', kinetic)
   const podShown = usePortName(f.destination || '', kinetic)
   return (
@@ -60,10 +62,11 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="bk-title bk-mono">{f.ref}</h1>
+              {kind === 'rks' ? <CopyRef value={f.ref} /> : <h1 className="bk-title bk-mono">{f.ref}</h1>}
               {f.bookingType ? <Chip kind={f.bookingType === 'Import' ? 'transit' : 'arrived'}>{f.bookingType}</Chip> : <Chip kind="customs">Type not set</Chip>}
               <Chip kind="outline">{f.mode}</Chip>
-              {st ? <Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip> : <span className="inline-block w-20"><Skel h={22} /></span>}
+              {/* RKS motion 37: the status chip drops in (again when the status changes) */}
+              {st ? <span key={st.label} className="m-drop inline-flex"><Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip></span> : <span className="inline-block w-20"><Skel h={22} /></span>}
               {/* final decisions 14 Dec: never At risk on a closed booking */}
               {f.dbId && !f.closedAt && !f.lcClosed && <AtRiskBadge reasons={risk} />}
               <OnSoaChip shipmentId={f.dbId ?? null} />
@@ -111,12 +114,14 @@ function usePortName(value: string, on: boolean): string {
   return code && name?.code === code ? name.name : value
 }
 
+/** RKS motion 37: the next-step bar drops in 80 ms after the status chip (only the delay is set here; the class is RKS only). */
+const DROP_2 = { animationDelay: '80ms' }
 function NextActionLine({ steps, onOpen, type }: { steps: BookingSteps; onOpen?: () => void; type: string | null }) {
   if (!type) return <p className="bk-note bk-note-warn mt-3">Next action: choose Import or Export (Edit, Shipment) to start the lifecycle.</p>
   if (!steps.ready) return <div className="mt-3"><Skel h={34} /></div>
-  if (!steps.next) return <p className="bk-note bk-note-ok mt-3 flex items-center gap-2"><Check size={14} /> Every lifecycle step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
+  if (!steps.next) return <p className="bk-note bk-note-ok m-drop mt-3 flex items-center gap-2" style={DROP_2}><Check size={14} /> Every lifecycle step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
   return (
-    <div role="status" aria-label="Next action" className="bk-note mt-3 flex flex-wrap items-center gap-2">
+    <div key={steps.nextName ?? ''} role="status" aria-label="Next action" className="bk-note m-drop mt-3 flex flex-wrap items-center gap-2" style={DROP_2}>
       <ArrowRight size={14} className="bk-accent" aria-hidden="true" />
       <span className="font-semibold" style={{ color: 'var(--bk-text)' }}>Next action: {steps.nextName}</span>
       <span className="bk-caption">{stepCount(steps.done, steps.total)}</span>
@@ -163,5 +168,30 @@ export function MoreMenu({ items }: { items: { label: string; run: () => void }[
         </div>
       )}
     </div>
+  )
+}
+
+/** RKS motion 69: the booking number copies when tapped, and a tick with "Copied" shows for 1.5 s. RKS only. */
+function CopyRef({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const copy = () => {
+    if (!value || !navigator.clipboard) return
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopied(true)
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => setCopied(false), 1500)
+    }, () => {})
+  }
+  return (
+    <>
+      <h1 className="bk-title bk-mono">
+        <button type="button" className="m-copyref" title="Copy booking number" onClick={copy}>{value}</button>
+      </h1>
+      <span role="status" className="inline-flex items-center">
+        {copied && <span className="m-popin inline-flex items-center gap-1 text-[12px] font-medium" style={{ color: 'var(--success, #16a34a)' }}><MTick size={13} />Copied</span>}
+      </span>
+    </>
   )
 }

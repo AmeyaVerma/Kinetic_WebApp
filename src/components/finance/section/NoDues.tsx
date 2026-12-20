@@ -16,6 +16,7 @@ import {
   type NoDuesRow, type NoDuesYear,
 } from '../../../lib/noDues'
 import { useFinanceAccess } from './financeAccess'
+import { useExit } from '../../ui/motionKit'
 
 /**
  * Finance > No-dues certificates (19 Dec 2026, Siddharth change 3; SQL 1550). One list per financial year: every customer with a
@@ -51,6 +52,10 @@ export function NoDues() {
   const [filter, setFilter] = useState<Filter>(() => (params.get('show') === 'not-asked' ? 'Not asked yet' : 'All'))
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  // RKS motion 68: the bulk bar slides up when the first party is picked and back down when the picks are cleared
+  const bulkBar = useExit(picked.size > 0, 200)
+  const lastPicked = useRef(0)
+  if (picked.size > 0) lastPicked.current = picked.size
   const [askOn, setAskOn] = useState(todayIso())
 
   const loadYears = useCallback(async () => {
@@ -150,9 +155,9 @@ export function NoDues() {
         <TextInput aria-label="Search party" placeholder="Search party" value={q} onChange={(e) => setQ(e.target.value)} className="!w-56 !py-1.5 text-[13px]" />
       </div>
 
-      {canUse && picked.size > 0 && (
-        <Card className="flex flex-wrap items-center gap-3 p-3" data-testid="no-dues-bulk">
-          <span className="text-[13px] font-medium text-text">{picked.size} picked</span>
+      {canUse && bulkBar.show && (
+        <Card className={`flex flex-wrap items-center gap-3 p-3 ${bulkBar.closing ? 'm-x-selbar' : 'm-selbar-in'}`} data-testid="no-dues-bulk" aria-hidden={bulkBar.closing || undefined}>
+          <span className="text-[13px] font-medium text-text">{bulkBar.closing ? lastPicked.current : picked.size} picked</span>
           <label className="flex items-center gap-2 text-[12px] text-text-2">Mailed on
             <DateInput aria-label="Mailed on" value={askOn} onChange={(v) => v && setAskOn(v)} max={todayIso()} className="w-[9.5rem]" />
           </label>

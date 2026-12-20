@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { PageHeader } from '../ui/PageHeader'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
+// RKS motion 71: a saved rate rolls from its old figure to the new one (300 ms)
+import { RollFigure } from '../ff/RollFigure'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { Loading } from '../ui/Loading'
@@ -127,7 +129,7 @@ export function FxRatesPage() {
                   <p className="text-[11px] uppercase tracking-wide text-text-muted">Rate (₹ for 1 {c})</p>
                   {canEdit && !weekendToday
                     ? <input type="number" step="any" min={0} placeholder={have ? String(Number(have.rate_inr)) : 'Rate'} value={d.rate} onChange={(e) => patch(c, { rate: e.target.value })} className={`${inputCls} w-full font-mono`} />
-                    : <p className="font-mono text-[14px] text-text">{have ? Number(have.rate_inr) : '—'}</p>}
+                    : <p className="font-mono text-[14px] text-text">{have ? <RollFigure value={Number(have.rate_inr)} /> : '—'}</p>}
                 </div>
                 {canEdit && !weekendToday && (
                   <>
@@ -145,10 +147,10 @@ export function FxRatesPage() {
                   </>
                 )}
                 <div className="ml-auto text-right text-[12px] text-text-muted">
-                  {have ? <>Today: <span className="font-mono text-text">{Number(have.rate_inr)}</span> · {whoEntered(have)}</> : (() => {
+                  {have ? <>Today: <span className="font-mono text-text"><RollFigure value={Number(have.rate_inr)} /></span> · {whoEntered(have)}</> : (() => {
                     const u = usedFor(c)
                     const lead = isWeekend(today) ? '' : 'Not entered today. '
-                    return u ? <>{lead}Using <span className="font-mono text-text">{Number(u.rate_inr)}</span> of {fmtDate(u.rate_date)}</> : <>{lead}No earlier rate saved</>
+                    return u ? <>{lead}Using <span className="font-mono text-text"><RollFigure value={Number(u.rate_inr)} /></span> of {fmtDate(u.rate_date)}</> : <>{lead}No earlier rate saved</>
                   })()}
                 </div>
               </div>

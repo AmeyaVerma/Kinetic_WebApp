@@ -15,6 +15,13 @@ import { placePopover } from '../../lib/popoverPlace'
 const DESKTOP = 768
 const PLACED = ['left', 'top', 'maxHeight', 'maxWidth'] as const
 
+/** How far the element's own transform (its open animation) moves it right now. */
+function ownShift(el: HTMLElement): { x: number; y: number } {
+  const t = getComputedStyle(el).transform
+  if (!t || t === 'none' || typeof DOMMatrixReadOnly === 'undefined') return { x: 0, y: 0 }
+  try { const m = new DOMMatrixReadOnly(t); return { x: m.m41, y: m.m42 } } catch { return { x: 0, y: 0 } }
+}
+
 export function PopoverPanel({ onClose, children, className = '', title }: { onClose: () => void; children: ReactNode; className?: string; title?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -37,7 +44,10 @@ export function PopoverPanel({ onClose, children, className = '', title }: { onC
       el.style.left = `${p.left}px`
       el.style.top = `${p.top}px`
       // a transformed parent (an entry animation, say) moves where `fixed` measures from: take any such offset back out
-      const r = el.getBoundingClientRect()
+      // (the panel's own drop-in moves it too while it plays: that part is left out of the measure, else it would stick)
+      const box = el.getBoundingClientRect()
+      const own = ownShift(el)
+      const r = { left: box.left - own.x, top: box.top - own.y }
       if (Math.abs(r.left - p.left) > 0.5 || Math.abs(r.top - p.top) > 0.5) {
         el.style.left = `${2 * p.left - r.left}px`
         el.style.top = `${2 * p.top - r.top}px`
@@ -60,12 +70,12 @@ export function PopoverPanel({ onClose, children, className = '', title }: { onC
   // Bug list 13 Dec #2 (retest): on desktop the panel sits above a list's sticky header (z-20), so every choice can be clicked.
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={onClose} />
+      <div className="m-fade fixed inset-0 z-40 bg-black/40 md:hidden" onClick={onClose} />
       <div
         ref={ref}
         role="dialog"
         aria-label={title}
-        className={`fixed z-50 rounded-btn border border-line bg-surface shadow-card md:z-40 md:overflow-y-auto max-md:inset-x-0 max-md:bottom-0 max-md:flex max-md:max-h-[70vh] max-md:flex-col max-md:rounded-b-none max-md:rounded-t-card max-md:pb-[env(safe-area-inset-bottom)] ${className}`}
+        className={`m-pp fixed z-50 rounded-btn border border-line bg-surface shadow-card md:z-40 md:overflow-y-auto max-md:inset-x-0 max-md:bottom-0 max-md:flex max-md:max-h-[70vh] max-md:flex-col max-md:rounded-b-none max-md:rounded-t-card max-md:pb-[env(safe-area-inset-bottom)] ${className}`}
       >
         <div ref={body} className="max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto">{children}</div>
         <div className="border-t border-line p-3 md:hidden">

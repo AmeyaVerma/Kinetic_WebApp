@@ -1,3 +1,4 @@
+import { MTick } from '../ui/motionKit'
 import { fmtDateTime } from '../../lib/dates'
 import { logExport } from '../../lib/exportLog'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -296,7 +297,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
             {kyc?.blocked && <div className="mb-1.5"><KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing documents on this booking is" /></div>}
             {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot. Neither document is signed; both say so.</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
-            {note && !err && <p className="mt-1 text-muted">{note}</p>}
+            {note && !err && <p key={note} className="m-fade mt-1 text-muted">{note === 'Text copied to the clipboard.' && <MTick className="mr-1 inline text-success" />}{note}</p>}
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="ghost" disabled title="Sending by email comes later (no mail provider yet)">Send by email · Later</Button>

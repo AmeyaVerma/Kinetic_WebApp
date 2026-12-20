@@ -145,7 +145,8 @@ export function SettingsPage() {
           .concat([{ title: 'Other', tabs: tabs.filter((t) => !SETTINGS_SECTIONS.some((g) => g.keys.includes(t.key))).map((t) => ({ key: t.key, label: t.label })) }])} />
       ) : <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />}
 
-      <div className="mt-5 space-y-5">
+      {/* RKS animation: switching section fades the new section in (keyed on the tab, so it replays on each switch) */}
+      <div key={tab} className="m-fade mt-5 space-y-5">
         {tab === 'company' && isAdmin && (
           <>
             {/* 20 Dec (page plan, Ameya "Build it"): at RKS the Company page itself is this tab (it was a Master data tile) */}

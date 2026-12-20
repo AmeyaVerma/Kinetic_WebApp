@@ -28,10 +28,14 @@ export type BadgeTone =
   /** Not started, inactive, nothing to say. */
   | 'neutral'
 
+import { useChangeClass } from './motionKit'
+
 /** The colours live in index.css (.badge-<tone>), light and dark, so every chip in the app comes from one place. */
 export function Badge({ tone, label }: { tone: BadgeTone; label: string }) {
+  // motion 21 (RKS): pops once when the status changes; the colour change eases
+  const pop = useChangeClass(`${tone}|${label}`)
   return (
-    <span className={`badge-${tone} inline-flex items-center whitespace-nowrap rounded-badge px-2.5 py-1 text-xs font-medium`}>
+    <span className={`badge-${tone} ${pop} transition-colors duration-200 inline-flex items-center whitespace-nowrap rounded-badge px-2.5 py-1 text-xs font-medium`}>
       {label}
     </span>
   )

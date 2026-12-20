@@ -6,6 +6,7 @@ import { FinStemScope, reportStem, useFinanceAccess, type FinStem } from './fina
 import { FeedView, FigureTile, FinTable, SplitText, moneyRaw, useFeed } from './ui'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { MetricCard } from '../../ui/MetricCard'
+import { CountUp } from '../../ui/motionKit'
 
 const Overview = lazy(() => import('./screens').then((m) => ({ default: m.Overview })))
 const UnmatchedBillsList = lazy(() => import('./screens').then((m) => ({ default: m.UnmatchedBillsList })))
@@ -55,7 +56,7 @@ export function FinanceHome() {
 
 function CountTile({ label, hint, count, color, unit, onOpen }: { label: string; hint: string; count: number | null; color: string; unit: string; onOpen?: () => void }) {
   // card review (20 Dec): the one card style
-  return <MetricCard label={label} title={hint} color={color} value={count === null ? undefined : count.toLocaleString('en-IN')} loading={count === null} sub={unit} onOpen={onOpen} />
+  return <MetricCard label={label} title={hint} color={color} value={count === null ? undefined : <CountUp value={count.toLocaleString('en-IN')} />} loading={count === null} sub={unit} onOpen={onOpen} />
 }
 
 const AGES = ['0–30 days', '31–60 days', '61–90 days', '90+ days'] as const

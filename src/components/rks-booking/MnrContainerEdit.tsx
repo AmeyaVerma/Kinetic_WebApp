@@ -1,5 +1,6 @@
 import { shownNo } from '../../lib/containerSlots'
 import { cleanContainerNo } from '../../lib/entryRules'
+import { ContainerNoTick } from '../ui/ContainerNoTick'
 import { leftText, leftTone, type MnrBooking, type MnrBox, type Tone } from '../../lib/rksMnr'
 import { DateInput } from '../ui/DateInput'
 import { bkDate } from './ui'
@@ -47,11 +48,14 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
                 <td className="whitespace-nowrap py-1.5">
                   {canEdit ? (
                     <span className="flex items-center gap-1.5">
-                      <input aria-label={`Container number, ${shown ?? 'no number yet'}`} className="bk-input bk-mono !w-36 uppercase" maxLength={11} disabled={busy}
-                        placeholder="No number yet" value={nos[id] ?? shown ?? ''}
-                        onChange={(e) => setNos({ ...nos, [id]: cleanContainerNo(e.target.value) })}
-                        onKeyDown={(e) => { if (e.key === 'Enter') void saveNo(x); if (e.key === 'Escape') setNos(({ [id]: _, ...rest }) => rest) }}
-                        onBlur={() => { if (nos[id] !== undefined) void saveNo(x) }} />
+                      <span className="relative inline-flex">
+                        <input aria-label={`Container number, ${shown ?? 'no number yet'}`} className="bk-input bk-mono !w-36 uppercase" maxLength={11} disabled={busy}
+                          placeholder="No number yet" value={nos[id] ?? shown ?? ''}
+                          onChange={(e) => setNos({ ...nos, [id]: cleanContainerNo(e.target.value) })}
+                          onKeyDown={(e) => { if (e.key === 'Enter') void saveNo(x); if (e.key === 'Escape') setNos(({ [id]: _, ...rest }) => rest) }}
+                          onBlur={() => { if (nos[id] !== undefined) void saveNo(x) }} />
+                        {nos[id] !== undefined && <ContainerNoTick value={nos[id]} />}
+                      </span>
                       <span className="bk-caption">{x.size_type}</span>
                     </span>
                   ) : <span className="bk-mono">{shown ?? 'No number yet'} <span className="bk-caption">{x.size_type}</span></span>}

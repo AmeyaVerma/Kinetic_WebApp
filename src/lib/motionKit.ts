@@ -1,0 +1,111 @@
+/**
+ * RKS motion kit, the parts that need a little script (Siddharth's 60 animations, 20 Dec). CSS is in src/styles/motion.css.
+ * RKS and Fedrex (20 Dec, his ask: same animations in Fedrex). Nothing for Kinetic or when "Reduce motion" is on.
+ */
+import { reducedMotion } from '../components/ui/motion'
+
+export function motionOn(): boolean {
+  if (typeof document === 'undefined') return false
+  return ['rks', 'fedrex'].includes(document.documentElement.getAttribute('data-tenant') ?? '') && !reducedMotion()
+}
+
+/** Restart a CSS animation class on an element (pop, shake, flash...). */
+export function replay(el: Element | null | undefined, cls: string, ms = 1300) {
+  if (!el || !motionOn()) return
+  el.classList.remove(cls)
+  void (el as HTMLElement).offsetWidth
+  el.classList.add(cls)
+  window.setTimeout(() => el.classList.remove(cls), ms)
+}
+
+/** 18: a row or card just saved or added gets a light blue tint that fades. */
+export function flashRow(el: Element | null | undefined) {
+  const row = el?.closest?.('tr, .ops-row, .bk-card, .ops-card, li')
+  if (row && !row.closest('[role="dialog"]')) replay(row, 'm-flash', 1300)
+}
+
+/** 23: a field that saved by itself: a green ring that fades. */
+export function fieldSaved(el: Element | null | undefined) {
+  if (!el || !motionOn()) return
+  const host = (el.parentElement ?? el) as HTMLElement
+  host.classList.add('m-saved')
+  const ring = document.createElement('span')
+  ring.className = 'm-saved-ring'
+  ring.setAttribute('aria-hidden', 'true')
+  host.appendChild(ring)
+  window.setTimeout(() => ring.remove(), 850)
+}
+
+const TICK_SVG = '<svg class="m-tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+/** 15: after a save the button shows a tick for a moment, then its own label again. Width is kept so nothing jumps. */
+export function buttonSaved(btn: HTMLElement | null | undefined) {
+  if (!btn || !motionOn() || !btn.isConnected) return
+  if (btn.dataset.mSaved) return
+  const w = btn.getBoundingClientRect().width
+  const html = btn.innerHTML
+  btn.dataset.mSaved = '1'
+  btn.style.minWidth = `${w}px`
+  btn.innerHTML = `${TICK_SVG}Saved`
+  window.setTimeout(() => {
+    if (btn.isConnected && btn.dataset.mSaved) { btn.innerHTML = html; btn.style.minWidth = '' }
+    delete btn.dataset.mSaved
+  }, 650)
+}
+
+/** Called by saveFeedback when a press saved: 15 tick on the button, 18 tint on its row. */
+export function onSaved(btn: HTMLElement) {
+  if (!motionOn()) return
+  flashRow(btn)
+  // React may re-render the button's text: only swap it when the button holds plain content
+  if (btn.matches('button') && btn.children.length <= 2) buttonSaved(btn)
+}
+
+/** 6: light and dark cross-fade. Runs `apply` inside a view transition where the browser has one. */
+export function withThemeFade(apply: () => void) {
+  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (!motionOn() || !d.startViewTransition) { apply(); return }
+  d.startViewTransition(() => apply())
+}
+
+/** 2 and 9: a bar slides from the old underline to the new one (FLIP), then the real underline takes over. */
+function slideBetween(from: DOMRect, getTo: () => HTMLElement | null, tries = 30) {
+  const to = getTo()
+  if (!to) { if (tries > 0) requestAnimationFrame(() => slideBetween(from, getTo, tries - 1)); return }
+  const r = to.getBoundingClientRect()
+  if (Math.abs(r.left - from.left) < 2 && Math.abs(r.width - from.width) < 2) { if (tries > 0) requestAnimationFrame(() => slideBetween(from, getTo, tries - 1)); return }
+  const bar = document.createElement('div')
+  bar.className = 'm-slidebar'
+  bar.style.left = `${r.left}px`
+  bar.style.top = `${r.bottom - 2}px`
+  bar.style.width = `${r.width}px`
+  bar.style.transform = `translateX(${from.left - r.left}px) scaleX(${from.width / Math.max(1, r.width)})`
+  document.body.appendChild(bar)
+  to.classList.add('m-sliding')
+  requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transform = 'none' }))
+  window.setTimeout(() => { bar.remove(); to.classList.remove('m-sliding') }, 230)
+}
+
+let installed = false
+/** Call once at start-up (main.tsx). */
+export function installMotion() {
+  if (installed || typeof document === 'undefined') return
+  installed = true
+  document.addEventListener('click', (e) => {
+    if (!motionOn()) return
+    const t = e.target as Element | null
+    const tab = t?.closest?.('[role="tab"]') as HTMLElement | null
+    if (tab) {
+      const list = tab.closest('[role="tablist"]')
+      const old = list?.querySelector('[role="tab"][aria-selected="true"]') as HTMLElement | null
+      if (list && old && old !== tab && !list.closest('[class*="backdrop-blur"]')) slideBetween(old.getBoundingClientRect(), () => (list.querySelector('[role="tab"][aria-selected="true"]') as HTMLElement | null) === tab ? tab : null)
+      return
+    }
+    const link = t?.closest?.('.rks-nav-link') as HTMLElement | null
+    if (link && !link.classList.contains('is-active')) {
+      const nav = link.parentElement
+      const old = nav?.querySelector('.rks-nav-link.is-active') as HTMLElement | null
+      if (nav && old) slideBetween(old.getBoundingClientRect(), () => { const a = nav.querySelector('.rks-nav-link.is-active') as HTMLElement | null; return a && a !== old ? a : null })
+    }
+  }, true)
+}

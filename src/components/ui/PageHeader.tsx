@@ -16,18 +16,19 @@ export function PageHeader({ title, subtitle, actions, tag }: { title: string; s
       </div>
     )
   }
-  // RKS: the title row goes into the gradient hero (InHero renders it in place everywhere else)
+  // RKS: the title row goes into the gradient hero (InHero renders it in place everywhere else).
+  // Motion 8 (RKS only, via m-rise): the title rises in, its buttons 60 ms later.
   return (
     <InHero>
     <div className="page-header mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
+      <div className="m-rise min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-sans text-fs-title font-semibold tracking-[-0.01em] text-text">{title}</h1>
           {tag}
         </div>
         {subtitle && <p className="mt-1 text-fs-body text-text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="m-rise flex flex-wrap items-center gap-2" style={{ animationDelay: '60ms' }}>{actions}</div>}
     </div>
     </InHero>
   )

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AlertTriangle, CheckCircle2, HelpCircle, MapPin, Minus, RotateCw, ShieldAlert } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
@@ -22,11 +22,14 @@ import { OneDocFlag } from './OneDocFlag'
 import { BkCard, bkDateTime } from './ui'
 import { useAccess } from '../../lib/access'
 import { BlShowWhere } from '../ff/BlShowWhere'
+import { replay } from '../../lib/motionKit'
 import { TEACH_LABEL, teachFieldOf, type TeachField } from '../../lib/blTeach'
 
 /** 19 Dec (Ameya): a field the reader could not read, which a person can show on the page. */
 interface Unread { slot: 'HBL' | 'MBL'; field: TeachField; label: string }
 /** The field a "could not read" row is about, or null when showing a place would not help. */
+/** RKS motion 41: BL differences come in one after another, 120 ms apart (motion.css m-stagger, RKS only). */
+const STAGGER_120 = { ['--m-step' as string]: '120ms' } as CSSProperties
 const unreadField = (key: string): TeachField | null => teachFieldOf('', key === 'gross_weight' ? 'gross_weight_kg' : key)
 
 /**
@@ -149,6 +152,13 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
   }
   const nextTeach = () => setTeach((t) => (t && t.i + 1 < t.list.length ? { ...t, i: t.i + 1 } : null))
   const showing = teach ? teach.list[teach.i] : null
+  // RKS motion 41: once a field has been shown on the page, its row comes into view and flashes (replay checks motionOn)
+  const flashShown = (u: Unread) => window.setTimeout(() => {
+    const el = document.querySelector(`[data-bl-field="${u.slot}:${u.field}"]`)
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest' })
+    replay(el, 'm-flash', 1300)
+  }, 350)
 
   if (checks === null) return null
   return (
@@ -158,7 +168,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
         {plan && <SyncBlock plan={plan} second={secondName} outcome={outcome} synced={synced} syncing={syncing} onFill={() => void sync('manual')} />}
         <OneDocFlag boxes={oneDoc} have={boxes.map((b) => String(b.no ?? '').replace(/\s+/g, '').toUpperCase()).filter(Boolean)} />
         {failing.length > 0 && (
-          <div className="space-y-1 rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-[12.5px] text-accent-coral" data-testid="bl-rule-flag">
+          <div className="m-stagger space-y-1 rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-[12.5px] text-accent-coral" style={STAGGER_120} data-testid="bl-rule-flag">
             {failing.map((r, i) => <div key={i} className="flex items-start gap-2"><ShieldAlert size={14} className="mt-0.5 shrink-0" /><span><b>{r.rule.label}</b> ({r.slot}): {r.detail}</span></div>)}
           </div>
         )}
@@ -196,7 +206,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
           bookingBoxes={boxes.map((b) => String(b.no ?? '').replace(/\s+/g, '').toUpperCase())}
           onSkip={teach.i + 1 < teach.list.length ? nextTeach : undefined}
           onClose={() => { setTeach(null); void load() }}
-          onDone={(c, m) => { if (c) setChecks((p) => [c, ...(p ?? []).filter((x) => x.id !== c.id)]); setMsg(m); filledFor.current = ''; setOutcome(null); void load(); onChanged(); nextTeach() }} />
+          onDone={(c, m) => { if (c) setChecks((p) => [c, ...(p ?? []).filter((x) => x.id !== c.id)]); setMsg(m); filledFor.current = ''; setOutcome(null); void load(); onChanged(); flashShown(showing); nextTeach() }} />
       )}
     </BkCard>
   )
@@ -241,7 +251,7 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow
           <thead><tr className="text-[10.5px] uppercase tracking-wide text-muted"><th className="w-6 px-2" /><th className="py-1 font-medium">Field</th><th className="py-1 font-medium">On the {slot}</th><th className="py-1 font-medium">On the booking</th></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.key} className="border-t border-line align-top">
+              <tr key={r.key} className="border-t border-line align-top" data-bl-field={`${slot}:${unreadField(r.key) ?? r.key}`}>
                 <td className="px-2 py-1.5">{icon(r.status === 'not on booking' ? 'none' : r.status)}</td>
                 <td className="py-1.5 pr-3 text-heading">{r.label}</td>
                 <td className="max-w-[14rem] break-words py-1.5 pr-3 font-mono text-[11.5px]">{r.bl ?? <span className="font-sans text-wa">could not read</span>}
@@ -310,11 +320,11 @@ function SyncBlock({ plan, second, outcome, synced, syncing, onFill }: { plan: R
     <div className={`space-y-1.5 rounded-btn border px-3 py-2 text-[12.5px] ${tone}`} data-testid="bl-sync">
       {plan.issues.length > 0 && <>
         <p className="font-semibold text-accent-coral">{plan.issues.length} discrepanc{plan.issues.length === 1 ? 'y' : 'ies'} to check. The booking is not filled from the BLs until they are fixed. Containers printed on both are still added to Container info.</p>
-        <ul className="space-y-0.5 text-accent-coral">{plan.issues.map((x, i) => <li key={i} className="flex items-start gap-2"><AlertTriangle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
+        <ul className="m-stagger space-y-0.5 text-accent-coral" style={STAGGER_120}>{plan.issues.map((x, i) => <li key={i} className="flex items-start gap-2"><AlertTriangle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
       </>}
       {plan.unconfirmed.length > 0 && <>
         <p className={`font-semibold ${plan.issues.length ? 'text-heading' : 'text-wa'}`}>{plan.issues.length ? 'Also not confirmed' : 'Nothing disagrees, but these could not be confirmed. Check them on the PDF.'}</p>
-        <ul className="space-y-0.5 text-wa">{plan.unconfirmed.map((x, i) => <li key={i} className="flex items-start gap-2"><HelpCircle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
+        <ul className="m-stagger space-y-0.5 text-wa" style={STAGGER_120}>{plan.unconfirmed.map((x, i) => <li key={i} className="flex items-start gap-2"><HelpCircle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
         {!plan.issues.length && <div className="pt-1"><Button size="sm" disabled={syncing} onClick={onFill} data-testid="bl-sync-fill-anyway">{syncing ? 'Filling…' : 'Fill anyway'}</Button> <span className="text-[11.5px] text-muted">Fills only empty booking fields and Container info.</span></div>}
       </>}
       {plan.ready && <p className="flex items-center gap-2 text-ok"><CheckCircle2 size={14} /> HBL and {second} checked: nothing disagrees.{syncing ? ' Filling the booking…' : ''}</p>}

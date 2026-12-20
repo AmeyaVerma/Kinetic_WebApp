@@ -1,0 +1,32 @@
+/* RKS motion kit, more part B (items 61-74). Same rules as motion.css: every animation under html:is([data-tenant='rks'],[data-tenant='fedrex']),
+   transform and opacity only, nothing on the blurred glass panels, and "Reduce motion" cuts it all (index.css). */
+
+/* 62: a cut-off within 24 hours: the warning flashes amber once as the booking opens (an overlay whose opacity fades, 1.2 s) */
+@keyframes m-amber-flash { from { opacity: .6 } to { opacity: 0 } }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-cutoff-host { position: relative; overflow: hidden; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-cutoff-flash { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--warning, #f59e0b) 45%, transparent); pointer-events: none; animation: m-amber-flash 1200ms ease-out forwards; }
+
+/* 67: an upload drop zone while a file is held over it: an accent border, a tint that fades in, and the icon lifts (150 ms) */
+.m-dropzone-tint { display: none; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-dropzone { position: relative; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-dropzone.m-drag-on { border-color: var(--accent); }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-dropzone-tint { display: block; position: absolute; inset: 0; border-radius: inherit; background: var(--accent-tint, color-mix(in srgb, var(--accent) 12%, transparent)); opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-drag-on > .m-dropzone-tint { opacity: 1; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-dropzone > :not(.m-dropzone-tint) { position: relative; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-dropzone-icon { transition: transform 150ms ease; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-drag-on .m-dropzone-icon { transform: translateY(-6px) scale(1.1); color: var(--accent); }
+
+/* 68: a bulk-action bar slides up (and fades) when the first row is ticked, back down when the ticks are cleared */
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-selbar-in { animation: m-slide-up 220ms cubic-bezier(.2, .8, .2, 1) backwards, m-fade 180ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) :is(.m-x-selbar, #m-x) { animation: m-slide-up-out 200ms ease-in forwards, m-fade-out 200ms ease-in forwards; pointer-events: none; }
+
+/* 69: the booking number is a button that copies it */
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-copyref { font: inherit; color: inherit; letter-spacing: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: copy; border-radius: 4px; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-copyref:hover { text-decoration: underline dotted; text-underline-offset: 4px; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-copyref:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 74: Approvals: an approved request slides out to the right, a rejected one to the left (250 ms), then the list drops it */
+@keyframes m-leave-r { to { opacity: 0; transform: translateX(60px) } }
+@keyframes m-leave-l { to { opacity: 0; transform: translateX(-60px) } }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-leave-r { animation: m-leave-r 250ms ease-in forwards; pointer-events: none; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-leave-l { animation: m-leave-l 250ms ease-in forwards; pointer-events: none; }

@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Check, AlertTriangle } from 'lucide-react'
 import { Button } from './Button'
+import { useExit } from './motionKit'
 import { timeAt } from '../../lib/klClock'
 
 /**
@@ -41,6 +42,27 @@ interface SaveCtx {
 
 const Ctx = createContext<SaveCtx | null>(null)
 
+/**
+ * Motion 63 (RKS): which SaveScopes on the page hold unsaved changes, so a tab can show a small amber dot.
+ * A tiny module store read with useSyncExternalStore; each scope reports its own count under its own id.
+ */
+const dirtyScopes = new Map<string, number>()
+const dirtyListeners = new Set<() => void>()
+let dirtyTotal = 0
+function reportDirty(id: string, n: number) {
+  if (n > 0) dirtyScopes.set(id, n)
+  else dirtyScopes.delete(id)
+  const total = [...dirtyScopes.values()].reduce((a, b) => a + b, 0)
+  if (total === dirtyTotal) return
+  dirtyTotal = total
+  dirtyListeners.forEach((f) => f())
+}
+const subscribeDirty = (f: () => void) => { dirtyListeners.add(f); return () => { dirtyListeners.delete(f) } }
+/** True while any SaveScope on the page has unsaved changes. */
+export function useAnyUnsaved(): boolean {
+  return useSyncExternalStore(subscribeDirty, () => dirtyTotal > 0, () => false)
+}
+
 /** The nearest SaveScope, or null when the screen has none. */
 export function useSaveScope() {
   return useContext(Ctx)
@@ -71,6 +93,9 @@ export function SaveScope({ children, className = '' }: { children: ReactNode; c
   const [resetToken, setResetToken] = useState(0)
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  const scopeId = useId()
+  useEffect(() => { reportDirty(scopeId, count) }, [scopeId, count])
+  useEffect(() => () => reportDirty(scopeId, 0), [scopeId])
 
   const stage = useCallback((key: string, job: Job | null) => {
     if (job) jobs.current.set(key, job)
@@ -170,17 +195,19 @@ export function SaveScope({ children, className = '' }: { children: ReactNode; c
 
   const value = useMemo<SaveCtx>(() => ({ stage, peek, count, resetToken, saving, mount, act, saveAll }), [stage, peek, count, resetToken, saving, mount, act, saveAll])
   const show = mounted > 0 || count > 0 || status !== null
+  // Motion 14 (RKS): the bar slides up when it appears and slides back down when it goes
+  const bar = useExit(show, 200)
 
   return (
     <Ctx.Provider value={value}>
       <div className={className}>
         {children}
-        {show && (
+        {bar.show && (
           <div className="pointer-events-none sticky bottom-3 z-30 mt-4 flex justify-end" data-save-bar="">
             <div
               role="status"
               aria-live="polite"
-              className={`pointer-events-auto flex max-w-full flex-wrap items-center gap-3 rounded-card border bg-surface px-4 py-2 shadow-lg ${count > 0 ? 'border-accent-orange/60' : status && !status.ok ? 'border-danger' : 'border-line'}`}
+              className={`${bar.closing ? 'm-x-savebar pointer-events-none' : 'm-savebar-in pointer-events-auto'} flex max-w-full flex-wrap items-center gap-3 rounded-card border bg-surface px-4 py-2 shadow-lg ${count > 0 ? 'border-accent-orange/60' : status && !status.ok ? 'border-danger' : 'border-line'}`}
             >
               <span className="flex min-w-0 items-center gap-1.5 text-xs">
                 {saving ? (
