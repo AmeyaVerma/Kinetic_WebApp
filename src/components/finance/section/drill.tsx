@@ -75,7 +75,7 @@ export function BookingMoney() {
                     <p className="text-[12px] text-text-muted">Profit month {monthShort(p.profitMonth)} · Customer {p.customer}{p.unmatchedBills ? ` · ${p.unmatchedBills} bill(s) not yet matched in Zoho, left out of cost` : ''}</p>
                     <div className="grid gap-2 sm:grid-cols-3">
                       <Figure label="Estimated revenue" m={p.estimated.revenue} color={VIZ[0]} />
-                      <Figure label="Estimated cost" m={p.estimated.cost} color={VIZ[1]} />
+                      <Figure label="Estimated cost (buy + incentive)" m={p.estimated.cost} color={VIZ[1]} />
                       <Figure label="Estimated GP" m={p.estimated.gp} color={VIZ[2]} profit />
                       <Figure label="Actual revenue" m={p.actual?.revenue} color={VIZ[0]} />
                       <Figure label="Actual cost" m={p.actual?.cost} color={VIZ[1]} />

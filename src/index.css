@@ -459,24 +459,28 @@ html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
    other amount on the same line is bold in its own colour. One set of classes so every page matches:
    amt-sell  Sell (green)                amt-buy    Buy / cost / vendor bills (amber)
    amt-line  Payable to line (blue)      amt-rebate Rebate from agent (purple)
+   amt-incentive Incentive (pink, 20 Dec, SQL 2240)
    Profit keeps profitTone (green above 0, red at 0 or below) and is made bold with amt-profit. ── */
 :root {
   --amt-sell: #067647;
   --amt-buy: #B54708;
   --amt-line: #1D4ED8;
   --amt-rebate: #7C3AED;
+  --amt-incentive: #C11574;
 }
 .dark {
   --amt-sell: #6CE9A6;
   --amt-buy: #FDB45C;
   --amt-line: #8AB4FF;
   --amt-rebate: #C9B2FF;
+  --amt-incentive: #FAA7E0;
 }
-.amt-sell, .amt-buy, .amt-line, .amt-rebate, .amt-profit { font-weight: 700 !important; }
+.amt-sell, .amt-buy, .amt-line, .amt-rebate, .amt-incentive, .amt-profit { font-weight: 700 !important; }
 .amt-sell { color: var(--amt-sell) !important; }
 .amt-buy { color: var(--amt-buy) !important; }
 .amt-line { color: var(--amt-line) !important; }
 .amt-rebate { color: var(--amt-rebate) !important; }
+.amt-incentive { color: var(--amt-incentive) !important; }
 
 /* RKS pop-ups and side panels: no dimmed or hazy backdrop behind them and no soft glow around them. A plain border and a slim shadow mark the edge. */
 html[data-tenant='rks'] :is(.fixed.inset-0, .fixed.inset-0 > .absolute.inset-0):is(.bg-black\/30, .bg-black\/40, .bg-black\/50, .bg-black\/60) { background-color: transparent !important; backdrop-filter: none !important; }
