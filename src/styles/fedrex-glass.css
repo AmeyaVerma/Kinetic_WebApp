@@ -34,9 +34,10 @@ html[data-tenant='fedrex'] {
   --r-card: 12px; --r-btn: 8px; --r-input: 8px; --r-chip: 6px;
   --sh: 0 1px 2px rgba(42, 14, 12, 0.04), 0 8px 24px rgba(42, 14, 12, 0.05);
   --overlay: rgba(20, 8, 7, 0.45);
-  --glass-hero: radial-gradient(680px 320px at 88% -15%, rgba(232, 160, 40, 0.62), transparent 68%),
+  /* the amber end is the logo amber deepened (Siddharth 20 Dec, cards readable): white text on the band holds 4.5:1 */
+  --glass-hero: radial-gradient(680px 320px at 88% -15%, rgba(201, 120, 18, 0.55), transparent 68%),
     radial-gradient(620px 340px at 12% 110%, rgba(196, 55, 47, 0.90), transparent 72%),
-    linear-gradient(125deg, #2A0E0C 0%, #C4372F 55%, #D88A1E 100%);
+    linear-gradient(125deg, #2A0E0C 0%, #B8322B 55%, #96500E 100%);
   --glass-bar: linear-gradient(90deg, #C4372F, #C98512);
   /* the aliases below follow the tokens above on the same element */
   --link: #C4372F;
@@ -52,7 +53,7 @@ html[data-tenant='fedrex'].dark {
   --accent-tint: #3A1A17;
   --text: #FBF8F6;
   --text-2: #D9CDC8;
-  --text-muted: #A8988F;
+  --text-muted: #BDAFA8; /* was #A8988F: 4.5:1 or better on the glass cards over the glow */
   --accent: #F0675F;
   --accent-hover: #F4857E;
   --accent-ink: #2A0E0C; /* dark text on the light coral reads 6:1; white would not */
@@ -96,9 +97,15 @@ html[data-tenant='fedrex'] :is(.bk-chip, .ops-chip, .ops-tag, .bk-role, .bk-admi
 html[data-tenant='fedrex'] .metric-card { border-radius: var(--r-card); }
 html[data-tenant='fedrex']:not(.dark) main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):not(.absolute):not(.fixed) { box-shadow: var(--sh); }
 html[data-tenant='fedrex'].dark main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) {
-  background-color: rgba(255, 255, 255, 0.04);
+  /* RKS glass (white 0.04, edge 0.13) over a dark warm tint: the coral and amber glow is much lighter than RKS's navy, so without
+     the tint grey text fell under 4.5:1 where a card sat on the glow (Siddharth 20 Dec: "its barely readable") */
+  background: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)), rgba(20, 11, 10, 0.6);
   border-color: rgba(255, 255, 255, 0.13);
 }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  html[data-tenant='fedrex'].dark main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+}
+html[data-tenant='fedrex'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *):hover { background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), rgba(20, 11, 10, 0.6); }
 html[data-tenant='fedrex'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *) { border-color: rgba(255, 255, 255, 0.15); }
 /* ── Buttons: primary blue; in dark the main page button is the blue to red gradient ── */
 html[data-tenant='fedrex'] .ops-btn-primary, html[data-tenant='fedrex'] .bk-btn-primary { color: #FFFFFF; }
@@ -207,7 +214,7 @@ html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a
 html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) * { color: inherit; }
 html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { background: #FFF1EF; }
 html[data-tenant='fedrex'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
-  background: linear-gradient(90deg, #F0675F, #E9A23B); border-color: transparent; color: #FFFFFF; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(90deg, #C4372F, #A0560C); border-color: transparent; color: #FFFFFF; /* deeper than the logo colours so the white label reads (5:1+) */ box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 html[data-tenant='fedrex'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { filter: brightness(1.08); }
 html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
@@ -227,10 +234,16 @@ html[data-tenant='fedrex'] .rks-hero-slot .metric-card {
   background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.22); box-shadow: none;
 }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card:hover { background-color: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.40); }
-html[data-tenant='fedrex'].dark .rks-hero-slot .metric-card { background-color: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.15); }
-html[data-tenant='fedrex'].dark .rks-hero-slot .metric-card:hover { background-color: rgba(255, 255, 255, 0.08); }
+html[data-tenant='fedrex'].dark .rks-hero-slot .metric-card { background: linear-gradient(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05)), rgba(20, 11, 10, 0.45); border-color: rgba(255, 255, 255, 0.16); }
+html[data-tenant='fedrex'].dark .rks-hero-slot .metric-card:hover { background: linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.09)), rgba(20, 11, 10, 0.45); }
+/* light: the glass card on the band carries a light dark-red tint so white text holds 4.5:1 over the amber end of the band */
+html[data-tenant='fedrex']:not(.dark) .rks-hero-slot .metric-card { background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)), rgba(42, 14, 12, 0.22); }
+html[data-tenant='fedrex']:not(.dark) .rks-hero-slot .metric-card:hover { background: linear-gradient(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.18)), rgba(42, 14, 12, 0.22); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  html[data-tenant='fedrex'] .rks-hero-slot .metric-card { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+}
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card :is(.text-text, .text-text-2) { color: #FFFFFF; }
-html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-text-muted { color: rgba(255, 255, 255, 0.74); }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-text-muted { color: rgba(255, 255, 255, 0.88); } /* 0.74 on RKS; the amber end of the Fedrex band needs more */
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-danger { color: #FFB1AA; }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-warning { color: #FFC9A8; }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-success { color: #A7F3D0; }
@@ -276,3 +289,32 @@ html[data-tenant='fedrex'] .rks-topnav .fx-cfs select:not([type='x1']):not([type
 html[data-tenant='fedrex'] .fx-ship { animation: fx-sail 1.2s cubic-bezier(.3,.7,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { html[data-tenant='fedrex'] .fx-ship { animation: none; } }
 html.reduce-motion[data-tenant='fedrex'] .fx-ship { animation: none; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Fedrex screen cards (Card, Tile, Table in components/cfs/ui.tsx, marked .fx-card): the RKS glass card
+   (Siddharth 20 Dec: "make the cards exactly as rks's and make sure its readable").
+   Same as RKS: 12 px corners, slim shadow in light, see-through glass with a faint white edge in dark.
+   The Fedrex aurora is coral and amber, far lighter than RKS's navy, so in dark the glass also carries a dark warm
+   tint and a blur: grey text then stays at 4.5:1 or better even where a card sits on the brightest part of the glow.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='fedrex'] .fx-card { border-radius: var(--r-card); }
+html[data-tenant='fedrex']:not(.dark) .fx-card { box-shadow: var(--sh); }
+html[data-tenant='fedrex'].dark .fx-card:not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) {
+  background: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)), rgba(20, 11, 10, 0.6);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: none;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  html[data-tenant='fedrex'].dark .fx-card:not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+}
+/* the figures on Home: the RKS figure card (edge 0.15, a touch lighter on hover) */
+html[data-tenant='fedrex'].dark .fx-tile { border-color: rgba(255, 255, 255, 0.15); }
+html[data-tenant='fedrex'].dark .fx-tile:hover { background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), rgba(20, 11, 10, 0.6); }
+/* rows and lines inside a glass card: see-through, not the solid page colour */
+html[data-tenant='fedrex'].dark .fx-card :is(.border-line, .border-b, .border-t) { border-color: rgba(255, 255, 255, 0.10); }
+html[data-tenant='fedrex'].dark .fx-card :is(tr, a, button).hover\:bg-hov:hover { background-color: rgba(255, 255, 255, 0.06); }
+html[data-tenant='fedrex'].dark .fx-card thead.bg-card { background-color: #1E1412; }
+/* text on the glass: white headings and figures, light grey labels (6:1 or better) */
+html[data-tenant='fedrex'].dark .fx-card :is(.text-ink, h2, b) { color: #FFFFFF; }
+html[data-tenant='fedrex'].dark .fx-card .text-mut { color: #C9BBB4; }
+html[data-tenant='fedrex'].dark .fx-card { color: #F3ECE9; }

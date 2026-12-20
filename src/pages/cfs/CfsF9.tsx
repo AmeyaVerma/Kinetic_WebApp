@@ -1,4 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { InHero } from '../../components/ui/heroSlot'
+import { OpsPage, Stat, Card as OpsCard } from '../../components/ops/ui'
+import { firstName } from '../../lib/firstName'
+import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { PageLoading } from '../../components/ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
@@ -8,7 +13,7 @@ import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
 import { useConfig, useRows, fmtDate, fmtDT, inr, daysBetween, todayIso } from '../../lib/cfs/core'
-import { Card, Chip, ErrorLine, Note, Table, Td, Tile, Tr, useCan } from '../../components/cfs/ui'
+import { Card, Chip, ErrorLine, Note, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 
 interface Appr { id: string; kind: string; title: string; reason: string | null; status: 'pending' | 'approved' | 'rejected'; requested_by_name: string | null; decided_by_name: string | null; created_at: string }
 
@@ -57,8 +62,15 @@ export function CfsBankPage() {
   )
 }
 
+const STAGGER = { ['--m-step' as string]: '40ms' } as CSSProperties
+const greeting = () => {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()))
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+const todayLong = () => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
+
 export function CfsHome() {
-  const y = useYard(); const can = useCan(); const access = useAccess()
+  const y = useYard(); const can = useCan(); const access = useAccess(); const nav = useNavigate(); const user = useCurrentUser()
   const appr = useRows<Appr>('cfs_approvals', { limit: 500 })
   const pend = appr.rows.filter((a) => a.status === 'pending').length
   const portRed = y.port.filter((r) => (daysBetween(r.c.port_in_date, y.today) ?? 0) > y.redDays)
@@ -77,34 +89,54 @@ export function CfsHome() {
     [y.notMailed.length, 'job orders ready but not mailed to the CFS', '/cfs/job-orders'], [portRed.length, `containers at the port over ${y.redDays} days`, '/cfs/port'],
     [y.freeEnding.length, 'containers with free days ending', '/cfs/in-cfs'], [y.customsPending.length, 'containers with customs pending', '/cfs/customs'], [can('cfs.unbilled.view') ? y.outNotInvoiced.length : 0, 'containers out but not invoiced', '/cfs/reports'], [pend, 'approvals waiting', '/cfs/approvals'],
   ] as [number, string, string][]).filter((w) => may(w[2]))
-  const tiles: ReactNode[] = [
-    may('/cfs/job-orders') && <Tile key="jo" label="Job orders open" value={y.list.filter((j) => !j.invoiced).length} to="/cfs/job-orders" />,
-    may('/cfs/pipeline') && <Tile key="pipe" label="Pipeline" value={y.pipeline.length} sub={`${y.arriving.length} arriving this week`} to="/cfs/pipeline" />,
-    may('/cfs/port') && <Tile key="port" label="At the port" value={y.port.length} tone={portRed.length ? 'red' : undefined} to="/cfs/port" />,
-    may('/cfs/in-cfs') && <Tile key="in" label="In CFS" value={y.inCfs.length} sub={`${y.teu} TEU`} to="/cfs/in-cfs" />,
-    may('/cfs/in-cfs') && <Tile key="free" label="Free days ending" value={y.freeEnding.length} tone="amber" to="/cfs/in-cfs" />,
-    may('/cfs/customs') && <Tile key="customs" label="Customs pending" value={y.customsPending.length} to="/cfs/customs" />,
-    can('cfs.unbilled.view') && <Tile key="unbilled" label="Out, not invoiced" value={y.outNotInvoiced.length} to="/cfs/reports" />,
-    may('/cfs/in-cfs') && <Tile key="long" label="Long outstanding" value={y.longOut.length} tone="red" to="/cfs/in-cfs" />,
-    may('/cfs/out') && <Tile key="cleared" label="Cleared, awaiting delivery" value={y.cleared.length} to="/cfs/out" />,
-    may('/cfs/approvals') && <Tile key="appr" label="Approvals" value={pend} to="/cfs/approvals" />,
+  // Siddharth 20 Dec ("like rks, some data should be shown in glass mode with the bg in fedrex home too"): the RKS Home layout.
+  // Greeting and date in the band, the four key numbers as RKS glass figure cards on the band, the rest on the page below,
+  // with the same figure card (ops/ui Stat) and panel (ops/ui Card) RKS Home uses.
+  const ld = y.loading
+  const v = (n: number) => (ld ? undefined : n)
+  const first = firstName(user?.name)
+  const hero: ReactNode[] = [
+    may('/cfs/job-orders') && <Stat key="jo" label="Job orders open" value={v(y.list.filter((j) => !j.invoiced).length)} note={ld ? '' : `${y.notMailed.length} ready, not mailed to the CFS`} to="/cfs/job-orders" />,
+    may('/cfs/port') && <Stat key="port" label="At the port" value={v(y.port.length)} tone={portRed.length ? 'danger' : undefined} note={ld ? '' : `${portRed.length} over ${y.redDays} days`} to="/cfs/port" />,
+    may('/cfs/in-cfs') && <Stat key="in" label="In CFS" value={v(y.inCfs.length)} note={ld ? '' : `${y.teu} TEU in the yard`} to="/cfs/in-cfs" />,
+    may('/cfs/in-cfs') && <Stat key="free" label="Free days ending" value={v(y.freeEnding.length)} tone={y.freeEnding.length ? 'warn' : undefined} note={ld ? '' : `${y.longOut.length} long outstanding`} to="/cfs/in-cfs" />,
+  ].filter(Boolean)
+  const yard: ReactNode[] = [
+    may('/cfs/pipeline') && <Stat key="pipe" label="Pipeline" value={v(y.pipeline.length)} note={ld ? '' : `${y.arriving.length} arriving this week`} to="/cfs/pipeline" />,
+    may('/cfs/customs') && <Stat key="customs" label="Customs pending" value={v(y.customsPending.length)} tone={y.customsPending.length ? 'warn' : undefined} note="Waiting for out of charge" to="/cfs/customs" />,
+    may('/cfs/out') && <Stat key="cleared" label="Cleared, awaiting delivery" value={v(y.cleared.length)} note="Customs done, not gated out" to="/cfs/out" />,
+    may('/cfs/in-cfs') && <Stat key="long" label="Long outstanding" value={v(y.longOut.length)} tone={y.longOut.length ? 'danger' : undefined} note={`In the yard over ${y.longDays} days`} to="/cfs/in-cfs" />,
+  ].filter(Boolean)
+  const billing: ReactNode[] = [
+    can('cfs.unbilled.view') && <Stat key="unbilled" label="Out, not invoiced" value={v(y.outNotInvoiced.length)} tone={y.outNotInvoiced.length ? 'warn' : undefined} note="Gated out, no tax invoice" to="/cfs/reports" />,
+    may('/cfs/approvals') && <Stat key="appr" label="Approvals" value={appr.loading ? undefined : pend} tone={pend ? 'accent' : undefined} note="Waiting for a decision" to="/cfs/approvals" />,
   ].filter(Boolean)
   const gate = may('/cfs/in-cfs') || may('/cfs/out')
-  if (!access.loaded) return <><PageHeader title="Home" subtitle="Fedrex Terminals" /><PageLoading /></>
+  const title = `${greeting()}${first ? `, ${first}` : ''}`
+  if (!access.loaded) return <><PageHeader title={title} subtitle={todayLong()} /><PageLoading /></>
+  const none = hero.length + yard.length + billing.length === 0 && !gate
   return (
-    <>
-      <PageHeader title="Home" subtitle="Fedrex Terminals · every number opens its list" />
-      {tiles.length === 0 && !gate ? (
+    <OpsPage title={title} sub={todayLong()}
+      actions={can('cfs.jo.use') ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/cfs/job-orders/new')}>New job order</button> : undefined}>
+      {none ? (
         <Note>No screens are open to you yet. An Admin gives you ticks in Users and roles; each tick opens its screen and its numbers here.</Note>
       ) : (<>
         <ErrorLine msg={y.error} />
-        {tiles.length > 0 && <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{tiles}</div>}
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Card title="Work to do today">{work.filter((w) => w[0] > 0).map(([n, t, to]) => <a key={t} href={to} className="flex justify-between border-b border-line py-2 text-[13.5px] hover:bg-hov"><span>{t}</span><b>{n}</b></a>)}{!work.some((w) => w[0] > 0) && <p className="text-sm text-mut">Nothing needs attention.</p>}</Card>
-          {gate && <Card title="Gate in and out this month"><div className="flex items-end gap-8 pt-2">{[['Gate in', inM, 'bg-acc'], ['Gate out', outM, 'bg-oks']].map(([l, v, c]) => <div key={l as string} className="flex-1 text-center text-[13px]"><div className="mx-auto flex h-[120px] items-end"><div className={`w-full rounded-t ${c}`} style={{ height: `${Math.max(4, (Number(v) / Math.max(inM, outM, 1)) * 120)}px` }} /></div><b>{v}</b><br />{l}</div>)}</div></Card>}
+        {hero.length > 0 && <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER} data-testid="fx-home-hero-cards">{hero}</div></InHero>}
+        {yard.length > 0 && <section>
+          <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Yard</h2></div>
+          <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>{yard}</div>
+        </section>}
+        {billing.length > 0 && <section>
+          <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Billing</h2></div>
+          <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>{billing}</div>
+        </section>}
+        <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-2" style={STAGGER}>
+          <OpsCard title="Work to do today"><div className="px-5 pb-4">{work.filter((w) => w[0] > 0).map(([n, t, to]) => <a key={t} href={to} className="flex justify-between border-b border-row-line py-2.5 text-[13.5px] text-text last:border-0 hover:text-accent"><span>{t}</span><b className="tabular-nums">{n}</b></a>)}{!work.some((w) => w[0] > 0) && <p className="py-2 text-[13.5px] text-text-muted">Nothing needs attention.</p>}</div></OpsCard>
+          {gate && <OpsCard title="Gate in and out this month"><div className="flex items-end gap-8 px-5 pb-5 pt-2">{[['Gate in', inM, 'bg-accent'], ['Gate out', outM, 'bg-success']].map(([l, val, c]) => <div key={l as string} className="flex-1 text-center text-[13px] text-text-2"><div className="mx-auto flex h-[120px] items-end"><div className={`w-full rounded-t ${c}`} style={{ height: `${Math.max(4, (Number(val) / Math.max(inM, outM, 1)) * 120)}px` }} /></div><b className="mt-1 block text-[15px] text-text">{val}</b>{l}</div>)}</div></OpsCard>}
         </div>
       </>)}
-    </>
+    </OpsPage>
   )
 }
 

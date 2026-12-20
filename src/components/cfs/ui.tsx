@@ -23,7 +23,7 @@ export function Tag({ children }: { children: ReactNode }) { return <span classN
 
 export function Card({ title, right, children, className = '', pad = true }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (
-    <section className={`m-rise rounded-[16px] border border-line bg-card shadow-card ${className}`}>
+    <section className={`fx-card m-rise rounded-[16px] border border-line bg-card shadow-card ${className}`}>
       {(title || right) && <div className="flex items-center justify-between gap-3 px-5 pt-4"><h2 className="text-[15px] font-bold text-ink">{title}</h2><div className="text-[12.5px] text-mut">{right}</div></div>}
       <div className={pad ? 'p-5' : ''}>{children}</div>
     </section>
@@ -32,7 +32,7 @@ export function Card({ title, right, children, className = '', pad = true }: { t
 
 export function Tile({ label, value, sub, to, tone }: { label: string; value: ReactNode; sub?: ReactNode; to?: string; tone?: Tone }) {
   const body = (
-    <div className={`h-full rounded-[16px] border border-line bg-card p-5 shadow-card transition-colors hover:bg-hov ${to ? 'm-lift m-press' : ''}`}>
+    <div className={`fx-card fx-tile h-full rounded-[16px] border border-line bg-card p-5 shadow-card transition-colors hover:bg-hov ${to ? 'm-lift m-press' : ''}`}>
       <p className="text-[13.5px] text-mut">{label}</p>
       <p className={`mt-1.5 text-[32px] font-bold leading-none tracking-[-0.02em] ${tone === 'red' ? 'text-er' : tone === 'amber' ? 'text-wa' : 'text-ink'}`}><CountUp value={value} /></p>
       {sub && <p className="mt-2.5 text-[13px] text-mut">{sub}</p>}
@@ -44,7 +44,7 @@ export function Tile({ label, value, sub, to, tone }: { label: string; value: Re
 export function Table({ head, children, empty, loading }: { head: ReactNode[]; children: ReactNode; empty?: string; loading?: boolean }) {
   const none = !loading && empty && !(Array.isArray(children) ? children.length : children)
   return (
-    <div className="overflow-x-auto rounded-[16px] border border-line bg-card shadow-card">
+    <div className="fx-card overflow-x-auto rounded-[16px] border border-line bg-card shadow-card">
       <table className="cfs-table w-full min-w-[640px] text-left text-[13.5px]">
         <thead><tr className="border-b border-line">{head.map((h, i) => <th key={i} className="whitespace-nowrap px-4 py-3 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-mut">{h}</th>)}</tr></thead>
         <tbody>{children}</tbody>
@@ -95,7 +95,7 @@ export function ExportBar({ name, headers, rows }: { name: string; headers: stri
 }
 
 export function NoAccess({ what }: { what: string }) {
-  return <div className="rounded-[16px] border border-line bg-card p-8 text-center text-sm text-mut">You do not have access to {what}. An Admin can tick it in Users and roles.</div>
+  return <div className="fx-card rounded-[16px] border border-line bg-card p-8 text-center text-sm text-mut">You do not have access to {what}. An Admin can tick it in Users and roles.</div>
 }
 export function Note({ children, tone = 'gray' }: { children: ReactNode; tone?: Tone }) {
   return <div className={`mb-4 rounded-[10px] px-4 py-2.5 text-[13px] ${TONES[tone]}`}>{children}</div>

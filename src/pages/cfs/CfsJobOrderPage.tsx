@@ -253,7 +253,7 @@ export function CfsJobOrderPage() {
     <>
       <PageHeader title={jo?.jo_no ?? 'New job order'} subtitle={[f.customer_name, jo ? `${jo.jo_type} (${jo.source})` : source === 'EDI' ? 'Enbloc (EDI)' : `${f.jo_type} (BL)`, f.partner_code && `${f.partner_code} CFS`, (f.bl_no || f.edi_ref) && `${source === 'EDI' ? 'EDI' : 'BL'} ${f.bl_no || f.edi_ref}`].filter(Boolean).join(' · ')} />
       {/* RKS booking header for a CFS: breadcrumb, chips, More, then the ship with the next step */}
-      <section className="m-rise mb-5 rounded-[16px] border border-line bg-card p-5 shadow-card">
+      <section className="fx-card m-rise mb-5 rounded-[16px] border border-line bg-card p-5 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[12.5px] text-mut"><Link to="/cfs/job-orders" className="hover:underline">Job orders</Link> / {jo?.jo_no ?? 'New'}</p>

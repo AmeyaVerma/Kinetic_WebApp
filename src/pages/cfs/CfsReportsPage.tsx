@@ -211,7 +211,7 @@ export function CfsReportsPage() {
       </Card>
       {rep.chips && <Pills value={chip} onChange={setChip} items={rep.chips} />}
       {rep.note && <Note>{rep.note}</Note>}
-      <div className="overflow-x-auto rounded-[16px] border border-line bg-card shadow-card">
+      <div className="fx-card overflow-x-auto rounded-[16px] border border-line bg-card shadow-card">
         <table className="cfs-table w-full min-w-[640px] text-[13.5px]">
           <thead className="sticky top-0 bg-card"><tr className="border-b border-line text-left text-[11.5px] uppercase tracking-[0.06em] text-mut">{rep.headers.map((h) => <th key={h} className="whitespace-nowrap px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
           <tbody>
