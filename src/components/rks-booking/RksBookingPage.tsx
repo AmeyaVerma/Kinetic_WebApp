@@ -29,6 +29,7 @@ import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
 import { AdminOnlyTag, Bk, BkCard, Skel, useIsAdmin } from './ui'
 import { MarkTestDialog } from './MarkTestDialog'
+import { PhaseVoyage } from './PhaseVoyage'
 import { useCompanyKind } from '../../lib/company'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
@@ -154,7 +155,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         more={more}
         below={<>{hold.node}{reuse.node}</>}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
-        ship={<HeaderShip shipment={f} />}
+        // 21 Dec (Ameya): the ship sails across the 8 phases (RKS); Kinetic's lists have no phases and keep the ship alone
+        ship={<PhaseVoyage shipment={f} steps={steps} fallback={<HeaderShip shipment={f} />} />}
         extra={<>
           <BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />
           {f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} />}

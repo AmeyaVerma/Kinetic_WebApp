@@ -92,9 +92,12 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
         {notes}
         {!cancelled && <NextActionLine steps={steps} onOpen={onOpenLifecycle} type={f.bookingType ?? null} />}
       </div>
-      <div className="mt-3 border-t px-5 py-3" style={{ borderColor: 'var(--bk-row)' }}>
-        <StageStrip stage={steps.ready ? steps.stage : -1} />
-      </div>
+      {/* 21 Dec (Ameya): RKS shows the lifecycle once, as the ship across the 8 phases below; the 5-stop strip stays for Kinetic */}
+      {kind !== 'rks' && (
+        <div className="mt-3 border-t px-5 py-3" style={{ borderColor: 'var(--bk-row)' }}>
+          <StageStrip stage={steps.ready ? steps.stage : -1} />
+        </div>
+      )}
       <div className="border-t px-5 py-3" style={{ borderColor: 'var(--bk-row)' }}>{ship}</div>
     </header>
   )
@@ -119,6 +122,8 @@ const DROP_2 = { animationDelay: '80ms' }
 function NextActionLine({ steps, onOpen, type }: { steps: BookingSteps; onOpen?: () => void; type: string | null }) {
   if (!type) return <p className="bk-note bk-note-warn mt-3">Next action: choose Import or Export (Edit, Shipment) to start the lifecycle.</p>
   if (!steps.ready) return <div className="mt-3"><Skel h={34} /></div>
+  // a booking with no lifecycle list yet is not "done" (review 20 Dec: it read "Every step is done" beside "0 of — steps")
+  if (!steps.next && steps.total === 0) return null
   if (!steps.next) return <p className="bk-note bk-note-ok m-drop mt-3 flex items-center gap-2" style={DROP_2}><Check size={14} /> Every lifecycle step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
   return (
     <div key={steps.nextName ?? ''} role="status" aria-label="Next action" className="bk-note m-drop mt-3 flex flex-wrap items-center gap-2" style={DROP_2}>
