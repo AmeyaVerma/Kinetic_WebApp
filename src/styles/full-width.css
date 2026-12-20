@@ -31,11 +31,34 @@ html[data-shell='full'] main.app-main .page-in > * > :is([class*='mx-auto'][clas
 /* a thin line between the tools and the menu */
 html[data-shell='full'][data-tenant='rks'] .rks-topnav .shell-tools-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
 
-/* RKS top bar on a computer: one row at every width. From 1280 px the menu shows, so the search shrinks first (never under 9rem)
-   and, up to 1535 px, the company button shows its short code (RKS) instead of the full name. */
+/* Main menu, RKS and Fedrex (Ameya, 21 Dec: "we had built everything on top"): the menu is always across the top, never a side menu.
+   From 1280 px it sits in the bar between the company and the search. Under 1280 px it takes its own row under the bar, edge to edge,
+   and scrolls sideways when it doesn't fit (a phone puts the search on the row after it). */
+html[data-shell='full'] .rks-topnav .rks-mainnav {
+  display: flex; align-items: center; gap: 4px; order: 10; flex: 0 0 calc(100% + 2 * var(--shell-pad)); min-width: 0;
+  margin: 0 calc(-1 * var(--shell-pad)); padding: 0 var(--shell-pad) 8px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+html[data-shell='full'] .rks-topnav .rks-mainnav::-webkit-scrollbar { display: none; }
+/* under 1280 px the bar has two or three rows, so its first row gets a little room above it */
+@media (max-width: 1279px) {
+  html[data-shell='full'] .rks-topnav { padding-top: 8px; }
+}
+@media (min-width: 1280px) {
+  html[data-shell='full'] .rks-topnav .rks-mainnav { order: 0; flex: 0 1 auto; margin: 0; padding: 0; overflow: visible; }
+}
+/* wide screens: the same space between the logo group and the menu as before (1280 to 1535 px stays tight so Fedrex fits) */
+@media (min-width: 1536px) {
+  html[data-shell='full'] .rks-topnav .rks-mainnav { margin-left: 8px; }
+}
+
+/* RKS top bar on a computer: from 1280 px everything is one row, so the search shrinks first (never under 9rem)
+   and, up to 1535 px, the company button shows its short code (RKS) instead of the full name. From a tablet up the search keeps 9rem. */
 @media (min-width: 768px) {
-  html[data-shell='full'][data-tenant='rks'] .rks-topnav { flex-wrap: nowrap; }
   html[data-shell='full'][data-tenant='rks'] .rks-topnav .rks-search { min-width: 9rem; }
+}
+@media (min-width: 1280px) {
+  html[data-shell='full'][data-tenant='rks'] .rks-topnav { flex-wrap: nowrap; }
 }
 @media (min-width: 1280px) and (max-width: 1535px) {
   html[data-shell='full'][data-tenant='rks'] .rks-topnav-tools > div > button > span.sm\:inline { display: none; }
@@ -47,8 +70,10 @@ html[data-shell='full'][data-tenant='fedrex'] .rks-topnav,
 html[data-shell='full'][data-tenant='fedrex'] .rks-hero-slot { max-width: none; margin-left: 0; margin-right: 0; padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
 html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .shell-tools-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
 @media (min-width: 768px) {
-  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav { flex-wrap: nowrap; }
   html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .rks-search { min-width: 9rem; }
+}
+@media (min-width: 1280px) {
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav { flex-wrap: nowrap; }
 }
 @media (min-width: 1280px) and (max-width: 1535px) {
   html[data-shell='full'][data-tenant='fedrex'] .rks-topnav-tools > div > button > span.sm\:inline { display: none; }

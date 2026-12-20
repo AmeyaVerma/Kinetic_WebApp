@@ -246,12 +246,12 @@ html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-accent { color: #FF
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .shimmer { background: rgba(255, 255, 255, 0.18); }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card:focus-visible { outline-color: #FFFFFF; }
 
-/* phone: the bar has two rows (menu and tools, then search), so its pop-ups open under both */
+/* phone: the bar has three rows (logo and tools, the menu, then search), so its pop-ups open under all of them (Layout sets --rks-bar-h) */
 @media (max-width: 767px) {
   html[data-tenant='fedrex'] header .rks-avatar { min-height: 36px; min-width: 36px; height: 36px; width: 36px; }
 }
 @media (max-width: 639px) {
-  html[data-tenant='fedrex'] .rks-topnav-wrap .max-sm\:top-\[4\.25rem\] { top: 7.25rem; }
+  html[data-tenant='fedrex'] .rks-topnav-wrap .max-sm\:top-\[4\.25rem\] { top: calc(var(--rks-bar-h, 9.5rem) + 4px); }
 }
 
 /* print: no hero colours on paper */

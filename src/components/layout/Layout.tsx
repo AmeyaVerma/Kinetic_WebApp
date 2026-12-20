@@ -15,7 +15,6 @@ import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
 import { RksTopNav } from './RksTopNav'
 import { HeroSlotContext } from '../ui/heroSlot'
-import { FedrexSidebar } from './FedrexSidebar'
 import { FedrexTopNav } from './FedrexTopNav'
 import { useUiStore } from '../../store/useUiStore'
 import { applySavedTheme, resyncSavedTheme } from '../../lib/themePref'
@@ -120,6 +119,12 @@ export function Layout() {
     ro.observe(barEl)
     return () => ro.disconnect()
   }, [barEl])
+  // the bar's height for pop-ups that open under it on a phone (glass.css, fedrex-glass.css): logo row, menu row and search row
+  useLayoutEffect(() => {
+    if (!glass) return
+    document.documentElement.style.setProperty('--rks-bar-h', `${barH}px`)
+    return () => { document.documentElement.style.removeProperty('--rks-bar-h') }
+  }, [glass, barH])
   useEffect(() => {
     if (!glass) return
     const on = () => setStuck(window.scrollY > 8)
@@ -146,7 +151,8 @@ export function Layout() {
       {(rksLook || kind === 'fedrex') && <BackToTop />}
       <StartScreen />
       <CompanyIntro />
-      {kind === 'fedrex' ? <FedrexSidebar drawerOnly /> : <RksSidebar drawerOnly={glass} />}
+      {/* Ameya (21 Dec): RKS and Fedrex have no side menu at any width; the menu is in the top bar. Kinetic keeps its side menu. */}
+      {!glass && <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
         {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}>{kind === 'fedrex' ? <FedrexTopNav /> : <RksTopNav />}</div>}
         {glass && user && <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}><div ref={setHeroEl} className="rks-hero-slot" /></section>}

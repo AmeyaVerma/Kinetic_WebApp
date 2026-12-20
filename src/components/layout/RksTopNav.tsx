@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronDown, Download, LogOut, Menu } from 'lucide-react'
+import { ChevronDown, Download, LogOut } from 'lucide-react'
 import type { NavItem } from './nav'
 import { useRksNav, RKS_NAV_GROUPS, rksNavRank } from './RksSidebar'
 import { RksGlassLogo } from './RksGlassLogo'
@@ -9,15 +9,16 @@ import { RksNotifications } from './RksNotifications'
 import { RksWarnings } from './RksWarnings'
 import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
-import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
+import { useMenuSpot } from './useMenuSpot'
 
 const label = (i: NavItem) => i.labelFor?.rks ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
+
 
 /** A group of the menu (Finance, Control) as one button with a dropdown; the button names the page you are on when it is in the group. */
 export function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
@@ -27,15 +28,17 @@ export function NavGroup({ title, items }: { title: string; items: NavItem[] }) 
   useDismiss(open, () => setOpen(false), box)
   useEffect(() => { setOpen(false) }, [pathname])
   const exit = useExit(open, 120)
+  const btn = useRef<HTMLButtonElement>(null)
+  const spot = useMenuSpot(exit.show, btn, 224)
   const current = items.find((i) => isOn(pathname, i.path))
   return (
-    <div ref={box} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
+    <div ref={box} className="relative shrink-0">
+      <button ref={btn} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
         className={`rks-nav-link ${current ? 'is-active' : ''}`}>
         {current ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {exit.show && (
-        <div role="menu" className={`absolute left-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
+        <div role="menu" style={spot} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
           {items.map((i) => {
             const Icon = i.icon
             return (
@@ -98,24 +101,23 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
 /** RKS top bar (Ameya's glass design, 20 Dec), full width (Siddharth, 20 Dec):
  *  logo and company switcher in the top-left corner, then the main menu (Finance and Control as dropdowns),
  *  then a compact search and, in the top-right corner, light or dark, warnings, bell and profile.
- *  On a phone the menu folds into the drawer, which keeps the full side menu, and the search takes its own row. */
+ *  Ameya (21 Dec): no side menu at any width. Under 1280 px the menu takes its own scrolling row under the bar
+ *  (a phone also gets the search on a row of its own). */
 export function RksTopNav() {
   const { visible } = useRksNav()
-  const { toggleSidebar } = useUiStore()
   const groups = RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path)) })).filter((g) => g.items.length)
   return (
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
-        <button type="button" onClick={toggleSidebar} aria-label="Menu" className="rks-icon-btn inline-flex xl:hidden"><Menu size={20} /></button>
         <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="shrink-0"><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>
         <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
-        <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
-          {groups.map((g) => (!g.title || g.items.length === 1)
-            ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link ${isActive ? 'is-active' : ''}`}>{label(i)}</NavLink>)
-            : <NavGroup key={g.key} title={g.title} items={g.items} />)}
-        </nav>
       </div>
+      <nav aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
+        {groups.map((g) => (!g.title || g.items.length === 1)
+          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${isActive ? 'is-active' : ''}`}>{label(i)}</NavLink>)
+          : <NavGroup key={g.key} title={g.title} items={g.items} />)}
+      </nav>
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}
       <div className="rks-search order-last flex w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0"><GlobalSearch /></div>
       {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}

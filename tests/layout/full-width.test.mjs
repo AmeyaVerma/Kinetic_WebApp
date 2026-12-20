@@ -33,4 +33,14 @@ for (const f of ['src/components/layout/RksTopNav.tsx', 'src/components/layout/F
   ok(!/max-w-\[1[0-9]{3}px\]/.test(read(f)), `${f} has no 1000+ px cap`)
 }
 
+// 5. Ameya (21 Dec): RKS and Fedrex never show a side menu; the menu is in the top bar at every width
+ok(/\{!glass && <RksSidebar \/>\}/.test(layout), 'Layout draws the side menu only for Kinetic')
+ok(!/FedrexSidebar/.test(layout), 'Layout never draws the Fedrex side menu')
+for (const f of ['src/components/layout/RksTopNav.tsx', 'src/components/layout/FedrexTopNav.tsx']) {
+  const src = read(f)
+  ok(!/toggleSidebar/.test(src), `${f} has no button that opens a side menu`)
+  ok(/className="rks-mainnav"/.test(src) && !/xl:flex/.test(src), `${f} shows its menu at every width`)
+}
+ok(/\.rks-topnav \.rks-mainnav \{[^}]*overflow-x: auto/.test(css), 'under 1280 px the menu row scrolls sideways')
+
 console.log(`full-width: ${n} checks passed`)
