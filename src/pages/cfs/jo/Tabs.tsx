@@ -168,7 +168,7 @@ export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, ten
   }
   return (
     <div className="space-y-5">
-      <Card title="Sales invoices" right={canUse ? <Link to={`/cfs/invoices?new=${jo.id}`} className="font-medium text-acc hover:underline">+ Draft invoice from the tariff</Link> : undefined} pad={false}>
+      <Card title="Sales invoices" right={canUse ? <Link to={`/cfs/invoices/new?jo=${jo.id}`} className="font-medium text-acc hover:underline">+ Draft invoice from the tariff</Link> : undefined} pad={false}>
         <Table head={['Invoice', 'Date', 'Bill to', 'Taxable', 'Total', 'Received', 'Due', 'Status', '']} empty="No invoice yet. The draft takes every charge from the customer’s tariff and the customs ticks.">
           {invoices.map((i) => (
             <Tr key={i.id}><Td bold><Link to={`/cfs/invoices/${i.id}`} className="text-acc hover:underline">{i.invoice_no || 'Draft'}</Link></Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.customer_name}</Td>

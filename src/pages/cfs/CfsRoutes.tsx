@@ -23,6 +23,7 @@ const MastersPage = lazy(() => import('./CfsMastersPage').then((m) => ({ default
 const Dsr = lazy(() => import('./CfsDsrPage').then((m) => ({ default: m.CfsDsrPage })))
 const Vessels = lazy(() => import('./CfsVesselsPage').then((m) => ({ default: m.CfsVesselsPage })))
 const Finance = lazy(() => import('./CfsFinancePage').then((m) => ({ default: m.CfsFinancePage })))
+const ReceiptPrint = lazy(() => import('./CfsReceiptPrint').then((m) => ({ default: m.CfsReceiptPrint })))
 const UsersPage = lazy(() => import('./CfsUsersPage').then((m) => ({ default: m.CfsUsersPage })))
 
 /** One gate for every Fedrex screen: the person must hold at least one of the ticks (Admin holds all). The database refuses the data regardless. */
@@ -52,6 +53,7 @@ export function CfsRoutes() {
       <Route path="reports" element={<Need any={['cfs.reports.view', 'cfs.unbilled.view']}><Reports /></Need>} />
       <Route path="invoices" element={<Need any={['cfs.invoices.view', 'cfs.notes.view']}><Invoices /></Need>} />
       <Route path="invoices/:id" element={<Need any={['cfs.invoices.view']}><Invoice /></Need>} />
+      <Route path="invoices/:id/receipt" element={<Need any={['cfs.invoices.view']}><ReceiptPrint /></Need>} />
       <Route path="bills" element={<Need any={['cfs.bills.view']}><Bills /></Need>} />
       <Route path="approvals" element={<Need any={['cfs.approvals.view']}><Approvals /></Need>} />
       <Route path="bank" element={<Need any={['cfs.bank.view']}><Bank /></Need>} />
