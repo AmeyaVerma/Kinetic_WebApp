@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown, Menu } from 'lucide-react'
 import { GROUPS, type FxItem } from './FedrexSidebar'
 import { ProfileMenu } from './RksTopNav'
+import { TOOLS_ON_LEFT } from './shellPrefs'
 import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
 import { CfsSearch, CfsSelector, CfsBell } from './FedrexTopbar'
@@ -50,25 +51,30 @@ export function FedrexTopNav() {
   const { toggleSidebar } = useUiStore()
   const show = (i: FxItem) => (i.admin ? user?.role === 'admin' : i.key ? access.can(i.key) : i.any ? i.any.some((k) => access.can(k)) : true)
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(show) })).filter((g) => g.items.length)
+  // Siddharth, 20 Dec: same as RKS, the tools (CFS, company, light or dark, bell, profile) sit on the left beside the logo
+  const tools = (
+    <div className={`rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2 ${TOOLS_ON_LEFT ? 'shell-tools-left' : ''}`}>
+      <span className="hidden sm:contents"><CfsSelector /></span>
+      <CompanySwitcher />
+      <span className="hidden sm:contents"><ThemeMoonButton /></span>
+      <CfsBell />
+      <ProfileMenu fedrex />
+    </div>
+  )
   return (
-    <header className="rks-topnav" data-testid="fedrex-topnav">
+    <header className={`rks-topnav ${TOOLS_ON_LEFT ? 'tools-left' : ''}`} data-testid="fedrex-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
         <button type="button" onClick={toggleSidebar} aria-label="Menu" className="rks-icon-btn inline-flex xl:hidden"><Menu size={20} /></button>
         <NavLink to="/home" aria-label="Fedrex Terminals, Home" className="fx-logo-tile shrink-0"><img src="/brand/fedrex-mark.png" alt="Fedrex Terminals" className="h-[16px] w-auto lg:h-[19px]" /></NavLink>
+        {TOOLS_ON_LEFT && <>{tools}<span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" /></>}
         <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
           {groups.map((g, gi) => (!g.title || g.items.length === 1)
             ? g.items.map((i) => <NavLink key={i.path} to={i.path} end={i.path === '/home'} className={({ isActive }) => `rks-nav-link ${isActive ? 'is-active' : ''}`}>{i.label}</NavLink>)
             : <FxGroup key={gi} title={g.title} items={g.items} />)}
         </nav>
       </div>
-      <div className="rks-search order-last flex w-full basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[17rem] md:flex-1 md:basis-auto md:pb-0"><CfsSearch /></div>
-      <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <span className="hidden sm:contents"><CfsSelector /></span>
-        <CompanySwitcher />
-        <span className="hidden sm:contents"><ThemeMoonButton /></span>
-        <CfsBell />
-        <ProfileMenu fedrex />
-      </div>
+      <div className="rks-search order-last flex w-full basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[22rem] min-w-0 md:flex-1 md:basis-auto md:pb-0"><CfsSearch /></div>
+      {!TOOLS_ON_LEFT && tools}
     </header>
   )
 }

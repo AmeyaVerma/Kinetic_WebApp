@@ -16,7 +16,7 @@ export function FedrexInvoiceView({ inv, lines, conts, cfg, priv, partner }: { i
   const lab = `${cell} font-semibold`
   const bank = [['Beneficiary Name', cfg.legal_name], ['Bank', cfg.bank_name], ['A/c No.', priv.bank_account], ['IFSC', cfg.bank_ifsc]]
   return (
-    <div className="mx-auto max-w-[900px] bg-white p-0 text-[11.5px] leading-snug text-black print:max-w-none" id="fedrex-invoice">
+    <div className="keep-width mx-auto max-w-[900px] bg-white p-0 text-[11.5px] leading-snug text-black print:max-w-none" id="fedrex-invoice">
       <table className="w-full border-collapse"><tbody>
         <tr><td className={`${cell} w-[170px] text-center text-[22px] font-extrabold`} rowSpan={1}><span className="text-[#f2b705]">Fed</span><span className="text-[#c8102e]">ReX</span></td>
           <td className={`${cell} text-center`}><b className="block text-[13px]">{cfg.legal_name || 'Fedrex Terminals'}</b>{partner?.operator}<br />{partner?.address}{cfg.email_accounts ? ` E-Mail: ${cfg.email_accounts}` : ''}</td></tr>

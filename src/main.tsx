@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './styles/glass.css' // RKS glass design (Ameya, 20 Dec); after index.css so its RKS rules win
 import './styles/fedrex-glass.css' // Fedrex: the same glass layout in the Fedrex logo colours (20 Dec)
+import './styles/full-width.css' // RKS and Fedrex use the whole screen at any width (Siddharth, 20 Dec); after glass.css so it wins
+import './styles/auth-glass.css' // sign-in pages and the company picker in the glass look (Siddharth, 20 Dec)
 import './styles/motion.css' // RKS animations (Siddharth's 60, 20 Dec); RKS only, off under reduce motion
 import './styles/motion-shell.css'
 import './styles/motion-ops.css'

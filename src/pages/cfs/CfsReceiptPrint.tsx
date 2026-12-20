@@ -32,7 +32,7 @@ export function CfsReceiptPrint() {
   return (
     <div className="bg-white p-4 text-black">
       <div className="mb-4 flex justify-end gap-2 print:hidden"><Button onClick={() => window.print()}>Print or save as PDF</Button></div>
-      <div className="mx-auto max-w-[820px] text-[12.5px]">
+      <div className="keep-width mx-auto max-w-[820px] text-[12.5px]">
         <table className="w-full border-collapse"><tbody>
           <tr><td className={`${cell} text-center`}><b className="block text-[15px]">{cfg.map.legal_name || 'Fedrex Terminals'}</b>{cfg.map.gstin ? `GSTIN ${cfg.map.gstin}` : ''}</td></tr>
           <tr><td className={`${cell} text-center text-[15px] font-bold`}>Payment Receipt</td></tr>
