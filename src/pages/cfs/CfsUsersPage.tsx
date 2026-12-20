@@ -46,7 +46,7 @@ export function CfsUsersPage() {
 
   return (
     <>
-      <PageHeader title="Users and roles" subtitle="Only Admin and Staff. Admin holds everything; a Staff member holds the ticks you give. Money screens: Admin and the Accounts preset only." />
+      <PageHeader title="Users and roles" subtitle="Admin holds everything; Staff hold the ticks you give." />
       <ErrorLine msg={err} />
       <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
         <div className="space-y-5">

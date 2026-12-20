@@ -115,7 +115,7 @@ export function CfsSettingsPage() {
   if (!tabs.length) return <NoAccess what="settings" />
   return (
     <>
-      <PageHeader title="Settings" subtitle="Company details, the two CFS partners, Zoho and go-live readiness. Admin changes these." />
+      <PageHeader title="Settings" subtitle="Company, CFS partners, Zoho and go-live. Admin only." />
       <div className="mb-5"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>
       {active === 'company' && <Company canEdit={a.can('cfs.settings.use')} />}
       {active === 'partners' && <div className="space-y-5">{partners.rows.map((p) => <PartnerCard key={p.id + p.code} p={p} canEdit={a.can('cfs.settings.use')} onSaved={partners.reload} />)}</div>}

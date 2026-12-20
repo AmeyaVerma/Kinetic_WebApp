@@ -14,8 +14,12 @@ import { AddChargeModal, AddZohoPartyModal, MasterPick, Pick } from '../../compo
 import { profitTone } from '../../lib/profitTone'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
+import { Stat } from '../../components/ops/ui'
+import { FxHeroFigures } from '../../components/cfs/FxCards'
+import { NotInZohoCard } from '../../components/cfs/NotInZoho'
+import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 
-export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string }
+export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string; zoho_ref?: string | null }
 interface Note_ { id: string; kind: 'credit' | 'debit'; note_no: string; note_date: string; invoice_id: string | null; bill_id: string | null; partner_code: string | null; amount: number; gst: number; reason: string; status: 'pending' | 'approved' | 'rejected'; decided_by_name: string | null; created_by_name: string | null }
 interface Bill { id: string; bill_no: string; bill_date: string; vendor_name: string; vendor_id: string | null; job_order_id: string | null; partner_code: string | null; description: string | null; subtotal: number; gst: number; total: number; paid_amount: number; paid_on: string | null; due_date: string | null }
 
@@ -37,6 +41,13 @@ export function CfsInvoicesPage() {
   const due = (i: Inv) => i.status !== 'issued' ? 0 : i.total - i.paid_amount - approved(i.id)
   const live = invs.rows.filter((i) => i.status === 'issued')
   const showMargin = can('cfs.margin.view')
+  const admin = useIsAdminView()
+  const inTab = useInTab()
+  const [onlyNoZoho, setOnlyNoZoho] = useState(false)
+  const noZoho = live.filter((i) => !i.zoho_ref)
+  const unpaid = live.filter((i) => due(i) > 0.5)
+  const thisMonth = live.filter((i) => i.invoice_date.slice(0, 7) === todayIso().slice(0, 7))
+  const shown = onlyNoZoho ? noZoho : invs.rows
 
   const ageing = useMemo(() => {
     const m = new Map<string, number[]>()
@@ -70,15 +81,23 @@ export function CfsInvoicesPage() {
   const lastNo = (code: string) => invs.rows.filter((i) => i.partner_code === code).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.invoice_no
   return (
     <>
-      <PageHeader title="Sales invoices" subtitle="Numbers are typed by hand per CFS and never repeat. An issued invoice is frozen: cancel it with a reason or raise a note." actions={<>{can('cfs.notes.use') && <Button variant="secondary" onClick={() => setNoteOpen(true)}>+ Credit or debit note</Button>}{can('cfs.invoices.use') && <Button onClick={() => nav('/cfs/invoices/new')}>+ New invoice</Button>}</>} />
+      <PageHeader title="Sales invoices" subtitle="Numbers are typed per CFS. An issued invoice is frozen." actions={<>{can('cfs.notes.use') && <Button variant="secondary" onClick={() => setNoteOpen(true)}>+ Credit or debit note</Button>}{can('cfs.invoices.use') && <Button onClick={() => nav('/cfs/invoices/new')}>+ New invoice</Button>}</>} />
+      {!inTab && <FxHeroFigures>{[
+        <Stat key="m" label="Issued this month" value={invs.loading ? undefined : thisMonth.length} note={admin && !invs.loading ? `₹ ${inr(thisMonth.reduce((s2, i) => s2 + i.total, 0))}` : 'Tax invoices'} onClick={() => { setOnlyNoZoho(false); setTab('inv') }} />,
+        <Stat key="u" label="Waiting for payment" value={invs.loading ? undefined : unpaid.length} tone={unpaid.length ? 'warn' : undefined} note={admin && !invs.loading ? `₹ ${inr(unpaid.reduce((s2, i) => s2 + due(i), 0))} due` : 'Issued, not fully paid'} onClick={() => setTab('age')} />,
+        <Stat key="z" label="Not in Zoho yet" value={invs.loading ? undefined : noZoho.length} tone={noZoho.length ? 'accent' : undefined} note={noZoho.length ? 'Issued, no Zoho entry' : 'All booked in Zoho'} onClick={() => { setOnlyNoZoho(true); setTab('inv') }} />,
+        <Stat key="n" label="Notes to approve" value={notes.loading ? undefined : notes.rows.filter((n) => n.status === 'pending').length} note="Credit and debit notes" onClick={() => setTab('notes')} />,
+      ]}</FxHeroFigures>}
       <ErrorLine msg={err ?? invs.error} />
+      {noZoho.length > 0 && !inTab && <div className="mb-4 max-w-[720px]"><NotInZohoCard limit={3} onShowAll={() => { setOnlyNoZoho(true); setTab('inv') }} /></div>}
       <Pills value={tab} onChange={setTab} items={[{ key: 'inv', label: 'Invoices', n: invs.rows.length }, { key: 'notes', label: 'Credit and debit notes', n: notes.rows.length }, { key: 'age', label: 'Outstanding and payable' }, ...(showMargin ? [{ key: 'margin' as const, label: 'Margin (Admin)' }] : [])]} />
       {tab === 'inv' && (
         <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[13px] text-mut"><span>Last number: {['MSWC', 'DRT'].map((c) => `${c} ${lastNo(c) ?? 'none yet'}`).join(' · ')}</span>
             <ExportBar name="sales-invoices" headers={['Invoice', 'Date', 'CFS', 'Customer', 'Taxable', 'GST', 'Total', 'Paid', 'Due', 'Status']} rows={invs.rows.map((i) => [i.invoice_no, i.invoice_date, i.partner_code, i.customer_name, i.subtotal, i.cgst + i.sgst + i.igst, i.total, i.paid_amount, due(i), i.status])} /></div>
-          <Table head={['Invoice', 'Date', 'CFS', 'Customer', 'Total', 'Due', 'Status']} loading={invs.loading} empty="No invoices yet.">
-            {invs.rows.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{i.invoice_no}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.partner_code}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td><Td right>{inr(due(i))}</Td><Td><Chip tone={i.status === 'cancelled' ? 'red' : i.status === 'draft' ? 'gray' : due(i) <= 0.5 ? 'green' : 'amber'}>{i.status === 'cancelled' ? 'Cancelled' : i.status === 'draft' ? 'Draft' : due(i) <= 0.5 ? 'Paid' : 'Due'}</Chip></Td></Tr>)}
+          {onlyNoZoho && <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-mut">Showing the {noZoho.length} issued invoices not in Zoho yet.<button type="button" className="font-semibold text-accent hover:underline" onClick={() => setOnlyNoZoho(false)}>Show all</button></div>}
+          <Table head={['Invoice', 'Date', 'CFS', 'Customer', 'Total', 'Due', 'Status']} loading={invs.loading} empty={onlyNoZoho ? 'Every issued invoice is in Zoho.' : 'No invoices yet.'}>
+            {shown.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{i.invoice_no}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.partner_code}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td><Td right>{inr(due(i))}</Td><Td><Chip tone={i.status === 'cancelled' ? 'red' : i.status === 'draft' ? 'gray' : due(i) <= 0.5 ? 'green' : 'amber'}>{i.status === 'cancelled' ? 'Cancelled' : i.status === 'draft' ? 'Draft' : due(i) <= 0.5 ? 'Paid' : 'Due'}</Chip></Td></Tr>)}
           </Table>
         </>
       )}
@@ -163,7 +182,7 @@ export function CfsBillsPage() {
   }
   return (
     <>
-      <PageHeader title="Purchase bills" subtitle="Vendor bills for CFS handling, transport and the rest, linked to a job order so margin can be worked out." actions={<>{<ExportBar name="purchase-bills" headers={['Bill', 'Date', 'Vendor', 'Job order', 'Total', 'Paid']} rows={bills.rows.map((b) => [b.bill_no, b.bill_date, b.vendor_name, y.list.find((j) => j.id === b.job_order_id)?.jo_no ?? '', b.total, b.paid_amount])} />}{can('cfs.bills.use') && <Button onClick={() => setOpen(true)}>+ New bill</Button>}</>} />
+      <PageHeader title="Purchase bills" subtitle="Vendor bills, each linked to a job order." actions={<>{<ExportBar name="purchase-bills" headers={['Bill', 'Date', 'Vendor', 'Job order', 'Total', 'Paid']} rows={bills.rows.map((b) => [b.bill_no, b.bill_date, b.vendor_name, y.list.find((j) => j.id === b.job_order_id)?.jo_no ?? '', b.total, b.paid_amount])} />}{can('cfs.bills.use') && <Button onClick={() => setOpen(true)}>+ New bill</Button>}</>} />
       <ErrorLine msg={err ?? bills.error} />
       <Table head={['Bill', 'Date', 'Vendor', 'Job order', 'Total', 'Due', '']} loading={bills.loading} empty="No bills yet.">
         {bills.rows.map((b) => <Tr key={b.id}><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td>{y.list.find((j) => j.id === b.job_order_id)?.jo_no ?? ''}</Td><Td right>{inr(b.total)}</Td><Td right>{inr(b.total - b.paid_amount)}</Td><Td>{b.total - b.paid_amount > 0.5 && can('cfs.bills.use') && <Button size="sm" variant="secondary" onClick={() => pay(b)}>Record payment</Button>}</Td></Tr>)}

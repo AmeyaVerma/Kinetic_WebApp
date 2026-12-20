@@ -5,6 +5,7 @@ import './styles/glass.css' // RKS glass design (Ameya, 20 Dec); after index.css
 import './styles/bookings-journey.css' // RKS Bookings count cards in the hero (Ameya, 20 Dec, Option C)
 import './styles/rks-cards.css' // RKS card kit: hero figures, a page's one route card, to-do lists, week strip, split bars, meters (21 Dec)
 import './styles/fedrex-glass.css' // Fedrex: the same glass layout in the Fedrex logo colours (20 Dec)
+import './styles/fedrex-cards.css' // Fedrex cards: road route on Job orders, to-do, split bar, week strip, meters (Ameya, 21 Dec)
 import './styles/full-width.css' // RKS and Fedrex use the whole screen at any width (Siddharth, 20 Dec); after glass.css so it wins
 import './styles/auth-glass.css' // sign-in pages and the company picker in the glass look (Siddharth, 20 Dec)
 import './styles/motion.css' // RKS animations (Siddharth's 60, 20 Dec); RKS only, off under reduce motion

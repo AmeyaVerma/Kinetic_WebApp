@@ -9,7 +9,9 @@ import { askText } from '../../components/ui/askText'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { useCfsTenant, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { containerServices, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
-import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Table, Td, Tile, Tr, useCan } from '../../components/cfs/ui'
+import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { Stat } from '../../components/ops/ui'
+import { FxHeroFigures } from '../../components/cfs/FxCards'
 
 /** Writes one container change and one history line, so who/when/what is always kept. */
 function useStep() {
@@ -45,7 +47,12 @@ export function CfsPipelinePage() {
   }
   return (
     <>
-      <PageHeader title="Pipeline" subtitle="Containers expected, by ETA. Enter the port-in date when the container reaches the port." actions={<ExportBar name="pipeline" headers={[...cols, 'ETA']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.jo.eta])} />} />
+      <PageHeader title="Pipeline" subtitle="Boxes expected, by ETA." actions={<ExportBar name="pipeline" headers={[...cols, 'ETA']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.jo.eta])} />} />
+      <FxHeroFigures>{[
+        <Stat key="a" label="In the pipeline" value={y.loading ? undefined : y.pipeline.length} note={`${new Set(y.pipeline.map((r) => r.jo.id)).size} job orders`} onClick={() => setF('all')} />,
+        <Stat key="s" label={`Due in ${y.ahead} days`} value={y.loading ? undefined : y.arriving.length} note="Boxes by ETA" onClick={() => setF('soon')} />,
+        <Stat key="l" label="ETA passed" value={y.loading ? undefined : y.pipeline.filter((r) => (days(r) ?? 0) < 0).length} tone={y.pipeline.some((r) => (days(r) ?? 0) < 0) ? 'danger' : undefined} note="No port-in date yet" onClick={() => setF('late')} />,
+      ]}</FxHeroFigures>
       <ErrorLine msg={err ?? y.error} />
       <Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: y.pipeline.length }, { key: 'soon', label: `Next ${y.ahead} days`, n: y.arriving.length }, { key: 'late', label: 'ETA passed', n: y.pipeline.filter((r) => (days(r) ?? 0) < 0).length }]} />
       <Table head={[...cols, 'ETA', 'In', '']} loading={y.loading} empty="Nothing in the pipeline.">
@@ -72,7 +79,12 @@ export function CfsPortPage() {
   }
   return (
     <>
-      <PageHeader title="Port pendency" subtitle={`Containers at the port, not yet in the CFS. Red after ${y.redDays} days. The CFS IN date is day 1 of the free days.`} actions={<ExportBar name="port-pendency" headers={[...cols, 'Port in', 'Days at port']} rows={y.port.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.port_in_date, age(r)])} />} />
+      <PageHeader title="Port pendency" subtitle={`Boxes at the port, not yet in the CFS. Red after ${y.redDays} days.`} actions={<ExportBar name="port-pendency" headers={[...cols, 'Port in', 'Days at port']} rows={y.port.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.port_in_date, age(r)])} />} />
+      <FxHeroFigures>{[
+        <Stat key="a" label="At the port" value={y.loading ? undefined : y.port.length} note="Not yet in the CFS" />,
+        <Stat key="r" label={`Over ${y.redDays} days`} value={y.loading ? undefined : y.port.filter((r) => (daysBetween(r.c.port_in_date, y.today) ?? 0) > y.redDays).length} tone={y.port.some((r) => (daysBetween(r.c.port_in_date, y.today) ?? 0) > y.redDays) ? 'danger' : undefined} note="Port pendency running" />,
+        <Stat key="p" label="Coming next" value={y.loading ? undefined : y.arriving.length} note={`Due in ${y.ahead} days`} to="/cfs/pipeline" />,
+      ]}</FxHeroFigures>
       <ErrorLine msg={err ?? y.error} />
       <Table head={[...cols, 'Port in', 'At port', 'CFS IN date', 'Free days', '']} loading={y.loading} empty="No container is waiting at the port.">
         {y.port.map((r) => (
@@ -92,9 +104,14 @@ export function CfsInCfsPage() {
   const dayNo = (r: YardRow) => (daysBetween(r.c.cfs_in_date, y.today) ?? 0) + 1
   return (
     <>
-      <PageHeader title="In CFS" subtitle="Cargo inside the CFS. Free days count from the CFS IN date as day 1." actions={<ExportBar name="in-cfs" headers={[...cols, 'CFS IN', 'Day', 'Free days left']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.cfs_in_date, dayNo(r), y.fd(r)?.left ?? ''])} />} />
+      <PageHeader title="In CFS" subtitle="The CFS IN date is day 1 of the free days." actions={<ExportBar name="in-cfs" headers={[...cols, 'CFS IN', 'Day', 'Free days left']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.cfs_in_date, dayNo(r), y.fd(r)?.left ?? ''])} />} />
       <ErrorLine msg={y.error} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3"><Tile label="In CFS now" value={y.inCfs.length} sub={`${y.teu} TEU`} /><Tile label="Free days ending" value={y.freeEnding.length} tone="amber" sub={`within ${y.alertDays} days`} /><Tile label="Long outstanding" value={y.longOut.length} tone="red" sub={`over ${y.longDays} days`} /></div>
+      <FxHeroFigures>{[
+        <Stat key="a" label="In CFS now" value={y.loading ? undefined : y.inCfs.length} note={`${y.teu} TEU`} onClick={() => setF('all')} />,
+        <Stat key="e" label="Free days ending" value={y.loading ? undefined : y.freeEnding.length} tone={y.freeEnding.length ? 'warn' : undefined} note={`Within ${y.alertDays} days`} onClick={() => setF('ending')} />,
+        <Stat key="o" label="Past free days" value={y.loading ? undefined : y.inCfs.filter((r) => (y.fd(r)?.left ?? 0) < 0).length} tone={y.inCfs.some((r) => (y.fd(r)?.left ?? 0) < 0) ? 'danger' : undefined} note="Ground rent running" onClick={() => setF('over')} />,
+        <Stat key="l" label="Long outstanding" value={y.loading ? undefined : y.longOut.length} tone={y.longOut.length ? 'danger' : undefined} note={`Over ${y.longDays} days`} onClick={() => setF('long')} />,
+      ]}</FxHeroFigures>
       <Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: y.inCfs.length }, { key: 'ending', label: 'Free days ending', n: y.freeEnding.length }, { key: 'over', label: 'Free days over', n: y.inCfs.filter((r) => (y.fd(r)?.left ?? 0) < 0).length }, { key: 'long', label: 'Long outstanding', n: y.longOut.length }]} />
       <Table head={[...cols, 'CFS IN', 'Day', 'Free days', 'Customs']} loading={y.loading} empty="Nothing in the CFS.">
         {rows.map((r) => { const d = y.fd(r); return (
@@ -131,7 +148,12 @@ export function CfsCustomsPage() {
 
   return (
     <>
-      <PageHeader title="Customs status" subtitle="Set RMS, Examine and Scan for each container. These choices draft the invoice lines." actions={<ExportBar name="customs-status" headers={[...cols, 'RMS', 'Examine', 'Scan', 'Status']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.rms ? 'Y' : '', r.c.below25 ? 'below 25%' : r.c.above25 ? 'above 25%' : '', r.c.scan_type, r.c.customs_status ?? ''])} />} />
+      <PageHeader title="Customs status" subtitle="RMS, exam and scan per box. These draft the invoice lines." actions={<ExportBar name="customs-status" headers={[...cols, 'RMS', 'Examine', 'Scan', 'Status']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.rms ? 'Y' : '', r.c.below25 ? 'below 25%' : r.c.above25 ? 'above 25%' : '', r.c.scan_type, r.c.customs_status ?? ''])} />} />
+      <FxHeroFigures>{[
+        <Stat key="t" label="Not cleared" value={y.loading ? undefined : y.inCfs.filter((r) => r.c.customs_status !== 'Cleared').length} tone={y.customsPending.length ? 'warn' : undefined} note="Inside the CFS" onClick={() => setF('todo')} />,
+        <Stat key="x" label="Examined or scanned" value={y.loading ? undefined : y.inCfs.filter((r) => r.c.below25 || r.c.above25 || r.c.scan_done).length} note="Charges go to the draft invoice" onClick={() => setF('all')} />,
+        <Stat key="c" label="Cleared, not out" value={y.loading ? undefined : y.cleared.length} note="Ready for delivery" to="/cfs/out" />,
+      ]}</FxHeroFigures>
       <ErrorLine msg={err ?? y.error} />
       <Note>RMS blocks Examine. Examine is None, below 25% or above 25%. Scan is NA (none), D scan or M scan. Each container is set on its own.</Note>
       <Pills value={f} onChange={setF} items={[{ key: 'todo', label: 'Not cleared', n: y.inCfs.filter((r) => r.c.customs_status !== 'Cleared').length }, { key: 'all', label: 'All in CFS', n: y.inCfs.length }]} />
@@ -245,7 +267,12 @@ export function CfsOutPage() {
 
   return (
     <>
-      <PageHeader title="CFS OUT" subtitle="Delivery documents, NOC for gate pass, then gate out. CFS OUT is blocked until the steps before it are done." />
+      <PageHeader title="CFS OUT" subtitle="Documents, gate pass NOC, then gate out." />
+      <FxHeroFigures>{[
+        <Stat key="w" label="Waiting for delivery" value={y.loading ? undefined : jos.length} note="Job orders with cargo in CFS" />,
+        <Stat key="m" label="Gated out this month" value={y.loading ? undefined : y.out.filter((r) => r.c.cfs_out_date?.slice(0, 7) === y.today.slice(0, 7)).length} note="Boxes" />,
+        ...(can('cfs.unbilled.view') ? [<Stat key="n" label="Out, not invoiced" value={y.loading ? undefined : y.outNotInvoiced.length} tone={y.outNotInvoiced.length ? 'warn' : undefined} note="Gated out, no tax invoice" to="/cfs/reports" />] : []),
+      ]}</FxHeroFigures>
       <ErrorLine msg={err ?? y.error} />
       <div className="grid gap-5 xl:grid-cols-[320px_1fr]">
         <Card title="Job orders with cargo in CFS" pad={false}>

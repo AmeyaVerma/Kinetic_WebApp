@@ -260,9 +260,9 @@ export function CfsJobOrderPage() {
       <section className="fx-card m-rise mb-5 rounded-[16px] border border-line bg-card p-5 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[12.5px] text-mut"><Link to="/cfs/job-orders" className="hover:underline">Job orders</Link> / {jo?.jo_no ?? 'New'}</p>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h2 className="text-[20px] font-bold tracking-[-0.01em] text-ink">{jo?.jo_no ?? 'New job order'}</h2>
+            {/* UI review (Ameya, 21 Dec): the job order number is already the page title in the band above, so this card no longer repeats it */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Link to="/cfs/job-orders" className="mr-1 text-[13px] text-mut hover:underline">← Job orders</Link>
               {jo && <Chip tone={cancelled ? 'gray' : jo.hold ? 'amber' : stageTone(stage)}>{cancelled ? 'Cancelled' : jo.hold ? 'On hold' : jo.status === 'draft' ? 'Draft' : stage}</Chip>}
               {jo && <Chip tone="blue" dot={false}>{jo.jo_type}</Chip>}
               {f.partner_code && <Chip dot={false}>{f.partner_code} CFS</Chip>}
@@ -276,7 +276,7 @@ export function CfsJobOrderPage() {
             <LifecycleVesselLine stepsDone={sum.done} totalSteps={sum.total} optionalSteps={steps.filter((x) => x.optional).length} mode="sea"
               status={cancelled ? 'cancelled' : jo.hold ? 'hold' : lateDays ? 'overdue' : 'normal'} originLabel={jo.port_of_loading ?? 'Port of loading'} destinationLabel={f.partner_code ? `${f.partner_code} CFS` : 'CFS'}
               currentStepName={sum.current?.name ?? null} nextStepName={sum.next?.name ?? null} holdReason={jo.hold_reason} cancelledReason={(jo as JobOrder & { cancel_reason?: string | null }).cancel_reason ?? null}
-              overdueDays={lateDays} onOverdueClick={() => go('lifecycle')} nameLateStep compact vehicle="container" />
+              overdueDays={lateDays} onOverdueClick={() => go('lifecycle')} nameLateStep compact vehicle="truck" />
           </div>
         )}
       </section>

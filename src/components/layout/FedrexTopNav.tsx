@@ -13,7 +13,8 @@ import { useDismiss } from '../../lib/useDismiss'
 
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
 
-/** A titled group (Yard, Billing, Control) as one button with a dropdown; the button names the page you are on when it is in the group (same as RKS). */
+/** A titled group (Yard, Billing, Control) as one button with a dropdown. It keeps the group's name and is highlighted while you are on one of its pages
+ *  (UI review fix 9, Ameya 21 Dec: the label no longer changes to the page name, so "Yard" or "Billing" never disappears). */
 function FxGroup({ title, items }: { title: string; items: FxItem[] }) {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
@@ -26,7 +27,7 @@ function FxGroup({ title, items }: { title: string; items: FxItem[] }) {
   return (
     <div ref={box} className="relative shrink-0">
       <button ref={btn} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`rks-nav-link ${current ? 'is-active' : ''}`}>
-        {current ? current.label : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        {title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div role="menu" style={spot} className="z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card">

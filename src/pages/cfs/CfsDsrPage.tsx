@@ -73,7 +73,7 @@ export function CfsDsrPage() {
   const n = (s: Stage) => live.filter((r) => s === 'all' || where(r) === s).filter((r) => !cust || r.jo.customer_name === cust).length
   return (
     <>
-      <PageHeader title="DSR" subtitle="Daily status of every box on a live job order. Closed jobs drop off by themselves."
+      <PageHeader title="DSR" subtitle="Every box on a live job order."
         actions={<><Button variant="secondary" size="sm" onClick={office}>Excel (office)</Button><Button variant="secondary" size="sm" onClick={customerSheet}>Customer sheet</Button><Button variant="secondary" size="sm" onClick={() => window.print()}>PDF</Button></>} />
       <ErrorLine msg={err ?? y.error} />
       {noCols && <Note tone="amber">DSR remarks need the Fedrex database update (SQL 2240). The rest of the DSR works now.</Note>}

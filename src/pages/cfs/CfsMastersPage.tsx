@@ -90,7 +90,7 @@ export function CfsMastersPage() {
   if (!tabs.length) return <NoAccess what="masters" />
   return (
     <>
-      <PageHeader title="Masters and tariffs" subtitle="Customers, vendors and items come from Zoho and keep their Zoho ID. CHA, shipper, consignee, shipping line and vessel are added from the job order. Tariffs are per customer and CFS." />
+      <PageHeader title="Masters and tariffs" subtitle="Customers, vendors and items from Zoho; tariffs per customer and CFS." />
       <div className="mb-5"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>
       {active === 'customers' && <Browse table="cfs_customers" search={['name', 'gstin', 'city']} cols={[{ k: 'name', label: 'Customer' }, { k: 'gstin', label: 'GSTIN' }, { k: 'city', label: 'City' }, { k: 'state', label: 'State' }, { k: 'zoho_id', label: 'Zoho ID' }, { k: 'status', label: 'Status' }]} />}
       {active === 'vendors' && <Browse table="cfs_vendors" search={['name', 'gstin', 'city']} cols={[{ k: 'name', label: 'Vendor' }, { k: 'gstin', label: 'GSTIN' }, { k: 'tds_pct', label: 'TDS %', right: true }, { k: 'tds_section', label: 'TDS section' }, { k: 'city', label: 'City' }, { k: 'status', label: 'Status' }]} />}
