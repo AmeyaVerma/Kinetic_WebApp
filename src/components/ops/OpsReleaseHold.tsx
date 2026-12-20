@@ -15,7 +15,8 @@ import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
 
 type Show = '' | 'hold' | 'release'
 
-export function OpsReleaseHold({ onCount }: { onCount?: (n: number) => void }) {
+// 20 Dec (Bookings count cards): the rows go up too, so the Bookings panel's Release BL card stays in step
+export function OpsReleaseHold({ onCount }: { onCount?: (n: number, rows: ReleaseHoldRow[]) => void }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [rows, setRows] = useState<ReleaseHoldRow[] | null>(null)
@@ -26,7 +27,7 @@ export function OpsReleaseHold({ onCount }: { onCount?: (n: number) => void }) {
     const r = await loadReleaseHold()
     setErr(r.error ? `Could not load the list: ${r.error}` : '')
     setRows(r.rows)
-    onCount?.(r.rows.length)
+    if (!r.error) onCount?.(r.rows.length, r.rows)
   }, [onCount])
   useEffect(() => { void load() }, [load])
 

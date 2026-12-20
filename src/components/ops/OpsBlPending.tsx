@@ -21,7 +21,8 @@ import { RELEASE_TYPES, fileLabel, fileNeeded, loadBlPending, markBl, markLabel,
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png'
 type Dir = '' | 'Export' | 'Import'
 
-export function OpsBlPending({ onCount }: { onCount?: (n: number) => void }) {
+// 20 Dec (Bookings count cards): the rows go up too, so the Bookings panel's BL pending card stays in step after a row is marked
+export function OpsBlPending({ onCount }: { onCount?: (n: number, rows: BlPendingRow[]) => void }) {
   const navigate = useNavigate()
   const access = useAccess()
   const canMark = access.can('rb.lifecycle.use')
@@ -36,7 +37,7 @@ export function OpsBlPending({ onCount }: { onCount?: (n: number) => void }) {
     const r = await loadBlPending()
     setErr(r.error ? `Could not load the BL pending list: ${r.error}` : '')
     setRows(r.rows)
-    onCount?.(r.rows.length)
+    if (!r.error) onCount?.(r.rows.length, r.rows)
   }, [onCount])
   useEffect(() => { void load() }, [load])
   useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(''), 5000); return () => window.clearTimeout(t) }, [note])
