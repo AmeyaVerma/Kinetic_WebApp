@@ -224,38 +224,31 @@ html.reduce-motion :is(.sd-auth, .sd-pick)::before, html.reduce-motion :is(.sd-a
   -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%); }
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
-   Sign-in to company picker, a clear move (Siddharth 20 Dec, 3:44 PM: "add an animation from the login screen to the company chooser,
-   it should be noticeable"; 3:47 PM "i cant see it": the first try faded the whole picker page in from nothing, and the sign-in copy sat
-   inside that page, so it was never seen). Now, about 1.3 s:
-   - the sign-in screen stays up while the app loads, its button reading "Signed in" with a tick (SignInHold);
-   - the sign-in card tilts back, lifts and shrinks away into a blur, the headline rises off, the globe swings out of the corner;
-   - the sign-in background thins out to the picker's own gradient underneath;
-   - the "Choose a company" title drops in, then the three cards rise from below one after another and settle with a small overshoot.
-   Transform, opacity and blur only; none of it under reduce motion (index.css keeps a short fade there).
+   Sign-in to company picker (Siddharth 20 Dec: 3:44 PM "it should be noticeable"; 3:47 PM "i cant see it";
+   3:58 PM "it is very slow and weird, almost glitchy"). Lean version, about 0.8 s, transform and opacity only:
+   - no blur, tilt or overshoot in any keyframe; no frosted (backdrop) blur and no moving glows while it plays, the parts that stuttered;
+   - the sign-in card slides up and fades, the headline and globe fade, the sign-in background fades to the picker underneath;
+   - the title settles in and the three cards slide up one after another, then the frosted glass comes back.
+   Nothing under reduce motion (index.css keeps a short fade there).
    ───────────────────────────────────────────────────────────────────────────────────────────── */
-.sd-intro-ghost { pointer-events: none; perspective: 1200px; }
+.sd-intro-ghost { pointer-events: none; }
+.sd-intro-ghost .sd-auth::before, .sd-intro-ghost .sd-auth::after { animation: none !important; }
+.sd-intro-ghost .sd-auth-card, .sd-intro-ghost .sd-globe-glass,
+.chooser.sd-intro .chooser-card-pearl { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.sd-hold .sd-auth-card { animation: none; }
 @media (prefers-reduced-motion: no-preference) {
-  html:not(.reduce-motion) .sd-intro-ghost > .sd-auth { animation: sd-ghost-out 1000ms ease both; }
-  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-card { animation: sd-card-away 700ms cubic-bezier(0.5, 0, 0.2, 1) 120ms both; transform-origin: 50% 30%; }
-  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-head { animation: sd-head-away 560ms cubic-bezier(0.5, 0, 0.2, 1) 60ms both; }
-  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-globe { animation: sd-globe-away 900ms cubic-bezier(0.5, 0, 0.2, 1) both; }
-  html:not(.reduce-motion) .sd-intro-ghost header { animation: sd-head-away 500ms ease 100ms both; }
+  html:not(.reduce-motion) .sd-intro-ghost .sd-auth { animation: sd-fade-out 420ms ease 160ms both; }
+  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-card { animation: sd-card-away 380ms cubic-bezier(0.4, 0, 1, 1) both; will-change: transform, opacity; }
+  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-head,
+  html:not(.reduce-motion) .sd-intro-ghost header { animation: sd-head-away 300ms ease-in both; will-change: transform, opacity; }
+  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-globe { animation: sd-fade-out 260ms ease both; }
   html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero h1,
-  html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero .sd-pick-sub { animation: sd-title-in 620ms cubic-bezier(0.2, 0.8, 0.2, 1) 260ms both; }
-  html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero .sd-pick-sub { animation-delay: 340ms; }
-  html:not(.reduce-motion) .chooser.sd-intro .card-rise { animation: sd-pick-rise 780ms cubic-bezier(0.18, 1.15, 0.35, 1) both; transform-origin: 50% 100%; }
+  html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero .sd-pick-sub { animation: sd-title-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1) 220ms both; }
+  html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero .sd-pick-sub { animation-delay: 270ms; }
+  html:not(.reduce-motion) .chooser.sd-intro .card-rise { animation: sd-pick-rise 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both; will-change: transform, opacity; }
 }
-@keyframes sd-ghost-out { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes sd-card-away {
-  0% { opacity: 1; transform: none; filter: none; }
-  30% { opacity: 1; transform: translateY(8px) scale(1.03); filter: none; }
-  100% { opacity: 0; transform: translateY(-140px) scale(0.72) rotateX(28deg); filter: blur(12px); }
-}
-@keyframes sd-head-away { to { opacity: 0; transform: translateY(-60px); filter: blur(6px); } }
-@keyframes sd-globe-away { to { opacity: 0; transform: translate(22vmin, 24vmin) scale(1.3) rotate(18deg); } }
-@keyframes sd-title-in { from { opacity: 0; transform: translateY(-28px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes sd-pick-rise {
-  from { opacity: 0; transform: translateY(160px) scale(0.86) rotateX(14deg); filter: blur(10px); }
-  60% { opacity: 1; filter: none; }
-  to { opacity: 1; transform: none; filter: none; }
-}
+@keyframes sd-fade-out { to { opacity: 0; } }
+@keyframes sd-card-away { to { opacity: 0; transform: translate3d(0, -70px, 0) scale(0.94); } }
+@keyframes sd-head-away { to { opacity: 0; transform: translate3d(0, -30px, 0); } }
+@keyframes sd-title-in { from { opacity: 0; transform: translate3d(0, -16px, 0); } to { opacity: 1; transform: none; } }
+@keyframes sd-pick-rise { from { opacity: 0; transform: translate3d(0, 56px, 0); } to { opacity: 1; transform: none; } }

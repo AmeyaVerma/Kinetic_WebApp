@@ -46,8 +46,8 @@ export function CompanyChooserPage() {
   // and the cards drop their entry animation once it has played, so hover lift and the pick zoom work again.
   const [intro] = useState(() => ghost && !still)
   const [settled, setSettled] = useState(false)
-  useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 1100); return () => clearTimeout(t) }, [ghost])
-  useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 1900 : 900); return () => clearTimeout(t) }, [intro])
+  useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 620); return () => clearTimeout(t) }, [ghost])
+  useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 1000 : 900); return () => clearTimeout(t) }, [intro])
 
   // the square mark of each company the person belongs to, signed for a short time
   useEffect(() => {
@@ -136,7 +136,7 @@ export function CompanyChooserPage() {
 
   return (
     <>
-    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${intro ? 'sd-intro' : ''}`}>
+    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${intro && !settled ? 'sd-intro' : ''}`}>
       {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): one gradient across the page, the cards are frosted glass on it. */}
       <div className="sd-pick-hero">
         <header className="sd-pick-bar mx-auto flex h-16 w-full max-w-[1480px] shrink-0 items-center justify-between gap-3 px-5 text-sm font-semibold md:px-10">
@@ -165,7 +165,7 @@ export function CompanyChooserPage() {
                 aria-disabled={!c.live}
                 onClick={() => open(c)}
                 className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
-                style={settled ? undefined : { animationDelay: intro ? `${380 + i * 140}ms` : `${i * 100}ms` }}
+                style={settled ? undefined : { animationDelay: intro ? `${240 + i * 80}ms` : `${i * 100}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
                 {/* Siddharth 20 Dec 3:43 PM: "remove the logos from the cards"; the row keeps the lock and the Last used chip */}
