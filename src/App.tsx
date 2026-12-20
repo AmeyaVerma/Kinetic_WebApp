@@ -3,7 +3,9 @@ import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { NewVersionWatch } from './lib/appVersion'
-import { lazy, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { justSignedIn } from './lib/authTransition'
+import { SignInHold } from './components/ui/SignInHold'
 import { Layout } from './components/layout/Layout'
 import { Guard } from './components/layout/RouteGuard'
 const FreeDaysMrPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.FreeDaysMrPage })))
@@ -116,7 +118,8 @@ const CfsHome = lazy(() => import('./pages/cfs/CfsF9').then((m) => ({ default: m
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
 const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
 import { MfaGate } from './components/auth/MfaGate'
-const CompanyChooserPage = lazy(() => import('./pages/CompanyChooserPage').then((m) => ({ default: m.CompanyChooserPage })))
+const loadChooser = () => import('./pages/CompanyChooserPage')
+const CompanyChooserPage = lazy(() => loadChooser().then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const MySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.MySettingsPage })))
 const ExternalPortal = lazy(() => import('./pages/ExternalPortal').then((m) => ({ default: m.ExternalPortal })))
@@ -236,7 +239,8 @@ export default function App() {
   }
 
   // Signed in, but an Admin hasn't approved + assigned a role yet
-  if (profileStatus === null && !profileLoaded) return <BootLoading />
+  // Siddharth 20 Dec: straight after a sign-in the sign-in screen stays up (button reads Signed in) instead of a loading screen
+  if (profileStatus === null && !profileLoaded) return justSignedIn() ? <SignInHold /> : <BootLoading />
   // an employee whose KYC is not approved sees only the KYC screen (the database refuses everything else for them)
   if (profileStatus === 'Pending KYC' || profileStatus === 'Rejected') {
     return <KycScreen onSignOut={signOut} />
@@ -260,7 +264,7 @@ export default function App() {
      shell loads. Customers and agents skip it entirely — their portal is
      scoped to their own shipments, not to a company workspace. */
   if (!isExternal(user.role)) {
-    if (companiesLoading) return <BootLoading text="Loading your companies…" />
+    if (companiesLoading) return justSignedIn() ? <SignInHold /> : <BootLoading text="Loading your companies…" />
     if (companies.length === 0) {
       // 18 Dec (shared): a failed load is not "No company access"; it offers a Retry
       if (companiesError) return <CompaniesLoadFailed onSignOut={signOut} />
@@ -269,7 +273,7 @@ export default function App() {
     // S3 (4): kinetic.shippingdesk.in opened by someone who is not Kinetic staff
     if (wrongAddress) return <WrongAddressScreen company={wrongAddress} own={companies.map((c) => c.kind!)} onSignOut={signOut} />
     if (!activeCompanyId) {
-      return <CompanyChooserPage />
+      return <Suspense fallback={justSignedIn() ? <SignInHold /> : <BootLoading />}><CompanyChooserPage /></Suspense>
     }
   }
 

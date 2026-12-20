@@ -80,3 +80,7 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 3:44 PM IST, his words: "add an animation from the login screen to the company chooser, it should be noticeable": after sign-in the drawn-again
   sign-in page (ghost) keeps its card and headline lifting up 56 px, shrinking to 86% and blurring out, the globe drifting off the corner, then
   the three cards rise from 72 px lower and 90% size, unblurring, 110 ms apart (start 300 ms). About 1 s. Off under reduce motion.
+
+## 20 Dec, 3:47 PM: "i cant see it" (sign-in to picker move)
+- Cause: the picker page itself faded in from opacity 0 (class chooser-in, 300 ms delay) and the sign-in copy was drawn inside it, so the copy was invisible; a plain "Loading your companies…" screen also sat between sign-in and picker.
+- Fix: App shows SignInHold (sign-in screen, button "Signed in" with a tick) while profile/companies/chooser code load right after a sign-in (authTransition.justSignedIn); LoginPage prefetches the chooser chunk; the copy is now a sibling of the page (.sd-intro-ghost); card tilts back and flies up into a blur, globe swings off, title drops in, cards rise with a small overshoot (~1.3 s). Cards drop card-rise after it plays so hover lift and the pick zoom work.

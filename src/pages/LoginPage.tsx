@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, Mail } from 'lucide-react'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
 import { markSignedIn } from '../lib/authTransition'
@@ -45,6 +45,8 @@ function openHomeAfterSignIn() {
 type Mode = 'signin' | 'forgot'
 
 export function LoginPage() {
+  // Siddharth 20 Dec: the company chooser's code is fetched while the sign-in is open, so nothing blank sits between sign-in and the cards
+  useEffect(() => { void import('./CompanyChooserPage') }, [])
   const { signIn, sendPasswordReset } = useAuthStore()
   const [mode, setMode] = useState<Mode>('signin')
   const [who, setWho] = useState('')
