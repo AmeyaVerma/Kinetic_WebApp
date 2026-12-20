@@ -18,7 +18,7 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useCfsTenant, useConfig, usePartners, useRows, stageOf, stageTone, validContainer, cleanContainer, fmtDate, fmtDT, freeDays, daysBetween, todayIso, type Container, type JobOrder, type Partner } from '../../lib/cfs/core'
 import { buildMail, mailKindOf, REQUIRED_FILES, FILE_KINDS, type MailKind } from '../../lib/cfs/mail'
-import { AddNameModal, AddPartyModal, AddVoyageModal, MasterPick, usePartyOpts, type Voyage } from '../../components/cfs/Pickers'
+import { AddLookupModal, AddNameModal, AddPartyModal, AddVoyageModal, AddZohoPartyModal, MasterPick, Pick, usePartyOpts, type Voyage } from '../../components/cfs/Pickers'
 import { Area, Card, Chip, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
 
 interface CRow { id?: string; container_no: string; size: string; cargo: string; seal_no: string; weight: string; packages: string; delivery_type: string; err?: string }
@@ -60,7 +60,11 @@ export function CfsJobOrderPage() {
   const [loaded, setLoaded] = useState(isNew)
   const [typeOpen, setTypeOpen] = useState(false)
   const [mailOpen, setMailOpen] = useState(false)
-  const [adding, setAdding] = useState<null | 'cha' | 'shipper' | 'consignee' | 'line' | 'vessel' | 'voyage'>(null)
+  const [adding, setAdding] = useState<null | 'cha' | 'shipper' | 'consignee' | 'line' | 'vessel' | 'voyage' | 'customer'>(null)
+  // 20 Dec: what was typed in the picker, so the add form opens with it filled in; the container row the size or cargo is being added for
+  const [addText, setAddText] = useState('')
+  const [addLk, setAddLk] = useState<null | { kind: 'size' | 'cargo'; row: number; text: string }>(null)
+  const startAdd = (k: NonNullable<typeof adding>) => (t: string) => { setAddText(t); setAdding(k) }
   const cha = usePartyOpts('cha'); const shipper = usePartyOpts('shipper'); const consignee = usePartyOpts('consignee')
   const lines = useRows<{ id: string; name: string; active: boolean }>('cfs_lines', { order: 'name', asc: true, limit: 2000 })
   const vessels = useRows<{ id: string; name: string; active: boolean }>('cfs_vessels', { order: 'name', asc: true, limit: 3000 })
@@ -293,26 +297,26 @@ export function CfsJobOrderPage() {
         {show('details') && (<>
           <Card title="Job order" right={jo ? `Saved ${fmtDT(jo.updated_at)}` : 'Not saved yet'}>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Lab label="CFS (choose first)"><Select value={f.partner_code} disabled={locked || !!jo?.mailed_at} onChange={(e) => set('partner_code', e.target.value)}><option value="">Choose…</option>{partners.rows.filter((p) => p.active).map((p) => <option key={p.code} value={p.code}>{p.code} CFS</option>)}</Select></Lab>
+              <Lab label="CFS (choose first)"><Pick noun="CFS" none="Choose…" value={f.partner_code} disabled={locked || !!jo?.mailed_at} onChange={(v) => set('partner_code', v)} opts={partners.rows.filter((p) => p.active).map((p) => ({ id: p.code, name: `${p.code} CFS` }))} addNote="A CFS is added in Settings, with its address and mail list." /></Lab>
               <Lab label="Source">{isNew ? <Select value={source} onChange={(e) => setSource(e.target.value as 'BL' | 'EDI')}><option value="BL">BL (DPD or Non-DPD)</option><option value="EDI">EDI (Enbloc)</option></Select> : <Input disabled value={source === 'EDI' ? 'EDI file attached' : 'BL'} />}</Lab>
               <Lab label="Type (segregation)">{isNew ? (source === 'EDI' ? <Input disabled value="Enbloc" /> : <Select value={f.jo_type} onChange={(e) => set('jo_type', e.target.value)}><option>DPD</option><option>Non-DPD</option></Select>) : <Input disabled value={jo?.jo_type ?? ''} />}</Lab>
-              <MasterPick label="Customer" wide disabled={locked} value={f.customer_name} opts={customers.rows.map((c) => ({ id: c.id, name: c.name, sub: c.gstin ?? undefined }))} hint={customers.rows.find((c) => c.name === f.customer_name)?.gstin ?? undefined} onPick={(_id, n) => set('customer_name', n)} />
-              <MasterPick label="CHA" disabled={locked} value={f.cha} opts={cha.opts} onPick={(id, n) => setF((p) => ({ ...p, cha: n, cha_id: id }))} onAdd={() => setAdding('cha')} />
+              <MasterPick label="Customer" wide disabled={locked} value={f.customer_name} opts={customers.rows.map((c) => ({ id: c.id, name: c.name, sub: c.gstin ?? undefined }))} hint={customers.rows.find((c) => c.name === f.customer_name)?.gstin ?? undefined} onPick={(_id, n) => set('customer_name', n)} onAdd={startAdd('customer')} noun="customer" />
+              <MasterPick label="CHA" disabled={locked} value={f.cha} opts={cha.opts} onPick={(id, n) => setF((p) => ({ ...p, cha: n, cha_id: id }))} onAdd={startAdd('cha')} />
               <Lab label="BL number"><Input disabled={locked} value={f.bl_no} onChange={(e) => set('bl_no', e.target.value)} /></Lab>
               <Lab label="BL date"><Input type="date" disabled={locked} value={f.bl_date} onChange={(e) => set('bl_date', e.target.value)} /></Lab>
               <Lab label="EDI reference"><Input disabled={locked} value={f.edi_ref} onChange={(e) => set('edi_ref', e.target.value)} /></Lab>
-              <MasterPick label="Shipping line" disabled={locked} value={f.line} opts={lines.rows.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }))} onPick={(id, n) => setF((p) => ({ ...p, line: n, line_id: id }))} onAdd={() => setAdding('line')} />
-              <MasterPick label="Vessel" disabled={locked} value={f.vessel} opts={vessels.rows.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }))} onPick={(id, n) => setF((p) => ({ ...p, vessel: n, vessel_id: id, ...(id !== p.vessel_id ? { voyage: '', voyage_id: '' } : {}) }))} onAdd={() => setAdding('vessel')} />
+              <MasterPick label="Shipping line" disabled={locked} value={f.line} opts={lines.rows.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }))} onPick={(id, n) => setF((p) => ({ ...p, line: n, line_id: id }))} onAdd={startAdd('line')} />
+              <MasterPick label="Vessel" disabled={locked} value={f.vessel} opts={vessels.rows.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }))} onPick={(id, n) => setF((p) => ({ ...p, vessel: n, vessel_id: id, ...(id !== p.vessel_id ? { voyage: '', voyage_id: '' } : {}) }))} onAdd={startAdd('vessel')} />
               <MasterPick label="Voyage" disabled={locked || !f.vessel_id} value={f.voyage} opts={voyages.rows.filter((v) => v.vessel_id === f.vessel_id).map((v) => ({ id: v.id, name: v.voyage }))} hint="ETA, IGM number and IGM date come from this voyage, and stay in step when the voyage changes"
-                onPick={(id, n) => { const v = voyages.rows.find((x) => x.id === id); setF((p) => ({ ...p, voyage: n, voyage_id: id, ...(v ? { eta: v.eta ?? p.eta, igm_no: v.igm_no ?? p.igm_no, igm_date: v.igm_date ?? p.igm_date } : {}) })) }} onAdd={f.vessel_id ? () => setAdding('voyage') : undefined} />
+                onPick={(id, n) => { const v = voyages.rows.find((x) => x.id === id); setF((p) => ({ ...p, voyage: n, voyage_id: id, ...(v ? { eta: v.eta ?? p.eta, igm_no: v.igm_no ?? p.igm_no, igm_date: v.igm_date ?? p.igm_date } : {}) })) }} onAdd={f.vessel_id ? startAdd('voyage') : undefined} />
               <Lab label="IGM number"><Input disabled={locked} value={f.igm_no} onChange={(e) => set('igm_no', e.target.value)} /></Lab>
               <Lab label="IGM date"><Input type="date" disabled={locked} value={f.igm_date} onChange={(e) => set('igm_date', e.target.value)} /></Lab>
               <Lab label="Item number"><Input disabled={locked} value={f.item_no} onChange={(e) => set('item_no', e.target.value)} /></Lab>
               <Lab label="ETA"><Input type="date" disabled={locked} value={f.eta} onChange={(e) => set('eta', e.target.value)} /></Lab>
               <Lab label="Port of loading"><Input disabled={locked} value={f.port_of_loading} onChange={(e) => set('port_of_loading', e.target.value)} /></Lab>
               <Lab label="Port of discharge"><Input disabled={locked} value={f.port_of_discharge} onChange={(e) => set('port_of_discharge', e.target.value)} /></Lab>
-              <MasterPick label="Consignee" wide disabled={locked} value={f.consignee} opts={consignee.opts} hint={consignee.opts.find((o) => o.id === f.consignee_id)?.sub} onPick={(id, n) => setF((p) => ({ ...p, consignee: n, consignee_id: id }))} onAdd={() => setAdding('consignee')} />
-              <MasterPick label="Shipper" disabled={locked} value={f.shipper} opts={shipper.opts} hint={shipper.opts.find((o) => o.id === f.shipper_id)?.sub} onPick={(id, n) => setF((p) => ({ ...p, shipper: n, shipper_id: id }))} onAdd={() => setAdding('shipper')} />
+              <MasterPick label="Consignee" wide disabled={locked} value={f.consignee} opts={consignee.opts} hint={consignee.opts.find((o) => o.id === f.consignee_id)?.sub} onPick={(id, n) => setF((p) => ({ ...p, consignee: n, consignee_id: id }))} onAdd={startAdd('consignee')} />
+              <MasterPick label="Shipper" disabled={locked} value={f.shipper} opts={shipper.opts} hint={shipper.opts.find((o) => o.id === f.shipper_id)?.sub} onPick={(id, n) => setF((p) => ({ ...p, shipper: n, shipper_id: id }))} onAdd={startAdd('shipper')} />
               <Lab label="Cargo description" wide><Input disabled={locked} value={f.cargo_desc} onChange={(e) => set('cargo_desc', e.target.value)} /></Lab>
               <Lab label="Packages (BL)"><Input inputMode="numeric" disabled={locked} value={f.packages} onChange={(e) => set('packages', e.target.value)} /></Lab>
               <Lab label="Gross weight (BL, kg)"><Input inputMode="decimal" disabled={locked} value={f.weight} onChange={(e) => set('weight', e.target.value)} /></Lab>
@@ -340,8 +344,8 @@ export function CfsJobOrderPage() {
                     return (
                       <tr key={i} className="border-b border-line align-top last:border-0">
                         <td className="px-4 py-2"><Input className="font-mono uppercase" disabled={locked || !!c?.cfs_out_date} value={r.container_no} onChange={(e) => upd('container_no', e.target.value.toUpperCase())} placeholder="ABCD1234567" />{r.err && <p className="mt-1 text-[12px] text-er">{r.err}</p>}{iso && <p className="mt-1 text-[12px] text-wa">{iso}</p>}</td>
-                        <td className="px-2 py-2"><Select disabled={locked} value={r.size} onChange={(e) => upd('size', e.target.value)}>{opts('size').map((x) => <option key={x}>{x}</option>)}</Select></td>
-                        <td className="px-2 py-2"><Select disabled={locked} value={r.cargo} onChange={(e) => upd('cargo', e.target.value)}>{opts('cargo').map((x) => <option key={x}>{x}</option>)}</Select></td>
+                        <td className="px-2 py-2"><Pick className="min-w-[110px]" noun="container size" disabled={locked} value={r.size} onChange={(v) => upd('size', v)} opts={opts('size').map((x) => ({ id: x, name: x }))} onAdd={(t) => setAddLk({ kind: 'size', row: i, text: t })} /></td>
+                        <td className="px-2 py-2"><Pick className="min-w-[140px]" noun="cargo type" disabled={locked} value={r.cargo} onChange={(v) => upd('cargo', v)} opts={opts('cargo').map((x) => ({ id: x, name: x }))} onAdd={(t) => setAddLk({ kind: 'cargo', row: i, text: t })} /></td>
                         <td className="px-2 py-2"><Input disabled={locked} value={r.seal_no} onChange={(e) => upd('seal_no', e.target.value)} /></td>
                         <td className="px-2 py-2"><Input inputMode="decimal" disabled={locked} value={r.weight} onChange={(e) => upd('weight', e.target.value)} />{heavy && <p className="mt-1 text-[12px] text-wa">Over {MAX_BOX_KG.toLocaleString('en-IN')} kg. Please check.</p>}</td>
                         <td className="px-2 py-2"><Input inputMode="numeric" disabled={locked} value={r.packages} onChange={(e) => upd('packages', e.target.value)} /></td>
@@ -427,12 +431,14 @@ export function CfsJobOrderPage() {
       {jo && !jo.closed && !cancelled && !isNew && tab !== 'details' && tab !== 'containers' && can('cfs.jo.mail.use') && jo.status === 'ready' && !jo.mailed_at && (
         <div className="mt-4 flex justify-end"><Button variant="secondary" onClick={() => setMailOpen(true)}><Mail size={14} /> Send to CFS</Button></div>
       )}
-      {adding === 'cha' && <AddPartyModal kind="cha" label="CHA" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, cha: n, cha_id: id })); cha.reload(); setAdding(null) }} />}
-      {adding === 'shipper' && <AddPartyModal kind="shipper" label="shipper" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, shipper: n, shipper_id: id })); shipper.reload(); setAdding(null) }} />}
-      {adding === 'consignee' && <AddPartyModal kind="consignee" label="consignee" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, consignee: n, consignee_id: id })); consignee.reload(); setAdding(null) }} />}
-      {adding === 'line' && <AddNameModal table="cfs_lines" label="shipping line" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, line: n, line_id: id })); lines.reload(); setAdding(null) }} />}
-      {adding === 'vessel' && <AddNameModal table="cfs_vessels" label="vessel" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, vessel: n, vessel_id: id, voyage: '', voyage_id: '' })); vessels.reload(); setAdding(null) }} />}
-      {adding === 'voyage' && <AddVoyageModal vesselId={f.vessel_id} vesselName={f.vessel} onClose={() => setAdding(null)} onDone={(v) => { setF((p) => ({ ...p, voyage: v.voyage, voyage_id: v.id, eta: v.eta ?? p.eta, igm_no: v.igm_no ?? p.igm_no, igm_date: v.igm_date ?? p.igm_date })); voyages.reload(); setAdding(null) }} />}
+      {adding === 'cha' && <AddPartyModal kind="cha" initial={addText} label="CHA" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, cha: n, cha_id: id })); cha.reload(); setAdding(null) }} />}
+      {adding === 'shipper' && <AddPartyModal kind="shipper" initial={addText} label="shipper" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, shipper: n, shipper_id: id })); shipper.reload(); setAdding(null) }} />}
+      {adding === 'consignee' && <AddPartyModal kind="consignee" initial={addText} label="consignee" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, consignee: n, consignee_id: id })); consignee.reload(); setAdding(null) }} />}
+      {adding === 'line' && <AddNameModal table="cfs_lines" initial={addText} label="shipping line" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, line: n, line_id: id })); lines.reload(); setAdding(null) }} />}
+      {adding === 'vessel' && <AddNameModal table="cfs_vessels" initial={addText} label="vessel" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, vessel: n, vessel_id: id, voyage: '', voyage_id: '' })); vessels.reload(); setAdding(null) }} />}
+      {adding === 'customer' && <AddZohoPartyModal table="cfs_customers" initial={addText} onClose={() => setAdding(null)} onDone={(_id, n) => { set('customer_name', n); customers.reload(); setAdding(null) }} />}
+      {addLk && <AddLookupModal kind={addLk.kind} initial={addLk.text} onClose={() => setAddLk(null)} onDone={(n) => { const k = addLk.kind; const at = addLk.row; setRows((p) => p.map((x, j) => (j === at ? { ...x, [k]: n } : x))); lookups.reload(); setAddLk(null) }} />}
+      {adding === 'voyage' && <AddVoyageModal initial={addText} vesselId={f.vessel_id} vesselName={f.vessel} onClose={() => setAdding(null)} onDone={(v) => { setF((p) => ({ ...p, voyage: v.voyage, voyage_id: v.id, eta: v.eta ?? p.eta, igm_no: v.igm_no ?? p.igm_no, igm_date: v.igm_date ?? p.igm_date })); voyages.reload(); setAdding(null) }} />}
       {typeOpen && jo && <TypeModal jo={jo} afterIn={afterIn} tenant={tenant!} me={me} onClose={() => setTypeOpen(false)} onDone={() => { setTypeOpen(false); void load() }} />}
       {mailOpen && jo && partner && <MailModal jo={jo} cs={cs} files={files} partner={partner} kind={kind} cfg={cfg.map} prior={mails} tenant={tenant!} me={me} onClose={() => setMailOpen(false)} onDone={() => { setMailOpen(false); void load() }} />}
     </>

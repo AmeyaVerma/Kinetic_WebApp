@@ -7,7 +7,8 @@ import { toast } from '../../components/ui/Toast'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { useRows, stageOf, fmtDate, daysBetween, exportExcel } from '../../lib/cfs/core'
 import { missingColumn } from './jo/data'
-import { Chip, ErrorLine, Input, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { Pick } from '../../components/cfs/Pickers'
+import { Chip, ErrorLine, Input, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 
 type Stage = 'all' | 'pipeline' | 'port' | 'incfs' | 'out'
 interface Inv { job_order_id: string; status: string; total: number; paid_amount: number }
@@ -77,7 +78,7 @@ export function CfsDsrPage() {
       <ErrorLine msg={err ?? y.error} />
       {noCols && <Note tone="amber">DSR remarks need the Fedrex database update (SQL 2240). The rest of the DSR works now.</Note>}
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Select className="max-w-[300px]" value={cust} onChange={(e) => setCust(e.target.value)}><option value="">Every customer</option>{customers.map((c) => <option key={c}>{c}</option>)}</Select>
+        <Pick className="w-full max-w-[300px]" noun="customer" none="Every customer" value={cust} onChange={setCust} opts={customers.map((c) => ({ id: c, name: c }))} />
         <Input className="max-w-[260px]" placeholder="Container, job order, BL or vessel" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="text-[12.5px] text-mut">The customer sheet leaves out the internal note and every amount.</span>
       </div>

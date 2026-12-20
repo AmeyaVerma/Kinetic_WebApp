@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { useCfsTenant, useCfsUi, useRows, fmtDate, todayIso, inr } from '../../lib/cfs/core'
+import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pickers'
 import { Card, Chip, ErrorLine, Input, Lab, Select, Table, Td, Tr, Note } from '../../components/cfs/ui'
 
 export interface Tariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; name: string; version: number; start_date: string; free_days: number | null; storage_rate: number | null; status: string; source: string | null; notes: string | null }
@@ -71,6 +72,7 @@ function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; 
   const defs = useRows<Charge>('cfs_charges', { order: 'sort', asc: true })
   const [extra, setExtra] = useState<{ code: string; label: string; rate: string }[]>([])
   const [pick, setPick] = useState('')
+  const [addChg, setAddChg] = useState<string | null>(null)
   const free_ = defs.rows.filter((d) => d.active && !addons.some((a) => a.code === d.code) && d.code !== 'handling' && !extra.some((e) => e.code === d.code))
   const [start, setStart] = useState(todayIso())
   const [free, setFree] = useState(String(t.free_days ?? ''))
@@ -101,21 +103,24 @@ function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; 
       <div className="mt-5 border-t border-line pt-4">
         <b className="mb-2 block text-[13px]">Other charges</b>
         {extra.map((x, i) => <Lab key={x.code} label={x.label}><div className="flex gap-2"><Input inputMode="decimal" value={x.rate} onChange={(e) => setExtra(extra.map((y, j) => (j === i ? { ...y, rate: e.target.value } : y)))} /><Button variant="secondary" size="sm" onClick={() => setExtra(extra.filter((_, j) => j !== i))}>Remove</Button></div></Lab>)}
-        <div className="mt-2 flex gap-2"><Select value={pick} onChange={(e) => setPick(e.target.value)}><option value="">+ Add charge from the charge master…</option>{free_.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}</Select>
+        <div className="mt-2 flex gap-2"><Pick className="w-full" noun="charge" placeholder="+ Add charge from the charge master…" value={pick} onChange={setPick} opts={free_.map((d) => ({ id: d.code, name: d.name }))} onAdd={(t) => setAddChg(t)} />
           <Button variant="secondary" size="sm" disabled={!pick} onClick={() => { const d = defs.rows.find((x) => x.code === pick); if (d) setExtra([...extra, { code: d.code, label: d.name, rate: '' }]); setPick('') }}>Add</Button></div>
       </div>
+      {addChg !== null && <AddChargeModal initial={addChg} onClose={() => setAddChg(null)} onDone={(d) => { setExtra((p) => [...p, { code: d.code, label: d.name, rate: '' }]); defs.reload(); setAddChg(null) }} />}
     </Modal>
   )
 }
 
 function NewTariff({ tenant, customers, onClose, onDone }: { tenant: string; customers: { id: string; name: string }[]; onClose: () => void; onDone: (id: string) => void }) {
   const [cust, setCust] = useState('')
+  // 20 Dec: a customer added from the picker is used at once, before the list reloads
+  const [added, setAdded] = useState<{ id: string; name: string }[]>([]); const [addCust, setAddCust] = useState<string | null>(null)
   const [cfs, setCfs] = useState('MSWC')
   const [free, setFree] = useState('10')
   const [stor, setStor] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const save = async () => {
-    const c = customers.find((x) => x.id === cust)
+    const c = [...customers, ...added].find((x) => x.id === cust)
     if (!c) { setErr('Pick the customer.'); return }
     const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: c.id, customer_name: c.name, partner_code: cfs, name: `${c.name} · ${cfs}`, free_days: Number(free) || null, storage_rate: stor.trim() === '' ? null : Number(stor), source: 'Created in the app' }).select('id').single()
     if (error) { setErr(error.message); return }
@@ -127,11 +132,12 @@ function NewTariff({ tenant, customers, onClose, onDone }: { tenant: string; cus
     <Modal open onClose={onClose} title="New tariff" subtitle="One per customer per CFS" footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Create</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4">
-        <Lab label="Customer"><Select value={cust} onChange={(e) => setCust(e.target.value)}><option value="">Pick…</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Lab>
+        <Lab label="Customer"><Pick noun="customer" none="Pick…" value={cust} onChange={setCust} opts={[...customers, ...added].map((c) => ({ id: c.id, name: c.name }))} onAdd={(t) => setAddCust(t)} /></Lab>
         <Lab label="CFS"><Select value={cfs} onChange={(e) => setCfs(e.target.value)}><option>MSWC</option><option>DRT</option></Select></Lab>
         <Lab label="Free days"><Input value={free} onChange={(e) => setFree(e.target.value)} /></Lab>
         <Lab label="Storage rate per day (optional)"><Input inputMode="decimal" value={stor} onChange={(e) => setStor(e.target.value)} /></Lab>
       </div>
+      {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id, name) => { setAdded((p) => [...p, { id, name }]); setCust(id); setAddCust(null) }} />}
     </Modal>
   )
 }

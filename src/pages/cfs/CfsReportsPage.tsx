@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { useRows, daysBetween, fmtDate, teu, inr } from '../../lib/cfs/core'
+import { Pick } from '../../components/cfs/Pickers'
 import { Card, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, useCan } from '../../components/cfs/ui'
 
 type Cell = string | number | null | undefined
@@ -203,8 +204,8 @@ export function CfsReportsPage() {
           <Lab label="Report"><Select value={k} onChange={(e) => setK(e.target.value)}>{allowed.map(([key, l]) => <option key={key} value={key}>{l}</option>)}</Select></Lab>
           <Lab label={k === 'r13' || k === 'r14' ? 'From (not used)' : 'From'}><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Lab>
           <Lab label={k === 'r13' || k === 'r14' ? 'As on' : 'To'}><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Lab>
-          <Lab label={k === 'r11' ? 'Customer (required)' : 'Customer'}><Select value={cust} onChange={(e) => setCust(e.target.value)}><option value="">All</option>{custs.map((c) => <option key={c}>{c}</option>)}</Select></Lab>
-          <Lab label="Shipping line"><Select value={line} onChange={(e) => setLine(e.target.value)}><option value="">All</option>{lines.map((l) => <option key={l}>{l}</option>)}</Select></Lab>
+          <Lab label={k === 'r11' ? 'Customer (required)' : 'Customer'}><Pick noun="customer" none="All" value={cust} onChange={setCust} opts={custs.map((c) => ({ id: c, name: c }))} /></Lab>
+          <Lab label="Shipping line"><Pick noun="shipping line" none="All" value={line} onChange={setLine} opts={lines.map((l) => ({ id: l, name: l }))} /></Lab>
           {k === 'r15' ? <Lab label="View"><Select value={view} onChange={(e) => setView(e.target.value as typeof view)}><option value="month">Month</option><option value="quarter">Quarter</option><option value="year">Year</option></Select></Lab>
             : <Lab label="BL type"><Select value={type} onChange={(e) => setType(e.target.value)}><option value="">All</option><option>Enbloc</option><option>DPD</option><option>Non-DPD</option></Select></Lab>}
         </div>

@@ -8,8 +8,8 @@ import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useRows, fmtDate } from '../../lib/cfs/core'
-import { AddNameModal, AddVoyageModal, type Voyage } from '../../components/cfs/Pickers'
-import { Card, Chip, ErrorLine, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { AddNameModal, AddVoyageModal, Pick, type Voyage } from '../../components/cfs/Pickers'
+import { Card, Chip, ErrorLine, Input, Lab, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { missingTable } from './jo/data'
 
 interface Vessel { id: string; name: string; active: boolean }
@@ -25,6 +25,7 @@ export function CfsVesselsPage() {
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<Voyage | null>(null)
   const [addVessel, setAddVessel] = useState(false)
+  const [newVessel, setNewVessel] = useState<string | null>(null)
   const [addVoy, setAddVoy] = useState<Vessel | null>(null)
   const canEdit = can('cfs.masters.use') || can('cfs.jo.use')
 
@@ -64,10 +65,11 @@ export function CfsVesselsPage() {
       </Table>
       {canEdit && (
         <Card title="Add a voyage" className="mt-5">
-          <div className="flex flex-wrap items-end gap-3"><Lab label="Vessel"><Select className="min-w-[260px]" value="" onChange={(e) => { const v = vessels.rows.find((x) => x.id === e.target.value); if (v) setAddVoy(v) }}><option value="">Choose a vessel…</option>{vessels.rows.filter((v) => v.active).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</Select></Lab></div>
+          <div className="flex flex-wrap items-end gap-3"><Lab label="Vessel"><Pick className="min-w-[260px]" noun="vessel" placeholder="Choose a vessel…" value="" onChange={(id) => { const v = vessels.rows.find((x) => x.id === id); if (v) setAddVoy(v) }} opts={vessels.rows.filter((v) => v.active).map((v) => ({ id: v.id, name: v.name }))} onAdd={(t) => setNewVessel(t)} /></Lab></div>
         </Card>
       )}
       {edit && tenant && <SyncModal v={edit} vessel={vName.get(edit.vessel_id) ?? ''} tenant={tenant} me={me} rows={y.rows.filter((r) => (r.jo as typeof r.jo & { voyage_id?: string | null }).voyage_id === edit.id && !r.jo.closed)} onClose={() => setEdit(null)} onDone={() => { setEdit(null); voyages.reload(); y.reload() }} />}
+      {newVessel !== null && <AddNameModal table="cfs_vessels" label="vessel" initial={newVessel} onClose={() => setNewVessel(null)} onDone={(id, name) => { setNewVessel(null); vessels.reload(); setAddVoy({ id, name, active: true }) }} />}
       {addVessel && <AddNameModal table="cfs_vessels" label="vessel" onClose={() => setAddVessel(false)} onDone={() => { setAddVessel(false); vessels.reload() }} />}
       {addVoy && <AddVoyageModal vesselId={addVoy.id} vesselName={addVoy.name} onClose={() => setAddVoy(null)} onDone={() => { setAddVoy(null); voyages.reload() }} />}
     </>

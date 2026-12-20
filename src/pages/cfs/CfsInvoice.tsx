@@ -10,6 +10,7 @@ import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useConfig, usePartners, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { containerServices, groupServices, storageDays, inWords, MANDATORY_CODES, type ChargeDef, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
 import { Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
+import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pickers'
 import { FedrexInvoiceView, type InvContV, type InvFull, type InvLineV } from './CfsInvoicePrint'
 
 const tail = (no: string) => { const m = no.match(/(\d+)\D*$/); return m ? Number(m[1]) : null }
@@ -34,6 +35,8 @@ export function CfsInvoicePage() {
   const [lines, setLines] = useState<DLine[]>([]); const [conts, setConts] = useState<InvContV[]>([]); const [notes, setNotes] = useState<string[]>([])
   const [lots, setLots] = useState<{ id: string; lot_no: number }[]>([])
   const [editing, setEditing] = useState(false); const [rev, setRev] = useState(0); const [addPick, setAddPick] = useState('')
+  // 20 Dec: "+ Add new" from the billing party and charge pickers
+  const [addCust, setAddCust] = useState<string | null>(null); const [addChg, setAddChg] = useState<string | null>(null)
 
   useEffect(() => { if (isNew) return; void (async () => {
     const a = await supabase.from('cfs_invoices').select('*').eq('id', id).maybeSingle(); setInv(a.data as InvFull | null)
@@ -157,12 +160,12 @@ export function CfsInvoicePage() {
       {notes.map((n) => <Note key={n} tone="amber">{n}</Note>)}
       <Card title="Invoice" right={f.partner_code ? `Last number for ${f.partner_code}: ${last ?? 'none yet'}` : ''}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Lab label="CFS"><Select disabled={editing} value={f.partner_code} onChange={(e) => setF({ ...f, partner_code: e.target.value, jo: '' })}><option value="">Choose…</option>{partnerList.map((p) => <option key={p.code} value={p.code}>{p.code}</option>)}</Select></Lab>
+          <Lab label="CFS"><Pick noun="CFS" none="Choose…" disabled={editing} value={f.partner_code} onChange={(v) => setF({ ...f, partner_code: v, jo: '' })} opts={partnerList.map((p) => ({ id: p.code, name: p.code }))} addNote="A CFS is added in Settings, with its address and mail list." /></Lab>
           <Lab label="Invoice number (typed)"><Input value={f.invoice_no} onChange={(e) => setF({ ...f, invoice_no: e.target.value })} placeholder="FTM/26-27/0885" /></Lab>
           <Lab label="Invoice date"><Input type="date" value={f.invoice_date} onChange={(e) => setF({ ...f, invoice_date: e.target.value })} /></Lab>
-          <Lab label="Job order"><Select disabled={editing} value={f.jo} onChange={(e) => { const j = y.list.find((x) => x.id === e.target.value); setF({ ...f, jo: e.target.value, lot: '' }); if (j) { const c = customers.rows.find((x) => x.id === j.customer_id) ?? customers.rows.find((x) => x.name === j.customer_name); if (c) pickParty(c.id) } setLines([]); setConts([]) }}><option value="">Choose…</option>{candidates.map((j) => <option key={j.id} value={j.id}>{j.jo_no} · {j.customer_name}</option>)}</Select></Lab>
+          <Lab label="Job order"><Pick noun="job order" none="Choose…" disabled={editing} value={f.jo} onChange={(v) => { const j = y.list.find((x) => x.id === v); setF({ ...f, jo: v, lot: '' }); if (j) { const c = customers.rows.find((x) => x.id === j.customer_id) ?? customers.rows.find((x) => x.name === j.customer_name); if (c) pickParty(c.id) } setLines([]); setConts([]) }} opts={candidates.map((j) => ({ id: j.id, name: j.jo_no, sub: j.customer_name }))} /></Lab>
           <Lab label="Lot (partial delivery)"><Select value={f.lot} onChange={(e) => setF({ ...f, lot: e.target.value })}><option value="">Whole job order</option>{lots.map((l) => <option key={l.id} value={l.id}>Lot {l.lot_no}</option>)}</Select></Lab>
-          <Lab label="Billing party (customer master only)"><Select value={f.party} onChange={(e) => pickParty(e.target.value)}><option value="">Choose…</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Lab>
+          <Lab label="Billing party (customer master only)"><Pick noun="customer" none="Choose…" value={f.party} onChange={pickParty} opts={customers.rows.map((c) => ({ id: c.id, name: c.name, sub: c.gstin }))} onAdd={(t) => setAddCust(t)} /></Lab>
           <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST 9% + SGST 9%</option><option value="inter">IGST 18%</option><option value="none">No GST</option></Select></Lab>
           <Lab label="Place of supply"><Input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Lab>
           <Lab label="Whether tax on RCM"><Select value={f.rcm} onChange={(e) => setF({ ...f, rcm: e.target.value })}><option>No</option><option>Yes</option></Select></Lab>
@@ -178,7 +181,7 @@ export function CfsInvoicePage() {
           <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-[13.5px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-3">Service</th><th>Qty</th><th>Rate</th><th className="text-right">Amount</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => { const up = (k: keyof DLine, v: string) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === 'rate' ? { note: '' } : {}) } : x)))
               return <tr key={i} className="border-b border-line"><td className="px-4 py-2"><Input value={l.description} onChange={(e) => up('description', e.target.value)} />{l.mandatory && <span className="text-[12px] text-mut">Mandatory</span>} {poor(l) && l.note && <span className="text-[12px] text-wa">{l.note}</span>}</td><td className="px-1"><Input className="w-[70px]" value={l.qty} onChange={(e) => up('qty', e.target.value)} /></td><td className="px-1"><Input className="w-[110px]" value={l.rate} onChange={(e) => up('rate', e.target.value)} /></td><td className="px-4 text-right">{inr(Number(l.qty || 0) * Number(l.rate || 0))}</td><td className="px-2">{!l.mandatory && <button className="text-[12px] text-mut hover:underline" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button>}</td></tr> })}</tbody></table></div>
-          <div className="flex flex-wrap items-center gap-2 border-t border-line p-3"><Select className="max-w-[320px]" value={addPick} onChange={(e) => setAddPick(e.target.value)}><option value="">+ Add charge from the charge master…</option>{defs.rows.filter((d) => d.active).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}</Select><Button variant="secondary" size="sm" disabled={!addPick} onClick={addCharge}>Add</Button></div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-line p-3"><Pick className="w-full max-w-[320px]" noun="charge" placeholder="+ Add charge from the charge master…" value={addPick} onChange={setAddPick} opts={defs.rows.filter((d) => d.active).map((d) => ({ id: d.code, name: d.name }))} onAdd={(t) => setAddChg(t)} /><Button variant="secondary" size="sm" disabled={!addPick} onClick={addCharge}>Add</Button></div>
           <div className="space-y-1 border-t border-line p-4 text-[13.5px] sm:ml-auto sm:max-w-[340px]"><Row l="Taxable value" v={sub} />{cg > 0 && <Row l="CGST 9%" v={cg} />}{sg > 0 && <Row l="SGST 9%" v={sg} />}{ig > 0 && <Row l="IGST 18%" v={ig} />}<Row l="Total" v={total} bold /><p className="pt-1 text-[12px] text-mut">{inWords(total)}</p></div>
         </Card>
       )}
@@ -188,6 +191,8 @@ export function CfsInvoicePage() {
             <tbody>{conts.map((c) => <tr key={c.id} className="border-b border-line"><td className="px-4 py-2 font-mono">{c.container_no}</td><td>{c.size}</td><td>{c.cargo}</td><td>{c.scan_type}</td><td>{c.examine}</td><td>{c.weight}</td><td>{fmtDate(c.gate_in)}</td><td>{fmtDate(c.storage_from)}</td><td>{fmtDate(c.storage_to)}</td><td>{c.total_days}</td><td className="text-right">{inr(c.storage_charges)}</td></tr>)}</tbody></table></div>
         </Card>
       )}
+      {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id) => { setF((p) => ({ ...p, party: id })); customers.reload(); setAddCust(null) }} />}
+      {addChg !== null && <AddChargeModal initial={addChg} onClose={() => setAddChg(null)} onDone={(d) => { setLines((p) => [...p, { description: d.name, charge_code: d.code, qty: String(Math.max(1, conts.length)), rate: '', note: 'type the rate', mandatory: false, container_id: null }]); defs.reload(); setAddChg(null) }} />}
     </>
   )
 }

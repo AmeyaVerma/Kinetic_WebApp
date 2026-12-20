@@ -10,6 +10,7 @@ import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { AddChargeModal, AddZohoPartyModal, MasterPick, Pick } from '../../components/cfs/Pickers'
 import { profitTone } from '../../lib/profitTone'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
@@ -116,7 +117,7 @@ function NoteModal({ tenant, me, invs, onClose, onDone }: { tenant: string; me: 
       <ErrorLine msg={err} />
       <div className="grid gap-4">
         <Lab label="Kind"><Select value={kind} onChange={(e) => setKind(e.target.value as 'credit' | 'debit')}><option value="credit">Credit note</option><option value="debit">Debit note</option></Select></Lab>
-        <Lab label="Invoice"><Select value={inv} onChange={(e) => setInv(e.target.value)}><option value="">Choose…</option>{invs.filter((i) => i.status === 'issued').map((i) => <option key={i.id} value={i.id}>{i.invoice_no} · {i.customer_name}</option>)}</Select></Lab>
+        <Lab label="Invoice"><Pick noun="invoice" none="Choose…" value={inv} onChange={setInv} opts={invs.filter((i) => i.status === 'issued').map((i) => ({ id: i.id, name: i.invoice_no, sub: i.customer_name }))} /></Lab>
         <Lab label="Note number"><Input value={no} onChange={(e) => setNo(e.target.value)} /></Lab>
         <Lab label="Amount before GST"><Input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} /></Lab>
         <Lab label="Reason (required)"><Area rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Lab>
@@ -132,6 +133,8 @@ export function CfsBillsPage() {
   const vendors = useRows<{ id: string; name: string }>('cfs_vendors', { select: 'id, name', order: 'name', asc: true, limit: 2000 })
   const y = useYard()
   const [open, setOpen] = useState(false); const [err, setErr] = useState<string | null>(null)
+  // 20 Dec: "+ Add new" from the vendor and charge pickers
+  const [addV, setAddV] = useState<string | null>(null); const [addC, setAddC] = useState<{ row: number; text: string } | null>(null)
   const defs = useRows<{ id: string; code: string; name: string; sac: string; gst_rate: number; active: boolean }>('cfs_charges', { order: 'sort', asc: true })
   interface BL { charge_id: string; charge_code: string; description: string; container_id: string; qty: string; rate: string; gst_rate: string; sac: string }
   const blankLine = (): BL => ({ charge_id: '', charge_code: '', description: '', container_id: '', qty: '1', rate: '', gst_rate: '18', sac: '996711' })
@@ -169,17 +172,17 @@ export function CfsBillsPage() {
         <Modal open onClose={() => setOpen(false)} title="New purchase bill" footer={<div className="flex gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={save}>Save</Button></div>}>
           <ErrorLine msg={err} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Lab label="Vendor"><Input list="cfs-vend" value={f.vendor} onChange={(e) => setF({ ...f, vendor: e.target.value })} /><datalist id="cfs-vend">{vendors.rows.map((v) => <option key={v.id} value={v.name} />)}</datalist></Lab>
+            <MasterPick label="Vendor" noun="vendor" value={f.vendor} opts={vendors.rows.map((v) => ({ id: v.id, name: v.name }))} onPick={(_id, n) => setF({ ...f, vendor: n })} onAdd={(t) => setAddV(t)} />
             <Lab label="Vendor's bill number"><Input value={f.bill_no} onChange={(e) => setF({ ...f, bill_no: e.target.value })} /></Lab>
             <Lab label="Vendor's bill date"><Input type="date" value={f.bill_date} onChange={(e) => setF({ ...f, bill_date: e.target.value })} /></Lab>
-            <Lab label="Job order (for margin)"><Select value={f.jo} onChange={(e) => { setF({ ...f, jo: e.target.value }); setLs(ls.map((l) => ({ ...l, container_id: '' }))) }}><option value="">Not linked</option>{y.list.map((j) => <option key={j.id} value={j.id}>{j.jo_no} · {j.customer_name}</option>)}</Select></Lab>
+            <Lab label="Job order (for margin)"><Pick noun="job order" none="Not linked" value={f.jo} onChange={(v) => { setF({ ...f, jo: v }); setLs(ls.map((l) => ({ ...l, container_id: '' }))) }} opts={y.list.map((j) => ({ id: j.id, name: j.jo_no, sub: j.customer_name }))} /></Lab>
             <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST + SGST</option><option value="inter">IGST</option><option value="none">No GST</option></Select></Lab>
             <Lab label="Note"><Input value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} /></Lab>
           </div>
           <b className="mt-5 mb-2 block text-[13px]">Charges</b>
           <div className="space-y-2">{ls.map((l, i) => { const up = (k: keyof BL, v: string) => setLs(ls.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
             return <div key={i} className="grid items-end gap-2 sm:grid-cols-[2fr_1.2fr_60px_90px_60px_auto]">
-              <Select value={l.charge_id} onChange={(e) => pickCharge(i, e.target.value)}><option value="">Charge…</option>{defs.rows.filter((d) => d.active).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
+              <Pick noun="charge" placeholder="Charge…" value={l.charge_id} onChange={(v) => pickCharge(i, v)} opts={defs.rows.filter((d) => d.active).map((d) => ({ id: d.id, name: d.name }))} onAdd={(t) => setAddC({ row: i, text: t })} />
               <Select value={l.container_id} disabled={!f.jo} onChange={(e) => up('container_id', e.target.value)}><option value="">{f.jo ? 'All / no container' : 'Container (pick a job order)'}</option>{boxes.map((c) => <option key={c.id} value={c.id}>{c.container_no}</option>)}</Select>
               <Input aria-label="Qty" placeholder="Qty" value={l.qty} onChange={(e) => up('qty', e.target.value)} /><Input aria-label="Rate" placeholder="Rate" inputMode="decimal" value={l.rate} onChange={(e) => up('rate', e.target.value)} /><Input aria-label="GST %" placeholder="GST %" value={l.gst_rate} onChange={(e) => up('gst_rate', e.target.value)} />
               {ls.length > 1 ? <button className="text-[12px] text-mut hover:underline" onClick={() => setLs(ls.filter((_, j) => j !== i))}>Remove</button> : <span />}</div> })}</div>
@@ -187,6 +190,8 @@ export function CfsBillsPage() {
           <div className="mt-4 space-y-0.5 text-right text-[13.5px]"><div>Before GST: {inr(sub)}</div><div>GST: {inr(gstAmt)}</div><div className="font-semibold">Total: {inr(sub + gstAmt)}</div></div>
         </Modal>
       )}
+      {addV !== null && <AddZohoPartyModal table="cfs_vendors" initial={addV} onClose={() => setAddV(null)} onDone={(_id, n) => { setF((p) => ({ ...p, vendor: n })); vendors.reload(); setAddV(null) }} />}
+      {addC && <AddChargeModal initial={addC.text} onClose={() => setAddC(null)} onDone={(d) => { const at = addC.row; setLs((p) => p.map((l, j) => (j === at ? { ...l, charge_id: d.id, charge_code: d.code, description: d.name, gst_rate: String(d.gst_rate), sac: d.sac } : l))); defs.reload(); setAddC(null) }} />}
     </>
   )
 }
