@@ -54,3 +54,14 @@ html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .shell-tools-sep { wid
   html[data-shell='full'][data-tenant='fedrex'] .rks-topnav-tools > div > button > span.sm\:inline { display: none; }
   html[data-shell='full'][data-tenant='fedrex'] .rks-topnav-tools > div > button > span.sm\:hidden { display: inline; }
 }
+
+/* Fedrex has more menu items than RKS: from 1280 to 1535 px the menu links, the CFS picker and the search tighten up so the bar
+   stays on one row without anything running under the search (20 Dec, after the icons moved to the top right). */
+@media (min-width: 1280px) and (max-width: 1535px) {
+  html[data-shell='full'] .rks-topnav .shell-tools-sep { display: none; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .rks-nav-link { padding: 0 8px; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav nav { gap: 0; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .fx-cfs { padding: 0 8px; gap: 4px; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .fx-cfs > svg { display: none; }
+  html[data-shell='full'][data-tenant='fedrex'] .rks-topnav .rks-search { min-width: 8rem; }
+}
