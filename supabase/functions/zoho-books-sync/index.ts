@@ -1,7 +1,9 @@
 // Zoho sales and purchases matched to RKS bookings (19 Dec, Ameya: "can we pull sales and purchase from zoho?" then "match to
 // bookings but only for admin and sudarshan sir"). SQL 1950 (tables, matching, the doors), 1951 (the schedule).
 //
-// READ ONLY ON ZOHO: only GET /invoices, /invoices/{id}, /bills and /bills/{id} are ever called. Nothing is written to Zoho.
+// READ ONLY ON ZOHO: only GET /invoices, /invoices/{id}, /bills, /bills/{id} and /bills/{id}/attachment are ever called. Nothing is written to Zoho.
+// 2280 (20 Dec, Ameya): after the details, up to lines_per_run bills (linked to a booking first) are read with their attached line
+// invoice, and each line is marked USD (ocean freight) or INR (locals); see work.ts splitBill.
 // What it does, per run, for one company (RKS only, by the 'tenants' row of zoho_books_config):
 //   quick (hourly): the newest page of 200 invoices and of 200 bills; full (every 6 hours, first run, "Sync now"): every page back
 //   to from_date, so edits, payments and deletions are caught; detail (every 10 minutes while some wait): no list page.
@@ -14,6 +16,14 @@
 // Admin or listed viewer pressing "Sync now" (checked by zoho_books_manual_start as that user). verify_jwt is OFF for that reason.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { runSync, type Start } from './sync.ts'
+// 2280: the text of a line invoice (PDF) attached to a Zoho bill, to see which charges are in USD
+import { extractText, getDocumentProxy } from 'npm:unpdf@3.1.0'
+
+const pdfText = async (bytes: Uint8Array): Promise<string> => {
+  const doc = await getDocumentProxy(bytes)
+  const { text } = await extractText(doc, { mergePages: true })
+  return Array.isArray(text) ? text.join('\n') : String(text ?? '')
+}
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company, x-sync-key' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -47,7 +57,7 @@ Deno.serve(async (req) => {
 
   const calls = { n: 0 }
   try {
-    const summary = await runSync(svc, start, calls)
+    const summary = await runSync(svc, start, calls, pdfText)
     await svc.rpc('zoho_books_run_finish', { p_run: start.run_id, p_calls: calls.n, p_error: null, p_summary: summary })
     return json({ ok: true, calls: calls.n, ...summary })
   } catch (e) {

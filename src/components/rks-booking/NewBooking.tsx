@@ -29,7 +29,7 @@ const NONE: Pick = { id: null, name: '' }
 interface ContRow { type: string; no: string }
 // 16 Dec: every figure is typed: Sell, Buy, Payable to line, Rebate from agent. Buy should equal Payable to line − Rebate; a row that does not
 // is flagged, never blocked (lib/agentRates). rebate is optional so an older draft still opens.
-interface RateRow { type: string; sell: string; buy: string; paid: string; rebate?: string }
+interface RateRow { type: string; sell: string; buy: string; paid: string; rebate?: string; /** 2270: incentive per container */ incentive?: string }
 const optNum = (v: string | undefined) => (v === '' || v === undefined ? null : Number(v) || 0)
 type Mode = 'Sea FCL' | 'Sea LCL' | 'Air'
 
@@ -256,10 +256,10 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
         if (r.error) warn.push(`notes: ${r.error.message}`)
       }
       if (admin) {
-        const rates = form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate)))
+        const rates = form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate) || Number(r.incentive)))
         if (rates.length) {
           const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
-          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), rebate_direction: rb.dir, rebate_party_id: rb.party.id })), p_expected: null })
+          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), incentive_rate: Math.max(Number(x.incentive) || 0, 0), rebate_direction: rb.dir, rebate_party_id: rb.party.id })), p_expected: null })
           if (r.error) warn.push(`rates: ${r.error.message}`)
         }
       }
@@ -496,10 +496,10 @@ function Field({ label, children, pending, error, wide }: { label: string; child
 
 function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K, v: Form[K]) => void }) {
   const types = [...new Set(form.cons.map((c) => c.type.trim()).filter(Boolean))]
-  const rows: RateRow[] = types.map((t) => form.rates.find((r) => r.type === t) ?? { type: t, sell: '', buy: '', paid: '', rebate: '' })
+  const rows: RateRow[] = types.map((t) => form.rates.find((r) => r.type === t) ?? { type: t, sell: '', buy: '', paid: '', rebate: '', incentive: '' })
   const qty = (t: string) => form.cons.filter((c) => c.type.trim() === t).length
-  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.]/g, '') } : r)))
-  const tot = (k: 'sell' | 'buy' | 'paid' | 'rebate') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
+  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.]/g, '') } : r)))
+  const tot = (k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
   const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
   const expected = (r: RateRow) => buyMismatch(optNum(r.buy), optNum(r.paid), optNum(r.rebate), false, rb.dir)
   const rebHead = rebateLabel(rb.dir, rb.party.name || (rb.dir === 'from' ? form.agent.name || 'agent' : ''))
@@ -523,17 +523,17 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
             </div>
           </div>
           <div className="overflow-x-auto">
-          <table className="min-w-[40rem] bk-table">
-            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">{rebHead} (USD)</th></tr></thead>
+          <table className="min-w-[46rem] bk-table">
+            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">{rebHead} (USD)</th><th className="text-right">Incentive (USD)</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.type}>
                   <td className="bk-mono">{r.type}</td>
                   <td className="bk-mono text-right">{qty(r.type)}</td>
-                  {(['sell', 'buy', 'paid', 'rebate'] as const).map((k) => {
+                  {(['sell', 'buy', 'paid', 'rebate', 'incentive'] as const).map((k) => {
                     const off = k === 'buy' ? expected(r) : null
                     return (
-                      <td key={k} className="w-[18%]">
+                      <td key={k} className="w-[15%]">
                         <input className={`bk-input bk-mono text-right ${AMT[k]} ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
                         {off !== null && <p className="mt-1 text-right text-[10px] font-semibold text-warn">Should be {usd(off)}</p>}
                       </td>
@@ -544,7 +544,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
             </tbody>
           </table>
           </div>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell"><RollFigure value={usd(tot('sell'))} /></b>, buy <b className="amt-buy"><RollFigure value={usd(tot('buy'))} /></b>, payable to line <b className="amt-line"><RollFigure value={usd(tot('paid'))} /></b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate"><RollFigure value={usd(tot('rebate'))} /></b>, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}><RollFigure value={usd(agentProfit(tot('sell'), tot('buy')))} /></b>. Buy should equal payable to line {sign} rebate (collect); a prepaid booking uses sell and buy only.</p>
+          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell"><RollFigure value={usd(tot('sell'))} /></b>, buy <b className="amt-buy"><RollFigure value={usd(tot('buy'))} /></b>, payable to line <b className="amt-line"><RollFigure value={usd(tot('paid'))} /></b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate"><RollFigure value={usd(tot('rebate'))} /></b>, incentive <b className="amt-incentive"><RollFigure value={usd(tot('incentive'))} /></b>, profit (sell − buy − incentive) <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy'), tot('incentive')))}`}><RollFigure value={usd(agentProfit(tot('sell'), tot('buy'), tot('incentive')))} /></b>. Buy should equal payable to line {sign} rebate (collect); a prepaid booking uses sell and buy only.</p>
         </>
       )}
     </BkCard>
