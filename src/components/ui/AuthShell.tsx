@@ -24,7 +24,7 @@ export function AuthShell({
   footer?: ReactNode
 }) {
   const brand = loginBrand()
-  // Siddharth 20 Dec: the ShippingDesk sign-in (shippingdesk.in, www, previews) wears its own neutral navy glass, not a company's colours.
+  // Siddharth 20 Dec: the ShippingDesk sign-in (shippingdesk.in, www, previews) wears navy to teal glass from the ShippingDesk mark, not a company's colours.
   // A company address (rks., kinetic., fedrex.) keeps that company's colours.
   const desk = !hostCompanyKind()
   return (
@@ -36,7 +36,7 @@ export function AuthShell({
           <p className="max-w-[420px] text-[15px] leading-relaxed text-white/80 lg:text-base">Bookings, documents, containers and finance, in one place.</p>
         </div>
         <div className="relative flex min-h-0 flex-1 items-end justify-end pt-3">
-          <TradeGlobe hue={desk ? 38 : brand.globeHue} />
+          <TradeGlobe hue={desk ? 14 : brand.globeHue} />
         </div>
       </div>
       {/* right: the form on a glass card */}

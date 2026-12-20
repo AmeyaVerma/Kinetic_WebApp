@@ -22,3 +22,5 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   (#070D1C to #16306B with a soft blue glow), navy button (blue to indigo in dark), blue globe. No red, teal or amber.
 - The company picker uses the same neutral navy (bar on cards navy to light blue, Open button navy, blue to indigo in dark).
 - Company addresses keep their own colours on their sign-in pages.
+- 1:35 PM IST, his words: "it can follow the shippong desk logo if you want just use a gradient and use the glassy looks": desk sign-in and the
+  picker now take the ShippingDesk mark's colours: navy to teal hero, navy to teal button and card bars (blue to teal in dark), teal links, globe hue 14.

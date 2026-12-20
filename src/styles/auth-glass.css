@@ -40,17 +40,18 @@
     radial-gradient(700px 420px at 92% 8%, rgba(220, 38, 38, 0.22), transparent 70%), #120B05;
 }
 
-/* ShippingDesk's own sign-in (shippingdesk.in): neutral, professional navy glass with no company colour (Siddharth, 20 Dec) */
-.sd-auth[data-brand='desk'] { --au-acc: #1E3A8A; --au-acc-hover: #172E6E; --au-link: #1D4ED8; --au-ring: rgba(30, 58, 138, 0.25);
-  --au-hero: radial-gradient(700px 340px at 85% -10%, rgba(96, 165, 250, 0.30), transparent 68%),
-    radial-gradient(640px 360px at 10% 110%, rgba(30, 64, 175, 0.75), transparent 72%),
-    linear-gradient(135deg, #070D1C 0%, #0F1F45 50%, #16306B 100%);
-  --au-bar: linear-gradient(90deg, #1E3A8A, #60A5FA);
-  --au-btn-dark: linear-gradient(90deg, #2563EB, #4F46E5);
-  --au-link-dark: #93C5FD;
-  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(37, 99, 235, 0.30), transparent 70%),
-    radial-gradient(700px 420px at 92% 8%, rgba(79, 70, 229, 0.22), transparent 70%),
-    radial-gradient(640px 420px at 70% 95%, rgba(30, 64, 175, 0.20), transparent 70%), #060A16;
+/* ShippingDesk's own sign-in (shippingdesk.in): navy to teal glass from the ShippingDesk mark, no company colour (Siddharth, 20 Dec) */
+.sd-auth[data-brand='desk'] { --au-acc: #0F4C6E; --au-acc-hover: #0C3E5A; --au-link: #0E7C74; --au-ring: rgba(14, 124, 116, 0.25);
+  --au-hero: radial-gradient(700px 340px at 85% -10%, rgba(45, 212, 191, 0.32), transparent 68%),
+    radial-gradient(640px 360px at 10% 110%, rgba(30, 64, 175, 0.55), transparent 72%),
+    linear-gradient(135deg, #071426 0%, #0B2A4A 48%, #0D5A5A 100%);
+  --au-bar: linear-gradient(90deg, #1E3A8A, #14B8A6);
+  --au-btn: linear-gradient(90deg, #12366E, #0F766E);
+  --au-btn-dark: linear-gradient(90deg, #2563EB, #14B8A6);
+  --au-link-dark: #5EEAD4;
+  --au-aurora: radial-gradient(780px 440px at 10% 0%, rgba(37, 99, 235, 0.28), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(20, 184, 166, 0.22), transparent 70%),
+    radial-gradient(640px 420px at 70% 95%, rgba(30, 64, 175, 0.18), transparent 70%), #050B14;
 }
 
 /* ── Page: the hero on the left; the form on a light grey page (light) or the aurora (dark) ── */
@@ -90,8 +91,9 @@
 .dark .sd-auth-label { color: #CBD5E1; }
 
 /* the sign-in button: solid brand colour (light), the brand gradient (dark) */
-.sd-auth-btn { background: var(--au-acc); color: #FFFFFF; box-shadow: 0 6px 18px rgba(6, 26, 77, 0.18); }
+.sd-auth-btn { background: var(--au-btn, var(--au-acc)); color: #FFFFFF; box-shadow: 0 6px 18px rgba(6, 26, 77, 0.18); }
 .sd-auth-btn:hover:not(:disabled) { background: var(--au-acc-hover); }
+.sd-auth[data-brand='desk'] .sd-auth-btn:hover:not(:disabled) { background: var(--au-btn); filter: brightness(1.1); }
 .dark .sd-auth-btn { background: var(--au-btn-dark); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
 .dark .sd-auth-btn:hover:not(:disabled) { filter: brightness(1.08); }
 
@@ -113,22 +115,22 @@
    Company picker: one look for all three companies (Siddharth 39). Neutral navy glass hero with the title, glass cards below it (no company colour).
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 .sd-pick {
-  /* ShippingDesk's own screen: neutral navy glass, no company colour (Siddharth, 20 Dec) */
-  --pk-hero: radial-gradient(700px 340px at 85% -10%, rgba(96, 165, 250, 0.30), transparent 68%),
-    radial-gradient(640px 360px at 10% 110%, rgba(30, 64, 175, 0.75), transparent 72%),
-    linear-gradient(135deg, #070D1C 0%, #0F1F45 50%, #16306B 100%);
+  /* ShippingDesk's own screen: navy to teal glass from the ShippingDesk mark, no company colour (Siddharth, 20 Dec) */
+  --pk-hero: radial-gradient(700px 340px at 85% -10%, rgba(45, 212, 191, 0.32), transparent 68%),
+    radial-gradient(640px 360px at 10% 110%, rgba(30, 64, 175, 0.55), transparent 72%),
+    linear-gradient(135deg, #071426 0%, #0B2A4A 48%, #0D5A5A 100%);
   --pk-acc: #1E3A8A; --pk-acc-hover: #172E6E;
   --c-acc: #1E3A8A;
   font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   background: #F1F4F9; color: #0F172A;
 }
 .dark .sd-pick {
-  --c-acc: #7BA8FF;
+  --c-acc: #5EEAD4;
   background:
-    radial-gradient(780px 440px at 10% 0%, rgba(37, 99, 235, 0.32), transparent 70%),
-    radial-gradient(700px 420px at 92% 8%, rgba(79, 70, 229, 0.22), transparent 70%),
-    radial-gradient(760px 460px at 80% 95%, rgba(30, 64, 175, 0.22), transparent 70%),
-    #060A16;
+    radial-gradient(780px 440px at 10% 0%, rgba(37, 99, 235, 0.28), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(20, 184, 166, 0.22), transparent 70%),
+    radial-gradient(760px 460px at 80% 95%, rgba(30, 64, 175, 0.20), transparent 70%),
+    #050B14;
   color: #F8FAFC;
 }
 .sd-pick-hero { background: var(--pk-hero); color: #FFFFFF; }
@@ -150,9 +152,9 @@
 }
 .sd-pick .chooser-card::before { /* blue to red bar along the top edge */
   content: ''; position: absolute; left: 24px; right: 24px; top: 0; height: 3px; border-radius: 0 0 3px 3px;
-  background: linear-gradient(90deg, #1E3A8A, #60A5FA); z-index: 11;
+  background: linear-gradient(90deg, #1E3A8A, #14B8A6); z-index: 11;
 }
-.dark .sd-pick .chooser-card::before { background: linear-gradient(90deg, #2563EB, #818CF8); }
+.dark .sd-pick .chooser-card::before { background: linear-gradient(90deg, #2563EB, #2DD4BF); }
 .sd-pick .chooser-rings { border-color: rgba(30, 58, 138, 0.07); box-shadow: 0 0 0 36px rgba(30, 58, 138, 0.03), 0 0 0 72px rgba(30, 58, 138, 0.02); }
 .dark .sd-pick .chooser-rings { border-color: rgba(123, 168, 255, 0.10); box-shadow: 0 0 0 36px rgba(123, 168, 255, 0.04), 0 0 0 72px rgba(123, 168, 255, 0.025); }
 .sd-pick .chooser-card:not([aria-disabled='true']):hover, .sd-pick .chooser-card:focus-visible { box-shadow: 0 28px 60px rgba(6, 26, 77, 0.22); }
@@ -169,9 +171,9 @@
 .dark .sd-pick-name { color: #F8FAFC; }
 .sd-pick-type { color: #64748B; }
 .dark .sd-pick-type { color: #94A3B8; }
-.sd-pick-open { background: var(--pk-acc); color: #FFFFFF; }
-.sd-pick .chooser-card:not([aria-disabled='true']):hover .sd-pick-open { background: var(--pk-acc-hover); }
-.dark .sd-pick-open { background: linear-gradient(90deg, #2563EB, #4F46E5); }
+.sd-pick-open { background: linear-gradient(90deg, #12366E, #0F766E); color: #FFFFFF; }
+.sd-pick .chooser-card:not([aria-disabled='true']):hover .sd-pick-open { filter: brightness(1.1); }
+.dark .sd-pick-open { background: linear-gradient(90deg, #2563EB, #14B8A6); }
 .dark .sd-pick .chooser-card:not([aria-disabled='true']):hover .sd-pick-open { filter: brightness(1.08); }
 .sd-pick-closed { background: #F1F5F9; color: #64748B; }
 .dark .sd-pick-closed { background: rgba(255, 255, 255, 0.06); color: #94A3B8; }
