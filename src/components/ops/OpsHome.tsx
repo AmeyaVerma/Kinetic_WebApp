@@ -20,6 +20,7 @@ import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/r
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
+import { RksAdminHome } from './RksAdminHome'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -217,7 +218,7 @@ export function ByStage({ bookings, rks }: { bookings: OpsBooking[] | undefined;
   )
 }
 
-interface AttentionRow { key: string; title: string; line: string; tone: 'danger' | 'warn'; to: string }
+export interface AttentionRow { key: string; title: string; line: string; tone: 'danger' | 'warn'; to: string }
 function Attention({ rows }: { rows: AttentionRow[] | undefined }) {
   const nav = useNavigate()
   return (
@@ -418,59 +419,16 @@ function AdminHome() {
   const underDetention = free ? free.filter((r) => !r.returned && r.over > 0).length : undefined
 
   if (rks && rksCo) {
-    // Card review (Ameya 20 Dec): the cards that matter, each opening the list behind it, ShippingDesk data only (no Zoho outside Finance).
-    // Free days ending and containers under detention are one card; close requests and the USD rate show only when they need someone.
+    // Home redesign (Ameya 21 Dec, "RKS fixes mockups"): no route card here; the hero holds plain figures and the page mixes card kinds:
+    // a to-do list, the week's arrivals, a split bar of containers, money (Admin), invoices not in Zoho yet and what is missing on bookings.
+    // Every row and figure opens the list behind it.
     const fxU = fx?.items.find((i) => i.currency === 'USD')
     const fxMissing = !!fx && !(fxU && fxU.rate_date === fx.today)
     const endingBookings = ending ? new Set(ending.map((r) => r.ffId)).size : 0
-    const needs = (ready && !!approvals) || (ready && fxMissing)
-    return (
-      <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()}
-        actions={<>
-          {/* 19 Dec (his ask): Add enquiry beside New booking, RKS Admin home only (Enquiries are Admin only); opens the same form */}
-          <button type="button" className="ops-btn" onClick={() => nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>
-          <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>
-        </>}>
-        {err && <p className="ops-err">{err}</p>}
-        <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER} data-testid="home-ops-cards">
-          <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
-          <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/freight?view=all&stage=transit'} />
-          <Stat label="Free days" value={ready ? endingBookings : undefined} tone={ready && underDetention ? 'danger' : ready && ending!.length ? 'warn' : undefined}
-            note={ready ? `${endingBookings === 1 ? 'booking' : 'bookings'} ending in 3 days · ${plural(underDetention ?? 0, 'container')} in detention` : ''} to={underDetention ? '/detention?view=over' : '/detention?max=3'} />
-          <Stat label="BL pending" value={bl === undefined ? undefined : bl === null ? '—' : bl.n}
-            tone={bl && bl.red ? 'danger' : bl && bl.n ? 'warn' : undefined}
-            note={bl === null ? 'Could not load' : bl ? (bl.red ? `${bl.red} red · not surrendered, released or handed in` : 'Not surrendered, released or handed in') : ''} to={'/freight?view=bl'} />
-        </div></InHero>
-
-        <section>
-          <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money</h2><AdminOnly /></div>
-          <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER} data-testid="home-money-cards">
-            {/* Ameya (20 Dec): Outstanding payments, the same total as that report, and opens it */}
-            <Stat label="Outstanding payments" value={owed === undefined ? undefined : owed === null ? '—' : inr(owed.inr)} tone={owed && owed.n ? 'danger' : undefined}
-              note={owed === null ? 'Could not load' : owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''} to={'/finance/invoice-payments?iview=outstanding'} />
-            <Stat label="Proformas not invoiced" value={owed === undefined ? undefined : owed === null ? '—' : owed.pf.n} tone={owed && owed.pf.n ? 'warn' : undefined}
-              note={owed === null ? 'Could not load' : owed ? (owed.pf.n ? `${inr(owed.pf.inr)}${owed.pf.usd ? ` · ${usd(owed.pf.usd)}` : ''} still open on proformas` : 'Every proforma is settled') : ''} to={'/accounts?type=Proforma'} />
-            <Stat label="Collected this month" value={collected === undefined ? undefined : collected === null ? '—' : inr(collected.inr)} tone={collected && collected.n ? 'accent' : undefined}
-              note={collected === null ? 'Could not load' : collected ? `${plural(collected.n, 'payment')} recorded${collected.usd ? ` · ${usd(collected.usd)}` : ''}` : ''} to={'/finance/invoice-payments?iview=received'} />
-            <Stat label="Unbilled shipments" value={ready ? money!.unbilled : undefined} tone={ready && money!.unbilled ? 'warn' : undefined} note="Moving or delivered, no tax invoice" to={'/accounts?tile=unbilled'} />
-          </div>
-        </section>
-
-        <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
-          <Arriving bookings={ready ? base!.bookings : undefined} />
-          <ByStage bookings={ready ? base!.bookings : undefined} rks />
-        </div>
-
-        <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
-          <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
-          <ReleaseHoldTile />
-          {needs && ready && !!approvals && (
-            <Stat label="Close requests" value={approvals} tone="accent" note="Waiting for your decision. Opens the bell" onClick={() => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS))} />
-          )}
-          {ready && fxMissing && <RateTile fx={fx} rks onSaved={() => setFxTick((n) => n + 1)} />}
-        </div>
-      </OpsPage>
-    )
+    return <RksAdminHome
+      first={first} nav={nav} err={err} ready={ready} live={liveB} base={base} free={free} ending={ending} endingBookings={endingBookings}
+      underDetention={underDetention} approvals={approvals} bl={bl} owed={owed} collected={collected} unbilled={money?.unbilled}
+      attention={attention} fxMissing={fxMissing} fx={fx} onFxSaved={() => setFxTick((n) => n + 1)} />
   }
 
   if (rks) return (
