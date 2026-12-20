@@ -39,9 +39,9 @@ export function AuthShell({
         <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />
       </header>
       <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-16 pt-6">
-        <div className="mb-7 w-full max-w-[420px] text-center text-white">
-          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] md:text-[34px]">Every shipment, one clear picture.</h1>
-          <p className="mt-2 text-[14px] text-white/75">Bookings, documents, containers and finance, in one place.</p>
+        <div className="sd-auth-head mb-7 w-full max-w-[460px] text-center">
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] md:text-[32px]">Every shipment, one clear picture.</h1>
+          <p className="mt-2 text-[14px]">Bookings, documents, containers and finance, in one place.</p>
         </div>
         <div className="sd-auth-card rise-in w-full max-w-[420px]">
           <h2 className="mb-1.5 font-sans text-[26px] font-bold leading-tight tracking-[-0.02em]">{title}</h2>
