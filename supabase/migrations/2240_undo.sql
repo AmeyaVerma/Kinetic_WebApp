@@ -10,3 +10,8 @@ alter table public.cfs_job_orders drop column if exists cancelled_at, drop colum
 alter table public.cfs_containers drop column if exists dsr_remark, drop column if exists dsr_internal;
 drop table if exists public.cfs_jo_legs;
 drop table if exists public.cfs_jo_steps;
+drop policy if exists "cfs files write" on storage.objects;
+create policy "cfs files write" on storage.objects for insert to authenticated with check ((bucket_id = 'cfs-files') and
+  case when ((storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+    then (public.cfs_ok(((storage.foldername(name))[1])::uuid, 'cfs.jo.use') or public.cfs_ok(((storage.foldername(name))[1])::uuid, 'cfs.noc.use'))
+    else false end);

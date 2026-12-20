@@ -146,3 +146,15 @@ begin
 end $$;
 revoke all on function public.cfs_make_receipt(uuid) from public, anon;
 grant execute on function public.cfs_make_receipt(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------- 7. small grants
+-- a wrong transhipment leg can be removed (logged on the job order with a reason by the screen)
+grant delete on public.cfs_jo_legs to authenticated;
+drop policy if exists "cfs delete" on public.cfs_jo_legs;
+create policy "cfs delete" on public.cfs_jo_legs for delete to authenticated using (tenant_id = (select public.auth_tenant_id()) and (select public.cfs_can('cfs.jo.use')));
+-- Accounts can attach a payment advice or TDS declaration to a receipt (cfs-files, tenant folder)
+drop policy if exists "cfs files write" on storage.objects;
+create policy "cfs files write" on storage.objects for insert to authenticated with check ((bucket_id = 'cfs-files') and
+  case when ((storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+    then (public.cfs_ok(((storage.foldername(name))[1])::uuid, 'cfs.jo.use') or public.cfs_ok(((storage.foldername(name))[1])::uuid, 'cfs.noc.use') or public.cfs_ok(((storage.foldername(name))[1])::uuid, 'cfs.invoices.use'))
+    else false end);
