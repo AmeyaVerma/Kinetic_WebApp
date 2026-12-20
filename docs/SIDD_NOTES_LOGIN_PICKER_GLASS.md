@@ -75,3 +75,8 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 3:09 PM IST, his words: "it has a yellowish tint to it, fix it i want the background to be able to be seen through the globe but mildly like the
   glass cards": no hue turn on shippingdesk.in (the 14 deg turn gave the yellow tint), the hue filter moved to the canvas only, and under the drawn
   globe sits a frosted glass disc (10 to 3% white, 14 px blur, like the cards). Fills down to 14%; the wrapper's edge mask removed so the blur works.
+- 3:43 PM IST, his words: "remove the logos from the cards": no logo on the picker cards (the row keeps the lock and Last used chip); Tile and
+  WarehouseMark removed.
+- 3:44 PM IST, his words: "add an animation from the login screen to the company chooser, it should be noticeable": after sign-in the drawn-again
+  sign-in page (ghost) keeps its card and headline lifting up 56 px, shrinking to 86% and blurring out, the globe drifting off the corner, then
+  the three cards rise from 72 px lower and 90% size, unblurring, 110 ms apart (start 300 ms). About 1 s. Off under reduce motion.

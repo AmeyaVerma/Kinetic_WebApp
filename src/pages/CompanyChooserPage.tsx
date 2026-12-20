@@ -8,7 +8,6 @@ import { takeSignedIn } from '../lib/authTransition'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
-import { RksGlassLogo } from '../components/layout/RksGlassLogo'
 import { reducedMotion } from '../components/ui/motion'
 import { applySavedTheme } from '../lib/themePref'
 import { useUiStore } from '../store/useUiStore'
@@ -22,22 +21,6 @@ import { useUiStore } from '../store/useUiStore'
  * other two and scales the chosen card before the app opens.
  * Siddharth 39: all three cards wear the same look; only the "Last used" tag tells the last company apart. A page reload shows the cards without the sign-in ghost.
  */
-function WarehouseMark() {
-  return (
-    <svg width="32" height="32" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <path d="M10 34V18l14-7 14 7v16" stroke="var(--text-2)" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M16 34v-9h16v9M16 29h16" stroke="var(--text-2)" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-/** The company's logo straight on the glass card (sized by .sd-pick-plaque > img). */
-function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; isWarehouse?: boolean }) {
-  const [broken, setBroken] = useState<string | null>(null)
-  if (isWarehouse) return <WarehouseMark />
-  if (mark && broken !== mark) return <img src={mark} alt="" draggable={false} onError={() => setBroken(mark)} />
-  return <span className="text-xl font-extrabold tracking-tight text-[#083FB4]">{letter}</span>
-}
 const ORDER = { kinetic: 0, rks: 1, fedrex: 2 }
 type Card = { key: string; id?: string; name: string; short: string; type: string; kind: string; mark?: string; letter: string; live: boolean; locked?: boolean }
 
@@ -176,14 +159,11 @@ export function CompanyChooserPage() {
                 aria-disabled={!c.live}
                 onClick={() => open(c)}
                 className={`chooser-card chooser-card-pearl card-rise relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
-                style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
+                style={{ animationDelay: ghost && !still ? `${300 + i * 110}ms` : `${i * 100}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
-                <div className="relative z-10 flex items-start justify-between gap-2">
-                  {/* the whole logo always fits: a fixed plaque with the image contained inside its padding (was cut at the bottom) */}
-                  <span className="sd-pick-plaque shrink-0">
-                    {c.letter === 'R' ? <RksGlassLogo className="h-full w-auto" /> : <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />}
-                  </span>
+                {/* Siddharth 20 Dec 3:43 PM: "remove the logos from the cards"; the row keeps the lock and the Last used chip */}
+                <div className="relative z-10 flex min-h-[28px] items-start justify-end gap-2">
                   {c.locked && <Lock size={18} className="sd-pick-type mt-1" aria-label="Locked" />}
                   {isLast && (
                     <span className="sd-pick-last mt-1 rounded-full px-2.5 py-1 text-[12px] font-semibold">
@@ -192,7 +172,7 @@ export function CompanyChooserPage() {
                   )}
                 </div>
 
-                <div className="relative z-10 mb-5 mt-4 md:mb-0 md:mt-6">
+                <div className="relative z-10 mb-5 mt-1 md:mb-0 md:mt-2">
                   <span className="sd-pick-name block text-[20px] font-bold leading-[1.2] tracking-[-0.02em]">
                     {c.name}
                   </span>
