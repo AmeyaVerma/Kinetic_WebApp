@@ -197,6 +197,21 @@ async function sign(
   inline = false,
 ) {
   const admin = createClient(SUPABASE_URL, SERVICE_KEY)
+  // Stability check 20 Dec: the file must sit in the same company's folder as the row that points at it, so a row with a
+  // wrong or planted path can never hand out another company's file. ff-doc-files paths start with the company id;
+  // booking-documents and generated-documents paths start with a booking (NVOCC or freight) id of that company.
+  const top = String(path ?? '').split('/')[0]
+  if (!top || String(path).includes('..')) return fail(404, 'File not found')
+  if (bucket === 'ff-doc-files') {
+    if (top !== tenantId) return fail(404, 'File not found')
+  } else {
+    if (!/^[0-9a-f-]{36}$/i.test(top)) return fail(404, 'File not found')
+    const [{ data: bk }, { data: ff }] = await Promise.all([
+      admin.from('bookings').select('id').eq('id', top).eq('tenant_id', tenantId).maybeSingle(),
+      admin.from('ff_shipments').select('id').eq('id', top).eq('tenant_id', tenantId).maybeSingle(),
+    ])
+    if (!bk && !ff) return fail(404, 'File not found')
+  }
   const { data: signed, error: signErr } = await admin.storage
     .from(bucket)
     .createSignedUrl(path, LINK_SECONDS, inline ? undefined : { download: fileName ?? true })
