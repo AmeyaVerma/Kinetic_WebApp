@@ -21,6 +21,8 @@ const KEYS = [
   ['r13', 'R13 Customer outstanding with ageing', 'money'], ['r14', 'R14 Vendor payable with ageing', 'money'], ['r15', 'R15 Customer activity', 'rep'], ['r16', 'R16 Sales register', 'money'],
 ] as const
 type Key = (typeof KEYS)[number][0]
+/** UI review fix 7 (Ameya, 21 Dec): the 16 reports grouped in the picker, so the yard, customer and money reports are easy to find. */
+const GROUPS = [['Yard and boxes', ['r01', 'r02', 'r03', 'r04', 'r05', 'r06', 'r07', 'r08', 'r09', 'r10']], ['Customers', ['r11', 'r15']], ['Billing and money', ['r12', 'r13', 'r14', 'r16']]] as const
 const sz = (s: string | null) => (s ? Number(s.slice(0, 2)) || s : '')
 const inRange = (d: string | null | undefined, a: string, b: string) => !!d && (!a || d.slice(0, 10) >= a) && (!b || d.slice(0, 10) <= b)
 const sum = (a: Cell[]) => a.reduce<number>((s, x) => s + (typeof x === 'number' ? x : 0), 0)
@@ -196,12 +198,12 @@ export function CfsReportsPage() {
   const exp = rep.totals ? [...rep.rows, rep.totals] : rep.rows
   return (
     <>
-      <PageHeader title="Reports" subtitle="Pick a report and filters; Excel and PDF hold exactly the rows on screen. The CFS selector at the top changes every report."
+      <PageHeader title="Reports" subtitle="Excel and PDF hold exactly the rows on screen."
         actions={<ExportBar name={label} headers={rep.headers} rows={exp} />} />
       <ErrorLine msg={y.error ?? inv.error ?? bills.error} />
       <Card className="mb-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-          <Lab label="Report"><Select value={k} onChange={(e) => setK(e.target.value)}>{allowed.map(([key, l]) => <option key={key} value={key}>{l}</option>)}</Select></Lab>
+          <Lab label="Report"><Select value={k} onChange={(e) => setK(e.target.value)}>{GROUPS.map(([g, keys]) => { const opts = allowed.filter(([key]) => (keys as readonly string[]).includes(key)); return opts.length ? <optgroup key={g} label={g}>{opts.map(([key, l]) => <option key={key} value={key}>{l}</option>)}</optgroup> : null })}</Select></Lab>
           <Lab label={k === 'r13' || k === 'r14' ? 'From (not used)' : 'From'}><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Lab>
           <Lab label={k === 'r13' || k === 'r14' ? 'As on' : 'To'}><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Lab>
           <Lab label={k === 'r11' ? 'Customer (required)' : 'Customer'}><Pick noun="customer" none="All" value={cust} onChange={setCust} opts={custs.map((c) => ({ id: c, name: c }))} /></Lab>

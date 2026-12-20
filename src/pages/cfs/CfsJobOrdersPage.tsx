@@ -67,7 +67,7 @@ export function CfsJobOrdersPage() {
 
   return (
     <>
-      <PageHeader title="Job orders" subtitle="Segregated by source: EDI is Enbloc, BL is DPD or Non-DPD. Press a row to open it."
+      <PageHeader title="Job orders" subtitle="EDI is Enbloc; BL is DPD or Non-DPD."
         actions={<>{can('cfs.reports.use') && <ExportBar name="job-orders" headers={['Job order', 'BL / EDI ref', 'Customer', 'Source', 'Type', 'CFS', 'Boxes', 'Stage']} rows={exportRows} />}{can('cfs.jo.use') && <Button onClick={() => nav('/cfs/job-orders/new')}>+ New job order</Button>}</>} />
       <FxYardRoad title="Where the boxes are, in order" rows={road} stops={stops} active={f} onOpen={toggle} />
       <ErrorLine msg={y.error} />

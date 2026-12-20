@@ -177,3 +177,7 @@ html[data-tenant='fedrex'] .fxc-meter-fill { display: block; height: 6px; border
 html[data-tenant='fedrex'] .fxc-figure { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
 html[data-tenant='fedrex'] .fxc-figure b { font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
 html[data-tenant='fedrex'] .fxc-figure span { font-size: 13px; color: var(--text-muted); }
+
+/* UI review fix 1 (Ameya, 21 Dec): the floating Report a problem button covered cards and the last table rows. On Fedrex it is in the
+   profile menu, so the floating one is hidden here. */
+html[data-tenant='fedrex'] [data-testid='report-problem-fab'] { display: none; }

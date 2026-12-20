@@ -62,7 +62,7 @@ export function CfsFinancePage() {
   ]
   return (
     <>
-      <PageHeader title="Finance" subtitle="Sales, money owed, bills, bank and GST for Fedrex. The CFS selector at the top applies." />
+      <PageHeader title="Finance" subtitle="Sales, money owed, bills, bank and GST." />
       <FxHeroFigures>{[
         <Stat key="s" label="Sales this month (taxable)" value={inv.loading ? undefined : `₹ ${inr(d.sales)}`} note={`₹ ${inr(d.salesFy)} this financial year`} onClick={() => go('sales')} />,
         <Stat key="r" label="Customers owe" value={inv.loading ? undefined : `₹ ${inr(d.recv)}`} tone={d.over30 > 0 ? 'warn' : undefined} note={`₹ ${inr(d.over30)} over 30 days`} onClick={() => go('receivables')} />,

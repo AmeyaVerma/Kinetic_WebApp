@@ -48,7 +48,7 @@ export function CfsVesselsPage() {
 
   return (
     <>
-      <PageHeader title="Vessels and voyages" subtitle="Keep a voyage's ETA and IGM here once. Every open job order on the voyage follows after you review the change."
+      <PageHeader title="Vessels and voyages" subtitle="Set a voyage's ETA and IGM once; its job orders follow."
         actions={canEdit ? <Button size="sm" variant="secondary" onClick={() => setAddVessel(true)}>+ Add vessel</Button> : undefined} />
       <ErrorLine msg={vessels.error ?? voyages.error} />
       <div className="mb-3 flex flex-wrap gap-3"><Input className="max-w-[280px]" placeholder="Vessel, voyage or IGM" value={q} onChange={(e) => setQ(e.target.value)} /></div>

@@ -29,7 +29,7 @@ export function CfsApprovalsPage() {
   }
   return (
     <>
-      <PageHeader title="Approvals" subtitle="Requests that need an Admin: a job order type change after CFS IN, and more later." />
+      <PageHeader title="Approvals" subtitle="Requests that need an Admin." />
       <ErrorLine msg={err ?? rows.error} />
       <Table head={['Request', 'Reason', 'By', 'When', 'Status', '']} loading={rows.loading} empty="Nothing to approve.">
         {rows.rows.map((a) => <Tr key={a.id}><Td bold>{a.title}</Td><Td>{a.reason}</Td><Td>{a.requested_by_name}</Td><Td>{fmtDT(a.created_at)}</Td><Td><Chip tone={a.status === 'approved' ? 'green' : a.status === 'rejected' ? 'red' : 'amber'}>{a.status}</Chip></Td>
@@ -96,7 +96,7 @@ export function CfsHome() {
   const v = (n: number) => (ld ? undefined : n)
   const first = firstName(user?.name)
   const hero: ReactNode[] = [
-    may('/cfs/job-orders') && <Stat key="jo" label="Job orders open" value={v(y.list.filter((j) => !j.invoiced).length)} note={ld ? '' : `${y.notMailed.length} ready, not mailed to the CFS`} to="/cfs/job-orders" />,
+    may('/cfs/job-orders') && <Stat key="jo" label="Live job orders" value={v(y.list.filter((j) => !j.closed && !(j as typeof j & { cancelled_at?: string | null }).cancelled_at).length)} note={ld ? '' : `${y.notMailed.length} ready, not mailed to the CFS`} to="/cfs/job-orders" />,
     may('/cfs/port') && <Stat key="port" label="At the port" value={v(y.port.length)} tone={portRed.length ? 'danger' : undefined} note={ld ? '' : `${portRed.length} over ${y.redDays} days`} to="/cfs/port" />,
     may('/cfs/in-cfs') && <Stat key="in" label="In CFS" value={v(y.inCfs.length)} note={ld ? '' : `${y.teu} TEU in the yard`} to="/cfs/in-cfs" />,
     may('/cfs/in-cfs') && <Stat key="free" label="Free days ending" value={v(y.freeEnding.length)} tone={y.freeEnding.length ? 'warn' : undefined} note={ld ? '' : overFree.length ? `${overFree.length} already past free days` : `${y.longOut.length} long outstanding`} to="/cfs/in-cfs" />,

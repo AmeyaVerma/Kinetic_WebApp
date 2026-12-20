@@ -81,7 +81,7 @@ export function CfsInvoicesPage() {
   const lastNo = (code: string) => invs.rows.filter((i) => i.partner_code === code).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.invoice_no
   return (
     <>
-      <PageHeader title="Sales invoices" subtitle="Numbers are typed by hand per CFS and never repeat. An issued invoice is frozen: cancel it with a reason or raise a note." actions={<>{can('cfs.notes.use') && <Button variant="secondary" onClick={() => setNoteOpen(true)}>+ Credit or debit note</Button>}{can('cfs.invoices.use') && <Button onClick={() => nav('/cfs/invoices/new')}>+ New invoice</Button>}</>} />
+      <PageHeader title="Sales invoices" subtitle="Numbers are typed per CFS. An issued invoice is frozen." actions={<>{can('cfs.notes.use') && <Button variant="secondary" onClick={() => setNoteOpen(true)}>+ Credit or debit note</Button>}{can('cfs.invoices.use') && <Button onClick={() => nav('/cfs/invoices/new')}>+ New invoice</Button>}</>} />
       {!inTab && <FxHeroFigures>{[
         <Stat key="m" label="Issued this month" value={invs.loading ? undefined : thisMonth.length} note={admin && !invs.loading ? `₹ ${inr(thisMonth.reduce((s2, i) => s2 + i.total, 0))}` : 'Tax invoices'} onClick={() => { setOnlyNoZoho(false); setTab('inv') }} />,
         <Stat key="u" label="Waiting for payment" value={invs.loading ? undefined : unpaid.length} tone={unpaid.length ? 'warn' : undefined} note={admin && !invs.loading ? `₹ ${inr(unpaid.reduce((s2, i) => s2 + due(i), 0))} due` : 'Issued, not fully paid'} onClick={() => setTab('age')} />,
@@ -182,7 +182,7 @@ export function CfsBillsPage() {
   }
   return (
     <>
-      <PageHeader title="Purchase bills" subtitle="Vendor bills for CFS handling, transport and the rest, linked to a job order so margin can be worked out." actions={<>{<ExportBar name="purchase-bills" headers={['Bill', 'Date', 'Vendor', 'Job order', 'Total', 'Paid']} rows={bills.rows.map((b) => [b.bill_no, b.bill_date, b.vendor_name, y.list.find((j) => j.id === b.job_order_id)?.jo_no ?? '', b.total, b.paid_amount])} />}{can('cfs.bills.use') && <Button onClick={() => setOpen(true)}>+ New bill</Button>}</>} />
+      <PageHeader title="Purchase bills" subtitle="Vendor bills, each linked to a job order." actions={<>{<ExportBar name="purchase-bills" headers={['Bill', 'Date', 'Vendor', 'Job order', 'Total', 'Paid']} rows={bills.rows.map((b) => [b.bill_no, b.bill_date, b.vendor_name, y.list.find((j) => j.id === b.job_order_id)?.jo_no ?? '', b.total, b.paid_amount])} />}{can('cfs.bills.use') && <Button onClick={() => setOpen(true)}>+ New bill</Button>}</>} />
       <ErrorLine msg={err ?? bills.error} />
       <Table head={['Bill', 'Date', 'Vendor', 'Job order', 'Total', 'Due', '']} loading={bills.loading} empty="No bills yet.">
         {bills.rows.map((b) => <Tr key={b.id}><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td>{y.list.find((j) => j.id === b.job_order_id)?.jo_no ?? ''}</Td><Td right>{inr(b.total)}</Td><Td right>{inr(b.total - b.paid_amount)}</Td><Td>{b.total - b.paid_amount > 0.5 && can('cfs.bills.use') && <Button size="sm" variant="secondary" onClick={() => pay(b)}>Record payment</Button>}</Td></Tr>)}

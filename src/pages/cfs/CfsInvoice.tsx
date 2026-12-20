@@ -153,7 +153,7 @@ export function CfsInvoicePage() {
   return (
     <>
       <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
-      <PageHeader title={editing ? `Edit draft ${inv?.invoice_no}` : 'New sales invoice'} subtitle="Choose the CFS and the job order, pick the billing party, draft the lines from the tariff, check the prices, then type the invoice number." actions={<Button onClick={save}>Save as draft</Button>} />
+      <PageHeader title={editing ? `Edit draft ${inv?.invoice_no}` : 'New sales invoice'} subtitle="CFS, job order, billing party, lines from the tariff, then the number." actions={<Button onClick={save}>Save as draft</Button>} />
       <ErrorLine msg={err} />
       {gap && <Note tone="amber">{gap}</Note>}
       {dup && <Note tone="red">Invoice number {f.invoice_no} already exists for {f.partner_code}.</Note>}
