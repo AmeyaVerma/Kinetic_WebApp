@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { TOOLS_ON_LEFT } from './shellPrefs'
 import { CompanySwitcher } from './CompanySwitcher'
 import { Menu, Search, Bell, Warehouse } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -85,13 +86,16 @@ function CfsBell() {
 
 export function FedrexTopbar() {
   const { toggleSidebar } = useUiStore()
+  // Siddharth, 20 Dec: full width with the page; the bell and light or dark sit on the left with the company (TOOLS_ON_LEFT)
+  const tools = <div className={`flex shrink-0 items-center gap-1.5 sm:gap-2.5 ${TOOLS_ON_LEFT ? 'shell-tools-left' : ''}`}><ThemeMoonButton /><CfsBell /></div>
   return (
-    <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-2.5 border-b border-line bg-card px-3 sm:gap-3.5 sm:px-5 lg:px-7 print:hidden">
+    <header className="fedrex-topbar sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-2.5 border-b border-line bg-card px-3 sm:gap-3.5 sm:px-5 lg:px-7 print:hidden">
       <button onClick={toggleSidebar} aria-label="Menu" className="flex h-9 w-9 items-center justify-center rounded-[8px] text-mut hover:bg-hov lg:hidden"><Menu size={20} /></button>
+      {TOOLS_ON_LEFT && tools}
       <CompanySwitcher />
       <CfsSelector />
-      <div className="flex min-w-0 flex-1"><CfsSearch /></div>
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5"><ThemeMoonButton /><CfsBell /></div>
+      <div className="flex min-w-0 flex-1 justify-end"><CfsSearch /></div>
+      {!TOOLS_ON_LEFT && tools}
     </header>
   )
 }

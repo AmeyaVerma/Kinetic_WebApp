@@ -31,6 +31,7 @@ import { BlAutoSync } from './BlAutoSync'
 import { NoDuesBanner } from './NoDuesBanner'
 import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
 import { BackToTop, TopBanners, useStickyHeadShadow } from './MotionExtras'
+import { fullWidthShell } from './shellPrefs'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
@@ -57,7 +58,10 @@ export function Layout() {
     // Final decisions (Shell): RKS's own colours (blue #0A3FB4, red #EC3501, navy rail) apply to RKS alone
     if (kind === 'rks') document.documentElement.dataset.tenant = 'rks'
     else delete document.documentElement.dataset.tenant
-    return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant }
+    // Siddharth, 20 Dec: RKS and Fedrex fill the whole screen (styles/full-width.css); Kinetic keeps its centred page
+    if (fullWidthShell(kind)) document.documentElement.dataset.shell = 'full'
+    else delete document.documentElement.dataset.shell
+    return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant; delete document.documentElement.dataset.shell }
   }, [kind])
   const companyId = useAuthStore((s) => s.activeCompanyId)
   useEffect(() => { if (user && kind !== 'fedrex') void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
@@ -156,7 +160,10 @@ export function Layout() {
           </div>
         )}
         <HeroSlotContext.Provider value={glass ? heroEl : null}>
-        <main className={`mx-auto w-full max-w-[1480px] flex-1 px-4 lg:p-page ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6'}`}>
+        {/* RKS and Fedrex: no width cap, side padding from full-width.css (Siddharth, 20 Dec). Kinetic: the old centred 1480 px page */}
+        <main className={fullWidthShell(kind)
+          ? `app-main w-full min-w-0 flex-1 ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6 lg:py-page'}`
+          : `mx-auto w-full max-w-[1480px] flex-1 px-4 lg:p-page ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6'}`}>
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
             {bounced && bounced !== pathname && (
               <div role="status" className="mb-4 rounded-card border border-border bg-surface-head px-3 py-2 text-fs-body text-text-muted" data-testid="no-access-note">
