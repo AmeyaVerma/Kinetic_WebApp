@@ -208,6 +208,9 @@ html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):i
 html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { background: #EEF3FF; }
 html[data-tenant='rks'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
   background: linear-gradient(90deg, #3B6FE0, #C22D24); border-color: transparent; color: #FFFFFF; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  /* 20 Dec (Ameya): the gradient starts under the clear border too, so it no longer repeats into it and draws a red line on the left edge
+     and a blue line on the right */
+  background-origin: border-box;
 }
 html[data-tenant='rks'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { filter: brightness(1.08); }
 html[data-tenant='rks'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
