@@ -41,3 +41,6 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   26 px blur and white text again (dark text no longer readable on that much see-through). Dark mode unchanged.
 - 2:20 PM IST, his words: "increase more transparnency and decrease more white, same for the sign in": light-mode cards and the sign-in card
   now 15 to 7% white (border 28%), fields 6% white.
+- 2:21 PM IST, his words: "make the sign in and the choose gradients move? so it shows moving from the translucent cards too": two soft
+  blurred colour blobs (::before/::after, fixed, z -1 in an isolated stack) drift across the page in 22 s and 26 s loops; the cards' blur
+  shows them moving. ShippingDesk: blue and teal; company addresses use their own colours. Transform only; still under reduce motion.
