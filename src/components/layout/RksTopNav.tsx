@@ -38,7 +38,7 @@ export function NavGroup({ title, items }: { title: string; items: NavItem[] }) 
         {current ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {exit.show && (
-        <div role="menu" style={spot} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
+        <div role="menu" style={spot} className={`fixed z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
           {items.map((i) => {
             const Icon = i.icon
             return (
