@@ -35,3 +35,5 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 2:05 PM IST, his words: "change the name to RKS Global Logistics Private limited, Kinetic international logistics private limited ... add something
   on the card so it doesnt look empty": cards show the registered names (Fedrex unchanged), a type line, and three fixed lines on what each
   workspace holds, with ticks. The Open button keeps the short name (Open RKS Global, Open Kinetic Line).
+- 2:07 PM IST, his words: "i need less transparency that is less white on the cards so the backgroudn is visible but blurred": light-mode cards
+  (picker and sign-in) are 62% white with a 26 px blur, so the gradient shows through blurred; card text darker for contrast.
