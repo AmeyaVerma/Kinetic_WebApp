@@ -1,4 +1,4 @@
--- Undo 2240: puts back rks_warnings() and rks_today_items() exactly as they were live on 20 Dec 2026.
+-- Undo 2250: puts back rks_warnings() and rks_today_items() exactly as they were live on 20 Dec 2026.
 
 create or replace function public.rks_warnings()
  returns table(rule text, ff_id uuid, ref text, message text, fix_tab text)
@@ -129,7 +129,8 @@ do $$
 declare d text;
 begin
   d := pg_get_functiondef('public.rks_alerts()'::regprocedure);
-  if d not like '%f.closed_at is null%' then return; end if;
   d := replace(d, 'coalesce(f.lc_closed, false) = false and f.closed_at is null', 'coalesce(f.lc_closed, false) = false');
+  d := replace(d, $r$'DD Mon'), '-') || ' · changed ' || to_char(a.changed_at at time zone 'Asia/Kolkata', 'DD Mon, HH24:MI'), '/freight/' || f.id, 'eta-' || a.id$r$,
+                  $r$'DD Mon'), '-'), '/freight/' || f.id, 'eta-' || a.id$r$);
   execute d;
 end $$;

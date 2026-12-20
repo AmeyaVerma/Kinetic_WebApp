@@ -1,4 +1,4 @@
--- 2240 · RKS warnings and Home to-do: bugs found in the full-site test (20 Dec, Ameya: "fix both laptop and mobile bugs").
+-- 2250 · RKS warnings and Home to-do: bugs found in the full-site test (20 Dec, Ameya: "fix both laptop and mobile bugs").
 --
 -- 1. Closed bookings (closed_at set) were still listed in the Warnings panel and the Home to-do. The app treats a booking as closed
 --    when lc_closed OR closed_at is set (src/components/ops/data.ts); these two functions only checked lc_closed, so RKSF2627000001-006
@@ -9,7 +9,7 @@
 -- 3. "SOA in Draft for more than 7 days" showed only the month ("Dec 2026"); it now names the agent too.
 --
 -- Only these lines change; everything else is the live text of both functions as of 20 Dec 2026.
--- Undo: 2240_undo.sql (puts back the 20 Dec text).
+-- Undo: 2250_undo.sql (puts back the 20 Dec text).
 
 create or replace function public.rks_warnings()
  returns table(rule text, ff_id uuid, ref text, message text, fix_tab text)
@@ -24,7 +24,7 @@ begin
   with b as (
     select f.* from public.ff_shipments_read() f
      where f.tenant_id = public.auth_tenant_id() and not f.is_test and f.deleted_at is null and f.parent_id is null and not coalesce(f.lc_closed, false)
-       and f.closed_at is null  -- 2240: a closed booking has no warnings
+       and f.closed_at is null  -- 2250: a closed booking has no warnings
        and coalesce(f.workflow_status, '') not in ('Cancelled', 'Completed', 'Closed')
   ),
   c as (select ct.* from public.ff_containers ct join b on b.id = ct.ff_shipment_id),
@@ -102,7 +102,7 @@ begin
     select 'etd_passed:' || w.ff_id::text as k, 'overdue'::text as bd, 'ETD passed, not sailed'::text as ti, coalesce(w.ref, '') as de, 1 as nn, '/freight/' || w.ff_id::text as lk
       from public.rks_warnings() w where w.rule = 'etd_passed'
     union all
-    -- 2240: the agent's name with the month, so the row says whose SOA it is
+    -- 2250: the agent's name with the month, so the row says whose SOA it is
     select 'soa_draft:' || m.id::text, 'overdue', 'SOA in Draft for more than 7 days', coalesce(nullif(trim(a.name), '') || ' · ', '') || to_char(m.month, 'Mon YYYY'), 1, '/soa'
       from public.soa_months m left join public.agents a on a.id = m.agent_id
      where m.tenant_id = v_t and lower(m.status) = 'draft' and m.created_at < now() - interval '7 days'
@@ -112,27 +112,27 @@ begin
     union all
     select 'etd_today:' || f.id::text, 'today', 'ETD today', f.ref, 1, '/freight/' || f.id::text
       from public.ff_shipments f where f.tenant_id = v_t and not f.is_test and f.deleted_at is null and f.parent_id is null and not coalesce(f.lc_closed, false)
-       and f.closed_at is null  -- 2240
+       and f.closed_at is null  -- 2250
        and coalesce(f.pol_etd, f.etd)::date = v_today
     union all
     select 'fx_today', 'today', 'Enter today''s exchange rate', '', 1, '/' from public.rks_warnings() w where w.rule = 'fx_rate'
     union all
     select 'docs_soon:' || f.id::text, 'week', 'ETD within 3 days, documents incomplete', f.ref, 1, '/freight/' || f.id::text || '?tab=documents'
       from public.ff_shipments f where f.tenant_id = v_t and not f.is_test and f.deleted_at is null and f.parent_id is null and not coalesce(f.lc_closed, false)
-       and f.closed_at is null  -- 2240
+       and f.closed_at is null  -- 2250
        and coalesce(f.pol_etd, f.etd)::date between v_today and v_today + 3
        and public.rks_step_docs_missing(f.id)
     union all
     select 'arriving:' || f.id::text, 'week', 'Arriving at port within 7 days', f.ref, 1, '/freight/' || f.id::text
       from public.ff_shipments f where f.tenant_id = v_t and not f.is_test and f.deleted_at is null and f.parent_id is null and not coalesce(f.lc_closed, false)
-       and f.closed_at is null  -- 2240
+       and f.closed_at is null  -- 2250
        and f.booking_type = 'Import' and coalesce(f.fpod_eta, f.pod_eta, f.eta)::date between v_today and v_today + 7
     union all
     select 'agent_soa_missing', 'week', 'Agent SOAs for ' || to_char(v_pm, 'Mon YYYY') || ' not made', '', count(*)::int, '/soa'
       from public.agents a where a.tenant_id = v_t and (public.is_admin() or public.can('soa.page.view'))
        and not exists (select 1 from public.soa_months m where m.agent_id = a.id and m.month = v_pm)
        and not exists (select 1 from public.soa_nothing_to_settle z where z.agent_id = a.id and z.month = v_pm)
-       -- 2240: only agents with a booking made that month (IST), as on the SOA page
+       -- 2250: only agents with a booking made that month (IST), as on the SOA page
        and exists (select 1 from public.ff_shipments f where f.tenant_id = v_t and f.agent_ref = a.id and not f.is_test and f.deleted_at is null and f.parent_id is null
                      and date_trunc('month', f.created_at at time zone 'Asia/Kolkata')::date = v_pm)
       having count(*) > 0
@@ -159,11 +159,19 @@ grant execute on function public.rks_gstin_lookup_on() to authenticated;
 -- 5. The bell's live alerts (rks_alerts) had the same gap: closed bookings 001 and 006 showed "ETA passed ... no container is marked
 --    discharged yet". Every booking filter there reads `coalesce(f.lc_closed, false) = false` (10 places, all on alias f); each now
 --    also needs closed_at empty. Patched in place, as 0681 did, so nothing else in the function changes. Safe to run twice.
+-- 6. The bell showed every live alert with the time it was opened (Ameya: "fix the bell times"). The app now labels live alerts as a
+--    live check instead of a time; an ETA change, which does have a real time, now says when it was changed (India time).
 do $$
-declare d text;
+declare d text; o text;
 begin
   d := pg_get_functiondef('public.rks_alerts()'::regprocedure);
-  if d like '%f.closed_at is null%' then return; end if;
-  d := replace(d, 'coalesce(f.lc_closed, false) = false', 'coalesce(f.lc_closed, false) = false and f.closed_at is null');
-  execute d;
+  o := d;
+  if d not like '%f.closed_at is null%' then
+    d := replace(d, 'coalesce(f.lc_closed, false) = false', 'coalesce(f.lc_closed, false) = false and f.closed_at is null');
+  end if;
+  if d not like '%changed '' || to_char(a.changed_at%' then
+    d := replace(d, $r$'DD Mon'), '-'), '/freight/' || f.id, 'eta-' || a.id$r$,
+                    $r$'DD Mon'), '-') || ' · changed ' || to_char(a.changed_at at time zone 'Asia/Kolkata', 'DD Mon, HH24:MI'), '/freight/' || f.id, 'eta-' || a.id$r$);
+  end if;
+  if d <> o then execute d; end if;
 end $$;
