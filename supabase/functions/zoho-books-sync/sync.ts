@@ -1,7 +1,7 @@
 // The work of one sales and purchases sync run (see index.ts). Separate from index.ts so a test can run it with a stand-in database
 // and Zoho:   deno test supabase/functions/zoho-books-sync/sync.test.ts
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { afterPage, isTokenProblem, mapDetail, mapListRow, pagesFor, PATHS, type DetailDoc, type Kind, type ListDoc, type RunKind } from './work.ts'
+import { afterPage, billPdf, isTokenProblem, mapDetail, mapListRow, pagesFor, PATHS, splitBill, type BillSplit, type DetailDoc, type Kind, type ListDoc, type PdfState, type RunKind } from './work.ts'
 
 export const HOSTS: Record<string, { accounts: string; api: string }> = {
   com: { accounts: 'https://accounts.zoho.com', api: 'https://www.zohoapis.com' },
@@ -11,12 +11,14 @@ export const HOSTS: Record<string, { accounts: string; api: string }> = {
   jp: { accounts: 'https://accounts.zoho.jp', api: 'https://www.zohoapis.jp' },
 }
 export interface Cfg { clientId: string; clientSecret: string; refreshToken: string; orgId: string; dc: string }
-export interface Start { run_id: string; kind: RunKind; tenant_id: string; budget: number; detail_per_run: number; from_date: string }
+export interface Start { run_id: string; kind: RunKind; tenant_id: string; budget: number; detail_per_run: number; from_date: string; /** 2280: bills split into freight and locals per run (0 or missing: none) */ lines_per_run?: number }
+/** 2280: the text of a PDF (index.ts gives one; tests give a stand-in). */
+export type PdfText = (bytes: Uint8Array) => Promise<string>
 type Z = Record<string, unknown>
 
 class OutOfCalls extends Error {}
 
-export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number }) {
+export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number }, pdfText?: PdfText) {
   const co = await companyOf(svc, s.tenant_id)
   const c = await loadCfg(svc, co)
   if (!c) throw new Error('Zoho is not connected for this company.')
@@ -33,6 +35,23 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
       return b
     }
     throw new Error('Zoho refused the access token twice.')
+  }
+  /** 2280: a file attached to a document (GET only). Zoho answers JSON when there is none, or on an error. */
+  const getFile = async (path: string): Promise<Uint8Array | null> => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (calls.n >= s.budget) throw new OutOfCalls()
+      calls.n++
+      const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${new URLSearchParams({ organization_id: c.orgId })}`, { headers: { Authorization: `Zoho-oauthtoken ${tok}` } })
+      if (/json/i.test(r.headers.get('content-type') ?? '')) {
+        const b = await r.json().catch(() => ({})) as Z
+        if (attempt === 0 && isTokenProblem(r.status, b)) { tok = await cachedToken(svc, co, c, true); continue }
+        return null
+      }
+      if (!r.ok) return null
+      const buf = new Uint8Array(await r.arrayBuffer())
+      return buf.length > 15_000_000 ? null : buf
+    }
+    return null
   }
 
   let outOfCalls = false
@@ -88,7 +107,41 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
     if (error) throw new Error(`Zoho was read, but the details could not be saved (${error.message})`)
     Object.assign(summary, data as Z)
   }
-  return { ...summary, details_read: details.length, out_of_calls: outOfCalls }
+  // 3. 2280: line bills split into ocean freight (USD) and locals (INR): each bill's lines and its attached line invoice (PDF)
+  let split = 0, failed = 0
+  if ((s.lines_per_run ?? 0) > 0 && !outOfCalls) {
+    const { data } = await svc.rpc('zoho_bill_lines_need', { p_tenant: s.tenant_id, p_limit: s.lines_per_run })
+    const ids = (Array.isArray(data) ? data : []).map(String).filter(Boolean)
+    const out: BillSplit[] = []
+    for (const id of ids) {
+      if (outOfCalls) break
+      try {
+        const bill = ((await get(`/bills/${encodeURIComponent(id)}`)).bill ?? {}) as Z
+        let text = '', pdf: PdfState = 'none'
+        const has = billPdf(bill)
+        if (has === 'other') pdf = 'not_pdf'
+        else if (has === 'pdf') {
+          const bytes = await getFile(`/bills/${encodeURIComponent(id)}/attachment`)
+          if (!bytes) pdf = 'error'
+          else if (String.fromCharCode(...bytes.slice(0, 5)) !== '%PDF-') pdf = 'not_pdf'
+          else {
+            try { text = pdfText ? await pdfText(bytes) : ''; pdf = text.trim() ? 'read' : 'no_text' } catch { pdf = 'error' }
+          }
+        }
+        out.push(splitBill(id, bill, text, pdf))
+      } catch (e) {
+        if (e instanceof OutOfCalls) { outOfCalls = true; break }
+        // one bill Zoho will not give (deleted, or an error): left for a later run; the rest of the run goes on
+        failed++
+      }
+    }
+    if (out.length) {
+      const { error } = await svc.rpc('zoho_bill_lines_ingest', { p_tenant: s.tenant_id, p_bills: out })
+      if (error) throw new Error(`Zoho bills were read, but their freight and locals could not be saved (${error.message})`)
+      split = out.length
+    }
+  }
+  return { ...summary, details_read: details.length, bills_split: split, ...(failed ? { bills_failed: failed } : {}), out_of_calls: outOfCalls }
 }
 
 /** The kept access token (zoho_token_cache, shared with the bank feed) while it has more than 5 minutes left; otherwise (or when

@@ -26,6 +26,8 @@ const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZ
 const BankFeed = lazy(() => import('./BankFeed').then((m) => ({ default: m.BankFeed })))
 // 19 Dec (Ameya): Zoho sales and purchases matched to bookings, Admins and Sudarshan only (SQL 1950)
 const ZohoByBooking = lazy(() => import('./ZohoByBooking').then((m) => ({ default: m.ZohoByBooking })))
+// 20 Dec (Ameya, SQL 2280): line bills split into ocean freight (USD) and locals (INR), beside the freight buy; Admin only
+const LineFreight = lazy(() => import('./LineFreight').then((m) => ({ default: m.LineFreight })))
 // 19 Dec (Ameya): RKS Finance for staff with GP hidden (SQL 1980): Overview, Sales register, debtors, creditors, purchase register
 const FinanceOverview = lazy(() => import('./StaffFinance').then((m) => ({ default: m.FinanceOverview })))
 const SalesRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.SalesRegister })))
@@ -60,6 +62,7 @@ export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: 'no-dues', label: 'No-dues certificates' },
   { path: 'bank', label: 'Bank (Zoho)' },
   { path: 'zoho-bookings', label: 'Zoho by booking' },
+  { path: 'line-freight', label: 'Line freight' },
   { path: 'reports', label: 'Reports' },
 ]
 
@@ -117,6 +120,7 @@ export function FinancePage() {
           {/* 1980: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
           <Route path="bank" element={rks ? <FinRoute stem="fin.bank"><BankPage /></FinRoute> : <BankPage />} />
           <Route path="zoho-bookings" element={<ZohoByBooking />} />
+          <Route path="line-freight" element={<LineFreight />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
           {/* change 3 (19 Dec): no-dues certificates per financial year, SQL 1550 */}
           <Route path="no-dues" element={<FinRoute stem="fin.no_dues"><NoDues /></FinRoute>} />
@@ -169,6 +173,7 @@ function useMenuShow(): (path: string) => boolean {
   const zoho = useZohoBooksAccess()
   const rks = useCompanyKind() === 'rks'
   return (path) => path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
+    : path === 'line-freight' ? rks && a.full
     : path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
     : path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))
     : path === 'sales-register' ? rks && a.see('fin.sales_register')

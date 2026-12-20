@@ -75,7 +75,7 @@
 
 /* fields: glass too */
 .sd-auth-input {
-  width: 100%; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.10); color: #FFFFFF;
+  width: 100%; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.06); color: #FFFFFF;
   padding: 11px 12px; transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
 }
 .sd-auth-input::placeholder { color: rgba(255, 255, 255, 0.55); }
@@ -152,43 +152,50 @@
 .sd-pick-foot { color: rgba(255, 255, 255, 0.70); }
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
-   Light mode: white frosted glass, 62% white with a strong blur so the gradient shows through (Siddharth 2:07 PM: "less white on the cards so the background is visible but blurred"; earlier 1:52 PM: "decrease glass transparency, white just like rks's").
-   The gradient stays behind; the sign-in card and the company cards are near-solid white with dark text. Dark mode keeps the glass.
+   Light mode: see-through white frosted glass (Siddharth 20 Dec, 2:15 PM: "increase transparency and decrease white more"):
+   15 to 7% white with a strong blur (2:20 PM: "increase more transparency and decrease more white, same for the sign in"), so the gradient shows through; text stays white. Dark mode keeps its darker glass.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
-html:not(.dark) .sd-auth-card {
-  color: #0F172A; background: rgba(255, 255, 255, 0.62); border-color: rgba(255, 255, 255, 0.55);
+html:not(.dark) .sd-auth-card, html:not(.dark) .sd-pick .chooser-card-pearl {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.07));
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 60px rgba(2, 8, 23, 0.30);
   -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 24px 60px rgba(2, 8, 23, 0.28);
 }
-html:not(.dark) .sd-auth-card :is(h2) { color: #0F172A; }
-html:not(.dark) .sd-auth-label { color: #1E293B; }
-html:not(.dark) .sd-auth-muted, html:not(.dark) .sd-auth-card :is(.text-text-muted) { color: #334155; }
-html:not(.dark) .sd-auth-card :is(.hover\:text-text):hover { color: #0F172A; }
-html:not(.dark) .sd-auth-card :is(.text-danger, .text-accent-coral) { color: #B42318; }
-html:not(.dark) .sd-auth-card :is(.text-accent) { color: var(--au-link); }
-html:not(.dark) .sd-auth-card .bg-accent-tint { background: color-mix(in srgb, var(--au-acc) 12%, transparent); }
-html:not(.dark) .sd-auth-card input[type='checkbox'] { accent-color: var(--au-acc); }
-html:not(.dark) .sd-auth-input { background: #FFFFFF; border-color: #CBD5E1; color: #0F172A; }
-html:not(.dark) .sd-auth-input::placeholder { color: #94A3B8; }
-html:not(.dark) .sd-auth-input:focus { background: #FFFFFF; border-color: var(--au-acc); box-shadow: 0 0 0 3px var(--au-ring); }
-html:not(.dark) .sd-auth-input:-webkit-autofill { -webkit-text-fill-color: #0F172A; }
-
-html:not(.dark) .sd-pick .chooser-card-pearl {
-  background: rgba(255, 255, 255, 0.62); border-color: rgba(255, 255, 255, 0.55);
-  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 24px 60px rgba(2, 8, 23, 0.28);
-}
-html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.70); box-shadow: 0 30px 70px rgba(2, 8, 23, 0.36); }
-html:not(.dark) .sd-pick .chooser-card:focus-visible { outline-color: #FFFFFF; }
-html:not(.dark) .sd-pick .chooser-rings { border-color: rgba(255, 255, 255, 0.25); box-shadow: 0 0 0 36px rgba(255, 255, 255, 0.10), 0 0 0 72px rgba(255, 255, 255, 0.06); }
-html:not(.dark) .sd-pick .sd-pick-plaque { border-color: #E2E8F0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
-html:not(.dark) .sd-pick-name { color: #0F172A; }
-html:not(.dark) .sd-pick-type { color: #334155; }
-html:not(.dark) .sd-pick-closed { background: #F1F5F9; color: #64748B; }
-html:not(.dark) .sd-pick-last { background: #EEF2FB; color: #1E3A8A; border-color: rgba(30, 58, 138, 0.20); }
+html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.6); background: linear-gradient(160deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.10)); }
+html:not(.dark) .sd-pick .chooser-rings { border-color: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 36px rgba(255, 255, 255, 0.05), 0 0 0 72px rgba(255, 255, 255, 0.03); }
 
 /* what each company's workspace holds, on the picker cards (Siddharth, 20 Dec) */
 .sd-pick-point { color: rgba(255, 255, 255, 0.88); }
-.sd-pick-tick { background: rgba(45, 212, 191, 0.18); color: #5EEAD4; }
-html:not(.dark) .sd-pick-point { color: #1E293B; }
-html:not(.dark) .sd-pick-tick { background: rgba(255, 255, 255, 0.75); color: #0F766E; }
+.sd-pick-tick { background: rgba(255, 255, 255, 0.18); color: #99F6E4; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Moving gradient behind the see-through cards (Siddharth 20 Dec, 2:21 PM: "make the sign in and the choose gradients move?
+   so it shows moving from the translucent cards too"). Soft colour blobs drift slowly behind everything; the cards' blur shows
+   them moving. Transform only; still under reduce motion.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+.sd-auth, .sd-pick { position: relative; isolation: isolate; overflow-x: hidden; }
+.sd-auth::before, .sd-auth::after, .sd-pick::before, .sd-pick::after {
+  content: ''; position: fixed; z-index: -1; pointer-events: none; width: 70vmax; height: 70vmax; border-radius: 50%;
+  filter: blur(40px); will-change: transform;
+}
+.sd-auth::before, .sd-pick::before {
+  left: -18vmax; top: -22vmax;
+  background: radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.55), rgba(37, 99, 235, 0) 65%);
+  animation: sd-drift-a 22s ease-in-out infinite alternate;
+}
+.sd-auth::after, .sd-pick::after {
+  right: -20vmax; bottom: -26vmax;
+  background: radial-gradient(circle at 50% 50%, rgba(20, 184, 166, 0.50), rgba(20, 184, 166, 0) 65%);
+  animation: sd-drift-b 26s ease-in-out infinite alternate;
+}
+/* company addresses drift in their own colours */
+.sd-auth[data-brand='rks']::before { background: radial-gradient(circle, rgba(59, 111, 224, 0.55), rgba(59, 111, 224, 0) 65%); }
+.sd-auth[data-brand='rks']::after { background: radial-gradient(circle, rgba(194, 45, 36, 0.45), rgba(194, 45, 36, 0) 65%); }
+.sd-auth[data-brand='kinetic']::before { background: radial-gradient(circle, rgba(20, 184, 166, 0.45), rgba(20, 184, 166, 0) 65%); }
+.sd-auth[data-brand='kinetic']::after { background: radial-gradient(circle, rgba(45, 212, 191, 0.40), rgba(45, 212, 191, 0) 65%); }
+.sd-auth[data-brand='fedrex']::before { background: radial-gradient(circle, rgba(245, 158, 11, 0.45), rgba(245, 158, 11, 0) 65%); }
+.sd-auth[data-brand='fedrex']::after { background: radial-gradient(circle, rgba(220, 38, 38, 0.40), rgba(220, 38, 38, 0) 65%); }
+@keyframes sd-drift-a { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(38vw, 30vh) scale(1.15); } 100% { transform: translate(70vw, 8vh) scale(0.95); } }
+@keyframes sd-drift-b { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-42vw, -28vh) scale(1.2); } 100% { transform: translate(-70vw, -6vh) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .sd-auth::before, .sd-auth::after, .sd-pick::before, .sd-pick::after { animation: none; } }
+html.reduce-motion :is(.sd-auth, .sd-pick)::before, html.reduce-motion :is(.sd-auth, .sd-pick)::after { animation: none; }
