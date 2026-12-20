@@ -53,6 +53,17 @@ jobs:
           done
           [ "$missing" -eq 0 ] || exit 1
 
+          # A pasted secret often carries a hidden space or line break at the end,
+          # which breaks the signature. Strip all whitespace from the key values.
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_BUCKET \
+                      SUPABASE_S3_ACCESS_KEY_ID SUPABASE_S3_SECRET_ACCESS_KEY; do
+            clean=$(printf '%s' "${!name}" | tr -d '[:space:]')
+            if [ "$clean" != "${!name}" ]; then
+              echo "::warning::Secret $name had hidden spaces or line breaks; they were removed. Please re-paste it cleanly."
+            fi
+            printf -v "$name" '%s' "$clean"
+          done
+
           # Belt and braces: GitHub already masks secrets, mask the bucket name too.
           echo "::add-mask::$AWS_BUCKET"
 
@@ -95,10 +106,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/storage"
           cd "$RUNNER_TEMP/storage"
 
+          AWS_BUCKET=$(printf '%s' "$AWS_BUCKET" | tr -d '[:space:]')
+
           # Find the buckets now, so new ones are picked up automatically.
-          buckets=$(aws s3api list-buckets --profile supabase \
+          if ! buckets=$(aws s3api list-buckets --profile supabase \
             --endpoint-url "$SUPABASE_S3_ENDPOINT" \
-            --query 'Buckets[].Name' --output text | tr '\t' '\n' | sed '/^$/d')
+            --query 'Buckets[].Name' --output text | tr '\t' '\n' | sed '/^$/d'); then
+            echo "::error::Supabase refused the storage keys (SUPABASE_S3_ACCESS_KEY_ID / SUPABASE_S3_SECRET_ACCESS_KEY). Create a new S3 access key in Supabase > Project Settings > Storage > S3 Connection and paste both values again."
+            exit 1
+          fi
           if [ -z "$buckets" ]; then
             echo "::error::No storage buckets were found. Refusing to continue."
             exit 1
