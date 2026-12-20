@@ -164,6 +164,9 @@ const PRECOMPUTED_LANES = LANES.map(([from, to, major]) => {
   return { from, to, major, pts: greatCirclePoints(p1, p2) }
 })
 
+/** where the last globe on the page had turned to, so the next one picks up there */
+const spin = { rot: 50, phase: 0 }
+
 function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath()
   ctx.moveTo(x + r, y)
@@ -233,8 +236,9 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
     const cy = size * 0.54
     const R = size * 0.415
     const tilt = 21 * DEG
-    let rotLon = 50 // Start centered on India (73E) <-> Mediterranean (35E)
-    let animPhase = 0
+    // Siddharth 20 Dec: a new globe (sign-in -> signed-in screen -> its copy over the picker) carries on from where the last one was
+    let rotLon = spin.rot // first start: centred on India (73E) <-> Mediterranean (35E)
+    let animPhase = spin.phase
     let raf = 0
     let lastTs = performance.now()
 
@@ -246,6 +250,7 @@ export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1
       if (!still) {
         rotLon = (rotLon + dt * 9.5) % 360
         animPhase += dt
+        spin.rot = rotLon; spin.phase = animPhase
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)

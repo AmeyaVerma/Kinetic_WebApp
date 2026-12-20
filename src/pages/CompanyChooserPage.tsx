@@ -5,6 +5,7 @@ import { companyKindOf } from '../lib/company'
 import { trimMargins, rksLogoSrc } from '../lib/useCompanyBrand'
 import { supabase } from '../lib/supabaseClient'
 import { takeSignedIn } from '../lib/authTransition'
+import { glowClock } from '../lib/glowClock'
 import { SignInHold } from '../components/ui/SignInHold'
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
@@ -46,6 +47,7 @@ export function CompanyChooserPage() {
   // and the cards drop their entry animation once it has played, so hover lift and the pick zoom work again.
   const [intro] = useState(() => ghost && !still)
   const [settled, setSettled] = useState(false)
+  const [clock] = useState(glowClock)
   useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 620); return () => clearTimeout(t) }, [ghost])
   useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 1000 : 900); return () => clearTimeout(t) }, [intro])
 
@@ -136,7 +138,7 @@ export function CompanyChooserPage() {
 
   return (
     <>
-    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${intro && !settled ? 'sd-intro' : ''}`}>
+    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${intro && !settled ? 'sd-intro' : ''}`} style={clock}>
       {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): one gradient across the page, the cards are frosted glass on it. */}
       <div className="sd-pick-hero">
         <header className="sd-pick-bar mx-auto flex h-16 w-full max-w-[1480px] shrink-0 items-center justify-between gap-3 px-5 text-sm font-semibold md:px-10">

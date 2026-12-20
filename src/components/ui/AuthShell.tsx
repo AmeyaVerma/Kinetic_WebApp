@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { glowClock } from '../../lib/glowClock'
 import { TradeGlobe } from '../brand/TradeGlobe'
 import { ShippingDeskLogo } from '../brand/ShippingDeskLogo'
 import { hostCompanyKind, loginBrand } from '../../lib/loginBrand'
@@ -28,8 +29,9 @@ export function AuthShell({
   // Siddharth 20 Dec: the ShippingDesk sign-in (shippingdesk.in, www, previews) wears navy to teal glass from the ShippingDesk mark, not a company's colours.
   // A company address (rks., kinetic., fedrex.) keeps that company's colours.
   const desk = !hostCompanyKind()
+  const [clock] = useState(glowClock)
   return (
-    <div className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind}>
+    <div className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind} style={clock}>
       {/* Siddharth 20 Dec 2:31 PM: the globe becomes part of the background (large, faded, half off the bottom-right corner, no labels),
           the ShippingDesk logo and name sit at the top, and the sign-in card is in the middle. */}
       <div className="sd-auth-globe" aria-hidden="true">

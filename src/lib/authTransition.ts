@@ -6,3 +6,4 @@ export const markSignedIn = () => { signedInAt = Date.now() }
  *  reading "Signed in") instead of a loading screen while the profile and companies load, so the move starts from what he was looking at. */
 export const justSignedIn = (): boolean => Date.now() - signedInAt < 15000
 export const takeSignedIn = (): boolean => { const v = justSignedIn(); signedInAt = 0; return v }
+export const clearSignedIn = () => { signedInAt = 0 }

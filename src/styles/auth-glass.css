@@ -184,11 +184,13 @@ html:not(.dark) .sd-pick .chooser-rings { border-color: rgba(255, 255, 255, 0.14
   left: -18vmax; top: -22vmax;
   background: radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.55), rgba(37, 99, 235, 0) 65%);
   animation: sd-drift-a 22s ease-in-out infinite alternate;
+  animation-delay: var(--sd-t, 0s); /* one clock for every screen, so the glows don't jump back when sign-in hands over to the picker */
 }
 .sd-auth::after, .sd-pick::after {
   right: -20vmax; bottom: -26vmax;
   background: radial-gradient(circle at 50% 50%, rgba(20, 184, 166, 0.50), rgba(20, 184, 166, 0) 65%);
   animation: sd-drift-b 26s ease-in-out infinite alternate;
+  animation-delay: var(--sd-t, 0s);
 }
 /* company addresses drift in their own colours */
 .sd-auth[data-brand='rks']::before { background: radial-gradient(circle, rgba(59, 111, 224, 0.55), rgba(59, 111, 224, 0) 65%); }
@@ -226,13 +228,12 @@ html.reduce-motion :is(.sd-auth, .sd-pick)::before, html.reduce-motion :is(.sd-a
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    Sign-in to company picker (Siddharth 20 Dec: 3:44 PM "it should be noticeable"; 3:47 PM "i cant see it";
    3:58 PM "it is very slow and weird, almost glitchy"). Lean version, about 0.8 s, transform and opacity only:
-   - no blur, tilt or overshoot in any keyframe; no frosted (backdrop) blur and no moving glows while it plays, the parts that stuttered;
+   - no blur, tilt or overshoot in any keyframe; no frosted (backdrop) blur while it plays; the moving glows share one clock so they never jump, the parts that stuttered;
    - the sign-in card slides up and fades, the headline and globe fade, the sign-in background fades to the picker underneath;
    - the title settles in and the three cards slide up one after another, then the frosted glass comes back.
    Nothing under reduce motion (index.css keeps a short fade there).
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 .sd-intro-ghost { pointer-events: none; }
-.sd-intro-ghost .sd-auth::before, .sd-intro-ghost .sd-auth::after { animation: none !important; }
 .sd-intro-ghost .sd-auth-card, .sd-intro-ghost .sd-globe-glass,
 .chooser.sd-intro .chooser-card-pearl { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .sd-hold .sd-auth-card { animation: none; }

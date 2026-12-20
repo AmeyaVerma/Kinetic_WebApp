@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, Mail } from 'lucide-react'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
-import { markSignedIn } from '../lib/authTransition'
+import { clearSignedIn, markSignedIn } from '../lib/authTransition'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { setStayIn, stayIn } from '../lib/device'
@@ -78,8 +78,11 @@ export function LoginPage() {
       const email = await emailFor(who)
       if (mode === 'signin') {
         setStayIn(stay)
+        // Siddharth 20 Dec "the screen goes white": the app switches screens as soon as the session arrives, which can be before signIn
+        // returns, so the flag is set first (and cleared on a failed sign-in) and the sign-in screen stays up instead of a white loader.
+        markSignedIn()
         const { error } = await signIn(email, password)
-        if (error) setError(error)
+        if (error) { clearSignedIn(); setError(error) }
         else { signedInTick(submitBtn.current); markSignedIn(); openHomeAfterSignIn() }
       } else {
         const { error } = await sendPasswordReset(email)
