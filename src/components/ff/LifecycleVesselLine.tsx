@@ -31,6 +31,8 @@ export interface LifecycleVesselLineProps {
   compact?: boolean
   reducedMotion?: boolean
   celebrationsEnabled?: boolean
+  /** Fedrex job order (Siddharth, 20 Dec: "rather than a ship in this animation, add a container"): a box in the logo colours rides the line instead of the ship. RKS and Kinetic keep the ship. */
+  vehicle?: 'ship' | 'container'
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -74,6 +76,7 @@ export function LifecycleVesselLine({
   compact = false,
   reducedMotion,
   celebrationsEnabled,
+  vehicle = 'ship',
 }: LifecycleVesselLineProps) {
   const storeReduce = useUiStore((s) => s.reduceMotion)
   const storeCelebrate = useUiStore((s) => s.celebrationsEnabled)
@@ -211,6 +214,8 @@ export function LifecycleVesselLine({
   const splashFill = G?.splashFill ?? (dark ? '#CCFBF1' : '#FFFFFF')
   const splashRim = G?.splashRim ?? (dark ? '#5EEAD4' : '#0D9488')
   const bridgeFill = G?.window ?? 'var(--surface)'
+  const boxCoral = 'var(--fx-coral, var(--primary))'
+  const boxAmber = 'var(--fx-amber, #F59E0B)'
 
   const spEnv = status === 'cancelled' || effectiveReduce ? 0 : splash.env
   const s1 = Math.abs(Math.sin(splash.phase))
@@ -342,6 +347,25 @@ export function LifecycleVesselLine({
                   <path fill="var(--surface)" stroke={hullMain} strokeWidth="0.8" d="M-15,-1 L14,-4 Q22,-4 25,-1 L13,0 L-14,1 Z" />
                   <path fill="var(--primary)" d="M-3,-1 L-12,9 L-5,9 L7,-1 Z" />
                   <path fill={seaSide} d="M-1,-4 L-8,-10 L-3,-10 L6,-4 Z" />
+                </g>
+              ) : vehicle === 'container' ? (
+                <g>
+                  {/* a 40 ft box in the Fedrex logo colours: coral sides, a shaded door end, an amber roof, ribs and door bars */}
+                  <polygon fill={boxCoral} points="-21,5 15,4 15,-13 -21,-12" />
+                  <polygon fill={boxCoral} points="15,4 21,1 21,-16 15,-13" />
+                  <polygon fill="#000" fillOpacity="0.24" points="15,4 21,1 21,-16 15,-13" />
+                  <polygon fill={boxAmber} points="-21,-12 15,-13 21,-16 -15,-15" />
+                  <g stroke="#000" strokeOpacity="0.2" strokeWidth="0.8">
+                    {[-18, -15, -12, -9, -6, -3, 0, 3, 6, 9, 12].map((x) => (
+                      <line key={x} x1={x} y1={4.5 - (x + 21) / 36} x2={x} y2={-11.5 - (x + 21) / 36} />
+                    ))}
+                  </g>
+                  <g stroke="#000" strokeOpacity="0.32" strokeWidth="0.9">
+                    <line x1="17" y1="2.6" x2="17" y2="-14" />
+                    <line x1="19" y1="1.6" x2="19" y2="-15" />
+                  </g>
+                  <path d="M-21,5 L15,4 L21,1" fill="none" stroke="#000" strokeOpacity="0.38" strokeWidth="1.1" />
+                  <path d="M-21,-12 L15,-13 L21,-16" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="0.7" />
                 </g>
               ) : (
                 <g>
