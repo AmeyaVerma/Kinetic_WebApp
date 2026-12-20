@@ -49,8 +49,8 @@ export function CompanyChooserPage() {
   const [intro] = useState(() => ghost && !still)
   const [settled, setSettled] = useState(false)
   const [clock] = useState(glowClock)
-  useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 620); return () => clearTimeout(t) }, [ghost])
-  useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 1000 : 900); return () => clearTimeout(t) }, [intro])
+  useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 900); return () => clearTimeout(t) }, [ghost])
+  useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 1700 : 900); return () => clearTimeout(t) }, [intro])
 
   // the square mark of each company the person belongs to, signed for a short time
   useEffect(() => {
@@ -206,7 +206,7 @@ export function CompanyChooserPage() {
                 aria-disabled={!c.live}
                 onClick={(e) => open(c, e.currentTarget)}
                 className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
-                style={settled ? undefined : { animationDelay: intro ? `${240 + i * 80}ms` : `${i * 100}ms` }}
+                style={settled ? undefined : { animationDelay: intro ? `${420 + i * 120}ms` : `${i * 100}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
                 {/* Siddharth 20 Dec 3:43 PM: "remove the logos from the cards"; the row keeps the lock and the Last used chip */}

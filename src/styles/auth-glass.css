@@ -237,19 +237,29 @@ html.reduce-motion :is(.sd-auth, .sd-pick)::before, html.reduce-motion :is(.sd-a
 .sd-intro-ghost .sd-auth-card, .sd-intro-ghost .sd-globe-glass,
 .chooser.sd-intro .chooser-card-pearl { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .sd-hold .sd-auth-card { animation: none; }
+/* 4:16 PM "now it has no animation ... i need it to be normal not glitchy": the 0.8 s version was too faint to notice. Same cheap parts
+   (transform and opacity only), but larger moves on a soft ease-out, about 1.4 s, so it reads clearly and stays smooth. */
 @media (prefers-reduced-motion: no-preference) {
-  html:not(.reduce-motion) .sd-intro-ghost .sd-auth { animation: sd-fade-out 420ms ease 160ms both; }
-  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-card { animation: sd-card-away 380ms cubic-bezier(0.4, 0, 1, 1) both; will-change: transform, opacity; }
+  html:not(.reduce-motion) .sd-intro-ghost .sd-auth { animation: sd-fade-out 520ms cubic-bezier(0.4, 0, 0.2, 1) 300ms both; }
+  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-card { animation: sd-card-away 600ms cubic-bezier(0.65, 0, 0.35, 1) both; will-change: transform, opacity; }
   html:not(.reduce-motion) .sd-intro-ghost .sd-auth-head,
-  html:not(.reduce-motion) .sd-intro-ghost header { animation: sd-head-away 300ms ease-in both; will-change: transform, opacity; }
-  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-globe { animation: sd-fade-out 260ms ease both; }
+  html:not(.reduce-motion) .sd-intro-ghost header { animation: sd-head-away 480ms cubic-bezier(0.65, 0, 0.35, 1) both; will-change: transform, opacity; }
+  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-globe { animation: sd-globe-away 700ms cubic-bezier(0.65, 0, 0.35, 1) both; will-change: transform, opacity; }
   html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero h1,
-  html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero .sd-pick-sub { animation: sd-title-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1) 220ms both; }
-  html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero .sd-pick-sub { animation-delay: 270ms; }
-  html:not(.reduce-motion) .chooser.sd-intro .card-rise { animation: sd-pick-rise 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both; will-change: transform, opacity; }
+  html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero .sd-pick-sub { animation: sd-title-in 600ms cubic-bezier(0.16, 1, 0.3, 1) 380ms both; will-change: transform, opacity; }
+  html:not(.reduce-motion) .chooser.sd-intro .sd-pick-hero .sd-pick-sub { animation-delay: 460ms; }
+  html:not(.reduce-motion) .chooser.sd-intro .card-rise { animation: sd-pick-rise 800ms cubic-bezier(0.16, 1, 0.3, 1) both; will-change: transform, opacity; }
 }
 @keyframes sd-fade-out { to { opacity: 0; } }
-@keyframes sd-card-away { to { opacity: 0; transform: translate3d(0, -70px, 0) scale(0.94); } }
-@keyframes sd-head-away { to { opacity: 0; transform: translate3d(0, -30px, 0); } }
-@keyframes sd-title-in { from { opacity: 0; transform: translate3d(0, -16px, 0); } to { opacity: 1; transform: none; } }
-@keyframes sd-pick-rise { from { opacity: 0; transform: translate3d(0, 56px, 0); } to { opacity: 1; transform: none; } }
+@keyframes sd-card-away { to { opacity: 0; transform: translate3d(0, -160px, 0) scale(0.88); } }
+@keyframes sd-head-away { to { opacity: 0; transform: translate3d(0, -60px, 0); } }
+@keyframes sd-globe-away { to { opacity: 0; transform: translate3d(12vmin, 14vmin, 0) scale(1.1); } }
+@keyframes sd-title-in { from { opacity: 0; transform: translate3d(0, -32px, 0); } to { opacity: 1; transform: none; } }
+@keyframes sd-pick-rise { from { opacity: 0; transform: translate3d(0, 140px, 0) scale(0.92); } to { opacity: 1; transform: none; } }
+/* Windows "Animation effects" off (or the app's Reduce motion switch): a gentle cross-fade instead of a cut */
+@media (prefers-reduced-motion: reduce) {
+  html .sd-intro-ghost.login-out { animation: sd-fade-out 320ms ease both !important; }
+  html .chooser .chooser-card.card-rise { animation: chooser-in 320ms ease both !important; animation-delay: 0ms !important; }
+}
+html.reduce-motion .sd-intro-ghost.login-out { animation: sd-fade-out 320ms ease both !important; }
+html.reduce-motion .chooser .chooser-card.card-rise { animation: chooser-in 320ms ease both !important; animation-delay: 0ms !important; }
