@@ -15,7 +15,7 @@ top-right, he said "yes left".
   - **enforcement**: every page's outer box (`main .page-in > *`) and a centred `mx-auto max-w-*` box directly inside it always
     take the full width. Dialogs, `.fixed`, `.absolute` keep their width; a paper preview can opt out with `.keep-width`
     (used on the Fedrex invoice drawn at A4 size).
-- Top bar tools on the left: `TOOLS_ON_LEFT = true` in `shellPrefs.ts`.
+- (Superseded below) Top bar tools on the left: `TOOLS_ON_LEFT = true` in `shellPrefs.ts`.
   - RKS: logo, then company, light/dark, warnings, bell, profile, a thin divider, then the menu; search at the right end.
   - Fedrex: light/dark and bell before the company and CFS selector; search at the right end. Its logo is already in the top-left of the side rail.
   - From 640 px up, their pop-ups open to the right of the button (`.shell-tools-left`), so they stay on screen.
@@ -24,3 +24,12 @@ top-right, he said "yes left".
 
 ## Not touched
 Login and company picker (another thread), the RKS animations, Kinetic's layout.
+
+## Update, 20 Dec 1:56 PM IST: icons to the top right
+His words: "put these on the top right, you can make the search box a little smaller so theres space, implement the same on fedrex"
+(his screenshot showed light/dark, warnings, bell, profile).
+- RKS (`RksTopNav`) and Fedrex (`FedrexTopNav`): logo and company switcher (Fedrex: plus the CFS picker) top-left, then the menu,
+  then the search (now `md:max-w-[16rem]`, was 22rem), then light/dark, warnings (RKS), bell and profile in the top-right corner.
+- `TOOLS_ON_LEFT` is gone; only the company switcher keeps `.shell-tools-left`, so its list opens to the right.
+- 1:57 PM IST, his words: "also remove control k from the search box, from rks and fedrex both". The "Ctrl K" label is gone from the
+  RKS search (`GlobalSearch`, Kinetic keeps it) and the Fedrex search (`CfsSearch`). The Ctrl K shortcut itself still focuses the box.

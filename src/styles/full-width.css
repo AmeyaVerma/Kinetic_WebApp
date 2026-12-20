@@ -23,8 +23,8 @@ html[data-shell='full'] .fedrex-topbar { padding-left: var(--shell-pad); padding
 html[data-shell='full'] main.app-main .page-in > :not(.fixed):not(.absolute):not([role='dialog']):not(.keep-width),
 html[data-shell='full'] main.app-main .page-in > * > :is([class*='mx-auto'][class*='max-w-']):not(.fixed):not(.absolute):not([role='dialog']):not(.keep-width) { max-width: none; }
 
-/* Top-bar tools on the left (TOOLS_ON_LEFT): from a tablet up their pop-ups open to the right of the button so they stay on screen.
-   On a phone the tools fill the row to its right end, so the pop-ups keep opening leftwards (or across the screen). */
+/* The company switcher sits on the left beside the logo (.shell-tools-left): from a tablet up its list opens to the right of the button.
+   On a phone it keeps opening leftwards. Light or dark, warnings, bell and profile are in the top-right corner and open leftwards as before. */
 @media (min-width: 640px) {
   html[data-shell='full'] .shell-tools-left > * > .absolute.right-0 { right: auto; left: 0; }
 }

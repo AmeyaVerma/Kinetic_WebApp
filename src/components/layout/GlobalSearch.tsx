@@ -37,6 +37,8 @@ export function GlobalSearch() {
   const rks = useRksLook()
   // Kinetic looks like RKS here, but it also has NVOCC bookings, BLs and its own box fleet to search (sweep 18 Dec).
   const isKl = useCompanyKind() === 'kinetic'
+  // Siddharth, 20 Dec: no "Ctrl K" label in the RKS search box (the shortcut itself still works); Kinetic keeps its label
+  const showKbd = rks && isKl
   // invoices are read by Admin, Finance and Management only (the database refuses the rest; the search just does not ask)
   const access = useAccess()
   const canSeeInvoices = access.can('acc.invoices.view')
@@ -356,9 +358,9 @@ export function GlobalSearch() {
             go(hits[cursor])
           }
         }}
-        className="w-full rounded-input border border-border bg-surface py-2.5 pl-10 pr-16 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+        className={`w-full rounded-input border border-border bg-surface py-2.5 pl-10 ${showKbd ? 'pr-16' : 'pr-9'} text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent`}
       />
-      {!q && rks && <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-chip border border-border bg-surface px-1.5 py-px text-fs-caption font-semibold text-text-muted sm:block">{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
+      {!q && showKbd && <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-chip border border-border bg-surface px-1.5 py-px text-fs-caption font-semibold text-text-muted sm:block">{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
       {q && (
         <button
           type="button"

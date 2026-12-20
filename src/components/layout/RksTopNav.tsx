@@ -15,7 +15,6 @@ import { useDismiss } from '../../lib/useDismiss'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
-import { TOOLS_ON_LEFT } from './shellPrefs'
 
 const label = (i: NavItem) => i.labelFor?.rks ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
@@ -96,38 +95,36 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   )
 }
 
-/** RKS top bar (Ameya's glass design, 20 Dec): logo, main menu (Finance and Control as dropdowns), search, company, light or dark, warnings, bell, profile.
- *  Siddharth, 20 Dec: the bar runs the full width of the screen, and the tools (company, light or dark, warnings, bell, profile)
- *  sit on the left beside the logo (TOOLS_ON_LEFT in shellPrefs.ts; false puts them back at the right end).
- *  On a phone the menu folds into the drawer, which keeps the full side menu. */
+/** RKS top bar (Ameya's glass design, 20 Dec), full width (Siddharth, 20 Dec):
+ *  logo and company switcher in the top-left corner, then the main menu (Finance and Control as dropdowns),
+ *  then a compact search and, in the top-right corner, light or dark, warnings, bell and profile.
+ *  On a phone the menu folds into the drawer, which keeps the full side menu, and the search takes its own row. */
 export function RksTopNav() {
   const { visible } = useRksNav()
   const { toggleSidebar } = useUiStore()
   const groups = RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path)) })).filter((g) => g.items.length)
-  const tools = (
-    <div className={`rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2 ${TOOLS_ON_LEFT ? 'shell-tools-left' : ''}`}>
-      <CompanySwitcher />
-      <span className="hidden sm:contents"><ThemeMoonButton /></span>
-      <RksWarnings />
-      <RksNotifications />
-      <ProfileMenu />
-    </div>
-  )
   return (
-    <header className={`rks-topnav ${TOOLS_ON_LEFT ? 'tools-left' : ''}`} data-testid="rks-topnav">
+    <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
         <button type="button" onClick={toggleSidebar} aria-label="Menu" className="rks-icon-btn inline-flex xl:hidden"><Menu size={20} /></button>
         <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="shrink-0"><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>
-        {TOOLS_ON_LEFT && <>{tools}<span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" /></>}
+        <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
+        <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
         <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
           {groups.map((g) => (!g.title || g.items.length === 1)
             ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link ${isActive ? 'is-active' : ''}`}>{label(i)}</NavLink>)
             : <NavGroup key={g.key} title={g.title} items={g.items} />)}
         </nav>
       </div>
-      {/* one search box: in the bar from a tablet up (at the right end), on its own row under the bar on a phone */}
-      <div className="rks-search order-last flex w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[22rem] md:flex-1 md:basis-auto md:pb-0"><GlobalSearch /></div>
-      {!TOOLS_ON_LEFT && tools}
+      {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}
+      <div className="rks-search order-last flex w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0"><GlobalSearch /></div>
+      {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}
+      <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <span className="hidden sm:contents"><ThemeMoonButton /></span>
+        <RksWarnings />
+        <RksNotifications />
+        <ProfileMenu />
+      </div>
     </header>
   )
 }

@@ -4,6 +4,5 @@ import type { CompanyKind } from '../../lib/company'
 
 export const fullWidthShell = (kind: CompanyKind | string | null | undefined) => kind === 'rks' || kind === 'fedrex'
 
-/** Where profile, notifications, warnings, company and light or dark sit in the top bar.
- *  Siddharth, 20 Dec: "yes left", so they sit on the left beside the logo. Set to false to put them back at the right end. */
-export const TOOLS_ON_LEFT = true
+
+/* Top bar (Siddharth, 20 Dec): logo and company switcher in the top-left corner; light or dark, warnings, bell and profile in the top-right corner. */
