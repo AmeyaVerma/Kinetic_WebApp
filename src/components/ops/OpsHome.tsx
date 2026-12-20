@@ -1,5 +1,5 @@
 import { InHero } from '../ui/heroSlot'
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -33,7 +33,50 @@ const greeting = () => {
 }
 /** RKS motion 27: every Home figure counts up from 0 the first time it shows (600 ms); CountUp shows it at once outside RKS or under reduce motion. */
 function Stat(p: Parameters<typeof BaseStat>[0]) {
-  return <BaseStat {...p} value={p.value === undefined ? undefined : <CountUp value={p.value} />} />
+  const since = useSinceLastVisit(p.label, p.value)
+  const value = p.value === undefined ? undefined : since ? <span className={`inline-block ${since.cls}`}><CountUp value={p.value} /></span> : <CountUp value={p.value} />
+  const note = since?.line ? <>{p.note}<span className="m-since" data-testid="since-last-visit">{since.line}</span></> : p.note
+  return <BaseStat {...p} value={value} note={note} />
+}
+
+/**
+ * RKS motion 75: a plain number on a Home card that changed since this person's last visit pops once, with a line
+ * "up 2 since your last visit". Last-seen figures are kept in this browser per person and card; the comparison runs once,
+ * a moment after the figure first arrives (so a count that fills in two steps is read when it has settled), and then the
+ * new figures are kept for next time. RKS only.
+ */
+const SINCE_KEY = (uid: string) => `rks.home.lastSeen.${uid}`
+function useSinceLastVisit(label: string, value: unknown): { cls: string; line: string } | null {
+  const uid = useCurrentUser()?.id
+  const latest = useRef(value)
+  latest.current = value
+  const done = useRef(false)
+  const [res, setRes] = useState<{ cls: string; line: string } | null>(null)
+  const ready = typeof value === 'number' && Number.isFinite(value)
+  useEffect(() => {
+    if (!ready || done.current || !uid) return
+    if (document.documentElement.getAttribute('data-tenant') !== 'rks') return
+    let popT: ReturnType<typeof setTimeout> | undefined
+    const t = setTimeout(() => {
+      const now = latest.current
+      if (typeof now !== 'number' || !Number.isFinite(now)) return
+      done.current = true
+      let seen: Record<string, number> = {}
+      try { seen = (JSON.parse(localStorage.getItem(SINCE_KEY(uid)) ?? '{}') as Record<string, number>) ?? {} } catch { /* none kept */ }
+      const before = seen[label]
+      try { localStorage.setItem(SINCE_KEY(uid), JSON.stringify({ ...seen, [label]: now })) } catch { /* storage full or off */ }
+      if (typeof before !== 'number' || before === now) return
+      const d = now - before
+      const line = `${d > 0 ? 'up' : 'down'} ${Math.abs(d).toLocaleString('en-IN')} since your last visit`
+      setRes({ cls: '', line })
+      // after the count-up (600 ms) the figure pops once
+      if (motionOn()) {
+        popT = setTimeout(() => { setRes({ cls: 'm-pop', line }); popT = setTimeout(() => setRes({ cls: '', line }), 350) }, 450)
+      }
+    }, 1500)
+    return () => { clearTimeout(t); if (popT) clearTimeout(popT) }
+  }, [ready, uid, label])
+  return res
 }
 /** RKS motion 28: Home cards rise in one after another, 40 ms apart (motion.css m-stagger, RKS only). */
 const STAGGER = { ['--m-step' as string]: '40ms' } as CSSProperties

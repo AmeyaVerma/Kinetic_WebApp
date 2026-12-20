@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
+import { ContainerNoTick } from '../ui/ContainerNoTick'
 import { cleanContainerNo, containerNoFormatProblem, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import type { FfShipment } from '../../lib/types'
 import { ContainerDateColumns } from './ContainerDateColumns'
@@ -242,7 +243,10 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const form = (
     <tr className="bg-surface-2/40">
       <td className="px-2 py-2">
-        <TextInput autoFocus value={draft.container_no} onPaste={editing ? onPasteCell(editing) : undefined} onChange={(e) => setDraft((d) => ({ ...d, container_no: cleanContainerNo(e.target.value) }))} maxLength={11} placeholder="Blank, or paste a column" />
+        <div className="relative">
+          <TextInput autoFocus value={draft.container_no} onPaste={editing ? onPasteCell(editing) : undefined} onChange={(e) => setDraft((d) => ({ ...d, container_no: cleanContainerNo(e.target.value) }))} maxLength={11} placeholder="Blank, or paste a column" />
+          <ContainerNoTick value={draft.container_no} />
+        </div>
         {formatProblem && <p className="mt-1 text-[10px] text-accent-coral">{formatProblem}</p>}
       </td>
       <td className="px-2 py-2">

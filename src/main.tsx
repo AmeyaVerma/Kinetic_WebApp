@@ -6,6 +6,8 @@ import './styles/motion.css' // RKS animations (Siddharth's 60, 20 Dec); RKS onl
 import './styles/motion-shell.css'
 import './styles/motion-ops.css'
 import './styles/motion-pages.css'
+import './styles/motion-more-b.css'
+import './styles/motion-more-a.css'
 import App from './App'
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'

@@ -230,14 +230,16 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       {siRule && <p className="text-[11px] text-muted" data-testid="si-rule">The {slotLabel('SI', shipment.bookingType)} is in, so only the HBL draft and the HBL are mandatory. The MBL draft and the MBL are optional on this booking.</p>}
       {canUpload && checklist.length > 0 && (
         <div
-          className={`rounded-card border border-dashed px-4 py-3 text-xs ${dragOver ? 'border-primary bg-surface-2' : 'border-line'}`}
+          className={`m-dropzone rounded-card border border-dashed px-4 py-3 text-xs ${dragOver ? 'm-drag-on border-primary bg-surface-2' : 'border-line'}`}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-          onDragLeave={() => setDragOver(false)}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false) }}
           onDrop={(e) => { e.preventDefault(); setDragOver(false); addPending(Array.from(e.dataTransfer.files ?? [])) }}
           data-testid="doc-drop"
         >
+          {/* RKS motion 67: an accent tint that fades in while a file is held over the zone (CSS: motion-more-b.css) */}
+          <span className="m-dropzone-tint" aria-hidden="true" />
           <div className="flex flex-wrap items-center gap-2">
-            <Upload size={13} className="text-muted" />
+            <Upload size={13} className="m-dropzone-icon text-muted" />
             <span className="text-muted">Drop several files here, then pick each file's type.</span>
             <input ref={dropInput} type="file" multiple className="hidden" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" onChange={(e) => { addPending(Array.from(e.target.files ?? [])); e.target.value = '' }} />
             <Button size="sm" variant="ghost" onClick={() => dropInput.current?.click()}>Choose files</Button>

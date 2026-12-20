@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Check, AlertTriangle } from 'lucide-react'
 import { Button } from './Button'
 import { useExit } from './motionKit'
@@ -42,6 +42,27 @@ interface SaveCtx {
 
 const Ctx = createContext<SaveCtx | null>(null)
 
+/**
+ * Motion 63 (RKS): which SaveScopes on the page hold unsaved changes, so a tab can show a small amber dot.
+ * A tiny module store read with useSyncExternalStore; each scope reports its own count under its own id.
+ */
+const dirtyScopes = new Map<string, number>()
+const dirtyListeners = new Set<() => void>()
+let dirtyTotal = 0
+function reportDirty(id: string, n: number) {
+  if (n > 0) dirtyScopes.set(id, n)
+  else dirtyScopes.delete(id)
+  const total = [...dirtyScopes.values()].reduce((a, b) => a + b, 0)
+  if (total === dirtyTotal) return
+  dirtyTotal = total
+  dirtyListeners.forEach((f) => f())
+}
+const subscribeDirty = (f: () => void) => { dirtyListeners.add(f); return () => { dirtyListeners.delete(f) } }
+/** True while any SaveScope on the page has unsaved changes. */
+export function useAnyUnsaved(): boolean {
+  return useSyncExternalStore(subscribeDirty, () => dirtyTotal > 0, () => false)
+}
+
 /** The nearest SaveScope, or null when the screen has none. */
 export function useSaveScope() {
   return useContext(Ctx)
@@ -72,6 +93,9 @@ export function SaveScope({ children, className = '' }: { children: ReactNode; c
   const [resetToken, setResetToken] = useState(0)
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  const scopeId = useId()
+  useEffect(() => { reportDirty(scopeId, count) }, [scopeId, count])
+  useEffect(() => () => reportDirty(scopeId, 0), [scopeId])
 
   const stage = useCallback((key: string, job: Job | null) => {
     if (job) jobs.current.set(key, job)

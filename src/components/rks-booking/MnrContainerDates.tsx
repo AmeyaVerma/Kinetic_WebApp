@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { shownNo } from '../../lib/containerSlots'
 import { cleanContainerNo } from '../../lib/entryRules'
+import { ContainerNoTick } from '../ui/ContainerNoTick'
 import type { MnrBooking, MnrBox } from '../../lib/rksMnr'
 import { DateInput } from '../ui/DateInput'
 import { useMnrDates, val } from './useMnrDates'
@@ -130,11 +131,14 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
                   <td className="cd-first">
                     <div className="flex items-center gap-2">
                       {canEdit ? (
-                        <input aria-label={`Container number, ${shown ?? 'no number yet'}`} className="cd-no bk-mono" maxLength={11} disabled={busy}
-                          placeholder="No number yet" value={nos[id] ?? shown ?? ''}
-                          onChange={(e) => setNos({ ...nos, [id]: cleanContainerNo(e.target.value) })}
-                          onKeyDown={(e) => { if (e.key === 'Enter') void saveNo(x); if (e.key === 'Escape') setNos(({ [id]: _, ...rest }) => rest) }}
-                          onBlur={() => { if (nos[id] !== undefined) void saveNo(x) }} />
+                        <span className="relative inline-flex">
+                          <input aria-label={`Container number, ${shown ?? 'no number yet'}`} className="cd-no bk-mono" maxLength={11} disabled={busy}
+                            placeholder="No number yet" value={nos[id] ?? shown ?? ''}
+                            onChange={(e) => setNos({ ...nos, [id]: cleanContainerNo(e.target.value) })}
+                            onKeyDown={(e) => { if (e.key === 'Enter') void saveNo(x); if (e.key === 'Escape') setNos(({ [id]: _, ...rest }) => rest) }}
+                            onBlur={() => { if (nos[id] !== undefined) void saveNo(x) }} />
+                          {nos[id] !== undefined && <ContainerNoTick value={nos[id]} />}
+                        </span>
                       ) : <span className={`bk-mono text-[13px] font-semibold ${shown ? 'text-text' : 'text-text-muted'}`}>{shown ?? 'No number yet'}</span>}
                       {x.size_type && <span className="rounded bg-surface-head px-1.5 py-px text-[11px] font-medium text-text-2">{x.size_type}</span>}
                       {x.damage ? <span className="rounded bg-chip-hold-bg px-1.5 py-px text-[11px] font-semibold text-chip-hold-fg">Damage</span> : null}

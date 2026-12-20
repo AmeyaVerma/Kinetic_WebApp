@@ -30,6 +30,7 @@ import { KycBanner } from './KycBanner'
 import { BlAutoSync } from './BlAutoSync'
 import { NoDuesBanner } from './NoDuesBanner'
 import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
+import { BackToTop, TopBanners, useStickyHeadShadow } from './MotionExtras'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
@@ -121,6 +122,9 @@ export function Layout() {
     return () => window.removeEventListener('scroll', on)
   }, [glass])
 
+  // Motion 65 (RKS): sticky table headers get a soft shadow once their box is scrolled
+  useStickyHeadShadow()
+
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const maint = useMaintenance(true)
@@ -131,6 +135,9 @@ export function Layout() {
     <div className={`flex min-h-screen bg-bg font-sans text-text ${glass ? 'rks-app' : ''}`}>
       <UnreachableOverlay />
       <TopProgress />
+      {/* Motion 72, 73 (RKS): sign-out warning and connection banner; 64: Back to top */}
+      {rksLook && <TopBanners />}
+      {rksLook && <BackToTop />}
       <StartScreen />
       <CompanyIntro />
       {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar drawerOnly={glass} />}

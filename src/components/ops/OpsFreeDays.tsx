@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useOpsRole } from './role'
@@ -8,6 +8,13 @@ import { DataTable, type Column } from '../ui/DataTable'
 import { Card, OpsPage, Stat, Tabs } from './ui'
 import { loadFreeDays, readAll, type FreeRow } from './data'
 import { addDays, fmtDay, fmtDayTime, plural, todayIso, usd } from './format'
+import { useChangeClass } from '../ui/motionKit'
+
+/** RKS motion 61: the days-left figure pops once when it moves into a new band (fine, 3 days or fewer, over). */
+function LeftBand({ band, className, children }: { band: string; className: string; children: ReactNode }) {
+  const pop = useChangeClass(band, 'm-pop', 320)
+  return <span className={`inline-block ${className} ${pop}`}>{children}</span>
+}
 
 /**
  * 06 Free days (T2). Per container: free days, the actual last free date, days left, and the latest Chase or Plan on it.
@@ -100,9 +107,9 @@ export function OpsFreeDays() {
 
   const leftCell = (r: FreeRow) => {
     if (r.returned) return <span className="ops-success">Returned {fmtDay(r.returned, true)}</span>
-    if (r.over > 0) return <span className="ops-danger">{plural(r.over, 'day')} over</span>
+    if (r.over > 0) return <LeftBand band="over" className="ops-danger">{plural(r.over, 'day')} over</LeftBand>
     if (r.left == null) return '—'
-    return <span className={r.left <= 3 ? 'ops-warn' : ''}>{plural(r.left, 'day')}</span>
+    return <LeftBand band={r.left <= 3 ? 'warn' : 'ok'} className={r.left <= 3 ? 'ops-warn' : ''}>{plural(r.left, 'day')}</LeftBand>
   }
   const lastAct = (r: FreeRow) => {
     const a = acts.get(keyOf(r.ffId, r.container))

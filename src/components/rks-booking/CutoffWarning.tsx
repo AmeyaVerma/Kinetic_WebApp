@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
 import { checkCutoff, cutoffWarning, type CutoffCheck } from '../../lib/rksCutoff'
 import { bkDate, todayIst } from './ui'
+import { motionOn } from '../../lib/motionKit'
 
 /** The export's cut-off against its containers' gate-in dates (null while loading, or for an import / a booking with no cut-off). */
 export function useCutoffCheck(f: FfShipment, refresh = 0): CutoffCheck | null {
@@ -26,8 +27,21 @@ export function useCutoffCheck(f: FfShipment, refresh = 0): CutoffCheck | null {
  */
 export function CutoffWarning({ shipment, refresh, className = '' }: { shipment: FfShipment; refresh?: number; className?: string }) {
   const check = useCutoffCheck(shipment, refresh)
+  // RKS motion 62: when the booking opens and the cut-off is within 24 hours, the warning flashes amber once (a fading overlay)
+  const [flash, setFlash] = useState(false)
+  const flashed = useRef(false)
+  const cutoffAt = shipment.plannedCyCutoff ? Date.parse(shipment.plannedCyCutoff) : NaN
+  const soon = check?.state === 'soon' && Number.isFinite(cutoffAt) && cutoffAt - Date.now() <= 24 * 3600 * 1000 && cutoffAt > Date.now()
+  useEffect(() => {
+    if (!soon || flashed.current) return
+    flashed.current = true
+    if (!motionOn()) return
+    setFlash(true)
+    const t = window.setTimeout(() => setFlash(false), 1250)
+    return () => { window.clearTimeout(t); setFlash(false) }
+  }, [soon])
   if (!check) return null
   const text = cutoffWarning(check, (d) => bkDate(d))
   if (!text) return null
-  return <p className={`bk-note ${check.state === 'passed' ? 'bk-note-danger' : 'bk-note-warn'} ${className}`} role="alert">{text}</p>
+  return <p className={`bk-note ${check.state === 'passed' ? 'bk-note-danger' : 'bk-note-warn'} ${flash ? 'm-cutoff-host' : ''} ${className}`} role="alert">{text}{flash && <span className="m-cutoff-flash" aria-hidden="true" />}</p>
 }

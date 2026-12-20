@@ -14,6 +14,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
 import { useChangeClass } from '../ui/motionKit'
+import { motionOn, replay } from '../../lib/motionKit'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
@@ -68,6 +69,10 @@ export function RksNotifications() {
   const [prefs, setPrefs] = useState<Map<string, { enabled: boolean; email: boolean }>>(new Map())
   const [toasts, setToasts] = useState<Note[]>([])
   const [ring, setRing] = useState(false)
+  // Motion 66 (RKS): a notice that arrives while the list is open drops in at the top and gets a short tint
+  const openRef = useRef(false)
+  openRef.current = open
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
   const box = useRef<HTMLDivElement>(null)
   // Cut-off nudges (moved here from the old bell, so there is one bell): a booking whose SI, CY or gate-close cut-off is within 3 days.
   // They are live facts rather than stored messages, so their read state is kept per person in notification_reads under the key cutoff-<id>.
@@ -193,6 +198,10 @@ export function RksNotifications() {
       if (company && n.tenant_id && n.tenant_id !== company) return // another company's notice (bug 16)
       if (n.type === 'approval_waiting' || n.type === 'request_decided') void fetchApprovals()
       setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur : [n, ...cur]))
+      if (openRef.current && motionOn()) {
+        setFresh((cur) => new Set(cur).add(n.id))
+        setTimeout(() => setFresh((cur) => { const next = new Set(cur); next.delete(n.id); return next }), 1500)
+      }
       setToasts((cur) => [n, ...cur].slice(0, 3))
       setRing(true); setTimeout(() => setRing(false), 900)
       setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
@@ -277,13 +286,13 @@ export function RksNotifications() {
                     <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
                 ))}
-                {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {pendingApprovals.length + approvalNotes.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{isAdmin ? 'Nothing is waiting for your approval.' : 'No decisions on your requests yet.'}</li>}
               </ul>
             )}
             {!settings && tab === 'mentions' && (
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {mentions.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {mentions.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {mentions.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">No one has mentioned you yet.</li>}
               </ul>
             )}
@@ -295,7 +304,7 @@ export function RksNotifications() {
                 ))}
               </div>
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {all.filter(inFilter).length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{nf ? 'Nothing under this filter.' : 'Nothing yet. Work assigned to you and decisions on your requests appear here.'}</li>}
               </ul>
               </>
@@ -340,10 +349,12 @@ export function RksNotifications() {
   )
 }
 
-function NoteRow({ n, onOpen, kl = false }: { n: Note; onOpen: (n: Note) => void; kl?: boolean }) {
+function NoteRow({ n, onOpen, kl = false, fresh = false }: { n: Note; onOpen: (n: Note) => void; kl?: boolean; fresh?: boolean }) {
+  const btn = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (fresh) replay(btn.current, 'm-flash') }, [fresh])
   return (
-    <li>
-      <button className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
+    <li className={fresh ? 'm-drop' : undefined}>
+      <button ref={btn} className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
         <NoteIcon n={n} kl={kl} />
         <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{fmtDayTime(n.created_at)}{(n.times ?? 1) > 1 && ` · ${n.times} times`}</span></span>
         {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />}
