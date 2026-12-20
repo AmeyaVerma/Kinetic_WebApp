@@ -108,7 +108,7 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
     Object.assign(summary, data as Z)
   }
   // 3. 2280: line bills split into ocean freight (USD) and locals (INR): each bill's lines and its attached line invoice (PDF)
-  let split = 0
+  let split = 0, failed = 0
   if ((s.lines_per_run ?? 0) > 0 && !outOfCalls) {
     const { data } = await svc.rpc('zoho_bill_lines_need', { p_tenant: s.tenant_id, p_limit: s.lines_per_run })
     const ids = (Array.isArray(data) ? data : []).map(String).filter(Boolean)
@@ -131,8 +131,8 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
         out.push(splitBill(id, bill, text, pdf))
       } catch (e) {
         if (e instanceof OutOfCalls) { outOfCalls = true; break }
-        if (e instanceof Error && /does not exist|not found/i.test(e.message)) continue
-        throw e
+        // one bill Zoho will not give (deleted, or an error): left for a later run; the rest of the run goes on
+        failed++
       }
     }
     if (out.length) {
@@ -141,7 +141,7 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
       split = out.length
     }
   }
-  return { ...summary, details_read: details.length, bills_split: split, out_of_calls: outOfCalls }
+  return { ...summary, details_read: details.length, bills_split: split, ...(failed ? { bills_failed: failed } : {}), out_of_calls: outOfCalls }
 }
 
 /** The kept access token (zoho_token_cache, shared with the bank feed) while it has more than 5 minutes left; otherwise (or when
