@@ -266,7 +266,8 @@ export async function loadRksOutstanding(): Promise<{ inr: number; usd: number; 
   const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false })
   if (error) return null
   const open = ((data as { balance: number; currency: string; party_id: string | null; party_name: string | null; doc: string | null }[] | null) ?? []).filter((r) => Number(r.balance) > 0.005)
-  const pf = open.filter((r) => r.doc === 'Proforma')
+  // rks_invoice_report names a proforma 'Draft' (a Tax Invoice is 'Tax Invoice'); 'Proforma' kept in case the report is renamed
+  const pf = open.filter((r) => r.doc === 'Draft' || r.doc === 'Proforma')
   return {
     inr: open.filter((r) => (r.currency || 'INR') === 'INR').reduce((a, r) => a + Number(r.balance), 0),
     usd: open.filter((r) => r.currency === 'USD').reduce((a, r) => a + Number(r.balance), 0),

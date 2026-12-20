@@ -12,8 +12,10 @@ export function GstinLookupSetting() {
   const [on, setOn] = useState<boolean | null>(null)
   const [msg, setMsg] = useState('')
   useEffect(() => {
-    void supabase.from('company_settings').select('gstin_lookup_on').limit(1).maybeSingle().then(({ data, error }) => {
-      setOn(error ? null : Boolean((data as { gstin_lookup_on?: boolean } | null)?.gstin_lookup_on))
+    // 2240: company_settings is not readable by signed-in users (0267), so the state comes from an Admin-only function;
+    // anyone else, or a database without 2240 yet, gets null and the card stays hidden as before
+    void supabase.rpc('rks_gstin_lookup_on').then(({ data, error }) => {
+      setOn(error || data === null || data === undefined ? null : Boolean(data))
     })
   }, [])
   if (on === null) return null

@@ -131,7 +131,7 @@ export function FinancePage() {
   if (rks) {
     // RKS: grouped side menu, one clean header per page with the period on the right
     return (
-      <div className="flex gap-7" data-testid="finance-section">
+      <div className="flex flex-col gap-4 lg:flex-row lg:gap-7" data-testid="finance-section">
         <RksFinanceNav show={show} admin={full} />
         <div className="min-w-0 flex-1 space-y-5">
           {/* glass design (20 Dec): the title row sits in the gradient hero */}
