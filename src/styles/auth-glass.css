@@ -153,3 +153,37 @@
 .sd-pick-closed { background: rgba(255, 255, 255, 0.10); color: rgba(255, 255, 255, 0.70); }
 .sd-pick-last { background: rgba(255, 255, 255, 0.16); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.30); }
 .sd-pick-foot { color: rgba(255, 255, 255, 0.70); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Light mode: white cards like RKS (Siddharth 20 Dec 1:52 PM: "decrease glass transparency, white just like rks's").
+   The gradient stays behind; the sign-in card and the company cards are near-solid white with dark text. Dark mode keeps the glass.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html:not(.dark) .sd-auth-card {
+  color: #0F172A; background: rgba(255, 255, 255, 0.94); border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 24px 60px rgba(2, 8, 23, 0.28);
+}
+html:not(.dark) .sd-auth-card :is(h2) { color: #0F172A; }
+html:not(.dark) .sd-auth-label { color: #1E293B; }
+html:not(.dark) .sd-auth-muted, html:not(.dark) .sd-auth-card :is(.text-text-muted) { color: #64748B; }
+html:not(.dark) .sd-auth-card :is(.hover\:text-text):hover { color: #0F172A; }
+html:not(.dark) .sd-auth-card :is(.text-danger, .text-accent-coral) { color: #B42318; }
+html:not(.dark) .sd-auth-card :is(.text-accent) { color: var(--au-link); }
+html:not(.dark) .sd-auth-card .bg-accent-tint { background: color-mix(in srgb, var(--au-acc) 12%, transparent); }
+html:not(.dark) .sd-auth-card input[type='checkbox'] { accent-color: var(--au-acc); }
+html:not(.dark) .sd-auth-input { background: #FFFFFF; border-color: #CBD5E1; color: #0F172A; }
+html:not(.dark) .sd-auth-input::placeholder { color: #94A3B8; }
+html:not(.dark) .sd-auth-input:focus { background: #FFFFFF; border-color: var(--au-acc); box-shadow: 0 0 0 3px var(--au-ring); }
+html:not(.dark) .sd-auth-input:-webkit-autofill { -webkit-text-fill-color: #0F172A; }
+
+html:not(.dark) .sd-pick .chooser-card-pearl {
+  background: rgba(255, 255, 255, 0.94); border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 24px 60px rgba(2, 8, 23, 0.28);
+}
+html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: #FFFFFF; box-shadow: 0 30px 70px rgba(2, 8, 23, 0.36); }
+html:not(.dark) .sd-pick .chooser-card:focus-visible { outline-color: #FFFFFF; }
+html:not(.dark) .sd-pick .chooser-rings { border-color: rgba(30, 58, 138, 0.07); box-shadow: 0 0 0 36px rgba(30, 58, 138, 0.03), 0 0 0 72px rgba(30, 58, 138, 0.02); }
+html:not(.dark) .sd-pick .sd-pick-plaque { border-color: #E2E8F0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
+html:not(.dark) .sd-pick-name { color: #0F172A; }
+html:not(.dark) .sd-pick-type { color: #64748B; }
+html:not(.dark) .sd-pick-closed { background: #F1F5F9; color: #64748B; }
+html:not(.dark) .sd-pick-last { background: #EEF2FB; color: #1E3A8A; border-color: rgba(30, 58, 138, 0.20); }

@@ -28,3 +28,5 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
   one gradient now covers the whole sign-in page (globe side and form side) and the whole picker page (light: brand gradient; dark: aurora).
   The sign-in form and the company cards are frosted glass (white tint, blur, light border) with white text, glass fields and a bright
   gradient button; logo plaques stay white so logos keep their own colours.
+- 1:52 PM IST, his words: "decrease glass transpecny, white just like rks's": in light mode the sign-in card and the company cards are 94% white
+  with dark text and white fields (like RKS's white cards), on the same gradient. Dark mode keeps the frosted glass.
