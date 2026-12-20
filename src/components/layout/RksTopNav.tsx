@@ -20,7 +20,7 @@ const label = (i: NavItem) => i.labelFor?.rks ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
 
 /** A group of the menu (Finance, Control) as one button with a dropdown; the button names the page you are on when it is in the group. */
-function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
+export function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -51,7 +51,8 @@ function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
   )
 }
 
-function ProfileMenu() {
+/** Fedrex (20 Dec) uses the same menu; it has no My requests page. */
+export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   const { user } = useRksNav()
   const { signOut, signOutForgetDevice } = useAuthStore()
   const nav = useNavigate()
@@ -84,7 +85,7 @@ function ProfileMenu() {
           <button role="menuitem" onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
           <button role="menuitem" onClick={() => go('/help')} className={item}>Help</button>
           <button role="menuitem" onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
-          <button role="menuitem" onClick={() => go('/my-requests')} className={item}>My requests</button>
+          {!fedrex && <button role="menuitem" onClick={() => go('/my-requests')} className={item}>My requests</button>}
           <button role="menuitem" onClick={() => { setOpen(false); void signOut() }} className={`${item} border-t border-border`}><LogOut size={14} /> Log out</button>
           <button role="menuitem" onClick={() => { setOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh"
             className="flex w-full items-center px-3 pb-2.5 pl-[34px] text-left text-fs-caption text-text-muted hover:bg-surface-head hover:text-text">Also forget this device</button>

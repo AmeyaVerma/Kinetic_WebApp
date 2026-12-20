@@ -12,7 +12,7 @@ import { useYard } from '../../lib/cfs/yard'
 export function CfsSelector() {
   const { cfs, setCfs } = useCfsUi()
   return (
-    <label className="relative flex shrink-0 items-center gap-2 rounded-[10px] border border-line bg-card px-3 py-2 text-[13.5px] font-semibold text-ink">
+    <label className="fx-cfs relative flex h-9 shrink-0 items-center gap-2 rounded-[8px] border border-line bg-card px-3 text-[13px] font-semibold text-ink">
       <Warehouse size={15} className="text-mut" />
       <select aria-label="CFS" value={cfs} onChange={(e) => setCfs(e.target.value as CfsFilter)} className="cursor-pointer appearance-none bg-transparent pr-4 outline-none">
         <option value="all">All CFS</option><option value="MSWC">MSWC CFS</option><option value="DRT">DRT CFS</option>
@@ -23,7 +23,7 @@ export function CfsSelector() {
 }
 
 /** Search a container, BL, job order or invoice from anywhere (Ctrl K). */
-function CfsSearch() {
+export function CfsSearch() {
   const tenant = useCfsTenant()
   const nav = useNavigate()
   const [q, setQ] = useState('')
@@ -71,7 +71,7 @@ function CfsSearch() {
   )
 }
 
-function CfsBell() {
+export function CfsBell() {
   const nav = useNavigate()
   const y = useYard()
   const appr = useRows<{ id: string }>('cfs_approvals', { build: (qq) => qq.eq('status', 'pending'), limit: 500 })

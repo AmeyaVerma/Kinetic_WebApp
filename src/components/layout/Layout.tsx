@@ -16,7 +16,7 @@ import { RksTopbar } from './RksTopbar'
 import { RksTopNav } from './RksTopNav'
 import { HeroSlotContext } from '../ui/heroSlot'
 import { FedrexSidebar } from './FedrexSidebar'
-import { FedrexTopbar } from './FedrexTopbar'
+import { FedrexTopNav } from './FedrexTopNav'
 import { useUiStore } from '../../store/useUiStore'
 import { applySavedTheme, resyncSavedTheme } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -55,7 +55,8 @@ export function Layout() {
   useEffect(() => {
     document.documentElement.dataset.company = 'rks' // K4: both companies wear the RKS look; `kind` still decides content
     // Final decisions (Shell): RKS's own colours (blue #0A3FB4, red #EC3501, navy rail) apply to RKS alone
-    if (kind === 'rks') document.documentElement.dataset.tenant = 'rks'
+    // Fedrex (Siddharth 20 Dec): the same glass layout as RKS, in the Fedrex logo colours (styles/fedrex-glass.css)
+    if (kind === 'rks' || kind === 'fedrex') document.documentElement.dataset.tenant = kind
     else delete document.documentElement.dataset.tenant
     return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant }
   }, [kind])
@@ -102,7 +103,7 @@ export function Layout() {
 
   // RKS glass design (Ameya, 20 Dec): the page title row and Home's figures sit in the gradient hero under the top bar.
   // The bar is see-through over the hero and takes its own glass once the page scrolls.
-  const glass = kind === 'rks'
+  const glass = kind === 'rks' || kind === 'fedrex'
   const [heroEl, setHeroEl] = useState<HTMLElement | null>(null)
   const [stuck, setStuck] = useState(false)
   // the hero runs up under the bar, by the bar's own height (one row on a computer, two on a phone with the search row)
@@ -136,15 +137,15 @@ export function Layout() {
       <UnreachableOverlay />
       <TopProgress />
       {/* Motion 72, 73 (RKS): sign-out warning and connection banner; 64: Back to top */}
-      {rksLook && <TopBanners />}
-      {rksLook && <BackToTop />}
+      {(rksLook || kind === 'fedrex') && <TopBanners />}
+      {(rksLook || kind === 'fedrex') && <BackToTop />}
       <StartScreen />
       <CompanyIntro />
-      {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar drawerOnly={glass} />}
+      {kind === 'fedrex' ? <FedrexSidebar drawerOnly /> : <RksSidebar drawerOnly={glass} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}><RksTopNav /></div>}
+        {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}>{kind === 'fedrex' ? <FedrexTopNav /> : <RksTopNav />}</div>}
         {glass && user && <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}><div ref={setHeroEl} className="rks-hero-slot" /></section>}
-        {user && !glass && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
+        {user && !glass && <RksTopbar user={user} />}
         {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {rksLook && !previewAs && <KycBanner />}
         {!previewAs && <BlAutoSync />}
@@ -171,7 +172,7 @@ export function Layout() {
             <UndoBar />
             <AskTextHost />
             {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
-            {rksLook && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemHost /><ReportProblemButton /></>}
+            {(rksLook || kind === 'fedrex') && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemHost /><ReportProblemButton /></>}
           </ErrorBoundary>
         </main>
         </HeroSlotContext.Provider>

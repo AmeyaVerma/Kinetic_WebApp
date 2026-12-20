@@ -1,7 +1,7 @@
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    RKS motion kit (Siddharth, 20 Dec: "build all 60"). The numbers in comments are the items in his
    "RKS ERP animations to pick" doc. Rules:
-   - RKS only: every rule is under html[data-tenant='rks'] (Kinetic and Fedrex keep their look).
+   - RKS only: every rule is under html:is([data-tenant='rks'],[data-tenant='fedrex']) (Kinetic and Fedrex keep their look).
    - transform and opacity only (plus an SVG tick drawing itself and a short cell tint), so the browser's
      graphics chip does the work; nothing loops except the missing-rate dot (31).
    - only the first 15 rows of a list animate; nothing animates on the blurred glass panels.
@@ -33,97 +33,97 @@
 @keyframes m-tint { from { background-color: var(--accent-tint) } }
 
 /* ── utility classes components add ── */
-html[data-tenant='rks'] .m-drop { animation: m-drop 140ms ease-out backwards; }
-html[data-tenant='rks'] .m-rise { animation: m-rise 250ms ease-out backwards; }
-html[data-tenant='rks'] .m-fade { animation: m-fade 180ms ease-out backwards; }
-html[data-tenant='rks'] .m-fade-out { animation: m-fade-out 150ms ease-in forwards; }
-html[data-tenant='rks'] .m-pop { animation: m-pop 300ms ease-out; }
-html[data-tenant='rks'] .m-popin { animation: m-popin 180ms ease-out backwards; }
-html[data-tenant='rks'] .m-grow { animation: m-grow 150ms ease-out backwards; }
-html[data-tenant='rks'] .m-shrink-out { animation: m-shrink-out 150ms ease-in forwards; }
-html[data-tenant='rks'] .m-slide-l { animation: m-slide-l 220ms cubic-bezier(.2, .8, .2, 1) backwards; }
-html[data-tenant='rks'] .m-slide-l-out { animation: m-slide-l-out 200ms ease-in forwards; }
-html[data-tenant='rks'] .m-slide-r { animation: m-slide-r 200ms cubic-bezier(.2, .8, .2, 1) backwards; }
-html[data-tenant='rks'] .m-slide-up { animation: m-slide-up 220ms cubic-bezier(.2, .8, .2, 1) backwards; }
-html[data-tenant='rks'] .m-slide-up-out { animation: m-slide-up-out 200ms ease-in forwards; }
-html[data-tenant='rks'] .m-out-l { animation: m-out-l 200ms ease-in forwards; }
-html[data-tenant='rks'] .m-scale-x { transform-origin: left center; animation: m-scale-x 600ms cubic-bezier(.2, .8, .2, 1) backwards; }
-html[data-tenant='rks'] .m-scale-y { transform-origin: center bottom; animation: m-scale-y 500ms cubic-bezier(.2, .8, .2, 1) backwards; }
-html[data-tenant='rks'] .m-scale-y-top { transform-origin: center top; animation: m-scale-y 400ms ease-out backwards; }
-html[data-tenant='rks'] .m-shake { animation: m-shake 250ms ease-in-out; }
-html[data-tenant='rks'] .m-spin { animation: m-spin 800ms linear infinite; }
-html[data-tenant='rks'] .m-lift { transition: transform 200ms ease; }
-html[data-tenant='rks'] .m-lift:hover { transform: translateY(-2px); }
-html[data-tenant='rks'] .m-press { transition: transform 100ms ease; }
-html[data-tenant='rks'] .m-press:active { transform: scale(.97); }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-drop { animation: m-drop 140ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-rise { animation: m-rise 250ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-fade { animation: m-fade 180ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-fade-out { animation: m-fade-out 150ms ease-in forwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-pop { animation: m-pop 300ms ease-out; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-popin { animation: m-popin 180ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-grow { animation: m-grow 150ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-shrink-out { animation: m-shrink-out 150ms ease-in forwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-slide-l { animation: m-slide-l 220ms cubic-bezier(.2, .8, .2, 1) backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-slide-l-out { animation: m-slide-l-out 200ms ease-in forwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-slide-r { animation: m-slide-r 200ms cubic-bezier(.2, .8, .2, 1) backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-slide-up { animation: m-slide-up 220ms cubic-bezier(.2, .8, .2, 1) backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-slide-up-out { animation: m-slide-up-out 200ms ease-in forwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-out-l { animation: m-out-l 200ms ease-in forwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-scale-x { transform-origin: left center; animation: m-scale-x 600ms cubic-bezier(.2, .8, .2, 1) backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-scale-y { transform-origin: center bottom; animation: m-scale-y 500ms cubic-bezier(.2, .8, .2, 1) backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-scale-y-top { transform-origin: center top; animation: m-scale-y 400ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-shake { animation: m-shake 250ms ease-in-out; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-spin { animation: m-spin 800ms linear infinite; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-lift { transition: transform 200ms ease; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-lift:hover { transform: translateY(-2px); }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-press { transition: transform 100ms ease; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-press:active { transform: scale(.97); }
 /* a list or grid whose first 15 children rise one after another (use --m-step to change the 25 ms gap) */
-html[data-tenant='rks'] .m-stagger > :nth-child(-n+15) { animation: m-rise 250ms ease-out backwards; animation-delay: calc(var(--m-i, 0) * var(--m-step, 25ms)); }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(-n+15) { animation: m-rise 250ms ease-out backwards; animation-delay: calc(var(--m-i, 0) * var(--m-step, 25ms)); }
 /* a tick that draws itself: <MTick/> in motionKit, or any svg.m-tick with paths */
-html[data-tenant='rks'] .m-tick :is(path, polyline) { stroke-dasharray: 30; stroke-dashoffset: 30; animation: m-draw 300ms ease-out forwards; }
-html[data-tenant='rks'].reduce-motion .m-tick :is(path, polyline) { stroke-dashoffset: 0; }
-@media (prefers-reduced-motion: reduce) { html[data-tenant='rks'] .m-tick :is(path, polyline) { stroke-dashoffset: 0; } }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-tick :is(path, polyline) { stroke-dasharray: 30; stroke-dashoffset: 30; animation: m-draw 300ms ease-out forwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']).reduce-motion .m-tick :is(path, polyline) { stroke-dashoffset: 0; }
+@media (prefers-reduced-motion: reduce) { html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-tick :is(path, polyline) { stroke-dashoffset: 0; } }
 /* a thin line that runs out over --m-dur (toasts 12, undo bar 13) */
-html[data-tenant='rks'] .m-timer { transform-origin: left center; animation: m-timer var(--m-dur, 2200ms) linear forwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-timer { transform-origin: left center; animation: m-timer var(--m-dur, 2200ms) linear forwards; }
 /* 18: a row or card just saved or added: a light blue tint on its cells that fades */
-html[data-tenant='rks'] .m-flash > td, html[data-tenant='rks'] .m-flash:not(tr) { animation: m-tint 1200ms ease-out; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-flash > td, html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-flash:not(tr) { animation: m-tint 1200ms ease-out; }
 /* 23: a field that saved by itself: a green ring that fades (an overlay, so only its opacity changes) */
-html[data-tenant='rks'] .m-saved { position: relative; }
-html[data-tenant='rks'] .m-saved-ring { position: absolute; inset: -3px; border: 2px solid var(--success); border-radius: 10px; pointer-events: none; animation: m-glow 800ms ease-out forwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-saved { position: relative; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-saved-ring { position: absolute; inset: -3px; border: 2px solid var(--success); border-radius: 10px; pointer-events: none; animation: m-glow 800ms ease-out forwards; }
 /* 31: the one loop, a soft ring around a red dot */
-html[data-tenant='rks'] .m-pulse { position: relative; }
-html[data-tenant='rks'] .m-pulse::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; background: inherit; animation: m-ring 2s ease-out infinite; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-pulse { position: relative; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-pulse::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; background: inherit; animation: m-ring 2s ease-out infinite; }
 
 /* stagger steps for the first 15 children */
-html[data-tenant='rks'] .m-stagger > :nth-child(2) { --m-i: 1 } html[data-tenant='rks'] .m-stagger > :nth-child(3) { --m-i: 2 }
-html[data-tenant='rks'] .m-stagger > :nth-child(4) { --m-i: 3 } html[data-tenant='rks'] .m-stagger > :nth-child(5) { --m-i: 4 }
-html[data-tenant='rks'] .m-stagger > :nth-child(6) { --m-i: 5 } html[data-tenant='rks'] .m-stagger > :nth-child(7) { --m-i: 6 }
-html[data-tenant='rks'] .m-stagger > :nth-child(8) { --m-i: 7 } html[data-tenant='rks'] .m-stagger > :nth-child(9) { --m-i: 8 }
-html[data-tenant='rks'] .m-stagger > :nth-child(10) { --m-i: 9 } html[data-tenant='rks'] .m-stagger > :nth-child(11) { --m-i: 10 }
-html[data-tenant='rks'] .m-stagger > :nth-child(12) { --m-i: 11 } html[data-tenant='rks'] .m-stagger > :nth-child(13) { --m-i: 12 }
-html[data-tenant='rks'] .m-stagger > :nth-child(14) { --m-i: 13 } html[data-tenant='rks'] .m-stagger > :nth-child(15) { --m-i: 14 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(2) { --m-i: 1 } html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(3) { --m-i: 2 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(4) { --m-i: 3 } html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(5) { --m-i: 4 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(6) { --m-i: 5 } html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(7) { --m-i: 6 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(8) { --m-i: 7 } html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(9) { --m-i: 8 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(10) { --m-i: 9 } html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(11) { --m-i: 10 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(12) { --m-i: 11 } html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(13) { --m-i: 12 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(14) { --m-i: 13 } html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-stagger > :nth-child(15) { --m-i: 14 }
 
 /* ── rules that need no change in the components ── */
 /* 1: menus and lists that open under a button drop in */
-html[data-tenant='rks'] :is([role='menu'], [role='listbox']) { animation: m-drop 140ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) :is([role='menu'], [role='listbox']) { animation: m-drop 140ms ease-out backwards; }
 /* 7: quicker page change (was 450 ms) */
-html[data-tenant='rks'] .page-in { animation-duration: 250ms; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .page-in { animation-duration: 250ms; }
 /* 10: every dialog's backdrop fades in (the window itself already rises in, index.css) */
-html[data-tenant='rks'] .fixed.inset-0 > :is(.absolute.inset-0, [aria-hidden='true'].absolute):first-child { animation: m-fade 150ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .fixed.inset-0 > :is(.absolute.inset-0, [aria-hidden='true'].absolute):first-child { animation: m-fade 150ms ease-out backwards; }
 /* 16: every page button gives a little when pressed */
-html[data-tenant='rks'] :is(.ops-btn, .bk-btn, .rks-icon-btn) { transition-property: background-color, color, border-color, box-shadow, opacity, transform; transition-duration: 150ms, 150ms, 150ms, 150ms, 150ms, 100ms; }
-html[data-tenant='rks'] :is(.ops-btn, .bk-btn, .rks-icon-btn):active:not(:disabled) { transform: scale(.97); }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) :is(.ops-btn, .bk-btn, .rks-icon-btn) { transition-property: background-color, color, border-color, box-shadow, opacity, transform; transition-duration: 150ms, 150ms, 150ms, 150ms, 150ms, 100ms; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) :is(.ops-btn, .bk-btn, .rks-icon-btn):active:not(:disabled) { transform: scale(.97); }
 /* 17: the first 15 rows of every table rise in one after another on first load (DataTable has its own row-in) */
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(-n+15) { animation: m-rise 250ms ease-out backwards; animation-delay: calc(var(--m-i, 0) * 25ms); }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(2) { --m-i: 1 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(3) { --m-i: 2 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(4) { --m-i: 3 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(5) { --m-i: 4 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(6) { --m-i: 5 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(7) { --m-i: 6 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(8) { --m-i: 7 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(9) { --m-i: 8 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(10) { --m-i: 9 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(11) { --m-i: 10 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(12) { --m-i: 11 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(13) { --m-i: 12 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(14) { --m-i: 13 }
-html[data-tenant='rks'] main :is(.ops-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(15) { --m-i: 14 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(-n+15) { animation: m-rise 250ms ease-out backwards; animation-delay: calc(var(--m-i, 0) * 25ms); }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(2) { --m-i: 1 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(3) { --m-i: 2 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(4) { --m-i: 3 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(5) { --m-i: 4 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(6) { --m-i: 5 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(7) { --m-i: 6 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(8) { --m-i: 7 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(9) { --m-i: 8 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(10) { --m-i: 9 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(11) { --m-i: 10 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(12) { --m-i: 11 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(13) { --m-i: 12 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(14) { --m-i: 13 }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) main :is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table) > tbody > tr:nth-child(15) { --m-i: 14 }
 /* 22: a field marked invalid shakes once, the moment it is marked */
-html[data-tenant='rks'] :is(input, select, textarea)[aria-invalid='true'] { animation: m-shake 250ms ease-in-out; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) :is(input, select, textarea)[aria-invalid='true'] { animation: m-shake 250ms ease-in-out; }
 /* 24: a section that folds open: what is inside rises in; the arrow in its summary turns */
-html[data-tenant='rks'] details[open] > :not(summary) { animation: m-rise 200ms ease-out backwards; }
-html[data-tenant='rks'] summary svg { transition: transform 200ms ease; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) details[open] > :not(summary) { animation: m-rise 200ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) summary svg { transition: transform 200ms ease; }
 /* 26: tooltips fade in after a short wait so they don't flicker */
-html[data-tenant='rks'] [role='tooltip'] { animation: m-fade 120ms ease-out 300ms backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) [role='tooltip'] { animation: m-fade 120ms ease-out 300ms backwards; }
 /* 9: a tab's content fades in when the tab changes */
-html[data-tenant='rks'] [role='tabpanel'] { animation: m-fade 180ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) [role='tabpanel'] { animation: m-fade 180ms ease-out backwards; }
 /* 56: switches: the knob slides */
-html[data-tenant='rks'] [role='switch'], html[data-tenant='rks'] [role='switch'] * { transition: transform 150ms ease, background-color 150ms ease; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) [role='switch'], html:is([data-tenant='rks'],[data-tenant='fedrex']) [role='switch'] * { transition: transform 150ms ease, background-color 150ms ease; }
 /* 2 and 9: the sliding bar under tabs and top bar links (motionKit.installMotion draws it for 200 ms) */
-html[data-tenant='rks'] .m-slidebar { position: fixed; z-index: 60; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; transform-origin: left center; transition: transform 200ms ease; }
-html[data-tenant='rks'] .m-sliding { border-bottom-color: transparent !important; }
-html[data-tenant='rks'] .m-sliding::after, html[data-tenant='rks'] .m-sliding::before { opacity: 0 !important; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-slidebar { position: fixed; z-index: 60; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; transform-origin: left center; transition: transform 200ms ease; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-sliding { border-bottom-color: transparent !important; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-sliding::after, html:is([data-tenant='rks'],[data-tenant='fedrex']) .m-sliding::before { opacity: 0 !important; }
 /* 6: light and dark cross-fade (View Transitions: a snapshot fades, so it is cheap) */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 250ms; }
 /* no motion on the blurred glass panels */
-html[data-tenant='rks'] [class*='backdrop-blur'] { animation: none !important; }
+html:is([data-tenant='rks'],[data-tenant='fedrex']) [class*='backdrop-blur'] { animation: none !important; }

@@ -119,7 +119,7 @@ export function ConnectionBanner() {
   }, [])
   const want = offline || back
   const bar = useExit(want, 200)
-  const rks = typeof document !== 'undefined' && document.documentElement.getAttribute('data-tenant') === 'rks'
+  const rks = typeof document !== 'undefined' && ['rks', 'fedrex'].includes(document.documentElement.getAttribute('data-tenant') ?? '')
   if (!rks || !bar.show) return null
   const green = !offline
   return (
