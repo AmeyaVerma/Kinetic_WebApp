@@ -20,14 +20,14 @@
   --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.62), transparent 68%),
     radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
     linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
-  --veil-glow-a: rgba(91, 141, 255, 0.55); --veil-glow-b: rgba(236, 53, 1, 0.38);
+  --veil-glow-a: rgba(91, 141, 255, 0.55); --veil-glow-b: rgba(236, 53, 1, 0.38); --veil-glow-c: rgba(255, 70, 60, 0.55);
   --veil-line: linear-gradient(90deg, #7BA8FF, #FFFFFF 50%, #FF6B57);
 }
 .sd-veil-fedrex {
   --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(232, 160, 40, 0.62), transparent 68%),
     radial-gradient(620px 340px at 12% 110%, rgba(196, 55, 47, 0.90), transparent 72%),
     linear-gradient(125deg, #2A0E0C 0%, #C4372F 55%, #D88A1E 100%);
-  --veil-glow-a: rgba(250, 208, 104, 0.50); --veil-glow-b: rgba(250, 96, 88, 0.48);
+  --veil-glow-a: rgba(250, 208, 104, 0.50); --veil-glow-b: rgba(250, 96, 88, 0.48); --veil-glow-c: rgba(255, 214, 120, 0.60);
   --veil-line: linear-gradient(90deg, #FAD068, #FFFFFF 50%, #FA6058);
 }
 
@@ -38,18 +38,28 @@
 .sd-veil .sd-veil-glow-a { animation: sd-veil-glow-in 900ms ease-out var(--veil-t) both, sd-veil-drift-a 7s ease-in-out calc(var(--veil-t) + 200ms) infinite alternate; }
 .sd-veil .sd-veil-glow-b { animation: sd-veil-glow-in 900ms ease-out calc(var(--veil-t) + 120ms) both, sd-veil-drift-b 8s ease-in-out calc(var(--veil-t) + 200ms) infinite alternate; }
 
-/* the logo on a frosted pane: rises out of a blur, then the name, then the line draws */
+/* the logo on a frosted glass pane like the picker cards (Siddharth 20 Dec, 4:14 PM: "make this card a glass just like the others and
+   not just a colour block"): nearly clear white, a bright edge and a soft sheen, with the light behind it (glow c) moving through the blur */
 .sd-veil-core {
-  position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 16px;
+  position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 16px; overflow: hidden;
   padding: 34px 46px 30px; border-radius: 22px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04));
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 30px 80px rgba(2, 8, 23, 0.35);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 30px 80px rgba(2, 8, 23, 0.32);
   animation: sd-veil-core-in 620ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--veil-t) both;
 }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .sd-veil-core { -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); }
+.sd-veil-core::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 38%, transparent 55%);
 }
+.sd-veil-core > * { position: relative; }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .sd-veil-core { -webkit-backdrop-filter: blur(26px) saturate(115%); backdrop-filter: blur(26px) saturate(115%); }
+}
+/* a soft light that drifts behind the pane, so the glass shows colour moving through it instead of one flat colour */
+.sd-veil-glow-c { left: 50%; top: 50%; width: 34vmax; height: 34vmax; margin: -17vmax 0 0 -17vmax; background: radial-gradient(circle, var(--veil-glow-c) 0%, transparent 60%); }
+.sd-veil .sd-veil-glow-c { animation: sd-veil-glow-in 900ms ease-out var(--veil-t) both, sd-veil-drift-c 5s ease-in-out calc(var(--veil-t) + 100ms) infinite alternate; }
+@keyframes sd-veil-drift-c { from { transform: translate(-16vmax, -4vmax) } to { transform: translate(14vmax, 5vmax) } }
 .sd-veil-logo { display: block; height: auto; animation: sd-veil-logo-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--veil-t) + 120ms) both; }
 .sd-veil-logo-rks { width: 230px; }
 .sd-veil-logo-fx { width: 240px; }

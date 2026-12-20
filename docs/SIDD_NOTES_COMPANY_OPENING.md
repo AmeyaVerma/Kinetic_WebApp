@@ -23,3 +23,9 @@ Now (RKS and Fedrex only; Kinetic unchanged):
 Files: src/lib/companyHandoff.ts, src/components/ui/CompanyVeil.tsx, src/styles/company-handoff.css, index.html, CompanyIntro.tsx,
 CompanyChooserPage.tsx, useAuthStore.ts (setActiveCompany), App.tsx (BootLoading), MfaGate/OtpGate/DataUseGate, StartScreen.tsx,
 main.tsx. Test: node tests/layout/company-handoff.test.mjs (16 checks; also in npm run check). No SQL.
+
+## 20 Dec, 4:14 PM: logo pane as glass (RKS and Fedrex)
+Sidd: "lets make this card a glass just like the others and not just a colour block" / "for both rks and fedrex".
+The pane read as a solid blue block (flat colour behind it, blur + saturate 140% only deepened it). Now: picker-card glass (11-3% white,
+bright edge, top highlight, soft diagonal sheen, blur 26px, saturate 115%) and a third light (glow c, red for RKS, amber for Fedrex) drifting
+behind the pane, so colour moves through the glass. Picture: /mnt/project-files/company-opening/glass-pane.png.

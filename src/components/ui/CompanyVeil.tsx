@@ -25,6 +25,7 @@ export function CompanyVeil({ kind, leaving = false, waiting = false, onClick }:
     >
       <div className="sd-veil-glow sd-veil-glow-a" aria-hidden="true" />
       <div className="sd-veil-glow sd-veil-glow-b" aria-hidden="true" />
+      <div className="sd-veil-glow sd-veil-glow-c" aria-hidden="true" />
       <div className="sd-veil-core">
         {kind === 'rks'
           ? <RksGlassLogo className="sd-veil-logo sd-veil-logo-rks" />
