@@ -13,6 +13,7 @@ import { reducedMotion } from '../components/ui/motion'
 import { applySavedTheme } from '../lib/themePref'
 import { endHandoff, type HandoffKind } from '../lib/companyHandoff'
 import { useUiStore } from '../store/useUiStore'
+import { CountUp } from '../components/ui/motionKit'
 
 /**
  * Which company am I working in? (spec A2, K23, brief RKS_LOGIN_CHOOSER_V2)
@@ -24,6 +25,9 @@ import { useUiStore } from '../store/useUiStore'
  * Siddharth 39: all three cards wear the same look; only the "Last used" tag tells the last company apart. A page reload shows the cards without the sign-in ghost.
  */
 const ORDER = { kinetic: 0, rks: 1, fedrex: 2 }
+/** UI v2 (Siddharth, 22 Dec): each picker card is lightly tinted in its company's colour (auth-glass / shared-v2.css read --c) */
+const PICK_TINT: Record<string, string> = { kinetic: '#14A08A', rks: '#1F4FE0', fedrex: '#E0502F' }
+
 type Card = { key: string; id?: string; name: string; short: string; type: string; kind: string; mark?: string; letter: string; live: boolean; locked?: boolean }
 
 export function CompanyChooserPage() {
@@ -115,7 +119,7 @@ export function CompanyChooserPage() {
         { clipPath: handing.clip, opacity: 1, offset: 0.24 },
         { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 },
       ],
-      { duration: 780, easing: 'cubic-bezier(0.65, 0, 0.25, 1)', fill: 'both' },
+      { duration: 820, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' } // UI v2 (22 Dec): a softer ease-out, so the card opens out smoothly,
     )
     return () => a.cancel()
   }, [handing])
@@ -179,6 +183,7 @@ export function CompanyChooserPage() {
     <>
     <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${handing ? 'handing' : ''} ${intro && !settled ? 'sd-intro' : ''}`} style={clock}>
       {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): one gradient across the page, the cards are frosted glass on it. */}
+      <div className="sd-bg-move" aria-hidden="true" />
       <div className="sd-pick-hero">
         <header className="sd-pick-bar mx-auto flex h-16 w-full max-w-[1480px] shrink-0 items-center justify-between gap-3 px-5 text-sm font-semibold md:px-10">
           <ShippingDeskLogo size={30} tone="dark" className="whitespace-nowrap text-white" />
@@ -206,7 +211,7 @@ export function CompanyChooserPage() {
                 aria-disabled={!c.live}
                 onClick={(e) => open(c, e.currentTarget)}
                 className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
-                style={settled ? undefined : { animationDelay: intro ? `${420 + i * 120}ms` : `${i * 100}ms` }}
+                style={{ ...(settled ? {} : { animationDelay: intro ? `${420 + i * 120}ms` : `${i * 100}ms` }), ['--c' as string]: PICK_TINT[c.kind] ?? '#14B8A6' }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
                 {/* Siddharth 20 Dec 3:43 PM: "remove the logos from the cards"; the row keeps the lock and the Last used chip */}
@@ -234,7 +239,7 @@ export function CompanyChooserPage() {
                       <div className="grid grid-cols-3 gap-2">
                         {labels.map((l, k) => (
                           <div key={l} className="sd-pick-stat rounded-[10px] px-2.5 py-2.5">
-                            <div className="text-[22px] font-bold leading-none tabular-nums">{vals[k] === null ? '–' : vals[k]!.toLocaleString('en-IN')}</div>
+                            <div className="text-[22px] font-bold leading-none tabular-nums">{vals[k] === null ? '–' : <CountUp value={vals[k]!.toLocaleString('en-IN')} ms={900} />}</div>
                             <div className="sd-pick-type mt-1.5 text-[12px] leading-tight">{l}</div>
                           </div>
                         ))}

@@ -26,6 +26,22 @@ Later the same night (main chat): every gradient moving. Card frost was asked th
 8. Home week strip days pop in one after another.
 9. Table row hover tint and input focus fade smoothly.
 
+## Sign-in and company picker (shared by all three; Siddharth 1:11-1:13 AM)
+- Colours kept as before (navy-teal on shippingdesk.in, each company's own on its address), not the mockup's green/white:
+  his words allowed it, the white text and the globe stay readable and matched, and company addresses keep their identity.
+- Sign-in: description line removed (no company names were on the live page); headline left, card right on wide screens; second line in a soft gradient.
+- Card transparency exactly as live. Flat buttons. Picker cards tinted in company colour (`--c`), Open button flat in that colour.
+- Company opening hand-off (company-handoff.css) made calmer and flat via overrides in shared-v2.css; same steps, no second animation.
+
+## Sign-in / picker animations
+10. The page gradient drifts slowly under the glows (light and dark); glows have softer edges.
+11. The headline slides in from the left (rises in on phones).
+12. The sign-in fields rise in one after another.
+13. The sign-in button's gradient slides slowly.
+14. Picker figures count up; figure boxes pop in after their card.
+15. Picker cards lift 4 px on hover with a stronger company-colour edge.
+16. Opening a company: the picked card opens out on a softer ease, the others sink away slower, the logo pane and glows move calmer, and the fade to the app is longer and smoother.
+
 ## Merge note
 Kinetic's v2 branch (`claude/kinetic-ui-v2-22dec`) edits the same Layout line (hero art). When both merge, keep both:
 `{kind === 'kinetic' && <KineticHeroArt />}{kind === 'rks' && <RksHeroArt />}`.
