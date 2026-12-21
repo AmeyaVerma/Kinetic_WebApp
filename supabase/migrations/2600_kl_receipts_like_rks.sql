@@ -27,6 +27,7 @@ grant execute on function public._rks_pay_rules(uuid) to authenticated;
 
 create table if not exists public._kl_2600_backup (fn text primary key, def text not null, saved_at timestamptz not null default now());
 revoke all on public._kl_2600_backup from public, anon, authenticated;
+alter table public._kl_2600_backup enable row level security;  -- no policy: nobody but the owner reads it
 
 do $$
 declare

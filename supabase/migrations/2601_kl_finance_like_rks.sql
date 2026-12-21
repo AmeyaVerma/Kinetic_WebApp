@@ -10,6 +10,7 @@ do $$ begin
 end $$;
 create table if not exists public._kl_2601_backup (fn text primary key, def text not null, saved_at timestamptz not null default now());
 revoke all on public._kl_2601_backup from public, anon, authenticated;
+alter table public._kl_2601_backup enable row level security;  -- no policy: nobody but the owner reads it
 do $$
 declare
   fns text[] := array['fin_staff_ar', 'fin_staff_ap', 'fin_staff_receipts', 'fin_zoho_late', 'zoho_bank_lines_staff'];

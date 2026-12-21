@@ -169,6 +169,8 @@ declare
   legs jsonb; oldlegs jsonb := '[]'; out jsonb := '[]'; e jsonb; o jsonb; n int; i int;
   vid uuid; relink boolean; v public.vessel_voyages%rowtype; v_name text; f jsonb; l jsonb;
 begin
+  -- Kinetic bookings only: another company's booking row is left exactly as written.
+  if not public.kl_tenant(new.tenant_id) then return new; end if;
   if tg_op = 'UPDATE' and (coalesce(new.cancelled, false) or coalesce(new.voided, false)) then return new; end if;
   legs := case when jsonb_typeof(new.vessel_legs) = 'array' then new.vessel_legs else '[]'::jsonb end;
   if tg_op = 'UPDATE' then
@@ -281,6 +283,7 @@ create or replace function public.kl_booking_voyage_sync()
  returns trigger language plpgsql security definer set search_path to 'public' as $function$
 declare v public.vessel_voyages%rowtype; v_name text; v_relink boolean := false;
 begin
+  if not public.kl_tenant(new.tenant_id) then return new; end if;  -- Kinetic bookings only
   if jsonb_typeof(new.vessel_legs) = 'array' and jsonb_array_length(new.vessel_legs) > 0 then return new; end if;
   -- A change pushed from the master (kl_voyage_to_bookings) is taken as it is.
   if coalesce(current_setting('app.kl_voyage_push', true), '') = '1' then return new; end if;
@@ -321,6 +324,7 @@ create or replace function public.kl_booking_voyage_push()
  returns trigger language plpgsql security definer set search_path to 'public' as $function$
 declare legs jsonb; oldlegs jsonb := '[]'; e jsonb; o jsonb; keys text[]; k text;
 begin
+  if not public.kl_tenant(new.tenant_id) then return null; end if;  -- Kinetic bookings only
   if coalesce(current_setting('app.kl_voyage_push', true), '') = '1' then return null; end if;
   if coalesce(new.cancelled, false) or coalesce(new.voided, false) then return null; end if;
   legs := case when jsonb_typeof(new.vessel_legs) = 'array' then new.vessel_legs else '[]'::jsonb end;
@@ -352,6 +356,8 @@ create or replace function public.kl_voyage_to_bookings()
  returns trigger language plpgsql security definer set search_path to 'public' as $function$
 declare v_name text; v_prev text; keys text[] := '{}'; k text; ident boolean;
 begin
+  -- Kinetic voyages only: RKS and Fedrex voyages never touch bookings from here.
+  if not public.kl_tenant(new.tenant_id) then return null; end if;
   foreach k in array public.kl_leg_keys() loop
     if public.kl_voyage_leg_value(new, k) is distinct from public.kl_voyage_leg_value(old, k) then keys := keys || k; end if;
   end loop;
