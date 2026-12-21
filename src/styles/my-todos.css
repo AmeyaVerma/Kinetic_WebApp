@@ -1,0 +1,101 @@
+/* My to-do (Ameya, 21 Dec: "make it creative with animations"). Used by src/components/layout/MyTodos.tsx in every company.
+   Rules kept from the motion kit: transform and opacity only (plus a tick or a strike line drawing itself), short timings,
+   only the first 12 rows stagger, no layout jumps (rows that move slide with FLIP from the component).
+   "Reduce animations" in the profile menu and the device's reduce-motion setting cut all of this to nothing (index.css). */
+
+@keyframes td-panel-in { from { opacity: 0; transform: translateY(-6px) scale(.96) } }
+@keyframes td-panel-out { to { opacity: 0; transform: translateY(-4px) scale(.97) } }
+@keyframes td-rise { from { opacity: 0; transform: translateY(8px) } }
+@keyframes td-leave { to { opacity: 0; transform: translateX(18px) } }
+@keyframes td-fade-out { to { opacity: 0 } }
+@keyframes td-pop { 0% { transform: scale(1) } 40% { transform: scale(1.25) } 100% { transform: scale(1) } }
+@keyframes td-check-pop { 0% { transform: scale(1) } 35% { transform: scale(.8) } 70% { transform: scale(1.18) } 100% { transform: scale(1) } }
+@keyframes td-ripple { from { opacity: .45; transform: scale(1) } to { opacity: 0; transform: scale(2.4) } }
+@keyframes td-bit { 0% { opacity: 1; transform: translate(-50%, -50%) rotate(0) scale(1) } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)) scale(.6) } }
+@keyframes td-line-in { from { transform: scaleX(0) } }
+@keyframes td-timer { from { transform: scaleX(1) } to { transform: scaleX(0) } }
+@keyframes td-slide-up { from { opacity: 0; transform: translateY(100%) } }
+@keyframes td-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
+@keyframes td-twinkle { 0%, 100% { opacity: .35; transform: scale(.8) } 50% { opacity: 1; transform: scale(1.15) } }
+@keyframes td-trophy { 0% { opacity: 0; transform: scale(.4) rotate(-12deg) } 60% { opacity: 1; transform: scale(1.12) rotate(4deg) } 100% { transform: scale(1) rotate(0) } }
+@keyframes td-draw { to { stroke-dashoffset: 0 } }
+@keyframes td-drop { from { opacity: 0; transform: translateY(-4px) } }
+
+/* the panel grows out of its button (top right) and shrinks back into it */
+.td-panel { transform-origin: top right; animation: td-panel-in 180ms cubic-bezier(.2, .8, .2, 1) backwards; }
+.td-panel.is-closing { animation: td-panel-out 150ms ease-in forwards; pointer-events: none; }
+@media (max-width: 639px) { .td-panel { transform-origin: top center; } }
+
+.td-badge-pop { animation: td-pop 320ms ease-out; }
+.td-btn:active { transform: scale(.94); transition: transform 90ms ease; }
+
+/* rows: rise in one after another when the list opens or a tab changes */
+.td-row { position: relative; animation: td-rise 240ms ease-out backwards; animation-delay: calc(var(--td-i, 0) * 28ms); transition: background-color 150ms ease; }
+.td-row:hover { background: var(--surface-head); }
+.td-row.is-starred::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--wa, #d97706); animation: td-line-in 220ms ease-out backwards; transform-origin: center; }
+/* ticked: the line strikes through, then the row slips out to the right and the rest slide up */
+.td-row.is-completing { animation: td-leave 260ms 440ms ease-in forwards; pointer-events: none; }
+.td-row.is-reopening { animation: td-fade-out 220ms 180ms ease-in forwards; pointer-events: none; }
+/* dragged: lifted above the others, a little bigger, with a soft shadow */
+.td-row.is-dragging { z-index: 5; background: var(--surface); box-shadow: 0 8px 24px rgba(15, 23, 42, .16); border-radius: 10px; transition: box-shadow 150ms ease; }
+html.dark .td-row.is-dragging { box-shadow: 0 0 0 1px var(--border); }
+
+/* the round tick box */
+.td-check { position: relative; margin-top: 1px; display: inline-flex; height: 18px; width: 18px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; border: 2px solid var(--text-muted); color: transparent; background: transparent; transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms ease; }
+.td-check:hover { border-color: var(--accent); background: var(--accent-tint); }
+.td-check:hover .td-check-path { stroke-dashoffset: 8; color: var(--accent); }
+.td-check:active { transform: scale(.88); }
+.td-check-path { stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset 260ms 60ms cubic-bezier(.65, 0, .35, 1); }
+.td-check svg { color: inherit; overflow: visible; }
+.td-check.is-done { border-color: var(--success, #16a34a); background: var(--success, #16a34a); color: #fff; animation: td-check-pop 340ms ease-out; }
+.td-check.is-done .td-check-path { stroke-dashoffset: 0; color: #fff; }
+.td-check.is-done::after { content: ''; position: absolute; inset: -2px; border-radius: 9999px; border: 2px solid var(--success, #16a34a); animation: td-ripple 480ms ease-out forwards; pointer-events: none; }
+
+/* the burst of coloured bits */
+.td-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 6; }
+.td-burst i { position: absolute; left: 0; top: 0; width: 6px; height: 4px; border-radius: 1px; animation: td-bit 620ms cubic-bezier(.15, .7, .3, 1) forwards; }
+
+/* the strike line draws itself from left to right, line by line */
+.td-title { line-height: 1.35; }
+.td-title-text { background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-position: 0 58%; background-size: 0% 1.5px; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background-size 320ms cubic-bezier(.65, 0, .35, 1), color 200ms ease; }
+.td-title.is-struck .td-title-text { background-size: 100% 1.5px; }
+
+.td-star.is-on svg { animation: td-pop 300ms ease-out; }
+.td-due { transition: transform 120ms ease; }
+.td-due:not(:disabled):hover { transform: translateY(-1px); }
+.td-pop { animation: td-drop 140ms ease-out backwards; }
+.td-chip { transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 100ms ease; }
+.td-chip:active { transform: scale(.95); }
+.td-add { transition: border-color 150ms ease, box-shadow 150ms ease; }
+.td-add:focus-within { box-shadow: 0 0 0 3px var(--accent-tint); }
+.td-add-btn:not(:disabled):active { transform: scale(.95); }
+
+/* the tab underline slides in from the middle */
+.td-tab-line { animation: td-line-in 200ms cubic-bezier(.2, .8, .2, 1) backwards; }
+
+/* today's progress ring fills smoothly */
+.td-ring-arc { transition: stroke-dashoffset 500ms cubic-bezier(.2, .8, .2, 1), stroke 300ms ease; }
+.td-head-icon { animation: td-rise 220ms ease-out backwards; }
+
+/* empty list: the clipboard floats twice, its star twinkles; all done: the big tick pops in and draws itself */
+.td-empty { animation: td-rise 260ms ease-out backwards; }
+.td-float { animation: td-float 2.4s ease-in-out 2; }
+.td-spark { transform-box: fill-box; transform-origin: center; animation: td-twinkle 1.6s ease-in-out 3; }
+.td-trophy { animation: td-trophy 520ms cubic-bezier(.2, .8, .2, 1) backwards; }
+.td-big-tick { stroke-dasharray: 40; stroke-dashoffset: 40; animation: td-draw 420ms 260ms cubic-bezier(.65, 0, .35, 1) forwards; }
+
+/* undo and error bars slide up; the undo bar's line runs down over 5 seconds */
+.td-toast { animation: td-slide-up 180ms ease-out backwards; }
+.td-undo-timer { transform-origin: left center; animation: td-timer 5s linear forwards; }
+
+/* nothing moves for anyone who asked for less motion (index.css also cuts every animation and transition) */
+@media (prefers-reduced-motion: reduce) {
+  .td-check-path, .td-big-tick { transition: none; animation: none; }
+  .td-check.is-done .td-check-path, .td-big-tick { stroke-dashoffset: 0; }
+  .td-burst { display: none; }
+  .td-row, .td-row.is-starred::before, .td-empty, .td-float, .td-spark, .td-trophy, .td-tab-line, .td-head-icon { animation: none; }
+}
+html.reduce-motion .td-check-path, html.reduce-motion .td-big-tick { transition: none; animation: none; }
+html.reduce-motion .td-check.is-done .td-check-path, html.reduce-motion .td-big-tick { stroke-dashoffset: 0; }
+html.reduce-motion .td-burst { display: none; }
+html.reduce-motion :is(.td-row, .td-empty, .td-float, .td-spark, .td-trophy, .td-tab-line, .td-head-icon), html.reduce-motion .td-row.is-starred::before { animation: none; }
