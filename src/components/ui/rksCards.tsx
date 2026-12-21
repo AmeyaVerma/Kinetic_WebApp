@@ -86,7 +86,7 @@ export function ActionList({ rows, empty = 'Nothing needs you right now.' }: {
   empty?: string
 }) {
   if (!rows) return <div className="rkc-pad" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
-  if (!rows.length) return <p className="rkc-pad rkc-muted">{empty}</p>
+  if (!rows.length) return <p className="rkc-pad rkc-muted m-empty">{empty}</p>
   return (
     <ul className="rkc-actions">
       {rows.map((r) => (
@@ -118,7 +118,7 @@ export function WeekStrip({ days, items, empty }: {
         ))}
       </div>
       {!items ? <span className="shimmer mt-3 block h-10 rounded-chip" aria-busy="true" />
-        : !items.length ? <p className="rkc-muted mt-3">{empty}</p>
+        : !items.length ? <p className="rkc-muted m-empty mt-3">{empty}</p>
         : (
           <ul className="rkc-week-list">
             {items.map((i) => {
@@ -178,7 +178,7 @@ export function Meters({ rows }: { rows: { key: string; label: string; n: number
 /** Ranked bars: who or what is biggest, with its figure, each row a link. Used for "Who owes us" on Invoicing. */
 export function Bars({ rows, empty }: { rows: { key: string; label: string; value: number; shown: string; note?: string; to?: string; onClick?: () => void }[] | undefined; empty: string }) {
   if (!rows) return <div className="rkc-pad"><span className="shimmer block h-8 rounded-chip" aria-busy="true" /></div>
-  if (!rows.length) return <p className="rkc-pad rkc-muted">{empty}</p>
+  if (!rows.length) return <p className="rkc-pad rkc-muted m-empty">{empty}</p>
   const max = Math.max(...rows.map((r) => r.value), 1)
   return (
     <ul className="rkc-meters">

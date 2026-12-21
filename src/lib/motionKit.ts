@@ -95,6 +95,26 @@ function slideBetween(from: DOMRect, getTo: () => HTMLElement | null, tries = 30
   window.setTimeout(() => { bar.remove(); to.classList.remove('m-sliding') }, 230)
 }
 
+/** Part C (21 Dec): RKS only, not Fedrex. */
+function rksMotionOn(): boolean {
+  return motionOn() && document.documentElement.getAttribute('data-tenant') === 'rks'
+}
+
+/** C2: after Previous page / Next page, the table those buttons page fades its rows in. */
+function fadePagedTable(btn: HTMLElement) {
+  let box: HTMLElement | null = btn.parentElement
+  for (let i = 0; box && i < 6; i++, box = box.parentElement) {
+    const all = Array.from(box.querySelectorAll('tbody'))
+    if (all.length) {
+      // the table just above the buttons (a page may hold more than one table)
+      const body = all.filter((b) => b.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING).pop() ?? all[0]
+      if (body.closest('[class*="backdrop-blur"]')) return
+      requestAnimationFrame(() => replay(body, 'm-page-fade', 220))
+      return
+    }
+  }
+}
+
 let installed = false
 /** Call once at start-up (main.tsx). */
 export function installMotion() {
@@ -103,6 +123,8 @@ export function installMotion() {
   document.addEventListener('click', (e) => {
     if (!motionOn()) return
     const t = e.target as Element | null
+    const pager = t?.closest?.('button[aria-label="Next page"], button[aria-label="Previous page"]') as HTMLElement | null
+    if (pager && !(pager as HTMLButtonElement).disabled && rksMotionOn()) { fadePagedTable(pager); return }
     const tab = t?.closest?.('[role="tab"]') as HTMLElement | null
     if (tab) {
       const list = tab.closest('[role="tablist"]')
@@ -116,5 +138,11 @@ export function installMotion() {
       const old = nav?.querySelector('.rks-nav-link.is-active') as HTMLElement | null
       if (nav && old) slideBetween(old.getBoundingClientRect(), () => { const a = nav.querySelector('.rks-nav-link.is-active') as HTMLElement | null; return a && a !== old ? a : null })
     }
+  }, true)
+  // C1: a checkbox the person ticks pops once (not on untick, not for boxes that load ticked)
+  document.addEventListener('change', (e) => {
+    const box = e.target as HTMLInputElement | null
+    if (!box || box.tagName !== 'INPUT' || box.type !== 'checkbox' || !box.checked || !rksMotionOn()) return
+    replay(box, 'm-check-pop', 300)
   }, true)
 }

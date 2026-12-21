@@ -10,5 +10,6 @@ import { KlHomePage } from '../components/home/KlHomePage'
 export function HomePage() {
   const kind = useCompanyKind()
   if (kind === 'kinetic') return <KlHomePage />
-  return <OpsHome />
+  // RKS motion C3 (21 Dec): .m-home lets the Home cards lift 2px on hover (motion-more-c.css); `contents` adds no box, so the layout is unchanged
+  return <div className="m-home contents"><OpsHome /></div>
 }

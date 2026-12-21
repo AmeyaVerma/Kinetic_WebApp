@@ -65,8 +65,9 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
               {kind === 'rks' ? <CopyRef value={f.ref} /> : <h1 className="bk-title bk-mono">{f.ref}</h1>}
               {f.bookingType ? <Chip kind={f.bookingType === 'Import' ? 'transit' : 'arrived'}>{f.bookingType}</Chip> : <Chip kind="customs">Type not set</Chip>}
               <Chip kind="outline">{f.mode}</Chip>
-              {/* RKS motion 37: the status chip drops in (again when the status changes) */}
-              {st ? <span key={st.label} className="m-drop inline-flex"><Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip></span> : <span className="inline-block w-20"><Skel h={22} /></span>}
+              {/* RKS motion 37: the status chip drops in when it first shows. C5 (21 Dec): when the status changes it pops once instead
+                  (the span is no longer keyed by the status, so the chip stays and its own pop, Chip motion 21, runs) */}
+              {st ? <span className="m-drop inline-flex"><Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip></span> : <span className="inline-block w-20"><Skel h={22} /></span>}
               {/* final decisions 14 Dec: never At risk on a closed booking */}
               {f.dbId && !f.closedAt && !f.lcClosed && <AtRiskBadge reasons={risk} />}
               <OnSoaChip shipmentId={f.dbId ?? null} />

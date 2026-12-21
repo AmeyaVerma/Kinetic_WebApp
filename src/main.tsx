@@ -13,6 +13,7 @@ import './styles/motion-shell.css'
 import './styles/motion-ops.css'
 import './styles/motion-pages.css'
 import './styles/motion-more-b.css'
+import './styles/motion-more-c.css'
 import './styles/motion-more-a.css'
 import './styles/my-todos.css' // My to-do: each person's private list and its animations (Ameya, 21 Dec); every company
 import './styles/company-handoff.css' // opening RKS or Fedrex: one colour screen from the picker to the app (Siddharth, 20 Dec)
