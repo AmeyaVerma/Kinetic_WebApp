@@ -10,7 +10,7 @@ interface Tab {
 function UnsavedDot() {
   return <span className="m-popin inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-[#F59E0B]" title="Unsaved changes" role="img" aria-label="Unsaved changes" data-testid="tab-unsaved-dot" />
 }
-const isRks = () => typeof document !== 'undefined' && ['rks', 'fedrex'].includes(document.documentElement.getAttribute('data-tenant') ?? '')
+const isRks = () => typeof document !== 'undefined' && ['rks', 'fedrex', 'kinetic'].includes(document.documentElement.getAttribute('data-tenant') ?? '')
 
 interface Props {
   tabs: Tab[]

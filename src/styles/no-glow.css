@@ -1,24 +1,24 @@
 /* RKS and Fedrex: no glow behind menus, drop-downs, pop-ups, dialogs, side drawers, toasts or the save bar (Siddharth, 20 Dec:
    "remove the glow back thing from the entire RKS or Fedrex ERP"). Each floating panel keeps its own border and gets one
    slim, tight shadow in light mode, and no shadow in dark mode. Cards that sit in the page are left as they are.
-   Not touched: the sign-in page and the company picker (.sd-auth), and Kinetic (no RKS or Fedrex data-tenant).
+   Not touched: the sign-in page and the company picker (.sd-auth), (Kinetic joined 21 Dec).
    Siddharth, 20 Dec ("why is admin in a box"): :not(.sd-auth *) must sit on the panel itself with no space before it.
    With a space it matched every element inside a menu or dialog and gave each name, role and label its own shadow box. */
 
 /* 1. A panel that floats (positioned, or a menu, list, dialog or tooltip) and has any shadow class. */
-html:is([data-tenant='rks'], [data-tenant='fedrex'])
+html:is([data-tenant='rks'], [data-tenant='fedrex'], [data-tenant='kinetic'])
   :is(.absolute, .fixed, [role='menu'], [role='listbox'], [role='dialog'], [role='tooltip']):is(.shadow-card, .shadow-card-dark, .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl, [class*='shadow-[']):not(.sd-auth *),
 /* 2. The big soft shadows (lg, xl, 2xl, custom) are only used on floating things: toasts, undo bar, save bar, drop-downs, drawers. */
-html:is([data-tenant='rks'], [data-tenant='fedrex'])
+html:is([data-tenant='rks'], [data-tenant='fedrex'], [data-tenant='kinetic'])
   :is(.shadow-lg, .shadow-xl, .shadow-2xl, [class*=' shadow-['], [class^='shadow-[']):not(.sd-auth *) {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10) !important;
 }
-html.dark:is([data-tenant='rks'], [data-tenant='fedrex'])
+html.dark:is([data-tenant='rks'], [data-tenant='fedrex'], [data-tenant='kinetic'])
   :is(.absolute, .fixed, [role='menu'], [role='listbox'], [role='dialog'], [role='tooltip']):is(.shadow-card, .shadow-card-dark, .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl, [class*='shadow-[']):not(.sd-auth *),
-html.dark:is([data-tenant='rks'], [data-tenant='fedrex'])
+html.dark:is([data-tenant='rks'], [data-tenant='fedrex'], [data-tenant='kinetic'])
   :is(.shadow-lg, .shadow-xl, .shadow-2xl, [class*=' shadow-['], [class^='shadow-[']):not(.sd-auth *) {
   box-shadow: none !important;
 }
 
 /* The Paid sidebar (Ameya, 19 Dec) stays with no shadow at all. */
-html:is([data-tenant='rks'], [data-tenant='fedrex']) [data-testid='rks-paid-sidebar'] > aside { box-shadow: none !important; }
+html:is([data-tenant='rks'], [data-tenant='fedrex'], [data-tenant='kinetic']) [data-testid='rks-paid-sidebar'] > aside { box-shadow: none !important; }

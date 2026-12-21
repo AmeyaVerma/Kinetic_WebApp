@@ -6,7 +6,7 @@
      3. loading: the veil, the logo rising in on the glass, a thin line running while the company loads (CompanyVeil)
      4. app ready: the logo lifts and the veil clears to the app underneath (CompanyIntro)
    The gradients are the RKS and Fedrex hero gradients (glass.css, fedrex-glass.css). Keep the html[data-handoff] copies in
-   index.html identical, or the reload shows a jump. Kinetic keeps its own intro. Reduce motion: everything stands still.
+   index.html identical, or the reload shows a jump. Kinetic joined 21 Dec in its logo colours (teal, lavender, coral). Reduce motion: everything stands still.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 
 .sd-veil {
@@ -22,6 +22,13 @@
     linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
   --veil-glow-a: rgba(91, 141, 255, 0.55); --veil-glow-b: rgba(236, 53, 1, 0.38); --veil-glow-c: rgba(255, 70, 60, 0.55);
   --veil-line: linear-gradient(90deg, #7BA8FF, #FFFFFF 50%, #FF6B57);
+}
+.sd-veil-kinetic {
+  --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(240, 116, 104, 0.55), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(110, 203, 185, 0.75), transparent 72%),
+    linear-gradient(125deg, #05262B 0%, #0F766E 52%, #3E4391 100%);
+  --veil-glow-a: rgba(110, 203, 185, 0.55); --veil-glow-b: rgba(142, 151, 201, 0.50); --veil-glow-c: rgba(240, 116, 104, 0.55);
+  --veil-line: linear-gradient(90deg, #6ECBB9, #FFFFFF 50%, #F07468);
 }
 .sd-veil-fedrex {
   --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(232, 160, 40, 0.62), transparent 68%),
@@ -65,6 +72,7 @@
    letters run from x 187 to 539 (centre 363) against the drawing's centre 277.5, so the logo moves left by 85.5/555 of its width. */
 .sd-veil-logo-rks { width: 230px; translate: -15.4% 0; }
 .sd-veil-logo-fx { width: 240px; }
+.sd-veil-logo-kl { width: 260px; }
 .sd-veil-name { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 255, 255, 0.82);
   animation: sd-veil-fade-up 500ms ease-out calc(var(--veil-t) + 380ms) both; }
 .sd-veil-line { position: relative; width: 168px; height: 3px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, 0.16);
@@ -105,6 +113,7 @@
 @media (min-width: 1024px) {
   .sd-veil-logo-rks { width: 260px; }
   .sd-veil-logo-fx { width: 270px; }
+  .sd-veil-logo-kl { width: 300px; }
   .sd-veil-line { width: 190px; }
 }
 /* phones: a smaller pane */
@@ -112,6 +121,7 @@
   .sd-veil-core { padding: 26px 30px 24px; gap: 14px; border-radius: 18px; }
   .sd-veil-logo-rks { width: 180px; }
   .sd-veil-logo-fx { width: 190px; }
+  .sd-veil-logo-kl { width: 210px; }
   .sd-veil-name { font-size: 11.5px; letter-spacing: 0.2em; }
 }
 

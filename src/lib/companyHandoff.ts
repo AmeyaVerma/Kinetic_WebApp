@@ -9,14 +9,14 @@
  * The note lives in sessionStorage (same address). When the address moves, the note rides along as ?sd-in=<kind>, which the inline
  * script in index.html turns back into the note and strips from the address before the app reads it. Kinetic never takes part.
  */
-export type HandoffKind = 'rks' | 'fedrex'
+export type HandoffKind = 'rks' | 'fedrex' | 'kinetic' // Kinetic joined 21 Dec ("make Kinetic match RKS in full")
 
 export const HANDOFF_KEY = 'sd.handoff'
 export const HANDOFF_PARAM = 'sd-in'
 /** A note older than this is ignored (the reload never came, or a later visit). */
 export const HANDOFF_TTL_MS = 15000
 
-export const isHandoffKind = (k: unknown): k is HandoffKind => k === 'rks' || k === 'fedrex'
+export const isHandoffKind = (k: unknown): k is HandoffKind => k === 'rks' || k === 'fedrex' || k === 'kinetic'
 
 /** Reads a note as written by startHandoff (pure, for tests). */
 export function readHandoff(raw: string | null, now: number): HandoffKind | null {

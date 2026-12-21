@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
 import { ActionList, HeroFigures, Meters, SplitBar, WeekStrip } from '../ui/rksCards'
@@ -35,6 +35,9 @@ export function RksAdminHome(p: {
   attention: AttentionRow[] | undefined; fxMissing: boolean; fx: Fx | null | undefined; onFxSaved: () => void
   /** Ameya, 21 Dec (SQL 2430): which cards this login sees; an Admin sees all. */
   cards: HomeCards; canBook: boolean
+  /** Kinetic (Siddharth, 21 Dec: "make Kinetic match RKS in full"): its own hero figures, buttons and NVOCC cards on the same Home.
+      The NVOCC cards come first: NVOCC is Kinetic's main business. RKS passes none of these. */
+  kl?: { hero: ReactNode; actions: ReactNode; lead: ReactNode }
 }) {
   const show = p.cards.has
   const { ready, live } = p
@@ -94,22 +97,23 @@ export function RksAdminHome(p: {
   const owed = p.owed
   return (
     <OpsPage title={`${greetingNow()}${p.first ? `, ${p.first}` : ''}`} sub={todayLongNow()}
-      actions={<>
+      actions={p.kl ? p.kl.actions : <>
         {p.cards.admin && <button type="button" className="ops-btn" onClick={() => p.nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>}
         {p.canBook && <button type="button" className="ops-btn ops-btn-primary" onClick={() => p.nav('/freight?new=1')}>New booking</button>}
       </>}>
       {p.err && <p className="ops-err">{p.err}</p>}
       <InHero>
-        <RksHeroStrip live={live} ready={ready} underDetention={p.underDetention} />
+        {p.kl ? p.kl.hero : <RksHeroStrip live={live} ready={ready} underDetention={p.underDetention} />}
       </InHero>
+      {p.kl?.lead}
 
       {(show('todo') || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${show('todo') && show('week') ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
-        {show('todo') && <Card title="Needs you today" right={<a className="ops-link" href="/freight">All bookings</a>}>
+        {show('todo') && <Card title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={<a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo"><ActionList rows={todo} empty="Nothing needs you today." /></div>
           {p.fxMissing && <div className="px-5 pb-4"><RateTile fx={p.fx} rks onSaved={p.onFxSaved} /></div>}
         </Card>}
         {/* Ameya, 21 Dec: imports arriving (POD ETA) or sailing (POL ETD) this week, with a switch in the card to show one list at a time */}
-        {show('week') && <Card title={weekList === 'sailing' ? 'Sailing this week' : 'Arriving this week'} right={<span className="inline-flex flex-wrap items-center gap-2">
+        {show('week') && <Card title={`${p.kl ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing this week' : 'Arriving this week'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
           <span className="seg inline-flex gap-1.5" role="group" aria-label="Show arriving or sailing" data-testid="week-switch">
             <MnrChip on={weekList === 'arriving'} onClick={() => setWeekPick('arriving')} label="Arriving" count={ready ? arriving!.length : undefined} />
             <MnrChip on={weekList === 'sailing'} onClick={() => setWeekPick('sailing')} label="Sailing" count={ready ? sailing!.length : undefined} />

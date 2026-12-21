@@ -1,5 +1,5 @@
 import { InHero } from '../ui/heroSlot'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -57,7 +57,7 @@ function useSinceLastVisit(label: string, value: unknown): { cls: string; line: 
   const ready = typeof value === 'number' && Number.isFinite(value)
   useEffect(() => {
     if (!ready || done.current || !uid) return
-    if (document.documentElement.getAttribute('data-tenant') !== 'rks') return
+    if (!['rks', 'kinetic'].includes(document.documentElement.getAttribute('data-tenant') ?? '')) return
     let popT: ReturnType<typeof setTimeout> | undefined
     const t = setTimeout(() => {
       const now = latest.current
@@ -84,10 +84,12 @@ function useSinceLastVisit(label: string, value: unknown): { cls: string; line: 
 const STAGGER = { ['--m-step' as string]: '40ms' } as CSSProperties
 const todayLong = () => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
 
-export function OpsHome() {
+export function OpsHome({ kl }: { kl?: KlHomeParts } = {}) {
   const { admin } = useOpsRole()
   const cards = useHomeCards()
   const rksCo = useCompanyKind() === 'rks'
+  // Kinetic (21 Dec): its Admins get this same Home with the NVOCC parts (KlHomePage passes them)
+  if (kl) return <AdminHome cards={cards} kl={kl} />
   // Ameya, 21 Dec (SQL 2430): an RKS staff login with Home card ticks gets the Admin Home, showing only its ticked cards
   // (Chitra: all but Money; Sudarshan: Money, freight invoices, Zoho; Dhananjay: containers, the week, ICD pendency).
   if (admin) return <AdminHome cards={cards} />
@@ -358,7 +360,10 @@ export async function loadCollectedThisMonth(): Promise<{ inr: number; usd: numb
   }
 }
 
-function AdminHome({ cards }: { cards: HomeCards }) {
+/** What Kinetic adds to the RKS Home (components/home/KlHomePage.tsx). */
+export type KlHomeParts = { hero: ReactNode; actions: ReactNode; lead: ReactNode }
+
+function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const nav = useNavigate()
   const staff = !cards.admin
   const access = useAccess()
@@ -376,7 +381,7 @@ function AdminHome({ cards }: { cards: HomeCards }) {
   const warnings = useWarnings()
   const fx = useFx(fxTick)
   // RKS change 11 (19 Dec, SQL 1590): BL pending count card, RKS only (Kinetic builds its own)
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useCompanyKind() === 'rks' || !!kl // Kinetic (21 Dec): the same BL, money and collected loaders; a refused read hides its card
   const [bl, setBl] = useState<{ n: number; red: number } | null | undefined>(undefined)
   useEffect(() => {
     if (!rksCo) return
@@ -446,7 +451,7 @@ function AdminHome({ cards }: { cards: HomeCards }) {
       first={first} nav={nav} err={err} ready={ready} live={liveB} base={base} free={free} ending={ending} endingBookings={endingBookings}
       underDetention={underDetention} approvals={approvals} bl={bl} owed={owed} collected={collected} unbilled={money?.unbilled}
       attention={attention} fxMissing={fxMissing} fx={fx} onFxSaved={() => setFxTick((n) => n + 1)}
-      cards={cards} canBook={!staff || access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')} />
+      cards={cards} kl={kl} canBook={!staff || access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')} />
   }
 
   if (rks) return (

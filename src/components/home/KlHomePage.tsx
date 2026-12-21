@@ -5,15 +5,17 @@ import { firstName } from '../../lib/firstName'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
-import { AdminOnly, Card, OpsPage, Skel, Stat } from '../ops/ui'
+import { Card, OpsPage, Skel, Stat } from '../ops/ui'
 import { useOpsRole } from '../ops/role'
-import { ByStage, freeEnding, loadAdminMoney, loadBase, MyDay, RateTile, useFx, type AdminMoney, type Base } from '../ops/OpsHome'
+import { freeEnding, loadAdminMoney, loadBase, MyDay, RateTile, useFx, type AdminMoney, type Base } from '../ops/OpsHome'
 import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
-import { addDays, fmtDay, inr, isoDay, plural, todayIso, usd } from '../ops/format'
+import { addDays, fmtDay, isoDay, plural, todayIso } from '../ops/format'
 import { readRecent } from '../ops/recent'
 import { FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
 import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
+import { OpsHome } from '../ops/OpsHome'
+import { ActionList, HeroFigures } from '../ui/rksCards'
 
 /**
  * Kinetic Home (18 Dec, RKS-style). Kinetic only: RKS keeps OpsHome as it is. Built from the RKS Home's own pieces (Stat, Card,
@@ -82,12 +84,68 @@ export function KlHomePage() {
       {ff.ffNew && <button type="button" className={`ops-btn ${nv.canNew ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
     </div>
   ) : undefined
+  // Siddharth, 21 Dec ("make Kinetic match RKS in full"): Admins get the RKS Home (hero figures, to-do, the week, containers, money,
+  // Zoho, what is missing) with Kinetic's NVOCC figures in the hero and its NVOCC cards first. Staff keep the layout below.
+  if (admin) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <KlNvoccLead nv={nv} ff={ff} /> }} />
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()} actions={actions}>
       {ff.err && <p className="ops-err">{ff.err}</p>}
       {nv.bookings?.error && <p className="ops-err">Could not read the NVOCC bookings: {nv.bookings.error}</p>}
-      {admin ? <AdminHome nv={nv} ff={ff} rate={rate} /> : <StaffHome nv={nv} ff={ff} rate={rate} />}
+      <StaffHome nv={nv} ff={ff} rate={rate} />
     </OpsPage>
+  )
+}
+
+/* ── Kinetic on the RKS Home (21 Dec) ───────────────────────── */
+
+/** The hero figures: NVOCC first (Kinetic's main business), then freight, then the boxes. Each opens the list it counts. */
+function KlHeroFigures({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
+  const nvN = nv.nvOk ? nv.nv?.arriving ?? 0 : 0
+  const ffN = ff.ffOk ? ff.arriving.length : 0
+  const read = (!nv.nvOk || !!nv.nv) && (!ff.ffOk || ff.loaded)
+  const dndOn = nv.dndOk && !!nv.dnd && !nv.dnd.missing
+  const running = (dndOn ? nv.running.length : 0) + (ff.ffOk && ff.free ? ff.underDetention : 0)
+  const runRead = (!nv.dndOk || !!nv.dnd) && (!ff.ffOk || ff.loaded)
+  const items = [
+    ...(nv.nvOk ? [{ label: 'Open NVOCC bookings', value: nv.nv ? nv.nv.open : undefined, note: nv.nv ? `${nv.nv.madeThisMonth} made this month · ${nv.nv.onWater} on board` : undefined, to: '/nvocc?show=open' }] : []),
+    ...(ff.ffOk ? [{ label: 'Open freight bookings', value: ff.loaded ? ff.liveB.length : undefined, note: ff.loaded ? `${ff.madeThisMonth} made this month` : undefined, to: '/freight?view=open' }] : []),
+    ...(nv.nvOk || ff.ffOk ? [{ label: 'Arriving in 7 days', value: read ? nvN + ffN : undefined, note: read ? `${nvN} NVOCC · ${ffN} freight` : undefined, to: nvN || !ff.ffOk ? '/nvocc?show=arriving' : '/freight?view=arriving' }] : []),
+    ...(nv.fleetOk ? [{ label: 'Boxes available', value: nv.bc ? nv.bc.available : undefined, note: nv.bc ? `of ${nv.bc.total} · ${nv.bc.mnr} in M&R` : undefined, to: '/fleet' }] : []),
+    ...(nv.dndOk || ff.ffOk ? [{ label: 'Detention running', value: runRead ? running : undefined, note: running ? 'boxes and containers over free days' : 'nothing over free days', tone: running ? 'danger' as const : undefined, to: dndOn && nv.running.length ? '/free-days?tab=dnd' : '/free-days?tab=tracking&which=freight&f=over' }] : []),
+  ]
+  return <HeroFigures testId="kl-home-figures" items={items} />
+}
+
+/** NVOCC cards above the freight ones: what needs someone today, the bookings by step, and the fleet by port. */
+function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
+  const fetchApprovals = useDataStore((s) => s.fetchApprovals)
+  const forMe = useApprovalsForMe()
+  const [read, setRead] = useState(false)
+  useEffect(() => { let live = true; void fetchApprovals().finally(() => { if (live) setRead(true) }); return () => { live = false } }, [fetchApprovals])
+  const important = useMemo(() => homeApprovals(forMe), [forMe])
+  const bl = useKlBlPending()
+  const dndOn = nv.dndOk && !!nv.dnd && !nv.dnd.missing
+  const rows = !read || (bl.count === undefined && !bl.error) || (nv.dndOk && !nv.dnd) ? undefined : [
+    ...(bl.count && bl.count.n ? [{ key: 'bl', title: 'NVOCC BL pending', sub: bl.count.red ? `${bl.count.red} red · ${bl.count.export} export, ${bl.count.import} import` : `${bl.count.export} export, ${bl.count.import} import`, count: bl.count.n, tone: (bl.count.red ? 'danger' : 'warn') as 'danger' | 'warn', to: '/nvocc?show=bl', button: 'Open' }] : []),
+    ...(important.length ? [{ key: 'appr', title: 'Waiting for your approval', sub: 'Important requests only', count: important.length, tone: 'accent' as const, to: '/approvals', button: 'Decide' }] : []),
+    ...(dndOn && nv.ending.length ? [{ key: 'free', title: 'NVOCC free days ending', sub: 'Within 3 days', count: nv.ending.length, tone: 'warn' as const, to: '/free-days?tab=dnd', button: 'Open' }] : []),
+    ...(dndOn && nv.running.length ? [{ key: 'dnd', title: 'NVOCC detention running', sub: nv.seesAmounts && nv.unbilled.length ? `${nv.unbilled.map(([c, v]) => fmtMoney(c, v)).join(' · ')} not billed` : 'Boxes over their free days', count: nv.running.length, tone: 'danger' as const, to: '/free-days?tab=dnd', button: 'Open' }] : []),
+    ...(nv.fleetOk && nv.bc && nv.bc.unknown ? [{ key: 'moves', title: 'Boxes with no move recorded', sub: 'Fleet', count: nv.bc.unknown, tone: 'warn' as const, to: '/fleet', button: 'Fix' }] : []),
+  ]
+  if (!nv.nvOk && !nv.fleetOk && !nv.dndOk) return null
+  return (
+    <>
+      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.15fr_1fr]">
+        <Card title="NVOCC: needs you today" right={<a className="ops-link" href="/nvocc">NVOCC bookings</a>}>
+          <div data-testid="kl-home-todo"><ActionList rows={rows} empty="Nothing on the NVOCC side needs you today." /></div>
+        </Card>
+        <Arriving nv={nv} ff={ff} />
+      </div>
+      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-2">
+        {nv.nvOk && <NvStepsCard h={nv} />}
+        {nv.fleetOk && <FleetByPortCard h={nv} />}
+      </div>
+    </>
   )
 }
 
@@ -148,55 +206,6 @@ function BoxTiles({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
           note={read ? [...parts(nvRunning, ffOver), nv.seesAmounts && nv.unbilled.length ? `${nv.unbilled.map(([c, v]) => fmtMoney(c, v)).join(' · ')} not billed` : ''].filter(Boolean).join(' · ') : ''}
           to={to(nvRunning, ffOver, '/free-days?tab=tracking&which=freight&f=over')} />
       )}
-    </>
-  )
-}
-
-/* ── Admin ──────────────────────────────────────────────────── */
-
-function AdminHome({ nv, ff, rate }: { nv: KlNvoccHome; ff: FfHome; rate: ReactNode }) {
-  const fetchApprovals = useDataStore((s) => s.fetchApprovals)
-  const forMe = useApprovalsForMe()
-  const [read, setRead] = useState(false)
-  useEffect(() => { let live = true; void fetchApprovals().finally(() => { if (live) setRead(true) }); return () => { live = false } }, [fetchApprovals])
-  const important = useMemo(() => homeApprovals(forMe), [forMe])
-  const all = forMe.length
-  const m = ff.money
-  // change 11 (19 Dec): NVOCC BLs still to chase (export not surrendered or released, import OBL or line MBL not in); red counted
-  const bl = useKlBlPending()
-  const blN = bl.error ? 'Not read' : bl.count?.n
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-        <BookingTiles nv={nv} ff={ff} />
-        <Stat label="BL pending" value={blN} tone={bl.count?.red ? 'danger' : bl.count?.n ? 'warn' : undefined} to="/nvocc?show=bl"
-          note={bl.error ? 'Could not read the BL list' : bl.count ? `${bl.count.red} red · NVOCC, ${bl.count.export} export and ${bl.count.import} import` : ''} />
-        {/* 006b: important kinds only, test logins left out */}
-        <Stat label="Waiting for your approval" value={read ? important.length : undefined} tone={read && important.length ? 'accent' : undefined} to="/approvals"
-          note={read ? (all > important.length ? `Important requests only · ${plural(all - important.length, 'other')} on Approvals` : 'Important requests only') : ''} />
-      </div>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <BoxTiles nv={nv} ff={ff} />
-      </div>
-
-      <section>
-        <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money</h2><AdminOnly /></div>
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-          <Stat label="Overdue receivables" value={m ? inr(m.overdueInr) : undefined} tone={m && m.overdueN ? 'danger' : undefined}
-            note={m ? `${plural(m.overdueN, 'invoice')}${m.overdueUsd ? ` · ${usd(m.overdueUsd)}` : ''}` : ''} to="/accounts?tab=ageing" />
-          <Stat label="Unbilled shipments" value={m ? m.unbilled : undefined} tone={m && m.unbilled ? 'warn' : undefined} note="Freight forwarding: moving or delivered, no tax invoice" to="/accounts" />
-          {rate}
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
-        <Arriving nv={nv} ff={ff} />
-        <NvStepsCard h={nv} />
-      </div>
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        <ByStage bookings={ff.loaded ? ff.base!.bookings : undefined} rks />
-        <FleetByPortCard h={nv} />
-      </div>
     </>
   )
 }
