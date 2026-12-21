@@ -20,7 +20,8 @@ import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/r
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
-import { RksAdminHome } from './RksAdminHome'
+import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
+import { useHomeCards, type HomeCards } from './homeCards'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -84,7 +85,14 @@ const STAGGER = { ['--m-step' as string]: '40ms' } as CSSProperties
 const todayLong = () => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
 
 export function OpsHome() {
-  return useOpsRole().admin ? <AdminHome /> : <StaffHome />
+  const { admin } = useOpsRole()
+  const cards = useHomeCards()
+  const rksCo = useCompanyKind() === 'rks'
+  // Ameya, 21 Dec (SQL 2430): an RKS staff login with Home card ticks gets the Admin Home, showing only its ticked cards
+  // (Chitra: all but Money; Sudarshan: Money, freight invoices, Zoho; Dhananjay: containers, the week, ICD pendency).
+  if (admin) return <AdminHome cards={cards} />
+  if (rksCo && !cards.loaded) return null
+  return rksCo && cards.any ? <AdminHome cards={cards} /> : <StaffHome />
 }
 
 /* ── shared pieces ───────────────────────────────────────── */
@@ -290,7 +298,10 @@ async function etaMoved(live: OpsBooking[]): Promise<OpsBooking[]> {
 
 export interface AdminMoney { overdueInr: number; overdueUsd: number; overdueN: number; unbilled: number; exposureUsd: number; exposureN: number; soaOpen: number; soa: { draft: number; reopened: number; settled: number } }
 
-/** Admin only. Called from AdminHome, never from the staff layout. */
+/** A staff login without the Money card: nothing is read, the Home shows no money row. */
+const NO_MONEY: AdminMoney = { overdueInr: 0, overdueUsd: 0, overdueN: 0, unbilled: 0, exposureUsd: 0, exposureN: 0, soaOpen: 0, soa: { draft: 0, reopened: 0, settled: 0 } }
+
+/** Admin, or a staff login holding the Money card (SQL 2430). Called from AdminHome, never from the staff layout. */
 export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): Promise<AdminMoney> {
   const today = todayIso()
   const [od, inv, soa] = await Promise.all([
@@ -347,8 +358,11 @@ export async function loadCollectedThisMonth(): Promise<{ inr: number; usd: numb
   }
 }
 
-function AdminHome() {
+function AdminHome({ cards }: { cards: HomeCards }) {
   const nav = useNavigate()
+  const staff = !cards.admin
+  const access = useAccess()
+  const moneyCard = cards.has('money')
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
   const [fxTick, setFxTick] = useState(0)
   const user = useCurrentUser()
@@ -374,11 +388,12 @@ function AdminHome() {
   const [collected, setCollected] = useState<Awaited<ReturnType<typeof loadCollectedThisMonth>> | undefined>(undefined)
   useEffect(() => {
     if (!rksCo) return
+    if (!moneyCard) { setOwed(null); setCollected(null); return }
     let live = true
     void loadRksOutstanding().then((r) => { if (live) setOwed(r) })
     void loadCollectedThisMonth().then((r) => { if (live) setCollected(r) })
     return () => { live = false }
-  }, [rksCo])
+  }, [rksCo, moneyCard])
 
   useEffect(() => {
     if (fx === undefined) return // wait for the rate first, so the page loads once
@@ -386,12 +401,14 @@ function AdminHome() {
     void (async () => {
       try {
         const [b, f, t, a] = await Promise.all([
-          loadBase(), loadFreeDays(true),
+          // a staff login reads the free days without money columns and has no close requests to decide
+          loadBase(), loadFreeDays(!staff),
           Promise.resolve(supabase.rpc('rks_in_transit')).then(({ data }) => ((data as unknown[]) ?? []).length, () => 0),
-          Promise.resolve(supabase.from('approvals').select('id', { count: 'exact', head: true }).eq('status', 'Pending')).then(({ count }) => count ?? 0),
+          staff ? Promise.resolve(0) : Promise.resolve(supabase.from('approvals').select('id', { count: 'exact', head: true }).eq('status', 'Pending')).then(({ count }) => count ?? 0),
         ])
         if (!live) return
-        const m = await loadAdminMoney(b.bookings, f.rows)
+        // a staff login's money read may be refused by the database; the page still draws, with no money rows
+        const m: AdminMoney = staff && !moneyCard ? NO_MONEY : staff ? await loadAdminMoney(b.bookings, f.rows).catch(() => NO_MONEY) : await loadAdminMoney(b.bookings, f.rows)
         const liveB = b.bookings.filter(isLive)
         const [si, moved] = await Promise.all([noSiBeforeCutoff(liveB, b.steps), etaMoved(liveB)])
         if (!live) return
@@ -428,7 +445,8 @@ function AdminHome() {
     return <RksAdminHome
       first={first} nav={nav} err={err} ready={ready} live={liveB} base={base} free={free} ending={ending} endingBookings={endingBookings}
       underDetention={underDetention} approvals={approvals} bl={bl} owed={owed} collected={collected} unbilled={money?.unbilled}
-      attention={attention} fxMissing={fxMissing} fx={fx} onFxSaved={() => setFxTick((n) => n + 1)} />
+      attention={attention} fxMissing={fxMissing} fx={fx} onFxSaved={() => setFxTick((n) => n + 1)}
+      cards={cards} canBook={!staff || access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')} />
   }
 
   if (rks) return (
@@ -696,13 +714,8 @@ function StaffHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()}
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
-      <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
-        <Stat label="Open bookings" value={ready ? liveAll.length : undefined} note="Every live booking" to={'/freight?view=open'} />
-        <Stat label="Arriving in 7 days" value={ready ? liveAll.filter((b) => { const d = isoDay(b.eta); return !!d && d >= today && d <= addDays(today, 7) }).length : undefined} note="POD ETA in the next 7 days" to={'/freight?view=arriving'} />
-        <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
-          note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to={'/detention?max=3'} />
-        <Stat label="My requests" value={ready ? requests : undefined} note="Close requests waiting for an Admin" to={'/my-requests'} />
-      </div></InHero>
+      {/* Ameya, 21 Dec ("make sure all staff gets this"): the Admin top strip; Arriving counts Monday to Sunday, not the next 7 days */}
+      <InHero><RksHeroStrip live={ready ? liveAll : undefined} ready={ready} underDetention={free ? free.filter((r) => !r.returned && r.over > 0).length : undefined} /></InHero>
 
       <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
         <MyDay />

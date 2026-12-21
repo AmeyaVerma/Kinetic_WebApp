@@ -56,6 +56,18 @@ const MONEYR = 'roles:admin,finance' // money roles of the policies (vendor_bill
 // ───────────────────────── Home ─────────────────────────
 E('Home', 'home.page', 'Home page', 'mx:home', null)
 V('Home', 'home.cards.money', 'Money cards on Home (receivables, overdue)', { r: 'roles:admin,finance', k: 'mx:home' })
+// SQL 2430 (Ameya, 21 Dec): one tick per RKS Home card. A staff login holding any of them gets the Admin Home with only those cards.
+V('Home', 'home.card.todo', 'Home card: Needs you today', { r: 'admin', k: '-' })
+V('Home', 'home.card.week', 'Home card: Arriving and sailing this week', { r: 'admin', k: '-' })
+V('Home', 'home.card.freight', 'Home card: Freight invoices not raised', { r: 'admin', k: '-' })
+V('Home', 'home.card.odex', 'Home card: Shipments to be filed on Odex', { r: 'admin', k: '-' })
+V('Home', 'home.card.joborders', 'Home card: Job orders to be sent', { r: 'admin', k: '-' })
+V('Home', 'home.card.containers', 'Home card: Containers at destination', { r: 'admin', k: '-' })
+V('Home', 'home.card.pendency', 'Home card: ICD pendency', { r: 'admin', k: '-' })
+V('Home', 'home.card.money', 'Home card: Money (customers owe us, proformas, unbilled, collected)', { r: 'admin', k: '-' })
+V('Home', 'home.card.zoho', 'Home card: Not booked in Zoho yet', { r: 'admin', k: '-' })
+V('Home', 'home.card.fx', 'Home card: Exchange rate', { r: 'admin', k: '-' })
+V('Home', 'home.card.missing', 'Home card: Missing on open bookings', { r: 'admin', k: '-' })
 E('Home', 'home.fx_rate', 'Daily exchange rate card (and entering the rate with its proof)', { r: 'sens:home_fx_rate', k: '-' }, { r: 'sensE:home_fx_rate', k: '-' })
 U('Home', 'mail.arrival', 'Queue arrival notices to customers (sending is off)', { r: 'admin', k: '-' }, 'home.page.view')
 V('Home', 'mail.inbox', 'Mail inbox (forwarded mails and document reader)', { r: 'admin', k: '-' })

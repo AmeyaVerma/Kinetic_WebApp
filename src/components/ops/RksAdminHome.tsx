@@ -14,6 +14,8 @@ import { FxRateCard } from './FxRateCard'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 import { OdexFilingCard, useOdexFiling } from './OdexFiling'
 import { JobOrdersCard, useJobOrders } from './JobOrders'
+import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
+import type { HomeCards } from './homeCards'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -31,7 +33,10 @@ export function RksAdminHome(p: {
   free: FreeRow[] | undefined; ending: FreeRow[] | undefined; endingBookings: number; underDetention: number | undefined; approvals: number | undefined
   bl: { n: number; red: number } | null | undefined; owed: Owed; collected: Collected; unbilled: number | undefined
   attention: AttentionRow[] | undefined; fxMissing: boolean; fx: Fx | null | undefined; onFxSaved: () => void
+  /** Ameya, 21 Dec (SQL 2430): which cards this login sees; an Admin sees all. */
+  cards: HomeCards; canBook: boolean
 }) {
+  const show = p.cards.has
   const { ready, live } = p
   const [rel, setRel] = useState<{ n: number; hold: number } | null | undefined>(undefined)
   useEffect(() => {
@@ -39,22 +44,20 @@ export function RksAdminHome(p: {
     void loadReleaseHold().then((r) => { if (on) setRel(r.error ? null : releaseHoldCounts(r.rows)) })
     return () => { on = false }
   }, [])
-  const zoho = useZohoLate()
-  const freightDue = useFreightNotRaised()
-  const odexDue = useOdexFiling()
-  const jobOrders = useJobOrders()
+  const zoho = useZohoLate(show('zoho'))
+  const freightDue = useFreightNotRaised(show('freight'))
+  const odexDue = useOdexFiling(show('odex'))
+  const jobOrders = useJobOrders(show('joborders'))
+  const pendency = useIcdPendency(show('pendency'))
   const today = todayIso()
   const days = weekDays()
 
-  const imports = live?.filter((b) => b.type === 'Import').length ?? 0
-  const exports = live?.filter((b) => b.type === 'Export').length ?? 0
   const arriving = live?.filter((b) => arrivingThisWeek(b, today))
   const sailing = live?.filter((b) => sailingThisWeek(b, today))
   // Ameya, 21 Dec ("let me switch between arrival and sailing list in the card itself"): one list at a time. Until he picks,
   // the card opens on Arriving, or on Sailing when nothing arrives this week.
   const [weekPick, setWeekPick] = useState<'arriving' | 'sailing' | null>(null)
   const weekList = weekPick ?? (ready && !arriving!.length && sailing!.length ? 'sailing' : 'arriving')
-  const hold = live?.filter((b) => b.onHold).length
   const linePending = live?.filter(lineBookingPending).length
 
   // the to-do list: only what needs someone today
@@ -92,26 +95,21 @@ export function RksAdminHome(p: {
   return (
     <OpsPage title={`${greetingNow()}${p.first ? `, ${p.first}` : ''}`} sub={todayLongNow()}
       actions={<>
-        <button type="button" className="ops-btn" onClick={() => p.nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>
-        <button type="button" className="ops-btn ops-btn-primary" onClick={() => p.nav('/freight?new=1')}>New booking</button>
+        {p.cards.admin && <button type="button" className="ops-btn" onClick={() => p.nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>}
+        {p.canBook && <button type="button" className="ops-btn ops-btn-primary" onClick={() => p.nav('/freight?new=1')}>New booking</button>}
       </>}>
       {p.err && <p className="ops-err">{p.err}</p>}
       <InHero>
-        <HeroFigures testId="home-ops-cards" items={[
-          { label: 'Open bookings', value: ready ? live!.length : undefined, note: ready ? `${imports} imports · ${exports} exports` : undefined, to: '/freight?view=open' },
-          { label: 'Arriving this week', value: ready ? arriving!.length : undefined, note: 'Monday to Sunday', to: '/freight?view=arriving' },
-          { label: 'On hold', value: ready ? hold : undefined, note: 'paused bookings', to: '/freight?view=hold' },
-          { label: 'Over free days', value: p.underDetention, note: p.underDetention ? 'containers in detention' : 'no container in detention', tone: p.underDetention ? 'danger' : undefined, to: p.underDetention ? '/detention?view=over' : '/detention?max=3' },
-        ]} />
+        <RksHeroStrip live={live} ready={ready} underDetention={p.underDetention} />
       </InHero>
 
-      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.15fr_1fr]">
-        <Card title="Needs you today" right={<a className="ops-link" href="/freight">All bookings</a>}>
+      {(show('todo') || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${show('todo') && show('week') ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
+        {show('todo') && <Card title="Needs you today" right={<a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo"><ActionList rows={todo} empty="Nothing needs you today." /></div>
           {p.fxMissing && <div className="px-5 pb-4"><RateTile fx={p.fx} rks onSaved={p.onFxSaved} /></div>}
-        </Card>
+        </Card>}
         {/* Ameya, 21 Dec: imports arriving (POD ETA) or sailing (POL ETD) this week, with a switch in the card to show one list at a time */}
-        <Card title={weekList === 'sailing' ? 'Sailing this week' : 'Arriving this week'} right={<span className="inline-flex flex-wrap items-center gap-2">
+        {show('week') && <Card title={weekList === 'sailing' ? 'Sailing this week' : 'Arriving this week'} right={<span className="inline-flex flex-wrap items-center gap-2">
           <span className="seg inline-flex gap-1.5" role="group" aria-label="Show arriving or sailing" data-testid="week-switch">
             <MnrChip on={weekList === 'arriving'} onClick={() => setWeekPick('arriving')} label="Arriving" count={ready ? arriving!.length : undefined} />
             <MnrChip on={weekList === 'sailing'} onClick={() => setWeekPick('sailing')} label="Sailing" count={ready ? sailing!.length : undefined} />
@@ -132,8 +130,8 @@ export function RksAdminHome(p: {
               }))
             ).sort((a, b) => a.iso.localeCompare(b.iso))} />
           </div>
-        </Card>
-      </div>
+        </Card>}
+      </div>}
 
       {/* Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet; the five most overdue, the rest on Invoicing.
           Beside it (Ameya, 21 Dec: the freight card "doesnt need so much space"): imports to be filed on Odex, same 11-day rule, until
@@ -141,20 +139,23 @@ export function RksAdminHome(p: {
           "Job order sent to CFS" is ticked. Hidden cards drop out and the rest share the row. */}
       {(() => {
         const cards = [
-          freightDue !== null && <FreightNotRaisedCard key="freight" data={freightDue} compact className="min-w-0 h-full" />,
-          odexDue !== null && <OdexFilingCard key="odex" data={odexDue} className="min-w-0 h-full" />,
-          jobOrders !== null && <JobOrdersCard key="jo" data={jobOrders} className="min-w-0 h-full lg:last:odd:col-span-2 xl:last:odd:col-span-1" />,
+          show('freight') && freightDue !== null && <FreightNotRaisedCard key="freight" data={freightDue} compact className="min-w-0 h-full" />,
+          show('odex') && odexDue !== null && <OdexFilingCard key="odex" data={odexDue} className="min-w-0 h-full" />,
+          show('joborders') && jobOrders !== null && <JobOrdersCard key="jo" data={jobOrders} className="min-w-0 h-full lg:last:odd:col-span-2 xl:last:odd:col-span-1" />,
         ].filter(Boolean)
         if (!cards.length) return null
         const cols = cards.length === 1 ? 'grid-cols-1' : cards.length === 2 ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1 lg:grid-cols-2 xl:grid-cols-3'
         return <div className={`m-stagger grid gap-3 ${cols}`}>{cards}</div>
       })()}
 
-      <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
+      {/* Ameya, 21 Dec: ICD pendency beside Containers at destination; the row closes up around the cards this login does not see */}
+      {(() => {
+        const cards = [
+        show('containers') && <Card key="containers" title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
           <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} out with no free days set.` : undefined} />
-        </Card>
-        <Card title={<span className="inline-flex items-center gap-2">Money <AdminOnly /></span>} right={<a className="ops-link" href="/finance/invoice-payments?iview=outstanding">Receivables</a>}>
+        </Card>,
+        show('pendency') && <IcdPendencyCard key="pendency" data={pendency} />,
+        show('money') && <Card key="money" title={<span className="inline-flex items-center gap-2">Money {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href="/finance/invoice-payments?iview=outstanding">Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[12.5px] text-text-muted">Customers owe us</p>
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
@@ -165,17 +166,44 @@ export function RksAdminHome(p: {
             ...(p.unbilled ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: 'Moving or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
             ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}`, count: inr(p.collected.inr), tone: 'ok' as const, to: '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
           ]} empty="Nothing open." />
-        </Card>
-        {/* Ameya (21 Dec): the exchange rate card sits under the Zoho card in the same column; it opens Accounts > Exchange rates */}
-        <div className="flex flex-col gap-3">
-          <ZohoNotBookedCard rows={zoho} compact />
-          <FxRateCard fx={p.fx} className="flex-1" />
-        </div>
-        <Card title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>
+        </Card>,
+        // Ameya (21 Dec): the exchange rate card sits under the Zoho card in the same column; it opens Accounts > Exchange rates
+        (show('zoho') || show('fx')) && <div key="zohofx" className="flex flex-col gap-3">
+          {show('zoho') && <ZohoNotBookedCard rows={zoho} compact />}
+          {show('fx') && <FxRateCard fx={p.fx} className="flex-1" />}
+        </div>,
+        show('missing') && <Card key="missing" title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>
           <div data-testid="home-missing"><Meters rows={meters} /></div>
-        </Card>
-      </div>
+        </Card>,
+        ].filter(Boolean)
+        if (!cards.length) return null
+        const cols = cards.length === 1 ? 'grid-cols-1' : cards.length === 2 ? 'grid-cols-1 md:grid-cols-2'
+          : cards.length === 3 ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3' : cards.length === 4 ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4'
+          : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5'
+        return <div className={`m-stagger grid gap-3 ${cols}`}>{cards}</div>
+      })()}
     </OpsPage>
+  )
+}
+
+/**
+ * The Home top strip: open bookings, arriving this week (Monday to Sunday), on hold and over free days. Ameya, 21 Dec ("make sure all staff
+ * gets this"): the same strip on every RKS Home, Admin and staff, so "Arriving this week" counts the same week everywhere.
+ */
+export function RksHeroStrip({ live, ready, underDetention }: { live: OpsBooking[] | undefined; ready: boolean; underDetention: number | undefined }) {
+  const today = todayIso()
+  const imports = live?.filter((b) => b.type === 'Import').length ?? 0
+  const exports = live?.filter((b) => b.type === 'Export').length ?? 0
+  const arriving = live?.filter((b) => arrivingThisWeek(b, today)).length
+  const hold = live?.filter((b) => b.onHold).length
+  const on = ready && !!live
+  return (
+    <HeroFigures testId="home-ops-cards" items={[
+      { label: 'Open bookings', value: on ? live!.length : undefined, note: on ? `${imports} imports · ${exports} exports` : undefined, to: '/freight?view=open' },
+      { label: 'Arriving this week', value: on ? arriving : undefined, note: 'Monday to Sunday', to: '/freight?view=arriving' },
+      { label: 'On hold', value: on ? hold : undefined, note: 'paused bookings', to: '/freight?view=hold' },
+      { label: 'Over free days', value: underDetention, note: underDetention ? 'containers in detention' : 'no container in detention', tone: underDetention ? 'danger' : undefined, to: underDetention ? '/detention?view=over' : '/detention?max=3' },
+    ]} />
   )
 }
 
