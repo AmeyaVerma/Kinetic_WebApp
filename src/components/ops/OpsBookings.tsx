@@ -9,7 +9,7 @@ import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import {
-  arrivingThisWeek, weekOf, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
+  arrivingThisWeek, sailingThisWeek, weekOf, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
   type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps, portCode, vesselVoyage,
 } from './data'
 import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
@@ -40,7 +40,7 @@ const DEFAULT_SCOPE: Scope = 'all'
 // RKS change 11 (19 Dec): 'bl' is the BL pending list (RKS only)
 // 19 Dec (Ameya): 'line' is Booking pending, live sea bookings with no line booking number yet (RKS only)
 // SQL 2130 (19 Dec): 'release' is Release BL / on hold, arrived imports still waiting on their release BL (RKS only)
-type View = 'all' | 'arriving' | 'dsr' | 'bl' | 'release' | 'line'
+type View = 'all' | 'arriving' | 'sailing' | 'dsr' | 'bl' | 'release' | 'line'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 // 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. The booking party and the customer are one field on the
 // booking, so they are one filter, "Booking party / Customer", listing the parties by their Parties name. Views saved before carry
@@ -51,9 +51,9 @@ interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: 
 const SCOPES: Scope[] = ['open', 'risk', 'hold', 'stale', 'closed']
 
 // 12 Dec (Siddharth 4 + 11): Mine, At risk, On hold and Closed are filters on All, not tabs.
-const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'dsr', label: 'DSR view' }, { id: 'bl', label: 'BL pending' }, { id: 'release', label: 'Release BL / on hold' }, { id: 'line', label: 'Booking pending' }]
+const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'sailing', label: 'Sailing this week' }, { id: 'dsr', label: 'DSR view' }, { id: 'bl', label: 'BL pending' }, { id: 'release', label: 'Release BL / on hold' }, { id: 'line', label: 'Booking pending' }]
 /** Tabs only RKS has (Kinetic builds its own BL pending; Booking pending reads RKS's Line booking no. field). */
-const RKS_ONLY: View[] = ['bl', 'release', 'line']
+const RKS_ONLY: View[] = ['bl', 'release', 'line', 'sailing']
 const SCOPE_LABEL: Record<Scope, string> = { all: 'All', open: 'All open', risk: 'At risk', hold: 'On hold', stale: 'Not updated in 7 days', closed: 'Closed' }
 const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'On board' }, { id: 'arrived', label: 'Arrived' },
@@ -151,7 +151,7 @@ export function OpsBookings() {
 
   // the person's saved view; with none, everyone starts on All (Ameya 14 Dec)
   const fromUrl = params.get('view') as View | Scope | 'docs' | 'mine' | null
-  const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'line') && rksCo) ? fromUrl : 'all')
+  const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'line' || fromUrl === 'sailing') && rksCo) ? fromUrl : 'all')
   // RKS change 11: the BL pending count on its tab (the list itself loads in OpsBlPending)
   // 20 Dec (Bookings count cards): the rows are kept, not just the count, so the hero's cards can say how many have arrived or are late
   const [blRows, setBlRows] = useState<BlPendingRow[] | undefined>(undefined)
@@ -177,7 +177,7 @@ export function OpsBookings() {
   const [savedNote, setSavedNote] = useState('')
   useEffect(() => {
     if (remembered && !fromUrl) {
-      if (remembered.view === 'all' || remembered.view === 'arriving' || (remembered.view === 'line' && rksCo)) setView(remembered.view)
+      if (remembered.view === 'all' || remembered.view === 'arriving' || ((remembered.view === 'line' || remembered.view === 'sailing') && rksCo)) setView(remembered.view)
       const sc = toScope(remembered.scope)
       if (sc) setScope(sc)
       return
@@ -186,7 +186,7 @@ export function OpsBookings() {
       const v = data?.config as SavedView | undefined
       if (!v) return
       if (!fromUrl) {
-        const asScope = v.view === 'arriving' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'line' ? null : toScope(v.view)
+        const asScope = v.view === 'arriving' || v.view === 'sailing' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'line' ? null : toScope(v.view)
         if (asScope && v.view !== 'all') { setView('all'); setScope(asScope) }
         else if (v.view && (!RKS_ONLY.includes(v.view as View) || rksCo)) { setView(v.view as View); const sc = toScope(v.scope); if (sc) setScope(sc) }
       }
@@ -248,6 +248,7 @@ export function OpsBookings() {
       case 'all': return true
       case 'open': return !b.closed
       case 'arriving': return arrivingThisWeek(b)
+      case 'sailing': return sailingThisWeek(b)
       case 'line': return lineBookingPending(b)
       case 'risk': return isLive(b) && risk.has(b.id)
       case 'hold': return b.onHold && !b.closed
@@ -258,7 +259,7 @@ export function OpsBookings() {
   }
   const counts = useMemo(() => {
     const m = new Map<View | Scope, number>()
-    for (const v of ['all', 'open', 'arriving', 'hold', 'line'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
+    for (const v of ['all', 'open', 'arriving', 'sailing', 'hold', 'line'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
     return m
   }, [rows, risk]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -387,6 +388,7 @@ export function OpsBookings() {
         {/* Ameya's UI fixes (glass design, 20 Dec): one View picker at RKS; Arriving this week and DSR view moved here from the tab row */}
         {rksCo && <optgroup label="Lists">
           <option value="arriving">Arriving this week{rows ? ` (${counts.get('arriving') ?? 0})` : ''}</option>
+          <option value="sailing">Sailing this week{rows ? ` (${counts.get('sailing') ?? 0})` : ''}</option>
           <option value="dsr">DSR view</option>
         </optgroup>}
         {rksCo && <optgroup label="Working lists">
@@ -419,6 +421,7 @@ export function OpsBookings() {
         active={journeyActive} onOpen={openJourney} />}
       {savedNote && <p className="ops-note">{savedNote}</p>}
       {view === 'line' && <p className="ops-cap" data-testid="line-pending-rule">Open sea bookings with no line booking number yet. Closed and cancelled bookings are left out. A booking leaves this list once its Line booking no. is saved in Shipment details.</p>}
+      {view === 'sailing' && <p className="ops-cap" data-testid="sailing-rule">Imports not yet arrived whose vessel leaves the origin port (POL ETD) this week, {fmtDay(weekOf().from)} to {fmtDay(weekOf().to)}.</p>}
       {view === 'arriving' && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is this week, {fmtDay(weekOf().from)} to {fmtDay(weekOf().to)}.</p>}
       {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
       {err && <p className="ops-err">{err}</p>}
@@ -458,7 +461,7 @@ export function OpsBookings() {
             // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, POL, POD, Line, Agent, Status and ETA in the
             // middle (the Filters button hides these); Columns and Clear all on the right.
             toolbar={<>
-              {(view === 'all' || view === 'line' || (rksCo && view === 'arriving')) && showPick}
+              {(view === 'all' || view === 'line' || (rksCo && (view === 'arriving' || view === 'sailing'))) && showPick}
               <label className="ops-cap flex items-center gap-2">Sort
                 <select className="ops-input" value={normSort(sort)} onChange={(e) => changeSort(e.target.value as Sort)}>
                   {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}

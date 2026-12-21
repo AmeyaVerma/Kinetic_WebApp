@@ -427,6 +427,18 @@ export const arrivingThisWeek = (b: OpsBooking, today = todayIso()) => {
   const w = weekOf(today)
   return e >= w.from && e <= w.to
 }
+/**
+ * Ameya, 21 Dec ("Add sailing this week"): an Import booking that is still open and not yet arrived (or later), whose POL ETD
+ * (the day the vessel leaves the origin port) falls in this calendar week, Monday to Sunday. Same week as Arriving this week.
+ */
+export const sailingThisWeek = (b: OpsBooking, today = todayIso()) => {
+  const d = isoDay(b.etd)
+  if (!isLive(b) || b.type !== 'Import' || !d) return false
+  const k = chipOf(b).kind
+  if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
+  const w = weekOf(today)
+  return d >= w.from && d <= w.to
+}
 export const notUpdated7 = (b: OpsBooking, today = todayIso()) => isLive(b) && (isoDay(b.lastAt ?? b.created) ?? today) < addDays(today, -7)
 
 /** "Mine": the bookings I made (created_by, from 0610) or whose last step I ticked. */
