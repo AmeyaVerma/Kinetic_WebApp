@@ -69,6 +69,12 @@ html.dark .td-row.is-dragging { box-shadow: 0 0 0 1px var(--border); }
 .td-add { transition: border-color 150ms ease, box-shadow 150ms ease; }
 .td-add:focus-within { box-shadow: 0 0 0 3px var(--accent-tint); }
 .td-add-btn:not(:disabled):active { transform: scale(.95); }
+/* the text box inside the add bar (and the date box inside the due chip) has no frame of its own: the bar is the field.
+   This beats the company-wide field look (index.css gives every input a border, fill and focus outline). */
+html .td-panel input.td-bare:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) {
+  border: 0 !important; border-radius: 0 !important; background: transparent !important;
+  outline: none !important; box-shadow: none !important; min-height: 0 !important; padding-left: 0; padding-right: 0;
+}
 
 /* the tab underline slides in from the middle */
 .td-tab-line { animation: td-line-in 200ms cubic-bezier(.2, .8, .2, 1) backwards; }
