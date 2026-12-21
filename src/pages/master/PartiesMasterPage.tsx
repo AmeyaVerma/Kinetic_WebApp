@@ -1,5 +1,5 @@
 import { useCompanyKind, useFfKind } from '../../lib/company'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Database, ShieldCheck, Ban, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -12,6 +12,8 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import type { Party } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { CustomersPage } from '../CustomersPage'
+import { BackLink } from '../../components/ui/BackLink'
+import { useBackState } from '../../lib/backState'
 
 /** Master Data → Parties (Pass 1). Read-only browse/search; click a row
     to open its full detail page (PartyDetailPage). Add/edit form lands
@@ -33,8 +35,8 @@ function PartiesMasterList() {
   const ffKind = useFfKind() // KP5: Find duplicates follows the RKS rules switch
   const currentUser = useCurrentUser()
   const isRksAdmin = ffKind === 'rks' && currentUser?.role === 'admin'
-  const [query, setQuery] = useState('')
-  const [missingTax, setMissingTax] = useState(false) // G5: Indian parties with no PAN or no GSTIN
+  const [query, setQuery] = useBackState('m-parties.query', '')
+  const [missingTax, setMissingTax] = useBackState('m-parties.missingTax', false) // G5: Indian parties with no PAN or no GSTIN
 
   useEffect(() => {
     fetchParties()
@@ -85,9 +87,9 @@ function PartiesMasterList() {
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+          <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
             <ArrowLeft size={13} /> Master Data
-          </Link>
+          </BackLink>
           <h1 className="mt-2 text-2xl font-bold">Parties</h1>
           <p className="mt-1 text-sm text-muted">
             Companies, individuals and BL control entries — the shared identity every module (NVOCC, FF, MNR,

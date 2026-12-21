@@ -9,6 +9,7 @@ import { useRows, stageOf, fmtDate, daysBetween, exportExcel } from '../../lib/c
 import { missingColumn } from './jo/data'
 import { Pick } from '../../components/cfs/Pickers'
 import { Chip, ErrorLine, Input, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { useBackState } from '../../lib/backState'
 
 type Stage = 'all' | 'pipeline' | 'port' | 'incfs' | 'out'
 interface Inv { job_order_id: string; status: string; total: number; paid_amount: number }
@@ -18,9 +19,9 @@ interface Inv { job_order_id: string; status: string; total: number; paid_amount
 export function CfsDsrPage() {
   const y = useYard(); const can = useCan()
   const inv = useRows<Inv>('cfs_invoices', { select: 'job_order_id, status, total, paid_amount', limit: 20000 })
-  const [stage, setStage] = useState<Stage>('all')
-  const [cust, setCust] = useState('')
-  const [q, setQ] = useState('')
+  const [stage, setStage] = useBackState<Stage>('cfs-dsr.stage', 'all')
+  const [cust, setCust] = useBackState('cfs-dsr.cust', '')
+  const [q, setQ] = useBackState('cfs-dsr.q', '')
   const [edit, setEdit] = useState<Record<string, { dsr_remark?: string; dsr_internal?: string }>>({})
   const [err, setErr] = useState<string | null>(null)
   const [noCols, setNoCols] = useState(false)

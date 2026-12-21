@@ -1,0 +1,68 @@
+// Continuity on Back (Siddharth, 21 Dec): each history step keeps its own view.   node tests/back/back-state.test.mjs
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import { tokenFor, trackEntry, entryGet, entrySet, isReturning, previousPath, _resetForTest } from '../../src/lib/backState.ts'
+
+const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), get length() { return m.size }, key: (i) => [...m.keys()][i] ?? null } }
+const s = mem()
+const go = (key, nav, path, idx) => trackEntry(key, nav, path, idx, s)
+
+// a fresh page load (typed address), then Home -> Bookings -> DSR view -> a booking
+_resetForTest()
+const home = go('default', 'POP', '/home', 0)
+const list = go('k1', 'PUSH', '/freight', 1)
+assert.ok(!isReturning(), 'Bookings opened fresh is not a return')
+entrySet('t2-bookings-state', { view: 'dsr' }, list, s)
+const booking = go('k2', 'PUSH', '/freight/abc', 2)
+assert.notEqual(booking.split('|')[0], list.split('|')[0], 'the booking is its own history step')
+assert.equal(previousPath(), '/freight', 'the step before the booking is the Bookings list')
+
+// Back: the same step comes back with its DSR view
+const back = go('k1', 'POP', '/freight', 1)
+assert.equal(back, list, 'Back lands on the same step')
+assert.ok(isReturning(), 'Back is a return')
+assert.deepEqual(entryGet('t2-bookings-state', back, s), { view: 'dsr' }, 'the DSR view comes back')
+
+// a filter written into the address (replace) stays on the same step
+const replaced = go('k1b', 'REPLACE', '/freight', 1)
+assert.equal(replaced, list, 'a replace keeps the step and its view')
+
+// opening another booking from there and coming back still finds the DSR
+go('k3', 'PUSH', '/freight/def', 2)
+assert.ok(!isReturning(), 'a new booking is a new step')
+assert.equal(go('k1b', 'POP', '/freight', 1), list, 'Back again: same step')
+assert.deepEqual(entryGet('t2-bookings-state', list, s), { view: 'dsr' })
+
+// opening Bookings fresh from the menu is a new step: it starts on the default view
+const fresh = go('k4', 'PUSH', '/freight', 2)
+assert.notEqual(fresh, list, 'a fresh open is a new step')
+assert.ok(!isReturning(), 'a fresh open is not a return')
+assert.equal(entryGet('t2-bookings-state', fresh, s), undefined, 'a fresh open has nothing kept: default view')
+
+// Back to Home from the list it was opened from
+assert.equal(go('default', 'POP', '/home', 0), home, 'Home keeps its own step')
+
+// a reload of the Bookings step (memory gone, this tab's storage kept)
+_resetForTest()
+assert.equal(tokenFor('k1b', 'POP', 1, s, 'reload'), list.split('|')[0], 'a reload keeps the step')
+_resetForTest()
+assert.equal(trackEntry('k1b', 'POP', '/freight', 1, s), list)
+assert.ok(isReturning(), 'a reload is a return')
+assert.equal(previousPath(), null, 'after a reload the step before is not trusted (it may be another site)')
+
+// a typed address in the same tab is a new start even at a position used before
+_resetForTest()
+assert.notEqual(tokenFor('default', 'POP', 0, s, 'navigate'), home.split('|')[0], 'a typed address starts fresh')
+
+// the shell no longer drops the filters on Back (Ameya 19 Dec rule replaced)
+const layout = fs.readFileSync('src/components/layout/Layout.tsx', 'utf8')
+assert.ok(!/withoutFilters/.test(layout), 'Layout does not strip filters on Back')
+assert.ok(/trackEntry\(/.test(layout) && /useBackScroll\(/.test(layout), 'Layout tracks the step and puts the scroll back')
+// the RKS Bookings list keeps its view (DSR included) per step
+const ops = fs.readFileSync('src/components/ops/OpsBookings.tsx', 'utf8')
+assert.ok(/entrySet\(SESSION_KEY, \{ view, filters, sort, scope, docsOnly \}\)/.test(ops), 'Bookings keeps view, filters, sort, Show and Docs per step')
+// booking pages go back with history when they came from the list
+for (const f of ['src/components/rks-booking/BookingHeader.tsx', 'src/components/kinetic/KlBookingHeader.tsx', 'src/pages/cfs/CfsJobOrderPage.tsx']) {
+  assert.ok(/<BackLink /.test(fs.readFileSync(f, 'utf8')), `${f}: the way back to the list uses BackLink`)
+}
+console.log('PASS back-state: each history step keeps its own view')

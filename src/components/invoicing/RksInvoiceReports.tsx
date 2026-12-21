@@ -15,6 +15,7 @@ import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { useUrlParam } from '../../lib/useUrlState'
+import { useBackState } from '../../lib/backState'
 
 /**
  * RKS invoice and payment reports (SQL 1610 + 1611, Ameya 19 Dec 2026). Shown in Invoicing > Reports and in Finance > Invoice payments.
@@ -81,15 +82,15 @@ export function RksInvoiceReports() {
   const [party, setParty] = useState('')
   const [pol, setPol] = useState('')
   const [pod, setPod] = useState('')
-  const [status, setStatus] = useState<(typeof STATUSES)[number]>('Unpaid')
+  const [status, setStatus] = useBackState<(typeof STATUSES)[number]>('inv-reports.status', 'Unpaid')
   const [doc, setDoc] = useState('All')
   const [cur, setCur] = useState('All')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [mode, setMode] = useState('All')
+  const [mode, setMode] = useBackState('inv-reports.mode', 'All')
   const [tdsF, setTdsF] = useState<'All' | 'cut' | 'full'>('All')
   const [onlyAllowed, setOnlyAllowed] = useState(false)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('inv-reports.q', '')
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
   const [msg, setMsg] = useState('')
   const [openCust, setOpenCust] = useState<Set<string>>(new Set())

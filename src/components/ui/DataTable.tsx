@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { useBackState } from '../../lib/backState'
 import { EmptyState } from './EmptyState'
 import { SkeletonRows } from './Skeleton'
 import { Pager, usePaging } from '../list/Pager'
@@ -71,7 +72,8 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
    *  instead of a wide table that scrolls sideways. Desktop keeps the table. */
   phoneCards?: boolean
 }) {
-  const [sort, setSort] = useState<Sort>(initialSort ?? null)
+  // Siddharth (21 Dec): a named list keeps its sort arrow on Back
+  const [sort, setSort] = useBackState<Sort>(screen ? `sort.${screen}` : '', initialSort ?? null)
   const sortCol = sort ? columns.find((c) => c.key === sort.key) : undefined
   const rows = useMemo(() => (sort && sortCol ? sortRows(inRows, sortCol, sort.dir) : inRows), [inRows, sort, sortCol])
   const toggleSort = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))

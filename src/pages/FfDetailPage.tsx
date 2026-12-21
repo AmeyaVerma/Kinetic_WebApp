@@ -68,6 +68,7 @@ import { HAZMAT_FIELD_LABELS } from '../lib/types'
 import { mockAgents } from '../mocks/masters'
 import type { BookingWorkflowStatus, FfShipment, HazmatDetails, HazmatStatus } from '../lib/types'
 import { useUrlParam } from '../lib/useUrlState'
+import { BackLink } from '../components/ui/BackLink'
 
 // RKS: Agent details is merged into Shipment details, and Rates (sell only) is its own tab.
 const RKS_TABS = [
@@ -167,11 +168,11 @@ function FfDetailPageClassic() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             {kind === 'rks' ? (
-              <nav className="mb-2 text-xs text-mut" aria-label="Breadcrumb"><Link to="/freight" className="hover:text-ink hover:underline">Bookings</Link> <span aria-hidden="true">/</span> <span className="text-ink">{shipment.ref}</span></nav>
+              <nav className="mb-2 text-xs text-mut" aria-label="Breadcrumb"><BackLink to="/freight" className="hover:text-ink hover:underline">Bookings</BackLink> <span aria-hidden="true">/</span> <span className="text-ink">{shipment.ref}</span></nav>
             ) : (
-              <Link to="/freight" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading">
+              <BackLink to="/freight" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading">
                 <ArrowLeft size={13} /> Freight FWD shipments
-              </Link>
+              </BackLink>
             )}
             <div className="flex flex-wrap items-center gap-3">
               <h1 className={kind === 'rks' ? 'font-sans text-[22px] font-bold tracking-[-0.01em] text-ink' : 'font-mono text-xl font-bold'}>{shipment.ref}</h1>

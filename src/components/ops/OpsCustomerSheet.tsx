@@ -12,7 +12,7 @@ import { fmtDay, plural, todayIso } from './format'
 import { pushRecent } from './recent'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
 import { useCompanyKind } from '../../lib/company'
-import { reloadedHere } from '../../lib/arrival'
+import { entryGet, entrySet, isReturning } from '../../lib/backState'
 
 /**
  * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
@@ -31,7 +31,6 @@ interface SheetCol { key: SortKey; header: string; text: (b: OpsBooking) => stri
 
 // v2: the default order changed to newest-added first, so an order kept from before that change does not stay on
 const STORE = 'rks-customer-sheet-v2'
-const KEEP_MS = 30 * 60 * 1000
 const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'added', dir: 'desc' } }
 
 /** Per booking, read beside the list: the line's own booking number and the customer-facing remark typed on this sheet (SQL 1160). */
@@ -89,12 +88,13 @@ function compare(a: string | number | null, b: string | number | null, dir: 'asc
 
 function readSaved(): Filters {
   try {
-    const v = JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null') as (Partial<Filters> & { at?: number }) | null
+    // Siddharth (21 Dec): kept per history step, so Back (or a reload) brings the sheet back as it was left; a fresh open starts on everything
+    const mine = isReturning() ? entryGet<Partial<Filters> & { at?: number }>(STORE) : undefined
+    const v = (mine ?? JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null')) as (Partial<Filters> & { at?: number }) | null
     if (!v) return DEFAULT
-    // Siddharth 18 Dec (Chitra saw 18 shipments, he saw 33): a customer or country picked long ago stayed on in an open tab and hid the rest.
-    // The picks now come back only within 30 minutes (opening a booking and coming back keeps them); after that the sheet opens on everything.
-    // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
-    const fresh = reloadedHere() && typeof v.at === 'number' && Date.now() - v.at < KEEP_MS
+    // Siddharth 18 Dec (Chitra saw 18 shipments, he saw 33): a customer or country picked long ago stayed on in an open tab and hid the rest,
+    // so the picks come back only to the same history step (Back, Forward or reload); opening the sheet fresh starts on everything.
+    const fresh = !!mine
     const picks = fresh ? { customer: v.customer ?? '', country: v.country ?? '', line: v.line ?? '', port: v.port ?? '', q: v.q ?? '' } : { customer: '', country: '', line: '', port: '', q: '' }
     return { ...DEFAULT, ...v, ...picks, type: v.type === 'Export' ? 'Export' : 'Import', sort: v.sort?.key ? { key: v.sort.key, dir: v.sort.dir === 'asc' ? 'asc' : 'desc' } : DEFAULT.sort }
   } catch { return DEFAULT }
@@ -114,7 +114,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
     loadPortCountries().then((m) => { if (live) setCountries(m) }).catch(() => { if (live) setCountries(new Map()) })
     return () => { live = false }
   }, [])
-  useEffect(() => { try { window.sessionStorage.setItem(STORE, JSON.stringify({ ...f, at: Date.now() })) } catch { /* private mode: nothing kept */ } }, [f])
+  useEffect(() => { try { window.sessionStorage.setItem(STORE, JSON.stringify({ ...f, at: Date.now() })) } catch { /* private mode: nothing kept */ } entrySet(STORE, { ...f, at: Date.now() }) }, [f])
 
   // the line booking number and the sheet remark of every booking on the sheet, read once per list (SQL 1160 adds the remark column;
   // before it is applied the read falls back to the line number alone and remarks are kept in this browser)

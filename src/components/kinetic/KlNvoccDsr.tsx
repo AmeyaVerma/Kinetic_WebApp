@@ -12,6 +12,7 @@ import { KlNvChip } from './KlNvChip'
 import { KlNvoccSheet } from './KlNvoccSheet'
 import { nvIsDone, nvStatusLabel } from '../../pages/kinetic/klNvList'
 import type { NvItem } from '../../pages/kinetic/klNvData'
+import { useBackState } from '../../lib/backState'
 
 /**
  * NVOCC DSR view (plan part 2, 18 Dec), the same layout as the freight DSR (ops/OpsDsr): an Import DSR and an Export DSR of the open
@@ -51,7 +52,7 @@ function NvDsrReport({ dir, items, canDownload }: { dir: 'Import' | 'Export'; it
   const cols = useMemo(() => COLS.filter((c) => !c.only || c.only === dir), [dir])
   const keys = useMemo(() => cols.map((c) => c.key), [cols])
   const [visible, setVisible] = useSavedColumns(`kl-nvocc-dsr-${dir.toLowerCase()}`, keys, keys)
-  const [customer, setCustomer] = useState('')
+  const [customer, setCustomer] = useBackState('kl-dsr.customer', '')
   const [msg, setMsg] = useState('')
   // the open bookings of this direction: empty returned, closed and cancelled stay out (as the freight DSR leaves closed ones out)
   const rows = useMemo(() => items?.filter((b) => b.type === dir && !nvIsDone(b.status) && !b.b.cancelled), [items, dir])

@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { useRows, daysBetween, fmtDate, teu, inr } from '../../lib/cfs/core'
 import { Pick } from '../../components/cfs/Pickers'
 import { Card, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, useCan } from '../../components/cfs/ui'
+import { useBackState } from '../../lib/backState'
 
 type Cell = string | number | null | undefined
 type Tone = 'red' | 'amber' | undefined
@@ -44,9 +45,9 @@ export function CfsReportsPage() {
   const setK = (x: string) => { const n = new URLSearchParams(sp); n.set('r', x); n.delete('chip'); setSp(n, { replace: true }) }
   const chip = sp.get('chip') ?? 'all'
   const setChip = (x: string) => { const n = new URLSearchParams(sp); n.set('chip', x); setSp(n, { replace: true }) }
-  const [from, setFrom] = useState(''); const [to, setTo] = useState('')
-  const [cust, setCust] = useState(''); const [line, setLine] = useState(''); const [type, setType] = useState('')
-  const [view, setView] = useState<'month' | 'quarter' | 'year'>('month')
+  const [from, setFrom] = useBackState('cfs-reports.from', ''); const [to, setTo] = useBackState('cfs-reports.to', '')
+  const [cust, setCust] = useBackState('cfs-reports.cust', ''); const [line, setLine] = useBackState('cfs-reports.line', ''); const [type, setType] = useBackState('cfs-reports.type', '')
+  const [view, setView] = useBackState<'month' | 'quarter' | 'year'>('cfs-reports.view', 'month')
   const keep = (r: YardRow) => (!cust || (r.jo.customer_name ?? '') === cust) && (!line || r.jo.line === line) && (!type || r.jo.jo_type === type)
   const lines = useMemo(() => [...new Set(y.list.map((j) => j.line).filter(Boolean))].sort() as string[], [y.list])
   const custs = useMemo(() => [...new Set(y.list.map((j) => j.customer_name).filter(Boolean))].sort() as string[], [y.list])

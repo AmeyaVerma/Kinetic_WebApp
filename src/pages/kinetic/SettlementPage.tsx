@@ -16,6 +16,7 @@ import {
   loadAgents, loadSettlement, loadSettlements, money, plain, totals,
   type AgentLite, type SettlementDetail, type SettlementLine, type SettlementRow, type SettlementStatus,
 } from './klAgency'
+import { useBackState } from '../../lib/backState'
 
 /**
  * K17 Agent settlement (Kinetic, 1009). Admin only. One statement per NVOCC agent and month, built from the bookings and the
@@ -93,7 +94,7 @@ export function SettlementListPage() {
 function StartModal({ agents, onClose, onDone }: { agents: AgentLite[]; onClose: () => void; onDone: (id: string) => void }) {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1)
   const [agent, setAgent] = useState('')
-  const [month, setMonth] = useState(d.toISOString().slice(0, 7))
+  const [month, setMonth] = useBackState('kl-settlement.month', d.toISOString().slice(0, 7))
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const go = async () => {

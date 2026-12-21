@@ -11,6 +11,7 @@ import { MnrRepairs } from '../../components/rks-booking/MnrRepairs'
 import { useCompanyKind } from '../../lib/company'
 import type { MnrListState } from '../MnrTrackingPage'
 import { useChangeClass } from '../../components/ui/motionKit'
+import { BackLink } from '../../components/ui/BackLink'
 
 /**
  * MNR booking page (18 Dec, Siddharth: "instead of a drop down make it look like we go inside the booking but keep only the dates there
@@ -51,7 +52,7 @@ export function MnrBookingPage() {
   const b = useMemo(() => (boxes?.length ? groupBookings(boxes, today)[0] : null), [boxes, today])
 
   const back = (
-    <Link to={backTo} state={st?.mnr ? { mnr: st.mnr } : undefined} className="bk-link inline-flex items-center gap-1 text-[13px]"><ArrowLeft size={14} /> Back to MNR</Link>
+    <BackLink to={backTo} state={st?.mnr ? { mnr: st.mnr } : undefined} className="bk-link inline-flex items-center gap-1 text-[13px]"><ArrowLeft size={14} /> Back to MNR</BackLink>
   )
   if (err) return <Bk className="py-6"><p className="bk-muted text-[13px]">{err}</p><div className="mt-3">{back}</div></Bk>
   if (boxes === null) return <Bk className="space-y-4 py-2"><div aria-busy="true" className="space-y-4"><Skel h={140} /><Skel h={260} /></div></Bk>
@@ -84,7 +85,7 @@ export function MnrBookingPage() {
       <header className="bk-card">
         <div className="px-5 pt-4 pb-4">
           <nav className="bk-caption mb-2" aria-label="Breadcrumb">
-            <Link to={backTo} state={st?.mnr ? { mnr: st.mnr } : undefined} className="bk-link">MNR</Link> <span aria-hidden="true">/</span> <span className="bk-text-2">{b.ref}</span>
+            <BackLink to={backTo} state={st?.mnr ? { mnr: st.mnr } : undefined} className="bk-link">MNR</BackLink> <span aria-hidden="true">/</span> <span className="bk-text-2">{b.ref}</span>
           </nav>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">

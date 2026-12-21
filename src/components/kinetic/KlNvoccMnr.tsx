@@ -9,6 +9,7 @@ import { KlBoxDatesGrid, useKlLc } from './KlLifecycle'
 import { dayOf, klBoxNos, klBoxSteps, type KlMark } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
 import { portShown } from '../../lib/portDisplay'
+import { useBackState } from '../../lib/backState'
 
 type Tab = 'All' | 'Export' | 'Import'
 const dayNum = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000
@@ -31,8 +32,8 @@ export function KlNvoccMnr() {
   const [marks, setMarks] = useState<Map<string, KlMark[]> | null>(null)
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [alloc, setAlloc] = useState<Map<string, string[]>>(new Map())
-  const [tab, setTab] = useState<Tab>('All')
-  const [q, setQ] = useState('')
+  const [tab, setTab] = useBackState<Tab>('kl-mnr.tab', 'All')
+  const [q, setQ] = useBackState('kl-mnr.q', '')
   const [openId, setOpenId] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const [tick, setTick] = useState(0)

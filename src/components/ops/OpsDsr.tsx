@@ -15,6 +15,7 @@ import { pushRecent } from './recent'
 import { OpsCustomerSheet } from './OpsCustomerSheet'
 import { useBookingPayStatus, payChipCls } from './payStatus'
 import { useCompanyKind } from '../../lib/company'
+import { useBackState } from '../../lib/backState'
 
 /**
  * 35 DSR (T2), the customer's status report: pick a customer, see their open bookings. Columns: booking, their ref, containers, vessel,
@@ -97,7 +98,7 @@ export function OpsDsr() {
   const keepClosed = false
   const [rows, setRows] = useState<OpsBooking[] | undefined>(undefined)
   const [err, setErr] = useState('')
-  const [customer, setCustomer] = useState('')
+  const [customer, setCustomer] = useBackState('t2-dsr.customer', '')
   const [msg, setMsg] = useState('')
   const rksCo = useCompanyKind() === 'rks'
   const keys = rksCo ? KEYS : KEYS_NO_PAY

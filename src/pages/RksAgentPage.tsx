@@ -8,6 +8,7 @@ import { useFfKind } from '../lib/company'
 import { RksAgentDetail } from '../components/agents/RksAgentDetail'
 import { Loading } from '../components/ui/Loading'
 import { EmptyState } from '../components/ui/EmptyState'
+import { BackLink } from '../components/ui/BackLink'
 
 /** 115: an agent opens as its own page (/agents/:id), with a link back to the list, instead of a panel under the list. */
 export function RksAgentPage() {
@@ -31,7 +32,7 @@ export function RksAgentPage() {
   if (!allowed) return <Navigate to="/home" replace />
   return (
     <div className="space-y-4">
-      <Link to={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:underline"><ArrowLeft size={14} /> Agents</Link>
+      <BackLink to={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:underline"><ArrowLeft size={14} /> Agents</BackLink>
       {agent === undefined && <Loading rows={4} what="agent" />}
       {agent === null && <EmptyState title="Agent not found" hint="It may have been deleted, or it belongs to another company." action={<Link to={back} className="text-xs font-semibold text-link hover:underline">Back to Agents</Link>} />}
       {agent && <RksAgentDetail agent={agent} initialTab={params.get('tab') ?? undefined} onChanged={() => void load()} onDeleted={() => navigate(back, { replace: true })} />}

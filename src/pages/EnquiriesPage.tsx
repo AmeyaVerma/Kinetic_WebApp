@@ -10,6 +10,7 @@ import { loadNvoccLinks } from '../components/kinetic/klEnquiries'
 import { boxesLabel, boxesOf, laneOf, loadEnquiries, lossLabel, pct, type Enquiry, type EnquiryStatus } from '../lib/enquiries'
 import { MTick, useChangeClass } from '../components/ui/motionKit'
 import { motionOn } from '../lib/motionKit'
+import { useBackState } from '../lib/backState'
 
 // RKS animation 46: enquiries seen without a booking, so the list can tell which ones were just converted (kept across the trip to New booking)
 const UNLINKED_KEY = 'rks-enq-unlinked'
@@ -48,9 +49,9 @@ function EnquiriesList() {
   const [rows, setRows] = useState<Enquiry[] | null>(null)
   const [refs, setRefs] = useState<Map<string, string>>(new Map())
   const [err, setErr] = useState('')
-  const [tab, setTab] = useState<Tab>('all')
-  const [q, setQ] = useState('')
-  const [dir, setDir] = useState<'' | 'Import' | 'Export'>('')
+  const [tab, setTab] = useBackState<Tab>('enquiries.tab', 'all')
+  const [q, setQ] = useBackState('enquiries.q', '')
+  const [dir, setDir] = useBackState<'' | 'Import' | 'Export'>('enquiries.dir', '')
   const [open, setOpen] = useState<Enquiry | 'new' | null>(null)
   // Change 6 at Kinetic (19 Dec): Won enquiries that became NVOCC bookings (SQL 1740; empty until it is applied)
   const kinetic = useCompanyKind() === 'kinetic'

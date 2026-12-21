@@ -17,6 +17,7 @@ import type { Booking } from '../../lib/types'
 import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { KycBlockedLine } from '../kyc/KycBlock'
 import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, freeDaysOf, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
+import { useBackState } from '../../lib/backState'
 
 /**
  * K05 CRO and box allocation on a Kinetic NVOCC booking (inside Container info since 17 Dec). Allocation, CRO versions and pick-up all go through the 1004 functions,
@@ -247,7 +248,7 @@ function AllocateForm({ booking, depotId, room, onDone }: { booking: Booking; de
   const want = sizeGroupOf(null, booking.containerType) || bookingSizeGroup(booking.sizeOfContainer ?? null, booking.containerType)
   const [boxes, setBoxes] = useState<KlBox[] | null>(null)
   const [mnr, setMnr] = useState<Set<string>>(new Set())
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('kl-cro.q', '')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   useEffect(() => {

@@ -6,6 +6,7 @@ import { fmtDay } from './format'
 import { pushRecent } from './recent'
 import { releaseLabel } from '../../lib/blPending'
 import { loadExportBlRelease, type ExportBlReleaseRow } from '../../lib/exportBlRelease'
+import { useBackState } from '../../lib/backState'
 
 /**
  * Export BL: awaiting customer release (Siddharth, 21 Dec, SQL 2432): the bookings behind the Home card of that name. Open sea exports
@@ -17,7 +18,7 @@ export function OpsExportBlRelease({ onCount }: { onCount?: (n: number, rows: Ex
   const navigate = useNavigate()
   const [rows, setRows] = useState<ExportBlReleaseRow[] | null>(null)
   const [err, setErr] = useState('')
-  const [show, setShow] = useState<Show>('')
+  const [show, setShow] = useBackState<Show>('t2-exprelease.show', '')
 
   const load = useCallback(async () => {
     const r = await loadExportBlRelease()

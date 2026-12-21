@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
@@ -6,6 +6,7 @@ import { useYard } from '../../lib/cfs/yard'
 import { stageOf, stageTone, daysBetween, todayIso, fmtDate, type Container, type JobOrder } from '../../lib/cfs/core'
 import { Chip, ExportBar, Pills, Table, Tag, Td, Tr, useCan, ErrorLine } from '../../components/cfs/ui'
 import { FxYardRoad, type RoadStop } from '../../components/cfs/FxCards'
+import { useBackState } from '../../lib/backState'
 
 type Stop = 'received' | 'mailed' | 'port' | 'incfs' | 'customs' | 'out'
 type F = 'all' | 'Enbloc' | 'DPD' | 'Non-DPD' | 'MSWC' | 'DRT' | 'notmailed' | 'pending' | 'month' | 'hold' | 'live' | `st-${Stop}`
@@ -29,7 +30,7 @@ export function CfsJobOrdersPage() {
   const y = useYard()
   const nav = useNavigate()
   const can = useCan()
-  const [f, setF] = useState<F>('all')
+  const [f, setF] = useBackState<F>('cfs-jobs.f', 'all')
   const month = todayIso().slice(0, 7)
   const byJo = useMemo(() => { const m = new Map<string, typeof y.rows>(); y.rows.forEach((r) => m.set(r.jo.id, [...(m.get(r.jo.id) ?? []), r])); return m }, [y.rows])
   const stage = (id: string) => { const jo = y.list.find((j) => j.id === id)!; return stageOf(jo, (byJo.get(id) ?? []).map((r) => r.c)) }

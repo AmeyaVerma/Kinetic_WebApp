@@ -78,6 +78,7 @@ import {
 import { HAZMAT_FIELD_LABELS } from '../lib/types'
 import type { BookingWorkflowStatus, HazmatDetails, HazmatStatus } from '../lib/types'
 import { useUrlParam } from '../lib/useUrlState'
+import { BackLink } from '../components/ui/BackLink'
 
 /** Which operational tab each milestone-sequence key is marked from —
     the Ops mapping of "which section marks which field". Import direction
@@ -656,7 +657,7 @@ function KlDocChecklistWired({ booking }: { booking: import('../lib/types').Book
 function BackToListLink() {
   const { dirtyCount } = useBookingEdit()
   return (
-    <Link
+    <BackLink
       to="/nvocc"
       onClick={(e) => {
         if (dirtyCount > 0 && !window.confirm(
@@ -668,7 +669,7 @@ function BackToListLink() {
       className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"
     >
       <ArrowLeft size={13} /> NVOCC bookings
-    </Link>
+    </BackLink>
   )
 }
 

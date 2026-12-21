@@ -13,6 +13,7 @@ import { CONTAINER_OP_STATUSES, CONTAINER_REPORT_LOCATIONS } from '../../lib/typ
 import type { ContainerRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { useKlMoney } from '../../lib/klMoney'
+import { BackLink } from '../../components/ui/BackLink'
 
 export function ContainerDetailPage() {
   const { containerNo } = useParams<{ containerNo: string }>()
@@ -30,9 +31,9 @@ export function ContainerDetailPage() {
   if (!container) {
     return (
       <div className="space-y-5">
-        <Link to="/master/containers/fleet" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/containers/fleet" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Container
-        </Link>
+        </BackLink>
         <Card className="flex h-40 items-center justify-center">
           <div className="text-sm text-muted">{containers.length === 0 ? <Loading rows={2} /> : 'Container not found.'}</div>
         </Card>
@@ -43,9 +44,9 @@ export function ContainerDetailPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master/containers/fleet" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/containers/fleet" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Container
-        </Link>
+        </BackLink>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <h1 className="font-mono text-2xl font-bold">{container.containerNo}</h1>
           {container.status && (

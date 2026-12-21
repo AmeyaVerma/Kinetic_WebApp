@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useBackState } from '../../lib/backState'
 
 /**
  * P3 screen-fit: every long list shows 15 rows by default with a 15 / 25 / 50 picker (remembered per screen on this device), and scrolls inside its own
@@ -12,9 +13,11 @@ const key = (screen: string, start = 15) => `sd.pagesize.${screen}${start === 15
 /** `start` is the rows a page shows until the person picks another size (15 for most lists; RKS Bookings and the Parties list start on 50). */
 export function usePaging<T>(rows: T[], screen: string, start = 15) {
   const [size, setSizeState] = useState<number>(() => { try { const n = Number(localStorage.getItem(key(screen, start))); return (PAGE_SIZES as readonly number[]).includes(n) ? n : start } catch { return start } })
-  const [page, setPage] = useState(0)
+  // Siddharth (21 Dec): the page you were on comes back on Back (a named list only; 'table' is the shared fallback name)
+  const [page, setPage] = useBackState(screen && screen !== 'table' ? `page.${screen}` : '', 0)
   const pages = Math.max(1, Math.ceil(rows.length / size))
-  useEffect(() => { setPage((p) => Math.min(p, pages - 1)) }, [pages])
+  // while the rows are still loading there is one empty page: keep the page asked for until they arrive
+  useEffect(() => { if (rows.length) setPage((p) => Math.min(p, pages - 1)) }, [pages, rows.length, setPage])
   const setSize = (n: number) => { setSizeState(n); setPage(0); try { localStorage.setItem(key(screen, start), String(n)) } catch { /* private mode */ } }
   const pageRows = useMemo(() => rows.slice(page * size, page * size + size), [rows, page, size])
   return { pageRows, page, setPage, size, setSize, pages, total: rows.length }

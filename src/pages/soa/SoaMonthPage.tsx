@@ -16,6 +16,7 @@ import { AgreementPanel, DdTab, SectionTab, UnmatchedTab, type RowValues } from 
 import { SoaBookingsTab, useSoaBookings } from './SoaBookingsTab'
 import { useDataStore } from '../../store/useDataStore'
 import { profitTone } from '../../lib/profitTone'
+import { useBackState } from '../../lib/backState'
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[44px] rounded-[10px] border border-line bg-surface px-6 text-[15px] font-medium text-heading disabled:opacity-50'
@@ -36,7 +37,7 @@ export function SoaMonthPage() {
   const access = useAccess()
   const rksMonth = useTicksOn() // KP5: ticks decide for Kinetic too
   const { agentId = '', month: ym = '' } = useParams()
-  const [tab, setTab] = useState<TabKey>(new URLSearchParams(window.location.search).get('prior') ? 'giveback' : 'summary')
+  const [tab, setTab] = useBackState<TabKey>('soa-month.tab', new URLSearchParams(window.location.search).get('prior') ? 'giveback' : 'summary')
   const [m, setM] = useState<SoaMonth | null>(null)
   const [agent, setAgent] = useState('')
   const [lines, setLines] = useState<SoaLine[]>([])

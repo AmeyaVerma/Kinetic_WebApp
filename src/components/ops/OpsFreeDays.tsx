@@ -9,6 +9,7 @@ import { Card, OpsPage, Stat, Tabs } from './ui'
 import { loadFreeDays, readAll, type FreeRow } from './data'
 import { addDays, fmtDay, fmtDayTime, plural, todayIso, usd } from './format'
 import { useChangeClass } from '../ui/motionKit'
+import { useBackState } from '../../lib/backState'
 
 /** RKS motion 61: the days-left figure pops once when it moves into a new band (fine, 3 days or fewer, over). */
 function LeftBand({ band, className, children }: { band: string; className: string; children: ReactNode }) {
@@ -31,8 +32,8 @@ export function OpsFreeDays() {
   // Admin and Accounts only (the same rule as database file 0614); see ./role.ts
   const { money } = useOpsRole()
   const [sp] = useSearchParams()
-  const [view, setView] = useState<View>(sp.get('view') === 'over' ? 'over' : sp.get('max') ? 'ending' : 'running') // final decisions (Home): the Containers under detention tile opens the Over list
-  const [q, setQ] = useState('')
+  const [view, setView] = useBackState<View>('t2-freedays.view', sp.get('view') === 'over' ? 'over' : sp.get('max') ? 'ending' : 'running') // final decisions (Home): the Containers under detention tile opens the Over list
+  const [q, setQ] = useBackState('t2-freedays.q', '')
 
   const [rows, setRows] = useState<FreeRow[] | undefined>(undefined)
   const [picked, setPicked] = useState<Map<string, string>>(new Map())

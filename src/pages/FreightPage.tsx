@@ -45,6 +45,7 @@ import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
 import { profitTone } from '../lib/profitTone'
+import { useBackState } from '../lib/backState'
 
 const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold'], ['dsr', 'DSR']] as const
 
@@ -84,15 +85,15 @@ function LegacyFreightPage() {
   const asRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (asRole ?? me?.role) === 'admin'
   const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
-  const [stageFilter, setStageFilter] = useState('')
+  const [stageFilter, setStageFilter] = useBackState('ff-legacy.stageFilter', '')
   const access = useAccess()
   const atRisk = useAtRisk()
-  const [riskOnly, setRiskOnly] = useState(false)
+  const [riskOnly, setRiskOnly] = useBackState('ff-legacy.riskOnly', false)
   const canEditRows = access.can('rb.shipment.use')
   const canHoldRows = access.can('rb.hold.use')
   // Part E: /freight?view=dsr opens on the DSR chip (the party page's Customer sheet button links here)
-  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>(() => params.get('view') === 'dsr' ? 'dsr' : 'all')
-  const [showFilters, setShowFilters] = useState(false)
+  const [chip, setChip] = useBackState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>('ff-legacy.chip', () => params.get('view') === 'dsr' ? 'dsr' : 'all')
+  const [showFilters, setShowFilters] = useBackState('ff-legacy.showFilters', false)
   const RKS_COLS = [{ key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Route' }, { key: 'containers', label: 'Containers' }, { key: 'stage', label: 'Status' }, { key: 'etd', label: 'ETD' }, { key: 'remark', label: 'Remark' }]
   const allCols = RKS_COLS.map((c) => c.key)
   const [cols, setCols] = useSavedColumns('rks-bookings-v3', allCols, allCols)

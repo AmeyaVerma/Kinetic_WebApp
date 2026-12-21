@@ -9,6 +9,7 @@ import type { SeaPortRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { useFfKind } from '../../lib/company'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToSeaPort(row: any): SeaPortRecord {
@@ -67,9 +68,9 @@ export function SeaPortsMasterPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master/ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Ports / ICDs / Terminals
-        </Link>
+        </BackLink>
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Sea Ports with Terminals</h1>

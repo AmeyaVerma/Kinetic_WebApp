@@ -26,7 +26,7 @@ import { OpsBookingsJourney, type JourneyKey } from './OpsBookingsJourney'
 import { useOdexFiling } from './OdexFiling'
 import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
 import { bookingDraftFrom, loadEnquiry } from '../../lib/enquiries'
-import { reloadedHere } from '../../lib/arrival'
+import { entryGet, entrySet, isReturning, useBackState } from '../../lib/backState'
 
 /**
  * 04 Bookings (T2). One list with views, filters, a columns chooser and a saved view per person. 50 rows a page (final decisions 14 Dec),
@@ -67,8 +67,10 @@ const MULTI: MultiKey[] = ['party', 'pol', 'pod', 'status', 'agent', 'line']
 const MULTI_LABEL: Record<MultiKey, string> = { party: 'Customer', pol: 'POL', pod: 'POD', status: 'Status', agent: 'Agent', line: 'Line' }
 const SCREEN = 't2-bookings'
 const VIEW_NAME = '__view__'
-// filters, sort and tab stay when a booking is opened and the person comes back (this browser tab only)
+// Siddharth (21 Dec): the view, filters, sort and Show kept per history step, so Back (or a reload) opens the list exactly as it was left
 const SESSION_KEY = 't2-bookings-state'
+/** A view a remembered list may come back on (RKS-only views only at RKS). */
+const isViewId = (v: unknown, rks: boolean): boolean => VIEWS.some((x) => x.id === v) && (rks || !RKS_ONLY.includes(v as View))
 const SORT_LABEL: Record<Sort, string> = { ref: 'Newest first', newest: 'Newest first', oldest: 'Oldest first', eta: 'POD ETA, soonest first' }
 /** Reads a scope from a link or a saved view; "mine" (removed 14 Dec) reads as the default. */
 const toScope = (v: unknown): Scope | null => (v === 'mine' ? DEFAULT_SCOPE : typeof v === 'string' && (v === 'all' || SCOPES.includes(v as Scope)) ? v as Scope : null)
@@ -154,7 +156,9 @@ export function OpsBookings() {
 
   // the person's saved view; with none, everyone starts on All (Ameya 14 Dec)
   const fromUrl = params.get('view') as View | Scope | 'docs' | 'mine' | null
-  const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'exprelease' || fromUrl === 'line' || fromUrl === 'sailing') && rksCo) ? fromUrl : 'all')
+  // what this history step last showed (Back, Forward or a reload): it wins over the link and the saved view
+  const [remembered] = useState<(SavedView & { docsOnly?: boolean }) | null>(() => (isReturning() ? entryGet<SavedView & { docsOnly?: boolean }>(SESSION_KEY) ?? null : null))
+  const [view, setView] = useState<View>(remembered && isViewId(remembered.view, rksCo) ? remembered.view as View : fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'exprelease' || fromUrl === 'line' || fromUrl === 'sailing') && rksCo) ? fromUrl : 'all')
   // RKS change 11: the BL pending count on its tab (the list itself loads in OpsBlPending)
   // 20 Dec (Bookings count cards): the rows are kept, not just the count, so the hero's cards can say how many have arrived or are late
   const [blRows, setBlRows] = useState<BlPendingRow[] | undefined>(undefined)
@@ -172,25 +176,14 @@ export function OpsBookings() {
   // stable, so the lists do not reload on every render (their load depends on onCount)
   const onBlCount = useCallback((_n: number, r: BlPendingRow[]) => setBlRows(r), [])
   const onReleaseCount = useCallback((_n: number, r: ReleaseHoldRow[]) => setReleaseRows(r), [])
-  const [scope, setScope] = useState<Scope>(toScope(fromUrl) ?? DEFAULT_SCOPE)
-  const [docsOnly, setDocsOnly] = useState(fromUrl === 'docs')
-  // what this tab last showed: used first, so filters and sort survive opening a booking and coming back
-  // a Home tile link (view=) opens exactly what the tile counted, so the remembered filters are not used then
-  const [remembered] = useState<SavedView | null>(() => {
-    // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
-    if (fromUrl || !reloadedHere()) return null
-    try { const raw = window.sessionStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) as SavedView : null } catch { return null }
-  })
+  const [scope, setScope] = useState<Scope>((remembered ? toScope(remembered.scope) : null) ?? toScope(fromUrl) ?? DEFAULT_SCOPE)
+  const [docsOnly, setDocsOnly] = useState(remembered ? !!remembered.docsOnly : fromUrl === 'docs')
   const [filters, setFilters] = useState<Filters>(() => (remembered ? normFilters(remembered.filters) : EMPTY))
   const [sort, setSort] = useState<Sort>(() => (remembered && isSort(remembered.sort) ? normSort(remembered.sort) : 'newest'))
   const [savedNote, setSavedNote] = useState('')
   useEffect(() => {
-    if (remembered && !fromUrl) {
-      if (remembered.view === 'all' || remembered.view === 'arriving' || ((remembered.view === 'line' || remembered.view === 'sailing') && rksCo)) setView(remembered.view)
-      const sc = toScope(remembered.scope)
-      if (sc) setScope(sc)
-      return
-    }
+    // a page the person came back to already shows what it showed (above); the saved view is only for a fresh open
+    if (remembered) return
     void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', SCREEN).eq('name', VIEW_NAME).maybeSingle()).then(({ data }) => {
       const v = data?.config as SavedView | undefined
       if (!v) return
@@ -204,8 +197,8 @@ export function OpsBookings() {
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ view, filters, sort, scope } satisfies SavedView)) } catch { /* private mode: nothing kept */ }
-  }, [view, filters, sort, scope])
+    entrySet(SESSION_KEY, { view, filters, sort, scope, docsOnly })
+  }, [view, filters, sort, scope, docsOnly])
   const saveView = async () => {
     const config: SavedView = { view, filters, sort, scope }
     const { error } = await supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config }, { onConflict: 'user_id,tenant_id,screen,name' })
@@ -316,7 +309,7 @@ export function OpsBookings() {
     }
     return out
   }, [viewRows, filters])
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useBackState('t2-bookings.showFilters', true)
   // staff sweep 12 Dec: Show (Mine, At risk, ...) narrows the list too, so it counts as a filter and gets a chip. Staff open on Mine, and the
   // page said "All 50" with 7 rows and "Filters (1)" with only Import shown, with nothing saying why 43 bookings were missing.
   const nFilters = MULTI.reduce((n, k) => n + filters[k].length, 0) + (filters.type ? 1 : 0) + (filters.etaFrom || filters.etaTo ? 1 : 0) + (scope !== DEFAULT_SCOPE ? 1 : 0)

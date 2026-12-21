@@ -23,6 +23,7 @@ import { Button } from '../components/ui/Button'
 import { Plus } from 'lucide-react'
 import { amountIn, useIsAdmin } from '../components/finance/shared'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
+import { useBackState } from '../lib/backState'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inactive']
@@ -50,9 +51,9 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
   const [ls, setLs] = useState<Map<string, { open: number; contact: string | null; email: string | null; kyc: boolean; soa: number | null }>>(new Map())
   // Bug 37: when the list stats cannot be read, KYC shows a dash, not 'Missing'
   const [lsOk, setLsOk] = useState(true)
-  const [q, setQ] = useState('')
-  const [pill, setPill] = useState<'All' | AgentStatus>('All')
-  const [country, setCountry] = useState('')
+  const [q, setQ] = useBackState('agents.q', '')
+  const [pill, setPill] = useBackState<'All' | AgentStatus>('agents.pill', 'All')
+  const [country, setCountry] = useBackState('agents.country', '')
   const isAdmin = useIsAdmin()
   const [showTest, setShowTest] = useState(false)
   const [actMsg, setActMsg] = useState('')

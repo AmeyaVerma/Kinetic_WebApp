@@ -9,7 +9,7 @@ import { loadPortCountries, portCountry } from '../ops/data'
 import { fmtDay, plural, todayIso } from '../ops/format'
 import { loadNvClocks, type NvClockRow, type NvItem } from '../../pages/kinetic/klNvData'
 import { nvFreeTill, nvSheetKeeps, nvSheetStatus, nvSearchHit } from '../../pages/kinetic/klNvList'
-import { reloadedHere } from '../../lib/arrival'
+import { entryGet, entrySet, isReturning } from '../../lib/backState'
 
 /**
  * NVOCC arrival sheet (plan part 2, 18 Dec), laid out like RKS's customer sheet (ops/OpsCustomerSheet): the open NVOCC imports, one
@@ -25,7 +25,6 @@ interface Row { b: NvItem; country: string; freeTill: string | null }
 interface SheetCol { key: SortKey | 'boxNos'; header: string; text: (r: Row) => string; sort?: (r: Row) => string | number | null; mono?: boolean; center?: boolean }
 
 const STORE = 'kl-nvocc-arrival-sheet'
-const KEEP_MS = 30 * 60 * 1000
 const DEFAULT: Filters = { customer: '', country: '', line: '', port: '', q: '', sort: { key: 'added', dir: 'desc' } }
 
 const COLS: SheetCol[] = [
@@ -54,9 +53,9 @@ function compare(a: string | number | null, b: string | number | null, dir: 'asc
 
 function readSaved(): Filters {
   try {
-    const v = JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null') as (Partial<Filters> & { at?: number }) | null
-    // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
-    if (!v || !reloadedHere() || typeof v.at !== 'number' || Date.now() - v.at >= KEEP_MS) return DEFAULT
+    // Siddharth (21 Dec): kept per history step, so Back (or a reload) brings the sheet back as it was left; a fresh open starts on everything
+    const v = isReturning() ? entryGet<Partial<Filters> & { at?: number }>(STORE) : undefined
+    if (!v) return DEFAULT
     return { ...DEFAULT, ...v, sort: v.sort?.key ? { key: v.sort.key, dir: v.sort.dir === 'asc' ? 'asc' : 'desc' } : DEFAULT.sort }
   } catch { return DEFAULT }
 }
@@ -68,7 +67,7 @@ export function KlNvoccSheet({ items, canDownload }: { items: NvItem[] | undefin
   const [clocks, setClocks] = useState<Map<string, NvClockRow[]> | null>(null)
   const [msg, setMsg] = useState('')
   const set = (patch: Partial<Filters>) => { setMsg(''); setF((old) => ({ ...old, ...patch })) }
-  useEffect(() => { try { window.sessionStorage.setItem(STORE, JSON.stringify({ ...f, at: Date.now() })) } catch { /* private mode */ } }, [f])
+  useEffect(() => { entrySet(STORE, { ...f, at: Date.now() }) }, [f])
   useEffect(() => {
     let live = true
     loadPortCountries().then((m) => { if (live) setCountries(m) }).catch(() => { if (live) setCountries(new Map()) })

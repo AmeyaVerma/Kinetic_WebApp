@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { isReturning } from '../../lib/backState'
 
 /**
  * I8: the filters a person used last time are saved for that person and put back when they return to the list.
@@ -8,6 +9,8 @@ import { supabase } from '../../lib/supabaseClient'
 export function useLastFilter<T>(screen: string, value: T, apply: (v: T) => void) {
   const loaded = useRef(false)
   useEffect(() => {
+    // Siddharth (21 Dec): Back (or a reload) shows the list as it was left, so the last-used filters are not laid over it
+    if (isReturning()) { loaded.current = true; return }
     void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', screen).eq('name', '__last__').maybeSingle()).then(({ data }) => {
       if (data && (data as { config: unknown }).config !== null) apply((data as { config: T }).config)
       loaded.current = true

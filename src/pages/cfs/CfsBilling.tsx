@@ -21,6 +21,7 @@ import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { FxPdfButtons, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexBillDoc, fedrexNoteDoc, type FxNote } from '../../lib/cfs/fedrexDoc'
 import { FxInvoiceReports } from './CfsInvoiceReports'
+import { useBackState } from '../../lib/backState'
 
 export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string; zoho_ref?: string | null; proforma_no?: string | null; round_off?: number | null; due_date?: string | null; deleted_at?: string | null; delete_reason?: string | null; deleted_invoice_no?: string | null }
 export interface Note_ { id: string; kind: 'credit' | 'debit'; note_no: string; note_date: string; invoice_id: string | null; bill_id: string | null; partner_code: string | null; amount: number; gst: number; total?: number | null; reason: string; reason_code?: string | null; status: 'pending' | 'approved' | 'rejected'; decided_by_name: string | null; created_by_name: string | null; gst_mode?: 'intra' | 'inter' | 'none'; cgst?: number; sgst?: number; igst?: number; party_name?: string | null; party_gstin?: string | null; party_address?: string | null; party_state?: string | null; place_of_supply?: string | null; remarks?: string | null }
@@ -50,7 +51,7 @@ export function CfsInvoicesPage() {
   const showMargin = can('cfs.margin.view')
   const admin = useIsAdminView()
   const inTab = useInTab()
-  const [onlyNoZoho, setOnlyNoZoho] = useState(false)
+  const [onlyNoZoho, setOnlyNoZoho] = useBackState('cfs-billing.onlyNoZoho', false)
   const noZoho = live.filter((i) => !i.zoho_ref)
   const unpaid = live.filter((i) => due(i) > 0.5)
   const thisMonth = live.filter((i) => i.invoice_date.slice(0, 7) === todayIso().slice(0, 7))

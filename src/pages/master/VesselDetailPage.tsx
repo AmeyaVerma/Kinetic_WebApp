@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { isUuid } from '../../lib/uuid'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
@@ -14,6 +14,7 @@ import { useAccess } from '../../lib/access'
 import { MasterExtras, VESSEL_EXTRAS } from '../../components/masters/MasterExtras'
 import { VoyageSection } from '../../components/masters/VoyageSection'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
+import { BackLink } from '../../components/ui/BackLink'
 
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -96,9 +97,9 @@ export function VesselDetailPage() {
   if (loading || !vessel) {
     return (
       <div className="space-y-5">
-        <Link to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Vessels
-        </Link>
+        </BackLink>
         <Card className="flex h-40 items-center justify-center">
           <div className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Vessel not found.'}</div>
         </Card>
@@ -109,9 +110,9 @@ export function VesselDetailPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Vessels
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">{vessel.name}</h1>
         <p className="mt-1 font-mono text-xs text-muted">
           {[vessel.code, vessel.imoCode && `IMO ${vessel.imoCode}`].filter(Boolean).join(' · ') || '—'}

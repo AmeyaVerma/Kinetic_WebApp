@@ -11,6 +11,7 @@ import { useCfsTenant, useRows, fmtDate } from '../../lib/cfs/core'
 import { AddNameModal, AddVoyageModal, Pick, type Voyage } from '../../components/cfs/Pickers'
 import { Card, Chip, ErrorLine, Input, Lab, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { missingTable } from './jo/data'
+import { useBackState } from '../../lib/backState'
 
 interface Vessel { id: string; name: string; active: boolean }
 
@@ -21,8 +22,8 @@ export function CfsVesselsPage() {
   const me = useAuthStore((s) => s.profile?.name ?? null)
   const vessels = useRows<Vessel>('cfs_vessels', { order: 'name', asc: true, limit: 3000 })
   const voyages = useRows<Voyage>('cfs_voyages', { limit: 5000 })
-  const [f, setF] = useState<'live' | 'all'>('live')
-  const [q, setQ] = useState('')
+  const [f, setF] = useBackState<'live' | 'all'>('cfs-vessels.f', 'live')
+  const [q, setQ] = useBackState('cfs-vessels.q', '')
   const [edit, setEdit] = useState<Voyage | null>(null)
   const [addVessel, setAddVessel] = useState(false)
   const [newVessel, setNewVessel] = useState<string | null>(null)

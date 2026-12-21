@@ -12,6 +12,7 @@ import { containerServices, type SvcBox, type TAddonD, type TLineD } from '../..
 import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
+import { useBackState } from '../../lib/backState'
 
 /** Writes one container change and one history line, so who/when/what is always kept. */
 function useStep() {
@@ -37,7 +38,7 @@ export function CfsPipelinePage() {
   const y = useYard(); const can = useCan(); const step = useStep()
   const [err, setErr] = useState<string | null>(null)
   const [dates, setDates] = useState<Record<string, string>>({})
-  const [f, setF] = useState<'all' | 'soon' | 'late'>('all')
+  const [f, setF] = useBackState<'all' | 'soon' | 'late'>('cfs-pipeline.f', 'all')
   const days = (r: YardRow) => (r.jo.eta ? daysBetween(y.today, r.jo.eta) : null)
   const rows = y.pipeline.filter((r) => f === 'all' || (f === 'soon' ? (days(r) ?? 99) >= 0 && (days(r) ?? 99) <= y.ahead : (days(r) ?? 0) < 0))
   const mark = async (r: YardRow) => {
@@ -99,7 +100,7 @@ export function CfsPortPage() {
 // ------------------------------------------------------------------ in CFS
 export function CfsInCfsPage() {
   const y = useYard(); const nav = useNavigate()
-  const [f, setF] = useState<'all' | 'ending' | 'long' | 'over'>('all')
+  const [f, setF] = useBackState<'all' | 'ending' | 'long' | 'over'>('cfs-incfs.f', 'all')
   const rows = y.inCfs.filter((r) => f === 'all' || (f === 'ending' && y.freeEnding.includes(r)) || (f === 'long' && y.longOut.includes(r)) || (f === 'over' && (y.fd(r)?.left ?? 0) < 0))
   const dayNo = (r: YardRow) => (daysBetween(r.c.cfs_in_date, y.today) ?? 0) + 1
   return (
@@ -131,7 +132,7 @@ export function CfsCustomsPage() {
   const addons = useRows<TAddonD>('cfs_tariff_addons', { limit: 5000 })
   const tariffs = useRows<{ id: string; storage_rate: number | null }>('cfs_tariffs', { select: 'id, storage_rate', limit: 2000 })
   const [err, setErr] = useState<string | null>(null)
-  const [f, setF] = useState<'todo' | 'all'>('todo')
+  const [f, setF] = useBackState<'todo' | 'all'>('cfs-customs.f', 'todo')
   const money = can('cfs.tariffs.view') || can('cfs.invoices.view')
   const rows = y.inCfs.filter((r) => f === 'all' || r.c.customs_status !== 'Cleared')
 

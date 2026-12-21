@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Ship } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -10,6 +10,7 @@ import { Loading } from '../../components/ui/Loading'
 import { useFfKind } from '../../lib/company'
 import { VesselsByEta, loadVesselBookingCounts } from '../../components/masters/VesselsByEta'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
+import { useBackState } from '../../lib/backState'
 
 const PAGE_SIZE = 50
 
@@ -50,17 +51,17 @@ export function VesselsMasterPage() {
   const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [, setLoadingMore] = useState(false)
-  const [query, setQuery] = useState('')
-  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [query, setQuery] = useBackState('m-vessels.query', '')
+  const [debouncedQuery, setDebouncedQuery] = useState(() => query.trim())
   // Most of the 3,794 legacy rows are near-empty duplicate stub entries
   // (a name and nothing else) — hidden by default so the list is usable,
   // but purely a view filter: nothing is deleted from Supabase, and
   // toggling this back on reveals every row again.
-  const [showBlankStubs, setShowBlankStubs] = useState(false)
-  const [page, setPage] = useState(0) // G5: a real pager instead of Load more
+  const [showBlankStubs, setShowBlankStubs] = useBackState('m-vessels.showBlankStubs', false)
+  const [page, setPage] = useBackState('m-vessels.page', 0) // G5: a real pager instead of Load more
   // Part E (final decisions): at the RKS company the list opens sorted by next ETA, with booking counts; "All vessels" is the full list
   const rksFinal = useFfKind() === 'rks' // KR4
-  const [view, setView] = useState<'eta' | 'all'>('eta')
+  const [view, setView] = useBackState<'eta' | 'all'>('m-vessels.view', 'eta')
   const [vesselCounts, setVesselCounts] = useState<Map<string, number> | null>(null)
   useEffect(() => { if (rksFinal) void loadVesselBookingCounts().then((c) => setVesselCounts(c.byVessel)) }, [rksFinal])
 
@@ -99,7 +100,9 @@ export function VesselsMasterPage() {
     setLoadingMore(false)
   }
 
-  useEffect(() => { setPage(0) }, [debouncedQuery, showBlankStubs])
+  // a new search or the stub switch starts on page 1; the first run is the page coming back (Back keeps its page)
+  const firstSearch = useRef(true)
+  useEffect(() => { if (firstSearch.current) { firstSearch.current = false; return } setPage(0) }, [debouncedQuery, showBlankStubs]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     fetchPage(page * PAGE_SIZE, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps

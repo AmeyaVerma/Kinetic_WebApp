@@ -12,12 +12,13 @@ import { CfsChargeMaster, CfsTariffs } from './CfsTariffs'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 import { MasterList, MastersHub } from './CfsMasterEdit'
+import { useBackState } from '../../lib/backState'
 
 type Row = Record<string, string | number | null>
 function Browse({ table, cols, search }: { table: string; cols: { k: string; label: string; right?: boolean }[]; search: string[] }) {
   const r = useRows<Row>(table, { order: 'name', asc: true, limit: 2000 })
-  const [q, setQ] = useState('')
-  const [page, setPage] = useState(0)
+  const [q, setQ] = useBackState(`cfs-masters.${table}.q`, '')
+  const [page, setPage] = useBackState(`cfs-masters.${table}.page`, 0)
   const rows = useMemo(() => { const s = q.trim().toLowerCase(); return s ? r.rows.filter((x) => search.some((k) => String(x[k] ?? '').toLowerCase().includes(s))) : r.rows }, [r.rows, q, search])
   const per = 50
   return (

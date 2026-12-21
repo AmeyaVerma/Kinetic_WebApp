@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -11,6 +10,7 @@ import { Loading } from '../../components/ui/Loading'
 import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import { StagedCheckbox } from '../../components/ui/Staged'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToCurrency(row: any): CurrencyRecord {
@@ -120,9 +120,9 @@ export function CurrenciesMasterPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master/misc" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/misc" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Miscellaneous
-        </Link>
+        </BackLink>
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Currencies</h1>

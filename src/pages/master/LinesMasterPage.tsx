@@ -1,7 +1,6 @@
 import { ExternalLink } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -13,6 +12,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useFfKind } from '../../lib/company'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
+import { BackLink } from '../../components/ui/BackLink'
 
 interface LineRow { id: string; name: string; code: string | null; website: string | null; active: boolean }
 
@@ -105,7 +105,7 @@ export function LinesMasterPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
+        <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Lines ({rows.length})</h1>

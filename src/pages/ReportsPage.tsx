@@ -25,6 +25,7 @@ import { supabase } from '../lib/supabaseClient'
 import * as R from '../components/reports/reportData'
 import { profitTone } from '../lib/profitTone'
 import { useUrlParam } from '../lib/useUrlState'
+import { useBackState } from '../lib/backState'
 
 const inr = (n: number) =>
   new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n))
@@ -114,7 +115,7 @@ function LegacyReportsPage() {
   // about how many bookings there were.
   const rksBase = useMemo(() => R.rksReportableBookings(ffShipments), [ffShipments])
   // bug 45 (RKS): a Customer filter over the booking reports; empty means all customers
-  const [custFilter, setCustFilter] = useState('')
+  const [custFilter, setCustFilter] = useBackState('reports.custFilter', '')
   const customerNames = useMemo(() => [...new Set(rksBase.rows.map((r) => r.bookingPartyName).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b)), [rksBase])
   const base = useMemo(() => (kind === 'rks' ? (custFilter ? rksBase.rows.filter((r) => r.bookingPartyName === custFilter) : rksBase.rows) : R.reportableBookings(bookings)), [kind, rksBase, bookings, custFilter])
 

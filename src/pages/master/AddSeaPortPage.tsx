@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -7,6 +7,7 @@ import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { SeaPortRecord, SeaPortTerminalRecord } from '../../lib/types'
 import { CountrySelect } from '../../components/ui/GeoPicker'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToSeaPort(row: any): SeaPortRecord {
@@ -87,9 +88,9 @@ export function AddSeaPortPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Sea Ports with Terminals
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">{port ? port.name : 'Add Sea Port'}</h1>
         <p className="mt-1 text-sm text-muted">
           {port

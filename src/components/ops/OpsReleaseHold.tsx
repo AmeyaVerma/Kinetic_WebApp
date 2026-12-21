@@ -6,6 +6,7 @@ import { fmtDay } from './format'
 import { pushRecent } from './recent'
 import { releaseLine } from '../../lib/blPending'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
+import { useBackState } from '../../lib/backState'
 
 /**
  * Release BL / on hold (Ameya, 19 Dec, SQL 2130): the bookings behind the Home card "Arrived, release BL pending". Arrived sea imports
@@ -21,7 +22,7 @@ export function OpsReleaseHold({ onCount }: { onCount?: (n: number, rows: Releas
   const [params] = useSearchParams()
   const [rows, setRows] = useState<ReleaseHoldRow[] | null>(null)
   const [err, setErr] = useState('')
-  const [show, setShow] = useState<Show>(() => { const f = params.get('f'); return f === 'hold' || f === 'release' ? f : '' })
+  const [show, setShow] = useBackState<Show>('t2-release.show', () => { const f = params.get('f'); return f === 'hold' || f === 'release' ? f : '' })
 
   const load = useCallback(async () => {
     const r = await loadReleaseHold()

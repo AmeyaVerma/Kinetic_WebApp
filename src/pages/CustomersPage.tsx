@@ -25,6 +25,7 @@ import { Button } from '../components/ui/Button'
 import { Plus } from 'lucide-react'
 import { useAccess } from '../lib/access'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
+import { useBackState } from '../lib/backState'
 
 /** 17 Dec (SQL 1275): what a party is missing (GSTIN, IEC, address, state, email); replaces the old "KYC" (IEC + GSTIN) mark. */
 const missingOf = (c: CustomerRecord) => missingDetails({ ...c, address: c.billingAddress })
@@ -40,12 +41,12 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   // Part E: the Agent tag comes off parties (SQL 1181 removes it; until then the list simply does not show it)
   const allCustomers = useMemo(() => rksFinal ? allCustomersRaw.map((c) => (c.tags ?? []).includes('Agent') ? { ...c, tags: (c.tags ?? []).filter((t) => t !== 'Agent') } : c) : allCustomersRaw, [allCustomersRaw, rksFinal])
   // bug 2: a search box over name, code and GSTIN
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('customers.q', '')
   // 12 Dec (Siddharth 26): on RKS, Parties and Customers are one list with one count; the party's role tags filter it
-  const [roleF, setRoleF] = useState('')
-  const [missingTax, setMissingTax] = useState(false)
+  const [roleF, setRoleF] = useBackState('customers.roleF', '')
+  const [missingTax, setMissingTax] = useBackState('customers.missingTax', false)
   // 17 Dec: the missing-details chips ('' = off, 'any' = anything missing, or one detail)
-  const [missingF, setMissingF] = useState<'' | 'any' | MissingKey>('')
+  const [missingF, setMissingF] = useBackState<'' | 'any' | MissingKey>('customers.missingF', '')
   const missingMap = useMemo(() => new Map(allCustomers.map((c) => [c.id, missingOf(c)])), [allCustomers])
   const missingCount = useMemo(() => {
     const m = new Map<string, number>([['any', 0]])

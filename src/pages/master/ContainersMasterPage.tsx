@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Container as ContainerIcon, Snowflake, Wrench } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { StatKpi } from '../../components/ui/StatKpi'
@@ -8,6 +8,7 @@ import { TextInput } from '../../components/ui/Field'
 import { useDataStore } from '../../store/useDataStore'
 import type { ContainerRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { BackLink } from '../../components/ui/BackLink'
 
 /** Master Data → Containers ("Container" subfield only — Pass 1). CMC and
     Container Items/Damage Codes are separate subfields, not yet built;
@@ -64,9 +65,9 @@ export function ContainersMasterPage() {
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <Link to="/master/containers" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+          <BackLink to="/master/containers" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
             <ArrowLeft size={13} /> Containers
-          </Link>
+          </BackLink>
           <h1 className="mt-2 text-2xl font-bold">Container</h1>
           <p className="mt-1 text-sm text-muted">The physical container fleet Kinetic owns/operates.</p>
         </div>

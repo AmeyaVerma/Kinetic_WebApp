@@ -8,8 +8,10 @@ import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
-import { Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
-import { noteLocation, onFirstPage, withoutFilters } from '../../lib/arrival'
+import { Outlet, useLocation, useNavigationType } from 'react-router-dom'
+import { noteLocation } from '../../lib/arrival'
+import { trackEntry } from '../../lib/backState'
+import { useBackScroll } from '../../lib/backScroll'
 import { NAV_ITEMS, KL_NAV, klActivePath } from './nav'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
@@ -36,11 +38,13 @@ const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', p
 
 export function Layout() {
   const user = useCurrentUser()
-  const { pathname, state, search, hash } = useLocation()
-  // Ameya (19 Dec): Back or Forward to a page opens it with every filter on All; a reload of the page keeps them
+  const { pathname, state, search, key } = useLocation()
   noteLocation(pathname)
   const navType = useNavigationType()
-  const cleared = navType === 'POP' && !onFirstPage() ? withoutFilters(search) : null
+  // Siddharth (21 Dec): Back or Forward opens a page exactly as it was left (view, tab, filters, sort, page and scroll).
+  // This replaces Ameya's 19 Dec rule that dropped the filters on Back. Each history step keeps its own view (lib/backState.ts).
+  const backScope = trackEntry(key, navType, pathname)
+  useBackScroll(backScope, navType)
   // full check bug 20: a page the person may not open sends them here with its address, so say why instead of a silent jump
   const bounced = (state as { noAccess?: string } | null)?.noAccess
 
@@ -179,9 +183,7 @@ export function Layout() {
               </div>
             )}
             <div key={pathname} className="page-in">
-              {cleared !== null
-                ? <Navigate to={{ pathname, search: cleared, hash }} replace state={state} />
-                : <Suspense fallback={<PageLoading />}><Outlet /></Suspense>}
+              <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
             </div>
             <UndoBar />
             <AskTextHost />

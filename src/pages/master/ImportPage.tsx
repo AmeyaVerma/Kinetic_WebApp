@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +9,7 @@ import { readStatement } from '../../lib/spreadsheet'
 import { IMPORT_SPECS, checkImport, importTemplateCsv, type ImportKind, type ImportRow } from '../../lib/excelImport'
 import { useDataStore } from '../../store/useDataStore'
 import { useAccess } from '../../lib/access'
+import { BackLink } from '../../components/ui/BackLink'
 
 /**
  * E1.12: import from Excel (.xlsx or .csv): containers, invoice lines and parties. Choose the kind (and the booking), pick the file, read the PREVIEW, and only then
@@ -88,7 +88,7 @@ export function ImportPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master data</Link>
+      <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master data</BackLink>
       <h1 className="text-2xl font-bold">Import from Excel</h1>
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-end gap-3">

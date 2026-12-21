@@ -1,7 +1,7 @@
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { useEffect, useState } from 'react'
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { KycBadge } from '../../components/kyc/KycBadge'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -34,6 +34,7 @@ import { PartyEnquiriesTab } from '../../components/enquiries/PartyEnquiriesTab'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { gstinProblem } from '../../lib/gstin'
 import { PartyIdClashHint } from '../../components/masters/PartyIdClashHint'
+import { BackLink } from '../../components/ui/BackLink'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -83,9 +84,9 @@ export function PartyDetailPage() {
   if (!party) {
     return (
       <div className="space-y-5">
-        <Link to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Parties
-        </Link>
+        </BackLink>
         <Card className="flex h-40 items-center justify-center">
           <div className="text-sm text-muted">{parties.length === 0 ? <Loading rows={2} /> : 'Party not found.'}</div>
         </Card>
@@ -100,9 +101,9 @@ export function PartyDetailPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Parties
-        </Link>
+        </BackLink>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold">{party.legalName}</h1>
           {party.isSelf && (

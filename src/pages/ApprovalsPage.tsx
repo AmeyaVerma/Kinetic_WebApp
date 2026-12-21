@@ -27,6 +27,7 @@ import { firstName } from '../lib/firstName'
 import { useUrlParam } from '../lib/useUrlState'
 import { useInTab } from '../components/ui/inTab'
 import { motionOn } from '../lib/motionKit'
+import { useBackState } from '../lib/backState'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -190,22 +191,22 @@ export function ApprovalsPage() {
   const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', rk ? 'money' : 'all')
   // RKS (screen 24): Admin sees Waiting for you / All requests / Decided; everyone else sees My requests
   const approverView = isAdmin || access.any((k) => k.startsWith('appr.type.') && k.endsWith('.use'))
-  const [rksView, setRksView] = useState<'waiting' | 'all' | 'decided' | 'mine'>('waiting')
+  const [rksView, setRksView] = useBackState<'waiting' | 'all' | 'decided' | 'mine'>('approvals.rksView', 'waiting')
   // P11 K21 (Kinetic): Admin sees Waiting / Decided today / All as a table with Decide; staff see My requests, Waiting / Decided.
   const kl = kind === 'kinetic'
-  const [klView, setKlView] = useState<'waiting' | 'today' | 'all' | 'mine_wait' | 'mine_done'>('waiting')
+  const [klView, setKlView] = useBackState<'waiting' | 'today' | 'all' | 'mine_wait' | 'mine_done'>('approvals.klView', 'waiting')
   const [openId, setOpenId] = useState<string | null>(null)
   const today = istDayOf(new Date().toISOString())
-  const [cardGroup, setCardGroup] = useState<'all' | 'master' | 'money' | 'booking' | 'other'>('all')
-  const [showDecided, setShowDecided] = useState(false)
+  const [cardGroup, setCardGroup] = useBackState<'all' | 'master' | 'money' | 'booking' | 'other'>('approvals.cardGroup', 'all')
+  const [showDecided, setShowDecided] = useBackState('approvals.showDecided', false)
   // K8 (Kinetic): five blocks, type chips with counts, and filters. RKS keeps its own tabs below.
   const kinetic = !rk
-  const [block, setBlock] = useState<BlockKey>('all')
-  const [chip, setChip] = useState('')
-  const [status, setStatus] = useState<'Pending' | 'Decided' | 'All'>('Pending')
+  const [block, setBlock] = useBackState<BlockKey>('approvals.block', 'all')
+  const [chip, setChip] = useBackState('approvals.chip', '')
+  const [status, setStatus] = useBackState<'Pending' | 'Decided' | 'All'>('approvals.status', 'Pending')
   const [over3, setOver3] = useState(() => new URLSearchParams(window.location.search).get('over3') === '1')
-  const [raisedBy, setRaisedBy] = useState('')
-  const [q, setQ] = useState('')
+  const [raisedBy, setRaisedBy] = useBackState('approvals.raisedBy', '')
+  const [q, setQ] = useBackState('approvals.q', '')
   const me = (currentUser?.name ?? '').trim().toLowerCase()
   const visible = useMemo(() => visibleApprovals(approvals), [approvals])
   const mine = useMemo(() => waitingForMe(approvals, { name: currentUser?.name ?? '', canDecide: isAdmin, realAdmin }), [approvals, currentUser?.name, isAdmin, realAdmin])

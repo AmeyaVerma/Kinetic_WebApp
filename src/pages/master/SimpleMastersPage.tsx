@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { Link } from 'react-router-dom'
 import { ArrowLeft, Pencil, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +9,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind, rksLook } from '../../lib/company'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { BackLink } from '../../components/ui/BackLink'
 
 /**
  * RKS Phase 8 (I13): the Banks, Payment terms and Incoterms masters. A new or changed record is checked against what is already there
@@ -103,7 +103,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
 
   return (
     <div className="space-y-4">
-      <Link to="/master" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
+      <BackLink to="/master" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{cfg.title} <span className="font-mono text-sm text-muted">({rows.length})</span></h1>

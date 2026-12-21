@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Paperclip, Mail } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -20,6 +20,7 @@ import { useCfsTenant, useConfig, usePartners, useRows, stageOf, stageTone, vali
 import { buildMail, mailKindOf, REQUIRED_FILES, FILE_KINDS, type MailKind } from '../../lib/cfs/mail'
 import { AddLookupModal, AddNameModal, AddPartyModal, AddVoyageModal, AddZohoPartyModal, MasterPick, Pick, usePartyOpts, type Voyage } from '../../components/cfs/Pickers'
 import { Area, Card, Chip, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
+import { BackLink } from '../../components/ui/BackLink'
 
 interface CRow { id?: string; container_no: string; size: string; cargo: string; seal_no: string; weight: string; packages: string; delivery_type: string; err?: string }
 const emptyRow = (): CRow => ({ container_no: '', size: '20GP', cargo: 'General', seal_no: '', weight: '', packages: '', delivery_type: '' })
@@ -262,7 +263,7 @@ export function CfsJobOrderPage() {
           <div className="min-w-0">
             {/* UI review (Ameya, 21 Dec): the job order number is already the page title in the band above, so this card no longer repeats it */}
             <div className="flex flex-wrap items-center gap-2">
-              <Link to="/cfs/job-orders" className="mr-1 text-[13px] text-mut hover:underline">← Job orders</Link>
+              <BackLink to="/cfs/job-orders" className="mr-1 text-[13px] text-mut hover:underline">← Job orders</BackLink>
               {jo && <Chip tone={cancelled ? 'gray' : jo.hold ? 'amber' : stageTone(stage)}>{cancelled ? 'Cancelled' : jo.hold ? 'On hold' : jo.status === 'draft' ? 'Draft' : stage}</Chip>}
               {jo && <Chip tone="blue" dot={false}>{jo.jo_type}</Chip>}
               {f.partner_code && <Chip dot={false}>{f.partner_code} CFS</Chip>}

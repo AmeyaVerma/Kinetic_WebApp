@@ -11,6 +11,7 @@ import { supabase } from '../lib/supabaseClient'
 import { fmtDate } from '../lib/dates'
 import { useAccess } from '../lib/access'
 import { useTicksOn } from '../lib/company'
+import { useBackState } from '../lib/backState'
 
 /**
  * F4 Payables: approved purchase invoices with a balance, grouped overdue / due this week / due later. Admin and Accounts only;
@@ -42,8 +43,8 @@ export function PayablesPage({ embedded = false }: { embedded?: boolean } = {}) 
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
-  const [chip, setChip] = useState<Chip>('All')
-  const [q, setQ] = useState('')
+  const [chip, setChip] = useBackState<Chip>('payables.chip', 'All')
+  const [q, setQ] = useBackState('payables.q', '')
   const [pay, setPay] = useState<{ id: string; amount: string; utr: string; on: string } | null>(null)
   const [msg, setMsg] = useState('')
 

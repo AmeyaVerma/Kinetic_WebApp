@@ -1,4 +1,7 @@
 /**
+ * Siddharth (21 Dec): Back and Forward now open a page exactly as it was left (lib/backState.ts), so the shell no longer drops the
+ * filter keys below on Back; withoutFilters and onFirstPage are kept for reference only. A fresh open from the menu still starts on All.
+ *
  * Ameya (19 Dec, two asks together):
  *  - a browser reload keeps the page, its tab and its filters;
  *  - coming back to a page (Back, Forward, or opening it again from the menu or a link) starts every filter at All.

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { TextInput } from '../../components/ui/Field'
@@ -12,6 +11,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 import { useCompanyKind } from '../../lib/company'
+import { BackLink } from '../../components/ui/BackLink'
 
 interface Item {
   id: string
@@ -114,7 +114,7 @@ export function InvoiceItemsMasterPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
+        <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
         <h1 className="mt-2 text-2xl font-bold">Invoicing · Invoice Items</h1>
           <MasterTableExcel title={"Invoice items"} table={'invoice_items'} className="mt-2" />
         <p className="mt-1 text-sm text-muted">The items every invoice line is picked from. Each company has its own list: RKS's was loaded from the workbook (ocean freight 5% GST, everything else 18%); Kinetic's comes from its own Zoho. {!isAdmin && 'Only an Admin can change a GST rate.'}</p>

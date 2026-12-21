@@ -11,6 +11,7 @@ import { Loading } from '../../components/ui/Loading'
 import { Button } from '../../components/ui/Button'
 import { DateBox } from '../../components/ui/DateInput'
 import { profitTone } from '../../lib/profitTone'
+import { useBackState } from '../../lib/backState'
 
 /**
  * R3 (spec section 11): the agent statement of account fed by bookings. Admin only: every figure comes from server functions that refuse anyone else
@@ -53,7 +54,7 @@ export function StatementsPanel({ agentId }: { agentId?: string }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [inc, setInc] = useState<Incomplete[] | null>(null)
-  const [showInc, setShowInc] = useState(false)
+  const [showInc, setShowInc] = useBackState('soa-statements.showInc', false)
   const allowed = access.can('soa.page.view')
 
   const load = useCallback(async () => {

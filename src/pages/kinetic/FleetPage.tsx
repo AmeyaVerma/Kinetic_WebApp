@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -16,6 +16,7 @@ import { ageYears, builtText, GRADE_COLOR, hasFloorIssue } from './klFleetHealth
 import { portShown } from '../../lib/portDisplay'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
+import { useBackState } from '../../lib/backState'
 
 /**
  * K08 Fleet: every box in exactly one state. States come from depot moves and booking events (1002), never typed.
@@ -50,11 +51,11 @@ export function FleetPage() {
   const [data, setData] = useState<{ boxes: KlBox[]; live: boolean; error: string | null } | null>(null)
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
   const [tab, setTab] = useUrlParam<Tab>(useInTab() ? 'sub' : 'tab', 'all')
-  const [q, setQ] = useState('')
-  const [port, setPort] = useState('')
-  const [type, setType] = useState('')
-  const [minDays, setMinDays] = useState('')
-  const [shown, setShown] = useState(PAGE)
+  const [q, setQ] = useBackState('kl-fleet.q', '')
+  const [port, setPort] = useBackState('kl-fleet.port', '')
+  const [type, setType] = useBackState('kl-fleet.type', '')
+  const [minDays, setMinDays] = useBackState('kl-fleet.minDays', '')
+  const [shown, setShown] = useBackState('kl-fleet.shown', PAGE)
   const [place, setPlace] = useState<{ ids: Set<string>; label: string } | null>(null)
   const [health, setHealth] = useState<HealthFilter | null>(null)
   useEffect(() => { let live = true; void loadFleet().then((r) => { if (live) setData(r) }); return () => { live = false } }, [])
@@ -76,7 +77,9 @@ export function FleetPage() {
       && (!port || b.port === port) && (!type || b.sizeGroup === type)
       && (md === null || (daysInState(b, now) ?? -1) >= md) && matchesHealth(b, health, now))
   }, [boxes, tab, q, port, type, minDays, now, place, health])
-  useEffect(() => { setShown(PAGE) }, [tab, q, port, type, minDays, place, health])
+  // a changed filter starts the list at its first rows; the first run is the page coming back (Back keeps how far it was opened)
+  const firstFilter = useRef(true)
+  useEffect(() => { if (firstFilter.current) { firstFilter.current = false; return } setShown(PAGE) }, [tab, q, port, type, minDays, place, health]) // eslint-disable-line react-hooks/exhaustive-deps
   const oldStatus = useMemo(() => boxes.filter((b) => b.fromOldStatus).length, [boxes])
   const showInList = (ids: string[], label: string) => {
     setPlace({ ids: new Set(ids), label }); setHealth(null); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')

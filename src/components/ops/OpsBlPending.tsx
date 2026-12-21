@@ -8,6 +8,7 @@ import { Card } from './ui'
 import { fmtDay, todayIso } from './format'
 import { pushRecent } from './recent'
 import { RELEASE_TYPES, fileLabel, fileNeeded, loadBlPending, markBl, markLabel, releaseLine, type BlChoice, type BlPendingRow } from '../../lib/blPending'
+import { useBackState } from '../../lib/backState'
 
 /**
  * RKS change 11 (19 Dec, SQL 1590): the BL pending list under Bookings. Siddharth: "whoever hasnt surrender/released their bl or
@@ -29,8 +30,8 @@ export function OpsBlPending({ onCount }: { onCount?: (n: number, rows: BlPendin
   const [rows, setRows] = useState<BlPendingRow[] | null>(null)
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
-  const [dir, setDir] = useState<Dir>('')
-  const [redOnly, setRedOnly] = useState(false)
+  const [dir, setDir] = useBackState<Dir>('t2-blpending.dir', '')
+  const [redOnly, setRedOnly] = useBackState('t2-blpending.redOnly', false)
   const [marking, setMarking] = useState<BlPendingRow | null>(null)
 
   const load = useCallback(async () => {

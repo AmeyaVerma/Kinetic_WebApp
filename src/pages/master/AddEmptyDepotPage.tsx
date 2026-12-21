@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { CountrySelect } from '../../components/ui/GeoPicker'
+import { BackLink } from '../../components/ui/BackLink'
 
 /** Add Empty Depot — a single-phase form (no nested children). */
 export function AddEmptyDepotPage() {
@@ -45,9 +46,9 @@ export function AddEmptyDepotPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master/containers/empty-depots" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/containers/empty-depots" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Empty Depots
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">Add Empty Depot</h1>
       </div>
 

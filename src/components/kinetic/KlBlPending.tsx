@@ -13,6 +13,7 @@ import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { blpDocType, blpToday, loadKlBlPending, markKlBlDone } from '../../pages/kinetic/klBlPending'
 import { KL_BL_ACTION_LABEL, KL_BL_KIND_LABEL, klBlPendingCount, type KlBlAction, type KlBlpRow } from '../../pages/kinetic/klBlPendingRules'
+import { useBackState } from '../../lib/backState'
 
 /**
  * Bookings > BL pending (change 11, Siddharth 19 Dec 2026), Kinetic NVOCC side. One row per booking and BL still to chase:
@@ -38,7 +39,7 @@ export function KlBlPending({ state }: { state: KlBlPendingState }) {
   const navigate = useNavigate()
   const { rows, error, drop } = state
   const [find, setFind] = useState('')
-  const [type, setType] = useState<'' | 'Import' | 'Export'>('')
+  const [type, setType] = useBackState<'' | 'Import' | 'Export'>('kl-blpending.type', '')
   const [redOnly, setRedOnly] = useState(false)
   const [marking, setMarking] = useState<KlBlpRow | null>(null)
   const [done, setDone] = useState<string | null>(null)

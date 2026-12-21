@@ -21,6 +21,7 @@ import {
 } from './klRelease'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
+import { useBackState } from '../../lib/backState'
 
 /**
  * K14 BL and manifest. Every House BL of Kinetic's NVOCC bookings in one place, by where it stands: drafts, with the
@@ -42,7 +43,7 @@ export function BlManifestPage() {
   const [gate, setGate] = useState<Record<string, string | null>>({})
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
   const [tab, setTab] = useUrlParam<Tab>(useInTab() ? 'sub' : 'tab', 'draft', (v) => (TABS as string[]).includes(v))
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('kl-bl.q', '')
   const [pick, setPick] = useState<string | null>(null)
   const [draftOpen, setDraftOpen] = useState(false)
 

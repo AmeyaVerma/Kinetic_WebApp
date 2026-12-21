@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { MasterExtras, AGENT_EXTRAS } from '../../components/masters/MasterExtras'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -13,6 +12,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { agentStatus, type AgentRow } from '../../lib/agents'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { useCompanyShortName } from '../../lib/company'
+import { BackLink } from '../../components/ui/BackLink'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 
@@ -52,7 +52,7 @@ export function RksAgentsMasterPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
+        <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Agents ({rows.length})</h1>

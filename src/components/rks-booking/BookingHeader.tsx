@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { useDismiss } from '../../lib/useDismiss'
-import { Link } from 'react-router-dom'
 import { ArrowRight, Check, ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
 import { bookingStatus, containersLabel } from '../../lib/rksBookingStatus'
@@ -17,6 +16,7 @@ import { Chip, Skel, bkDate, todayIst, type ChipKind } from './ui'
 import { lateText, stepCount } from '../../lib/stepProgress'
 import { STAGES, type BookingSteps } from './useBookingSteps'
 import { MTick } from '../ui/motionKit'
+import { BackLink } from '../../components/ui/BackLink'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
   Cancelled: 'booked', 'On hold': 'hold', Delivered: 'delivered', 'Check route': 'hold', Booked: 'booked',
@@ -57,7 +57,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
     <header className="bk-card">
       <div className="px-5 pt-4">
         <nav className="bk-caption mb-2" aria-label="Breadcrumb">
-          <Link to="/freight" className="bk-link">Bookings</Link> <span aria-hidden="true">/</span> <span className="bk-text-2">{f.ref}</span>
+          <BackLink to="/freight" className="bk-link">Bookings</BackLink> <span aria-hidden="true">/</span> <span className="bk-text-2">{f.ref}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

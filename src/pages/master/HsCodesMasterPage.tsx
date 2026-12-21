@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowLeft, Download, Info, Search } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -11,6 +10,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
+import { BackLink } from '../../components/ui/BackLink'
 
 /**
  * Master Data → HS codes (spec v2).
@@ -187,9 +187,9 @@ export function HsCodesMasterPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
+      <BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
         <ArrowLeft size={14} /> Back to Master Data
-      </Link>
+      </BackLink>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

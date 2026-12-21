@@ -1,6 +1,6 @@
-import { Link } from 'react-router-dom'
 import { ArrowLeft, type LucideIcon } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
+import { BackLink } from '../../components/ui/BackLink'
 
 /** Placeholder detail page for a master not yet built — same one-at-a-time
     pattern used for Parties: data in → add-format → where autofill surfaces. */
@@ -20,9 +20,9 @@ export function MasterComingSoon({
   return (
     <div className="space-y-5">
       <div>
-        <Link to={backTo} className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to={backTo} className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> {backLabel}
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">{title}</h1>
         <p className="mt-1 text-sm text-muted">{description}</p>
       </div>

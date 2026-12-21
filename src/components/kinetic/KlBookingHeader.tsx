@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import { Pencil } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { bookingTypeLabel } from '../../lib/bookingType'
@@ -11,6 +10,7 @@ import { MoreMenu } from '../rks-booking/BookingHeader'
 import { Chip, Skel, type ChipKind } from '../rks-booking/ui'
 import { KycBadge } from '../kyc/KycBadge'
 import { KlKycBanner } from '../kyc/KycBlock'
+import { BackLink } from '../../components/ui/BackLink'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
   Booked: 'booked', 'CRO issued': 'booked', Allocated: 'booked', 'Empty out': 'transit', 'Gated in': 'arrived', 'Gated in full': 'arrived',
@@ -58,9 +58,9 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
     <header className="bk-card">
       <div className="px-5 pt-4">
         <nav className="bk-caption mb-2" aria-label="Breadcrumb">
-          <Link to="/nvocc" className="bk-link" onClick={(e) => {
+          <BackLink to="/nvocc" className="bk-link" onClick={(e) => {
             if (dirtyCount > 0 && !window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) e.preventDefault()
-          }}>NVOCC bookings</Link> <span aria-hidden="true">/</span> <span className="bk-text-2">{booking.bookingRef}</span>
+          }}>NVOCC bookings</BackLink> <span aria-hidden="true">/</span> <span className="bk-text-2">{booking.bookingRef}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

@@ -1,11 +1,11 @@
 import { useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { CsvButton } from '../../components/ui/CsvButton'
 import { useDataStore } from '../../store/useDataStore'
 import { CONTAINER_OP_STATUSES, CONTAINER_REPORT_LOCATIONS } from '../../lib/types'
 import type { ContainerRecord } from '../../lib/types'
+import { BackLink } from '../../components/ui/BackLink'
 
 /** The report's two size columns — the only two combinations of
     size + containerType this report tracks, matching the reference
@@ -85,9 +85,9 @@ export function ContainerPositionReportPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/mnr" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/mnr" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> MNR
-        </Link>
+        </BackLink>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Container Position Report</h1>

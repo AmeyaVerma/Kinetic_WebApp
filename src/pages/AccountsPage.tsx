@@ -43,6 +43,7 @@ import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
+import { useBackState } from '../lib/backState'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -139,18 +140,18 @@ const selectCls = 'rounded-input border border-border bg-surface px-2.5 py-1.5 t
 export function AccountsPage() {
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [loading, setLoading] = useState(true)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('accounts.q', '')
   // card review (20 Dec): a Home card can open the list on one type (?type=Proforma)
-  const [typeChip, setTypeChip] = useState<(typeof TYPE_CHIPS)[number]>(() => {
+  const [typeChip, setTypeChip] = useBackState<(typeof TYPE_CHIPS)[number]>('accounts.typeChip', () => {
     const t = new URLSearchParams(window.location.search).get('type')
     return (TYPE_CHIPS as readonly string[]).includes(t ?? '') ? (t as (typeof TYPE_CHIPS)[number]) : 'All'
   })
-  const [status, setStatus] = useState('All')
-  const [zoho, setZoho] = useState<(typeof ZOHO_FILTERS)[number]>('All')
+  const [status, setStatus] = useBackState('accounts.status', 'All')
+  const [zoho, setZoho] = useBackState<(typeof ZOHO_FILTERS)[number]>('accounts.zoho', 'All')
   const [showTest, setShowTest] = useState(false)
-  const [range, setRange] = useState<DateRange>('any')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [range, setRange] = useBackState<DateRange>('accounts.range', 'any')
+  const [from, setFrom] = useBackState('accounts.from', '')
+  const [to, setTo] = useBackState('accounts.to', '')
   // card review (20 Dec): the Home "Unbilled shipments" card opens this list on its tile (?tile=unbilled)
   const [tile, setTile] = useState<CountTile | null>(() => (new URLSearchParams(window.location.search).get('tile') === 'unbilled' ? 'unbilled' : null))
   const [xlsMsg, setXlsMsg] = useState('')

@@ -34,7 +34,7 @@ import {
   type NvFacts, type NvKey, type NvListFilters, type NvListRow, type NvScope, type NvView,
 } from './kinetic/klNvList'
 import type { Booking } from '../lib/types'
-import { reloadedHere } from '../lib/arrival'
+import { entryGet, entrySet, isReturning, useBackState } from '../lib/backState'
 
 /**
  * K02 NVOCC bookings, plan part 2 (18 Dec): the same list as the freight bookings (ops/OpsBookings): views All, Arriving this week
@@ -76,12 +76,11 @@ const listRow = (x: NvItem): NvListRow => ({ direction: x.type, status: x.status
 const uniq = (l: string[]) => l.filter((n, i, a) => !!n && a.indexOf(n) === i)
 
 function readRemembered(): SavedView | null {
-  // Ameya (19 Dec): coming back to this screen starts every filter at All; only a browser reload of it keeps them
-  if (!reloadedHere()) return null
+  // Siddharth (21 Dec): kept per history step, so Back (or a reload) opens the list exactly as it was left; a fresh open starts on All
+  if (!isReturning()) return null
   try {
-    const raw = window.sessionStorage.getItem(SESSION_KEY)
-    if (!raw) return null
-    const v = JSON.parse(raw) as Partial<SavedView>
+    const v = entryGet<Partial<SavedView>>(SESSION_KEY)
+    if (!v) return null
     return { view: isView(v.view) ? v.view : 'all', scope: isNvScope(v.scope) ? v.scope : 'all', filters: normNvFilters(v.filters), sort: isSort(v.sort) ? v.sort : 'newest' }
   } catch { return null }
 }
@@ -118,9 +117,10 @@ export function NvoccPage() {
   // A Home card link (?show=arriving|open|water) opens exactly what the card counted; then remembered and saved views are not used
   const [home] = useState(() => nvFromHome(params.get('show')))
   const fromHome = !!(home.view || home.scope || home.water)
-  const [remembered] = useState<SavedView | null>(() => (fromHome ? null : readRemembered()))
-  const [view, setView] = useState<NvView>(home.view ?? remembered?.view ?? 'all')
-  const [scope, setScope] = useState<NvScope>(home.scope ?? remembered?.scope ?? 'all')
+  // what this history step showed wins over the Home card link (Back to a list opened from a card shows what was left on screen)
+  const [remembered] = useState<SavedView | null>(() => readRemembered())
+  const [view, setView] = useState<NvView>(remembered?.view ?? home.view ?? 'all')
+  const [scope, setScope] = useState<NvScope>(remembered?.scope ?? home.scope ?? 'all')
   const [filters, setFilters] = useState<NvListFilters>(() => remembered?.filters ?? emptyNvListFilters())
   const [sort, setSort] = useState<Sort>(remembered?.sort ?? 'newest')
   const water = !!home.water && params.get('show') === 'water'
@@ -138,7 +138,7 @@ export function NvoccPage() {
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    try { window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ view, scope, filters, sort } satisfies SavedView)) } catch { /* private mode: nothing kept */ }
+    entrySet(SESSION_KEY, { view, scope, filters, sort } satisfies SavedView)
   }, [view, scope, filters, sort])
   const [savedNote, setSavedNote] = useState('')
   const saveView = async () => {
@@ -224,7 +224,7 @@ export function NvoccPage() {
   const inView = (x: NvItem, v: NvView, sc: NvScope) => (v === 'arriving' ? nvArriving(listRow(x), today) : nvInScope(listRow(x), sc, now))
     && (!water || (['Sailed', 'BL released'].includes(x.status) && !nvIsDone(x.status) && !x.b.cancelled))
 
-  const [find, setFind] = useState('')
+  const [find, setFind] = useBackState('kl-nvocc.find', '')
   const viewRows = useMemo(() => items.filter((x) => inView(x, view, scope)), [items, view, scope, water]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => {
     const out = viewRows.filter((x) => nvPasses(facts.get(x.id)!, filters)
@@ -247,7 +247,7 @@ export function NvoccPage() {
   // filter choices from the bookings in this view, each counted with the other filters already chosen
   const viewFacts = useMemo(() => viewRows.map((x) => facts.get(x.id)!), [viewRows, facts])
   const options = useMemo(() => Object.fromEntries(NV_KEYS.map((k) => [k, nvPickOptions(viewFacts, filters, k, k === 'status' ? nvStatusLabel : undefined)])) as Record<NvKey, { value: string; label: string; n: number }[]>, [viewFacts, filters])
-  const [showFilters, setShowFilters] = useState(true)
+  const [showFilters, setShowFilters] = useBackState('kl-nvocc.showFilters', true)
   const nFilters = nvFilterCount(filters) + (scope !== 'all' ? 1 : 0)
   const chips: { key: string; label: string; remove: () => void }[] = [
     ...(scope !== 'all' ? [{ key: 'scope', label: `Show: ${NV_SCOPE_LABEL[scope]}`, remove: () => setScope('all') }] : []),

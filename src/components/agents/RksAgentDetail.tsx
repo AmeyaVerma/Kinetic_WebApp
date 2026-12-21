@@ -28,6 +28,7 @@ import { useCompanyKind, useFfKind } from '../../lib/company'
 import { Bars, VIZ } from '../reports/ops/Charts'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { useUrlParam } from '../../lib/useUrlState'
+import { useBackState } from '../../lib/backState'
 
 // Kinetic only (Siddharth 18 Dec, Q7): the NVOCC agency agreement is a tab on the agent's page; the separate page goes
 const KlAgreementTab = lazy(() => import('../../pages/kinetic/AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
@@ -415,9 +416,9 @@ function ContactsTab({ agentId, canEdit, tags }: { agentId: string; canEdit: boo
 function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
-  const [type, setType] = useState('')
-  const [status, setStatus] = useState('')
-  const [stage, setStage] = useState('')
+  const [type, setType] = useBackState('agent-bookings.type', '')
+  const [status, setStatus] = useBackState('agent-bookings.status', '')
+  const [stage, setStage] = useBackState('agent-bookings.stage', '')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const open = (dbId: string) => ffShipments.find((f) => f.dbId === dbId)?.id ?? dbId
@@ -606,7 +607,7 @@ interface Event { at: string; text: string; kind: string }
 function ActivityTab({ agent, bookings, canSeeInvoices }: { agent: AgentRow; bookings: AgentBooking[]; canSeeInvoices: boolean }) {
   const [events, setEvents] = useState<Event[] | null>(null)
   const [note, setNote] = useState('')
-  const [page, setPage] = useState(0)
+  const [page, setPage] = useBackState('agent-activity.page', 0)
   const [msg, setMsg] = useState('')
   const load = useCallback(async () => {
     const ev: Event[] = bookings.map((b) => ({ at: b.created, kind: 'Booking', text: `Booking ${b.ref} created with this agent` }))

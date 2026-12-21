@@ -14,6 +14,8 @@ import { fmtDate } from '../lib/dates'
 import { useCompanyKind, rksLook } from '../lib/company'
 import { OpsFreeDays } from '../components/ops/OpsFreeDays'
 import { money } from '../lib/invoiceCalc'
+import { BackLink } from '../components/ui/BackLink'
+import { useBackState } from '../lib/backState'
 
 /**
  * Free-day and detention tracker (E1.8): every import container, sorted by risk. The clock is the booking's: it starts when the lifecycle
@@ -45,15 +47,15 @@ function LegacyDetentionPage() {
   const showMoney = kind !== 'rks' || isAdmin
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
-  const [showReturned, setShowReturned] = useState(false)
+  const [showReturned, setShowReturned] = useBackState('detention.showReturned', false)
   const [showTest, setShowTest] = useState(false)
-  const [risk, setRisk] = useState('All')
-  const [q, setQ] = useState('')
+  const [risk, setRisk] = useBackState('detention.risk', 'All')
+  const [q, setQ] = useBackState('detention.q', '')
   // A9: the board is filtered by customer and line; Home's "Free days ending" card opens it with ?max=3 (3 days left or fewer).
   const [sp] = useSearchParams()
   const [maxLeft, setMaxLeft] = useState<number | null>(sp.get('max') && Number.isFinite(Number(sp.get('max'))) ? Number(sp.get('max')) : null)
-  const [cust, setCust] = useState('All')
-  const [lineF, setLineF] = useState('All')
+  const [cust, setCust] = useBackState('detention.cust', 'All')
+  const [lineF, setLineF] = useBackState('detention.lineF', 'All')
 
   const load = useCallback(async () => {
     setErr('')
@@ -80,7 +82,7 @@ function LegacyDetentionPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link to="/tracker" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"><ArrowLeft size={12} /> Tracker</Link>
+          <BackLink to="/tracker" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"><ArrowLeft size={12} /> Tracker</BackLink>
           <h1 className="text-2xl font-bold">Free days and detention</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted">Every import container, riskiest first. The clock runs from the date "Containers discharged" is ticked to the date "Empty container returned" is ticked. All containers of a booking share its dates.</p>
         </div>
