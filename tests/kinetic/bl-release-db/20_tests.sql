@@ -12,8 +12,8 @@ insert into bookings (id, tenant_id, booking_ref, module, direction, cross_trade
  ('f1000000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','KLF1','freight','Export',false,'F','INNSA','AEJEA',null),
  ('d1000000-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','RKS1','nvocc','Export',false,'R','INNSA','AEJEA',null);
 select pg_temp.ok(kl_bl_release_problem('e1000000-0000-0000-0000-000000000001') like 'No tax invoice yet%', 'export, no invoice: held');
-select pg_temp.ok(kl_bl_release_problem('a1000000-0000-0000-0000-000000000001') is null, 'import, no invoice: free (origin collects)');
-select pg_temp.ok(kl_bl_release_problem('c1000000-0000-0000-0000-000000000001') is null, 'cross trade, no invoice: free');
+select pg_temp.ok(kl_bl_release_problem('a1000000-0000-0000-0000-000000000001') like 'No tax invoice yet%', 'import, no invoice: held (imports too)');
+select pg_temp.ok(kl_bl_release_problem('c1000000-0000-0000-0000-000000000001') like 'No tax invoice yet%', 'cross trade, no invoice: held');
 select pg_temp.ok(kl_bl_release_problem('f1000000-0000-0000-0000-000000000001') is null, 'Kinetic freight job: main rule');
 -- issue gate
 insert into bls (id, tenant_id, booking_id, role, bl_type, bl_number, status) values ('b1000000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','e1000000-0000-0000-0000-000000000001','House','Draft','KLNSAJEA000001','Draft');
@@ -61,7 +61,9 @@ select pg_temp.ok(kl_bl_release_problem('e2000000-0000-0000-0000-000000000002') 
 insert into bls (id, tenant_id, booking_id, role, bl_type, bl_number, status, issued_at) values ('b2000000-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111','e2000000-0000-0000-0000-000000000002','House','Surrender','KLNSAJEA000002','Issued',now());
 select pg_temp.ok((select state from kl_surrender_board() where bl_id='b2000000-0000-0000-0000-000000000002') = 'Send to agent', 'telex BL lands on board');
 select pg_temp.ok(pg_temp.err($$select kl_set_surrender_step('b2000000-0000-0000-0000-000000000002','obl_returned',true)$$) like 'Only a BL issued as Original%', 'no originals on a telex BL');
--- import into India, no agent: DO pending
+-- import into India, no agent: held until paid, then DO pending
+select pg_temp.ok(pg_temp.err($$insert into bls (tenant_id, booking_id, role, bl_type, status) values ('11111111-1111-1111-1111-111111111111','a1000000-0000-0000-0000-000000000001','House','Surrender','Issued')$$) like 'No tax invoice yet%', 'import telex BL held with no invoice');
+insert into invoices (tenant_id, booking_id, type, doc_kind, status, paid_at) values ('11111111-1111-1111-1111-111111111111','a1000000-0000-0000-0000-000000000001','AR','Tax Invoice','Paid',now());
 insert into bls (id, tenant_id, booking_id, role, bl_type, bl_number, status, issued_at) values ('b3000000-0000-0000-0000-000000000003','11111111-1111-1111-1111-111111111111','a1000000-0000-0000-0000-000000000001','House','Surrender','KLSOHNSA000003','Issued',now());
 select pg_temp.ok((select state from kl_surrender_board() where bl_id='b3000000-0000-0000-0000-000000000003') = 'DO pending', 'import self-delivery: DO pending');
 insert into kl_delivery_orders (booking_id, do_no) values ('a1000000-0000-0000-0000-000000000001','KLI1-D01');

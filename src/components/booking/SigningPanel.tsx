@@ -107,8 +107,8 @@ export function SigningPanel({
     setNote(null)
     try {
       // Signing an Original, its scan copy and the surrender stamp all release the cargo: refused while a Tax Invoice is unpaid
-      // (an Admin can override with a reason on the Invoicing tab). 2460: on Kinetic NVOCC the BL must be issued first, and an
-      // export needs its tax invoice raised and paid (bl_sign_problem); elsewhere, and before 2460 runs, main's rule as before.
+      // (an Admin can override with a reason on the Invoicing tab). 2460: on Kinetic NVOCC the BL must be issued first, and needs
+      // the tax invoice raised and paid (bl_sign_problem); elsewhere, and before 2460 runs, main's rule as before.
       const held = await loadSignProblem(bookingId, blNumber)
       if (held) throw new Error(held)
       // Render the unsigned document, then let the server composite onto it.

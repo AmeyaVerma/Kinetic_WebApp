@@ -187,7 +187,7 @@ Deno.serve(async (req) => {
     // Stability check 20 Dec: the booking is required, so leaving it out can no longer skip the unpaid-invoice check.
     if (!body.bookingId) return fail(400, 'Save the booking before signing its BL.')
     {
-      // 2460: bl_sign_problem is main's rule for RKS and Fedrex, and on Kinetic NVOCC also needs the BL issued and an export's
+      // 2460: bl_sign_problem is main's rule for RKS and Fedrex, and on Kinetic NVOCC also needs the BL issued and the
       // tax invoice raised and paid. Before 2460 runs the function is missing, so main's rule is asked as before.
       let { data: held, error: heldErr } = await asUser.rpc('bl_sign_problem', { p_booking: String(body.bookingId), p_bl_number: String(body.blNumber ?? '') })
       if (heldErr && (heldErr.code === 'PGRST202' || /could not find the function|does not exist/i.test(heldErr.message ?? ''))) {

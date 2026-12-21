@@ -8,9 +8,8 @@
 -- 1. kl_bl_release_problem(booking): the Kinetic rule, null when the BL may go out.
 --      * An Admin release with a reason (release_overrides, the existing "Ask Admin to release" flow, 1006) opens it.
 --      * Any unpaid Tax Invoice on the booking holds it (names the invoices, no amounts).
---      * Export bookings (not cross trade) also need a Tax Invoice raised: no invoice = not paid.
---      * Import and cross-trade bookings keep main's rule (unpaid invoices only): their freight is collected at origin by the
---        agent, and at Nhava Sheva the DO desk is the release (kl_do_problem, unchanged here). Question for Siddharth.
+--      * Every NVOCC booking (export, import and cross trade; Siddharth 21 Dec 8:51 PM: "Imports too") also needs a Tax Invoice
+--        raised: no invoice = not paid. The DO desk keeps its own check (kl_do_problem, unchanged here).
 --    Other companies (RKS, Fedrex): returns main's release_blocked_reason unchanged.
 -- 2. Where it bites (Kinetic House BLs only):
 --      * kl_guard_bl_paid (new trigger on bls): a non-Draft House BL cannot be Issued or Released, or switched to another type
@@ -32,7 +31,7 @@ create or replace function public.kl_bl_release_problem(p_booking uuid) returns 
 language plpgsql stable security definer set search_path to 'public' as $$
 declare b record; n integer; v_refs text;
 begin
-  select x.id, x.tenant_id, x.module, x.direction, coalesce(x.cross_trade, false) as ct into b from public.bookings x where x.id = p_booking;
+  select x.id, x.tenant_id, x.module into b from public.bookings x where x.id = p_booking;
   if not found then return 'Booking not found.'; end if;
   if not public.kl_tenant(b.tenant_id) or coalesce(b.module, '') <> 'nvocc' then
     return public.release_blocked_reason(p_booking, null);
@@ -47,7 +46,7 @@ begin
         || 'The Original or telex release BL goes out once paid. Only an Admin can release it earlier, with a reason.';
   end if;
 
-  if b.direction = 'Export' and not b.ct and not exists (
+  if not exists (
        select 1 from public.invoices i
         where i.booking_id = p_booking and i.tenant_id = b.tenant_id and i.type = 'AR' and i.made_in_erp and i.doc_kind = 'Tax Invoice'
           and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft') and i.deleted_at is null and not coalesce(i.is_test, false)) then
