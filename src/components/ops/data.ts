@@ -406,9 +406,12 @@ export const isLive = (b: OpsBooking) => !b.closed && !b.cancelled
 /**
  * Bookings > Booking pending (Ameya, 19 Dec: "a Booking pending list for those bookings who's line Booking number isnt put yet").
  * Live sea bookings (not closed, not cancelled) with no line booking number. Air and road bookings have no line booking number field,
- * so they never show.
+ * so they never show. Delivered and on-hold bookings never show either (21 Dec).
  */
-export const lineBookingPending = (b: OpsBooking) => isLive(b) && b.mode !== 'Air' && b.mode !== 'Road' && !b.lineBookingNo
+export const lineBookingPending = (b: OpsBooking) =>
+  isLive(b) && b.mode !== 'Air' && b.mode !== 'Road' && !b.lineBookingNo
+  // 21 Dec (Siddharth, "remove this from booking pending" ... "Both"): delivered bookings and on-hold bookings leave the list
+  && !b.onHold && chipOf(b).kind !== 'delivered'
 /** Monday and Sunday of the week that holds `today` (IST calendar days, yyyy-mm-dd). */
 export function weekOf(today = todayIso()): { from: string; to: string } {
   const dow = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7 // Monday 0 ... Sunday 6
