@@ -138,19 +138,3 @@ html.reduce-motion[data-tenant='rks'] :is(.metric-card, .rkc-fig):hover { transf
 /* print: no hero art */
 @media print { html[data-tenant='rks'] .rk2-hero-art { display: none; } html[data-tenant='rks'] .rks-hero { border-radius: 0; box-shadow: none; } }
 
-/* ─────────────────────────────────────────────────────────────────────────────────────────────
-   Cards as frosted glass, less see-through (Siddharth, 22 Dec: "frosted glass with less transparency for all cards in the 3 erps").
-   Values from glass-tokens.css (--frost-*). Only a page's top-level cards are frosted; a card inside a card, menus, pop-ups
-   and dialogs keep their solid surface so text over them stays crisp.
-   ───────────────────────────────────────────────────────────────────────────────────────────── */
-html[data-tenant='rks'] main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute, .bk-card, .ops-card, .rounded-card, .rks-hero-slot) *) {
-  background-color: var(--frost-light); border-color: var(--frost-edge-light);
-}
-html[data-tenant='rks'].dark main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute, .bk-card, .ops-card, .rounded-card, .rks-hero-slot) *) {
-  background-color: var(--frost-dark); border-color: var(--frost-edge-dark);
-}
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  html[data-tenant='rks'] main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute, .bk-card, .ops-card, .rounded-card, .rks-hero-slot) *) {
-    -webkit-backdrop-filter: var(--frost-blur); backdrop-filter: var(--frost-blur);
-  }
-}

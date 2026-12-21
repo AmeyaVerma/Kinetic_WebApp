@@ -38,13 +38,3 @@
 html.reduce-motion :is(.sd-grad-move, .sd-hero-grad, .sd-auth-btn, .sd-pick-open) { animation: none; }
 @media print { .sd-hero-grad { display: none; } }
 
-/* ─────────────────────────────────────────────────────────────────────────────────────────────
-   Sign-in and company picker (shared by all three): thicker frost, less see-through (Siddharth, 22 Dec, newer than the
-   20 Dec "less white on the cards"). Values in glass-tokens.css. Loaded after auth-glass.css so these win.
-   ───────────────────────────────────────────────────────────────────────────────────────────── */
-html:not(.dark) .sd-auth-card, html:not(.dark) .sd-pick .chooser-card-pearl { background: var(--frost-auth-light); border-color: rgba(255, 255, 255, 0.32); }
-html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover { border-color: rgba(255, 255, 255, 0.6); background: linear-gradient(160deg, rgba(20, 36, 80, 0.70), rgba(14, 28, 64, 0.78)); }
-.dark .sd-auth-card, .dark .sd-pick .chooser-card-pearl { background: var(--frost-auth-dark); border-color: rgba(255, 255, 255, 0.14); }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .sd-auth-card, .sd-pick .chooser-card-pearl { -webkit-backdrop-filter: var(--frost-auth-blur); backdrop-filter: var(--frost-auth-blur); }
-}
