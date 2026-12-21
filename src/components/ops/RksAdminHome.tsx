@@ -9,6 +9,7 @@ import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
 import { RateTile, type AttentionRow, type Base, type Fx } from './OpsHome'
+import { FxRateCard } from './FxRateCard'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -123,7 +124,11 @@ export function RksAdminHome(p: {
             ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}`, count: inr(p.collected.inr), tone: 'ok' as const, to: '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
           ]} empty="Nothing open." />
         </Card>
-        <ZohoNotBookedCard rows={zoho} />
+        {/* Ameya (21 Dec): the exchange rate card sits under the Zoho card in the same column; it opens Accounts > Exchange rates */}
+        <div className="flex flex-col gap-3">
+          <ZohoNotBookedCard rows={zoho} compact />
+          <FxRateCard fx={p.fx} className="flex-1" />
+        </div>
         <Card title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>
           <div data-testid="home-missing"><Meters rows={meters} /></div>
         </Card>
