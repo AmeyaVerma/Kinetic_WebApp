@@ -1,0 +1,41 @@
+/* Fedrex Home card motion (Siddharth, 21 Dec: "start the animations", light, no slowdown, no glows). Fedrex only.
+   1 meter bars fill, 2 split bar opens, 3 week marks pop in, 4 to-do rows rise (count pops on change via .m-pop), 5 "View all" arrow nudge.
+   transform and opacity only, first show only, nothing loops; all off under Reduce motion (system or profile switch). */
+@keyframes fxm-fill { from { transform: scaleX(0) } }
+@keyframes fxm-mark { from { opacity: 0; transform: scale(0) } }
+@keyframes fxm-row { from { opacity: 0; transform: translateY(6px) } }
+
+/* 1: progress bars fill from the left */
+html[data-tenant='fedrex'] .fxc-meter-fill { transform-origin: left center; animation: fxm-fill 520ms cubic-bezier(.2, .8, .2, 1) 120ms backwards; }
+html[data-tenant='fedrex'] .fxc-meter:nth-child(2) .fxc-meter-fill { animation-delay: 170ms }
+html[data-tenant='fedrex'] .fxc-meter:nth-child(3) .fxc-meter-fill { animation-delay: 220ms }
+html[data-tenant='fedrex'] .fxc-meter:nth-child(4) .fxc-meter-fill { animation-delay: 270ms }
+html[data-tenant='fedrex'] .fxc-meter:nth-child(n+5) .fxc-meter-fill { animation-delay: 320ms }
+
+/* 2: the split bar opens from the left */
+html[data-tenant='fedrex'] .fxc-split-bar { transform-origin: left center; animation: fxm-fill 480ms cubic-bezier(.2, .8, .2, 1) 120ms backwards; }
+
+/* 3: marks under busy days pop in, one day after another */
+html[data-tenant='fedrex'] .fxc-week-mark.is-on { animation: fxm-mark 260ms cubic-bezier(.3, 1.4, .5, 1) backwards; animation-delay: calc(160ms + var(--fxm-i, 0) * 45ms); }
+html[data-tenant='fedrex'] .fxc-week-day:nth-child(2) { --fxm-i: 1 } html[data-tenant='fedrex'] .fxc-week-day:nth-child(3) { --fxm-i: 2 }
+html[data-tenant='fedrex'] .fxc-week-day:nth-child(4) { --fxm-i: 3 } html[data-tenant='fedrex'] .fxc-week-day:nth-child(5) { --fxm-i: 4 }
+html[data-tenant='fedrex'] .fxc-week-day:nth-child(6) { --fxm-i: 5 } html[data-tenant='fedrex'] .fxc-week-day:nth-child(7) { --fxm-i: 6 }
+
+/* 4: to-do rows rise in one by one (first 8 only) */
+html[data-tenant='fedrex'] .fxc-todo-row:nth-child(-n+8) { animation: fxm-row 240ms ease-out backwards; animation-delay: calc(100ms + var(--fxm-i, 0) * 40ms); }
+html[data-tenant='fedrex'] .fxc-todo-row:nth-child(2) { --fxm-i: 1 } html[data-tenant='fedrex'] .fxc-todo-row:nth-child(3) { --fxm-i: 2 }
+html[data-tenant='fedrex'] .fxc-todo-row:nth-child(4) { --fxm-i: 3 } html[data-tenant='fedrex'] .fxc-todo-row:nth-child(5) { --fxm-i: 4 }
+html[data-tenant='fedrex'] .fxc-todo-row:nth-child(6) { --fxm-i: 5 } html[data-tenant='fedrex'] .fxc-todo-row:nth-child(7) { --fxm-i: 6 }
+html[data-tenant='fedrex'] .fxc-todo-row:nth-child(8) { --fxm-i: 7 }
+
+/* 5: the arrow on "View all" links moves right on hover */
+html[data-tenant='fedrex'] .fxc-arrow { display: inline-block; margin-left: 4px; transition: transform 160ms ease-out; }
+html[data-tenant='fedrex'] .fxc-panel-link:hover .fxc-arrow, html[data-tenant='fedrex'] .fxc-panel-link:focus-visible .fxc-arrow { transform: translateX(3px); }
+
+/* Reduce motion: everything shows at once (delays included, so nothing waits hidden) */
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant='fedrex'] :is(.fxc-meter-fill, .fxc-split-bar, .fxc-week-mark, .fxc-todo-row, .fxc-count) { animation: none !important; }
+  html[data-tenant='fedrex'] .fxc-arrow { transition: none; }
+}
+html.reduce-motion[data-tenant='fedrex'] :is(.fxc-meter-fill, .fxc-split-bar, .fxc-week-mark, .fxc-todo-row, .fxc-count) { animation: none !important; }
+html.reduce-motion[data-tenant='fedrex'] .fxc-arrow { transition: none; }
