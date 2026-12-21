@@ -376,6 +376,18 @@ export function OpsBookings() {
           <span className="ops-cap mono">{stepCount(pr.at, pr.of)}</span></span>}
         {notUpdated7(b) && <span className="ops-cap ops-warn block">{lateText(pr.nextName)}</span>}</> })() },
   ]
+  // 21 Dec (Siddharth): Booking pending has its own columns. Every booking here has no line booking no. yet (that is the rule
+  // of the list), so the booking number shown is the agent's booking no. Kept: booking no. and customer, route, containers.
+  const pendingColumns: Column<OpsBooking>[] = [
+    columns[0],
+    { key: 'agentno', header: 'Agent booking no.', mono: true, render: (b) => <span className="block" title={b.theirRef || undefined}>{b.theirRef || '—'}</span> },
+    columns.find((c) => c.key === 'route')!,
+    { key: 'shipper', header: 'Shipper', render: (b) => <span className="block" title={b.shipper || undefined}>{b.shipper || '—'}</span> },
+    { key: 'consignee', header: 'Consignee', render: (b) => <span className="block" title={b.consignee || undefined}>{b.consignee || '—'}</span> },
+    { key: 'lineco', header: 'Line', render: (b) => <span className="block">{b.line || '—'}</span> },
+    columns.find((c) => c.key === 'containers')!,
+    { key: 'added', header: 'Added on', render: (b) => <span className="ops-cap">{fmtDay(b.created, true)}</span> },
+  ]
 
   // Show: the scopes on All, then (RKS) the three working lists that used to be tabs
   const showValue = view === 'all' ? scope : view
@@ -458,14 +470,14 @@ export function OpsBookings() {
         )}
         <Card>
           <DataTable<OpsBooking>
-            screen="t2-bookings"
+            screen={view === 'line' ? 't2-bookings-pending' : 't2-bookings'}
             columnsChooser
             phoneCards
             loading={!rows}
             rows={list}
             rowKey={(b) => b.id}
             onRowClick={open}
-            columns={columns}
+            columns={view === 'line' ? pendingColumns : columns}
             empty={{ title: klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
             pageSize={50}
             // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, POL, POD, Line, Agent, Status and ETA in the
