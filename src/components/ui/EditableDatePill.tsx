@@ -77,3 +77,39 @@ export function EditableDateOnlyPill({
     </label>
   )
 }
+
+/** Siddharth, 21 Dec 2026 (Kinetic voyage cut-offs): a date-and-time field that keeps the India wall-clock text as typed
+    ("YYYY-MM-DDTHH:MM", or "YYYY-MM-DD" at midnight), with no time-zone shift. Used on a booking's vessel legs, which the
+    database keeps in sync with the voyage master (SQL 2480). Inside a SaveScope the change waits for Save; elsewhere it saves on blur. */
+export function EditableWallTimePill({
+  label,
+  value,
+  onChange,
+  disabled,
+  hint,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => unknown
+  disabled?: boolean
+  hint?: string
+}) {
+  const wall = (v: string) => (!v ? '' : v.length === 10 ? `${v}T00:00` : v.slice(0, 16))
+  const out = (v: string) => (!v ? '' : v.endsWith('T00:00') ? v.slice(0, 10) : v)
+  const saved = wall(value)
+  const { draft, setDraft, dirty, scoped } = useStaged({ value: saved, label, onSave: (v: string) => onChange(out(v)), disabled })
+  const pending = scoped && dirty
+  return (
+    <label title={hint} className={`block rounded-btn border bg-surface-2/60 px-3 py-2 focus-within:border-primary ${pending ? 'border-accent-orange' : 'border-line'}`}>
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}{pending && <span className="ml-1 normal-case text-warning">· not saved</span>}</p>
+      <input
+        type="datetime-local"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        disabled={disabled}
+        onBlur={() => { if (!scoped && draft !== saved) void onChange(out(draft)) }}
+        className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+      />
+    </label>
+  )
+}
