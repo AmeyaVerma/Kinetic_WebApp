@@ -7,3 +7,19 @@
   --glass-edge: rgba(255, 255, 255, 0.13);
   --glass-edge-strong: rgba(255, 255, 255, 0.15);
 }
+
+/* Frosted glass, less see-through (Siddharth, 22 Dec: "frosted glass with less transparency for all cards in the 3 erps and these two screens").
+   Shared values; each company opts its cards in from its own file (RKS: rks-v2.css), and the sign-in and picker read the --frost-auth ones.
+   His follow-up (1:07 AM): "even less transparency, more 20-30% see through", so about 75% solid: 76% white (light) or 76% deep navy (dark) over an 18 px blur. */
+:root {
+  --frost-light: rgba(255, 255, 255, 0.76);
+  --frost-dark: rgba(17, 23, 41, 0.76);
+  --frost-edge-light: rgba(255, 255, 255, 0.85);
+  --frost-edge-dark: rgba(255, 255, 255, 0.10);
+  --frost-blur: blur(18px) saturate(140%);
+  /* sign-in and company picker: about 75% solid too. Their text is white, and white text on 75% white can't be read,
+     so these cards frost in deep navy instead (both modes); the gradient behind still shows faintly through the blur */
+  --frost-auth-light: linear-gradient(160deg, rgba(14, 26, 60, 0.70), rgba(10, 20, 48, 0.78));
+  --frost-auth-dark: linear-gradient(160deg, rgba(16, 22, 42, 0.74), rgba(10, 15, 30, 0.80));
+  --frost-auth-blur: blur(30px) saturate(150%);
+}

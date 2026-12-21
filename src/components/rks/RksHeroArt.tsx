@@ -1,0 +1,52 @@
+/**
+ * RKS UI v2 (Siddharth, 22 Dec): the hero's ship illustration from the v2 mockups, drawn behind the page title.
+ * A ship sails a dotted route between two port dots, the dots ping, and two thin waves drift under it.
+ * Decoration only: no data, no port names, nothing to press, hidden from screen readers, gone on print and on narrow screens,
+ * and parked mid-route under "Reduce motion" (rks-v2.css). It sits in its own clipped layer so pop-ups in the hero are never cut off.
+ * RKS only (Layout renders it when the company is RKS); Kinetic has its own (KineticHeroArt, kinetic branch).
+ */
+const ROUTE = 'M20,92 C120,20 300,10 440,70'
+const WAVE = 'M0,132 q20,-8 40,0' + ' t40,0'.repeat(12)
+const WAVE2 = 'M0,142 q20,-6 40,0' + ' t40,0'.repeat(12)
+
+function Ship() {
+  return (
+    <svg width="36" height="24" viewBox="0 0 36 24" x={-18} y={-20}>
+      <path d="M2 15h32l-4 7H6z" fill="#fff" />
+      <rect x="7" y="9" width="5" height="6" fill="#fff" opacity=".75" />
+      <rect x="13" y="9" width="5" height="6" fill="#fff" opacity=".55" />
+      <rect x="19" y="9" width="5" height="6" fill="#fff" opacity=".75" />
+      <rect x="26" y="4" width="5" height="11" fill="#fff" />
+    </svg>
+  )
+}
+
+export function RksHeroArt() {
+  return (
+    <div className="rk2-hero-art" aria-hidden="true">
+      {/* the RKS hero gradient itself, drifting slowly (shared-v2.css; Siddharth 22 Dec: gradients moving) */}
+      <div className="sd-hero-grad" />
+      <svg className="rk2-hero-sea" viewBox="0 0 460 150" preserveAspectRatio="xMaxYMax meet">
+        <defs>
+          <linearGradient id="rk2-wv" x1="0" x2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0" />
+            <stop offset=".5" stopColor="#fff" stopOpacity=".35" />
+            <stop offset="1" stopColor="#fff" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <g opacity=".25" fill="#fff">
+          {Array.from({ length: 120 }, (_, i) => <circle key={i} cx={(i % 24) * 20 + 6} cy={Math.floor(i / 24) * 16 + 8} r="1" />)}
+        </g>
+        <path d={ROUTE} fill="none" stroke="rgba(255,255,255,.55)" strokeWidth="1.5" strokeDasharray="3 6" />
+        <g fill="#fff"><circle cx="20" cy="92" r="4" /><circle cx="440" cy="70" r="4" /></g>
+        <circle className="rk2-ping" cx="20" cy="92" r="4" fill="none" stroke="#fff" />
+        <circle className="rk2-ping rk2-ping-late" cx="440" cy="70" r="4" fill="none" stroke="#fff" />
+        <g className="rk2-sail" style={{ offsetPath: `path('${ROUTE}')` }}><Ship /></g>
+        <g opacity=".5">
+          <path className="rk2-wave" d={WAVE} stroke="url(#rk2-wv)" strokeWidth="2" fill="none" />
+          <path className="rk2-wave rk2-wave-back" d={WAVE2} stroke="url(#rk2-wv)" strokeWidth="1.5" fill="none" />
+        </g>
+      </svg>
+    </div>
+  )
+}

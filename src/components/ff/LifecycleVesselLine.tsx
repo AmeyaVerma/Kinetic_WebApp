@@ -491,7 +491,7 @@ export function LifecycleListBar({
       aria-label={`${stepsDone} of ${totalSteps} steps`}
     >
       <div
-        className="h-full rounded-full"
+        className={`h-full rounded-full ${glass && !cancelled && status !== 'hold' ? 'sd-grad-bar' : ''}`}
         style={{ width: `${pct}%`, background: glass && !cancelled && status !== 'hold' ? 'var(--glass-bar)' : fillColor }}
       />
       <span
