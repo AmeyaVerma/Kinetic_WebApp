@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './styles/glass-tokens.css' // one set of glass values for RKS, Fedrex and Kinetic (21 Dec)
 import './styles/glass.css' // RKS glass design (Ameya, 20 Dec); after index.css so its RKS rules win
 import './styles/bookings-journey.css' // RKS Bookings count cards in the hero (Ameya, 20 Dec, Option C)
 import './styles/rks-cards.css' // RKS card kit: hero figures, a page's one route card, to-do lists, week strip, split bars, meters (21 Dec)
@@ -12,6 +13,7 @@ import './styles/kinetic-cards.css' // Kinetic: the RKS card kit in Kinetic colo
 import './styles/kinetic-journey.css' // Kinetic: the RKS booking journey cards in Kinetic colours (21 Dec)
 import './styles/full-width.css' // RKS and Fedrex use the whole screen at any width (Siddharth, 20 Dec); after glass.css so it wins
 import './styles/auth-glass.css' // sign-in pages and the company picker in the glass look (Siddharth, 20 Dec)
+import './styles/app-drift.css' // the sign-in's moving gradient behind every page of RKS, Fedrex and Kinetic (Siddharth, 21 Dec)
 import './styles/motion.css' // RKS animations (Siddharth's 60, 20 Dec); RKS only, off under reduce motion
 import './styles/motion-shell.css'
 import './styles/motion-ops.css'

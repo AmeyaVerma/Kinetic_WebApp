@@ -95,9 +95,9 @@ function slideBetween(from: DOMRect, getTo: () => HTMLElement | null, tries = 30
   window.setTimeout(() => { bar.remove(); to.classList.remove('m-sliding') }, 230)
 }
 
-/** Part C (21 Dec): RKS only, not Fedrex. */
+/** Part C (21 Dec): RKS and Kinetic, not Fedrex (Kinetic added 21 Dec: "add light animations to kinetic as well, just like rks"). */
 function rksMotionOn(): boolean {
-  return motionOn() && document.documentElement.getAttribute('data-tenant') === 'rks'
+  return motionOn() && document.documentElement.getAttribute('data-tenant') !== 'fedrex'
 }
 
 /** C2: after Previous page / Next page, the table those buttons page fades its rows in. */

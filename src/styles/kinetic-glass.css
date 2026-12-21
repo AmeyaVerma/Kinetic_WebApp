@@ -91,10 +91,10 @@ html[data-tenant='kinetic'] :is(.bk-chip, .ops-chip, .ops-tag, .bk-role, .bk-adm
 html[data-tenant='kinetic'] .metric-card { border-radius: var(--r-card); }
 html[data-tenant='kinetic']:not(.dark) main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):not(.absolute):not(.fixed) { box-shadow: var(--sh); }
 html[data-tenant='kinetic'].dark main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) {
-  background-color: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.13);
+  background-color: var(--glass-tint);
+  border-color: var(--glass-edge);
 }
-html[data-tenant='kinetic'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *) { border-color: rgba(255, 255, 255, 0.15); }
+html[data-tenant='kinetic'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *) { border-color: var(--glass-edge-strong); }
 /* ── Buttons: primary blue; in dark the main page button is the blue to red gradient ── */
 html[data-tenant='kinetic'] .ops-btn-primary, html[data-tenant='kinetic'] .bk-btn-primary { color: #FFFFFF; }
 html[data-tenant='kinetic'].dark .ops-btn { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); }

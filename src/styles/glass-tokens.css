@@ -1,0 +1,9 @@
+/* One set of glass values for all three companies (Siddharth, 21 Dec: "the transparency is same as the rks and fedrex screens").
+   glass.css (RKS), fedrex-glass.css and the generated kinetic-glass.css read these, so the three cannot drift apart.
+   The values are RKS's own: white 4% over the page in dark mode, a 13% white edge (15% on figure cards), 8% on hover. */
+:root {
+  --glass-tint: rgba(255, 255, 255, 0.04);
+  --glass-tint-hover: rgba(255, 255, 255, 0.08);
+  --glass-edge: rgba(255, 255, 255, 0.13);
+  --glass-edge-strong: rgba(255, 255, 255, 0.15);
+}
