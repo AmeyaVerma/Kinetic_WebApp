@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { BlDocument, blFrontSheetCount } from '../../lib/pdf/templates/BlFrontSheet'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
 import { timeAt } from '../../lib/klClock'
+import { loadSignProblem } from '../../pages/kinetic/klRelease'
 
 /**
  * Signed and Surrender stamp, the two PIN-gated actions.
@@ -106,9 +107,10 @@ export function SigningPanel({
     setNote(null)
     try {
       // Signing an Original, its scan copy and the surrender stamp all release the cargo: refused while a Tax Invoice is unpaid
-      // (an Admin can override with a reason on the Invoicing tab).
-      const { data: held } = await supabase.rpc('release_blocked_reason', { p_booking: bookingId, p_ff: null })
-      if (held) throw new Error(String(held))
+      // (an Admin can override with a reason on the Invoicing tab). 2460: on Kinetic NVOCC the BL must be issued first, and needs
+      // the tax invoice raised and paid (bl_sign_problem); elsewhere, and before 2460 runs, main's rule as before.
+      const held = await loadSignProblem(bookingId, blNumber)
+      if (held) throw new Error(held)
       // Render the unsigned document, then let the server composite onto it.
       const blob = await pdf(<BlDocument snapshot={snapshot} />).toBlob()
       const base64 = await blobToBase64(blob)

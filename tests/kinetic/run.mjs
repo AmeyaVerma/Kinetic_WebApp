@@ -62,3 +62,10 @@ try {
   execSync(`npx rolldown tests/kinetic/slot.test.mjs --format cjs --platform node --file ${slotOut}`, { stdio: 'pipe' })
   execSync(`node ${slotOut}`, { stdio: 'inherit' })
 } finally { rmSync(slotOut, { force: true }) }
+
+// Surrender tracker order and lists (2460).
+const surrOut = 'tests/kinetic/_surrender.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/surrender.test.mjs --format cjs --platform node --file ${surrOut}`, { stdio: 'pipe' })
+  execSync(`node ${surrOut}`, { stdio: 'inherit' })
+} finally { rmSync(surrOut, { force: true }) }

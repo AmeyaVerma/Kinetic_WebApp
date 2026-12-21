@@ -1,5 +1,8 @@
 import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from './KlState'
+import { sortSurrenders, type SurrenderState } from './klSurrenderRules'
+
+export { sortSurrenders, surrenderView, type SurrenderState, type SurrenderView } from './klSurrenderRules'
 
 /**
  * P5 data for the release gate (K06), BL and manifest (K14) and the DO desk (K15). The gate is main's release rule
@@ -196,4 +199,58 @@ export function igmRows(bls: KlBl[]): Record<string, string>[] {
     'Line no': String(i + 1), 'HBL no': b.blNumber ?? '', Booking: b.bookingRef, Consignee: b.customer ?? '', Vessel: b.vessel ?? '', 'Port of discharge': b.pod ?? '',
     'Line IGM no': b.manifestRef ?? '', 'IGM date': b.manifestDate ?? '',
   }))
+}
+
+// ── BL release control and surrender tracker (2460) ─────────────────────────────────────────────────────────────────
+/**
+ * What still holds an Original or telex release BL on this booking, from the server (2460 kl_bl_release_problem), or null when
+ * it may go out. `missing` when 2460 is not run yet: the screen then holds nothing extra and the server keeps main's rule.
+ */
+export async function loadBlReleaseProblem(bookingId: string): Promise<{ problem: string | null; missing: boolean; error: string | null }> {
+  const r = await klRpc('kl_bl_release_problem', { p_booking: bookingId })
+  return { problem: r.missing ? null : ((r.data as string | null) ?? null), missing: r.missing, error: r.error }
+}
+
+/**
+ * What holds signing an Original or stamping a Surrender BL (2460 bl_sign_problem). Before 2460 runs, falls back to main's
+ * release_blocked_reason, which is what the signing panel asked until now.
+ */
+export async function loadSignProblem(bookingId: string, blNumber: string): Promise<string | null> {
+  const r = await klRpc('bl_sign_problem', { p_booking: bookingId, p_bl_number: blNumber })
+  if (!r.missing) return r.error ?? ((r.data as string | null) ?? null)
+  const { data, error } = await supabase.rpc('release_blocked_reason', { p_booking: bookingId, p_ff: null })
+  return error ? error.message : ((data as string | null) ?? null)
+}
+
+export interface SurrenderRow {
+  blId: string; blNumber: string | null; blType: string; blStatus: string; issuedAt: string | null; bookingId: string; bookingRef: string
+  direction: string; customer: string | null; pol: string | null; pod: string | null; vessel: string | null; etd: string | null; eta: string | null
+  podAgent: string | null; surrenderedAt: string | null; how: string; oblReturnedBy: string | null
+  sentAt: string | null; sentBy: string | null; sentNote: string | null; confirmedAt: string | null; confirmedBy: string | null; confirmedNote: string | null
+  doNo: string | null; problem: string | null; state: SurrenderState
+}
+
+export async function loadSurrenderBoard(): Promise<{ rows: SurrenderRow[]; missing: boolean; error: string | null }> {
+  const r = await klRpc('kl_surrender_board', {})
+  if (r.missing) return { rows: [], missing: true, error: null }
+  if (r.error) return { rows: [], missing: false, error: r.error }
+  type R = {
+    bl_id: string; bl_number: string | null; bl_type: string; bl_status: string; issued_at: string | null; booking_id: string; booking_ref: string
+    direction: string; customer: string | null; pol: string | null; pod: string | null; vessel: string | null; etd: string | null; eta: string | null
+    pod_agent: string | null; surrendered_at: string | null; how: string; obl_returned_by: string | null; sent_at: string | null; sent_by: string | null
+    sent_note: string | null; confirmed_at: string | null; confirmed_by: string | null; confirmed_note: string | null; do_no: string | null
+    problem: string | null; state: SurrenderState
+  }
+  const rows = ((r.data ?? []) as R[]).map((x) => ({
+    blId: x.bl_id, blNumber: x.bl_number, blType: x.bl_type, blStatus: x.bl_status, issuedAt: x.issued_at, bookingId: x.booking_id,
+    bookingRef: x.booking_ref, direction: x.direction, customer: x.customer, pol: x.pol, pod: x.pod, vessel: x.vessel, etd: x.etd, eta: x.eta,
+    podAgent: x.pod_agent, surrenderedAt: x.surrendered_at, how: x.how, oblReturnedBy: x.obl_returned_by, sentAt: x.sent_at, sentBy: x.sent_by,
+    sentNote: x.sent_note, confirmedAt: x.confirmed_at, confirmedBy: x.confirmed_by, confirmedNote: x.confirmed_note, doNo: x.do_no,
+    problem: x.problem, state: x.state,
+  }))
+  return { rows: sortSurrenders(rows), missing: false, error: null }
+}
+
+export async function setSurrenderStep(blId: string, step: 'obl_returned' | 'sent' | 'confirmed', done: boolean, note?: string): Promise<string | null> {
+  return (await klRpc('kl_set_surrender_step', { p_bl: blId, p_step: step, p_done: done, p_note: note?.trim() || null })).error
 }
