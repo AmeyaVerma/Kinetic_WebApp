@@ -21,6 +21,7 @@ import { OpsReleaseHold } from './OpsReleaseHold'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
 import { loadBlPending, type BlPendingRow } from '../../lib/blPending'
 import { OpsBookingsJourney, type JourneyKey } from './OpsBookingsJourney'
+import { useOdexFiling } from './OdexFiling'
 import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
 import { bookingDraftFrom, loadEnquiry } from '../../lib/enquiries'
 import { reloadedHere } from '../../lib/arrival'
@@ -158,6 +159,8 @@ export function OpsBookings() {
   useEffect(() => { if (rksCo) void loadBlPending().then((r) => { if (!r.error) setBlRows(r.rows) }) }, [rksCo])
   const [releaseRows, setReleaseRows] = useState<ReleaseHoldRow[] | undefined>(undefined)
   useEffect(() => { if (rksCo) void loadReleaseHold().then((r) => { if (!r.error) setReleaseRows(r.rows) }) }, [rksCo])
+  // Ameya (21 Dec): imports to be filed on Odex, from 11 days before ETA at POD until "Filed on Odex" is ticked (hero card, RKS only)
+  const odexDue = useOdexFiling(rksCo)
   const blN = blRows?.length
   const releaseN = releaseRows?.length
   // stable, so the lists do not reload on every render (their load depends on onCount)
@@ -418,7 +421,7 @@ export function OpsBookings() {
       {/* 20 Dec (Ameya picked Option C, without the boat): at RKS the six counts are cards in the hero, each opening its list */}
       {rksCo && <OpsBookingsJourney open={rows ? counts.get('open') ?? 0 : undefined} arriving={rows ? counts.get('arriving') ?? 0 : undefined}
         hold={rows ? counts.get('hold') ?? 0 : undefined} line={rows ? counts.get('line') ?? 0 : undefined} blRows={blRows} releaseRows={releaseRows}
-        active={journeyActive} onOpen={openJourney} />}
+        odex={odexDue} active={journeyActive} onOpen={openJourney} />}
       {savedNote && <p className="ops-note">{savedNote}</p>}
       {view === 'line' && <p className="ops-cap" data-testid="line-pending-rule">Open sea bookings with no line booking number yet. Closed and cancelled bookings are left out. A booking leaves this list once its Line booking no. is saved in Shipment details.</p>}
       {view === 'sailing' && <p className="ops-cap" data-testid="sailing-rule">Imports not yet arrived whose vessel leaves the origin port (POL ETD) this week, {fmtDay(weekOf().from)} to {fmtDay(weekOf().to)}.</p>}

@@ -12,6 +12,7 @@ import { MnrChip } from '../rks-booking/mnrUi'
 import { RateTile, type AttentionRow, type Base, type Fx } from './OpsHome'
 import { FxRateCard } from './FxRateCard'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
+import { OdexFilingCard, useOdexFiling } from './OdexFiling'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -39,6 +40,7 @@ export function RksAdminHome(p: {
   }, [])
   const zoho = useZohoLate()
   const freightDue = useFreightNotRaised()
+  const odexDue = useOdexFiling()
   const today = todayIso()
   const days = weekDays()
 
@@ -131,8 +133,17 @@ export function RksAdminHome(p: {
         </Card>
       </div>
 
-      {/* Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet; the five most overdue, the rest on Invoicing */}
-      <FreightNotRaisedCard data={freightDue} compact />
+      {/* Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet; the five most overdue, the rest on Invoicing.
+          Beside it (Ameya, 21 Dec: the freight card "doesnt need so much space"): imports to be filed on Odex, same 11-day rule, until
+          "Filed on Odex" is ticked in Lifecycle. Either card takes the full width when the other is hidden. */}
+      {freightDue === null || odexDue === null ? (
+        <><FreightNotRaisedCard data={freightDue} compact /><OdexFilingCard data={odexDue} /></>
+      ) : (
+        <div className="m-stagger grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <FreightNotRaisedCard data={freightDue} compact className="min-w-0 h-full" />
+          <OdexFilingCard data={odexDue} className="min-w-0 h-full" />
+        </div>
+      )}
 
       <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>

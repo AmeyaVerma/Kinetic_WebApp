@@ -14,7 +14,7 @@ export const STAGES = ['Booked', 'Sailed', 'On board', 'Arrived', 'Delivered'] a
 
 /** Which stage a ticked step puts the booking in (1 Sailed, 2 On board, 3 Arrived, 4 Delivered). */
 const STAGE_OF: Record<string, number> = {
-  imp_on_board: 1, imp_pol_eta: 2, imp_job_order: 2, imp_odex: 2, imp_arrival_notice: 2, imp_do_received: 2,
+  imp_on_board: 1, imp_pol_eta: 2, imp_job_order: 2, imp_odex_filing: 2, imp_odex: 2, imp_arrival_notice: 2, imp_do_received: 2,
   imp_discharged: 3, imp_fpod_arrived: 3, imp_do_release_cha: 3, imp_port_in: 3, imp_port_out: 3, imp_cfs_in: 3, imp_cfs_out: 4, imp_empty_drop: 4, imp_close: 4,
   exp_sailed: 1, exp_bl_released: 2, exp_pre_alert: 2, exp_close: 4,
 }
