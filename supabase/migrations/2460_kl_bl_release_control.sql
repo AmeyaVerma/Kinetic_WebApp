@@ -9,7 +9,7 @@
 --      * An Admin release with a reason (release_overrides, the existing "Ask Admin to release" flow, 1006) opens it.
 --      * Any unpaid Tax Invoice on the booking holds it (names the invoices, no amounts).
 --      * Every NVOCC booking (export, import and cross trade; Siddharth 21 Dec 8:51 PM: "Imports too") also needs a Tax Invoice
---        raised: no invoice = not paid. The DO desk keeps its own check (kl_do_problem, unchanged here).
+--        raised: no invoice = not paid. The import DO now follows the same rule (part 4, his call 21 Dec 9:11 PM).
 --    Other companies (RKS, Fedrex): returns main's release_blocked_reason unchanged.
 -- 2. Where it bites (Kinetic House BLs only):
 --      * kl_guard_bl_paid (new trigger on bls): a non-Draft House BL cannot be Issued or Released, or switched to another type
@@ -281,3 +281,37 @@ begin
 end $$;
 revoke all on function public.kl_surrender_board() from public, anon;
 grant execute on function public.kl_surrender_board() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. Import DO waits for payment too (Siddharth 21 Dec, 9:11 PM call: "import DO should wait until all the invoices for that
+--    booking are paid for ... unless an admin approves it"). Same rule as the BL above (a tax invoice raised, none unpaid, or an
+--    Admin release with a reason), plus no unpaid draft (Proforma) made in the ERP. Admin can still cancel a DO (kl_void_do).
+--    Was: release_blocked_reason only, so a DO could go out with no invoice raised. Everything else as live (1006).
+-- ---------------------------------------------------------------------------
+create or replace function public.kl_do_problem(p_booking uuid) returns text
+language plpgsql stable security definer set search_path to 'public' as $$
+declare b record; c record; v text; n integer;
+begin
+  select x.id, x.tenant_id, x.module, x.direction, x.cancelled, x.voided into b from public.bookings x where x.id = p_booking;
+  if not found or b.tenant_id <> public.auth_tenant_id() or not public.kl_tenant(b.tenant_id) or b.module <> 'nvocc' then return 'Booking not found.'; end if;
+  if b.direction <> 'Import' then return 'A delivery order is for import bookings.'; end if;
+  if coalesce(b.cancelled, false) or coalesce(b.voided, false) then return 'The booking is cancelled.'; end if;
+  v := public.kl_bl_release_problem(p_booking);  -- 2460 (was release_blocked_reason)
+  if v is not null then return replace(v, 'The Original or telex release BL goes out', 'The DO goes out'); end if;
+  if not exists (select 1 from public.release_overrides o where o.booking_id = p_booking and o.tenant_id = b.tenant_id) then
+    select count(*) into n from public.invoices i
+     where i.booking_id = p_booking and i.tenant_id = b.tenant_id and i.type = 'AR' and i.made_in_erp and i.doc_kind = 'Proforma'
+       and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Paid') and i.paid_at is null and coalesce(i.zoho_status, '') <> 'Paid'
+       and i.deleted_at is null and not coalesce(i.is_test, false);
+    if n > 0 then
+      return n || case when n = 1 then ' draft invoice is' else ' draft invoices are' end || ' not paid yet. The DO goes out once every invoice on the booking is paid. Only an Admin can release it earlier, with a reason.';
+    end if;
+  end if;
+  select * into c from public.kl_do_checks where booking_id = p_booking;
+  if not (c.hbl_surrendered_at is not null or exists (select 1 from public.bls l where l.booking_id = p_booking and l.role = 'House'
+            and l.status <> 'Cancelled' and (l.status = 'Released' or l.bl_type in ('Seaway', 'Surrender', 'RFS')))) then
+    return 'The HBL is not released, surrendered or seaway yet.';
+  end if;
+  if c.line_do_received_at is null then return 'The line''s DO has not been received yet.'; end if;
+  return null;
+end $$;

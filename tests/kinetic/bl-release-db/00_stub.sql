@@ -17,6 +17,7 @@ create table invoices (id uuid primary key default gen_random_uuid(), tenant_id 
 create table release_overrides (id uuid primary key default gen_random_uuid(), tenant_id uuid, booking_id uuid, ff_shipment_id uuid, reason text, approved_by text, approved_at timestamptz default now());
 create table approvals (id uuid primary key default gen_random_uuid(), tenant_id uuid, entity_type text, entity_id text, booking_id uuid, entity_ref text, summary text, requested_by text, status text, payload jsonb);
 create table kl_delivery_orders (id uuid primary key default gen_random_uuid(), booking_id uuid, do_no text, voided_at timestamptz);
+create table kl_do_checks (booking_id uuid primary key, tenant_id uuid, hbl_surrendered_at timestamptz, line_do_received_at timestamptz, ooc_at timestamptz);
 create table audit_log (tenant_id uuid, table_name text, record_id uuid, action text, actor_id uuid, actor_role text, old_data jsonb, new_data jsonb, device text);
 create function auth_tenant_id() returns uuid language sql stable as $$ select nullif(current_setting('t.tenant', true), '')::uuid $$;
 create function auth_role() returns text language sql stable as $$ select 'admin' $$;
