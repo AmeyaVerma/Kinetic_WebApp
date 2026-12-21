@@ -85,7 +85,7 @@ export function CfsJobOrdersPage() {
               <Td><span className={late ? 'font-semibold text-er' : ''}>{fmtDate(j.eta)}</span></Td>
               <Td>
                 <span className="inline-flex items-center gap-1.5"><Chip tone={j.hold ? 'amber' : stageTone(s)}>{j.hold ? 'On hold' : s}</Chip></span>
-                {isLive(j) && <span className="mt-1.5 flex items-center gap-2" title={`Stop ${k} of 6 on the road`}><span className="block h-[5px] w-[64px] overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full" style={{ width: `${(k / 6) * 100}%`, background: 'linear-gradient(90deg, var(--fx-coral), var(--fx-amber))' }} /></span><span className="text-[12px] text-mut">{k} of 6</span></span>}
+                {isLive(j) && <span className="mt-1.5 flex items-center gap-2" title={`Stop ${k} of 6 on the road`}><span className="block h-[5px] w-[64px] overflow-hidden rounded-full bg-line"><span className="fx-move-grad block h-full rounded-full" style={{ width: `${(k / 6) * 100}%`, background: 'linear-gradient(90deg, var(--fx-coral), var(--fx-amber), var(--fx-coral))', backgroundSize: '200% 100%' }} /></span><span className="text-[12px] text-mut">{k} of 6</span></span>}
               </Td>
             </Tr>
           )

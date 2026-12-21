@@ -33,6 +33,7 @@ import { NoDuesBanner } from './NoDuesBanner'
 import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
 import { BackToTop, TopBanners, useStickyHeadShadow } from './MotionExtras'
 import { fullWidthShell } from './shellPrefs'
+import { FedrexHeroArt } from './FedrexHeroArt'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
@@ -159,7 +160,7 @@ export function Layout() {
       {!glass && <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
         {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}>{kind === 'fedrex' ? <FedrexTopNav /> : <RksTopNav />}</div>}
-        {glass && user && <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}><div ref={setHeroEl} className="rks-hero-slot" /></section>}
+        {glass && user && <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}>{kind === 'fedrex' && <FedrexHeroArt />}<div ref={setHeroEl} className="rks-hero-slot" /></section>}
         {user && !glass && <RksTopbar user={user} />}
         {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {rksLook && !previewAs && <KycBanner />}
