@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -9,6 +11,8 @@ import { gstinOffline } from '../../lib/gstinAutofill'
 import { useCfsTenant, useRows, fmtDate } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Select, Table, Td, Tr } from '../../components/cfs/ui'
 import { useBackState } from '../../lib/backState'
+import { CustomerTariff } from './CustomerTariff'
+import { useAccess } from '../../lib/access'
 
 /**
  * Fedrex masters the RKS way (21 Dec 2026): every customer, vendor, CHA / shipper / consignee, shipping line and vessel can be opened and edited,
@@ -29,18 +33,18 @@ const party: F[] = [
   { k: 'contact_person', label: 'Contact person' }, { k: 'email', label: 'Email' }, { k: 'phone', label: 'Phone' },
   { k: 'payment_terms', label: 'Credit days', kind: 'num' }, { k: 'firm_type', label: 'Firm type', kind: 'select', opts: FIRM }, { k: 'msme_no', label: 'MSME / Udyam no.' },
 ]
-export const MASTERS: Record<MasterTable, { noun: string; title: string; fields: F[]; cols: { k: string; label: string; right?: boolean }[]; search: string[]; activeKey: 'status' | 'active' }> = {
+export const MASTERS: Record<MasterTable, { noun: string; title: string; fields: F[]; cols: { k: string; label: string; right?: boolean }[]; search: string[]; activeKey: 'status' | 'active'; hint?: string }> = {
   cfs_customers: { noun: 'customer', title: 'Customers', activeKey: 'status', search: ['name', 'legal_name', 'gstin', 'pan', 'city', 'code'],
     fields: [...party, { k: 'tds_section', label: 'TDS section they cut' }, { k: 'iec', label: 'IEC', upper: true }, { k: 'notes', label: 'Notes', kind: 'area', wide: true }, { k: 'status', label: 'Status', kind: 'select', opts: STATUS }],
     cols: [{ k: 'name', label: 'Customer' }, { k: 'gstin', label: 'GSTIN' }, { k: 'city', label: 'City' }, { k: 'state', label: 'State' }, { k: 'payment_terms', label: 'Credit days', right: true }, { k: 'status', label: 'Status' }] },
-  cfs_vendors: { noun: 'vendor', title: 'Vendors', activeKey: 'status', search: ['name', 'legal_name', 'gstin', 'pan', 'city', 'code'],
+  cfs_vendors: { noun: 'vendor', title: 'Vendors', hint: 'On purchase bills', activeKey: 'status', search: ['name', 'legal_name', 'gstin', 'pan', 'city', 'code'],
     fields: [...party, { k: 'tds_section', label: 'TDS section' }, { k: 'tds_pct', label: 'TDS %', kind: 'num' }, { k: 'bank_name', label: 'Bank' }, { k: 'bank_account', label: 'Account no.' }, { k: 'bank_ifsc', label: 'IFSC', upper: true }, { k: 'notes', label: 'Notes', kind: 'area', wide: true }, { k: 'status', label: 'Status', kind: 'select', opts: STATUS }],
     cols: [{ k: 'name', label: 'Vendor' }, { k: 'gstin', label: 'GSTIN' }, { k: 'tds_section', label: 'TDS' }, { k: 'tds_pct', label: 'TDS %', right: true }, { k: 'city', label: 'City' }, { k: 'status', label: 'Status' }] },
-  cfs_parties: { noun: 'CHA, shipper or consignee', title: 'CHA, shipper, consignee', activeKey: 'active', search: ['name', 'kind', 'address', 'gstin'],
+  cfs_parties: { noun: 'CHA, shipper or consignee', title: 'CHA, shipper, consignee', hint: 'Picked on the job order', activeKey: 'active', search: ['name', 'kind', 'address', 'gstin'],
     fields: [{ k: 'kind', label: 'Kind', kind: 'select', opts: ['cha', 'shipper', 'consignee'] }, { k: 'name', label: 'Name', wide: true }, { k: 'address', label: 'Address', kind: 'area', wide: true }, { k: 'gstin', label: 'GSTIN', upper: true }, { k: 'pan', label: 'PAN', upper: true }, { k: 'active', label: 'In use', kind: 'bool' }],
     cols: [{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind' }, { k: 'gstin', label: 'GSTIN' }, { k: 'address', label: 'Address' }] },
-  cfs_lines: { noun: 'shipping line', title: 'Shipping lines', activeKey: 'active', search: ['name'], fields: [{ k: 'name', label: 'Shipping line', wide: true }, { k: 'active', label: 'In use', kind: 'bool' }], cols: [{ k: 'name', label: 'Shipping line' }] },
-  cfs_vessels: { noun: 'vessel', title: 'Vessels', activeKey: 'active', search: ['name'], fields: [{ k: 'name', label: 'Vessel', wide: true }, { k: 'active', label: 'In use', kind: 'bool' }], cols: [{ k: 'name', label: 'Vessel' }] },
+  cfs_lines: { noun: 'shipping line', title: 'Shipping lines', hint: 'Picked on the job order', activeKey: 'active', search: ['name'], fields: [{ k: 'name', label: 'Shipping line', wide: true }, { k: 'active', label: 'In use', kind: 'bool' }], cols: [{ k: 'name', label: 'Shipping line' }] },
+  cfs_vessels: { noun: 'vessel', title: 'Vessel names', hint: 'Names only; dates are on Vessels and voyages', activeKey: 'active', search: ['name'], fields: [{ k: 'name', label: 'Vessel', wide: true }, { k: 'active', label: 'In use', kind: 'bool' }], cols: [{ k: 'name', label: 'Vessel' }] },
 }
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\b(pvt|private|ltd|limited|llp|co|company|the)\b/g, '').replace(/[^a-z0-9]/g, '')
 
@@ -101,7 +105,8 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
   const isNew = !row.id
   const [f, setF] = useState<Row>(() => ({ ...(isNew ? (m.activeKey === 'status' ? { status: 'Active' } : { active: true }) : {}), ...(isNew && table === 'cfs_parties' ? { kind: 'cha' } : {}), ...row }))
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'details' | 'money'>('details')
+  const [tab, setTab] = useState<'details' | 'money' | 'tariff'>('details')
+  const access = useAccess()
   const ro = !canEdit
   const dup = useMemo(() => {
     const n = norm(f.name); const g = String(f.gstin ?? '').trim().toUpperCase()
@@ -151,15 +156,16 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
   }
   const money = table === 'cfs_customers' || table === 'cfs_vendors'
   return (
-    <Modal open onClose={onClose} title={isNew ? `New ${m.noun}` : String(row.name ?? '')} subtitle={isNew ? (admin ? 'Saved at once.' : 'Usable at once; an Admin looks at new entries afterwards.') : [row.added_by_name ? `Added by ${row.added_by_name}${row.added_at ? ` on ${fmtDate(String(row.added_at))}` : ''}` : null, row.zoho_id && String(row.zoho_id).startsWith('ERP-') ? 'Added in ERP' : row.zoho_id ? 'From Zoho' : null].filter(Boolean).join(' · ') || undefined}
+    <Modal open wide={tab === 'tariff'} onClose={onClose} title={isNew ? `New ${m.noun}` : String(row.name ?? '')} subtitle={isNew ? (admin ? 'Saved at once.' : 'Usable at once; an Admin looks at new entries afterwards.') : [row.added_by_name ? `Added by ${row.added_by_name}${row.added_at ? ` on ${fmtDate(String(row.added_at))}` : ''}` : null, row.zoho_id && String(row.zoho_id).startsWith('ERP-') ? 'Added in ERP' : row.zoho_id ? 'From Zoho' : null].filter(Boolean).join(' · ') || undefined}
       footer={<div className="flex w-full items-center gap-2">{!isNew && admin && <Button variant="secondary" onClick={() => void remove()}>Remove</Button>}<span className="ml-auto" /><Button variant="secondary" onClick={onClose}>Close</Button>{canEdit && tab === 'details' && <Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>}</div>}>
-      {!isNew && money && <div className="mb-3 flex gap-2 text-[13px]"><button type="button" className={`rounded-full px-3 py-1 ${tab === 'details' ? 'bg-hov font-semibold' : 'text-mut'}`} onClick={() => setTab('details')}>Details</button><button type="button" className={`rounded-full px-3 py-1 ${tab === 'money' ? 'bg-hov font-semibold' : 'text-mut'}`} onClick={() => setTab('money')}>{table === 'cfs_customers' ? 'Invoices and statement' : 'Bills and payments'}</button></div>}
+      {!isNew && money && <div className="mb-3 flex gap-2 text-[13px]"><button type="button" className={`rounded-full px-3 py-1 ${tab === 'details' ? 'bg-hov font-semibold' : 'text-mut'}`} onClick={() => setTab('details')}>Details</button><button type="button" className={`rounded-full px-3 py-1 ${tab === 'money' ? 'bg-hov font-semibold' : 'text-mut'}`} onClick={() => setTab('money')}>{table === 'cfs_customers' ? 'Invoices and statement' : 'Bills and payments'}</button>{table === 'cfs_customers' && access.can('cfs.tariffs.view') && <button type="button" className={`rounded-full px-3 py-1 ${tab === 'tariff' ? 'bg-hov font-semibold' : 'text-mut'}`} onClick={() => setTab('tariff')}>Tariff</button>}</div>}
       <ErrorLine msg={err} />
       {tab === 'details' && <>
         {dup && <Note tone="amber">This looks like {String(dup.name)}{dup.gstin ? ` (GSTIN ${dup.gstin})` : ''}, already in the list. Check before saving a second one.</Note>}
         <div className="grid gap-4 sm:grid-cols-2">{m.fields.map(field)}</div>
       </>}
       {tab === 'money' && !isNew && <PartyMoney table={table} id={String(row.id)} />}
+      {tab === 'tariff' && !isNew && <CustomerTariff customer={{ id: String(row.id), name: String(row.name ?? '') }} canEdit={access.can('cfs.tariffs.use')} />}
     </Modal>
   )
 }
@@ -222,19 +228,56 @@ export function MastersHub({ onOpen }: { onOpen: (tab: string) => void }) {
     return [...lists.flatMap(({ t, r }) => r.rows.filter((x) => String(x.name ?? '').toLowerCase().includes(s) || String(x.gstin ?? '').toLowerCase().includes(s)).map((x) => ({ x, tab: tabOf[t], what: MASTERS[t].noun }))),
       ...charges.rows.filter((x) => String(x.name ?? '').toLowerCase().includes(s)).map((x) => ({ x, tab: 'charges', what: 'charge' }))].slice(0, 30)
   }, [q, lists.map((l) => l.r.rows.length).join(','), charges.rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  const voy = useRows<Row>('cfs_voyages', { select: 'id', limit: 5000 })
+  const tar = useRows<Row>('cfs_tariffs', { select: 'id, customer_id, status', limit: 5000 })
+  const look = useRows<Row>('cfs_lookups', { select: 'id', limit: 2000 })
+  const card = (k: string): HubCard | null => {
+    const l = lists.find((x) => tabOf[x.t] === k)
+    if (l) return { key: k, title: MASTERS[l.t].title, n: l.r.rows.length, rev: l.r.rows.filter((x) => x.review_status === 'review').length, note: l.t === 'cfs_customers' ? `${new Set(tar.rows.filter((t) => t.status === 'active' && t.customer_id).map((t) => t.customer_id)).size} with a tariff · ${l.r.rows.filter((x) => !x.gstin).length} without GSTIN` : MASTERS[l.t].hint }
+    if (k === 'charges') return { key: k, title: 'Charges', n: charges.rows.length, rev: charges.rows.filter((x) => x.review_status === 'review').length, note: 'Items on invoices, tariffs and bills, with GST' }
+    if (k === 'tariffs') return { key: k, title: 'Tariffs', n: tar.rows.filter((t) => t.status === 'active').length, rev: 0, note: 'All customer tariffs in one list' }
+    if (k === 'voyages') return { key: k, title: 'Vessels and voyages', n: voy.rows.length, rev: 0, note: 'ETA, ETB and IGM per vessel-voyage', path: '/cfs/vessels' }
+    if (k === 'lists') return { key: k, title: 'Lists', n: look.rows.length, rev: 0, note: 'Container sizes, types, cargo and delivery types' }
+    if (k === 'items') return { key: k, title: 'Zoho items', n: 0, rev: 0, note: 'Items read from Zoho' }
+    if (k === 'sync') return { key: k, title: 'Sync log', n: 0, rev: 0, note: 'Zoho refreshes' }
+    return null
+  }
   return (
     <>
       <div className="mb-4 max-w-md"><Input placeholder="Search every master (name or GSTIN)" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {hits.length > 0 && <Card className="mb-4" pad={false}><Table head={['Name', 'Master']}>{hits.map((h, i) => <Tr key={i} onClick={() => onOpen(h.tab)}><Td bold>{String(h.x.name)}</Td><Td>{h.what}</Td></Tr>)}</Table></Card>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[...lists.map(({ t, r }) => ({ key: tabOf[t], title: MASTERS[t].title, n: r.rows.length, rev: r.rows.filter((x) => x.review_status === 'review').length, gap: t === 'cfs_customers' ? r.rows.filter((x) => !x.gstin).length : 0 })),
-          { key: 'charges', title: 'Charges', n: charges.rows.length, rev: charges.rows.filter((x) => x.review_status === 'review').length, gap: 0 }].map((c) => (
-          <button key={c.key} type="button" onClick={() => onOpen(c.key)} className="rounded-[14px] border border-line bg-card p-4 text-left hover:bg-hov">
-            <div className="text-[13px] text-mut">{c.title}</div><div className="mt-1 text-[24px] font-semibold">{c.n.toLocaleString('en-IN')}</div>
-            <div className="mt-1 flex flex-wrap gap-1.5">{c.rev > 0 && <Chip tone="amber" dot={false}>{c.rev} to review</Chip>}{c.gap > 0 && <Chip tone="gray" dot={false}>{c.gap} without GSTIN</Chip>}</div>
-          </button>
-        ))}
+      {/* Change 7 (21 Dec): the RKS masters page: lists in folding groups, each list opens with its count; a customer opens with its tariff */}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {GROUPS.map((g) => <HubGroup key={g.label} label={g.label} items={g.items.map((k) => card(k)).filter((c): c is HubCard => !!c)} onOpen={onOpen} />)}
       </div>
     </>
   )
 }
+
+const GROUPS: { label: string; items: string[] }[] = [
+  { label: 'Customers and vendors', items: ['customers', 'vendors'] },
+  { label: 'CHA, shipper and consignee', items: ['parties'] },
+  { label: 'Shipping', items: ['lines', 'vessels', 'voyages'] },
+  { label: 'Billing and tariffs', items: ['charges', 'tariffs', 'items'] },
+  { label: 'Lists and sync', items: ['lists', 'sync'] },
+]
+interface HubCard { key: string; title: string; n: number; rev: number; note?: string; path?: string }
+/** One folding group, like the RKS masters page: the header counts its lists and entries; open, each list shows its count and opens on a click. */
+function HubGroup({ label, items, onOpen }: { label: string; items: HubCard[]; onOpen: (tab: string) => void }) {
+  const [open, setOpen] = useState(true)
+  const total = items.reduce((a, c) => a + c.n, 0); const rev = items.reduce((a, c) => a + c.rev, 0)
+  return (
+    <div className="overflow-hidden rounded-[14px] border border-line bg-card">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-hov">
+        <span><span className="block text-[14.5px] font-semibold text-ink">{label}<span className="ml-2 text-[12px] font-normal text-mut">{items.length} {items.length === 1 ? 'list' : 'lists'}{total ? ` · ${total.toLocaleString('en-IN')} entries` : ''}</span>{rev > 0 && <span className="ml-2"><Chip tone="amber" dot={false}>{rev} to review</Chip></span>}</span><span className="block text-[12px] text-mut">{items.map((c) => c.title).join(', ')}</span></span>
+        <ChevronRight size={16} className={`shrink-0 text-mut transition-transform ${open ? 'rotate-90' : ''}`} />
+      </button>
+      {open && <ul className="border-t border-line">{items.map((c) => (
+        <li key={c.key} className="border-b border-line last:border-0">
+          {c.path ? <Link to={c.path} className="flex items-center justify-between px-4 py-2.5 hover:bg-hov"><HubRow c={c} /></Link>
+            : <button type="button" onClick={() => onOpen(c.key)} className="flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-hov"><HubRow c={c} /></button>}
+        </li>))}</ul>}
+    </div>
+  )
+}
+const HubRow = ({ c }: { c: HubCard }) => (<><span><span className="text-[13.5px] font-medium text-ink">{c.title}{c.n > 0 && <span className="ml-1.5 text-[12px] text-mut">({c.n.toLocaleString('en-IN')})</span>}</span>{c.rev > 0 && <span className="ml-2"><Chip tone="amber" dot={false}>{c.rev} to review</Chip></span>}{c.note && <span className="block text-[12px] text-mut">{c.note}</span>}</span><ChevronRight size={14} className="text-mut" /></>)

@@ -70,7 +70,7 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; lines: TLine[]; addons: TAddon[]; tenant: string; onClose: () => void; onDone: () => void }) {
+export function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; lines: TLine[]; addons: TAddon[]; tenant: string; onClose: () => void; onDone: () => void }) {
   const defs = useRows<Charge>('cfs_charges', { order: 'sort', asc: true })
   const [extra, setExtra] = useState<{ code: string; label: string; rate: string }[]>([])
   const [pick, setPick] = useState('')
@@ -113,7 +113,7 @@ function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; 
   )
 }
 
-function NewTariff({ tenant, customers, onClose, onDone }: { tenant: string; customers: { id: string; name: string }[]; onClose: () => void; onDone: (id: string) => void }) {
+export function NewTariff({ tenant, customers, onClose, onDone }: { tenant: string; customers: { id: string; name: string }[]; onClose: () => void; onDone: (id: string) => void }) {
   const [cust, setCust] = useState('')
   // 20 Dec: a customer added from the picker is used at once, before the list reloads
   const [added, setAdded] = useState<{ id: string; name: string }[]>([]); const [addCust, setAddCust] = useState<string | null>(null)
