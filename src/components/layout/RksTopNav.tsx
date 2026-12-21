@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Download, LogOut } from 'lucide-react'
 import { KL_NAV_GROUPS, klActivePath, type NavItem } from './nav'
@@ -102,6 +102,35 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   )
 }
 
+
+/** Kinetic UI v2 (22 Dec): one glass pill that slides to the menu item you are on (kinetic-v2.css draws it). Kinetic only. */
+function useNavPill(on: boolean, pathname: string) {
+  const nav = useRef<HTMLElement>(null)
+  const pill = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    if (!on) return
+    const place = () => {
+      const n = nav.current, p = pill.current
+      if (!n || !p) return
+      const a = n.querySelector<HTMLElement>(':scope > .rks-nav-link.is-active, :scope > div > .rks-nav-link.is-active')
+      if (!a) { p.style.opacity = '0'; return }
+      const nb = n.getBoundingClientRect(), ab = a.getBoundingClientRect()
+      p.style.transform = `translateX(${ab.left - nb.left + n.scrollLeft}px)`
+      p.style.width = `${ab.width}px`
+      p.style.height = `${ab.height}px`
+      p.style.top = `${ab.top - nb.top}px`
+      p.style.opacity = '1'
+    }
+    place()
+    const raf = requestAnimationFrame(place) // fonts and the group buttons' labels settle a frame later
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    if (ro && nav.current) ro.observe(nav.current)
+    window.addEventListener('resize', place)
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); window.removeEventListener('resize', place) }
+  }, [on, pathname])
+  return { nav, pill }
+}
+
 /** RKS top bar (Ameya's glass design, 20 Dec), full width (Siddharth, 20 Dec):
  *  logo and company switcher in the top-left corner, then the main menu (Finance and Control as dropdowns),
  *  then a compact search and, in the top-right corner, light or dark, warnings, bell and profile.
@@ -113,6 +142,7 @@ export function RksTopNav() {
   // Kinetic (21 Dec): the bar is drawn from Kinetic's own menu (KL_NAV), so NVOCC bookings, Fleet, Free days & M&R, Documents and
   // Enquiries are on it. Home, Sales, NVOCC and Freight forwarding show as links; Finance and Control open as menus, as at RKS.
   const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
+  const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
     ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: !['finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
     : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path)) })).filter((g) => g.items.length)
@@ -125,7 +155,8 @@ export function RksTopNav() {
         <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>
-      <nav aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
+      <nav ref={navRef} aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
+        {kind === 'kinetic' && <span ref={pill} aria-hidden="true" className="kl-nav-pill" />}
         {groups.map((g) => (g.inline || !g.title || g.items.length === 1)
           ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}</NavLink>)
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
