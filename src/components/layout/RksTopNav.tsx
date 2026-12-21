@@ -6,6 +6,7 @@ import { useRksNav, RKS_NAV_GROUPS, rksNavRank } from './RksSidebar'
 import { RksGlassLogo } from './RksGlassLogo'
 import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
+import { MyTodos } from './MyTodos'
 import { RksWarnings } from './RksWarnings'
 import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
@@ -125,6 +126,7 @@ export function RksTopNav() {
       <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
         <RksWarnings />
+        <MyTodos />
         <RksNotifications />
         <ProfileMenu />
       </div>
