@@ -21,6 +21,7 @@ import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { FxPdfButtons, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexBillDoc, fedrexNoteDoc, type FxNote } from '../../lib/cfs/fedrexDoc'
 import { FxInvoiceReports } from './CfsInvoiceReports'
+import { mergeSameItems } from '../../lib/cfs/mergeLines'
 import { useBackState } from '../../lib/backState'
 
 export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string; zoho_ref?: string | null; proforma_no?: string | null; round_off?: number | null; due_date?: string | null; deleted_at?: string | null; delete_reason?: string | null; deleted_invoice_no?: string | null }
@@ -183,7 +184,7 @@ function NoteModal({ invs, bills, onClose, onDone }: { tenant: string; me: strin
     setBusy(true)
     const { error } = await supabase.rpc('cfs_save_note', {
       p_note: { kind, note_no: no.trim(), note_date: date, invoice_id: against === 'invoice' ? i!.id : null, bill_id: against === 'bill' ? b!.id : null, reason: why, reason_code: code, remarks: remarks.trim() || null },
-      p_lines: ls.map((l) => ({ charge_code: l.code || null, description: l.description.trim(), qty: Number(l.qty), rate: Number(l.rate) })),
+      p_lines: mergeSameItems(ls).map((l) => ({ charge_code: l.code || null, description: l.description.trim(), qty: Number(l.qty), rate: Number(l.rate) })),
     })
     setBusy(false)
     if (error) setErr(error.message.includes('duplicate') ? 'That note number is already used.' : error.message); else { toast('Note sent for approval'); onDone() }

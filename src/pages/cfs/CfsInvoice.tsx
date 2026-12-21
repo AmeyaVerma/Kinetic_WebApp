@@ -15,6 +15,7 @@ import type { InvContV, InvFull, InvLineV } from './CfsInvoicePrint'
 import { FxPdfButtons, FxPdfPreview, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexInvoiceDoc, fxLines, fxSummary } from '../../lib/cfs/fedrexDoc'
 import { PayModal } from './jo/Tabs'
+import { mergeSameItems } from '../../lib/cfs/mergeLines'
 import { customerTariff, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
 import { Modal } from '../../components/ui/Modal'
 import { Chip } from '../../components/cfs/ui'
@@ -90,14 +91,14 @@ export function CfsInvoicePage() {
     const boxes = y.rows.filter((r) => r.jo.id === jo.id && (!f.lot || r.c.lot_id === f.lot)).map((r) => r.c)
     const ctx = { lines: tLines.rows, addons: tAdd.rows, defs: defs.rows, storageRate: tariffNow?.storage_rate ?? null, today: todayIso() }
     const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, { ...jo, tariff_id: tid }, ctx) }))
-    setLines(groupServices(res.flatMap((r) => r.s.rows)).map((g) => ({ description: g.description, charge_code: g.code, qty: String(g.qty), rate: g.rate == null ? '' : String(g.rate), note: g.note, mandatory: mandCodes.includes(g.code), container_id: null })))
+    setLines(mergeSameItems(groupServices(res.flatMap((r) => r.s.rows)).map((g) => ({ description: g.description, charge_code: g.code, qty: String(g.qty), rate: g.rate == null ? '' : String(g.rate), note: g.note, mandatory: mandCodes.includes(g.code), container_id: null }))))
     setNotes([...new Set(res.flatMap((r) => r.s.notes))])
     setConts(res.map(({ c, s }, i) => {
       const st = storageDays(c, todayIso()); const sr = s.rows.find((x) => x.code === 'storage_per_day')
       return { id: c.id, sr: i + 1, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.rms ? 'RMS' : c.below25 ? 'Below 25%' : c.above25 ? 'Above 25%' : 'None', weight: c.weight, gate_in: c.cfs_in_date, storage_from: st.from, storage_to: st.to, total_days: st.total || null, storage_charges: sr?.rate != null ? sr.rate * sr.qty : 0 }
     }))
   }
-  const addCharge = () => { const d = defs.rows.find((x) => x.code === addPick); if (!d) return; setLines((p) => [...p, { description: d.name, charge_code: d.code, qty: String(Math.max(1, conts.length || boxesOf().length)), ...rateOf(d.code), mandatory: false, container_id: null }]); setAddPick('') }
+  const addCharge = () => { const d = defs.rows.find((x) => x.code === addPick); if (!d) return; setLines((p) => mergeSameItems([...p, { description: d.name, charge_code: d.code, qty: String(Math.max(1, conts.length || boxesOf().length)), ...rateOf(d.code), mandatory: false, container_id: null }])); setAddPick('') }
 
   // 2440 (RKS way): GST rate per line from the charge master, split per line, total rounded to the rupee with the round-off shown
   const gstOf = (code: string) => { const d = defs.rows.find((x) => x.code === code); return f.gst_mode === 'none' ? 0 : Number(d?.gst_rate ?? 18) }
@@ -108,6 +109,7 @@ export function CfsInvoicePage() {
   const raw = Math.round((sub + cg + sg + ig) * 100) / 100
   const total = Math.round(raw); const roundOff = Math.round((total - raw) * 100) / 100
   const gstSummary = fxSummary(calc)
+  const merged = lines.length !== mergeSameItems(lines).length
   const missingMand = f.jo ? mandCodes.filter((c) => !lines.some((l) => l.charge_code === c)) : []
 
   const save = async () => {
@@ -117,13 +119,14 @@ export function CfsInvoicePage() {
     if (dup) { setErr(`Invoice number ${f.invoice_no} already exists for ${f.partner_code}.`); return }
     if (!party) { setErr('Pick the billing party from the customer list.'); return }
     if (!lines.length) { setErr('The invoice has no lines.'); return }
+    const lines_ = mergeSameItems(lines)
     if (lines.some((l) => !l.description.trim())) { setErr('Every line needs a description.'); return }
     if (missingMand.length) { setErr(`Mandatory: ${missingMand.map(defName).join(', ')}. Use "Draft lines from the tariff".`); return }
     const s = editing && inv ? inv : null
     const { data, error } = await supabase.rpc('cfs_save_invoice', {
       p_invoice: { id: editing ? inv?.id : undefined, proforma_no: f.proforma_no.trim() || null, partner_code: f.partner_code, invoice_no: f.invoice_no.trim(), invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
         cha_name: s ? s.cha_name : jo.cha, consignee_name: s ? s.consignee_name : jo.consignee, vessel: s ? s.vessel : jo.vessel, line_name: s ? s.line_name : jo.line, igm_no: s ? s.igm_no : jo.igm_no, igm_date: s ? s.igm_date : jo.igm_date, item_no: s ? s.item_no : jo.item_no, boe_no: s ? s.boe_no : jo.boe_no, boe_date: s ? s.boe_date : jo.boe_date, item_desc: s ? s.item_desc : jo.cargo_desc },
-      p_lines: lines.map((l) => ({ description: l.description, uom: uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
+      p_lines: lines_.map((l) => ({ description: l.description, uom: uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
       p_containers: conts.map((c) => ({ container_id: c.id, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
     })
     if (error) { setErr(error.message.includes('duplicate') ? `Invoice number ${f.invoice_no} already exists for ${f.partner_code}.` : error.message); return }
@@ -232,7 +235,7 @@ export function CfsInvoicePage() {
           <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-[13.5px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-3">Service</th><th>Qty</th><th>Rate</th><th>GST</th><th className="text-right">Taxable</th><th className="text-right">Total</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => { const up = (k: keyof DLine, v: string) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === 'rate' ? { note: '' } : {}) } : x)))
               return <tr key={i} className="border-b border-line"><td className="px-4 py-2"><Input value={l.description} onChange={(e) => up('description', e.target.value)} />{l.mandatory && <span className="text-[12px] text-mut">Mandatory</span>} {poor(l) && l.note && <span className="text-[12px] text-wa">{l.note}</span>}</td><td className="px-1"><Input className="w-[70px]" value={l.qty} onChange={(e) => up('qty', e.target.value)} /></td><td className="px-1"><Input className="w-[110px]" value={l.rate} onChange={(e) => up('rate', e.target.value)} /></td><td className="px-2 text-mut">{calc[i]?.gstRate ?? 0}%</td><td className="px-4 text-right">{inr(calc[i]?.taxable ?? 0)}</td><td className="px-4 text-right">{inr(calc[i]?.amount ?? 0)}</td><td className="px-2">{!l.mandatory && <button className="text-[12px] text-mut hover:underline" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button>}</td></tr> })}</tbody></table></div>
-          <div className="flex flex-wrap items-center gap-2 border-t border-line p-3"><Pick className="w-full max-w-[320px]" noun="charge" placeholder="+ Add charge from the charge master…" value={addPick} onChange={setAddPick} opts={defs.rows.filter((d) => d.active).map((d) => ({ id: d.code, name: d.name }))} onAdd={(t) => setAddChg(t)} /><Button variant="secondary" size="sm" disabled={!addPick} onClick={addCharge}>Add</Button><Button variant="secondary" size="sm" disabled={!tid} onClick={() => setTariffOpen(true)}>Add tariff</Button><span className="text-[12px] text-mut">A charge picked here comes with the customer’s tariff rate.</span></div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-line p-3"><Pick className="w-full max-w-[320px]" noun="charge" placeholder="+ Add charge from the charge master…" value={addPick} onChange={setAddPick} opts={defs.rows.filter((d) => d.active).map((d) => ({ id: d.code, name: d.name }))} onAdd={(t) => setAddChg(t)} /><Button variant="secondary" size="sm" disabled={!addPick} onClick={addCharge}>Add</Button><Button variant="secondary" size="sm" disabled={!tid} onClick={() => setTariffOpen(true)}>Add tariff</Button><span className="text-[12px] text-mut">A charge picked here comes with the customer’s tariff rate. The same item twice becomes one line.</span>{merged && <Button variant="secondary" size="sm" onClick={() => setLines(mergeSameItems(lines))}>Merge same items</Button>}</div>
           <div className="space-y-1 border-t border-line p-4 text-[13.5px] sm:ml-auto sm:max-w-[340px]"><Row l="Taxable value" v={sub} />{cg > 0 && <Row l="CGST" v={cg} />}{sg > 0 && <Row l="SGST" v={sg} />}{ig > 0 && <Row l="IGST" v={ig} />}{roundOff !== 0 && <Row l="Round-off" v={roundOff} />}<Row l="Total" v={total} bold />
             {gstSummary.length > 1 && <p className="pt-1 text-[12px] text-mut">{gstSummary.map((g) => `${g.rate}% on ₹ ${inr(g.taxable)}`).join(' · ')}</p>}<p className="pt-1 text-[12px] text-mut">{inWords(total)}</p></div>
         </Card>
@@ -244,8 +247,8 @@ export function CfsInvoicePage() {
         </Card>
       )}
       {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id) => { setF((p) => ({ ...p, party: id })); customers.reload(); setAddCust(null) }} />}
-      {addChg !== null && <AddChargeModal initial={addChg} onClose={() => setAddChg(null)} onDone={(d) => { setLines((p) => [...p, { description: d.name, charge_code: d.code, qty: String(Math.max(1, conts.length || boxesOf().length)), ...rateOf(d.code), mandatory: false, container_id: null }]); defs.reload(); setAddChg(null) }} />}
-      {tariffOpen && tid && <AddTariffModal title={tariffNow ? `${tariffNow.customer_name} · ${tariffNow.partner_code} v${tariffNow.version}` : 'Tariff'} charges={tariffCharges(tid, { lines: tLines.rows, addons: tAdd.rows, boxes: boxesOf(), delivery: (jo?.delivery_type ?? null) as 'loaded' | 'destuff' | null, joType: jo?.jo_type, names: defName })} have={lines.map((l) => l.description)} onClose={() => setTariffOpen(false)} onAdd={(add) => { setLines((p) => [...p, ...add.map((c) => ({ description: c.label, charge_code: c.code, qty: String(c.qty), rate: c.rate == null ? '' : String(c.rate), note: c.rate == null ? 'no price in the tariff: type it' : '', mandatory: mandCodes.includes(c.code), container_id: null }))]); setTariffOpen(false) }} />}
+      {addChg !== null && <AddChargeModal initial={addChg} onClose={() => setAddChg(null)} onDone={(d) => { setLines((p) => mergeSameItems([...p, { description: d.name, charge_code: d.code, qty: String(Math.max(1, conts.length || boxesOf().length)), ...rateOf(d.code), mandatory: false, container_id: null }])); defs.reload(); setAddChg(null) }} />}
+      {tariffOpen && tid && <AddTariffModal title={tariffNow ? `${tariffNow.customer_name} · ${tariffNow.partner_code} v${tariffNow.version}` : 'Tariff'} charges={tariffCharges(tid, { lines: tLines.rows, addons: tAdd.rows, boxes: boxesOf(), delivery: (jo?.delivery_type ?? null) as 'loaded' | 'destuff' | null, joType: jo?.jo_type, names: defName })} have={lines.map((l) => l.description)} onClose={() => setTariffOpen(false)} onAdd={(add) => { setLines((p) => mergeSameItems([...p, ...add.map((c) => ({ description: c.label, charge_code: c.code, qty: String(c.qty), rate: c.rate == null ? '' : String(c.rate), note: c.rate == null ? 'no price in the tariff: type it' : '', mandatory: mandCodes.includes(c.code), container_id: null }))])); setTariffOpen(false) }} />}
     </>
   )
 }
