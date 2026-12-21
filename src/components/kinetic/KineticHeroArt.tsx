@@ -41,7 +41,7 @@ export function KineticHeroArt() {
         <g fill="#fff"><circle cx="20" cy="92" r="4" /><circle cx="440" cy="70" r="4" /></g>
         <circle className="kl-ping" cx="20" cy="92" r="4" fill="none" stroke="#fff" />
         <circle className="kl-ping kl-ping-late" cx="440" cy="70" r="4" fill="none" stroke="#fff" />
-        <g className="kl-sail" style={{ offsetPath: `path('${ROUTE}')` }}><Ship /></g>
+        <g className="kl-sail" style={{ offsetPath: `path('${ROUTE}')` }}><g className="kl-bob"><Ship /></g></g>
         <g opacity=".5">
           <path className="kl-wave" d={WAVE} stroke="url(#kl-wv)" strokeWidth="2" fill="none" />
           <path className="kl-wave kl-wave-back" d={WAVE2} stroke="url(#kl-wv)" strokeWidth="1.5" fill="none" />

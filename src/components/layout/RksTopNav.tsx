@@ -114,11 +114,13 @@ function useNavPill(on: boolean, pathname: string) {
       if (!n || !p) return
       const a = n.querySelector<HTMLElement>(':scope > .rks-nav-link.is-active, :scope > div > .rks-nav-link.is-active')
       if (!a) { p.style.opacity = '0'; return }
-      const nb = n.getBoundingClientRect(), ab = a.getBoundingClientRect()
-      p.style.transform = `translateX(${ab.left - nb.left + n.scrollLeft}px)`
-      p.style.width = `${ab.width}px`
-      p.style.height = `${ab.height}px`
-      p.style.top = `${ab.top - nb.top}px`
+      // offsets, not screen boxes, so the menu's own fade-in movement never throws the pill off
+      let x = 0, y = 0, el: HTMLElement | null = a
+      while (el && el !== n) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent as HTMLElement | null }
+      p.style.transform = `translateX(${x}px)`
+      p.style.width = `${a.offsetWidth}px`
+      p.style.height = `${a.offsetHeight}px`
+      p.style.top = `${y}px`
       p.style.opacity = '1'
     }
     place()

@@ -202,5 +202,69 @@ html[data-tenant='kinetic'] :is(.glass-bar, [style*='linear-gradient'], [style*=
 html.reduce-motion[data-tenant='kinetic'] :is(.kl-hero-flow, .kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']),
 html.reduce-motion[data-tenant='kinetic'] .kl-hero-art::before { animation: none; }
 
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   More motion (Siddharth, 22 Dec, 1:13 AM: "make sure animations are these too, lots of them").
+   Added on top of the shared motion kit (motion*.css already moves menus, tab panels, tooltips, table rows, toasts and switches).
+   Light and short, transform and opacity only, and all of it stops under "Reduce motion".
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* 1. first open: the logo slides in, then the menu items fade in one after another */
+html[data-tenant='kinetic'] .kl-topnav-logo { animation: kl-slide-in 600ms var(--kl-ease) backwards; }
+html[data-tenant='kinetic'] .rks-mainnav > :is(.rks-nav-link, div) { animation: kl-fade-down 400ms var(--kl-ease) backwards; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(3) { animation-delay: 40ms; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(4) { animation-delay: 80ms; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(5) { animation-delay: 120ms; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(6) { animation-delay: 160ms; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(n+7) { animation-delay: 200ms; }
+/* 2. the header's buttons follow the title in, and the figures in the header rise one after another */
+html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child > * { animation: kl-rise 450ms var(--kl-ease) 120ms backwards; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card { animation: kl-rise 500ms var(--kl-ease) var(--kl-d, 150ms) backwards; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card:nth-child(2) { --kl-d: 210ms; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card:nth-child(3) { --kl-d: 270ms; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card:nth-child(n+4) { --kl-d: 330ms; }
+/* 3. dialogs: the panel grows in softly from the middle */
+html[data-tenant='kinetic'] .fixed.inset-0.z-50 > .relative:not(.m-x-shrink) { animation: kl-dialog-in 240ms var(--kl-ease) backwards; }
+/* 4. status chips and tags pop in when they appear or change */
+html[data-tenant='kinetic'] main :is(.ops-chip, .bk-chip, .ops-tag, .bk-role) { animation: kl-chip-in 260ms var(--kl-ease) backwards; }
+/* 5. badges on the bell, warnings and to-do pop in */
+html[data-tenant='kinetic'] .rks-topnav-tools :is(.bg-danger, .bg-accent, .bg-warning):is(span, b, i) { animation: kl-badge 420ms cubic-bezier(.3, 1.6, .5, 1) backwards; }
+/* 6. menu items: the icon nudges right on hover */
+html[data-tenant='kinetic'] [role='menuitem'] svg { transition: transform .18s var(--kl-ease); }
+html[data-tenant='kinetic'] [role='menuitem']:hover svg { transform: translateX(2px); }
+/* 7. profile circle and icon buttons grow a touch on hover */
+html[data-tenant='kinetic'] :is(.rks-avatar, .rks-icon-btn) { transition: transform .18s var(--kl-ease), background-color .15s ease, border-color .2s ease; }
+html[data-tenant='kinetic'] :is(.rks-avatar, .rks-icon-btn):hover { transform: scale(1.06); }
+/* 8. links in lists: the underline fades in on hover */
+html[data-tenant='kinetic'] main :is(.bk-link, .ops-link) { text-decoration-line: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color .2s ease, color .15s ease; }
+html[data-tenant='kinetic'] main :is(.bk-link, .ops-link):hover { text-decoration-color: currentColor; }
+/* 9. tabs: the picked tab's colour and line slide over smoothly */
+html[data-tenant='kinetic'] [role='tab'] { transition: color .2s ease, border-color .25s ease, background-color .2s ease; }
+/* 10. tick boxes and round choices give a small pop when ticked */
+html[data-tenant='kinetic'] main :is(input[type='checkbox'], input[type='radio']):checked { animation: kl-check 240ms var(--kl-ease); }
+/* 11. progress bars fill smoothly when they change */
+html[data-tenant='kinetic'] [role='progressbar'] > * { transition: width .6s var(--kl-ease), transform .6s var(--kl-ease); }
+/* 12. cards you can open: the edge brightens on hover */
+html[data-tenant='kinetic'] main :is(a, button):is(.bk-card, .ops-card, .metric-card, .rounded-card) { transition: border-color .2s ease, transform .25s var(--kl-ease), background-color .2s ease; }
+html[data-tenant='kinetic'] main :is(a, button):is(.bk-card, .ops-card, .metric-card, .rounded-card):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+/* 13. a picked row's highlight fades in */
+html[data-tenant='kinetic'] main tr:is([aria-selected='true'], .is-selected, .selected) { animation: kl-row-pick 400ms ease; }
+/* 14. the header ship: a gentle bob as it sails */
+html[data-tenant='kinetic'] .kl-bob { animation: kl-bob 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+
+@keyframes kl-slide-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+@keyframes kl-fade-down { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes kl-dialog-in { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes kl-chip-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes kl-badge { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes kl-check { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes kl-row-pick { from { background-color: color-mix(in srgb, var(--kl-b2) 22%, transparent); } }
+@keyframes kl-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-1.5px) rotate(-1.5deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant='kinetic'] :is(.kl-topnav-logo, .rks-mainnav > *, .rks-hero .page-header > div:last-child > *, .rks-hero-slot .metric-card, .fixed.inset-0.z-50 > .relative, main .ops-chip, main .bk-chip, main .ops-tag, main .bk-role, .rks-topnav-tools *, main input, main tr, .kl-bob) { animation: none; }
+  html[data-tenant='kinetic'] :is(.rks-avatar, .rks-icon-btn):hover, html[data-tenant='kinetic'] [role='menuitem']:hover svg { transform: none; }
+}
+html.reduce-motion[data-tenant='kinetic'] :is(.kl-topnav-logo, .rks-mainnav > *, .rks-hero .page-header > div:last-child > *, .rks-hero-slot .metric-card, .fixed.inset-0.z-50 > .relative, main .ops-chip, main .bk-chip, main .ops-tag, main .bk-role, .rks-topnav-tools *, main input, main tr, .kl-bob) { animation: none; }
+html.reduce-motion[data-tenant='kinetic'] :is(.rks-avatar, .rks-icon-btn):hover, html.reduce-motion[data-tenant='kinetic'] [role='menuitem']:hover svg { transform: none; }
+
 /* print: no hero art */
 @media print { html[data-tenant='kinetic'] .kl-hero-art { display: none; } html[data-tenant='kinetic'] .rks-hero { border-radius: 0; box-shadow: none; } }
