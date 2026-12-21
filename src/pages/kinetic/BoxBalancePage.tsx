@@ -17,6 +17,7 @@ import { inr, money, sizeWord, suggest, type BalanceRow, type EmptyMove, type Le
 import { lastMoveGroup, loadFleet } from './klFleet'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
+import { BoxForecast } from './BoxForecast'
 
 /**
  * K11 Box balance and leasing (Kinetic, SQL 1011). Admin only.
@@ -62,7 +63,7 @@ export function BoxBalancePage() {
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
-  const [tab, setTab] = useUrlParam<'plan' | 'leases'>(useInTab() ? 'sub' : 'tab', 'plan', (v) => v === 'leases')
+  const [tab, setTab] = useUrlParam<'plan' | 'forecast' | 'leases'>(useInTab() ? 'sub' : 'tab', 'plan', (v) => v === 'leases' || v === 'forecast')
   const [size, setSize] = useState('all')
   const [selMove, setSelMove] = useState<string | null>(null)
   const [selLease, setSelLease] = useState<string | null>(null)
@@ -140,11 +141,11 @@ export function BoxBalancePage() {
           <Button variant="secondary" onClick={() => setModal('lease')}>New lease</Button>
           <Button onClick={() => { setMoveFrom({ from: '', to: '' }); setModal('move') }}>Record empty move</Button>
         </div>} />
-      <Tabs tabs={[{ key: 'plan', label: 'Plan', badge: actionCount || undefined }, { key: 'leases', label: 'Leases', badge: activeLeases.length || undefined }]} active={tab} onChange={(k) => setTab(k as 'plan' | 'leases')} />
+      <Tabs tabs={[{ key: 'plan', label: 'Plan', badge: actionCount || undefined }, { key: 'forecast', label: 'Forecast 7 and 14 days' }, { key: 'leases', label: 'Leases', badge: activeLeases.length || undefined }]} active={tab} onChange={(k) => setTab(k as 'plan' | 'forecast' | 'leases')} />
       {error && <p className="text-fs-body text-chip-hold-fg">{error}</p>}
       {msg && <p role="status" className={`text-fs-body ${msg.ok ? 'text-chip-delivered-fg' : 'text-chip-hold-fg'}`}>{msg.text}</p>}
 
-      {tab === 'plan' ? (
+      {tab === 'forecast' ? <BoxForecast /> : tab === 'plan' ? (
         <>
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
