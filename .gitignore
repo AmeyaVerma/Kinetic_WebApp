@@ -28,3 +28,4 @@ supabase/.temp/
 .env.test
 .render-tmp/
 tests/tabreturn/.out.mjs
+.fxtmp/
