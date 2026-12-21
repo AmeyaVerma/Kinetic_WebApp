@@ -24,6 +24,7 @@ const WAVE2 = 'M0,142 q20,-6 40,0' + ' t40,0'.repeat(12)
 export function KineticHeroArt() {
   return (
     <div className="kl-hero-art" aria-hidden="true">
+      <div className="kl-hero-flow" />
       <div className="kl-hero-shine" />
       <svg className="kl-hero-sea" viewBox="0 0 460 150" preserveAspectRatio="xMaxYMax meet">
         <defs>
@@ -48,4 +49,12 @@ export function KineticHeroArt() {
       </svg>
     </div>
   )
+}
+
+/**
+ * Kinetic UI v2 (Siddharth, 22 Dec: "for the gradients being used anywhere ... i want them to be moving as well"):
+ * the dark page's teal and coral aurora on its own fixed layer, so it can drift by transform alone (no repaint). Dark mode only.
+ */
+export function KineticPageFlow() {
+  return <div className="kl-page-flow" aria-hidden="true" />
 }

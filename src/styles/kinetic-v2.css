@@ -76,7 +76,7 @@ html[data-tenant='kinetic'] .rks-icon-btn { border-radius: 10px; }
 html[data-tenant='kinetic'] .rks-search > div > input { border-radius: 10px !important; }
 html[data-tenant='kinetic'] .rks-avatar,
 html[data-tenant='kinetic'].dark .rks-avatar {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.07)); box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14); box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.35); /* flat, as the buttons */
   transition: background-color .2s ease, border-color .2s ease;
 }
 html[data-tenant='kinetic'] .rks-avatar:hover { border-color: rgba(255, 255, 255, 0.6); }
@@ -149,6 +149,58 @@ html.reduce-motion[data-tenant='kinetic'] .kl-ping { opacity: 0; }
 html.reduce-motion[data-tenant='kinetic'] .kl-sail { animation: none; offset-distance: 55%; }
 html.reduce-motion[data-tenant='kinetic'] .kl-nav-pill { transition: none; }
 html.reduce-motion[data-tenant='kinetic'] :is(.metric-card, .rks-hero-slot .metric-card):hover { transform: none; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Every gradient moves (Siddharth, 22 Dec: "for the gradients being used anywhere in the 3 erps, i want them to be moving as well").
+   Slow and smooth. The big ones (header, page aurora) move by transform on their own layer, so the browser does it on the
+   graphics card and nothing repaints. Small bars and banners slide their colours along. Charts (the fleet rings) are data, so they
+   stay still. Buttons stay flat solid colours. All of it stops under "Reduce motion".
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* header: a gradient twice the header's width that sways slowly left and right (the first half is the v2 gradient itself) */
+html[data-tenant='kinetic'] .kl-hero-flow {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 200%; will-change: transform;
+  background: linear-gradient(105deg, #03302C 0%, #0B6A5D 22%, #1D4F6B 37%, #3A2D6B 50%, #1D4F6B 63%, #0B6A5D 78%, #03302C 100%);
+  animation: kl-flow 28s ease-in-out infinite alternate;
+}
+html[data-tenant='kinetic'] .kl-hero-art::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(900px 300px at 70% 0%, rgba(255, 255, 255, 0.18), transparent 60%);
+  animation: kl-glow-sway 16s ease-in-out infinite alternate; will-change: transform;
+}
+html[data-tenant='kinetic'] .kl-hero-shine { z-index: 2; }
+html[data-tenant='kinetic'] .kl-hero-sea { z-index: 3; }
+
+/* dark page: the aurora drifts on its own fixed layer (the page under it is plain) */
+html[data-tenant='kinetic'].dark .rks-app { background: #061114; }
+html[data-tenant='kinetic'] .kl-page-flow { display: none; }
+html[data-tenant='kinetic'].dark .kl-page-flow {
+  display: block; position: fixed; left: -10vw; top: -10vh; width: 120vw; height: 120vh; z-index: -2; pointer-events: none; will-change: transform;
+  background:
+    radial-gradient(780px 440px at 14% 6%, rgba(15, 118, 110, 0.52), transparent 70%),
+    radial-gradient(700px 420px at 88% 12%, rgba(240, 116, 104, 0.38), transparent 70%),
+    radial-gradient(760px 460px at 78% 90%, rgba(15, 118, 110, 0.32), transparent 70%),
+    radial-gradient(640px 420px at 18% 84%, rgba(240, 116, 104, 0.22), transparent 70%);
+  animation: kl-aurora 34s ease-in-out infinite alternate;
+}
+@media print { html[data-tenant='kinetic'] .kl-page-flow { display: none !important; } }
+
+/* small gradients (progress bars, the brand bar) and gradient banners: the colours slide along slowly.
+   Only linear gradients: the fleet rings are conic charts and stay still. */
+html[data-tenant='kinetic'] :is(.glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']):not(button):not(:is(button, [role='button']) *) {
+  background-size: 200% 100% !important; animation: kl-slide 7s ease-in-out infinite alternate;
+}
+
+@keyframes kl-flow { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes kl-glow-sway { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+@keyframes kl-aurora { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-4vw, 3vh) scale(1.04); } 100% { transform: translate(3vw, -2vh) scale(0.98); } }
+@keyframes kl-slide { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant='kinetic'] .kl-hero-art::before { animation: none; }
+  html[data-tenant='kinetic'] :is(.kl-hero-flow, .kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']) { animation: none; }
+}
+html.reduce-motion[data-tenant='kinetic'] :is(.kl-hero-flow, .kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']),
+html.reduce-motion[data-tenant='kinetic'] .kl-hero-art::before { animation: none; }
 
 /* print: no hero art */
 @media print { html[data-tenant='kinetic'] .kl-hero-art { display: none; } html[data-tenant='kinetic'] .rks-hero { border-radius: 0; box-shadow: none; } }

@@ -35,7 +35,7 @@ import { BackToTop, TopBanners, useStickyHeadShadow } from './MotionExtras'
 import { fullWidthShell } from './shellPrefs'
 import { RksHeroArt } from '../rks/RksHeroArt'
 import { FedrexHeroArt } from './FedrexHeroArt'
-import { KineticHeroArt } from '../kinetic/KineticHeroArt'
+import { KineticHeroArt, KineticPageFlow } from '../kinetic/KineticHeroArt'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
@@ -151,6 +151,7 @@ export function Layout() {
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />
   return (
     <div className={`flex min-h-screen bg-bg font-sans text-text ${glass ? 'rks-app' : ''}`}>
+      {kind === 'kinetic' && <KineticPageFlow />}
       <UnreachableOverlay />
       <TopProgress />
       {/* Motion 72, 73 (RKS): sign-out warning and connection banner; 64: Back to top */}
