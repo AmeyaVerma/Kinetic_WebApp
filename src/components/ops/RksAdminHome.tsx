@@ -8,6 +8,7 @@ import { arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, weekOf, 
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
+import { MnrChip } from '../rks-booking/mnrUi'
 import { RateTile, type AttentionRow, type Base, type Fx } from './OpsHome'
 import { FxRateCard } from './FxRateCard'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
@@ -45,6 +46,10 @@ export function RksAdminHome(p: {
   const exports = live?.filter((b) => b.type === 'Export').length ?? 0
   const arriving = live?.filter((b) => arrivingThisWeek(b, today))
   const sailing = live?.filter((b) => sailingThisWeek(b, today))
+  // Ameya, 21 Dec ("let me switch between arrival and sailing list in the card itself"): one list at a time. Until he picks,
+  // the card opens on Arriving, or on Sailing when nothing arrives this week.
+  const [weekPick, setWeekPick] = useState<'arriving' | 'sailing' | null>(null)
+  const weekList = weekPick ?? (ready && !arriving!.length && sailing!.length ? 'sailing' : 'arriving')
   const hold = live?.filter((b) => b.onHold).length
   const linePending = live?.filter(lineBookingPending).length
 
@@ -101,23 +106,27 @@ export function RksAdminHome(p: {
           <div data-testid="home-todo"><ActionList rows={todo} empty="Nothing needs you today." /></div>
           {p.fxMissing && <div className="px-5 pb-4"><RateTile fx={p.fx} rks onSaved={p.onFxSaved} /></div>}
         </Card>
-        {/* Ameya, 21 Dec ("Add sailing this week"): imports leaving their origin port this week show here too, marked Sails or Sailed */}
-        <Card title="Arriving and sailing this week" right={<span className="inline-flex gap-3">
-          <a className="ops-link" href="/freight?view=arriving">Arriving list</a><a className="ops-link" href="/freight?view=sailing">Sailing list</a></span>}>
+        {/* Ameya, 21 Dec: imports arriving (POD ETA) or sailing (POL ETD) this week, with a switch in the card to show one list at a time */}
+        <Card title={weekList === 'sailing' ? 'Sailing this week' : 'Arriving this week'} right={<span className="inline-flex flex-wrap items-center gap-2">
+          <span className="seg inline-flex gap-1.5" role="group" aria-label="Show arriving or sailing" data-testid="week-switch">
+            <MnrChip on={weekList === 'arriving'} onClick={() => setWeekPick('arriving')} label="Arriving" count={ready ? arriving!.length : undefined} />
+            <MnrChip on={weekList === 'sailing'} onClick={() => setWeekPick('sailing')} label="Sailing" count={ready ? sailing!.length : undefined} />
+          </span>
+          <a className="ops-link" href={`/freight?view=${weekList}`}>Open list</a></span>}>
           <div data-testid="arriving-7">
-            <WeekStrip days={days} empty="No import arrives or sails this week." items={!ready ? undefined : [
-              ...arriving!.map((b) => ({
+            <WeekStrip days={days} empty={weekList === 'sailing' ? 'No import sails this week.' : 'No import is due this week.'} items={!ready ? undefined : (weekList === 'arriving'
+              ? arriving!.map((b) => ({
                 key: `a-${b.id}`, iso: isoDay(b.eta) ?? today, title: b.ref, sub: `${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}`,
                 chip: (isoDay(b.eta) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETA passed</span> : <span className="rkc-pill rkc-pill-ok">Arrives</span>, to: `/freight/${b.id}`,
-              })),
-              ...sailing!.map((b) => ({
+              }))
+              : sailing!.map((b) => ({
                 key: `s-${b.id}`, iso: isoDay(b.etd) ?? today, title: b.ref, sub: `${b.customer} · ${b.vessel || 'vessel not set'} sails ${b.pol || 'POL'} to ${b.pod || 'POD'}`,
                 chip: chipOf(b).kind === 'transit' ? <span className="rkc-pill rkc-pill-ok">Sailed</span>
                   : b.onHold ? <span className="rkc-pill rkc-pill-warn">On hold</span>
                   : (isoDay(b.etd) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETD passed</span> : <span className="rkc-pill">Sails</span>,
                 to: `/freight/${b.id}`,
-              })),
-            ].sort((a, b) => a.iso.localeCompare(b.iso))} />
+              }))
+            ).sort((a, b) => a.iso.localeCompare(b.iso))} />
           </div>
         </Card>
       </div>
