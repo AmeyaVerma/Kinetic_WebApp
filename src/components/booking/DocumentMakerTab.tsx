@@ -134,6 +134,8 @@ type BlRow = {
 }
 
 const BL_TYPES: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'RFS']
+/** Kinetic's list (21 Dec, Siddharth: Seaway, Express and Draft beside Original and Surrender). */
+const KL_BL_TYPES: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'Express', 'RFS']
 
 /** The POD agent as it prints in the BL's Overseas Agent box: name, then the
     first branch's address, in capitals. Read from the Agents master. */
@@ -794,6 +796,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     ...bookingMissing,
     ...transhipMissing,
     ...(laneProblem ? [laneProblem] : []),
+    // A Seaway or Express BL is delivered to a named consignee, so it cannot be made out TO ORDER.
+    ...(kinetic && (bl?.bl_type === 'Seaway' || bl?.bl_type === 'Express') && /^\s*TO\s+ORDER\b/i.test(blSnapshot?.consignee ?? '')
+      ? ['A named consignee (a ' + bl.bl_type + ' BL cannot be made out TO ORDER)']
+      : []),
   ]
   const opMissing = opSnapshot ? missingDocFields(opSnapshot) : []
   const houseCount = bls.filter((b) => b.role === 'House').length
@@ -955,7 +961,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                   )
                 }}
               >
-                {BL_TYPES.map((t) => (
+                {(kinetic ? KL_BL_TYPES : BL_TYPES).map((t) => (
                   <option key={t} value={t}>
                     {BL_TYPE_LABEL[t]}
                   </option>

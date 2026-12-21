@@ -100,7 +100,7 @@ const issued = (b: KlBlpBl) => b.status === 'Issued' || b.status === 'Released'
 /** How a BL prints, in the list's words: Original is an OBL, Surrender and express release (RFS) are telex, Seaway is seaway. */
 export function klBlTypeOf(blType: string | null | undefined): KlBlType {
   if (blType === 'Original') return 'OBL'
-  if (blType === 'Surrender' || blType === 'RFS') return 'Telex'
+  if (blType === 'Surrender' || blType === 'RFS' || blType === 'Express') return 'Telex'
   if (blType === 'Seaway') return 'Seaway'
   return 'Not set'
 }

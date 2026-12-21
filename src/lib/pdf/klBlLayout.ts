@@ -83,6 +83,20 @@ export const KL_RELABEL = [
   { patch: { left: 10.5, right: 108, top: 692.8, bottom: 705.5 }, left: 12.6, top: 694.1, text: 'Sheet No.' },
 ] as { patch: { left: number; right: number; top: number; bottom: number }; centre?: number; left?: number; top: number; text: string }[]
 
+/**
+ * Seaway and Express BLs are not documents of title (Siddharth, 21 Dec: "Make sure you have Seaway BL option and Express BL
+ * option"). Each says so in the Sheet No. box, under the sheet number, in the usual trade wording.
+ */
+export const KL_NON_NEGOTIABLE: Partial<Record<string, string>> = {
+  Seaway:
+    'NON-NEGOTIABLE SEA WAYBILL. NO ORIGINAL BILL OF LADING HAS BEEN ISSUED. GOODS WILL BE DELIVERED TO THE NAMED CONSIGNEE ON PROOF OF IDENTITY, WITHOUT SURRENDER OF THIS DOCUMENT.',
+  Express:
+    'EXPRESS RELEASE. NON-NEGOTIABLE. NO ORIGINAL BILL OF LADING HAS BEEN ISSUED. GOODS WILL BE RELEASED TO THE NAMED CONSIGNEE WITHOUT SURRENDER OF ANY ORIGINAL BILL OF LADING.',
+}
+
+/** Number of Original MTD(s) on a Seaway or Express BL: none were issued. */
+export const KL_NO_ORIGINALS = 'ZERO (0)'
+
 /** The red label at the top right ("DRAFT BL"), 15pt, at the real BL's spot. */
 export const KL_LABEL = { x: 428.03, y: 827.47, size: 15, color: '#FF0000' }
 
@@ -90,23 +104,23 @@ export const KL_LABEL = { x: 428.03, y: 827.47, size: 15, color: '#FF0000' }
  * Lines of a box at 7pt, or at a smaller size when they do not fit, so nothing ever prints over the next box.
  * Returns the size and line gap used.
  */
-function boxTexts(box: Box, text: string, boldFirst = false): KlText[] {
+function boxTexts(box: Box, text: string, boldFirst = false, allBold = false): KlText[] {
   if (!(text ?? '').trim()) return []
   const room = box.top - box.bottom
   let size = KL_FONT.size
   let gap = KL_FONT.line
-  let fitted = wrapText(text, box.wrap, size)
+  let fitted = wrapText(text, box.wrap, size, allBold)
   while ((fitted.length - 1) * gap > room && size > 4.5) {
     size -= 0.25
     gap = size * (KL_FONT.line / KL_FONT.size)
-    fitted = wrapText(text, box.wrap, size)
+    fitted = wrapText(text, box.wrap, size, allBold)
   }
   return fitted.map((t, i) => ({
     x: box.x,
     y: box.top - i * gap,
     text: t,
     ...(size !== KL_FONT.size ? { size } : {}),
-    ...(boldFirst && i === 0 ? { bold: true } : {}),
+    ...(allBold || (boldFirst && i === 0) ? { bold: true } : {}),
   }))
 }
 
@@ -264,7 +278,11 @@ export function klBlSheets(s: BlSnapshot, opts: { label: string; originals: stri
       ...one(F.originals, opts.originals),
       ...placeAndDate(s.placeAndDateOfIssue),
       // Kinetic: the Other Particulars box is the Sheet No. box (21 Dec).
-      ...(s.kl ? one({ x: B.other.x, y: B.other.top, w: 300 }, 'SHEET 1 OF ' + sheets) : boxTexts(B.other, s.otherParticulars)),
+      ...(s.kl
+        ? KL_NON_NEGOTIABLE[s.blType]
+          ? boxTexts(B.other, 'SHEET 1 OF ' + sheets + '\n' + KL_NON_NEGOTIABLE[s.blType], false, true)
+          : one({ x: B.other.x, y: B.other.top, w: 300 }, 'SHEET 1 OF ' + sheets)
+        : boxTexts(B.other, s.otherParticulars)),
       ...cargo(0, KL_CARGO.firstMarks, KL_CARGO.firstMid, KL_CARGO.lowest),
     ]
     // Totals once, on the first sheet, as on the real BL.

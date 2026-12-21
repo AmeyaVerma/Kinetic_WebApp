@@ -137,5 +137,20 @@ eq(sh.texts.some((t) => t.text === 'SHEET 1 OF 1'), true, 'a one-sheet BL says S
   eq(applyBlEdits(snap, { description: d.description }).kl.middle, klMiddleLines(k), 'saving the default text prints the same column')
 }
 
+// 11. Seaway and Express BLs (21 Dec): non-negotiable wording in the Sheet No. box, ZERO originals; Draft keeps neither
+{
+  const { KL_NON_NEGOTIABLE } = await import('../../src/lib/pdf/klBlLayout.ts')
+  for (const type of ['Seaway', 'Express']) {
+    const t = klBlSheets({ ...snap, blType: type }, { label: type.toUpperCase() + ' BL', originals: 'ZERO (0)' })[0].texts
+    const box = t.filter((x) => x.x === 17.01 && x.y <= 128 && x.y >= 98)
+    eq(box[0]?.text, 'SHEET 1 OF 1', type + ': the sheet number stays first')
+    eq(box.slice(1).map((x) => x.text).join(' '), KL_NON_NEGOTIABLE[type], type + ': the non-negotiable wording follows it in full')
+    eq(box.every((x) => x.bold && textWidth(x.text, x.size ?? 7, true) <= KL_WRAP.other), true, type + ': bold, and inside the box')
+    eq(t.some((x) => x.text === 'ZERO (0)'), true, type + ': no originals')
+  }
+  const d = klBlSheets({ ...snap, blType: 'Draft' }, { label: 'DRAFT BL', originals: '' })[0].texts
+  eq(d.some((x) => /NON-NEGOTIABLE/.test(x.text)), false, 'a Draft carries no seaway wording')
+}
+
 if (bad) { console.error(bad + ' failed'); process.exit(1) }
 console.log('bl-maker: all passed')

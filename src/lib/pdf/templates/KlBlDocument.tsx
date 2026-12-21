@@ -2,7 +2,7 @@ import { Document, Font, Image, Page, Text, View } from '@react-pdf/renderer'
 import type { BlSnapshot } from '../blSnapshot'
 import { BL_TYPE_LABEL, numberOfOriginals, printsBackside } from '../strings/bl'
 import { isMonochromeBl } from '../colourMode'
-import { KL_CONT, KL_FONT, KL_FORM, KL_PAGE, KL_RELABEL, klBlSheets, type KlSheet } from '../klBlLayout'
+import { KL_CONT, KL_FONT, KL_FORM, KL_NON_NEGOTIABLE, KL_NO_ORIGINALS, KL_PAGE, KL_RELABEL, klBlSheets, type KlSheet } from '../klBlLayout'
 import formColour from '../kinetic/blform/kl-bl-form.jpg'
 import formGrey from '../kinetic/blform/kl-bl-form-grey.jpg'
 import backColour from '../kinetic/blform/kl-bl-backside.png'
@@ -55,7 +55,7 @@ export function KlBlDocument({ snapshot, art = {} }: { snapshot: BlSnapshot; art
   const mono = isMonochromeBl(snapshot.blType, snapshot.printMode)
   const sheets = klBlSheets(snapshot, {
     label: BL_TYPE_LABEL[snapshot.blType],
-    originals: numberOfOriginals(snapshot.blType, snapshot.printMode),
+    originals: KL_NON_NEGOTIABLE[snapshot.blType] ? KL_NO_ORIGINALS : numberOfOriginals(snapshot.blType, snapshot.printMode),
   })
   const form = mono ? (art.formGrey ?? formGrey) : (art.form ?? formColour)
   const back = mono ? (art.backGrey ?? backGrey) : (art.back ?? backColour)
