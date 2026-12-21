@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
 import { useUiStore } from '../../store/useUiStore'
+import { useChangeClass } from '../ui/motionKit'
 
 /**
  * Fedrex cards (Ameya, 21 Dec: "do the same for fedrex pages now, also, add the container animation on a truck on a road in the job orders page").
@@ -96,7 +97,7 @@ export function FxPanel({ title, link, tag, children, className = '' }: { title:
     <section className={`fxc-panel fx-card m-rise rounded-[16px] border border-line bg-card shadow-card ${className}`}>
       <div className="fxc-panel-head">
         <h2 className="fxc-panel-title">{title}{tag}</h2>
-        {link && <Link to={link.to} className="fxc-panel-link">{link.label} →</Link>}
+        {link && <Link to={link.to} className="fxc-panel-link">{link.label}<span className="fxc-arrow" aria-hidden="true">→</span></Link>}
       </div>
       <div className="fxc-panel-body">{children}</div>
     </section>
@@ -116,12 +117,18 @@ export function FxTodo({ items, empty = 'Nothing needs you right now.' }: { item
         <div key={i.key} className="fxc-todo-row" data-testid={`fx-todo-${i.key}`}>
           <span className={`fxc-dot is-${i.tone ?? 'coral'}`} aria-hidden="true" />
           <Link to={i.to} className="fxc-todo-text"><span className="fxc-todo-title">{i.title}</span>{i.note && <span className="fxc-todo-note">{i.note}</span>}</Link>
-          <span className={`fxc-count is-${i.tone ?? 'coral'}`}>{i.n}</span>
+          <FxCount n={i.n} tone={i.tone} />
           <Link to={i.to} className="fxc-btn">{i.action}</Link>
         </div>
       ))}
     </div>
   )
+}
+
+/** The count on a to-do row; pops when the number changes (not on first show). */
+function FxCount({ n, tone }: { n: number; tone?: FxTone }) {
+  const pop = useChangeClass(n)
+  return <span className={`fxc-count is-${tone ?? 'coral'} ${pop}`}>{n}</span>
 }
 
 export interface SplitPart { key: string; label: string; n: number; color: string; to?: string }
