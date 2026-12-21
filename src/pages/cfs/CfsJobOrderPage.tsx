@@ -137,7 +137,9 @@ export function CfsJobOrderPage() {
     const cust = customers.rows.find((c) => c.name === f.customer_name)
     let tariff_id: string | null = jo?.tariff_id ?? null
     if (f.customer_name && f.partner_code) {
-      const t = await supabase.from('cfs_tariffs').select('id').eq('tenant_id', tenant).eq('partner_code', f.partner_code).ilike('customer_name', `%${f.customer_name.split(' ')[0]}%`).eq('status', 'active').limit(1)
+      // the customer's own tariff for this CFS (change 7); a name match only for customers not in the master
+      const t = cust ? await supabase.from('cfs_tariffs').select('id').eq('tenant_id', tenant).eq('partner_code', f.partner_code).eq('customer_id', cust.id).eq('status', 'active').limit(1)
+        : await supabase.from('cfs_tariffs').select('id').eq('tenant_id', tenant).eq('partner_code', f.partner_code).ilike('customer_name', `%${f.customer_name.split(' ')[0]}%`).eq('status', 'active').limit(1)
       if (t.data?.[0]) tariff_id = t.data[0].id as string
     }
     let change_reason: string | null | undefined

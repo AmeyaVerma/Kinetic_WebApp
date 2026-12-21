@@ -169,14 +169,14 @@ export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, ten
   return (
     <div className="space-y-5">
       <Card title="Sales invoices" right={canUse ? <Link to={`/cfs/invoices/new?jo=${jo.id}`} className="font-medium text-acc hover:underline">+ Draft invoice from the tariff</Link> : undefined} pad={false}>
-        <Table head={['Invoice', 'Date', 'Bill to', 'Taxable', 'Total', 'Received', 'Due', 'Status', '']} empty="No invoice yet. The draft takes every charge from the customer’s tariff and the customs ticks.">
+        <Table head={['Invoice', 'Date', 'Bill to', 'Taxable', 'Total', 'Received', 'Due', 'Status', '']} empty="No invoice yet. The proforma takes every charge from the customer’s tariff; once it is paid in full it becomes the tax invoice.">
           {invoices.map((i) => (
             <Tr key={i.id}><Td bold><Link to={`/cfs/invoices/${i.id}`} className="text-acc hover:underline">{i.invoice_no || 'Draft'}</Link></Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.customer_name}</Td>
               <Td right>{inr(i.subtotal)}</Td><Td right>{inr(i.total)}</Td><Td right>{inr(i.paid_amount)}</Td><Td right bold>{inr(due(i))}</Td>
-              <Td><Chip tone={i.status === 'issued' ? (due(i) < 0.5 ? 'green' : 'amber') : i.status === 'cancelled' ? 'gray' : 'blue'}>{i.status === 'issued' ? (due(i) < 0.5 ? 'Paid' : i.paid_amount > 0 ? 'Part paid' : 'Unpaid') : i.status === 'cancelled' ? 'Cancelled' : 'Draft'}</Chip></Td>
-              <Td>{i.status === 'issued' && canUse && <span className="flex gap-3 text-[12.5px]">
+              <Td><Chip tone={i.status === 'issued' ? (due(i) < 0.5 ? 'green' : 'amber') : i.status === 'cancelled' ? 'gray' : due(i) < 0.5 ? 'green' : 'blue'}>{i.status === 'issued' ? (due(i) < 0.5 ? 'Paid' : i.paid_amount > 0 ? 'Part paid' : 'Unpaid') : i.status === 'cancelled' ? 'Cancelled' : due(i) < 0.5 ? 'Proforma paid: issue tax invoice' : i.paid_amount > 0 ? 'Proforma part paid' : 'Proforma'}</Chip></Td>
+              <Td>{i.status !== 'cancelled' && canUse && <span className="flex gap-3 text-[12.5px]">
                 {due(i) >= 0.5 && <button type="button" className="font-medium text-acc hover:underline" disabled={!receiptsReady} title={receiptsReady ? undefined : 'Needs the Fedrex database update (SQL 2240)'} onClick={() => setPay(i)}>Payment received</button>}
-                {due(i) < 0.5 && receiptsReady && <button type="button" className="font-medium text-acc hover:underline" onClick={() => void make(i)}>Make receipt</button>}
+                {i.status === 'issued' && due(i) < 0.5 && receiptsReady && <button type="button" className="font-medium text-acc hover:underline" onClick={() => void make(i)}>Make receipt</button>}
               </span>}</Td></Tr>
           ))}
         </Table>
@@ -217,6 +217,8 @@ export function PayModal({ inv, jo, tenant, me, onClose, onDone }: { inv: JoInvo
     if (amt + tds <= 0) { setErr('Type the amount received.'); return }
     if (amt + tds > due + 0.5) { setErr(`That is more than the ₹ ${inr(due)} still due on this invoice.`); return }
     if (!f.reference.trim() && f.mode !== 'Cash') { setErr('Type the UTR, cheque or DD number, so the payment can be found in the bank.'); return }
+    // RKS rule (21 Dec, paid first): TDS cut needs the customer's TDS letter attached
+    if (tds > 0 && !file) { setErr('TDS was cut: attach the customer’s TDS letter (or declaration) before saving.'); return }
     setBusy(true)
     let advice_path: string | null = null
     if (file) {
@@ -229,11 +231,11 @@ export function PayModal({ inv, jo, tenant, me, onClose, onDone }: { inv: JoInvo
     setBusy(false)
     if (error) { setErr(error.message); return }
     if (jo) await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo.id, kind: 'payment', detail: `₹ ${inr(amt)}${tds ? ` + TDS ₹ ${inr(tds)}` : ''} against ${inv.invoice_no} by ${f.mode} ${f.reference}`, by_name: me })
-    toast(amt + tds + 0.5 >= due ? 'Paid in full. You can make the receipt now.' : 'Part payment recorded')
+    toast(amt + tds + 0.5 >= due ? (inv.status === 'draft' ? 'Paid in full. You can issue the tax invoice now.' : 'Paid in full. You can make the receipt now.') : 'Part payment recorded')
     onDone()
   }
   return (
-    <Modal open onClose={onClose} title={`Payment received: ${inv.invoice_no}`} subtitle={`₹ ${inr(due)} due of ₹ ${inr(inv.total)}. Every payment is kept; a wrong one is voided, never deleted.`}
+    <Modal open onClose={onClose} title={`Payment received: ${inv.status === 'draft' ? 'proforma for ' : ''}${inv.invoice_no}`} subtitle={`₹ ${inr(due)} due of ₹ ${inr(inv.total)}. Every payment is kept; a wrong one is voided, never deleted.`}
       footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void go()} disabled={busy}>{busy ? 'Saving…' : 'Save payment'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -243,7 +245,7 @@ export function PayModal({ inv, jo, tenant, me, onClose, onDone }: { inv: JoInvo
         <Lab label="TDS deducted (₹)"><Input inputMode="decimal" value={f.tds_amount} onChange={(e) => setF({ ...f, tds_amount: e.target.value })} /></Lab>
         <Lab label="UTR / cheque / DD number" wide><Input className="font-mono" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value.toUpperCase() })} /></Lab>
         <Lab label="Note" wide><Area rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Lab>
-        <label className="text-[12px] font-medium text-mut sm:col-span-2">Payment advice or TDS declaration (optional)
+        <label className="text-[12px] font-medium text-mut sm:col-span-2">{tds > 0 ? 'Payment advice and TDS letter (needed: TDS was cut)' : 'Payment advice (optional)'}
           <input type="file" className="mt-1 block text-[13px] text-ink" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
       </div>
     </Modal>
