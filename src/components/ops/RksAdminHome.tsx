@@ -4,7 +4,7 @@ import { InHero } from '../ui/heroSlot'
 import { ActionList, HeroFigures, Meters, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
 import { addDays, inr, isoDay, plural, todayIso, usd } from './format'
-import { arrivingThisWeek, lineBookingPending, weekOf, type FreeRow, type OpsBooking } from './data'
+import { arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, weekOf, type FreeRow, type OpsBooking } from './data'
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
@@ -42,6 +42,7 @@ export function RksAdminHome(p: {
   const imports = live?.filter((b) => b.type === 'Import').length ?? 0
   const exports = live?.filter((b) => b.type === 'Export').length ?? 0
   const arriving = live?.filter((b) => arrivingThisWeek(b, today))
+  const sailing = live?.filter((b) => sailingThisWeek(b, today))
   const hold = live?.filter((b) => b.onHold).length
   const linePending = live?.filter(lineBookingPending).length
 
@@ -98,12 +99,23 @@ export function RksAdminHome(p: {
           <div data-testid="home-todo"><ActionList rows={todo} empty="Nothing needs you today." /></div>
           {p.fxMissing && <div className="px-5 pb-4"><RateTile fx={p.fx} rks onSaved={p.onFxSaved} /></div>}
         </Card>
-        <Card title="Arriving this week" right={<a className="ops-link" href="/freight?view=arriving">Open list</a>}>
+        {/* Ameya, 21 Dec ("Add sailing this week"): imports leaving their origin port this week show here too, marked Sails or Sailed */}
+        <Card title="Arriving and sailing this week" right={<span className="inline-flex gap-3">
+          <a className="ops-link" href="/freight?view=arriving">Arriving list</a><a className="ops-link" href="/freight?view=sailing">Sailing list</a></span>}>
           <div data-testid="arriving-7">
-            <WeekStrip days={days} empty="No import is due this week." items={!ready ? undefined : arriving!.map((b) => ({
-              key: b.id, iso: isoDay(b.eta) ?? today, title: b.ref, sub: `${b.customer} · ${b.pol || 'POL'} to ${b.pod || 'POD'}`,
-              chip: (isoDay(b.eta) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETA passed</span> : undefined, to: `/freight/${b.id}`,
-            })).sort((a, b) => a.iso.localeCompare(b.iso))} />
+            <WeekStrip days={days} empty="No import arrives or sails this week." items={!ready ? undefined : [
+              ...arriving!.map((b) => ({
+                key: `a-${b.id}`, iso: isoDay(b.eta) ?? today, title: b.ref, sub: `${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}`,
+                chip: (isoDay(b.eta) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETA passed</span> : <span className="rkc-pill rkc-pill-ok">Arrives</span>, to: `/freight/${b.id}`,
+              })),
+              ...sailing!.map((b) => ({
+                key: `s-${b.id}`, iso: isoDay(b.etd) ?? today, title: b.ref, sub: `${b.customer} · ${b.vessel || 'vessel not set'} sails ${b.pol || 'POL'} to ${b.pod || 'POD'}`,
+                chip: chipOf(b).kind === 'transit' ? <span className="rkc-pill rkc-pill-ok">Sailed</span>
+                  : b.onHold ? <span className="rkc-pill rkc-pill-warn">On hold</span>
+                  : (isoDay(b.etd) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETD passed</span> : <span className="rkc-pill">Sails</span>,
+                to: `/freight/${b.id}`,
+              })),
+            ].sort((a, b) => a.iso.localeCompare(b.iso))} />
           </div>
         </Card>
       </div>
