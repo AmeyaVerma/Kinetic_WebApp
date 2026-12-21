@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import { GROUPS, type FxItem } from './FedrexSidebar'
@@ -47,12 +47,41 @@ function FxGroup({ title, items }: { title: string; items: FxItem[] }) {
   )
 }
 
+/** Fedrex UI v2 (21 Dec): one glass pill that slides to the menu item you are on (fedrex-v2.css draws it). */
+function useNavPill(pathname: string) {
+  const nav = useRef<HTMLElement>(null)
+  const pill = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const place = () => {
+      const n = nav.current, p = pill.current
+      if (!n || !p) return
+      const a = n.querySelector<HTMLElement>(':scope > .rks-nav-link.is-active, :scope > div > .rks-nav-link.is-active')
+      if (!a) { p.style.opacity = '0'; return }
+      const nb = n.getBoundingClientRect(), ab = a.getBoundingClientRect()
+      p.style.transform = `translateX(${ab.left - nb.left + n.scrollLeft}px)`
+      p.style.width = `${ab.width}px`
+      p.style.height = `${ab.height}px`
+      p.style.top = `${ab.top - nb.top + n.scrollTop}px`
+      p.style.opacity = '1'
+    }
+    place()
+    const raf = requestAnimationFrame(place) // fonts and the group buttons' labels settle a frame later
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    if (ro && nav.current) ro.observe(nav.current)
+    window.addEventListener('resize', place)
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); window.removeEventListener('resize', place) }
+  }, [pathname])
+  return { nav, pill }
+}
+
 /** Fedrex top bar (20 Dec): the RKS glass bar in Fedrex colours. Logo, menu, CFS picker, search, company, light or dark, bell, profile.
  *  Ameya (21 Dec): no side menu at any width; under 1280 px the menu takes its own scrolling row under the bar, as on RKS. */
 export function FedrexTopNav() {
   const user = useCurrentUser()
   const access = useAccess()
   const show = (i: FxItem) => (i.admin ? user?.role === 'admin' : i.key ? access.can(i.key) : i.any ? i.any.some((k) => access.can(k)) : true)
+  const { pathname } = useLocation()
+  const { nav: navRef, pill } = useNavPill(pathname)
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(show) })).filter((g) => g.items.length)
   // Siddharth, 20 Dec: same as RKS, company and CFS in the top-left beside the logo; light or dark, bell and profile in the top-right corner
   return (
@@ -62,7 +91,8 @@ export function FedrexTopNav() {
         <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center gap-1.5 sm:gap-2"><CompanySwitcher /><span className="hidden sm:contents"><CfsSelector /></span></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>
-      <nav aria-label="Main" className="rks-mainnav" data-testid="fedrex-mainnav">
+      <nav ref={navRef} aria-label="Main" className="rks-mainnav" data-testid="fedrex-mainnav">
+        <span ref={pill} aria-hidden="true" className="fx-nav-pill" />
         {groups.map((g, gi) => (!g.title || g.items.length === 1)
           ? g.items.map((i) => <NavLink key={i.path} to={i.path} end={i.path === '/home'} className={({ isActive }) => `rks-nav-link shrink-0 ${isActive ? 'is-active' : ''}`}>{i.label}</NavLink>)
           : <FxGroup key={gi} title={g.title} items={g.items} />)}

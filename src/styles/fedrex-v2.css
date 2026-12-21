@@ -1,0 +1,210 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Fedrex UI v2 (Siddharth, 21 Dec): the v2 mockups' look on Fedrex, design only.
+   His words: "use only the designs, not which cards or data", "no 3d looking buttons for any company, only 2d as in the mockups
+   even for fedrex", "those weird shapes insdie cards dont get build too", "add animatiosn you think will work too",
+   and "for the gradients being used anywhere in the 3 erps, i want them to be moving as well".
+   So this file changes how things look and move, never what a page shows: every card, figure and table stays as it was.
+   Scoped to html[data-tenant='fedrex'] (Layout sets it for Fedrex alone); loaded after fedrex-glass.css so it wins.
+   Colours stay the logo's coral and amber. The dark glass tint (readability) stays as in fedrex-glass.css.
+   Motion is transform, opacity or background-position only; none of it runs under "Reduce motion" (system or profile switch).
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* ── v2 tokens: corners, ease, the v2 hero gradient (wide so it can move), the v2 card shadow ── */
+html[data-tenant='fedrex'] {
+  --r-card: 16px; --r-btn: 9px; --r-input: 9px;
+  --fx-ease: cubic-bezier(.2, .8, .2, 1);
+  --fx-b1: #D6452A; --fx-b2: #F59E0B; --fx-acc: #E8452C;
+  /* the v2 Fedrex band, its amber end held a little deeper so white text on it keeps 4.5:1 */
+  --fx-band: linear-gradient(105deg, #5A140C 0%, #A82E1B 22%, #C8471F 40%, #B8620F 55%, #A82E1B 72%, #5A140C 100%);
+  --glass-hero: var(--fx-band);
+  --glass-bar: linear-gradient(90deg, #C4372F, #C98512, #C4372F);
+  --sh: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px -8px rgba(16, 24, 40, 0.10);
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+html[data-tenant='fedrex'].dark {
+  --fx-band: linear-gradient(105deg, #3A0D08 0%, #84230F 22%, #A23818 40%, #8E4A0A 55%, #84230F 72%, #3A0D08 100%);
+  --glass-bar: linear-gradient(90deg, #F0675F, #E9A23B, #F0675F);
+  --sh: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Hero: the v2 band in light and dark (it slides slowly sideways), rounded bottom corners,
+   and the CFS picture (FedrexHeroArt: crane, stacks, gate, truck) in a clipped layer behind the title.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='fedrex'] .rks-hero,
+html[data-tenant='fedrex'].dark .rks-hero {
+  background: var(--fx-band); background-size: 220% 100%; background-position: 0% 50%;
+  border-radius: 0 0 26px 26px; animation: fx-band 24s ease-in-out infinite alternate;
+}
+html[data-tenant='fedrex'] .rks-hero-slot { position: relative; z-index: 1; }
+html[data-tenant='fedrex'] .fx-hero-art { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+html[data-tenant='fedrex'] .fx-hero-art::before {
+  /* the v2 sheen: a faint light that turns slowly across the band */
+  content: ''; position: absolute; inset: -50%; background: conic-gradient(from 0deg, transparent, rgba(255, 255, 255, 0.07), transparent 30%);
+  animation: fx-spin 18s linear infinite; will-change: transform;
+}
+/* the picture sits in the title row, between the title and its buttons, so it never runs under a card on the band */
+html[data-tenant='fedrex'] .fx-hero-art svg { position: absolute; display: none; width: 240px; height: 78px; overflow: hidden; opacity: 0.75; }
+html[data-tenant='fedrex'] .fx-art-trolley { animation: fx-trolley 7s ease-in-out infinite; }
+html[data-tenant='fedrex'] .fx-art-box { animation: fx-lift 7s ease-in-out infinite; }
+html[data-tenant='fedrex'] .fx-art-cable { transform-origin: 253px 27px; animation: fx-cable 7s ease-in-out infinite; }
+html[data-tenant='fedrex'] .fx-art-barrier { transform-origin: 3px 4px; animation: fx-barrier 6s ease-in-out infinite; }
+html[data-tenant='fedrex'] .fx-art-truck { animation: fx-drive 6s linear infinite; }
+/* the picture needs room: hidden where the title row and its buttons would run into it */
+@media (max-width: 1279px) { html[data-tenant='fedrex'] .fx-hero-art svg { display: none; } }
+
+/* title: v2 size, and it rises in with the page */
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child h1 { font-size: 26px; line-height: 32px; letter-spacing: -0.6px; }
+@media (max-width: 767px) { html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child h1 { font-size: 21px; line-height: 27px; } }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child { animation: fx-rise 450ms var(--fx-ease) backwards; }
+
+/* figures in the hero: v2 glass tiles, 14 px corners, lift a little on hover */
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card { border-radius: 14px; transition: transform .25s var(--fx-ease), background-color .25s ease, border-color .25s ease; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card:hover { transform: translateY(-2px); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Top bar: v2 menu with one glass pill that slides to the page you are on (FedrexTopNav draws .fx-nav-pill),
+   v2 icon buttons, search and avatar. Flat: no bevel or inner highlight.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='fedrex'] .rks-mainnav { position: relative; }
+html[data-tenant='fedrex'] .fx-nav-pill {
+  position: absolute; left: 0; top: 0; width: 0; height: 34px; border-radius: var(--r-btn); opacity: 0; pointer-events: none; z-index: 0;
+  background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: transform .35s var(--fx-ease), width .35s var(--fx-ease), opacity .2s ease;
+}
+html[data-tenant='fedrex'] .rks-mainnav > .rks-nav-link, html[data-tenant='fedrex'] .rks-mainnav > div { position: relative; z-index: 1; }
+html[data-tenant='fedrex'] .rks-mainnav .rks-nav-link.is-active { background: transparent; box-shadow: none; }
+html[data-tenant='fedrex'] .rks-icon-btn { border-radius: 10px; }
+html[data-tenant='fedrex'] .rks-search > div > input { border-radius: 10px !important; }
+html[data-tenant='fedrex'] .rks-avatar,
+html[data-tenant='fedrex'].dark .rks-avatar {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.07)); box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.35);
+  transition: border-color .2s ease;
+}
+html[data-tenant='fedrex'] .rks-avatar:hover { border-color: rgba(255, 255, 255, 0.6); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Buttons: flat 2D, as in the mockups. Solid fill, no shadow, no gradient bevel, no lift.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='fedrex'] :is(.ops-btn, .bk-btn, button.bg-primary, a.bg-primary, button.bg-accent, a.bg-accent) {
+  box-shadow: none; background-image: none; filter: none; transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+html[data-tenant='fedrex'] :is(.ops-btn, .bk-btn, button.bg-primary, a.bg-primary, button.bg-accent, a.bg-accent):hover { transform: none; }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  box-shadow: none;
+}
+/* dark: the main title-row button is solid white with coral text, as in the mockups (no gradient, no shadow) */
+html[data-tenant='fedrex'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: #FFFFFF; border-color: #FFFFFF; color: #A82E1B; box-shadow: none; filter: none;
+}
+html[data-tenant='fedrex'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { background: #FFF1EF; filter: none; }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a)[aria-pressed='true']:is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: rgba(255, 255, 255, 0.24); border-color: rgba(255, 255, 255, 0.4); color: #FFFFFF; box-shadow: none;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Cards: v2 corners and shadow, and they rise in one after another when a page opens. Nothing is drawn inside a card.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='fedrex'] :is(.fx-card, .bk-card, .ops-card, .metric-card) { border-radius: var(--r-card); }
+html[data-tenant='fedrex'] main :is(.fx-card, .bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):not(.absolute):not(.fixed):not(:is(.fx-card, .bk-card, .ops-card, .rounded-card, [role='dialog'], .fixed, .absolute) *) {
+  animation: fx-rise 550ms var(--fx-ease) var(--fx-d, 0ms) backwards;
+}
+html[data-tenant='fedrex'] main :is(.fx-card, .bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):nth-child(2) { --fx-d: 50ms; }
+html[data-tenant='fedrex'] main :is(.fx-card, .bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):nth-child(3) { --fx-d: 100ms; }
+html[data-tenant='fedrex'] main :is(.fx-card, .bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):nth-child(4) { --fx-d: 150ms; }
+html[data-tenant='fedrex'] main :is(.fx-card, .bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):nth-child(n+5) { --fx-d: 200ms; }
+html[data-tenant='fedrex'] main :is(.metric-card, .fx-tile) { transition: transform .25s var(--fx-ease), border-color .2s ease, background-color .2s ease; }
+html[data-tenant='fedrex'] main :is(.metric-card, .fx-tile):hover { transform: translateY(-2px); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Tables: v2 column heads (capitals, wider spacing, muted) and a soft amber row hover. The 12 px text floor stays.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='fedrex'] main :is(.bk-table, .ops-table, .ops-sheet-table, .mnr-table, .cd-table, .fx-card table) th {
+  text-transform: uppercase; letter-spacing: 0.04em; font-weight: 650; color: var(--text-muted);
+}
+html[data-tenant='fedrex'] main table tbody tr { transition: background-color .15s ease; }
+html[data-tenant='fedrex'] main table tbody tr:hover { background-color: color-mix(in srgb, var(--fx-b2) 8%, transparent); }
+/* the first rows fade in with the table */
+html[data-tenant='fedrex'] main table tbody tr:nth-child(-n+12) { animation: fx-fade 320ms ease-out var(--fx-r, 120ms) backwards; }
+html[data-tenant='fedrex'] main table tbody tr:nth-child(2) { --fx-r: 140ms; } html[data-tenant='fedrex'] main table tbody tr:nth-child(3) { --fx-r: 160ms; }
+html[data-tenant='fedrex'] main table tbody tr:nth-child(4) { --fx-r: 180ms; } html[data-tenant='fedrex'] main table tbody tr:nth-child(5) { --fx-r: 200ms; }
+html[data-tenant='fedrex'] main table tbody tr:nth-child(n+6) { --fx-r: 220ms; }
+
+/* chips: v2 round pills; inputs: v2 corners and a smooth focus */
+html[data-tenant='fedrex'] :is(.bk-chip, .ops-chip) { border-radius: 999px; }
+html[data-tenant='fedrex'] main :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='range']) { border-radius: var(--r-input); transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+
+/* ── Every other gradient moves slowly too (his words: "i want them to be moving as well"): bars and the job order's road band ── */
+html[data-tenant='fedrex'] .glass-bar { background-size: 200% 100% !important; animation: fx-band 8s ease-in-out infinite alternate; }
+
+/* ── Keyframes ── */
+@keyframes fx-band { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@keyframes fx-spin { to { transform: rotate(1turn); } }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fx-trolley { 0%, 100% { transform: translateX(-80px); } 45%, 55% { transform: translateX(60px); } }
+@keyframes fx-lift { 0%, 20% { transform: translateY(0); } 35%, 65% { transform: translateY(42px); } 80%, 100% { transform: translateY(0); } }
+@keyframes fx-cable { 0%, 20% { transform: scaleY(1); } 35%, 65% { transform: scaleY(2); } 80%, 100% { transform: scaleY(1); } }
+@keyframes fx-barrier { 0%, 30% { transform: rotate(0); } 45%, 75% { transform: rotate(-70deg); } 90%, 100% { transform: rotate(0); } }
+@keyframes fx-drive { 0% { transform: translateX(470px); } 100% { transform: translateX(-80px); } }
+
+/* ── Light and dark switch: no element plays its own animation during the cross-fade ── */
+html.fx-theme-swap[data-tenant='fedrex'] main * { animation: none !important; }
+
+/* ── Still under "Reduce motion": the picture stays put, gradients stop, nothing rises, slides or lifts ── */
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant='fedrex'] :is(.rks-hero, .glass-bar, .fx-art-trolley, .fx-art-box, .fx-art-cable, .fx-art-barrier, .fx-art-truck, .rks-hero .page-header > div:first-child, main table tbody tr),
+  html[data-tenant='fedrex'] main :is(.fx-card, .bk-card, .ops-card, .metric-card, .rounded-card.bg-surface),
+  html[data-tenant='fedrex'] .fx-hero-art::before { animation: none !important; }
+  html[data-tenant='fedrex'] .fx-art-truck { transform: translateX(260px); }
+  html[data-tenant='fedrex'] .fx-nav-pill { transition: none; }
+  html[data-tenant='fedrex'] :is(.metric-card, .fx-tile, .rks-hero-slot .metric-card):hover { transform: none; }
+}
+html.reduce-motion[data-tenant='fedrex'] :is(.rks-hero, .glass-bar, .fx-art-trolley, .fx-art-box, .fx-art-cable, .fx-art-barrier, .fx-art-truck, .rks-hero .page-header > div:first-child, main table tbody tr),
+html.reduce-motion[data-tenant='fedrex'] main :is(.fx-card, .bk-card, .ops-card, .metric-card, .rounded-card.bg-surface),
+html.reduce-motion[data-tenant='fedrex'] .fx-hero-art::before { animation: none !important; }
+html.reduce-motion[data-tenant='fedrex'] .fx-art-truck { transform: translateX(260px); }
+html.reduce-motion[data-tenant='fedrex'] .fx-nav-pill { transition: none; }
+html.reduce-motion[data-tenant='fedrex'] :is(.metric-card, .fx-tile, .rks-hero-slot .metric-card):hover { transform: none; }
+
+/* print: no hero art, no rounded band */
+@media print { html[data-tenant='fedrex'] .fx-hero-art { display: none; } html[data-tenant='fedrex'] .rks-hero { border-radius: 0; animation: none; } }
+
+/* the small road-progress bar on Job orders moves too */
+html[data-tenant='fedrex'] .fx-move-grad { animation: fx-band 6s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { html[data-tenant='fedrex'] .fx-move-grad { animation: none; } }
+html.reduce-motion[data-tenant='fedrex'] .fx-move-grad { animation: none; }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   More light motion (his words: "make sure animations are these too, lots of them"). Each one plays once or on a hover or
+   press, moves by transform or opacity only, and is off under "Reduce motion".
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* figures on the band rise in one after another */
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card { animation: fx-rise 500ms var(--fx-ease) var(--fx-k, 80ms) backwards; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card:nth-child(2) { --fx-k: 140ms; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card:nth-child(3) { --fx-k: 200ms; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card:nth-child(n+4) { --fx-k: 260ms; }
+/* buttons press in a touch (flat, no shadow) */
+html[data-tenant='fedrex'] :is(.ops-btn, .bk-btn, button.bg-primary, a.bg-primary, button.bg-accent, .rks-nav-link, .rks-icon-btn):active { transform: scale(0.97); }
+/* menus from the top bar open with a short drop and fade */
+html[data-tenant='fedrex'] .rks-topnav [role='menu'] { animation: fx-drop 180ms var(--fx-ease) backwards; transform-origin: top center; }
+/* the bell and the moon tilt a little on hover */
+html[data-tenant='fedrex'] .rks-topnav-tools button:hover > svg { animation: fx-tilt 420ms ease-in-out; }
+/* tabs: the colour eases between tabs */
+html[data-tenant='fedrex'] main [role='tab'] { transition: color .2s ease, border-color .2s ease, background-color .2s ease; }
+/* status chips pop in once */
+html[data-tenant='fedrex'] main :is(.bk-chip, .ops-chip, .ops-tag) { animation: fx-pop 260ms var(--fx-ease) 200ms backwards; }
+/* the logo settles in when a page first opens (it follows the company open screen from the chooser) */
+html[data-tenant='fedrex'] .rks-topnav .fx-logo-tile img { animation: fx-fade 500ms ease-out 100ms backwards; }
+
+@keyframes fx-drop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fx-tilt { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-12deg); } 65% { transform: rotate(8deg); } }
+@keyframes fx-pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant='fedrex'] :is(.rks-hero-slot .metric-card, .rks-topnav [role='menu'], .rks-topnav-tools button > svg, main .bk-chip, main .ops-chip, main .ops-tag, .rks-topnav .fx-logo-tile img) { animation: none !important; }
+  html[data-tenant='fedrex'] :is(.ops-btn, .bk-btn, button.bg-primary, a.bg-primary, button.bg-accent, .rks-nav-link, .rks-icon-btn):active { transform: none; }
+}
+html.reduce-motion[data-tenant='fedrex'] :is(.rks-hero-slot .metric-card, .rks-topnav [role='menu'], .rks-topnav-tools button > svg, main .bk-chip, main .ops-chip, main .ops-tag, .rks-topnav .fx-logo-tile img) { animation: none !important; }
+html.reduce-motion[data-tenant='fedrex'] :is(.ops-btn, .bk-btn, button.bg-primary, a.bg-primary, button.bg-accent, .rks-nav-link, .rks-icon-btn):active { transform: none; }

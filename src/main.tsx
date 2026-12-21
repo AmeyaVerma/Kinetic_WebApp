@@ -25,6 +25,7 @@ import './styles/my-todos.css' // My to-do: each person's private list and its a
 import './styles/company-handoff.css' // opening RKS or Fedrex: one colour screen from the picker to the app (Siddharth, 20 Dec)
 import './styles/shared-v2.css' // UI v2 shared (Siddharth, 22 Dec): moving gradients; all three companies
 import './styles/rks-v2.css' // RKS UI v2 (Siddharth, 22 Dec): the v2 mockups' design only, no new cards or data; RKS only
+import './styles/fedrex-v2.css' // Fedrex UI v2 (Siddharth, 21 Dec): the v2 mockups' design only, no new cards or data; Fedrex only
 import './styles/no-glow.css' // RKS + Fedrex: no glow behind menus, pop-ups and panels (Siddharth, 20 Dec); last so it wins
 import App from './App'
 import './store/persistedSlices'
