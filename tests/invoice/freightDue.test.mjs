@@ -1,6 +1,6 @@
 // Freight invoices not raised (Ameya, 21 Dec): due 11 days before ETA at POD. Pure rules, no database.
 import assert from 'node:assert/strict'
-import { freightNotRaised, isFreightLine, lateWords, freightChecked } from '../../src/lib/freightDue.ts'
+import { freightNotRaised, isFreightLine, lateWords, freightChecked, FREIGHT_STEP_CODES } from '../../src/lib/freightDue.ts'
 
 const ship = (o = {}) => ({ id: 'a', ref: 'RKSF1', type: 'Import', customer: 'C', vessel: 'V', voyage: '1', pod: 'Nhava Sheva', eta: '2026-12-30', hblTerms: 'Collect', onHold: false, cancelled: false, closed: false, ...o })
 const today = '2026-12-21'
@@ -24,4 +24,8 @@ assert.ok(!freightChecked(ship({ hblTerms: 'prepaid' })))
 r = freightNotRaised([ship({ id: 'x', eta: null }), ship({ id: 'y', ref: 'B', eta: '2026-12-10' }), ship({ id: 'z', ref: 'A', eta: '2026-12-25' })], new Set(), today)
 assert.equal(r.noEta, 1)
 assert.deepEqual(r.rows.map((x) => [x.id, x.late, x.toEta]), [['y', 22, -11], ['z', 7, 4]])
+// a Lifecycle tick on the customer freight invoice step (import or export) counts as raised (Ameya, 21 Dec)
+assert.deepEqual(FREIGHT_STEP_CODES, ['imp_cust_freight_inv', 'exp_freight_invoice'])
+r = freightNotRaised([ship({ id: 'k' }), ship({ id: 'n', eta: null })], new Set(['k', 'n']), today)
+assert.equal(r.rows.length, 0); assert.equal(r.noEta, 0)
 console.log('freightDue: all checks pass')

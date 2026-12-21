@@ -6,7 +6,7 @@ import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { Card } from '../ops/ui'
 import { fmtDay, isoDay, plural, todayIso } from '../ops/format'
-import { FREIGHT_LEAD_DAYS, freightNotRaised, isFreightLine, lateWords, type FreightDueRow, type FreightShip } from '../../lib/freightDue'
+import { FREIGHT_LEAD_DAYS, FREIGHT_STEP_CODES, freightNotRaised, isFreightLine, lateWords, type FreightDueRow, type FreightShip } from '../../lib/freightDue'
 
 /**
  * "Freight invoices not raised" (Ameya, 21 Dec: on Invoicing and Home). Live bookings whose freight invoice was due to the customer
@@ -43,6 +43,15 @@ async function loadFreightDue(): Promise<FreightDue | null> {
   const due = new Set(first.rows.map((r) => r.id))
   const ask = all.filter((x) => due.has(x.id) || (!x.eta && !x.cancelled && !x.closed && !x.onHold)).map((x) => x.id)
   const raised = new Set<string>()
+  // Ameya (21 Dec): "Freight invoice raised to customer" ticked (or skipped) in Lifecycle counts as raised, with or without an invoice here
+  const steps = await supabase.from('lifecycle_steps').select('id').in('code', FREIGHT_STEP_CODES)
+  if (steps.error) return null
+  const stepIds = ((steps.data as { id: string }[] | null) ?? []).map((x) => x.id)
+  for (let i = 0; stepIds.length && i < ask.length; i += 150) {
+    const tk = await supabase.from('ff_lifecycle_ticks').select('ff_shipment_id').in('step_id', stepIds).in('ff_shipment_id', ask.slice(i, i + 150)).is('unticked_at', null)
+    if (tk.error) return null
+    for (const t of (tk.data as { ff_shipment_id: string }[] | null) ?? []) raised.add(t.ff_shipment_id)
+  }
   for (let i = 0; i < ask.length; i += 150) {
     const inv = await supabase.from('invoices').select('id, ff_shipment_id, status, is_test').eq('type', 'AR').is('deleted_at', null)
       .in('doc_kind', ['Proforma', 'Tax Invoice']).in('ff_shipment_id', ask.slice(i, i + 150))

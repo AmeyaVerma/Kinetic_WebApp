@@ -11,6 +11,9 @@
  */
 export const FREIGHT_LEAD_DAYS = 11
 
+/** Lifecycle steps that say the freight invoice went to the customer (Ameya, 21 Dec: a ticked step counts as raised, as does a skip). */
+export const FREIGHT_STEP_CODES = ['imp_cust_freight_inv', 'exp_freight_invoice']
+
 export const isFreightLine = (particulars: string | null | undefined): boolean => {
   const p = String(particulars ?? '')
   return /freight/i.test(p) && !/certificate/i.test(p)
