@@ -28,6 +28,7 @@ import { useAccess } from '../lib/access'
 import { profitTone } from '../lib/profitTone'
 import { bookingTypeLabel } from '../lib/bookingType'
 import { loadBookingProfit, loadBookingStatuses, nextStepFor, type KlBookingStatus } from './kinetic/klBookings'
+import { bookingsWithSlot } from './kinetic/klSlot'
 import { NV_HOME_VIEWS } from './kinetic/klHome'
 import { loadNvExtras, type NvExtras, type NvItem } from './kinetic/klNvData'
 import {
@@ -66,8 +67,11 @@ function profitText(p: ProfitView): string {
   if (p.kind === 'inr') return amt('INR', p.inr)
   return p.lines.map(([c, v]) => amt(c, v)).join(' and ')
 }
-function ProfitCell({ p }: { p: ProfitView }) {
+function ProfitCell({ p, noSlot }: { p: ProfitView; noSlot?: boolean }) {
+  // 2510: a booking with sell lines but no slot cost shows its margin marked, because it leaves the slot out
+  const mark = noSlot ? <div className="text-[11px] text-chip-hold-fg" title="No slot cost on this booking yet, so this margin is higher than the real one">no slot cost</div> : null
   if (p.kind === 'none') return <span className="text-text-muted">-</span>
+  if (mark) return <>{p.kind === 'inr' ? <div className={profitTone(p.inr)}>{amt('INR', p.inr)}</div> : p.lines.map(([c, v]) => <div key={c} className={profitTone(v)}>{amt(c, v)}</div>)}{mark}</>
   if (p.kind === 'inr') return <span className={profitTone(p.inr)}>{amt('INR', p.inr)}</span>
   return <>{p.lines.map(([c, v]) => <div key={c} className={profitTone(v)}>{amt(c, v)}</div>)}</>
 }
@@ -167,6 +171,7 @@ export function NvoccPage() {
   const [st, setSt] = useState<{ map: Map<string, KlBookingStatus>; missing: boolean; key: string | null }>({ map: new Map(), missing: false, key: null })
   const [extras, setExtras] = useState<NvExtras | null>(null)
   const [profit, setProfit] = useState<Map<string, Record<string, number>>>(new Map())
+  const [slotted, setSlotted] = useState<{ has: Set<string>; missing: boolean }>({ has: new Set(), missing: true })
   const [usd, setUsd] = useState<{ rate: number; date: string } | null>(null)
   const agentNames = useAgentNames()
   useEffect(() => {
@@ -176,6 +181,7 @@ export function NvoccPage() {
     void loadBookingStatuses(list).then((r) => { if (live) setSt({ ...r, key: idKey }) }).catch(() => { if (live) setSt({ map: new Map(), missing: true, key: idKey }) })
     void loadNvExtras(list).catch(() => loadNvExtras([])).then((x) => { if (live) setExtras(x) })
     if (seesProfit) void loadBookingProfit(list).then((r) => { if (live) setProfit(r) })
+    if (seesProfit) void bookingsWithSlot(list).then((r) => { if (live) setSlotted(r) })
     return () => { live = false }
   }, [idKey, seesProfit, listLoaded])
   // the saved USD rate (Finance > FX rates), used to show profit in rupees
@@ -285,7 +291,7 @@ export function NvoccPage() {
     { key: 'depot', header: 'Depot', optional: true, hiddenByDefault: true, render: (x) => <span className="block">{x.depots.join(', ') || '—'}</span> },
     { key: 'status', header: 'Status', optional: true, render: (x) => <KlNvChip status={x.status} /> },
     { key: 'next', header: 'Next step', optional: true, render: (x) => <span className="block">{x.next}</span> },
-    ...(seesProfit ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, render: (x: NvItem) => <ProfitCell p={profitOf(x)} /> }] : []),
+    ...(seesProfit ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, render: (x: NvItem) => <ProfitCell p={profitOf(x)} noSlot={!slotted.missing && !!x.dbId && !slotted.has.has(x.dbId)} /> }] : []),
   ]
 
   const csv = useMemo(() => list.map((x) => {
@@ -294,10 +300,10 @@ export function NvoccPage() {
       ETD: x.etd ? fmtDate(x.etd) : '', ETA: x.eta ? fmtDate(x.eta) : '', 'Cut-off': x.cutoff ? fmtDate(x.cutoff) : '', Containers: x.boxText,
       'Container nos.': x.boxNos.join(', '), 'HBL no.': x.hbl, 'CRO no.': x.cros.join(', '), Status: nvStatusLabel(x.status), 'Next step': x.next,
     }
-    if (seesProfit) r.Profit = profitText(profitOf(x))
+    if (seesProfit) { r.Profit = profitText(profitOf(x)); if (!slotted.missing) r['Slot cost'] = x.dbId && slotted.has.has(x.dbId) ? 'Saved' : 'Not set' }
     return r
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [list, seesProfit, profit, usd])
+  }), [list, seesProfit, profit, usd, slotted])
 
   const weekEnd = addDays(today, 7)
   return (

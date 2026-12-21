@@ -55,3 +55,10 @@ try {
   execSync(`npx rolldown tests/kinetic/docsmissing.test.mjs --format cjs --platform node --file ${dmOut}`, { stdio: 'pipe' })
   execSync(`node ${dmOut}`, { stdio: 'inherit' })
 } finally { rmSync(dmOut, { force: true }) }
+
+// Slot cost per booking and the real margin (SQL 2510, 21 Dec).
+const slotOut = 'tests/kinetic/_slot.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/slot.test.mjs --format cjs --platform node --file ${slotOut}`, { stdio: 'pipe' })
+  execSync(`node ${slotOut}`, { stdio: 'inherit' })
+} finally { rmSync(slotOut, { force: true }) }
