@@ -55,3 +55,10 @@ try {
   execSync(`npx rolldown tests/kinetic/docsmissing.test.mjs --format cjs --platform node --file ${dmOut}`, { stdio: 'pipe' })
   execSync(`node ${dmOut}`, { stdio: 'inherit' })
 } finally { rmSync(dmOut, { force: true }) }
+
+// Surrender tracker order and lists (2460).
+const surrOut = 'tests/kinetic/_surrender.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/surrender.test.mjs --format cjs --platform node --file ${surrOut}`, { stdio: 'pipe' })
+  execSync(`node ${surrOut}`, { stdio: 'inherit' })
+} finally { rmSync(surrOut, { force: true }) }

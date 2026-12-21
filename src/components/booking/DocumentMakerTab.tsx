@@ -38,6 +38,7 @@ import { buildBlSnapshot, isTranshipped, type CompanySettingsLite } from '../../
 import { blLane, blNumberLaneProblem, portLocode, type PortRow } from '../../lib/pdf/klBlNumber'
 import { KL_SELF_DELIVERY_AGENT } from '../../lib/pdf/klBlCargo'
 import { KL_BACKSIDE } from '../../lib/pdf/templates/KlBlDocument'
+import { loadBlReleaseProblem } from '../../pages/kinetic/klRelease'
 import { consigneeBox, notifyBox } from '../../lib/pdf/blRoute'
 import {
   missingBlFields,
@@ -185,6 +186,19 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   // Keyed by the BL it belongs to, so switching BLs never shows one BL's issued copy under another for a moment.
   const [issued, setIssued] = useState<{ blId: string; snap: BlSnapshot } | null>(null)
   const issuedSnapshot = issued && issued.blId === selectedBlId ? issued.snap : null
+  // 2460 (Siddharth 21 Dec): on Kinetic an Original or telex release BL is not issued until the freight and local charges are
+  // paid (or an Admin releases it with a reason). Asked of the server for the open BL while it is still a draft of a non-Draft
+  // type; the database refuses the issue the same way, so this only lets the screen say why first.
+  const [blHold, setBlHold] = useState<{ blId: string; problem: string | null } | null>(null)
+  const holdBlId = kinetic && dbId && bl && bl.bl_type !== 'Draft' && bl.status === 'Draft' ? bl.id : null
+  const holdKey = holdBlId ? holdBlId + ':' + (bl?.bl_type ?? '') : null
+  useEffect(() => {
+    if (!holdBlId || !dbId) return
+    let live = true
+    void loadBlReleaseProblem(dbId).then((r) => { if (live) setBlHold({ blId: holdBlId, problem: r.missing ? null : r.error ?? r.problem }) })
+    return () => { live = false }
+  }, [holdKey, holdBlId, dbId])
+  const releaseHeld = holdBlId && blHold?.blId === holdBlId ? blHold.problem : null
   // Signed URL for the BL backside artwork. The bucket is private; a narrow
   // policy lets this one file be read so the preview shows the same page
   // print appends.
@@ -952,6 +966,12 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           <MissingList items={blMissing} blocking />
 
+          {releaseHeld && (
+            <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200" data-testid="kl-bl-payment-hold">
+              <strong>Held for payment.</strong> {releaseHeld} The Release gate card above shows what is unpaid and lets you ask an Admin.
+            </p>
+          )}
+
           {printsBackside(bl.bl_type) && !backsideSrc && !kinetic && (
             <p className="rounded border border-line bg-surface-2 p-3 text-sm text-muted">
               No BL backside artwork uploaded, so this type cannot print a
@@ -1002,8 +1022,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             {!blIssued && (
               <Button
                 onClick={handleIssueBl}
-                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft' || kycBlocked}
-                why={kycWhy}
+                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft' || kycBlocked || !!releaseHeld}
+                why={kycWhy ?? (releaseHeld ? 'Held for payment: ' + releaseHeld : undefined)}
                 title={
                   bl.bl_type === 'Draft'
                     ? 'Choose a type other than Draft to issue'
