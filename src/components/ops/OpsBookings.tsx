@@ -377,10 +377,9 @@ export function OpsBookings() {
         {notUpdated7(b) && <span className="ops-cap ops-warn block">{lateText(pr.nextName)}</span>}</> })() },
   ]
   // 21 Dec (Siddharth): Booking pending has its own columns. Every booking here has no line booking no. yet (that is the rule
-  // of the list), so the booking number shown is the agent's booking no. Kept: booking no. and customer, route, containers.
+  // of the list). 21 Dec later (Siddharth): no booking-number column beyond the first. Kept: booking no. and customer, route, containers.
   const pendingColumns: Column<OpsBooking>[] = [
     columns[0],
-    { key: 'agentno', header: 'Agent booking no.', mono: true, render: (b) => <span className="block" title={b.theirRef || undefined}>{b.theirRef || '—'}</span> },
     columns.find((c) => c.key === 'route')!,
     { key: 'shipper', header: 'Shipper', render: (b) => <span className="block" title={b.shipper || undefined}>{b.shipper || '—'}</span> },
     { key: 'consignee', header: 'Consignee', render: (b) => <span className="block" title={b.consignee || undefined}>{b.consignee || '—'}</span> },
