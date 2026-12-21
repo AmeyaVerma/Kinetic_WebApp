@@ -1,5 +1,5 @@
 import type { BlSnapshot } from './blSnapshot'
-import { KL_TEXT_SIZE, KL_WRAP, klBoxLines, klMiddleLines, textWidth, wrapText } from './klBlCargo.ts'
+import { KL_SAID_TO_CONTAIN, KL_TEXT_SIZE, KL_WRAP, klBoxLines, klMiddleLines, textWidth, wrapText } from './klBlCargo.ts'
 
 /*
  * Where every typed value sits on the Kinetic BL, copied from Siddharth's BL KLSOHNSA000542 (21 Dec): the blank form is
@@ -121,6 +121,30 @@ function one(f: { x: number; y: number; w: number; centre?: boolean }, text: str
   return [{ x, y: f.y, text: t, bold, ...(size !== KL_FONT.size ? { size } : {}) }]
 }
 
+/** The gap between the place and the date of issue. */
+const KL_PLACE_DATE_GAP = 14
+
+/**
+ * Place and date of issue (Siddharth, 21 Dec: "place will be first and in the same line after some space will be date of
+ * issue"): the place, a gap, then the date, the pair centred in the box. A draft has the place alone.
+ */
+function placeAndDate(text: string | null | undefined): KlText[] {
+  const t = (text ?? '').trim()
+  const m = t.match(/^(.*\S)\s+(\d{2}-\d{2}-\d{4})$/)
+  if (!m) return one(F.place, t)
+  const [place, date] = [m[1], m[2]]
+  let size: number = KL_FONT.size
+  const width = (z: number) => textWidth(place, z, true) + textWidth(date, z, true) + KL_PLACE_DATE_GAP * (z / KL_FONT.size)
+  if (width(size) > F.place.w) size = Math.max(4.5, (KL_FONT.size * F.place.w) / width(KL_FONT.size))
+  const left = +(F.place.x - width(size) / 2).toFixed(2)
+  const dateX = +(left + textWidth(place, size, true) + KL_PLACE_DATE_GAP * (size / KL_FONT.size)).toFixed(2)
+  const z = size !== KL_FONT.size ? { size } : {}
+  return [
+    { x: left, y: F.place.y, text: place, bold: true, ...z },
+    { x: dateX, y: F.place.y, text: date, bold: true, ...z },
+  ]
+}
+
 /**
  * A continuation sheet (Siddharth, 21 Dec: "you dont need to add all the details again, just the content and the bl no").
  * A plain page drawn by the template: title, the BL number, and the cargo table with the form's four columns, then the
@@ -185,13 +209,16 @@ export function klBlSheets(s: BlSnapshot, opts: { label: string; originals: stri
   const midSheets = splitLines(mid, (i) => (i === 0 ? KL_MID_LINES - 1 : KL_CONT_LINES - 3))
   const sheets = Math.max(markSheets.length, midSheets.length)
   const strong = new Set([...(k?.header ?? []), ...(k?.goods ?? []), ...(k?.hs ?? [])])
+  // An edited goods column: every line is the cargo's own, bold, but for the fixed wording and the clauses.
+  const plain = new Set([...KL_SAID_TO_CONTAIN, ...(k?.clauses ?? [])])
+  const isStrong = (l: string) => (k?.middle ? !plain.has(l) : strong.has(l))
   /** The cargo columns of a sheet: container blocks on the left (number line bold), goods and clauses in the middle. */
   const cargo = (n: number, marksY: number, midY: number, lowest: number): KlText[] => {
     const t: KlText[] = []
     const marks = [...(n > 0 ? ['', ''] : []), ...(markSheets[n] ?? [])]
     marks.forEach((l, i) => l && t.push({ x: KL_CARGO.marksX, y: marksY - i * KL_FONT.line, text: l, ...(i === 0 || marks[i - 1] === '' ? { bold: true } : {}) }))
     const m = [...(n > 0 ? ['CONTINUED FROM SHEET ' + n + ' OF BL ' + s.blNumber, ''] : []), ...(midSheets[n] ?? [])]
-    m.forEach((l, i) => l && t.push({ x: KL_CARGO.midX, y: midY - i * KL_FONT.line, text: l, ...(strong.has(l) || (n > 0 && i === 0) ? { bold: true } : {}) }))
+    m.forEach((l, i) => l && t.push({ x: KL_CARGO.midX, y: midY - i * KL_FONT.line, text: l, ...(isStrong(l) || (n > 0 && i === 0) ? { bold: true } : {}) }))
     if (n < sheets - 1) t.push({ x: KL_CARGO.midX, y: lowest, text: 'CONTINUED ON NEXT SHEET', bold: true })
     return t
   }
@@ -235,7 +262,7 @@ export function klBlSheets(s: BlSnapshot, opts: { label: string; originals: stri
       // The form's Freight Payable at box is relabelled Shipped on Board Date on Kinetic BLs (21 Dec); see KL_RELABEL.
       ...one(F.payableAt, s.kl ? s.shippedOnBoardDate : (s.freightPayableAt ?? '').toUpperCase()),
       ...one(F.originals, opts.originals),
-      ...one(F.place, s.placeAndDateOfIssue),
+      ...placeAndDate(s.placeAndDateOfIssue),
       // Kinetic: the Other Particulars box is the Sheet No. box (21 Dec).
       ...(s.kl ? one({ x: B.other.x, y: B.other.top, w: 300 }, 'SHEET 1 OF ' + sheets) : boxTexts(B.other, s.otherParticulars)),
       ...cargo(0, KL_CARGO.firstMarks, KL_CARGO.firstMid, KL_CARGO.lowest),

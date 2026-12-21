@@ -165,6 +165,7 @@ export const KL_SAID_TO_CONTAIN = ['SAID TO CONTAIN', 'SHIPPER`S LOAD STOW, WEIG
 
 /** The middle column of the cargo block, line by line, blank lines included, exactly as the real BL spaces it. */
 export function klMiddleLines(k: KlBlCargo): string[] {
+  if (k.middle) return [...k.middle]
   const out = [...k.header, ...KL_SAID_TO_CONTAIN, '']
   if (k.goods.length) out.push(...k.goods, '', '')
   if (k.hs.length) out.push(...k.hs, '', '')

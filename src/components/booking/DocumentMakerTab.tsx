@@ -53,6 +53,8 @@ import { BlMasterLink } from './BlMasterLink'
 import { BlAmendments } from './BlAmendments'
 import { useDataStore } from '../../store/useDataStore'
 import { BlContainerSplit } from './BlContainerSplit'
+import { KlBlEditor } from './KlBlEditor'
+import { applyBlEdits, blEditDefaults, readBlEdits, type BlEdits } from '../../lib/pdf/klBlEdits'
 
 /**
  * The Documents tab: every document this booking can produce, in one place.
@@ -127,6 +129,8 @@ type BlRow = {
   carrier_booking_no: string | null
   master_bl_id: string | null
   use_container_sheet: boolean
+  /** bl_edits: the BL's own edited text (KlBlEditor). */
+  current_fields: Record<string, unknown> | null
 }
 
 const BL_TYPES: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'RFS']
@@ -433,9 +437,24 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     [company, logoSrc],
   )
 
-  const blSnapshot = useMemo(() => {
+  // Kinetic: the BL's own edits (parties, goods column, containers), laid over what the booking prints.
+  const blEdits = useMemo(() => (kinetic ? readBlEdits(bl?.current_fields) : {}), [kinetic, bl?.current_fields])
+  const saveBlEdits = async (next: BlEdits | null) => {
+    if (!bl) return
+    setError(null)
+    // Read the row afresh so nothing else kept in current_fields is lost.
+    const { data: row } = await supabase.from('bls').select('current_fields').eq('id', bl.id).maybeSingle()
+    const fields = { ...(((row as { current_fields?: Record<string, unknown> } | null)?.current_fields) ?? {}) }
+    if (next) fields.bl_edits = next
+    else delete fields.bl_edits
+    const { error: err } = await supabase.from('bls').update({ current_fields: fields }).eq('id', bl.id)
+    if (err) setError(err.message)
+    await load()
+  }
+
+  // What the BL prints from the booking alone, before its own edits.
+  const blBase = useMemo(() => {
     if (!company) return null
-    if (issuedSnapshot) return issuedSnapshot
     return buildBlSnapshot({
       booking,
       company,
@@ -456,7 +475,11 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       // Scan was left switched on from an earlier Original (spec F15).
       logoSrc: isMonochromeBl(bl?.bl_type, bl?.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
     })
-  }, [booking, company, bl, issuedSnapshot, logoSrc, logoGreySrc, blDeliveryAgent, hsLines, portNames, klParam])
+  }, [booking, company, bl, logoSrc, logoGreySrc, blDeliveryAgent, hsLines, portNames, klParam])
+  const blSnapshot = useMemo(
+    () => issuedSnapshot ?? (blBase ? applyBlEdits(blBase, blEdits) : null),
+    [issuedSnapshot, blBase, blEdits],
+  )
 
   const opSnapshot = useMemo(() => {
     if (!open || open.type === 'bl' || !docCompany) return null
@@ -670,6 +693,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       hsLines,
       portNames,
       kinetic: klParam,
+      edits: kinetic ? readBlEdits(bl.current_fields) : null,
     })
     const fileName = (bl.bl_number ?? 'BL') + '_' + bl.bl_type.toUpperCase() + '_AMENDED.pdf'
     const blob = await pdf(<BlDocument snapshot={snapshot} backsideSrc={backsideSrc} />).toBlob()
@@ -712,6 +736,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
         hsLines,
         portNames,
         kinetic: klParam,
+        edits: blEdits,
         logoSrc: isMonochromeBl(bl.bl_type, bl.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
       })
       if (!snapshot.placeAndDateOfIssue.trim()) throw new Error('The place and date of issue came out empty. Nothing was issued.')
@@ -970,6 +995,16 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200" data-testid="kl-bl-payment-hold">
               <strong>Held for payment.</strong> {releaseHeld} The Release gate card above shows what is unpaid and lets you ask an Admin.
             </p>
+          )}
+
+          {kinetic && blBase && (
+            <KlBlEditor
+              key={bl.id}
+              defaults={blEditDefaults(blBase)}
+              edits={blEdits}
+              disabled={!canWrite || blIssued || bl.status === 'Released' || busy}
+              onSave={saveBlEdits}
+            />
           )}
 
           {printsBackside(bl.bl_type) && !backsideSrc && !kinetic && (

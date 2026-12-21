@@ -1,6 +1,7 @@
 // 21 Dec (Siddharth: "Make sure the BL maker is perfect"): the Kinetic BL number (KL + POL + POD + 6 digits) and the BL boxes
 // that are worked out: TO ORDER, SAME AS CONSIGNEE, vessel and place of transhipment. Run: node tests/booking/bl-maker.test.mjs
 import { blLane, blNumberLaneProblem, portLocode, formatKlBlNumber } from '../../src/lib/pdf/klBlNumber.ts'
+import { applyBlEdits, blEditDefaults, readBlEdits } from '../../src/lib/pdf/klBlEdits.ts'
 import { consigneeBox, notifyBox, vesselAndRoute, isTranshipped, placeOf } from '../../src/lib/pdf/blRoute.ts'
 
 let bad = 0
@@ -107,6 +108,34 @@ const lots = klBlSheets({ ...snap, kl: { ...k, boxes: Array.from({ length: 40 },
 eq(lots.length, 4, '40 containers: the form with 6, then 13, 13 and 8 on continuation sheets')
 eq(ms[1].texts.some((t) => t.text === 'CONTINUED FROM SHEET 1 OF BL KLSOHNSA000542' && t.bold), true, 'the continuation opens with where it follows on from')
 eq(sh.texts.some((t) => t.text === 'SHEET 1 OF 1'), true, 'a one-sheet BL says SHEET 1 OF 1')
+
+// 9. place and date of issue on one line: the place, a gap, then the date (21 Dec)
+{
+  const issued = klBlSheets({ ...snap, placeAndDateOfIssue: 'NHAVA SHEVA 21-12-2026' }, { label: 'X', originals: '' })[0].texts
+  const place = issued.find((t) => t.text === 'NHAVA SHEVA' && t.y === 165.4)
+  const date = issued.find((t) => t.text === '21-12-2026' && t.y === 165.4)
+  eq(!!place && !!date, true, 'place and date print as two pieces on the same line')
+  eq(place && date && date.x - place.x > 50, true, 'the date sits to the right of the place, after a gap')
+  eq(klBlSheets(snap, { label: 'X', originals: '' })[0].texts.some((t) => t.text === 'SOHAR' && t.y === 165.4), true, 'a draft prints the place alone')
+}
+
+// 10. edits typed on the BL (21 Dec: shipper, consignee, notify, description, containers)
+{
+  eq(readBlEdits({ bl_edits: { consignee: 'TO ORDER OF HDFC BANK', junk: 1 } }), { consignee: 'TO ORDER OF HDFC BANK' }, 'only real edits are read')
+  eq(readBlEdits(null), {}, 'no edits on a new BL')
+  const e = applyBlEdits(snap, { consignee: 'TO ORDER OF HDFC BANK LTD', description: '1X20FT CONTAINER\n\nMARBLE BLOCKS', boxes: [{ no: 'ABCU1234567', sizeType: '20GP', seal: 'S1', gross: '', pkgs: '' }] })
+  eq(e.consignee, 'TO ORDER OF HDFC BANK LTD', 'the consignee prints as typed')
+  eq(e.consignor, snap.consignor, 'an untouched field still prints from the booking')
+  eq(e.kl.middle, ['1X20FT CONTAINER', '', 'MARBLE BLOCKS'], 'the description prints as typed, blank lines kept')
+  const t = klBlSheets(e, { label: 'X', originals: '' })[0].texts
+  eq(t.some((x) => x.text === 'TO ORDER OF HDFC BANK LTD'), true, 'the edited consignee is on the BL')
+  eq(t.some((x) => x.text === 'MARBLE BLOCKS' && x.bold), true, 'edited goods print bold')
+  eq(t.some((x) => x.text === 'ABCU1234567 20GP' && x.bold), true, 'the edited container prints')
+  eq(t.some((x) => x.text === k.boxes[0].no + ' ' + k.boxes[0].sizeType), false, 'and the booking\'s containers do not')
+  eq(applyBlEdits(snap, {}), snap, 'no edits: the BL is as the booking prints it')
+  const d = blEditDefaults(snap)
+  eq(applyBlEdits(snap, { description: d.description }).kl.middle, klMiddleLines(k), 'saving the default text prints the same column')
+}
 
 if (bad) { console.error(bad + ' failed'); process.exit(1) }
 console.log('bl-maker: all passed')

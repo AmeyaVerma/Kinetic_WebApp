@@ -5,6 +5,7 @@ import type { BlType } from './strings/bl'
 import { fmtDate, fmtWeight } from './format'
 import { consigneeBox, notifyBox, placeOf, vesselAndRoute } from './blRoute'
 import { klCargo, partyBlock } from './klBlCargo'
+import { applyBlEdits, type BlEdits } from './klBlEdits'
 export { consigneeBox, notifyBox, placeOf, vesselAndRoute, isTranshipped } from './blRoute'
 
 /**
@@ -42,6 +43,7 @@ export function buildBlSnapshot({
   deliveryAgent,
   hsLines,
   overrides,
+  edits,
   portNames,
   kinetic,
 }: {
@@ -62,6 +64,8 @@ export function buildBlSnapshot({
   hsLines?: { code: string; cargo: string }[]
   /** Fields edited on the BL itself. They never write back to the booking. */
   overrides?: Partial<BlSnapshot>
+  /** Edits typed on this BL (bls.current_fields.bl_edits): parties, goods column, containers. */
+  edits?: BlEdits | null
   /** Port names by sea_ports id, so a transhipment leg's port can print. */
   portNames?: Record<string, string>
   /** Kinetic: lay the BL out as Kinetic's own BLs (party addresses from the Parties master, the fleet's size-type on
@@ -176,7 +180,7 @@ export function buildBlSnapshot({
     } satisfies Partial<BlSnapshot>)
   }
 
-  return { ...base, ...overrides }
+  return applyBlEdits({ ...base, ...overrides }, edits)
 }
 
 /**

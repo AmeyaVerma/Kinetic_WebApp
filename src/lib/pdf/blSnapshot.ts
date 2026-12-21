@@ -51,6 +51,8 @@ export interface KlBlCargo {
   hs: string[]
   /** Free days at destination and the carrier's clause, as on Kinetic's BLs. */
   clauses: string[]
+  /** The goods column as edited on the BL (bls.current_fields.bl_edits), line by line; prints in place of the above. */
+  middle?: string[]
 }
 
 export interface BlSnapshot {
