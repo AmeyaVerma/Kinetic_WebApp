@@ -13,5 +13,5 @@ out=$(p -f tests/kinetic/bl-release-db/20_tests.sql 2>&1) || { echo "$out" | gre
 echo "$out" | grep -oE "ok: .*" || true
 echo "$out" | grep -q "ALL TESTS PASSED"
 p -f supabase/migrations/2460_undo.sql >/dev/null 2>&1
-test "$(p -tAc "select count(*) from pg_proc where proname in ('kl_bl_release_problem','bl_sign_problem','kl_surrender_board','kl_set_surrender_step','kl_guard_bl_paid')")" = 0
+test "$(p -tAc "select count(*) from pg_proc where prosrc like '%kl_bl_release_problem%' or proname in ('kl_bl_release_problem','bl_sign_problem','kl_surrender_board','kl_set_surrender_step','kl_guard_bl_paid')")" = 0
 echo "bl-release-db ok (2460 and its undo)"

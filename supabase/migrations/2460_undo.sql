@@ -56,4 +56,23 @@ begin
   return v_id;
 end $$;
 
+create or replace function public.kl_do_problem(p_booking uuid) returns text
+language plpgsql stable security definer set search_path to 'public' as $$
+declare b record; c record; v text;
+begin
+  select x.id, x.tenant_id, x.module, x.direction, x.cancelled, x.voided into b from public.bookings x where x.id = p_booking;
+  if not found or b.tenant_id <> public.auth_tenant_id() or not public.kl_tenant(b.tenant_id) or b.module <> 'nvocc' then return 'Booking not found.'; end if;
+  if b.direction <> 'Import' then return 'A delivery order is for import bookings.'; end if;
+  if coalesce(b.cancelled, false) or coalesce(b.voided, false) then return 'The booking is cancelled.'; end if;
+  v := public.release_blocked_reason(p_booking, null);
+  if v is not null then return v; end if;
+  select * into c from public.kl_do_checks where booking_id = p_booking;
+  if not (c.hbl_surrendered_at is not null or exists (select 1 from public.bls l where l.booking_id = p_booking and l.role = 'House'
+            and l.status <> 'Cancelled' and (l.status = 'Released' or l.bl_type in ('Seaway', 'Surrender', 'RFS')))) then
+    return 'The HBL is not released, surrendered or seaway yet.';
+  end if;
+  if c.line_do_received_at is null then return 'The line''s DO has not been received yet.'; end if;
+  return null;
+end $$;
+
 drop function if exists public.kl_bl_release_problem(uuid);

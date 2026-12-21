@@ -109,7 +109,7 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-fs-section font-semibold text-text">Release gate</p>
-          <p className="text-fs-caption text-text-muted">Original and telex release BLs stay locked until the freight and local charges are paid</p>
+          <p className="text-fs-caption text-text-muted">Original and telex release BLs, and import DOs, stay locked until the charges are paid</p>
         </div>
         <Chip variant={open ? 'delivered' : 'hold'}>{open ? 'Open' : 'Locked'}</Chip>
       </div>

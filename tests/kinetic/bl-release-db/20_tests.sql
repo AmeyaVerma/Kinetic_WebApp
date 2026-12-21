@@ -68,6 +68,20 @@ insert into bls (id, tenant_id, booking_id, role, bl_type, bl_number, status, is
 select pg_temp.ok((select state from kl_surrender_board() where bl_id='b3000000-0000-0000-0000-000000000003') = 'DO pending', 'import self-delivery: DO pending');
 insert into kl_delivery_orders (booking_id, do_no) values ('a1000000-0000-0000-0000-000000000001','KLI1-D01');
 select pg_temp.ok((select state from kl_surrender_board() where bl_id='b3000000-0000-0000-0000-000000000003') = 'Done', 'import: Done once DO issued');
+-- import DO (his call 21 Dec 9:11 PM): waits for every invoice, Admin release opens it
+insert into bookings (id, tenant_id, booking_ref, module, direction, pol, pod) values ('a2000000-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111','KLI2','nvocc','Import','OMSOH','INNSA');
+insert into kl_do_checks (booking_id, tenant_id, line_do_received_at, hbl_surrendered_at) values ('a2000000-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111',now(),now());
+select pg_temp.ok(kl_do_problem('a2000000-0000-0000-0000-000000000002') like 'No tax invoice yet%', 'DO: no invoice, held');
+insert into invoices (id, tenant_id, booking_id, type, doc_kind, status, erp_ref) values ('13000000-0000-0000-0000-000000000003','11111111-1111-1111-1111-111111111111','a2000000-0000-0000-0000-000000000002','AR','Tax Invoice','Issued','KLI/25-26/0003');
+select pg_temp.ok(kl_do_problem('a2000000-0000-0000-0000-000000000002') like '1 tax invoice is not paid yet (KLI/25-26/0003). The DO goes out once paid%', 'DO: unpaid tax invoice, held, DO wording');
+update invoices set status='Paid', paid_at=now() where id='13000000-0000-0000-0000-000000000003';
+insert into invoices (id, tenant_id, booking_id, type, doc_kind, status) values ('14000000-0000-0000-0000-000000000004','11111111-1111-1111-1111-111111111111','a2000000-0000-0000-0000-000000000002','AR','Proforma','Saved');
+select pg_temp.ok(kl_do_problem('a2000000-0000-0000-0000-000000000002') like '1 draft invoice is not paid yet%', 'DO: unpaid draft invoice, held');
+insert into release_overrides (tenant_id, booking_id, reason, approved_by) values ('11111111-1111-1111-1111-111111111111','a2000000-0000-0000-0000-000000000002','known consignee','Admin');
+select pg_temp.ok(kl_do_problem('a2000000-0000-0000-0000-000000000002') is null, 'DO: Admin release opens it');
+delete from release_overrides where booking_id='a2000000-0000-0000-0000-000000000002';
+update invoices set status='Paid', paid_at=now() where id='14000000-0000-0000-0000-000000000004';
+select pg_temp.ok(kl_do_problem('a2000000-0000-0000-0000-000000000002') is null, 'DO: every invoice paid, free');
 -- access
 select set_config('t.admin','false',false);
 select pg_temp.ok(pg_temp.err($$select kl_set_surrender_step('b2000000-0000-0000-0000-000000000002','sent',true)$$) like 'You do not have access%', 'no access without documents or DO desk tick');

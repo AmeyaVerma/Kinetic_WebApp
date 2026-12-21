@@ -9,8 +9,9 @@ select 'guard uses rule' as check, (pg_get_functiondef('public.kl_guard_bl_relea
 -- What the rule says today for each Kinetic export booking (needs a session as a Kinetic user; as service role auth_tenant_id is null
 -- and the answer is 'Booking not found.'):
 -- select b.booking_ref, public.kl_bl_release_problem(b.id) from public.bookings b where b.module = 'nvocc' and b.direction = 'Export' limit 10;
--- RKS / Fedrex untouched: release_blocked_reason, booking_issue_problem, kl_do_problem and sign-document's old path are not replaced.
+-- RKS / Fedrex untouched: release_blocked_reason and booking_issue_problem are not replaced (kl_do_problem is Kinetic-only).
 select 'shared untouched' as check,
        (pg_get_functiondef('public.release_blocked_reason'::regproc) not like '%kl_bl_release_problem%'
         and pg_get_functiondef('public.booking_issue_problem'::regproc) not like '%kl_bl_release_problem%'
-        and pg_get_functiondef('public.kl_do_problem'::regproc) not like '%kl_bl_release_problem%')::int as found, 1 as expected;
+        )::int as found, 1 as expected;
+select 'DO uses rule' as check, (pg_get_functiondef('public.kl_do_problem'::regproc) like '%kl_bl_release_problem%')::int as found, 1 as expected;
