@@ -4,9 +4,11 @@ import { Search } from 'lucide-react'
 import { CsvButton } from '../components/ui/CsvButton'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { DataTable, type Column } from '../components/ui/DataTable'
-import { Card, OpsPage, Skel, Tabs } from '../components/ops/ui'
+import { Card, OpsPage, Tabs } from '../components/ops/ui'
+import { InHero } from '../components/ui/heroSlot'
+import { HeroFigures } from '../components/ui/rksCards'
 import { DateRangePick, MultiPick, TypeToggle } from '../components/ops/OpsFilterBar'
-import { fmtDay, plural } from '../components/ops/format'
+import { fmtDay } from '../components/ops/format'
 import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
 import { NewBookingWizard } from '../components/nvocc/NewBookingWizard'
 import { boxLinesOf, boxLinesText, boxTotal, profitView, type NvForm, type ProfitView } from '../components/nvocc/nvoccRules'
@@ -300,21 +302,20 @@ export function NvoccPage() {
   const weekEnd = addDays(today, 7)
   return (
     <OpsPage title="NVOCC bookings"
-      sub={loading ? <Skel w={260} h={12} /> : <span className="inline-flex flex-wrap items-center gap-x-1.5" data-testid="heading-counts">
-        <button type="button" className="ops-link" onClick={() => openCount('open')}>{plural(counts.open, 'open booking')}</button>
-        <span aria-hidden>·</span>
-        <button type="button" className="ops-link" onClick={() => openCount('arriving')}>{counts.arriving} arriving this week</button>
-        <span aria-hidden>·</span>
-        <button type="button" className="ops-link" onClick={() => openCount('hold')}>{counts.hold} on hold</button>
-        <span aria-hidden>·</span>
-        <span>KLNVO series{testCount && !(admin && showTest) ? ' · test bookings not shown' : ''}</span>
-      </span>}
+      sub={<span data-testid="heading-counts">KLNVO series{testCount && !(admin && showTest) ? ' · test bookings not shown' : ''}</span>}
       actions={<>
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
         {view !== 'dsr' && view !== 'bl' && <CsvButton filename="nvocc-bookings" rows={csv} label="Export" />}
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => { setDraft(null); setFromEnquiry(null); setWizardOpen(true) }}>New NVOCC booking</button>
       </>}>
+      {/* Siddharth, 21 Dec (match RKS): the counts sit in the hero as figures, like the RKS Bookings page; each opens its list */}
+      <InHero><HeroFigures testId="kl-nvocc-figures" items={[
+        { label: 'Open bookings', value: loading ? undefined : counts.open, onClick: () => openCount('open') },
+        { label: 'Arriving this week', value: loading ? undefined : counts.arriving, note: 'POD ETA in the next 7 days', onClick: () => openCount('arriving') },
+        { label: 'On hold', value: loading ? undefined : counts.hold, tone: counts.hold ? 'warn' : undefined, onClick: () => openCount('hold') },
+        { label: 'BL pending', value: blp.error ? '—' : blp.count?.n, note: blp.count?.red ? `${blp.count.red} red` : undefined, tone: blp.count?.red ? 'danger' : undefined, onClick: () => setView('bl') },
+      ]} /></InHero>
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'bl' ? blp.count?.n : v.id === 'dsr' || loading ? undefined : v.id === 'all' ? counts.all : counts.arriving }))} value={view} onChange={setView} />
       {savedNote && <p className="ops-note">{savedNote}</p>}
       {st.missing && <p className="ops-note">Box-based status is not switched on yet. The status column shows the old milestone status until it is.</p>}

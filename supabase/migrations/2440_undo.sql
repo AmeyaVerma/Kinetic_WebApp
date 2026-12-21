@@ -1,4 +1,4 @@
--- Undo 2440: puts back the ten functions exactly as they were before 2440 ran (from _kl_2440_backup), then removes the helper.
+-- Undo 2440 (run 2441_undo first if 2441 ran: 2441 uses this helper): puts back the ten functions exactly as they were before 2440 ran (from _kl_2440_backup), then removes the helper.
 -- Receipt numbers already given to Kinetic (KLR...) stay on their invoices.
 begin;
 do $$

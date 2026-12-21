@@ -76,7 +76,7 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
   // P0: Kinetic shares the Finance section (its own company's figures by default)
   if (rksLook(kind) && !a.loaded) return <div className="py-10"><Loading /></div>
   // Ameya (19 Dec): at RKS a Finance page the person cannot open shows the usual short note in place (as every other RKS page), not a jump to Home
-  const first = rksLook(kind) && a.any ? firstFinancePath(a, finReportKeys(kind === 'rks'), kind === 'rks') : null
+  const first = rksLook(kind) && a.any ? firstFinancePath(a, finReportKeys(kind !== 'fedrex'), kind !== 'fedrex') : null
   if (rksLook(kind) && !first) return <NoAccessNote />
   if (!rksLook(kind) || !a.any || !first) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
   return <>{children}</>
@@ -86,7 +86,7 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
 function ReportsRoute({ children }: { children: ReactNode }) {
   const a = useFinanceAccess()
   const { search } = useLocation()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2441) */
   if (!finReportKeys(rks).some((k) => a.see(reportStem(k)))) return <Navigate to={{ pathname: firstFinancePath(a, finReportKeys(rks), rks) ?? '/home', search }} replace />
   return <>{children}</>
 }
@@ -95,7 +95,8 @@ export function FinancePage() {
   const a = useFinanceAccess()
   const { full } = a
   const { pathname } = useLocation()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2441) */
+  const rksOnly = useCompanyKind() === 'rks' // the agent SOA stays at Kinetic
   const show = useMenuShow()
   const head = useRksPageTitle()
   const body = (
@@ -116,7 +117,7 @@ export function FinancePage() {
           <Route path="payables" element={<FinRoute stem="fin.payables">{rks ? <StaffPayables /> : <Payables />}</FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases">{rks ? <PurchaseRegister /> : <Purchases />}</FinRoute>} />
           {/* 20 Dec (Ameya): at RKS Finance has no link to the agent SOA */}
-          <Route path="agents" element={<Navigate to={rks ? '/finance' : '/soa'} replace />} />
+          <Route path="agents" element={<Navigate to={rksOnly ? '/finance' : '/soa'} replace />} /> {/* Kinetic keeps its agent SOA (settled 18 Dec) */}
           {/* 1980: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
           <Route path="bank" element={rks ? <FinRoute stem="fin.bank"><BankPage /></FinRoute> : <BankPage />} />
           <Route path="zoho-bookings" element={<ZohoByBooking />} />
@@ -171,7 +172,7 @@ export function FinancePage() {
 function useMenuShow(): (path: string) => boolean {
   const a = useFinanceAccess()
   const zoho = useZohoBooksAccess()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2441) */
   return (path) => path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
     : path === 'line-freight' ? rks && a.full
     : path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
@@ -237,5 +238,5 @@ export function FinanceSection() {
 
 /** RKS: the saved, auto-refreshing feed. Every other company: the live read, unchanged. */
 function BankPage() {
-  return useCompanyKind() === 'rks' ? <BankFeed /> : <BankZoho />
+  return useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2441) */ ? <BankFeed /> : <BankZoho />
 }

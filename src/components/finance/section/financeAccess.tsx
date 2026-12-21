@@ -108,7 +108,7 @@ export function firstFinancePath(a: FinanceAccess, reportKeys: string[] = FIN_RE
 /** One Finance route: shown when its box is ticked, otherwise sent to the first page the person may open. */
 export function FinRoute({ stem, alt, children }: { stem: FinStem; alt?: FinStem | FinStem[]; children: ReactNode }) {
   const a = useFinanceAccess()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
   const fallback = firstFinancePath(a, finReportKeys(rks), rks)
   const { search } = useLocation()
   if (!a.loaded) return null
