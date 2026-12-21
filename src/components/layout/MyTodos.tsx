@@ -104,7 +104,7 @@ function DuePicker({ value, onPick, onClose }: { value: string | null; onPick: (
       {chip('Next Monday', nextMonday)}
       <label className="flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-semibold text-text-2">
         <span className="sr-only">Pick a day</span>
-        <input type="date" value={value ?? ''} onChange={(e) => { onPick(e.target.value || null); onClose?.() }} className="w-[7.5rem] bg-transparent text-[11px] text-text outline-none" />
+        <input type="date" value={value ?? ''} onChange={(e) => { onPick(e.target.value || null); onClose?.() }} className="td-bare w-[7.5rem] bg-transparent text-[11px] text-text outline-none" />
       </label>
       {value && chip('No date', null)}
     </div>
@@ -426,7 +426,7 @@ export function MyTodos() {
                 <div className="td-add flex items-center gap-1.5 rounded-btn border border-border bg-surface px-2 focus-within:border-accent">
                   <Plus size={15} className="shrink-0 text-text-muted" />
                   <input ref={input} value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Add a to-do and press Enter" aria-label="New to-do"
-                    className="min-w-0 flex-1 bg-transparent py-2 text-fs-body text-text outline-none placeholder:text-text-muted" />
+                    className="td-bare min-w-0 flex-1 bg-transparent py-2 text-fs-body text-text outline-none placeholder:text-text-muted" />
                   <button type="button" aria-label={newStar ? 'Remove star' : 'Star as important'} aria-pressed={newStar} onClick={() => setNewStar((v) => !v)}
                     className={`td-star rounded-btn p-1 ${newStar ? 'is-on text-[color:var(--wa,#d97706)]' : 'text-text-muted hover:text-[color:var(--wa,#d97706)]'}`}><Star size={14} fill={newStar ? 'currentColor' : 'none'} /></button>
                   <button type="button" aria-label="Set a due day" aria-expanded={duePick} onClick={() => setDuePick((v) => !v)}
