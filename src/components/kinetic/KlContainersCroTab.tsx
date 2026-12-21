@@ -4,6 +4,7 @@ import { Card, CardHeader } from '../ui/Card'
 import { Chip, type ChipVariant } from '../ui/Chip'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
+import { MasterPicker } from '../masters/MasterPicker'
 import { DateInput } from '../ui/DateInput'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { useAccess } from '../../lib/access'
@@ -192,7 +193,8 @@ function CroBlock({ c }: { c: KlCro }) {
 
 function CroForm({ booking, existing, facts, onDone }: { booking: Booking; existing?: KlCro; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
   const [depots, setDepots] = useState<{ id: string; name: string }[]>([])
-  useEffect(() => { void supabase.from('empty_depots').select('id, name').order('name').then(({ data }) => setDepots((data as { id: string; name: string }[] | null) ?? [])) }, [])
+  const [depotsTick, setDepotsTick] = useState(0) // a depot added from the picker is read back
+  useEffect(() => { void supabase.from('empty_depots').select('id, name').order('name').then(({ data }) => setDepots((data as { id: string; name: string }[] | null) ?? [])) }, [depotsTick])
   const defSize = existing?.sizeGroup ?? (sizeGroupOf(null, booking.containerType) || bookingSizeGroup(booking.sizeOfContainer ?? null, booking.containerType))
   const [size, setSize] = useState(defSize)
   const [qty, setQty] = useState(String(existing?.qty ?? (boxCountOf(booking.numberOfContainers, booking.containerQty) || '')))
@@ -224,11 +226,14 @@ function CroForm({ booking, existing, facts, onDone }: { booking: Booking; exist
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
-        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Size *</span><input className={`${cls} uppercase`} value={size} onChange={(e) => setSize(e.target.value)} aria-label="Size" /></label>
+        <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Size *</span><MasterPicker master="container_type" value={size} placeholder="20GP, 40HC" onPick={(p) => setSize(p.name)} onClear={() => setSize('')} /></div>
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">How many *</span><input className={cls} value={qty} inputMode="numeric" onChange={(e) => setQty(e.target.value)} aria-label="How many boxes" /></label>
       </div>
-      <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Depot *</span>
-        <select className={cls} value={depot} onChange={(e) => setDepot(e.target.value)} aria-label="Depot"><option value="">Choose a depot</option>{depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      {/* Siddharth, 21 Dec (match RKS): the yard picker with "Add to master" */}
+      <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Depot *</span>
+        <MasterPicker master="empty_yard" value={depots.find((d) => d.id === depot)?.name ?? ''} placeholder="Search or add a depot"
+          onPick={(p) => { if (p.id) { setErr(null); setDepot(p.id) } else setErr(`${p.name} waits for an Admin's approval in the master. Pick it once it is approved.`) }}
+          onClear={() => setDepot('')} onAdded={() => setDepotsTick((n) => n + 1)} /></div>
       <div className="grid grid-cols-2 gap-3">
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Valid till *</span><DateInput value={valid} onChange={setValid} aria-label="Valid till" /></label>
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Free days printed</span><input className={cls} value={free} inputMode="numeric" onChange={(e) => setFree(e.target.value)} aria-label="Free days" /></label>

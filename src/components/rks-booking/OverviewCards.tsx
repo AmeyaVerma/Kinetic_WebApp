@@ -9,7 +9,6 @@ import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docC
 import type { FfShipment } from '../../lib/types'
 import { BkCard, Chip, Fact, Skel, bkDate, todayIst } from './ui'
 import type { BookingSteps } from './useBookingSteps'
-import { useCompanyKind } from '../../lib/company'
 import { useZohoBooksAccess } from '../../lib/zohoBooks'
 import { Link } from 'react-router-dom'
 import { CutoffWarning } from './CutoffWarning'
@@ -33,13 +32,13 @@ export function OverviewCards({ shipment: f, steps, go }: {
   go: (tab: string) => void
 }) {
   // sweep item 14: at Kinetic the next action shows once, in the header (with its Open lifecycle button), not again here
-  const kinetic = useCompanyKind() === 'kinetic'
   // 19 Dec (Ameya): Zoho sales and purchases on the booking, for Admins and Sudarshan only (the server decides; RKS only)
   const zoho = useZohoBooksAccess()
   return (
     <div className="space-y-4">
-      <div className={`grid gap-4 ${kinetic ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
-        {!kinetic && <NextStepCard f={f} steps={steps} onOpen={() => go('lifecycle')} />}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Kinetic shows the Next step card too (Siddharth, 21 Dec: match RKS) */}
+        <NextStepCard f={f} steps={steps} onOpen={() => go('lifecycle')} />
         <PartiesCard f={f} />
         <RouteCard f={f} />
       </div>

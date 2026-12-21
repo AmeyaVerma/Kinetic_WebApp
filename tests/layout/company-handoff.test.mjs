@@ -8,19 +8,19 @@ const now = 1_000_000
 const note = (kind, t) => JSON.stringify({ kind, t })
 assert.equal(readHandoff(note('rks', now - 500), now), 'rks', 'a fresh RKS note is read')
 assert.equal(readHandoff(note('fedrex', now), now), 'fedrex', 'a fresh Fedrex note is read')
-assert.equal(readHandoff(note('kinetic', now), now), null, 'Kinetic never takes part (it keeps its own intro)')
+assert.equal(readHandoff(note('kinetic', now), now), 'kinetic', 'Kinetic takes part too (Siddharth, 21 Dec: match RKS)')
 assert.equal(readHandoff(note('rks', now - HANDOFF_TTL_MS), now), null, 'an old note is ignored')
 assert.equal(readHandoff('nonsense', now), null, 'a broken note is ignored')
 assert.equal(readHandoff(null, now), null, 'no note, no veil')
-assert.ok(isHandoffKind('rks') && isHandoffKind('fedrex') && !isHandoffKind('kinetic'), 'only RKS and Fedrex')
+assert.ok(isHandoffKind('rks') && isHandoffKind('fedrex') && isHandoffKind('kinetic') && !isHandoffKind('other'), 'RKS, Fedrex and Kinetic')
 assert.equal(withHandoffParam('https://rks.shippingdesk.in/', 'rks'), 'https://rks.shippingdesk.in/?sd-in=rks', 'the note rides along to another address')
 assert.equal(withHandoffParam('https://rks.shippingdesk.in/freight?x=1#t', 'rks'), 'https://rks.shippingdesk.in/freight?x=1&sd-in=rks#t', 'the kept page keeps its query and hash')
-assert.equal(withHandoffParam('https://kinetic.shippingdesk.in/', null), 'https://kinetic.shippingdesk.in/', 'no note for Kinetic')
+assert.equal(withHandoffParam('https://kinetic.shippingdesk.in/', null), 'https://kinetic.shippingdesk.in/', 'no note, no change')
 
 // the reload paints the same gradient as the veil (else the screen jumps)
 const html = fs.readFileSync('index.html', 'utf8')
 const css = fs.readFileSync('src/styles/company-handoff.css', 'utf8')
-for (const k of ['rks', 'fedrex']) {
+for (const k of ['rks', 'fedrex', 'kinetic']) {
   const pre = html.match(new RegExp(`html\\[data-handoff='${k}'\\] \\{ background: (.*?) fixed;`))?.[1]
   const veil = css.match(new RegExp(`\\.sd-veil-${k} \\{\\s*--veil-bg: ([^;]*);`))?.[1]?.replace(/\s+/g, ' ')
   assert.ok(pre && veil, `${k}: both gradients found`)

@@ -1,3 +1,4 @@
+import { MasterPicker } from '../masters/MasterPicker'
 import { useEffect, useState } from 'react'
 import { isUuid } from '../../lib/uuid'
 import { Plus, Ship, Trash2 } from 'lucide-react'
@@ -146,14 +147,7 @@ function VesselLegCard({
   onChange: (patch: Partial<VesselLeg>) => void
   onRemove: () => void
 }) {
-  const [query, setQuery] = useState(leg.vesselName ?? '')
-  const [results, setResults] = useState<{ id: string; name: string; code: string | null }[]>([])
-  const [open, setOpen] = useState(false)
   const [voyages, setVoyages] = useState<VesselVoyageRecord[]>([])
-
-  useEffect(() => {
-    setQuery(leg.vesselName ?? '')
-  }, [leg.vesselName])
 
   useEffect(() => {
     if (!isUuid(leg.vesselId)) {
@@ -176,29 +170,8 @@ function VesselLegCard({
     }
   }, [leg.vesselId])
 
-  useEffect(() => {
-    const q = (query ?? '').trim()
-    if (!q || q === (leg.vesselName ?? '')) {
-      setResults([])
-      return
-    }
-    const t = setTimeout(() => {
-      const safe = q.replace(/[,%]/g, ' ')
-      supabase
-        .from('vessels')
-        .select('id,name,code')
-        .ilike('name', `%${safe}%`)
-        .order('name', { ascending: true })
-        .limit(8)
-        .then(({ data }) => setResults((data as { id: string; name: string; code: string | null }[]) ?? []))
-    }, 250)
-    return () => clearTimeout(t)
-  }, [query, leg.vesselName])
-
   const pickVessel = (v: { id: string; name: string }) => {
     onChange({ vesselId: v.id, vesselName: v.name, voyageNo: '' })
-    setQuery(v.name)
-    setOpen(false)
   }
 
   const pickVoyage = (voyageNo: string) => {
@@ -291,38 +264,14 @@ function VesselLegCard({
         )}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="relative">
-          <label className="block rounded-btn border border-line bg-surface px-3 py-2 focus-within:border-primary">
-            <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Vessel</p>
-            <input
-              type="text"
-              value={query}
-              placeholder="Search vessel…"
-              onChange={(e) => {
-                setQuery(e.target.value)
-                setOpen(true)
-              }}
-              onFocus={() => setOpen(true)}
-              onBlur={() => setTimeout(() => setOpen(false), 150)}
-              disabled={readOnly}
-              className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-            />
-          </label>
-          {open && results.length > 0 && (
-            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-btn border border-line bg-surface shadow-lg">
-              {results.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onMouseDown={() => pickVessel(v)}
-                  className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2"
-                >
-                  {v.name}
-                  {v.code ? ` (${v.code})` : ''}
-                </button>
-              ))}
-            </div>
-          )}
+        {/* Siddharth, 21 Dec (match RKS): the RKS vessel picker, close matches first, "Add to master" when the vessel is not there */}
+        <div className="block rounded-btn border border-line bg-surface px-3 py-2 focus-within:border-primary">
+          <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Vessel</p>
+          <div className="-mx-1 mt-0.5">
+            <MasterPicker master="vessel" value={leg.vesselName ?? ''} disabled={readOnly} placeholder="Search or add a vessel"
+              onPick={(p) => pickVessel({ id: p.id ?? '', name: p.name })}
+              onClear={() => onChange({ vesselId: '', vesselName: '', voyageNo: '' })} />
+          </div>
         </div>
         <label className="block rounded-btn border border-line bg-surface px-3 py-2 focus-within:border-primary">
           <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Voyage</p>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
+import { MasterPicker } from '../masters/MasterPicker'
 import { Link } from 'react-router-dom'
 import { ShieldAlert } from 'lucide-react'
-import { Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 
 interface AgentOption {
@@ -46,6 +46,8 @@ export function PodAgentPicker({
 }) {
   const [agents, setAgents] = useState<AgentOption[]>([])
   const [loading, setLoading] = useState(true)
+  const [note, setNote] = useState('')
+  const [tick, setTick] = useState(0) // a new agent added from the picker is read back with its address
 
   useEffect(() => {
     let cancelled = false
@@ -64,39 +66,36 @@ export function PodAgentPicker({
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [tick])
 
   const selectable = agents.filter(
     (a) => a.status === 'Active' && a.compliance_status !== 'Blocked',
   )
   const current = value ? agents.find((a) => a.id === value) : undefined
-  // An agent already on the booking stays visible even if it has since been
-  // deactivated, so saving another field cannot silently drop it.
-  const shown = current && !selectable.some((a) => a.id === current.id)
-    ? [current, ...selectable]
-    : selectable
-
   const waiting = agents.length - selectable.length
   const branch = current?.agent_branches?.[0]
   const contact = current?.agent_contacts?.find((c) => c.phone || c.email || c.name)
 
   return (
     <div className="space-y-1">
-      <Select
-        value={value ?? ''}
+      {/* Siddharth, 21 Dec (match RKS): type to search, close matches first, "Add to master" when the agent is not there */}
+      <MasterPicker
+        master="agent"
+        value={current ? `${current.code ? `${current.code} · ` : ''}${current.name}` : ''}
         disabled={disabled || loading}
-        onChange={(e) => onChange(e.target.value || null)}
-      >
-        <option value="">{loading ? 'Loading agents…' : '— choose an agent —'}</option>
-        {shown.map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.code ? `${a.code} · ` : ''}
-            {a.name}
-            {a.country ? ` (${a.country})` : ''}
-            {a.status !== 'Active' ? ' — inactive' : ''}
-          </option>
-        ))}
-      </Select>
+        placeholder={loading ? 'Loading agents…' : 'Search or add an agent'}
+        onPick={(p) => {
+          if (!p.id) { setNote(`${p.name} is waiting for an Admin's approval in the Agents master. Pick it here once it is approved.`); return }
+          const a = agents.find((x) => x.id === p.id)
+          if (a && a.status !== 'Active') { setNote(`${a.name} is not active yet. An agent goes on a BL once someone has checked it in the Agents master.`); return }
+          if (a && a.compliance_status === 'Blocked') { setNote(`${a.name} is blocked by its screening, so it cannot go on a BL.`); return }
+          setNote('')
+          onChange(p.id)
+        }}
+        onAdded={() => setTick((n) => n + 1)}
+        onClear={() => { setNote(''); onChange(null) }}
+      />
+      {note && <p className="text-[11px] text-amber-600">{note}</p>}
 
       {!loading && selectable.length === 0 && (
         <p className="text-[11px] text-amber-600">

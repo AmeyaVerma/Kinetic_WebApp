@@ -25,7 +25,7 @@ import { HsLines } from '../components/booking/HsLines'
 import { useHasIssuedBl } from '../components/booking/useHasIssuedBl'
 import { ContainerNoCell } from '../components/booking/ContainerNoCell'
 import { HoldControl } from '../components/booking/HoldControl'
-import { PortSearchField } from '../components/nvocc/PortSearchField'
+import { MasterPicker } from '../components/masters/MasterPicker'
 // Lazy: these pull in @react-pdf/renderer, which is ~470 kB gzipped. Loading
 // it eagerly would charge every user of every module for a document engine
 // most of them never open. Split out, it arrives only when a BL or Document
@@ -623,17 +623,14 @@ function PortPill({
   onSelect: (v: string) => void
 }) {
   return (
-    <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+    <div className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}</p>
       <div className="-mx-1 mt-0.5">
-        <PortSearchField
-          value={value}
-          placeholder={disabled ? '—' : 'Search port…'}
-          disabled={disabled}
-          onSelect={onSelect}
-        />
+        {/* Siddharth, 21 Dec (match RKS): the RKS port picker, with "Add to master" when the port is not there */}
+        <MasterPicker master="sea_port" value={value} placeholder={disabled ? '—' : 'Search or add a port'} disabled={disabled}
+          onPick={(p) => onSelect(p.name)} onClear={() => onSelect('')} />
       </div>
-    </label>
+    </div>
   )
 }
 
@@ -987,14 +984,6 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
       ? setField('hazmatDetails' as never, { ...details, [field]: v } as never)
       : updateHazmatDetail(booking.id, field, v, actor)
 
-  const [packageTypeOptions, setPackageTypeOptions] = useState<string[]>([])
-  useEffect(() => {
-    supabase
-      .from('package_types')
-      .select('code')
-      .order('code', { ascending: true })
-      .then(({ data }) => setPackageTypeOptions((data ?? []).map((r) => r.code as string)))
-  }, [])
 
   const pendingFor = (field: string) =>
     approvals.find((a) => a.bookingId === booking.id && a.status === 'Pending' && a.fieldChange?.field === field)
@@ -1028,7 +1017,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
           hint={hintFor('hsCode')}
           onChange={editField('hsCode', 'HS code')}
         />
-        <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+        <div className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
           <p className="font-mono text-[10px] uppercase tracking-wide text-muted">No. of packages / Type</p>
           <div className="mt-0.5 flex items-center gap-1.5">
             <input
@@ -1043,26 +1032,17 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
               className="w-12 shrink-0 bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
             />
             <span className="text-muted">/</span>
-            <select
-              value={binding.value('packageType')}
-              disabled={!!pendingFor('packageType') || !binding.canType}
-              onChange={(e) => editField('packageType', 'Package type')(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {!packageTypeOptions.includes(binding.value('packageType')) && binding.value('packageType') && (
-                <option value={binding.value('packageType')} className="bg-white text-[#0F172A]">
-                  {binding.value('packageType')}
-                </option>
-              )}
-              {packageTypeOptions.map((t) => (
-                <option key={t} value={t} className="bg-white text-[#0F172A]">{t}</option>
-              ))}
-            </select>
+            {/* Siddharth, 21 Dec (match RKS): type-ahead from the Package types master, "Add to master" when it is not there */}
+            <div className="min-w-0 flex-1">
+              <MasterPicker master="package_type" value={binding.value('packageType')} placeholder="Type"
+                disabled={!!pendingFor('packageType') || !binding.canType}
+                onPick={(p) => editField('packageType', 'Package type')(p.name)} onClear={() => editField('packageType', 'Package type')('')} />
+            </div>
           </div>
           {(hintFor('packages') || hintFor('packageType')) && (
             <p className="mt-1 text-[11px] text-accent-orange">{hintFor('packages') ?? hintFor('packageType')}</p>
           )}
-        </label>
+        </div>
         <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
           <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Cargo weight</p>
           <WeightCell

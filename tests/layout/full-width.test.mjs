@@ -16,12 +16,12 @@ ok(fullMain, 'Layout has a separate <main> class list for the full-width shell')
 ok(!/max-w-/.test(fullMain[1]) && !/mx-auto/.test(fullMain[1]), `full-width <main> has no width cap: ${fullMain[1]}`)
 ok(/app-main/.test(fullMain[1]), 'full-width <main> carries app-main')
 const prefs = read('src/components/layout/shellPrefs.ts')
-ok(/kind === 'rks' \|\| kind === 'fedrex'/.test(prefs), 'full width applies to RKS and Fedrex')
+ok(/kind === 'rks' \|\| kind === 'fedrex' \|\| kind === 'kinetic'/.test(prefs), 'full width applies to RKS, Fedrex and Kinetic')
 
 // 2. The CSS lifts the caps on the page, the RKS bar and the hero, and stretches every page's outer box
 const css = read('src/styles/full-width.css')
 ok(/main\.app-main \{[^}]*max-width: none/.test(css), 'main.app-main has max-width: none')
-ok(/\.rks-topnav,\s*\n?\s*html\[data-shell='full'\]\[data-tenant='rks'\] \.rks-hero-slot \{[^}]*max-width: none/.test(css), 'RKS bar and hero have max-width: none')
+ok(/\.rks-topnav,\s*\n?\s*html\[data-shell='full'\]:is\(\[data-tenant='rks'\],\[data-tenant='kinetic'\]\) \.rks-hero-slot \{[^}]*max-width: none/.test(css), 'RKS and Kinetic bar and hero have max-width: none')
 ok(/\.page-in > :not\(\.fixed\)[^{]*\{ max-width: none; \}/.test(css), 'every page root is stretched')
 
 // 3. full-width.css loads after glass.css, so it wins over the old 1480 px caps there
@@ -34,7 +34,7 @@ for (const f of ['src/components/layout/RksTopNav.tsx', 'src/components/layout/F
 }
 
 // 5. Ameya (21 Dec): RKS and Fedrex never show a side menu; the menu is in the top bar at every width
-ok(/\{!glass && <RksSidebar \/>\}/.test(layout), 'Layout draws the side menu only for Kinetic')
+ok(/\{!glass && <RksSidebar \/>\}/.test(layout), 'Layout draws no side menu for a glass company (all three since 21 Dec)')
 ok(!/FedrexSidebar/.test(layout), 'Layout never draws the Fedrex side menu')
 for (const f of ['src/components/layout/RksTopNav.tsx', 'src/components/layout/FedrexTopNav.tsx']) {
   const src = read(f)

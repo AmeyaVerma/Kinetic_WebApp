@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { canSetContainerDates } from '../../lib/rbac'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { useCompanyKind, useFfKind } from '../../lib/company'
+import { useFfKind, useRksLook } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { stepProgress } from '../../lib/stepProgress'
@@ -112,9 +112,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [rollOpen, setRollOpen] = useState(false)
   const legs = useTranshipVessels(f.dbId)
   // the same edit right as the booking's vessel fields (the database checks it again)
-  // RKS only for now: Kinetic builds its own roll-over in its channel (the table and function work for its freight jobs too)
-  const rksCo = useCompanyKind() !== 'kinetic'
-  const rksOnly = useCompanyKind() === 'rks' // 20 Dec page plan: container dates change in Container info only (RKS)
+  // Kinetic's freight jobs get the RKS roll-over too (Siddharth, 21 Dec: match RKS; the table and function already serve its freight jobs)
+  const rksCo = true
+  const rksOnly = useRksLook() // 20 Dec page plan: container dates change in Container info only (RKS, and Kinetic from 21 Dec)
   const canRoll = rksCo && (admin || access.can('rb.shipment.use')) && !f.lcClosed && f.workflowStatus !== 'Cancelled'
 
   const load = useCallback(async () => {

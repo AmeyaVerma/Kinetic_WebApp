@@ -6,6 +6,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { BkCard } from '../rks-booking/ui'
 import { EditableTextPill } from '../ui/EditableTextPill'
 import { PodAgentPicker } from '../booking/PodAgentPicker'
+import { KlPartyPill } from './KlPartyPill'
 import { useBookingEdit, useFieldBinding } from '../booking/BookingEditContext'
 import { useHasIssuedBl } from '../booking/useHasIssuedBl'
 
@@ -72,16 +73,18 @@ export function KlPartiesCard({ booking }: { booking: Booking }) {
       {canEdit && !editing && <p className="mb-3 text-[12px] text-text-muted">Press Edit to change a party or an agent.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <EditableTextPill label="Booking party" value={binding.value('bookingPartyName')} disabled={!binding.canType}
-            onChange={(v) => binding.commit('bookingPartyName', 'Booking party', v)} />
+          {/* Siddharth, 21 Dec (match RKS): search the Parties master, close matches first, Add to master when it is not there */}
+          <KlPartyPill label="Booking party" value={binding.value('bookingPartyName')} canType={binding.canType}
+            onPick={(p) => { binding.commit('bookingPartyName', 'Booking party', p.name); if (editing) setField('bookingPartyId', p.id) }}
+            onText={(v) => binding.commit('bookingPartyName', 'Booking party', v)} />
           {!partyLinked && booking.bookingPartyName && <NotLinked />}
         </div>
-        <EditableTextPill label="Shipper" value={binding.value('shipper')} disabled={!binding.canType}
-          onChange={(v) => binding.commit('shipper', 'Shipper', v)} />
-        <EditableTextPill label="Consignee" value={binding.value('consignee')} disabled={!binding.canType}
-          onChange={(v) => binding.commit('consignee', 'Consignee', v)} />
-        <EditableTextPill label="Notify party" value={binding.value('notifyParty')} disabled={!binding.canType}
-          onChange={(v) => binding.commit('notifyParty', 'Notify party', v)} />
+        <KlPartyPill label="Shipper" value={binding.value('shipper')} canType={binding.canType} tagAs={['Shipper']}
+          onPick={(p) => binding.commit('shipper', 'Shipper', p.name)} onText={(v) => binding.commit('shipper', 'Shipper', v)} />
+        <KlPartyPill label="Consignee" value={binding.value('consignee')} canType={binding.canType} tagAs={['Consignee']}
+          onPick={(p) => binding.commit('consignee', 'Consignee', p.name)} onText={(v) => binding.commit('consignee', 'Consignee', v)} />
+        <KlPartyPill label="Notify party" value={binding.value('notifyParty')} canType={binding.canType} tagAs={['Notify']}
+          onPick={(p) => binding.commit('notifyParty', 'Notify party', p.name)} onText={(v) => binding.commit('notifyParty', 'Notify party', v)} />
 
         <div className="space-y-1">
           <span className="block text-[11px] font-medium text-text-2">Origin agent</span>
