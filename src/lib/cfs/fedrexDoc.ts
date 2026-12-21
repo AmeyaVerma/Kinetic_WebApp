@@ -216,7 +216,7 @@ export function fedrexBillDoc(b: FxBill, lines: FxBillLine[], v: FxVendor | null
     tds: tdsAmt > 0 ? { label: `TDS ${b.tds_section ?? ''} (${Number(b.tds_rate ?? 0)}%)`.replace('  ', ' '), amount: tdsAmt, net: Number(b.net_payable ?? b.total - tdsAmt), netLabel: 'Net payable (INR)' } : null,
     words: words(Number(tdsAmt > 0 ? b.net_payable ?? b.total : b.total)),
     bankTitle: 'Vendor bank details for payment', bank: v?.bank_account ? [['Bank', v.bank_name ?? ''], ['Account no.', v.bank_account], ['IFSC', v.bank_ifsc ?? '']] : 'Taken from the vendor record',
-    terms: [], footLeft: null, palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+    terms: ['Entered for the internal record. The bill is paid only after it is approved.', 'TDS is deducted as shown above and deposited under the section named.', 'Payment goes to the vendor bank account on the vendor record only.'], footLeft: null, palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }
 
