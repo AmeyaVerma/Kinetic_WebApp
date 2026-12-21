@@ -125,6 +125,8 @@ const CODE_META: Record<string, { role: LcRole; group: LcGroup }> = {
   exp_leo: { role: 'Customer and partners', group: A },
   exp_sailed: { role: 'Operations', group: A },
   exp_bl_released: { role: 'Documentation', group: I },
+  // Siddharth, 21 Dec (SQL 2432): the customer releases the BL after it is issued; open exports without it show on Home
+  exp_cust_bl_released: { role: 'Customer', group: I },
   exp_pre_alert: { role: 'Documentation', group: A },
   exp_line_freight_inv: { role: 'Accounts', group: I },
   exp_line_local_inv: { role: 'Accounts', group: I },

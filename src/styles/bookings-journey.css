@@ -56,6 +56,8 @@ html[data-tenant='rks'] .bkj-stage {
 html[data-tenant='rks'] .bkj-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 html[data-tenant='rks'] .bkj-big { font-size: 30px; line-height: 1.05; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 html[data-tenant='rks'] .bkj-name { font-size: 13px; font-weight: 600; }
+/* Siddharth, 21 Dec: "Imports" in small text on the Release BL card */
+html[data-tenant='rks'] .bkj-tag { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.72); }
 html[data-tenant='rks'] .bkj-sub { font-size: 12px; line-height: 1.35; color: rgba(255, 255, 255, 0.76); }
 html[data-tenant='rks'] .bkj-sub-warn { color: #FFB1AA; }
 

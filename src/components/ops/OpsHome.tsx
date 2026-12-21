@@ -17,6 +17,7 @@ import { firstName } from '../../lib/firstName'
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { loadBlPending } from '../../lib/blPending'
 import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/releaseHold'
+import { exportBlReleaseCounts, exportBlReleaseNote, loadExportBlRelease } from '../../lib/exportBlRelease'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
@@ -488,7 +489,7 @@ function AdminHome({ cards }: { cards: HomeCards }) {
         <ByStage bookings={ready ? base!.bookings : undefined} rks />
       </div>
 
-      <div className={`m-stagger grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`} style={STAGGER}>
+      <div className={`m-stagger grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-6' : 'xl:grid-cols-3'}`} style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         {rksCo && (
           <Stat label="BL pending" value={bl === undefined ? undefined : bl === null ? '—' : bl.n}
@@ -496,6 +497,7 @@ function AdminHome({ cards }: { cards: HomeCards }) {
             note={bl === null ? 'Could not load' : bl ? (bl.red ? `${bl.red} red · not surrendered, released or handed in` : 'Not surrendered, released or handed in') : ''} to={'/freight?view=bl'} />
         )}
         {rksCo && <ReleaseHoldTile />}
+        {rksCo && <ExportReleaseTile />}
         <RateTile fx={ready ? fx : undefined} rks onSaved={() => setFxTick((n) => n + 1)} />
         <TeuRing teu={ready ? base!.teu : undefined} one />
       </div>
@@ -643,9 +645,24 @@ function ReleaseHoldTile() {
     return () => { live = false }
   }, [])
   return (
-    <Stat label="Arrived, release BL pending" value={c === undefined ? undefined : c === null ? '—' : c.n}
+    <Stat label="Arrived, release BL pending" tag="Imports" value={c === undefined ? undefined : c === null ? '—' : c.n}
       tone={c && c.hold ? 'danger' : c && c.n ? 'warn' : undefined}
       note={c === null ? 'Could not load' : c ? releaseHoldNote(c) : ''} to={'/freight?view=release'} />
+  )
+}
+
+/** Siddharth, 21 Dec (SQL 2432): open sea exports whose customer has not released the BL. RKS only; counts only, no money. */
+function ExportReleaseTile() {
+  const [c, setC] = useState<{ n: number; sailed: number } | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    void loadExportBlRelease().then((r) => { if (live) setC(r.error ? null : exportBlReleaseCounts(r.rows)) })
+    return () => { live = false }
+  }, [])
+  return (
+    <Stat label="Export BL: awaiting customer release" tag="Exports" value={c === undefined ? undefined : c === null ? '—' : c.n}
+      tone={c && c.sailed ? 'danger' : c && c.n ? 'warn' : undefined}
+      note={c === null ? 'Could not load' : c ? exportBlReleaseNote(c) : ''} to={'/freight?view=exprelease'} />
   )
 }
 
@@ -736,6 +753,7 @@ function StaffHome() {
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         {rksCo && <ReleaseHoldTile />}
+        {rksCo && <ExportReleaseTile />}
         {rksCo && bl !== null && (
           <Stat label="BL pending" value={bl === undefined ? undefined : bl.n} tone={bl && bl.red ? 'danger' : bl && bl.n ? 'warn' : undefined}
             note={bl ? (bl.red ? `${bl.red} red · not surrendered, released or handed in` : 'Not surrendered, released or handed in') : ''} to={'/freight?view=bl'} />

@@ -57,10 +57,10 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
   ]
   const bl = blSub(blRows)
   const rel = releaseSub(releaseRows)
-  const stops: { k: 'line' | 'bl' | 'release'; n?: number; label: string; stage: string; sub: { text: string; warn: boolean } | null }[] = [
+  const stops: { k: 'line' | 'bl' | 'release'; n?: number; label: string; stage: string; sub: { text: string; warn: boolean } | null; tag?: string }[] = [
     { k: 'line', n: line, label: 'Booking pending', stage: 'Before sailing', sub: line === undefined ? null : { text: line ? 'No line booking no. yet' : 'Every booking has its line no.', warn: false } },
     { k: 'bl', n: blRows?.length, label: 'BL pending', stage: 'BL stage', sub: bl },
-    { k: 'release', n: releaseRows?.length, label: 'Release BL not received', stage: 'Arrived at POD', sub: rel },
+    { k: 'release', n: releaseRows?.length, label: 'Release BL not received', stage: 'Arrived at POD', sub: rel, tag: 'Imports' },
   ]
   return (
     <InHero fallback={false}>
@@ -82,7 +82,7 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
               <li key={s.k} className={s.sub?.warn ? 'bkj-warn' : undefined}>
                 <button type="button" className="bkj-stop" data-testid={`journey-${s.k}`} aria-pressed={active === s.k} onClick={() => onOpen(s.k)}>
                   <span className="bkj-stage">{s.stage}<Chev /></span>
-                  <span className="bkj-main"><span className="bkj-big">{num(s.n)}</span><span className="bkj-name">{s.label}</span></span>
+                  <span className="bkj-main"><span className="bkj-big">{num(s.n)}</span><span className="bkj-name">{s.label}</span>{s.tag && <span className="bkj-tag">{s.tag}</span>}</span>
                   {s.sub && <span className={`bkj-sub${s.sub.warn ? ' bkj-sub-warn' : ''}`}>{s.sub.text}</span>}
                 </button>
               </li>

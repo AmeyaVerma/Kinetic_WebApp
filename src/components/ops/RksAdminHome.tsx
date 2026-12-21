@@ -6,6 +6,7 @@ import { Card, OpsPage, AdminOnly } from './ui'
 import { addDays, inr, isoDay, plural, todayIso, usd } from './format'
 import { arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, weekOf, type FreeRow, type OpsBooking } from './data'
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
+import { exportBlReleaseCounts, loadExportBlRelease } from '../../lib/exportBlRelease'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
 import { MnrChip } from '../rks-booking/mnrUi'
@@ -44,6 +45,13 @@ export function RksAdminHome(p: {
     void loadReleaseHold().then((r) => { if (on) setRel(r.error ? null : releaseHoldCounts(r.rows)) })
     return () => { on = false }
   }, [])
+  // Siddharth, 21 Dec (SQL 2432): open exports the customer has not released the BL for
+  const [expRel, setExpRel] = useState<{ n: number; sailed: number } | null | undefined>(undefined)
+  useEffect(() => {
+    let on = true
+    void loadExportBlRelease().then((r) => { if (on) setExpRel(r.error ? null : exportBlReleaseCounts(r.rows)) })
+    return () => { on = false }
+  }, [])
   const zoho = useZohoLate(show('zoho'))
   const freightDue = useFreightNotRaised(show('freight'))
   const odexDue = useOdexFiling(show('odex'))
@@ -61,8 +69,9 @@ export function RksAdminHome(p: {
   const linePending = live?.filter(lineBookingPending).length
 
   // the to-do list: only what needs someone today
-  const todo = !ready || p.bl === undefined || rel === undefined ? undefined : [
-    ...(rel && rel.n ? [{ key: 'release', title: 'Release BL not received', sub: rel.hold ? `${rel.hold} on hold by agent` : 'Arrived imports waiting for the release BL', count: rel.n, tone: 'danger' as const, to: '/freight?view=release', button: 'Open' }] : []),
+  const todo = !ready || p.bl === undefined || rel === undefined || expRel === undefined ? undefined : [
+    ...(rel && rel.n ? [{ key: 'release', title: 'Release BL not received', tag: 'Imports', sub: rel.hold ? `${rel.hold} on hold by agent` : 'Arrived imports waiting for the release BL', count: rel.n, tone: 'danger' as const, to: '/freight?view=release', button: 'Open' }] : []),
+    ...(expRel && expRel.n ? [{ key: 'exprelease', title: 'Export BL: awaiting customer release', tag: 'Exports', sub: expRel.sailed ? `${expRel.sailed} sailed, customer has not released the BL` : 'Customer has not released the BL', count: expRel.n, tone: (expRel.sailed ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=exprelease', button: 'Open' }] : []),
     ...(p.bl && p.bl.n ? [{ key: 'bl', title: 'BL pending', sub: p.bl.red ? `${p.bl.red} red: not surrendered, released or handed in` : 'Not surrendered, released or handed in', count: p.bl.n, tone: (p.bl.red ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=bl', button: 'Open' }] : []),
     ...(linePending ? [{ key: 'line', title: 'Line booking no. missing', sub: 'Booking pending with the line', count: linePending, tone: 'warn' as const, to: '/freight?view=line', button: 'Fix' }] : []),
     ...(p.base && p.base.docsIncomplete.size ? [{ key: 'docs', title: 'Documents pending', sub: 'Mandatory documents not all uploaded', count: p.base.docsIncomplete.size, tone: 'warn' as const, to: '/freight?view=docs', button: 'Open' }] : []),

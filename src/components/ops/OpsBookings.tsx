@@ -18,6 +18,8 @@ import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
 import { OpsBlPending } from './OpsBlPending'
 import { OpsReleaseHold } from './OpsReleaseHold'
+import { OpsExportBlRelease } from './OpsExportBlRelease'
+import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
 import { loadBlPending, type BlPendingRow } from '../../lib/blPending'
 import { OpsBookingsJourney, type JourneyKey } from './OpsBookingsJourney'
@@ -41,7 +43,7 @@ const DEFAULT_SCOPE: Scope = 'all'
 // RKS change 11 (19 Dec): 'bl' is the BL pending list (RKS only)
 // 19 Dec (Ameya): 'line' is Booking pending, live sea bookings with no line booking number yet (RKS only)
 // SQL 2130 (19 Dec): 'release' is Release BL / on hold, arrived imports still waiting on their release BL (RKS only)
-type View = 'all' | 'arriving' | 'sailing' | 'dsr' | 'bl' | 'release' | 'line'
+type View = 'all' | 'arriving' | 'sailing' | 'dsr' | 'bl' | 'release' | 'exprelease' | 'line'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 // 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. The booking party and the customer are one field on the
 // booking, so they are one filter, "Booking party / Customer", listing the parties by their Parties name. Views saved before carry
@@ -52,9 +54,9 @@ interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: 
 const SCOPES: Scope[] = ['open', 'risk', 'hold', 'stale', 'closed']
 
 // 12 Dec (Siddharth 4 + 11): Mine, At risk, On hold and Closed are filters on All, not tabs.
-const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'sailing', label: 'Sailing this week' }, { id: 'dsr', label: 'DSR view' }, { id: 'bl', label: 'BL pending' }, { id: 'release', label: 'Release BL / on hold' }, { id: 'line', label: 'Booking pending' }]
+const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'sailing', label: 'Sailing this week' }, { id: 'dsr', label: 'DSR view' }, { id: 'bl', label: 'BL pending' }, { id: 'release', label: 'Release BL / on hold' }, { id: 'exprelease', label: 'Export BL: awaiting customer release' }, { id: 'line', label: 'Booking pending' }]
 /** Tabs only RKS has (Kinetic builds its own BL pending; Booking pending reads RKS's Line booking no. field). */
-const RKS_ONLY: View[] = ['bl', 'release', 'line', 'sailing']
+const RKS_ONLY: View[] = ['bl', 'release', 'exprelease', 'line', 'sailing']
 const SCOPE_LABEL: Record<Scope, string> = { all: 'All', open: 'All open', risk: 'At risk', hold: 'On hold', stale: 'Not updated in 7 days', closed: 'Closed' }
 const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'On board' }, { id: 'arrived', label: 'Arrived' },
@@ -152,7 +154,7 @@ export function OpsBookings() {
 
   // the person's saved view; with none, everyone starts on All (Ameya 14 Dec)
   const fromUrl = params.get('view') as View | Scope | 'docs' | 'mine' | null
-  const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'line' || fromUrl === 'sailing') && rksCo) ? fromUrl : 'all')
+  const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'exprelease' || fromUrl === 'line' || fromUrl === 'sailing') && rksCo) ? fromUrl : 'all')
   // RKS change 11: the BL pending count on its tab (the list itself loads in OpsBlPending)
   // 20 Dec (Bookings count cards): the rows are kept, not just the count, so the hero's cards can say how many have arrived or are late
   const [blRows, setBlRows] = useState<BlPendingRow[] | undefined>(undefined)
@@ -163,6 +165,10 @@ export function OpsBookings() {
   const odexDue = useOdexFiling(rksCo)
   const blN = blRows?.length
   const releaseN = releaseRows?.length
+  // Siddharth, 21 Dec (SQL 2432): open exports the customer has not released the BL for
+  const [expRelN, setExpRelN] = useState<number | undefined>(undefined)
+  useEffect(() => { if (rksCo) void loadExportBlRelease().then((r) => { if (!r.error) setExpRelN(r.rows.length) }) }, [rksCo])
+  const onExpRelCount = useCallback((n: number) => setExpRelN(n), [])
   // stable, so the lists do not reload on every render (their load depends on onCount)
   const onBlCount = useCallback((_n: number, r: BlPendingRow[]) => setBlRows(r), [])
   const onReleaseCount = useCallback((_n: number, r: ReleaseHoldRow[]) => setReleaseRows(r), [])
@@ -189,7 +195,7 @@ export function OpsBookings() {
       const v = data?.config as SavedView | undefined
       if (!v) return
       if (!fromUrl) {
-        const asScope = v.view === 'arriving' || v.view === 'sailing' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'line' ? null : toScope(v.view)
+        const asScope = v.view === 'arriving' || v.view === 'sailing' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'exprelease' || v.view === 'line' ? null : toScope(v.view)
         if (asScope && v.view !== 'all') { setView('all'); setScope(asScope) }
         else if (v.view && (!RKS_ONLY.includes(v.view as View) || rksCo)) { setView(v.view as View); const sc = toScope(v.scope); if (sc) setScope(sc) }
       }
@@ -397,6 +403,7 @@ export function OpsBookings() {
         {rksCo && <optgroup label="Working lists">
           <option value="bl">BL pending{blN ? ` (${blN})` : ''}</option>
           <option value="release">Release BL / on hold{releaseN ? ` (${releaseN})` : ''}</option>
+          <option value="exprelease">Export BL: awaiting customer release{expRelN ? ` (${expRelN})` : ''}</option>
           <option value="line">Booking pending{rows ? ` (${counts.get('line') ?? 0})` : ''}</option>
         </optgroup>}
       </select></label>
@@ -411,8 +418,8 @@ export function OpsBookings() {
         <button type="button" className="ops-link" onClick={() => openCount('hold')}>{counts.get('hold') ?? 0} on hold</button>
       </span> : <Skel w={260} h={12} />}
       actions={<>
-        {view !== 'dsr' && view !== 'bl' && view !== 'release' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
-        {view !== 'dsr' && view !== 'bl' && view !== 'release' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
+        {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
+        {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>{klCo ? 'New freight job' : 'New booking'}</button>
       </>}>
       {/* 20 Dec (page plan, Ameya "Build it"): on RKS the working lists BL pending, Release BL / on hold and Booking pending are choices
@@ -429,9 +436,9 @@ export function OpsBookings() {
       {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
       {err && <p className="ops-err">{err}</p>}
 
-      {(view === 'bl' || view === 'release' || (rksCo && view === 'dsr')) && <div className="flex items-center">{showPick}</div>}
+      {(view === 'bl' || view === 'release' || view === 'exprelease' || (rksCo && view === 'dsr')) && <div className="flex items-center">{showPick}</div>}
       <div ref={listRef} className="space-y-4">
-      {view === 'dsr' ? <OpsDsr /> : view === 'bl' ? <OpsBlPending onCount={onBlCount} /> : view === 'release' ? <OpsReleaseHold onCount={onReleaseCount} /> : <>
+      {view === 'dsr' ? <OpsDsr /> : view === 'bl' ? <OpsBlPending onCount={onBlCount} /> : view === 'release' ? <OpsReleaseHold onCount={onReleaseCount} /> : view === 'exprelease' ? <OpsExportBlRelease onCount={onExpRelCount} /> : <>
         {docsOnly && (
           <p className="ops-note flex items-center gap-2">
             Showing bookings whose document checklist is incomplete{docs ? ` (${list.length})` : ''}.

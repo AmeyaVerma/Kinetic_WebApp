@@ -82,7 +82,7 @@ export function HeroRoute({ title, note, stops, counts, testId, aside }: {
 
 /** A short to-do list: each row says what needs doing, how many, and has its own button. Rows with nothing to do are left out by the caller. */
 export function ActionList({ rows, empty = 'Nothing needs you right now.' }: {
-  rows: { key: string; title: string; sub?: ReactNode; count?: ReactNode; tone?: Tone; to?: string; onClick?: () => void; button: string }[] | undefined
+  rows: { key: string; title: string; tag?: string; sub?: ReactNode; count?: ReactNode; tone?: Tone; to?: string; onClick?: () => void; button: string }[] | undefined
   empty?: string
 }) {
   if (!rows) return <div className="rkc-pad" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
@@ -92,7 +92,7 @@ export function ActionList({ rows, empty = 'Nothing needs you right now.' }: {
       {rows.map((r) => (
         <li key={r.key} className="rkc-action">
           <span className={`rkc-dot rkc-dot-${r.tone ?? 'accent'}`} aria-hidden="true" />
-          <span className="min-w-0"><span className="rkc-action-title">{r.title}</span>{r.sub ? <span className="rkc-action-sub">{r.sub}</span> : null}</span>
+          <span className="min-w-0"><span className="rkc-action-title">{r.title}{r.tag ? <span className="rkc-action-tag">{r.tag}</span> : null}</span>{r.sub ? <span className="rkc-action-sub">{r.sub}</span> : null}</span>
           <span className="rkc-action-end">
             {r.count !== undefined && <span className={`rkc-pill rkc-pill-${r.tone ?? 'accent'}`}>{r.count}</span>}
             {r.to ? <Link to={r.to} className="rkc-btn">{r.button}</Link> : <button type="button" className="rkc-btn" onClick={r.onClick}>{r.button}</button>}
