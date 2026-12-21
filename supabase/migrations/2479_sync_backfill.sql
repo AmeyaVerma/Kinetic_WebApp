@@ -1,4 +1,4 @@
--- 2479 (Siddharth, 21 Dec 2026): put the rows that exist today in step, once 2470, 2471 and 2472 are in. LIVE DATA CHANGE: run only on
+-- 2479 (Siddharth, 21 Dec 2026; RUN ON LIVE 21 Dec 8:45 PM IST on his "Run them"): put the rows that exist today in step, once 2470, 2471 and 2472 are in. LIVE DATA CHANGE: run only on
 -- his yes, after 2479_preview.sql. Every row it touches is saved first in a _sync2479_* table, and 2479_undo.sql puts them back.
 --
 --   A) Kinetic fleet (346 boxes): the old port, depot and status words take the values of the moves (current_port, current_depot_id,
@@ -25,6 +25,17 @@ create table if not exists public._sync2479_box_rows (id uuid primary key);
 create table if not exists public._sync2479_agents as select id, party_id from public.agents where false;
 create table if not exists public._sync2479_parties_added (id uuid primary key);
 create table if not exists public._sync2479_keydates (ff_shipment_id uuid, col text, primary key (ff_shipment_id, col));
+-- backups are for undo only: no app or API access
+alter table public._sync2479_containers enable row level security;
+alter table public._sync2479_bookings enable row level security;
+alter table public._sync2479_vessels_before enable row level security;
+alter table public._sync2479_voyages_before enable row level security;
+alter table public._sync2479_box_rows enable row level security;
+alter table public._sync2479_agents enable row level security;
+alter table public._sync2479_parties_added enable row level security;
+alter table public._sync2479_keydates enable row level security;
+revoke all on public._sync2479_containers, public._sync2479_bookings, public._sync2479_vessels_before, public._sync2479_voyages_before,
+              public._sync2479_box_rows, public._sync2479_agents, public._sync2479_parties_added, public._sync2479_keydates from anon, authenticated;
 
 insert into public._sync2479_containers
   select id, port, current_port, depot, current_depot_id, status, fleet_status, current_booking_id from public.containers
