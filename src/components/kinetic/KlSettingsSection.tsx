@@ -7,6 +7,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { fyCode } from '../../lib/klDomain'
 import { KL_MAIL_SETTING_KEY } from '../../lib/klMailTemplates'
 import { NotSwitchedOn, isMissing } from '../../pages/kinetic/KlState'
+import { KlSlotRatesCard } from './KlSlotRatesCard'
 
 /** Sweep 18 Dec: the saved notes carry working labels ("Decision 1:", "Row 017 (17 Dec, assumed yes):", "P5:", file numbers); the screen shows the rule only, starting with a capital. */
 function plainNote(n: string): string {
@@ -89,6 +90,7 @@ export function KlSettingsSection() {
           {msg && <p className="mt-2 text-fs-caption text-text-muted" role="status">{msg}</p>}
         </div>
       </Card>
+      <KlSlotRatesCard />
       <KlNumbersCard />
     </>
   )
