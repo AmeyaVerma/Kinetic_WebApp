@@ -5,11 +5,13 @@ import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { useCfsTenant, useCfsUi, useRows, fmtDate, todayIso, inr } from '../../lib/cfs/core'
 import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pickers'
-import { Card, Chip, ErrorLine, Input, Lab, Select, Table, Td, Tr, Note } from '../../components/cfs/ui'
+import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Select, Table, Td, Tr, Note } from '../../components/cfs/ui'
+import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
+import { askText } from '../../components/ui/askText'
 
 export interface Tariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; name: string; version: number; start_date: string; free_days: number | null; storage_rate: number | null; status: string; source: string | null; notes: string | null }
 export interface TLine { id: string; tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
-export interface Charge { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number }
+export interface Charge { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number; group_name?: string | null; uom?: string | null; default_rate?: number | null; applies_to?: 'sales' | 'purchase' | 'both' | null; review_status?: string | null; added_by_name?: string | null }
 export interface TAddon { id: string; tariff_id: string; code: string; label: string; size: string | null; unit: string | null; rate: number | null; multiplier: number | null }
 
 /** Tariffs (money screen: Admin and the Accounts preset). A rate change never edits a tariff: it makes a new version with a start date; old invoices keep the rate they were issued at. */
@@ -156,14 +158,53 @@ export function CfsChargeMaster({ canEdit }: { canEdit: boolean }) {
     toast('Charge added'); setErr(null); setF({ ...f, name: '' }); r.reload()
   }
   const toggle = async (c: Charge) => { const { error } = await supabase.from('cfs_charges').update({ active: !c.active }).eq('id', c.id); if (error) setErr(error.message); else r.reload() }
+  const admin = useIsAdminView()
+  const [edit, setEdit] = useState<Charge | null>(null)
+  const review = async (c: Charge, d: 'approve' | 'decline') => {
+    const why = d === 'decline' ? await askText(`Reason for declining ${c.name}`) : null
+    if (d === 'decline' && !why) return
+    const { error } = await supabase.rpc('cfs_master_review', { p_table: 'cfs_charges', p_id: c.id, p_decision: d, p_reason: why })
+    if (error) setErr(error.message); else { toast(d === 'approve' ? 'Approved' : 'Declined'); r.reload() }
+  }
+  const use = (a?: string | null) => (a === 'sales' ? 'Sales' : a === 'purchase' ? 'Purchase' : 'Both')
   return (
     <>
-      <p className="mb-3 text-[13px] text-mut">Charges used on tariffs, invoices and purchase bills. Weighment, Risk recovery and Fuel and congestion surcharge are mandatory: they are added to every sales invoice and cannot be removed there.</p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[13px] text-mut">The RKS invoice items for a CFS: used on tariffs, invoices, notes and purchase bills. The GST rate of a line comes from here; only an Admin changes it. Weighment, Risk recovery and Fuel and congestion surcharge are mandatory on every sales invoice.</p>
+        <ExportBar name="fedrex-charges" headers={['Code', 'Charge', 'Group', 'SAC', 'Unit', 'GST %', 'Default rate', 'Used on', 'Mandatory', 'Status']} rows={r.rows.map((c) => [c.code, c.name, c.group_name ?? '', c.sac, c.uom ?? 'NOS', c.gst_rate, c.default_rate ?? '', use(c.applies_to), c.mandatory ? 'Yes' : '', c.active ? 'Active' : 'Off'])} /></div>
       <ErrorLine msg={err ?? r.error} />
-      <Table head={['Charge', 'SAC', 'GST %', 'Mandatory', 'Status', '']} loading={r.loading} empty="No charges yet.">
-        {r.rows.map((c) => <Tr key={c.id}><Td bold>{c.name}</Td><Td>{c.sac}</Td><Td right>{c.gst_rate}</Td><Td>{c.mandatory ? <Chip tone="amber" dot={false}>Mandatory</Chip> : ''}</Td><Td><Chip tone={c.active ? 'green' : 'gray'}>{c.active ? 'Active' : 'Off'}</Chip></Td><Td>{canEdit && !c.mandatory && c.code !== 'handling' && <Button size="sm" variant="secondary" onClick={() => toggle(c)}>{c.active ? 'Switch off' : 'Switch on'}</Button>}</Td></Tr>)}
+      <Table head={['Charge', 'Group', 'SAC', 'Unit', 'GST %', 'Default rate', 'Used on', 'Mandatory', 'Status', '']} loading={r.loading} empty="No charges yet.">
+        {r.rows.map((c) => <Tr key={c.id} onClick={canEdit ? () => setEdit(c) : undefined}><Td bold>{c.name}{c.review_status === 'review' ? <> <Chip tone="amber" dot={false}>To review</Chip></> : null}</Td><Td>{c.group_name ?? ''}</Td><Td>{c.sac}</Td><Td>{c.uom ?? 'NOS'}</Td><Td right>{c.gst_rate}</Td><Td right>{c.default_rate != null ? inr(c.default_rate) : ''}</Td><Td>{use(c.applies_to)}</Td><Td>{c.mandatory ? <Chip tone="amber" dot={false}>Mandatory</Chip> : ''}</Td><Td><Chip tone={c.active ? 'green' : 'gray'}>{c.active ? 'Active' : 'Off'}</Chip></Td>
+          <Td><span className="flex gap-1" onClick={(e) => e.stopPropagation()}>{admin && c.review_status === 'review' && <><Button size="sm" onClick={() => void review(c, 'approve')}>Approve</Button><Button size="sm" variant="secondary" onClick={() => void review(c, 'decline')}>Decline</Button></>}{canEdit && !c.mandatory && c.code !== 'handling' && <Button size="sm" variant="secondary" onClick={() => toggle(c)}>{c.active ? 'Switch off' : 'Switch on'}</Button>}</span></Td></Tr>)}
       </Table>
       {canEdit && <Card className="mt-5" title="Add a charge"><div className="grid gap-4 sm:grid-cols-3"><Lab label="Charge name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab><Lab label="SAC"><Input value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} /></Lab><Lab label="GST %"><Input inputMode="decimal" value={f.gst} onChange={(e) => setF({ ...f, gst: e.target.value })} /></Lab></div><div className="mt-4"><Button onClick={add}>Add charge</Button></div></Card>}
+      {edit && <ChargeEditModal c={edit} admin={admin} onClose={() => setEdit(null)} onDone={() => { setEdit(null); r.reload() }} />}
     </>
+  )
+}
+
+/** Edit one charge: name, group, SAC, unit, default rate, sales or purchase use; GST rate by an Admin only (the server checks too). */
+function ChargeEditModal({ c, admin, onClose, onDone }: { c: Charge; admin: boolean; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ name: c.name, group_name: c.group_name ?? '', sac: c.sac, uom: c.uom ?? 'NOS', default_rate: c.default_rate != null ? String(c.default_rate) : '', applies_to: c.applies_to ?? 'both', gst_rate: String(c.gst_rate) })
+  const [err, setErr] = useState<string | null>(null)
+  const save = async () => {
+    if (!f.name.trim()) { setErr('Type the charge name.'); return }
+    const row: Record<string, unknown> = { name: f.name.trim().toUpperCase(), group_name: f.group_name.trim() || null, sac: f.sac.trim() || '996711', uom: f.uom.trim().toUpperCase() || 'NOS', default_rate: f.default_rate === '' ? null : Number(f.default_rate), applies_to: f.applies_to }
+    if (admin && Number(f.gst_rate) !== c.gst_rate) row.gst_rate = Number(f.gst_rate) || 0
+    const { error } = await supabase.from('cfs_charges').update(row).eq('id', c.id)
+    if (error) setErr(error.message); else { toast('Charge saved'); onDone() }
+  }
+  return (
+    <Modal open onClose={onClose} title={c.name} subtitle={`Code ${c.code}${c.added_by_name ? ` · added by ${c.added_by_name}` : ''}`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()}>Save</Button></div>}>
+      <ErrorLine msg={err} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Lab label="Charge name" wide><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab>
+        <Lab label="Group"><Input value={f.group_name} placeholder="Handling, Storage, Customs, Surcharge" onChange={(e) => setF({ ...f, group_name: e.target.value })} /></Lab>
+        <Lab label="Used on"><Select value={f.applies_to} onChange={(e) => setF({ ...f, applies_to: e.target.value as 'sales' | 'purchase' | 'both' })}><option value="both">Sales and purchase</option><option value="sales">Sales only</option><option value="purchase">Purchase only</option></Select></Lab>
+        <Lab label="SAC"><Input value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} /></Lab>
+        <Lab label="Unit"><Input value={f.uom} placeholder="NOS, DAY, TEU" onChange={(e) => setF({ ...f, uom: e.target.value })} /></Lab>
+        <Lab label="Default rate (when no tariff has one)"><Input inputMode="decimal" value={f.default_rate} onChange={(e) => setF({ ...f, default_rate: e.target.value })} /></Lab>
+        <Lab label={admin ? 'GST %' : 'GST % (Admin changes this)'}><Input inputMode="decimal" disabled={!admin} value={f.gst_rate} onChange={(e) => setF({ ...f, gst_rate: e.target.value })} /></Lab>
+      </div>
+    </Modal>
   )
 }
