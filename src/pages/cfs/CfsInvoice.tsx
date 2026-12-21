@@ -263,7 +263,7 @@ function AddTariffModal({ title, charges, have, onClose, onAdd }: { title: strin
           <tbody>{charges.map((c) => (
             <tr key={c.key} className="border-b border-line"><td className="px-2 py-2"><input type="checkbox" className="accent-[var(--acc)]" checked={!!on[c.key]} onChange={(e) => setOn({ ...on, [c.key]: e.target.checked })} /></td>
               <td>{c.label}{have.includes(c.label) && <span className="ml-2 text-[12px] text-mut">already on the invoice</span>}</td>
-              <td><Input className="w-[70px]" value={qty[c.key]} onChange={(e) => setQty({ ...qty, [c.key]: e.target.value })} /></td>
+              <td><div className="w-[80px]"><Input value={qty[c.key]} onChange={(e) => setQty({ ...qty, [c.key]: e.target.value })} /></div></td>
               <td className="text-right">{c.rate == null ? <span className="text-wa">no price</span> : inr(c.rate)}</td><td className="pr-2 text-right">{c.rate == null ? '' : inr(c.rate * (Number(qty[c.key]) || 1))}</td></tr>
           ))}</tbody></table></div>
       )}

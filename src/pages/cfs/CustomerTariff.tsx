@@ -49,7 +49,7 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
       {!active ? <Note>{customer.name} has no tariff yet. Make one for a CFS, or copy another customer’s with “Use tariff from”.</Note> : (
         <>
           <p className="mb-2 text-[12.5px] text-mut">{active.partner_code} · version {active.version} from {fmtDate(active.start_date)} · free days {active.free_days ?? '-'} · storage per day {active.storage_rate != null ? inr(active.storage_rate) : 'typed on the invoice'}{active.source ? ` · ${active.source}` : ''}</p>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4">
             <Table head={['Handling', 'Type', 'Size', 'Rate']}>
               {lines.rows.filter((l) => l.tariff_id === active.id).sort((a, b) => (a.delivery + a.jo_type + a.size).localeCompare(b.delivery + b.jo_type + b.size)).map((l) => <Tr key={l.id}><Td>{l.delivery}</Td><Td>{l.jo_type}</Td><Td>{l.size} ft</Td><Td right>{l.rate == null ? <span className="text-mut">not set</span> : inr(l.rate)}</Td></Tr>)}
             </Table>
