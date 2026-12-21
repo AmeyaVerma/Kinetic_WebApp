@@ -79,9 +79,9 @@ export function InvoiceStepRow({ r, may, onChanged }: { r: InvStep; may: boolean
     <li className="px-4 py-3" data-testid="inv-step">
       <div className="flex flex-wrap items-start gap-3">
         {r.on
-          ? (may && r.side === 'sales' ? <button type="button" className="bk-step-done" disabled={busy} title="Press to mark it not sent" aria-label={`Mark not sent: ${name}`} onClick={() => void run(supabase.rpc('ff_invoice_step_mark', { p_id: r.id, p_on: null }), `${name}: not sent.`)}><Check size={12} aria-hidden="true" /></button>
-            : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
-          : <button type="button" className="bk-step-open" disabled={!press || busy} title={press ? 'Mark it sent' : r.ready ? undefined : 'It can be marked sent once it is approved'} aria-label={`Mark sent: ${name}`} data-testid="inv-step-mark" onClick={() => { setDate(todayIst()); setAsk('date') }} />}
+          ? (may && r.side === 'sales' ? <button type="button" className="bk-step-done" disabled={busy} title="Press to mark it not sent" aria-label={`Mark not sent: ${name}`} onClick={() => void run(supabase.rpc('ff_invoice_step_mark', { p_id: r.id, p_on: null }), `${name}: not sent.`)}><Check size={13} strokeWidth={3} aria-hidden="true" /></button>
+            : <span className="bk-step-done"><Check size={13} strokeWidth={3} aria-hidden="true" /></span>)
+          : <button type="button" className="bk-step-open" disabled={!press || busy} title={press ? 'Mark it sent' : r.ready ? undefined : 'It can be marked sent once it is approved'} aria-label={`Mark sent: ${name}`} data-testid="inv-step-mark" onClick={() => { setDate(todayIst()); setAsk('date') }}><Check size={13} strokeWidth={3} className="bk-step-ghost" aria-hidden="true" /></button>}
         <div className="min-w-0 flex-1">
           <p className={`text-[13px] ${r.on ? 'font-medium' : 'bk-text-2'}`}>{name}</p>
           <InvoiceLine r={r} />

@@ -123,6 +123,26 @@ button.bk-step-open { background: none; cursor: pointer; padding: 0; }
 button.bk-step-open:hover:not(:disabled) { border-color: var(--bk-accent); background: var(--bk-tint); }
 button.bk-step-open:disabled { cursor: not-allowed; opacity: .5; }
 
+/* Ameya 21 Dec "make the tick/untick option more visible": a bigger circle with a dark ring, a faint check that shows
+   on hover, a bigger press area, a clear keyboard ring, and a dashed grey circle with a dash for a step marked N/A.
+   Looks only: what a press does is unchanged. Shared by the RKS and Kinetic Lifecycle lists. */
+.bk-step-open, .bk-step-done { width: 22px; height: 22px; }
+.bk-step-open { border: 2px solid var(--bk-muted); background: var(--bk-surface); color: var(--bk-accent); display: inline-flex; align-items: center; justify-content: center; }
+.bk-step-next { border-color: var(--bk-accent); box-shadow: 0 0 0 3px var(--bk-tint); }
+button.bk-step-open, button.bk-step-done { position: relative; cursor: pointer; padding: 0; transition: border-color 120ms, background-color 120ms, box-shadow 120ms, transform 120ms; }
+button.bk-step-open::before, button.bk-step-done::before { content: ''; position: absolute; inset: -7px; border-radius: 999px; }
+button.bk-step-open { background: var(--bk-surface); }
+button.bk-step-open .bk-step-ghost { opacity: 0; transition: opacity 120ms; }
+button.bk-step-open:hover:not(:disabled) { border-color: var(--bk-accent); background: var(--bk-tint); box-shadow: 0 0 0 3px var(--bk-tint); transform: scale(1.08); }
+button.bk-step-open:hover:not(:disabled) .bk-step-ghost { opacity: .7; }
+button.bk-step-open:disabled { border-style: dashed; }
+button.bk-step-done:hover:not(:disabled) { background: var(--bk-accent-hover, var(--bk-accent)); box-shadow: 0 0 0 3px var(--bk-tint); transform: scale(1.08); }
+button.bk-step-done:disabled { cursor: progress; opacity: .7; }
+button.bk-step-open:focus-visible, button.bk-step-done:focus-visible { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
+.bk-step-skip { background: var(--bk-head); color: var(--bk-muted); border: 2px dashed var(--bk-muted); }
+button.bk-step-skip:hover:not(:disabled) { background: var(--bk-tint); color: var(--bk-text); }
+@media (prefers-reduced-motion: reduce) { button.bk-step-open, button.bk-step-done { transition: none; } button.bk-step-open:hover:not(:disabled), button.bk-step-done:hover:not(:disabled) { transform: none; } }
+
 /* RKS MNR list and reports (mnrUi.tsx, Ameya 19 Dec): its own table rules, roomier rows, lined up with the card's 20 px padding.
    Written with :where() so a colour or weight class on a cell (the pastel stage tints, the red / amber / green days) still wins. */
 :where(.mnr-table) { width: 100%; border-collapse: collapse; font-size: 12.5px; }

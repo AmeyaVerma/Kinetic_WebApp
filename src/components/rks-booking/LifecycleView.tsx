@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
-import { CalendarDays, Check } from 'lucide-react'
+import { CalendarDays, Check, Minus } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
@@ -383,11 +383,11 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                   <li key={s.id} id={`lc-step-${s.id}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                     <div className="flex flex-wrap items-center gap-3">
                       {t ? (canUntick && (!money || admin)
-                        ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" /></button>
-                        : <span className="bk-step-done"><Check size={12} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" /></span>)
+                        ? <button type="button" className={`bk-step-done ${t.skipped ? 'bk-step-skip' : ''}`} disabled={busy} title={t.skipped ? 'Marked N/A. Press to untick this step' : 'Press to untick this step'} aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}>{t.skipped ? <Minus size={13} strokeWidth={3} aria-hidden="true" /> : <Check size={13} strokeWidth={3} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" />}</button>
+                        : <span className={`bk-step-done ${t.skipped ? 'bk-step-skip' : ''}`} title={t.skipped ? 'Marked N/A' : undefined}>{t.skipped ? <Minus size={13} strokeWidth={3} aria-hidden="true" /> : <Check size={13} strokeWidth={3} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" />}</span>)
                         : canPress
                           ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy || closeBlocked}
-                              title={closeBlocked ? closeTitle : `Tick ${name} as done`} aria-label={`Tick ${name} as done`} onClick={() => void done(s)} />
+                              title={closeBlocked ? closeTitle : `Tick ${name} as done`} aria-label={`Tick ${name} as done`} onClick={() => void done(s)}><Check size={13} strokeWidth={3} className="bk-step-ghost" aria-hidden="true" /></button>
                           : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
                       <div className="min-w-0 flex-1">
                         <p className={`text-[13px] ${t ? 'font-medium' : 'bk-text-2'}`}>
