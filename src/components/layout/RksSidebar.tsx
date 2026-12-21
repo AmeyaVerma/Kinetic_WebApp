@@ -86,8 +86,10 @@ export function useRksNav() {
   return { approvalsPending, user, viewAsRole, previewAs, role, overrides, kind, isRks, rksLook, access, financeOpen, staffSettings, visible }
 }
 
-export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { collapsed?: boolean; onToggleCollapsed?: () => void } = {}) {
-  const { approvalsPending, user, viewAsRole, previewAs, role, overrides, kind, isRks, rksLook, access, financeOpen, staffSettings, visible } = useRksNav()
+/** The Kinetic menu items this person may open (KL_NAV), by the rail's rules. Shared by the Kinetic rail and the top bar (21 Dec). */
+export function useKlNav() {
+  const nav = useRksNav()
+  const { viewAsRole, previewAs, role, overrides, kind, access, financeOpen, staffSettings } = nav
   // Kinetic rail (audit rows 003/004): its own list and groups (KL_NAV). Each item opens by the same rules as above, for any of its modules;
   // Admin-only items (SOA & settlement, People and Permissions) never show to staff. RKS keeps the list above, unchanged.
   const isKl = kind === 'kinetic'
@@ -101,6 +103,12 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
     return viewAsRole ? effectiveAccess(role, overrides, module) !== 'none' : moduleOpenByTicks(module, role, access)
   }
   const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
+  return { ...nav, isKl, klVisible }
+}
+
+export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { collapsed?: boolean; onToggleCollapsed?: () => void } = {}) {
+  const { approvalsPending, user, kind, isRks, rksLook, access, visible } = useRksNav()
+  const { isKl, klVisible } = useKlNav()
   const { pathname } = useLocation()
   const klActive = isKl ? klActivePath(pathname) : null
   const [menuOpen, setMenuOpen] = useState(false)

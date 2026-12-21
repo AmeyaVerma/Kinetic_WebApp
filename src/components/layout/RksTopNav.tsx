@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Download, LogOut } from 'lucide-react'
-import type { NavItem } from './nav'
-import { useRksNav, RKS_NAV_GROUPS, rksNavRank } from './RksSidebar'
+import { KL_NAV_GROUPS, klActivePath, type NavItem } from './nav'
+import { useRksNav, useKlNav, RKS_NAV_GROUPS, rksNavRank } from './RksSidebar'
 import { RksGlassLogo } from './RksGlassLogo'
 import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
@@ -18,12 +18,13 @@ import { useExit } from '../ui/motionKit'
 import { useMenuSpot } from './useMenuSpot'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
-const label = (i: NavItem) => (typeof document !== 'undefined' && document.documentElement.dataset.tenant === 'kinetic' ? i.labelFor?.kinetic : i.labelFor?.rks) ?? i.label
+type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
+const label = (i: BarItem) => (typeof document !== 'undefined' && document.documentElement.dataset.tenant === 'kinetic' ? i.labelFor?.kinetic : i.labelFor?.rks) ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
 
 
 /** A group of the menu (Finance, Control) as one button with a dropdown; the button names the page you are on when it is in the group. */
-export function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
+export function NavGroup({ title, items }: { title: string; items: BarItem[] }) {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -107,8 +108,14 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
  *  Ameya (21 Dec): no side menu at any width. Under 1280 px the menu takes its own scrolling row under the bar
  *  (a phone also gets the search on a row of its own). */
 export function RksTopNav() {
-  const { visible, kind } = useRksNav()
-  const groups = RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path)) })).filter((g) => g.items.length)
+  const { visible, kind, klVisible } = useKlNav()
+  const { pathname } = useLocation()
+  // Kinetic (21 Dec): the bar is drawn from Kinetic's own menu (KL_NAV), so NVOCC bookings, Fleet, Free days & M&R, Documents and
+  // Enquiries are on it. Home, Sales, NVOCC and Freight forwarding show as links; Finance and Control open as menus, as at RKS.
+  const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
+  const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
+    ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: !['finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
+    : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path)) })).filter((g) => g.items.length)
   return (
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
@@ -119,9 +126,9 @@ export function RksTopNav() {
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>
       <nav aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
-        {groups.map((g) => (!g.title || g.items.length === 1)
-          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${isActive ? 'is-active' : ''}`}>{label(i)}</NavLink>)
-          : <NavGroup key={g.key} title={g.title} items={g.items} />)}
+        {groups.map((g) => (g.inline || !g.title || g.items.length === 1)
+          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}</NavLink>)
+          : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
       </nav>
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}
       <div className="rks-search order-last flex w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0"><GlobalSearch /></div>
