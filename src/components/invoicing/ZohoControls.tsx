@@ -55,7 +55,8 @@ export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice
     )
   }
 
-  if (!canPush) return null
+  // 21 Dec (Sudarshan Sir via Siddharth): on RKS linking to Zoho is Admin-only (SQL 0833); staff see why instead of nothing
+  if (!canPush) return isRks && created ? <span className="text-[11px] text-muted" data-testid="zoho-admin-only">Not in Zoho yet. An Admin links it.</span> : null
   // RKS: a proforma never goes to Zoho and shows no Zoho button, not even the Admin exception. 19 Dec (Ameya): the hint line
   // "Zoho: press Create Tax Invoice first..." is removed; the Zoho link simply appears once the Tax Invoice is made.
   if (isRks && invoice.doc_kind !== 'Tax Invoice') return null
