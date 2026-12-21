@@ -4,8 +4,7 @@ import { Download, KeyRound, PenLine, Stamp } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
-import { BlDocument } from '../../lib/pdf/templates/BlFrontSheet'
-import { paginateBlCargo } from '../../lib/pdf/paginateBl'
+import { BlDocument, blFrontSheetCount } from '../../lib/pdf/templates/BlFrontSheet'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
 import { timeAt } from '../../lib/klClock'
 
@@ -113,7 +112,7 @@ export function SigningPanel({
       // Render the unsigned document, then let the server composite onto it.
       const blob = await pdf(<BlDocument snapshot={snapshot} />).toBlob()
       const base64 = await blobToBase64(blob)
-      const { totalFrontSheets } = paginateBlCargo(snapshot)
+      const totalFrontSheets = blFrontSheetCount(snapshot)
 
       const data = await invoke({
         action: 'sign',

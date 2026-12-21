@@ -110,7 +110,7 @@ function KlNumbersCard() {
       })
     return () => { live = false }
   }, [fy])
-  const rows: [string, string, string][] = [['NVOCC booking', 'KLNVO', 'nvocc_booking'], ['House BL', 'KLMTD', 'nvocc_bl'], ['Tax invoice', 'KLINV', 'KLINV'],
+  const rows: [string, string, string][] = [['NVOCC booking', 'KLNVO', 'nvocc_booking'], ['Tax invoice', 'KLINV', 'KLINV'],
     ['Proforma', 'KLPF', 'KLPF'], ['Credit note', 'KLCN', 'KLCN'], ['Debit note', 'KLDN', 'KLDN']]
   return (
     <Card>
@@ -124,7 +124,7 @@ function KlNumbersCard() {
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-fs-caption text-text-muted">Each number is prefix, financial year and 6 digits. NVOCC booking and house BL numbers restart each April; invoice and note numbers run on one count. The database gives it; it never changes once given.</p>
+        <p className="mt-2 text-fs-caption text-text-muted">Each number is prefix, financial year and 6 digits. NVOCC booking numbers restart each April; house BL numbers are KL + POL + POD + 6 digits (Settings, Numbers); invoice and note numbers run on one count. The database gives it; it never changes once given.</p>
       </div>
     </Card>
   )

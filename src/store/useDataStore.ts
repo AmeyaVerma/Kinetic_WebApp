@@ -381,6 +381,8 @@ function rowToBooking(row: any): Booking {
     shipper: row.shipper,
     consignee: row.consignee,
     notifyParty: row.notify_party,
+    consigneeToOrder: row.consignee_to_order ?? false,
+    notifySameAsConsignee: row.notify_same_as_consignee ?? false,
     originAgentId: row.origin_agent_id,
     destinationAgentId: row.destination_agent_id,
     transshipmentAgent: row.transshipment_agent ?? undefined,

@@ -36,6 +36,23 @@ export interface ContainerSheetRow {
   packagesRaw: number
 }
 
+/**
+ * What the Kinetic BL prints in its cargo block, laid out as on Kinetic's own BLs (Siddharth's BL KLSOHNSA000542, 21 Dec).
+ * Only Kinetic BLs carry it; the frozen copy keeps it so a reprint is identical.
+ */
+export interface KlBlCargo {
+  /** One block per container: number and fleet size-type ("GLDU2315538 20HD"), seal, gross weight, packages. */
+  boxes: { no: string; sizeType: string; seal: string; gross: string; pkgs: string }[]
+  /** "3x20FT GP CONTAINER/S", one line per size and type. */
+  header: string[]
+  /** The goods as entered (cargo description, or the commodity). */
+  goods: string[]
+  /** "HS CODE- 25151210", one per HS line. */
+  hs: string[]
+  /** Free days at destination and the carrier's clause, as on Kinetic's BLs. */
+  clauses: string[]
+}
+
 export interface BlSnapshot {
   blNumber: string
   blType: BlType
@@ -75,6 +92,11 @@ export interface BlSnapshot {
   freightPayableAt: string
   placeAndDateOfIssue: string
   otherParticulars: string
+
+  /** Kinetic only: the cargo block laid out as Kinetic's own BLs print it. */
+  kl?: KlBlCargo
+  /** Kinetic only: the shipped on board date, printed where the form says Freight Payable at (Siddharth, 21 Dec). */
+  shippedOnBoardDate?: string
 
   /** Company block, resolved from company_settings at snapshot time. */
   company: {

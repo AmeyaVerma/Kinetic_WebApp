@@ -3,6 +3,9 @@ import type { BlSnapshot, ContainerSheetRow } from './blSnapshot'
 import { packageLine } from '../packageTypes'
 import type { BlType } from './strings/bl'
 import { fmtDate, fmtWeight } from './format'
+import { consigneeBox, notifyBox, placeOf, vesselAndRoute } from './blRoute'
+import { klCargo, partyBlock } from './klBlCargo'
+export { consigneeBox, notifyBox, placeOf, vesselAndRoute, isTranshipped } from './blRoute'
 
 /**
  * Company values the snapshot freezes alongside the booking data. Sourced
@@ -39,6 +42,8 @@ export function buildBlSnapshot({
   deliveryAgent,
   hsLines,
   overrides,
+  portNames,
+  kinetic,
 }: {
   booking: Booking
   company: CompanySettingsLite
@@ -57,8 +62,19 @@ export function buildBlSnapshot({
   hsLines?: { code: string; cargo: string }[]
   /** Fields edited on the BL itself. They never write back to the booking. */
   overrides?: Partial<BlSnapshot>
+  /** Port names by sea_ports id, so a transhipment leg's port can print. */
+  portNames?: Record<string, string>
+  /** Kinetic: lay the BL out as Kinetic's own BLs (party addresses from the Parties master, the fleet's size-type on
+      each container). Absent for every other company. */
+  kinetic?: {
+    /** Address from the Parties master, by party name in upper case. */
+    partyAddresses?: Record<string, string>
+    /** Fleet size-type by container number ("20HD"). */
+    fleetTypes?: Record<string, string>
+  }
 }): BlSnapshot {
   const lines = containerLines(booking)
+  const route = vesselAndRoute(booking, portNames)
 
   const base: BlSnapshot = {
     blNumber,
@@ -74,23 +90,23 @@ export function buildBlSnapshot({
     shipmentReference: booking.bookingRef ?? '',
 
     consignor: booking.shipper ?? '',
-    consignee: booking.consignee ?? '',
-    notifyAddress: booking.notifyParty ?? '',
+    consignee: consigneeBox(booking),
+    notifyAddress: notifyBox(booking),
     // Resolved from the booking's POD agent by the caller, which reads the
     // Agents master; the id alone is not printable.
     deliveryAgent: deliveryAgent ?? '',
 
     preCarriageBy: booking.preCarriageBy ?? '',
     portOfReceipt: booking.portOfReceipt ?? '',
-    oceanVessel: booking.vesselName ?? '',
-    voyageNo: booking.voyageNo ?? '',
+    oceanVessel: route.vessel,
+    voyageNo: route.voyage,
     portOfLoading: booking.pol ?? '',
     portOfDischarge: booking.pod ?? '',
     finalPortOfDelivery: booking.finalPlaceOfDischarge ?? '',
     modeOfTransport: 'Sea',
-    // Only a transhipment booking names a transshipment place.
-    routeOrTransshipment:
-      booking.transhipment === 'Yes' ? (booking.transshipmentAgent ?? '') : '',
+    // The PLACE of transhipment (the port where the next vessel loads), from the vessel legs. It used to print the
+    // transshipment agent's name, which is not a place, and ignored the legs.
+    routeOrTransshipment: route.transhipment,
 
     marksAndNumbers: lines.marks,
     useContainerSheet,
@@ -129,6 +145,37 @@ export function buildBlSnapshot({
     },
   }
 
+  if (kinetic) {
+    const addr = (name: string) => kinetic.partyAddresses?.[name.trim().toUpperCase()]
+    const consignee = consigneeBox(booking)
+    const notify = notifyBox(booking)
+    Object.assign(base, {
+      consignor: partyBlock(booking.shipper ?? '', addr(booking.shipper ?? '')),
+      consignee: partyBlock(consignee, addr(consignee)),
+      notifyAddress: partyBlock(notify, addr(notify)),
+      // 21 Dec, his pick: the Freight Payable at box becomes Shipped on Board Date.
+      shippedOnBoardDate: fmtDate(booking.shippedOnBoard),
+      // Kinetic's BLs leave Mode / Means of Transport empty.
+      modeOfTransport: '',
+      // The place prints from the draft on, as on Kinetic's draft BLs; the date joins it when the BL is issued.
+      placeAndDateOfIssue: [placeOf(booking.pol) || company.place_of_issue, issuedAt ? fmtDate(booking.shippedOnBoard || issuedAt) : '']
+        .filter(Boolean)
+        .join(' '),
+      kl: klCargo({
+        // Older bookings carry only the flat list of numbers.
+        containers: (booking.containerDetails ?? []).some((d) => (d.containerNo ?? '').trim())
+          ? (booking.containerDetails ?? [])
+          : (booking.containerNos ?? []).map((n) => ({ containerNo: n, containerType: booking.containerType, sealNo: booking.sealNo })),
+        bookingType: booking.containerType,
+        fleetTypes: kinetic.fleetTypes,
+        goods: (booking.cargoDescription || booking.commodity || '').trim(),
+        hsCodes: (hsLines ?? []).map((h) => h.code),
+        freeDaysDest: booking.freeDaysDest,
+        pod: booking.pod,
+      }),
+    } satisfies Partial<BlSnapshot>)
+  }
+
   return { ...base, ...overrides }
 }
 
@@ -140,19 +187,7 @@ export function buildBlSnapshot({
 function netTotal(booking: Booking): string {
   const filled = (booking.containerDetails ?? []).filter((d) => (d.containerNo ?? '').trim() !== '')
   const total = filled.reduce((a, d) => a + num(d.netWeight), 0)
-  return total > 0 ? fmtWeight(total) : fmtWeight(booking.netWeightKg)
-}
-
-/**
- * The place of issue from a port of loading: the name without the country or
- * a trailing "PORT" ("JEBEL ALI ,UAE" -> "JEBEL ALI", "SOHAR PORT" -> "SOHAR").
- */
-export function placeOf(port: string | null | undefined): string {
-  return (port ?? '')
-    .split(/[,(]/)[0]
-    .replace(/\s+PORT\s*$/i, '')
-    .trim()
-    .toUpperCase()
+  return total > 0 ? fmtWeight(total) : positiveWeight(booking.netWeightKg)
 }
 
 /**
@@ -175,7 +210,7 @@ function containerLines(booking: Booking): { marks: string; grossTotal: string }
     const total = filled.reduce((a, d) => a + num(d.grossWeight), 0)
     return {
       marks,
-      grossTotal: total > 0 ? fmtWeight(total) : fmtWeight(booking.grossWeightKg),
+      grossTotal: total > 0 ? fmtWeight(total) : positiveWeight(booking.grossWeightKg),
     }
   }
 
@@ -183,7 +218,7 @@ function containerLines(booking: Booking): { marks: string; grossTotal: string }
   const marks = nos.length
     ? nos.map((n) => [n, booking.sealNo, booking.containerType].filter(Boolean).join(' / ')).join('\n')
     : ''
-  return { marks, grossTotal: fmtWeight(booking.grossWeightKg) }
+  return { marks, grossTotal: positiveWeight(booking.grossWeightKg) }
 }
 
 /**
@@ -264,6 +299,11 @@ function splitAddress(address: string): string[] {
       return lines
     }, [])
     .map((l) => l.toUpperCase())
+}
+
+/** A weight to print, or nothing: a zero weight is a blank on the booking, never "0.000" on a BL. */
+function positiveWeight(v: unknown): string {
+  return num(v) > 0 ? fmtWeight(num(v)) : ''
 }
 
 function num(v: unknown): number {

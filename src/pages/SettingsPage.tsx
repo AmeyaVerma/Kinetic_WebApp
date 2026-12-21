@@ -288,7 +288,7 @@ function BookingNumbersSection() {
   if (kind === 'kinetic') return (
     <SectionCard icon={Hash} title="Numbers" tag={<AdminOnlyTag />}>
       <p className="mb-3 text-fs-body text-text-2">The next number of each series, read from the same counters the database numbers from. A number is given once and never changes.</p>
-      <KlNumberPreviews />
+      <KlNumberPreviews isAdmin />
     </SectionCard>
   )
   return (

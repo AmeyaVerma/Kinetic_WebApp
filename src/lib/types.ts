@@ -499,6 +499,9 @@ export interface Booking {
   shipper: string
   consignee: string
   notifyParty: string
+  /** NVOCC booking form ticks (SQL 1340). The BL prints TO ORDER / SAME AS CONSIGNEE from these. */
+  consigneeToOrder?: boolean
+  notifySameAsConsignee?: boolean
   originAgentId: string | null
   destinationAgentId: string | null
   /** Free-text (alphanumeric) agent field — for a transshipment-port agent, no master record. */
