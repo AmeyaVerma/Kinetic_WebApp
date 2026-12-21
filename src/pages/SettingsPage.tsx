@@ -115,7 +115,7 @@ export function SettingsPage() {
     if (isRks) {
       if (PERSONAL.includes(t.key) || t.key === 'zoho' || (t.kineticOnly && !kinetic)) return false
       if (t.key === 'lifecycle') return rksCo && (isAdmin || access.can('master.lifecycle_steps.view'))
-      if (t.key === 'logs') return rksCo && isAdmin
+      if (t.key === 'logs') return isAdmin // Kinetic too (21 Dec, match RKS)
       if (t.key === 'bin') return safetyAny || (rksCo && canRestore)
       return !t.admin || isAdmin
     }
@@ -205,11 +205,11 @@ export function SettingsPage() {
                 <ZohoCleanupPanel />
               </>
             )}
-            {!rksCo && may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
-            {!rksCo && may('settings.export_log.view', isAdmin) && <ExportLogTab />}
+            {!isRks && may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
+            {!isRks && may('settings.export_log.view', isAdmin) && <ExportLogTab />}
           </>
         )}
-        {tab === 'logs' && rksCo && isAdmin && (
+        {tab === 'logs' && isRks && isAdmin && (
           <>
             {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
             {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
