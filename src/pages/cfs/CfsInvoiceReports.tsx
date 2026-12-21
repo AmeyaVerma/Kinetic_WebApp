@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Chip, ExportBar, Pills, Table, Td, Tr } from '../../components/cfs/ui'
 import type { Inv, Note_ } from './CfsBilling'
+import { useBackState } from '../../lib/backState'
 
 interface Rc { id: string; invoice_id: string; received_on: string; mode: string; reference: string | null; amount: number; tds_amount: number; advice_path: string | null; voided_at: string | null; created_by_name: string | null }
 type View = 'status' | 'outstanding' | 'received' | 'tds_pending' | 'tds' | 'none'
@@ -15,8 +16,8 @@ const VIEWS: { key: View; label: string }[] = [
 export function FxInvoiceReports({ invs, notes }: { invs: Inv[]; notes: Note_[] }) {
   const nav = useNavigate()
   const rc = useRows<Rc>('cfs_receipts', { order: 'received_on', limit: 10000 })
-  const [view, setView] = useState<View>('status')
-  const [from, setFrom] = useState(''); const [to, setTo] = useState('')
+  const [view, setView] = useBackState<View>('fx-inv-reports.view', 'status')
+  const [from, setFrom] = useBackState('fx-inv-reports.from', ''); const [to, setTo] = useBackState('fx-inv-reports.to', '')
   const live = rc.rows.filter((r) => !r.voided_at)
   const credit = (id: string) => notes.filter((n) => n.invoice_id === id && n.status === 'approved').reduce((s, n) => s + (n.kind === 'credit' ? 1 : -1) * ((n.total ?? 0) > 0 ? Number(n.total) : n.amount + n.gst), 0)
   const due = (i: Inv) => (i.status !== 'issued' ? 0 : Math.max(0, i.total - i.paid_amount - credit(i.id)))

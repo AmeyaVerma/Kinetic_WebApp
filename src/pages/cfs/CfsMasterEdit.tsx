@@ -8,6 +8,7 @@ import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { gstinOffline } from '../../lib/gstinAutofill'
 import { useCfsTenant, useRows, fmtDate } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Select, Table, Td, Tr } from '../../components/cfs/ui'
+import { useBackState } from '../../lib/backState'
 
 /**
  * Fedrex masters the RKS way (21 Dec 2026): every customer, vendor, CHA / shipper / consignee, shipping line and vessel can be opened and edited,
@@ -48,7 +49,7 @@ export function MasterList({ table, canEdit }: { table: MasterTable; canEdit: bo
   const m = MASTERS[table]
   const admin = useIsAdminView()
   const r = useRows<Row>(table, { order: 'name', asc: true, limit: 5000 })
-  const [q, setQ] = useState(''); const [page, setPage] = useState(0); const [only, setOnly] = useState<'all' | 'review' | 'off'>('all')
+  const [q, setQ] = useBackState(`cfs-master.${table}.q`, ''); const [page, setPage] = useBackState(`cfs-master.${table}.page`, 0); const [only, setOnly] = useBackState<'all' | 'review' | 'off'>(`cfs-master.${table}.only`, 'all')
   const [open, setOpen] = useState<Row | null>(null); const [dupes, setDupes] = useState(false); const [err, setErr] = useState<string | null>(null)
   const isOn = (x: Row) => (m.activeKey === 'status' ? x.status !== 'Inactive' : x.active !== false)
   const rows = useMemo(() => {
@@ -214,7 +215,7 @@ function DupesModal({ table, rows, onClose, onDone }: { table: MasterTable; rows
 export function MastersHub({ onOpen }: { onOpen: (tab: string) => void }) {
   const lists = (Object.keys(MASTERS) as MasterTable[]).map((t) => ({ t, r: useRows<Row>(t, { select: 'id, name, review_status, gstin', limit: 5000 }) })) // eslint-disable-line react-hooks/rules-of-hooks
   const charges = useRows<Row>('cfs_charges', { select: 'id, name, review_status', limit: 1000 })
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('cfs-masters-hub.q', '')
   const tabOf: Record<MasterTable, string> = { cfs_customers: 'customers', cfs_vendors: 'vendors', cfs_parties: 'parties', cfs_lines: 'lines', cfs_vessels: 'vessels' }
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase(); if (s.length < 2) return []
