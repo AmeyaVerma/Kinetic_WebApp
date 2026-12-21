@@ -16,6 +16,7 @@ import { NotSwitchedOn, isMissing } from './KlState'
 import { supabase } from '../../lib/supabaseClient'
 import { RecordMoveForm } from './RecordMoveForm'
 import { ageYears, builtText, GRADE_COLOR, GRADE_LABEL } from './klFleetHealth'
+import { GateEirCard } from './GateEirCard'
 
 /** K09 Container detail: the box, its full event history and how long it has been out. Money only for Admin. */
 const OUT_STATES = new Set(['empty_out', 'full_in', 'on_vessel', 'in_transshipment', 'discharged', 'full_out'])
@@ -27,6 +28,8 @@ export function BoxPage() {
   const { can } = useAccess()
   const money = useKlMoney()
   const mayMove = admin || can('kl.equipment.use')
+  // 21 Dec: gate EIRs are added by Admin, M&R or whoever records box moves (the database checks the same)
+  const mayEir = mayMove || can('mnr.jobs.use') || can('mnr.fleet.use')
   const [box, setBox] = useState<KlBox | null | undefined>(undefined)
   const [live, setLive] = useState(true)
   const [ev, setEv] = useState<{ events: KlEvent[]; missing: boolean; error: string | null } | null>(null)
@@ -131,6 +134,7 @@ export function BoxPage() {
                   </tr>))}</tbody></table></div>}
         </Card>
       </div>
+      <GateEirCard box={box} mayWrite={mayEir} onChanged={reload} />
       {dbClock && (
         <Card>
           <CardHeader title="Detention so far" action={<Link to="/dnd" className="text-fs-body text-accent hover:underline">Free days &amp; D&amp;D</Link>} />
