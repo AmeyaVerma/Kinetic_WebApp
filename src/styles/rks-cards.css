@@ -111,3 +111,11 @@ html[data-tenant='rks'] .rkc-meter-fill { display: block; height: 100%; border-r
   html[data-tenant='rks'] .rkc-week-row { grid-template-columns: 52px minmax(0, 1fr) auto; }
   html[data-tenant='rks'] .rkc-route-head { flex-direction: column; gap: 2px; }
 }
+
+/* Ameya (21 Dec): Job orders to be sent beside the MNR route. With five or more stops the route needs the width, so on laptop screens
+   the column drops under the route, full width, its list in two columns (the same as on medium screens, bookings-journey.css). */
+@media (min-width: 1280px) and (max-width: 1535px) {
+  html[data-tenant='rks'] .bkj.bkj-has-odex.rkc-aside-many { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
+  html[data-tenant='rks'] .bkj-has-odex.rkc-aside-many .bkj-odex { grid-column: 1 / -1; border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+  html[data-tenant='rks'] .bkj-has-odex.rkc-aside-many .bkj-odex-list { columns: 2; column-gap: 16px; }
+}

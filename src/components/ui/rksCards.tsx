@@ -35,10 +35,12 @@ export function HeroFigures({ items, testId }: { items: { label: string; value: 
 export interface RouteStop { key: string; stage: string; n: number | undefined; label: string; sub?: string; warn?: boolean; ok?: boolean; to?: string; onClick?: () => void; active?: boolean }
 
 /** A page's one route card: stops in the order things happen, dots on a dashed line (Bookings' Option C look, no boat). */
-export function HeroRoute({ title, note, stops, counts, testId }: {
+export function HeroRoute({ title, note, stops, counts, testId, aside }: {
   title: string; note?: string; stops: RouteStop[]
   counts?: { title: string; rows: { key: string; label: string; n: number | undefined; to?: string; onClick?: () => void }[] }
   testId?: string
+  /** a narrow third column on the right (Ameya, 21 Dec: Job orders to be sent on MNR); the route gives it the room */
+  aside?: ReactNode
 }) {
   const n = stops.length
   const chev = <svg className="bkj-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
@@ -50,7 +52,7 @@ export function HeroRoute({ title, note, stops, counts, testId }: {
     </>
   )
   return (
-    <section className={`bkj${counts ? '' : ' rkc-route-only'}`} aria-label={title} data-testid={testId}>
+    <section className={`bkj${counts ? '' : ' rkc-route-only'}${aside ? ` bkj-has-odex${n > 4 ? ' rkc-aside-many' : ''}` : ''}`} aria-label={title} data-testid={testId}>
       {counts && (
         <div className="bkj-left">
           <p className="bkj-label">{counts.title}</p>
@@ -73,6 +75,7 @@ export function HeroRoute({ title, note, stops, counts, testId }: {
           ))}
         </ol>
       </div>
+      {aside}
     </section>
   )
 }

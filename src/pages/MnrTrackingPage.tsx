@@ -19,6 +19,7 @@ import { useCompanyKind } from '../lib/company'
 import { samePlace } from '../lib/rksPendency'
 import { useChangeClass } from '../components/ui/motionKit'
 import { HeroRoute } from '../components/ui/rksCards'
+import { JobOrdersHero, useJobOrders } from '../components/ops/JobOrders'
 
 /**
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
@@ -52,6 +53,8 @@ export function MnrTrackingPage() {
   const backFull = (location.state as { mnr?: MnrListState } | null)?.mnr
   const back = backFull && (backFull.tab === 'Pendency' || backFull.tab === 'Repairs') ? { tab: backFull.tab } as Partial<MnrListState> : undefined
   const isRks = useCompanyKind() === 'rks'
+  // Ameya (21 Dec): job orders to be sent for CFS imports, from 11 days before ETA at POD until ticked in Lifecycle (RKS only)
+  const jobOrders = useJobOrders(isRks)
   const tabs: Tab[] = isRks ? [...TABS, 'Pendency', 'Repairs'] : TABS
   // As a tab of Kinetic's merged page the outer page owns ?tab=, so this list keeps its own choice in ?mtab= there.
   const tabKey = inTab ? 'mtab' : 'tab'
@@ -178,6 +181,7 @@ export function MnrTrackingPage() {
           </header>
           {(tab === 'All' || tab === 'Import') && (
             <HeroRoute title="Import containers, where they are" note="Bookings at each stop; click to filter" testId="mnr-route"
+              aside={jobOrders === null ? undefined : <JobOrdersHero data={jobOrders} />}
               counts={{ title: 'Needs a hand', rows: [
                 { key: 'over', label: 'Over free days', n: boxes === null ? undefined : impChip.over, onClick: () => pickImport({ filter: 'over' }) },
                 { key: 'soon', label: 'Free days end in 3 days', n: boxes === null ? undefined : impChip.soon, onClick: () => pickImport({ filter: 'soon' }) },
