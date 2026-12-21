@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { MasterPicker } from '../../components/masters/MasterPicker'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
@@ -333,10 +334,8 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
           </select>
         </label>
         <label className={label}>Depot
-          <select className={`${input} mt-1`} value={depot} onChange={(e) => setDepot(e.target.value)}>
-            <option value="">Not set</option>
-            {depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
+          <div className="mt-1"><MasterPicker master="empty_yard" value={depots.find((d) => d.id === depot)?.name ?? ''} placeholder="Search or add a depot"
+            onPick={(p) => { const id = p.id; if (!id) return; if (!depots.some((d) => d.id === id)) setDepots((ds) => [...ds, { id, name: p.name }]); setDepot(id) }} onClear={() => setDepot('')} /></div>
         </label>
         <label className={`${label} sm:col-span-2`}>Damage<input className={`${input} mt-1`} value={damage} onChange={(e) => setDamage(e.target.value)} placeholder="Side panel dent, door seal" /></label>
         <label className={label}>Depot's estimate no.<input className={`${input} mt-1`} value={estRef} onChange={(e) => setEstRef(e.target.value)} /></label>

@@ -25,13 +25,13 @@ const SIDE_VALUES = (side: Side) => (side === 'Sales' ? ['Sales', 'Sales and Pur
 /**
  * "Add to Master" from an invoice line (14 Dec): who may add a new Invoice Items master entry without leaving the invoice.
  * The same rule the database uses (RLS on invoice_items: master.invoice_items.use, or Admin), so the option is hidden from anyone it would refuse.
- * RKS only (Ameya, 14 Dec): the option is hidden while Kinetic or Fedrex is the open company, even for an Admin.
+ * RKS only (Ameya, 14 Dec); Kinetic too from 21 Dec (Siddharth: "make Kinetic match RKS ... add to master"). Hidden at Fedrex.
  */
 function useCanAddInvoiceItem(): boolean {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
-  const isRks = useCompanyKind() === 'rks'
+  const isRks = useCompanyKind() !== 'fedrex'
   return isRks && ((viewAs ?? user?.role) === 'admin' || access.can('master.invoice_items.use'))
 }
 

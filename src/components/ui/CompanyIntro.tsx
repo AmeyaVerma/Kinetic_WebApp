@@ -27,7 +27,7 @@ export function CompanyIntro() {
   const companyId = useAuthStore((s) => s.activeCompanyId)
   const brand = useCompanyBrand()
   const isKinetic = brand.kind === 'kinetic'
-  const veilKind: HandoffKind | null = brand.kind === 'rks' || brand.kind === 'fedrex' ? brand.kind : null
+  const veilKind: HandoffKind | null = brand.kind === 'rks' || brand.kind === 'fedrex' || brand.kind === 'kinetic' ? brand.kind : null
   const vectorIntro = isKinetic || !!veilKind
   // Fedrex check (20 Dec): when RKS or Fedrex is being opened, the veil is drawn on the very first render. Waiting for the effect below
   // left one frame between the loading veil and this one where the shell showed before Layout had set the Fedrex colours.

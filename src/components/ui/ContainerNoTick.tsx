@@ -1,7 +1,7 @@
 import { containerNoProblem } from '../../lib/containerNo'
 import { MTick } from './motionKit'
 
-const isRks = () => typeof document !== 'undefined' && document.documentElement.getAttribute('data-tenant') === 'rks'
+const isRks = () => typeof document !== 'undefined' && ['rks', 'kinetic'].includes(document.documentElement.getAttribute('data-tenant') ?? '')
 
 /**
  * RKS motion 70: a green tick that pops in at the end of a container number box once the typed number has all 11 characters and

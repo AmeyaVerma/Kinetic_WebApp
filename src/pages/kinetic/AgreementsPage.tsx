@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { MasterPicker } from '../../components/masters/MasterPicker'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -207,6 +208,7 @@ const inputCls = 'w-full rounded-input border border-border bg-surface px-3 py-1
 const label = 'block text-fs-caption text-text-muted'
 
 function AgreementEditor({ draft, agents, lockAgent = false, onClose, onSaved }: { draft: AgreementDraft; agents: AgentLite[]; lockAgent?: boolean; onClose: () => void; onSaved: (msg: string) => void | Promise<void> }) {
+  const [pickedAgent, setPickedAgent] = useState<{ id: string; name: string } | null>(null) // an agent just added from the picker
   const [d, setD] = useState<AgreementDraft>(draft)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -226,12 +228,11 @@ function AgreementEditor({ draft, agents, lockAgent = false, onClose, onSaved }:
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save draft'}</Button></div>}>
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className={label}>Agent
-            <select className={inputCls} value={d.agentId} disabled={lockAgent} onChange={(e) => set('agentId', e.target.value)}>
-              <option value="">Choose an agent</option>
-              {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </label>
+          {/* Siddharth, 21 Dec (match RKS): the agent picker, close matches first, "Add to master" when the agent is not there */}
+          <div className={label}>Agent
+            <MasterPicker master="agent" value={agents.find((a) => a.id === d.agentId)?.name ?? (pickedAgent?.id === d.agentId ? pickedAgent.name : '')} disabled={lockAgent} placeholder="Search or add an agent"
+              onPick={(p) => { if (p.id) { setPickedAgent({ id: p.id, name: p.name }); set('agentId', p.id) } }} onClear={() => set('agentId', '')} />
+          </div>
           <label className={label}>Port
             <input className={inputCls} list="kl-agr-ports" value={d.port} onChange={(e) => set('port', e.target.value)} placeholder="Jebel Ali" />
             <datalist id="kl-agr-ports">{(agent?.ports ?? []).map((p) => <option key={p} value={p} />)}</datalist>

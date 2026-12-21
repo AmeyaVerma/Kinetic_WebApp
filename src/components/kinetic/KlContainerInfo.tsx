@@ -8,6 +8,7 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { Chip } from '../ui/Chip'
 import { WeightCell } from '../ui/WeightCell'
+import { MasterPicker } from '../masters/MasterPicker' // Siddharth, 21 Dec: RKS pickers with Add new
 import { EditableSelectPill } from '../ui/EditableSelectPill'
 import { EditableTextPill } from '../ui/EditableTextPill'
 import { useBookingEdit, useFieldBinding } from '../booking/BookingEditContext'
@@ -163,10 +164,8 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                           {bad && <span className="block text-[11px] bk-warning">{bad}</span>}
                         </td>
                         <td className="align-top">{canType
-                          ? <select className={inCls} aria-label={`Type, ${r.no || `row ${r.idx + 1}`}`} value={r.d.containerType} onChange={(e) => setCell(r, 'containerType', e.target.value)}>
-                              <option value="">{r.box ? r.box.sizeGroup : '—'}</option>
-                              {masters.containerTypes.map((t) => <option key={t} value={t}>{t}</option>)}
-                            </select>
+                          ? <div className="min-w-[96px]"><MasterPicker master="container_type" value={r.d.containerType} placeholder={r.box ? r.box.sizeGroup : '20GP, 40HC'}
+                              onPick={(p) => setCell(r, 'containerType', p.name)} onClear={() => setCell(r, 'containerType', '')} /></div>
                           : text(r.d.containerType || r.box?.sizeGroup)}</td>
                         <td className="align-top">{canType
                           ? <input className={inCls} aria-label={`Seal, ${r.no || `row ${r.idx + 1}`}`} value={r.d.sealNo} placeholder={r.box?.sealNo ?? ''} onChange={(e) => setCell(r, 'sealNo', e.target.value)} />
@@ -177,7 +176,8 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                         <td className="align-top">{canType
                           ? <span className="flex gap-1">
                               <input className={`${inCls} min-w-[56px]`} inputMode="numeric" aria-label={`Packages, ${r.no || `row ${r.idx + 1}`}`} value={r.d.noOfPkgs} onChange={(e) => setCell(r, 'noOfPkgs', e.target.value)} />
-                              <input className={`${inCls} min-w-[64px]`} aria-label={`Package unit, ${r.no || `row ${r.idx + 1}`}`} placeholder="Unit" value={r.d.pkgUnit} onChange={(e) => setCell(r, 'pkgUnit', e.target.value)} />
+                              <div className="min-w-[96px]"><MasterPicker master="package_type" value={r.d.pkgUnit} placeholder="Unit"
+                                onPick={(p) => setCell(r, 'pkgUnit', p.name)} onClear={() => setCell(r, 'pkgUnit', '')} /></div>
                             </span>
                           : text([r.d.noOfPkgs, r.d.pkgUnit].filter((x) => x && x.trim()).join(' '))}</td>
                         <td className="align-top">{canType ? <WeightCell value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>

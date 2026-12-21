@@ -45,7 +45,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const role = String(viewAs ?? user?.role ?? '')
   const access = useAccess()
   const rksStrip = useRksLook()
-  const rksCoStrip = useCompanyKind() === 'rks'
+  const rksCoStrip = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')

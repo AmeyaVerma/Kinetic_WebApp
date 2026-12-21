@@ -18,7 +18,7 @@ import { linkEnquiryToNvocc } from '../kinetic/klEnquiries'
 import type { Booking, ChargeLine, ContainerLineItem } from '../../lib/types'
 import {
   FREE_DAYS_DEFAULT, NO_PICK, boxLineProblems, boxRowsFromLines, emptyNvForm, laneProblem, nvAllNeeded, nvNeed, nvSteps,
-  orderPackageTypes, packageLabel, partyTexts, podIsPol, pricedLine, sailedBeforeBooking, transitDays, wholeNumber,
+  partyTexts, podIsPol, pricedLine, sailedBeforeBooking, transitDays, wholeNumber,
   type NvForm, type NvPick, type NvStep,
 } from './nvoccRules'
 
@@ -425,22 +425,13 @@ function RouteStep({ form, set }: { form: NvForm; set: SetFn }) {
   )
 }
 
-interface PkgRow { code: string; name: string | null; common: boolean | null }
 
 function ContainersStep({ form, set, msds, setMsds }: { form: NvForm; set: SetFn; msds: File | null; setMsds: (f: File | null) => void }) {
-  const [pkgs, setPkgs] = useState<{ common: PkgRow[]; rest: PkgRow[] }>({ common: [], rest: [] })
-  useEffect(() => {
-    let live = true
-    void supabase.from('package_types').select('code, name, common, active').neq('active', false).order('name').limit(1000)
-      .then(({ data }) => { if (live) setPkgs(orderPackageTypes(((data as PkgRow[] | null) ?? []))) })
-    return () => { live = false }
-  }, [])
   const lines = form.boxes
   const upd = (i: number, patch: Partial<{ type: string; count: string }>) => set('boxes', lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const problems = boxLineProblems(lines)
   const total = lines.reduce((s, l) => s + (wholeNumber(l.count) ?? 0), 0)
   const dupe = (i: number) => !!lines[i].type.trim() && lines.findIndex((l) => l.type.trim() === lines[i].type.trim()) !== i
-  const known = new Set([...pkgs.common, ...pkgs.rest].map((p) => p.code))
   return (
     <>
       <BkCard title="Containers">
@@ -491,12 +482,8 @@ function ContainersStep({ form, set, msds, setMsds }: { form: NvForm; set: SetFn
             <input className="bk-input" inputMode="numeric" value={form.packages} onChange={(e) => set('packages', e.target.value.replace(/[^0-9]/g, ''))} />
           </Field>
           <Field label="Package type">
-            <select className="bk-input" value={form.packageType} onChange={(e) => set('packageType', e.target.value)}>
-              <option value="">Choose a package type</option>
-              {form.packageType && !known.has(form.packageType) && <option value={form.packageType}>{form.packageType}</option>}
-              {pkgs.common.length > 0 && <optgroup label="Common">{pkgs.common.map((p) => <option key={p.code} value={p.code}>{packageLabel(p)}</option>)}</optgroup>}
-              {pkgs.rest.length > 0 && <optgroup label="All other types">{pkgs.rest.map((p) => <option key={p.code} value={p.code}>{packageLabel(p)}</option>)}</optgroup>}
-            </select>
+            {/* Siddharth, 21 Dec (match RKS): type-ahead, common types first, "Add to master" when it is not there */}
+            <MasterPicker master="package_type" value={form.packageType} onPick={(p) => set('packageType', p.name)} onClear={() => set('packageType', '')} placeholder="Bundles, cartons, pallets" />
           </Field>
           <Field label="Gross weight (kg)"><input className="bk-input" inputMode="decimal" value={form.grossWeight} onChange={(e) => set('grossWeight', e.target.value.replace(/[^0-9.]/g, ''))} /></Field>
           <Field label="Hazardous cargo" wide>

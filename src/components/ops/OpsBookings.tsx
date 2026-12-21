@@ -126,7 +126,7 @@ export function OpsBookings() {
   // K-F58 (Kinetic audit): Kinetic's list is named after its menu item; RKS keeps "Bookings"
   // Kinetic wording (18 Dec tidy-up): "Freight forwarding" for the area, "freight job" for one booking
   const klCo = useCompanyKind() === 'kinetic'
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useCompanyKind() !== 'fedrex' // Kinetic's freight jobs list too (21 Dec, match RKS)
   const pageTitle = klCo ? 'Freight forwarding' : 'Bookings'
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()

@@ -129,7 +129,7 @@ export function CompanyChooserPage() {
   const open = (card: Card, el: HTMLElement) => {
     if (!card.live || !card.id || picked) return
     setPicked(card.key)
-    const kind = card.kind === 'rks' || card.kind === 'fedrex' ? card.kind : null
+    const kind = card.kind === 'rks' || card.kind === 'fedrex' || card.kind === 'kinetic' ? card.kind : null
     if (!kind || still) {
       // the other cards fade (0.3 s) and this one grows a little, then the app opens
       setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 450)

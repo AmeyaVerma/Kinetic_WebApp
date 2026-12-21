@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAccess } from '../../lib/access'
-import { Link } from 'react-router-dom'
-import { FileText, Plus } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { TextInput, Textarea, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
@@ -9,6 +8,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
 import { useFieldBinding } from './BookingEditContext'
+import { MasterPicker as SharedMasterPicker } from '../masters/MasterPicker'
 import {
   fieldsForSection,
   type BookingSection,
@@ -241,113 +241,23 @@ function MasterPicker({
   onChange: (v: string) => void
   onCreated: (rec: { id: string; name: string }) => void
 }) {
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const save = async () => {
-    const trimmed = name.trim()
-    if (!trimmed) return
-    setSaving(true)
-    setError(null)
-    const { data, error: err } = await supabase
-      .from(table)
-      .insert({ name: trimmed })
-      .select('id, name')
-      .single()
-    setSaving(false)
-    if (err || !data) {
-      setError(err?.message ?? 'Could not save')
-      return
-    }
-    const rec = data as { id: string; name: string }
-    onCreated(rec)
-    onChange(rec.id)
-    setName('')
-    setAdding(false)
-  }
-
-  if (adding) {
-    return (
-      <div className="space-y-1">
-        <TextInput
-          autoFocus
-          value={name}
-          placeholder={`New ${noun.replace(/s$/, '')} name`}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              save()
-            }
-            if (e.key === 'Escape') {
-              setAdding(false)
-              setName('')
-              setError(null)
-            }
-          }}
-        />
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving || !name.trim()}
-            className="text-xs font-medium text-link hover:underline disabled:text-muted disabled:no-underline"
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setAdding(false)
-              setName('')
-              setError(null)
-            }}
-            className="text-xs text-muted hover:text-heading"
-          >
-            Cancel
-          </button>
-        </div>
-        {error && <p className="text-[11px] text-red-600">{error}</p>}
-      </div>
-    )
-  }
-
+  // Siddharth, 21 Dec ("make Kinetic match RKS ... add to master from the field"): the shared RKS picker, so this field types ahead
+  // (close matches first) and adds a missing depot, surveyor or CHA the same way as every other master field on a booking.
+  const [note, setNote] = useState('')
+  const key = table === 'empty_depots' ? 'empty_yard' : table === 'surveyors' ? 'surveyor' : 'cha'
+  const current = options.find((o) => o.id === value)
   return (
     <div className="space-y-1">
-      <Select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        <option value="">— not set —</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </Select>
-      {!disabled && (
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="flex items-center gap-1 text-[11px] font-medium text-link hover:underline"
-        >
-          <Plus size={11} /> Add {noun.replace(/s$/, '')}
-        </button>
-      )}
-      {options.length === 0 && (
-        <p className="text-[11px] text-muted">
-          No {noun} yet — add one here, or in{' '}
-          <Link to={MASTER_LINKS[table]} className="underline">
-            Master Data
-          </Link>
-          .
-        </p>
-      )}
+      <SharedMasterPicker master={key} value={current?.name ?? ''} disabled={disabled} placeholder={`Search or add a ${noun.replace(/s$/, '')}`}
+        onPick={(p) => {
+          if (!p.id) { setNote(`${p.name} waits for an Admin's approval. Pick it here once it is approved.`); return }
+          setNote('')
+          if (!options.some((o) => o.id === p.id)) onCreated({ id: p.id, name: p.name })
+          onChange(p.id)
+        }}
+        onClear={() => { setNote(''); onChange('') }} />
+      {note && <p className="text-[11px] text-amber-600">{note}</p>}
     </div>
   )
 }
 
-const MASTER_LINKS: Record<'empty_depots' | 'surveyors' | 'chas', string> = {
-  empty_depots: '/master/containers/empty-depots',
-  surveyors: '/master/surveyors',
-  chas: '/master/chas',
-}

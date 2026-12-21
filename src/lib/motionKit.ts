@@ -6,7 +6,7 @@ import { reducedMotion } from '../components/ui/motion'
 
 export function motionOn(): boolean {
   if (typeof document === 'undefined') return false
-  return ['rks', 'fedrex'].includes(document.documentElement.getAttribute('data-tenant') ?? '') && !reducedMotion()
+  return ['rks', 'fedrex', 'kinetic'].includes(document.documentElement.getAttribute('data-tenant') ?? '') && !reducedMotion()
 }
 
 /** Restart a CSS animation class on an element (pop, shake, flash...). */
@@ -68,7 +68,7 @@ export function withThemeFade(apply: () => void) {
   // Fedrex (Siddharth 20 Dec: "the transition from light mode to dark mode is very rusty, smoothen it out"): during the switch
   // nothing runs its own colour transition (links, buttons, cards and the top bar each faded on their own timer after the
   // cross-fade, so the page changed in pieces). The whole page changes as one picture instead.
-  const fx = root.getAttribute('data-tenant') === 'fedrex'
+  const fx = ['fedrex', 'kinetic'].includes(root.getAttribute('data-tenant') ?? '') // Kinetic too (21 Dec)
   if (fx) root.classList.add('fx-theme-swap')
   const done = () => { if (fx) requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('fx-theme-swap'))) }
   if (!motionOn() || !d.startViewTransition) { apply(); done(); return }

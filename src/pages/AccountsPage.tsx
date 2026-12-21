@@ -167,6 +167,9 @@ export function AccountsPage() {
   // sweep item 9: at Kinetic the Unbilled card also counts NVOCC bookings with no Tax Invoice
   const kineticCo = useCompanyKind() === 'kinetic'
   const rksCoOnly = useCompanyKind() === 'rks'
+  // Siddharth, 21 Dec ("make Kinetic match RKS in full"): the freight-not-raised card, Who owes us, Zoho not booked and the counts
+  // route show at Kinetic too. Deleted invoices stay where they are at Kinetic (the RKS Bin restore is RKS-only in the database).
+  const rksInvoicing = useCompanyKind() !== 'fedrex'
   // Redesign screen 17 (RKS): Invoices, Exchange rates, Zoho sync, Deleted.
   const [sp, setSp] = useSearchParams()
   const hubTab = companyKind === 'rks' ? (sp.get('tab') ?? 'invoices') : 'invoices'
@@ -285,9 +288,9 @@ export function AccountsPage() {
   // RKS Invoicing (Ameya, 21 Dec): "Who owes us", the open balance on Tax Invoices per customer, largest first (in INR; a USD invoice at its own rate)
   const zohoLate = useZohoLate()
   // Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet, RKS only
-  const freightDue = useFreightNotRaised(rksCoOnly)
+  const freightDue = useFreightNotRaised(rksInvoicing)
   const owedBy = useMemo(() => {
-    if (!rksCoOnly) return undefined
+    if (!rksInvoicing) return undefined
     if (loading) return undefined
     const m = new Map<string, { inr: number; n: number }>()
     for (const r of live) {
@@ -304,7 +307,7 @@ export function AccountsPage() {
       key: k, label: k, value: o.inr, shown: `₹${Math.round(o.inr).toLocaleString('en-IN')}`,
       note: `${o.n} invoice${o.n === 1 ? '' : 's'} open`, onClick: () => { setQ(k); setStatus('All'); setTile(null) },
     }))
-  }, [rksCoOnly, loading, live, bal])
+  }, [rksInvoicing, loading, live, bal])
 
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
@@ -376,7 +379,7 @@ export function AccountsPage() {
 
       {companyKind === 'rks' && (
         <>
-          <InvoiceCounts route={rksCoOnly} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
+          <InvoiceCounts route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },
@@ -420,8 +423,8 @@ export function AccountsPage() {
       )}
 
       {hubTab === 'invoices' && <>
-      {rksCoOnly && <FreightNotRaisedCard data={freightDue} />}
-      {rksCoOnly && (
+      {rksInvoicing && <FreightNotRaisedCard data={freightDue} />}
+      {rksInvoicing && (
             <div className="grid gap-4 lg:grid-cols-2">
               <ZohoNotBookedCard rows={zohoLate} />
               <OpsCard title="Who owes us" right={owedBy?.length ? <span className="text-xs text-muted">Top {owedBy.length} by balance · click to filter</span> : undefined}>

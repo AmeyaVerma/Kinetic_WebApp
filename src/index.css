@@ -464,13 +464,13 @@ html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
 .amt-incentive { color: var(--amt-incentive) !important; }
 
 /* RKS pop-ups and side panels: no dimmed or hazy backdrop behind them and no soft glow around them. A plain border and a slim shadow mark the edge. */
-html[data-tenant='rks'] :is(.fixed.inset-0, .fixed.inset-0 > .absolute.inset-0):is(.bg-black\/30, .bg-black\/40, .bg-black\/50, .bg-black\/60) { background-color: transparent !important; backdrop-filter: none !important; }
-html[data-tenant='rks'] .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: 0 2px 8px rgba(11, 23, 38, 0.10) !important; }
-html[data-tenant='rks'] .fixed.inset-0 > :is(.rounded-card, .rounded-xl, .rounded-2xl, aside):not(.absolute.inset-0),
-html[data-tenant='rks'] .fixed.inset-0 > .relative { border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(11, 23, 38, 0.10); }
+html:is([data-tenant='rks'],[data-tenant='kinetic']) :is(.fixed.inset-0, .fixed.inset-0 > .absolute.inset-0):is(.bg-black\/30, .bg-black\/40, .bg-black\/50, .bg-black\/60) { background-color: transparent !important; backdrop-filter: none !important; }
+html:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: 0 2px 8px rgba(11, 23, 38, 0.10) !important; }
+html:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 > :is(.rounded-card, .rounded-xl, .rounded-2xl, aside):not(.absolute.inset-0),
+html:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 > .relative { border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(11, 23, 38, 0.10); }
 /* 19 Dec (Ameya): the Paid sidebar has no glow at all, only a plain line on its left edge. !important because the general rule above is more specific. */
-html[data-tenant='rks'] [data-testid='rks-paid-sidebar'] > aside { border-width: 0 0 0 1px !important; box-shadow: none !important; }
-html.dark[data-tenant='rks'] .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl, .rounded-card, aside, .relative) { box-shadow: none !important; }
+html:is([data-tenant='rks'],[data-tenant='kinetic']) [data-testid='rks-paid-sidebar'] > aside { border-width: 0 0 0 1px !important; box-shadow: none !important; }
+html.dark:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl, .rounded-card, aside, .relative) { box-shadow: none !important; }
 
 /* Test fix 20 Dec: the "Report a problem" button sat on top of the Save bar's Save button (Settings > Company and every page with a
    Save bar). While a Save bar is on the page the button moves up, clear of it. A phone already keeps it higher (max-md:bottom-24). */

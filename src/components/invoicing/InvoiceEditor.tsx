@@ -183,7 +183,7 @@ export function InvoiceEditor({
   const tdsWait = !!tds?.pending && docType === 'sales' && !isNoteDoc(row?.doc_kind)
   const tdsHeld = tdsWait && row?.doc_kind === 'Tax Invoice'
   // 1610 (Ameya 19 Dec): on RKS a draft (Proforma) becomes a Tax Invoice only once it is paid in full; the database refuses it otherwise
-  const payFirst = coKind === 'rks' && docType === 'sales' && !isNoteDoc(row?.doc_kind) && !row?.locked_at
+  const payFirst = coKind !== 'fedrex' && docType === 'sales' && !isNoteDoc(row?.doc_kind) && !row?.locked_at // Kinetic too (21 Dec, SQL 2600)
   const [pfDue, setPfDue] = useState<number | null>(null)
   const [paying, setPaying] = useState(false)
   const loadPfDue = useCallback(async () => {

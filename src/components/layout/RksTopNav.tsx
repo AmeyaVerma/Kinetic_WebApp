@@ -17,7 +17,8 @@ import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
 import { useMenuSpot } from './useMenuSpot'
 
-const label = (i: NavItem) => i.labelFor?.rks ?? i.label
+// Kinetic (21 Dec) wears this bar too, with its own menu names
+const label = (i: NavItem) => (typeof document !== 'undefined' && document.documentElement.dataset.tenant === 'kinetic' ? i.labelFor?.kinetic : i.labelFor?.rks) ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
 
 
@@ -37,7 +38,7 @@ export function NavGroup({ title, items }: { title: string; items: NavItem[] }) 
       <button ref={btn} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
         className={`rks-nav-link ${current ? 'is-active' : ''}`}>
         {/* RKS (Ameya, 21 Dec): the group keeps its own name (Finance, Control); the highlight says you are in it. Fedrex is unchanged. */}
-        {current && document.documentElement.dataset.tenant !== 'rks' ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        {current && !['rks', 'kinetic'].includes(document.documentElement.dataset.tenant ?? '') ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {exit.show && (
         <div role="menu" style={spot} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
@@ -106,12 +107,14 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
  *  Ameya (21 Dec): no side menu at any width. Under 1280 px the menu takes its own scrolling row under the bar
  *  (a phone also gets the search on a row of its own). */
 export function RksTopNav() {
-  const { visible } = useRksNav()
+  const { visible, kind } = useRksNav()
   const groups = RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path)) })).filter((g) => g.items.length)
   return (
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
-        <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="shrink-0"><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>
+        {kind === 'kinetic'
+          ? <NavLink to="/home" aria-label="Kinetic Line, Home" className="shrink-0"><img src="/brand/kinetic-line-light.png" alt="Kinetic Line" draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" /></NavLink>
+          : <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="shrink-0"><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>}
         <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>

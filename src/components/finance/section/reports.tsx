@@ -56,7 +56,7 @@ function reportsFor(rks: boolean) {
 export function ReportsIndex() {
   const f = useFinanceFilters()
   const a = useFinanceAccess()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
   const list = reportsFor(rks).filter((r) => a.see(reportStem(r.key)))
   if (rks) return <RksReportsIndex list={list} qs={f.qs} />
   return (
@@ -115,7 +115,7 @@ export function FinanceReport() {
   const { key = '' } = useParams()
   const f = useFinanceFilters()
   const a = useFinanceAccess()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
   const meta = reportsFor(rks).find((r) => r.key === key)
   if (!meta || (a.loaded && !a.see(reportStem(key)))) return <Navigate to={{ pathname: '/finance/reports', search: f.qs }} replace />
   if (!a.loaded) return null

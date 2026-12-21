@@ -3,7 +3,7 @@
  * over 500 ms (src/styles/motion-pages.css). RKS only: Kinetic and Fedrex keep their look, so nothing is drawn for them.
  */
 export function KycProgress({ have, need }: { have: number; need: number }) {
-  if (typeof document === 'undefined' || document.documentElement.getAttribute('data-tenant') !== 'rks' || need <= 0) return null
+  if (typeof document === 'undefined' || !['rks', 'kinetic'].includes(document.documentElement.getAttribute('data-tenant') ?? '') || need <= 0) return null
   const p = Math.max(0, Math.min(1, have / need))
   return (
     <div className="flex items-center gap-2" aria-hidden="true">

@@ -61,7 +61,7 @@ export function Layout() {
     document.documentElement.dataset.company = 'rks' // K4: both companies wear the RKS look; `kind` still decides content
     // Final decisions (Shell): RKS's own colours (blue #0A3FB4, red #EC3501, navy rail) apply to RKS alone
     // Fedrex (Siddharth 20 Dec): the same glass layout as RKS, in the Fedrex logo colours (styles/fedrex-glass.css)
-    if (kind === 'rks' || kind === 'fedrex') document.documentElement.dataset.tenant = kind
+    if (kind === 'rks' || kind === 'fedrex' || kind === 'kinetic') document.documentElement.dataset.tenant = kind // Kinetic joined 21 Dec (kinetic-glass.css)
     else delete document.documentElement.dataset.tenant
     // Siddharth, 20 Dec: RKS and Fedrex fill the whole screen (styles/full-width.css); Kinetic keeps its centred page
     if (fullWidthShell(kind)) document.documentElement.dataset.shell = 'full'
@@ -111,7 +111,7 @@ export function Layout() {
 
   // RKS glass design (Ameya, 20 Dec): the page title row and Home's figures sit in the gradient hero under the top bar.
   // The bar is see-through over the hero and takes its own glass once the page scrolls.
-  const glass = kind === 'rks' || kind === 'fedrex'
+  const glass = kind === 'rks' || kind === 'fedrex' || kind === 'kinetic' // Siddharth 21 Dec: Kinetic gets the RKS glass shell too
   const [heroEl, setHeroEl] = useState<HTMLElement | null>(null)
   const [stuck, setStuck] = useState(false)
   // the hero runs up under the bar, by the bar's own height (one row on a computer, two on a phone with the search row)
@@ -189,7 +189,7 @@ export function Layout() {
             <AskTextHost />
             {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
             {/* RKS (Ameya, 21 Dec): the floating button covered cards; Report a problem stays in the profile menu */}
-            {(rksLook || kind === 'fedrex') && <>{kind !== 'rks' && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemButton /></>}<ReportProblemHost /></>}
+            {(rksLook || kind === 'fedrex') && <>{kind === 'fedrex' && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemButton /></>}<ReportProblemHost /></>}
           </ErrorBoundary>
         </main>
         </HeroSlotContext.Provider>

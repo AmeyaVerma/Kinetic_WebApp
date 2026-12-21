@@ -10,7 +10,7 @@ import { reducedMotion } from '../ui/motion'
  * New buttons and banners show for RKS only (html[data-tenant='rks']), with or without "Reduce motion"; their animation is
  * in src/styles/motion-more-a.css, under the same tenant rule, and index.css cuts it under "Reduce motion".
  */
-const isRks = () => typeof document !== 'undefined' && ['rks', 'fedrex'].includes(document.documentElement.getAttribute('data-tenant') ?? '')
+const isRks = () => typeof document !== 'undefined' && ['rks', 'fedrex', 'kinetic'].includes(document.documentElement.getAttribute('data-tenant') ?? '')
 
 /** The top banners (connection, sign-out warning), stacked and centred under the top edge. */
 export function TopBanners() {

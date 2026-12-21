@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    Full-width shell (Siddharth, 20 Dec): RKS and Fedrex use the whole screen at every desktop size.
-   Layout sets html[data-shell='full'] for RKS and Fedrex only; Kinetic keeps its centred page.
+   Layout sets html[data-shell='full'] for RKS, Fedrex and Kinetic (21 Dec).
    One side padding for the top bar, the hero and the page, so their left edges line up at any width:
    16 px on a phone, about 2% of the screen on a computer, never more than 40 px.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
@@ -10,8 +10,8 @@ html[data-shell='full'] { --shell-pad: clamp(16px, 2vw, 40px); }
 html[data-shell='full'] main.app-main { max-width: none; margin-left: 0; margin-right: 0; padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
 
 /* RKS top bar and hero: no cap either */
-html[data-shell='full'][data-tenant='rks'] .rks-topnav,
-html[data-shell='full'][data-tenant='rks'] .rks-hero-slot { max-width: none; margin-left: 0; margin-right: 0; padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
+html[data-shell='full']:is([data-tenant='rks'],[data-tenant='kinetic']) .rks-topnav,
+html[data-shell='full']:is([data-tenant='rks'],[data-tenant='kinetic']) .rks-hero-slot { max-width: none; margin-left: 0; margin-right: 0; padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
 
 /* Fedrex top bar lines up with its page */
 html[data-shell='full'] .fedrex-topbar { padding-left: var(--shell-pad); padding-right: var(--shell-pad); }
@@ -29,7 +29,7 @@ html[data-shell='full'] main.app-main .page-in > * > :is([class*='mx-auto'][clas
   html[data-shell='full'] .shell-tools-left > * > .absolute.right-0 { right: auto; left: 0; }
 }
 /* a thin line between the tools and the menu */
-html[data-shell='full'][data-tenant='rks'] .rks-topnav .shell-tools-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
+html[data-shell='full']:is([data-tenant='rks'],[data-tenant='kinetic']) .rks-topnav .shell-tools-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
 
 /* Main menu, RKS and Fedrex (Ameya, 21 Dec: "we had built everything on top"): the menu is always across the top, never a side menu.
    From 1280 px it sits in the bar between the company and the search. Under 1280 px it takes its own row under the bar, edge to edge,
@@ -55,14 +55,14 @@ html[data-shell='full'] .rks-topnav .rks-mainnav::-webkit-scrollbar { display: n
 /* RKS top bar on a computer: from 1280 px everything is one row, so the search shrinks first (never under 9rem)
    and, up to 1535 px, the company button shows its short code (RKS) instead of the full name. From a tablet up the search keeps 9rem. */
 @media (min-width: 768px) {
-  html[data-shell='full'][data-tenant='rks'] .rks-topnav .rks-search { min-width: 9rem; }
+  html[data-shell='full']:is([data-tenant='rks'],[data-tenant='kinetic']) .rks-topnav .rks-search { min-width: 9rem; }
 }
 @media (min-width: 1280px) {
-  html[data-shell='full'][data-tenant='rks'] .rks-topnav { flex-wrap: nowrap; }
+  html[data-shell='full']:is([data-tenant='rks'],[data-tenant='kinetic']) .rks-topnav { flex-wrap: nowrap; }
 }
 @media (min-width: 1280px) and (max-width: 1535px) {
-  html[data-shell='full'][data-tenant='rks'] .rks-topnav-tools > div > button > span.sm\:inline { display: none; }
-  html[data-shell='full'][data-tenant='rks'] .rks-topnav-tools > div > button > span.sm\:hidden { display: inline; }
+  html[data-shell='full']:is([data-tenant='rks'],[data-tenant='kinetic']) .rks-topnav-tools > div > button > span.sm\:inline { display: none; }
+  html[data-shell='full']:is([data-tenant='rks'],[data-tenant='kinetic']) .rks-topnav-tools > div > button > span.sm\:hidden { display: inline; }
 }
 
 /* Fedrex uses the same glass top bar as RKS (fedrex-glass.css): the same full-width rules apply (20 Dec) */

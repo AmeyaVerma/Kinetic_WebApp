@@ -20,14 +20,14 @@
       (function () {
         try {
           var k = null, now = Date.now(), u = new URL(location.href), q = u.searchParams.get('sd-in')
-          if (q === 'rks' || q === 'fedrex') {
+          if (q === 'rks' || q === 'fedrex' || q === 'kinetic') {
             k = q
             sessionStorage.setItem('sd.handoff', JSON.stringify({ kind: q, t: now }))
             u.searchParams.delete('sd-in')
             history.replaceState(history.state, '', u.pathname + u.search + u.hash)
           } else {
             var h = JSON.parse(sessionStorage.getItem('sd.handoff') || 'null')
-            if (h && (h.kind === 'rks' || h.kind === 'fedrex') && now - h.t >= 0 && now - h.t < 15000) k = h.kind
+            if (h && (h.kind === 'rks' || h.kind === 'fedrex' || h.kind === 'kinetic') && now - h.t >= 0 && now - h.t < 15000) k = h.kind
           }
           if (k) document.documentElement.setAttribute('data-handoff', k)
         } catch (e) { /* private window: the plain loader */ }
@@ -37,6 +37,7 @@
       html[data-handoff] body, html[data-handoff] #root { background: transparent; }
       html[data-handoff='rks'] { background: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.62), transparent 68%), radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%), linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%) fixed; min-height: 100%; }
       html[data-handoff='fedrex'] { background: radial-gradient(680px 320px at 88% -15%, rgba(232, 160, 40, 0.62), transparent 68%), radial-gradient(620px 340px at 12% 110%, rgba(196, 55, 47, 0.90), transparent 72%), linear-gradient(125deg, #2A0E0C 0%, #C4372F 55%, #D88A1E 100%) fixed; min-height: 100%; }
+      html[data-handoff='kinetic'] { background: radial-gradient(680px 320px at 88% -15%, rgba(240, 116, 104, 0.55), transparent 68%), radial-gradient(620px 340px at 12% 110%, rgba(110, 203, 185, 0.75), transparent 72%), linear-gradient(125deg, #05262B 0%, #0F766E 52%, #3E4391 100%) fixed; min-height: 100%; }
     </style>
   </head>
   <body>

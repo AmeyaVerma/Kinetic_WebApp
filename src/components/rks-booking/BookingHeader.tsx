@@ -62,7 +62,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              {kind === 'rks' ? <CopyRef value={f.ref} /> : <h1 className="bk-title bk-mono">{f.ref}</h1>}
+              {kind !== 'fedrex' ? <CopyRef value={f.ref} /> : <h1 className="bk-title bk-mono">{f.ref}</h1>}
               {f.bookingType ? <Chip kind={f.bookingType === 'Import' ? 'transit' : 'arrived'}>{f.bookingType}</Chip> : <Chip kind="customs">Type not set</Chip>}
               <Chip kind="outline">{f.mode}</Chip>
               {/* RKS motion 37: the status chip drops in when it first shows. C5 (21 Dec): when the status changes it pops once instead
@@ -93,8 +93,8 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
         {notes}
         {!cancelled && <NextActionLine steps={steps} onOpen={onOpenLifecycle} type={f.bookingType ?? null} />}
       </div>
-      {/* 21 Dec (Ameya): RKS shows the lifecycle once, as the ship across the 8 phases below; the 5-stop strip stays for Kinetic */}
-      {kind !== 'rks' && (
+      {/* 21 Dec (Ameya): RKS shows the lifecycle once, as the ship across the 8 phases below. Kinetic too (Siddharth, 21 Dec: match RKS) */}
+      {kind === 'fedrex' && (
         <div className="mt-3 border-t px-5 py-3" style={{ borderColor: 'var(--bk-row)' }}>
           <StageStrip stage={steps.ready ? steps.stage : -1} />
         </div>
