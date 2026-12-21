@@ -10,6 +10,7 @@ import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
 import { RateTile, type AttentionRow, type Base, type Fx } from './OpsHome'
 import { FxRateCard } from './FxRateCard'
+import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -36,6 +37,7 @@ export function RksAdminHome(p: {
     return () => { on = false }
   }, [])
   const zoho = useZohoLate()
+  const freightDue = useFreightNotRaised()
   const today = todayIso()
   const days = weekDays()
 
@@ -119,6 +121,9 @@ export function RksAdminHome(p: {
           </div>
         </Card>
       </div>
+
+      {/* Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet; the five most overdue, the rest on Invoicing */}
+      <FreightNotRaisedCard data={freightDue} compact />
 
       <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>

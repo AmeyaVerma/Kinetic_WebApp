@@ -31,6 +31,7 @@ import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
+import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
 import { Bars } from '../components/ui/rksCards'
 import { Card as OpsCard } from '../components/ops/ui'
 import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
@@ -282,6 +283,8 @@ export function AccountsPage() {
 
   // RKS Invoicing (Ameya, 21 Dec): "Who owes us", the open balance on Tax Invoices per customer, largest first (in INR; a USD invoice at its own rate)
   const zohoLate = useZohoLate()
+  // Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet, RKS only
+  const freightDue = useFreightNotRaised(rksCoOnly)
   const owedBy = useMemo(() => {
     if (!rksCoOnly) return undefined
     if (loading) return undefined
@@ -416,6 +419,7 @@ export function AccountsPage() {
       )}
 
       {hubTab === 'invoices' && <>
+      {rksCoOnly && <FreightNotRaisedCard data={freightDue} />}
       {rksCoOnly && (
             <div className="grid gap-4 lg:grid-cols-2">
               <ZohoNotBookedCard rows={zohoLate} />
