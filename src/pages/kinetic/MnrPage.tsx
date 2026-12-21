@@ -23,6 +23,8 @@ import {
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 import { useChangeClass } from '../../components/ui/motionKit'
+import { loadJobEirs, GATE_LABEL, type GateEir } from './klGateEir'
+import { FileStrip } from './GateEirCard'
 
 /**
  * K12 Maintenance and repair (Kinetic, 1008). The depot's estimate comes in; M&R types the repair lines (no amounts) and
@@ -170,6 +172,7 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
             job.gateInAt ? `gate in empty ${fmtDateTime(job.gateInAt)}` : null, `version ${job.version}`].filter(Boolean).join(' · ')}
           {job.bookingRef && <> · returned on <Link to={`/nvocc/${encodeURIComponent(job.bookingRef)}`} className="text-accent hover:underline">{job.bookingRef}</Link></>}
         </p>
+        <JobEirs jobId={job.id} containerNo={job.containerNo} />
         {job.reviseNote && job.stage === 'estimate_received' && <p className="mb-3 rounded-card bg-surface-head px-3 py-2 text-text-2">Admin asked the depot to revise: {job.reviseNote}</p>}
 
         {editing ? (
@@ -257,6 +260,26 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
         {err && <p className="mt-2 text-fs-body text-chip-hold-fg">{err}</p>}
       </Modal>
     </Card>
+  )
+}
+
+/** 21 Dec (SQL 2511): the gate-in EIR this job was opened from, with its photos and scan, so Admin sees the damage while approving. */
+function JobEirs({ jobId, containerNo }: { jobId: string; containerNo: string }) {
+  const [eirs, setEirs] = useState<GateEir[] | null>(null)
+  useEffect(() => { let alive = true; void loadJobEirs(jobId).then((r) => { if (alive) setEirs(r) }); return () => { alive = false } }, [jobId])
+  if (eirs === null) return null
+  if (!eirs.length) return (
+    <p className="mb-3 text-fs-caption text-text-muted">No gate photos linked. Add the gate-in EIR on the <Link to={`/fleet/${encodeURIComponent(containerNo)}`} className="text-accent hover:underline">box page</Link>.</p>
+  )
+  return (
+    <div className="mb-3 rounded-card border border-border px-3 py-2">
+      {eirs.map((e) => (
+        <div key={e.id} className="py-1">
+          <p className="text-fs-caption text-text-muted">{GATE_LABEL[e.direction]} {fmtDateTime(e.gateAt)}{e.eirNo ? ` · EIR ${e.eirNo}` : ''}{e.remark ? ` · ${e.remark}` : ''}{e.cancelledAt ? ' · cancelled' : ''}</p>
+          <FileStrip photos={e.photos} eir={e.eirFile} />
+        </div>
+      ))}
+    </div>
   )
 }
 
