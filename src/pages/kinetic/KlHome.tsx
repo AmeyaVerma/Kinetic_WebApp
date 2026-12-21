@@ -13,6 +13,8 @@ import {
   type HomeBox, type HomeNvBooking, type HomeStep, type MyDayExtraRow,
 } from './klHome'
 import { loadBoxNeed, loadHomeBoxes, loadHomeSteps, loadNvBookings, openStepsOf, todayIst, type Load } from './klHomeData'
+import { loadKlCutoffAlerts, type KlCutoffLoad } from './klCutoffs'
+import { whenText } from './klCutoffRules'
 
 /**
  * Kinetic Home, NVOCC data (18 Dec, RKS-style Home). The page itself is components/home/KlHomePage.tsx; this hook reads the NVOCC
@@ -36,6 +38,7 @@ export function useKlNvoccHome() {
   const [need, setNeed] = useState<{ port: string; need: number }[] | null>(null)
   const [dnd, setDnd] = useState<Load<DndRow[]> | null>(null)
   const [steps, setSteps] = useState<Load<HomeStep[]> | null>(null)
+  const [cutoffs, setCutoffs] = useState<KlCutoffLoad | null>(null)
 
   useEffect(() => {
     if (!ready) return
@@ -43,6 +46,7 @@ export function useKlNvoccHome() {
     if (nvOk) {
       void loadNvBookings(company).then((r) => { if (live) setBookings(r.bookings) }, (e) => { if (live) setBookings({ rows: [], missing: false, error: String(e) }) })
       void loadHomeSteps().then((r) => { if (live) setSteps(r) })
+      void loadKlCutoffAlerts(company).then((r) => { if (live) setCutoffs(r) }, (e) => { if (live) setCutoffs({ alerts: [], error: String(e) }) })
     }
     if (fleetOk) {
       void loadHomeBoxes().then((r) => { if (live) setBoxes(r) })
@@ -71,7 +75,7 @@ export function useKlNvoccHome() {
   const counts = useMemo(() => stepCounts(openSteps), [openSteps])
   const myDay: MyDayExtraRow[] | null = useMemo(() => (!nvOk ? [] : !steps || (!bookings && !steps.missing) ? null : steps.missing ? [] : nvoccMyDay(openSteps, today)), [nvOk, steps, bookings, openSteps, today])
 
-  return { ready, admin, nvOk, fleetOk, dndOk, canNew, seesAmounts: sight.seesAmounts, today, bookings, nv, arriving, boxes, bc, ports, dnd, running, unbilled, ending, steps, counts, myDay }
+  return { ready, admin, nvOk, fleetOk, dndOk, canNew, seesAmounts: sight.seesAmounts, today, bookings, nv, arriving, boxes, bc, ports, dnd, running, unbilled, ending, steps, counts, myDay, cutoffs }
 }
 export type KlNvoccHome = ReturnType<typeof useKlNvoccHome>
 
@@ -128,6 +132,38 @@ export function FleetByPortCard({ h }: { h: KlNvoccHome }) {
             </div>
           )}
       {h.boxes?.error && <p className="ops-err px-4 pb-3">Could not read the fleet: {h.boxes.error}</p>}
+    </Card>
+  )
+}
+
+/**
+ * 21 Dec: SI, VGM and gate cut-offs of open export bookings, missed or within 3 days, whose step is not done (klCutoffRules.ts).
+ * Missed first, then soonest. Each row opens the booking on its Containers tab.
+ */
+export function CutoffsCard({ h }: { h: KlNvoccHome }) {
+  const c = h.cutoffs
+  const rows = c ? [...c.alerts].sort((a, b) => (a.stage === 'missed' ? 0 : 1) - (b.stage === 'missed' ? 0 : 1) || Date.parse(a.due) - Date.parse(b.due)) : null
+  return (
+    <Card title="Cut-offs: SI, VGM and gate" right={<Link to="/nvocc?show=open" className="ops-link text-[12px]">Open list</Link>}>
+      {!rows ? <div className="space-y-3 p-4"><Skel h={20} /><Skel h={20} /></div>
+        : rows.length === 0 ? <p className="ops-muted px-4 py-6 text-center">No cut-off in the next 3 days is waiting on SI, VGM or gate-in.</p>
+          : (
+            <ul data-testid="kl-home-cutoffs" className="divide-y divide-border">
+              {rows.slice(0, 8).map((a) => (
+                <li key={a.key}>
+                  <Link to={`/nvocc/${encodeURIComponent(a.ref || a.bookingId)}?tab=container`} className="flex items-start gap-3 px-4 py-2.5 hover:bg-surface-2">
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.stage === 'missed' || a.stage === 'd1' ? 'bg-red-500' : 'bg-amber-500'}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] text-text"><span className="font-medium">{a.label}</span> {whenText(a)}</span>
+                      <span className="block truncate text-[12px] text-text-muted">{[a.ref, a.party, a.missing].filter(Boolean).join(' · ')}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+              {rows.length > 8 && <li className="px-4 py-2 text-[12px] text-text-muted">{rows.length - 8} more in the warnings bell</li>}
+            </ul>
+          )}
+      {c?.error && <p className="ops-err px-4 pb-3">Could not read the cut-offs: {c.error}</p>}
     </Card>
   )
 }

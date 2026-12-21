@@ -3,6 +3,7 @@ import { klRpc } from './klRelease'
 import { loadDndBoard, type DndRow } from './klDnd'
 import { loadMnrBoard } from './klMnr'
 import { loadBookingStatuses } from './klBookings'
+import { loadKlCutoffAlerts } from './klCutoffs'
 import { daysInState, lastMoveGroup, lastMoveState, loadFleet } from './klFleet'
 import { daysLeft, loadAgents, loadAgreements } from './klAgency'
 import {
@@ -99,13 +100,14 @@ export interface NvSight { admin: boolean; nvOk: boolean; fleetOk: boolean; dndO
  */
 export async function loadNvoccWarnings(s: NvSight): Promise<NvWarn[]> {
   const none = <T,>(v: T) => Promise.resolve(v)
-  const [nv, boxes, need, dnd, mnr, agr] = await Promise.all([
+  const [nv, boxes, need, dnd, mnr, agr, cut] = await Promise.all([
     s.nvOk ? loadNvBookings(s.company).catch(() => null) : none(null),
     s.fleetOk ? loadHomeBoxes().catch(() => null) : none(null),
     s.fleetOk ? loadBoxNeed().catch(() => null) : none(null),
     s.dndOk ? loadDndBoard(false).catch(() => null) : none(null),
     s.mnrOk ? loadMnrBoard().catch(() => null) : none(null),
     s.admin ? loadAgents().then((a) => loadAgreements(a)).catch(() => null) : none(null),
+    s.nvOk ? loadKlCutoffAlerts(s.company).catch(() => null) : none(null),
   ])
   const dndRows = dnd && !dnd.missing && !dnd.error ? (dnd.rows as DndRow[]).map((r) => ({ containerNo: r.containerNo, clockEnd: r.clockEnd, freeLeft: r.freeLeft, over: r.over, bookingRef: r.bookingRef })) : undefined
   return nvoccWarnItems({
@@ -116,6 +118,7 @@ export async function loadNvoccWarnings(s: NvSight): Promise<NvWarn[]> {
     mnrWaiting: mnr && !mnr.missing && !mnr.error ? mnr.jobs.filter((j) => j.stage === 'estimate_received' || j.stage === 'waiting_approval').map((j) => ({ jobNo: j.jobNo, containerNo: j.containerNo })) : undefined,
     ports: boxes && !boxes.error && need ? fleetByPort(boxes.rows, need) : undefined,
     agreements: agr ? agr.rows.map((a) => ({ id: a.id, agentId: a.agentId, agentName: a.agentName, port: a.port, active: a.status === 'active', daysLeft: daysLeft(a) })) : undefined,
+    cutoffs: cut && !cut.error ? cut.alerts : undefined,
     may: { dnd: s.dndOk, fleet: s.fleetOk, admin: s.admin },
   })
 }

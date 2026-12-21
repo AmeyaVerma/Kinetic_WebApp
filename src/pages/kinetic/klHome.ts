@@ -1,3 +1,4 @@
+import { alertLine, sevOf, type KlCutoffAlert } from './klCutoffRules'
 import type { FleetGroup, FleetStatus } from '../../lib/klDomain'
 
 /**
@@ -343,6 +344,7 @@ export const NV_WARN_TITLE: Record<string, string> = {
   kl_mnr_waiting: 'NVOCC: M&R estimates waiting',
   kl_port_short: 'NVOCC: port short of boxes',
   kl_agreement: 'Agency agreement ending',
+  kl_cutoff: 'NVOCC: SI, VGM and gate cut-offs',
 }
 
 export interface NvWarnInput {
@@ -354,6 +356,8 @@ export interface NvWarnInput {
   mnrWaiting?: { jobNo: string; containerNo: string }[]
   ports?: FleetPortRow[]
   agreements?: { id: string; agentId?: string; agentName: string; port: string; active: boolean; daysLeft: number | null }[]
+  /** 21 Dec: SI, VGM and gate cut-offs within 3 days or missed, with their step not done (klCutoffRules.ts) */
+  cutoffs?: KlCutoffAlert[]
   /** which pages the person may open, for the links */
   may: { dnd: boolean; fleet: boolean; admin: boolean }
 }
@@ -366,6 +370,10 @@ const enc = encodeURIComponent
  */
 export function nvoccWarnItems(x: NvWarnInput): NvWarn[] {
   const out: NvWarn[] = []
+  const now = Date.now()
+  for (const c of x.cutoffs ?? []) {
+    out.push({ key: c.key, type: 'kl_cutoff', sev: sevOf(c.stage), ref: c.ref, link: `/nvocc/${enc(c.ref || c.bookingId)}?tab=container`, message: alertLine(c, now) })
+  }
   const dndLink = '/free-days?tab=dnd'
   const boxLink = (no: string) => (x.may.dnd ? dndLink : `/fleet/${enc(no)}`)
   for (const b of boxesOutTooLongDays(x.boxes ?? [], x.dnd ?? [])) {
