@@ -133,7 +133,8 @@ language plpgsql stable security definer set search_path to 'public' as $$
 declare b record;
 begin
   select x.id, x.tenant_id, x.module into b from public.bookings x where x.id = p_booking;
-  if not found then return 'Booking not found.'; end if;
+  -- not an NVOCC booking row (another company's job): main's rule, exactly as the signing function asked before 2460
+  if not found then return public.release_blocked_reason(p_booking, null); end if;
   if not public.kl_tenant(b.tenant_id) or coalesce(b.module, '') <> 'nvocc' then
     return public.release_blocked_reason(p_booking, null);  -- RKS, Fedrex, Kinetic freight jobs: as before
   end if;
