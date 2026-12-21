@@ -10,6 +10,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { FieldPill, TextInput, Select } from '../components/ui/Field'
 import { DocumentsTab } from '../components/booking/DocumentsTab'
 import { CutoffFlag } from '../components/booking/CutoffFlag'
+import { KlCutoffStrip } from '../components/kinetic/KlCutoffStrip'
 import { VgmPanel } from '../components/booking/VgmPanel'
 import { RollCargoPanel } from '../components/booking/RollCargoPanel'
 import { ManifestPanel } from '../components/booking/ManifestPanel'
@@ -471,7 +472,8 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
         ship={<KlHeaderShip booking={booking} allocated={allocated} onHold={onHold} />}
         notes={<>
           {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
-          <CutoffFlag booking={booking} entries={entries} />
+          {/* 21 Dec: SI, VGM and gate cut-offs, missed or within 3 days, read with Kinetic's own step ticks; reread when the tab changes */}
+          <KlCutoffStrip bookingId={booking.dbId} version={`${tab}:${entries.length}:${allocated.length}`} />
         </>}
       />
       {!booking.demo && <KlSendMenu booking={booking} />}

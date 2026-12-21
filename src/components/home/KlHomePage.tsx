@@ -11,7 +11,7 @@ import { freeEnding, loadAdminMoney, loadBase, MyDay, RateTile, useFx, type Admi
 import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
 import { addDays, fmtDay, isoDay, plural, todayIso } from '../ops/format'
 import { readRecent } from '../ops/recent'
-import { FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
+import { CutoffsCard, FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
 import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
 import { OpsHome } from '../ops/OpsHome'
@@ -144,6 +144,7 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
       <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-2">
         {nv.nvOk && <NvStepsCard h={nv} />}
         {nv.fleetOk && <FleetByPortCard h={nv} />}
+        {nv.nvOk && <CutoffsCard h={nv} />}
       </div>
     </>
   )
