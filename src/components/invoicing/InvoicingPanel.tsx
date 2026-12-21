@@ -114,7 +114,8 @@ export function InvoicingPanel({
     if (!isRksKind || !i.made_in_erp || !i.locked_at || i.status === 'Cancelled') return null
     const err = (i as { zoho_last_error?: string | null }).zoho_last_error
     if (err) return { word: 'Failed', why: err }
-    return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting' }
+    // 21 Dec (Sudarshan Sir via Siddharth): on RKS the Zoho controls are Admin-only (SQL 0833), so staff are told who links it
+    return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting', why: mayPush ? undefined : 'an Admin links it to Zoho' }
   }
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [tab, setTab] = useState<Tab>('all')
@@ -351,7 +352,7 @@ export function InvoicingPanel({
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
                         {i.zoho_invoice_id
                           ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="text-heading hover:underline">Zoho ↗</a>
-                          : i.locked_at && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
+                          : i.locked_at && (!isRksKind || (mayPush && i.doc_kind === 'Tax Invoice')) && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
                         {mayAdminDelete && i.locked_at && i.type === 'AR' && <button type="button" data-testid="admin-delete-invoice" className="font-semibold text-red-600 hover:underline" title="Admin: delete this invoice (with a reason)" onClick={() => setDeleteFor(i.id)}>Delete</button>}
                       </span>
                     ) : <span className="text-xs text-muted">{i.zoho_invoice_id ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="hover:underline">Zoho ↗</a> : '—'}</span>}
