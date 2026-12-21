@@ -100,10 +100,11 @@ function readSaved(): Filters {
   } catch { return DEFAULT }
 }
 
-export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
+/** kind: the Import / Export pick of the DSR view (Ameya 21 Dec). When it names a direction the sheet opens on it; changing Type here changes it there. */
+export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | undefined; kind?: '' | Kind; onKind?: (k: Kind) => void }) {
   const navigate = useNavigate()
   const access = useAccess()
-  const [f, setF] = useState<Filters>(readSaved)
+  const [f, setF] = useState<Filters>(() => { const v = readSaved(); return kind && kind !== v.type ? { ...v, type: kind, country: '', port: '' } : v })
   const [countries, setCountries] = useState<Map<string, string> | null>(null)
   const [msg, setMsg] = useState('')
   const set = (patch: Partial<Filters>) => { setMsg(''); setF((old) => ({ ...old, ...patch })) }
@@ -228,7 +229,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
         <label className="ops-cap flex flex-col gap-1">Type
-          <select className="ops-input" value={f.type} onChange={(e) => set({ type: e.target.value === 'Export' ? 'Export' : 'Import', country: '', port: '' })}>
+          <select className="ops-input" value={f.type} onChange={(e) => { const t: Kind = e.target.value === 'Export' ? 'Export' : 'Import'; set({ type: t, country: '', port: '' }); onKind?.(t) }}>
             <option value="Import">Import</option>
             <option value="Export">Export</option>
           </select></label>
