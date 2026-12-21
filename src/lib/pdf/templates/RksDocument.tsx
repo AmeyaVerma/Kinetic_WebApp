@@ -125,10 +125,13 @@ const PADH = 3.5
  */
 function shipRows(s: NonNullable<RksDoc['ship']>): [string, string, string, string][] {
   const withDate = (port: string, tag: string, date: string | undefined) => (date ? [port || '-', `${tag} ${date}`].join(' · ') : port)
+  // RKS sales documents (Siddharth 21 Dec, "Replace the FPOD line"): the FPOD line becomes POD ETA, and POD prints the
+  // port alone since its date now has a line of its own. Kinetic and purchase invoices (podEta undefined) keep FPOD.
+  const rksEta = s.podEta !== undefined
   return [
     ['Mode', s.mode, 'HBL No.', s.hbl], ['Shipper', s.shipper, 'Vessel / voyage', s.vesselVoyage], ['Consignee', s.consignee, 'Containers', s.containers],
-    ['POL', withDate(s.pol, 'ETD', s.polEtd), 'POD', withDate(s.pod, 'ETA', s.podEta)],
-    ['FPOD', s.fpod, 'Container nos.', s.containerNos],
+    ['POL', withDate(s.pol, 'ETD', s.polEtd), 'POD', rksEta ? s.pod : withDate(s.pod, 'ETA', s.podEta)],
+    rksEta ? ['POD ETA', s.podEta || '', 'Container nos.', s.containerNos] : ['FPOD', s.fpod, 'Container nos.', s.containerNos],
   ]
 }
 
