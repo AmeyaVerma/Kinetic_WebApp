@@ -4,14 +4,15 @@ import { Card } from '../ops/ui'
 import { zohoLate, type ZohoLate } from './section/staffFinanceApi'
 
 /** Invoices and bookings not booked in Zoho yet (SQL 2100's list). Null when this person cannot read it (no Finance boxes). */
-export function useZohoLate(): ZohoLate[] | null | undefined {
+export function useZohoLate(enabled = true): ZohoLate[] | null | undefined {
   const [rows, setRows] = useState<ZohoLate[] | null | undefined>(undefined)
   useEffect(() => {
+    if (!enabled) { setRows(null); return }
     let live = true
     void zohoLate().then((f) => { if (live) setRows(f.state === 'ready' ? f.data : null) }, () => { if (live) setRows(null) })
     return () => { live = false }
-  }, [])
-  return rows
+  }, [enabled])
+  return enabled ? rows : null
 }
 
 /**
