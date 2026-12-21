@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react'
 import { isUuid } from '../../lib/uuid'
 import { Plus, Ship, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { EditableDatePill } from '../ui/EditableDatePill'
-import type { Booking, VesselLeg, VesselVoyageRecord } from '../../lib/types'
+import { EditableDateOnlyPill, EditableWallTimePill } from '../ui/EditableDatePill'
+import type { Booking, VesselLeg } from '../../lib/types'
+import { KL_VOYAGE_TIMES, klVoyageLabel, legFromVoyage, useKlVoyages, type KlVoyage } from '../kinetic/klVoyage'
+import { KlVoyageModal } from '../kinetic/KlVoyageModal'
 
 const EMPTY_LEG: Omit<VesselLeg, 'id'> = {
   vesselId: null,
@@ -20,6 +22,9 @@ const EMPTY_LEG: Omit<VesselLeg, 'id'> = {
   plannedSiCutoff: null,
   plannedVgmCutoff: null,
   plannedCyCutoff: null,
+  voyageId: null,
+  berthingAt: null,
+  sailingAt: null,
 }
 
 /** A leg read from the database or built from a booking can carry nulls where a text is expected (a booking with no
@@ -48,6 +53,7 @@ function legsFromBooking(booking: Booking): VesselLeg[] {
       plannedSiCutoff: booking.plannedSiCutoff ?? null,
       plannedVgmCutoff: booking.plannedVgmCutoff ?? null,
       plannedCyCutoff: booking.plannedCyCutoff ?? null,
+      voyageId: booking.voyageId ?? null,
     },
   ]
 }
@@ -117,21 +123,6 @@ export function VesselLegsSection({
   )
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function rowToVoyage(row: any): VesselVoyageRecord {
-  return {
-    id: row.id,
-    vesselId: row.vessel_id,
-    voyage: row.voyage,
-    eta: row.eta,
-    etd: row.etd,
-    igmNo: row.igm_no,
-    igmDate: row.igm_date,
-    terminal: row.terminal,
-    createdAt: row.created_at,
-  }
-}
-
 function VesselLegCard({
   leg,
   index,
@@ -147,41 +138,22 @@ function VesselLegCard({
   onChange: (patch: Partial<VesselLeg>) => void
   onRemove: () => void
 }) {
-  const [voyages, setVoyages] = useState<VesselVoyageRecord[]>([])
-
-  useEffect(() => {
-    if (!isUuid(leg.vesselId)) {
-      setVoyages([])
-      return
-    }
-    let cancelled = false
-    supabase
-      .from('vessel_voyages')
-      .select('*')
-      .eq('vessel_id', leg.vesselId)
-      .order('eta', { ascending: false })
-      .then(({ data }) => {
-        if (cancelled || !data) return
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        setVoyages((data as any[]).map(rowToVoyage))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [leg.vesselId])
+  // Siddharth, 21 Dec 2026: the voyage comes from the vessel's voyages in the voyage master, or is added in the pop-up. Picking one
+  // fills this leg's dates, cut-offs, berthing, sailing and terminal from the voyage; after that the database keeps the leg and the
+  // voyage in sync both ways (SQL 2480), so a change here reaches the voyage and every other booking on it.
+  const { rows: voyages, loaded, reload } = useKlVoyages(isUuid(leg.vesselId) ? leg.vesselId : null)
+  const [adding, setAdding] = useState(false)
 
   const pickVessel = (v: { id: string; name: string }) => {
-    onChange({ vesselId: v.id, vesselName: v.name, voyageNo: '' })
+    onChange({ vesselId: v.id, vesselName: v.name, voyageNo: '', voyageId: null })
   }
 
-  const pickVoyage = (voyageNo: string) => {
-    const v = voyages.find((x) => x.voyage === voyageNo)
-    onChange({
-      voyageNo,
-      etdOrigin: v?.etd ?? leg.etdOrigin,
-      etaDestination: v?.eta ?? leg.etaDestination,
-    })
+  const pickVoyage = (v: KlVoyage | null) => {
+    if (!v) { onChange({ voyageNo: '', voyageId: null }); return }
+    onChange(legFromVoyage(v, leg.vesselName))
   }
+  const linked = voyages.find((v) => v.id === leg.voyageId) ?? null
+  const typedOnly = !leg.voyageId && (leg.voyageNo ?? '').trim() ? (leg.voyageNo ?? '').trim() : ''
 
   // Port/Terminal — sourced only from the Ports/ICDs/Terminals master
   // (sea_ports / sea_port_terminals), never free text. One search box
@@ -273,50 +245,56 @@ function VesselLegCard({
               onClear={() => onChange({ vesselId: '', vesselName: '', voyageNo: '' })} />
           </div>
         </div>
-        <label className="block rounded-btn border border-line bg-surface px-3 py-2 focus-within:border-primary">
-          <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Voyage</p>
-          {voyages.length > 0 ? (
-            <select
-              value={leg.voyageNo ?? ''}
-              onChange={(e) => pickVoyage(e.target.value)}
-              disabled={readOnly}
-              className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none"
-            >
-              <option value="" className="bg-white text-[#0F172A]">—</option>
-              {voyages.map((v) => (
-                <option key={v.id} value={v.voyage ?? ''} className="bg-white text-[#0F172A]">
-                  {v.voyage || '(untitled)'}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              type="text"
-              value={leg.voyageNo}
-              placeholder={leg.vesselId ? 'No voyages on file' : 'Pick a vessel first'}
-              onChange={(e) => onChange({ voyageNo: e.target.value })}
-              disabled={readOnly}
-              className="mt-0.5 w-full bg-transparent text-[13px] text-heading placeholder:text-muted focus:outline-none"
-            />
+        <label className="block rounded-btn border border-line bg-surface px-3 py-2 focus-within:border-primary sm:col-span-2">
+          <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Voyage{linked ? ' · from the voyage master' : ''}</p>
+          <select
+            value={leg.voyageId ?? ''}
+            onChange={(e) => {
+              if (e.target.value === '__add__') { setAdding(true); return }
+              pickVoyage(voyages.find((x) => x.id === e.target.value) ?? null)
+            }}
+            disabled={readOnly || !leg.vesselName}
+            className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <option value="" className="bg-white text-[#0F172A]">
+              {!leg.vesselName ? 'Pick the vessel first' : !loaded ? 'Loading voyages…' : typedOnly ? `${typedOnly} (added to the voyage master when you save)` : voyages.length ? 'Pick a voyage' : 'No voyages yet: add one'}
+            </option>
+            {voyages.map((v) => (
+              <option key={v.id} value={v.id} className="bg-white text-[#0F172A]">{klVoyageLabel(v)}</option>
+            ))}
+            {!readOnly && <option value="__add__" className="bg-white text-[#0F172A]">+ Add a new voyage…</option>}
+          </select>
+          {linked && !readOnly && (
+            <p className="mt-1 text-[10px] text-muted">A change to a date or cut-off here changes the voyage and every open booking on it.</p>
           )}
         </label>
-        <EditableDatePill
+        <KlVoyageModal
+          open={adding}
+          vesselId={isUuid(leg.vesselId) ? leg.vesselId : null}
+          vesselName={leg.vesselName}
+          existing={voyages}
+          start={{ voyage: (leg.voyageNo ?? '').toUpperCase(), polEtd: leg.etdOrigin, podEta: leg.etaDestination }}
+          onClose={() => setAdding(false)}
+          onSaved={(v) => { setAdding(false); reload(); pickVoyage(v) }}
+          onTyped={(patch) => { setAdding(false); onChange({ ...patch, voyageId: null }) }}
+        />
+        <EditableDateOnlyPill
           label="ETA Origin"
-          value={leg.etaOrigin ?? ''}
+          value={(leg.etaOrigin ?? '').slice(0, 10)}
           disabled={readOnly}
-          onChange={(v) => onChange({ etaOrigin: v })}
+          onChange={(v) => onChange({ etaOrigin: v || null })}
         />
-        <EditableDatePill
+        <EditableDateOnlyPill
           label="ETD / SOB Origin"
-          value={leg.etdOrigin ?? ''}
+          value={(leg.etdOrigin ?? '').slice(0, 10)}
           disabled={readOnly}
-          onChange={(v) => onChange({ etdOrigin: v })}
+          onChange={(v) => onChange({ etdOrigin: v || null })}
         />
-        <EditableDatePill
+        <EditableDateOnlyPill
           label="ETA Destination"
-          value={leg.etaDestination ?? ''}
+          value={(leg.etaDestination ?? '').slice(0, 10)}
           disabled={readOnly}
-          onChange={(v) => onChange({ etaDestination: v })}
+          onChange={(v) => onChange({ etaDestination: v || null })}
         />
         <div className="relative sm:col-span-2">
           <label className="block rounded-btn border border-line bg-surface px-3 py-2 focus-within:border-primary">
@@ -355,36 +333,16 @@ function VesselLegCard({
             </div>
           )}
         </div>
-        <EditableDatePill
-          label="Gate open (planned)"
-          value={leg.plannedGateOpen ?? ''}
-          disabled={readOnly}
-          onChange={(v) => onChange({ plannedGateOpen: v })}
-        />
-        <EditableDatePill
-          label="Gate close (planned)"
-          value={leg.plannedGateClose ?? ''}
-          disabled={readOnly}
-          onChange={(v) => onChange({ plannedGateClose: v })}
-        />
-        <EditableDatePill
-          label="SI cut-off (planned)"
-          value={leg.plannedSiCutoff ?? ''}
-          disabled={readOnly}
-          onChange={(v) => onChange({ plannedSiCutoff: v })}
-        />
-        <EditableDatePill
-          label="Dock Cutoff"
-          value={leg.plannedVgmCutoff ?? ''}
-          disabled={readOnly}
-          onChange={(v) => onChange({ plannedVgmCutoff: v })}
-        />
-        <EditableDatePill
-          label="CY cut-off (planned)"
-          value={leg.plannedCyCutoff ?? ''}
-          disabled={readOnly}
-          onChange={(v) => onChange({ plannedCyCutoff: v })}
-        />
+        {KL_VOYAGE_TIMES.map(([, label, key]) => (
+          <EditableWallTimePill
+            key={key}
+            label={label}
+            hint="India time"
+            value={(leg[key] as string | null | undefined) ?? ''}
+            disabled={readOnly}
+            onChange={(v) => onChange({ [key]: v || null } as Partial<VesselLeg>)}
+          />
+        ))}
       </div>
     </div>
   )

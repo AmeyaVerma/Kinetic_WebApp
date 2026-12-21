@@ -410,6 +410,7 @@ function rowToBooking(row: any): Booking {
     plannedVgmCutoff: row.planned_vgm_cutoff ?? undefined,
     plannedCyCutoff: row.planned_cy_cutoff ?? undefined,
     vesselLegs: row.vessel_legs ?? undefined,
+    voyageId: row.voyage_id ?? null,
     containerType: row.container_type,
     containerQty: row.container_qty,
     containerNos: ((row.container_nos ?? []) as string[]).filter((n) => !isStandInNo(n)),

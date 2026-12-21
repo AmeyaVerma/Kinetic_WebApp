@@ -400,6 +400,11 @@ export interface VesselLeg {
   plannedSiCutoff: string | null
   plannedVgmCutoff: string | null
   plannedCyCutoff: string | null
+  /** Kinetic (SQL 2480): the vessel_voyages row this leg sails on. The database keeps the leg and the voyage in sync both ways. */
+  voyageId?: string | null
+  /** Berthing and sailing from the voyage master, India time "YYYY-MM-DDTHH:MM". */
+  berthingAt?: string | null
+  sailingAt?: string | null
 }
 
 /* ── Booking (doc §1–2) ──────────────────────────────────────── */
@@ -546,6 +551,8 @@ export interface Booking {
       the flat vesselName/voyageNo/etd/eta/terminal/plannedX fields above
       until the first edit materializes this array. */
   vesselLegs?: VesselLeg[]
+  /** Kinetic (SQL 2470/2480): the voyage-master row of the first vessel. */
+  voyageId?: string | null
   // Container / product info tabs
   containerType: string // e.g. "40HC"
   containerQty: number
