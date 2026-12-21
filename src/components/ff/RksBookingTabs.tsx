@@ -22,6 +22,10 @@ import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
 import { sectorOf } from '../../lib/dsr'
 import { MailsSent, SendJobOrderButton, useBookingMails } from './JobOrderDialog'
+import { toastError } from '../ui/Toast'
+
+/** POL ETA, POL ETD and POD ETA typed on a booking whose voyage is from the vessel master: they are saved on the voyage. */
+export interface VoyageDates { polEta: string; polEtd: string; podEta: string }
 
 /**
  * RKS booking edit mode (Phase 3). The booking's details are read-only until Documentation or an Admin presses Edit; every
@@ -41,6 +45,9 @@ interface Ctx {
   msg: string
   /** Key fields with an open Booking change request: column -> requested value. */
   pending: Record<string, unknown>
+  /** Ameya 21 Dec: dates typed for a master voyage, or null when untouched. The main Save writes them to the voyage too. */
+  voyageDates: VoyageDates | null
+  setVoyageDates: (d: VoyageDates | null) => void
   startEdit: () => void
   cancel: () => void
   save: () => void
@@ -91,6 +98,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [voyageDates, setVoyageDates] = useState<VoyageDates | null>(null)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [pending, setPending] = useState<Record<string, unknown>>({})
   useEffect(() => {
@@ -119,7 +127,14 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
       if ((before ?? null) === (after ?? null)) continue
       patch[toColumn(k)] = DATE_FIELDS.has(k) && after ? after : after
     }
-    if (Object.keys(patch).length === 0) { setEditing(false); setDraft({}); return }
+    // Ameya 21 Dec: "when i press save above it should also save dates with this voyage". Dates typed for a master voyage go to
+    // the voyage with set_voyage_dates, the same call as the "Save dates to the voyage" button (every booking on it follows, logged).
+    const saveVoyageId = (val('voyageId') ?? null) as string | null
+    const day = (x: unknown) => String(x ?? '').slice(0, 10)
+    const dateChange = saveVoyageId && voyageDates
+      && (day(voyageDates.polEta) !== day(val('polEta')) || day(voyageDates.polEtd) !== day(val('polEtd')) || day(voyageDates.podEta) !== day(val('podEta')))
+      ? voyageDates : null
+    if (Object.keys(patch).length === 0 && !dateChange) { setEditing(false); setDraft({}); setVoyageDates(null); return }
     // Switching Import/Export changes which lifecycle list the booking follows: ask first. Ticks that do not exist in the other list
     // stay as history and no longer count.
     if ('booking_type' in patch && shipment.bookingType && patch.booking_type !== shipment.bookingType) {
@@ -214,18 +229,37 @@ Save these changes?`)
       }
       error = res.error
     }
+    if (error) { setBusy(false); setMsg(`Nothing was saved. ${error.message}`); return }
+    // The voyage dates go straight after the booking's change, so the save confirmation counts both writes as one Save.
+    let datesProblem = ''
+    if (dateChange && saveVoyageId) {
+      const bookingSaved = Object.keys(patch).length > 0
+      const { error: dErr } = await supabase.rpc('set_voyage_dates', { p_voyage: saveVoyageId, p_pol_eta: dateChange.polEta || null, p_pol_etd: dateChange.polEtd || null, p_pod_eta: dateChange.podEta || null })
+      if (dErr) {
+        // the confirmation shows the red "Not saved: reason" for this refused write
+        datesProblem = `${bookingSaved ? 'The booking is saved, but the' : 'The'} voyage dates were not saved: ${dErr.message}`
+      } else {
+        // bug 39: a pending voyage may only queue the change for approval, so read it back before saying Saved
+        const { data: back } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', saveVoyageId).maybeSingle()
+        if (back && !(day(back.pol_eta) === day(dateChange.polEta) && day(back.pol_etd) === day(dateChange.polEtd) && day(back.pod_eta) === day(dateChange.podEta))) {
+          datesProblem = `${bookingSaved ? 'The booking is saved, but the new voyage dates are' : 'The new voyage dates are'} not saved yet: this voyage is waiting for an Admin, so they need approval first. Ask an Admin to approve it in Approvals.`
+          toastError(`Not saved: ${datesProblem}`) // its own message, so the confirmation does not also say Saved
+        }
+      }
+    }
     setBusy(false)
-    if (error) { setMsg(`Nothing was saved. ${error.message}`); return }
     await fetchFfShipments()
-    setEditing(false)
     setDraft({})
-    setMsg('Saved.')
+    if (datesProblem) { setMsg(datesProblem); return } // stays in edit with the typed dates, so Save can be pressed again
+    setEditing(false)
+    setVoyageDates(null)
+    setMsg(dateChange ? 'Saved. The new dates are on the voyage, and every booking on it now shows them.' : 'Saved.')
   }
 
   const value: Ctx = {
-    shipment, editing, canEdit, rksClosedNote: rksCo, val, set, busy, msg, pending,
-    startEdit: () => { setDraft({}); setMsg(''); setEditing(true) },
-    cancel: () => { setEditing(false); setDraft({}); setMsg('') },
+    shipment, editing, canEdit, rksClosedNote: rksCo, val, set, busy, msg, pending, voyageDates, setVoyageDates,
+    startEdit: () => { setDraft({}); setVoyageDates(null); setMsg(''); setEditing(true) },
+    cancel: () => { setEditing(false); setDraft({}); setVoyageDates(null); setMsg('') },
     save: () => void save(),
   }
   return <EditCtx.Provider value={value}>{children}</EditCtx.Provider>
@@ -337,6 +371,7 @@ export function VesselVoyageF() {
   const [msg, setMsg] = useState('')
   const pickVoyage = (v: VoyageRow | null) => {
     c.set({ voyageId: v?.id ?? null, voyageNo: v?.voyage ?? '', polEta: v?.pol_eta ?? '', polEtd: v?.pol_etd ?? '', podEta: v?.pod_eta ?? '' } as Partial<FfShipment>)
+    c.setVoyageDates(null) // the picked voyage's own dates show; nothing typed is carried over
     setMsg(v && v.bookings ? `This booking now shows the dates of voyage ${v.voyage}, the same as the other ${v.bookings} booking${v.bookings === 1 ? '' : 's'} on it.` : '')
   }
   const openModal = (id: string | null = vesselId, name = vesselName) => { if (id) setModal({ vesselId: id, vesselName: name }) }
@@ -346,10 +381,11 @@ export function VesselVoyageF() {
   })
   const fromMaster = !!voyageId
   // Editing the three dates on a booking that uses a master voyage changes that voyage (every booking on it follows) and is logged on the voyage and on each booking.
-  const [dateDraft, setDateDraft] = useState({ polEta: '', polEtd: '', podEta: '' })
+  // Ameya 21 Dec: the typed dates are kept on the edit (c.voyageDates), so the main Save at the top saves them to the voyage as well.
   const [dateBusy, setDateBusy] = useState(false)
-  const curDates = { polEta: String(c.val('polEta') ?? ''), polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? '') }
-  useEffect(() => { setDateDraft({ polEta: String(c.val('polEta') ?? ''), polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? '') }) }, [voyageId, c.val('polEta'), c.val('polEtd'), c.val('podEta')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const curDates = { polEta: String(c.val('polEta') ?? '').slice(0, 10), polEtd: String(c.val('polEtd') ?? '').slice(0, 10), podEta: String(c.val('podEta') ?? '').slice(0, 10) }
+  const dateDraft = c.voyageDates ?? curDates
+  const setDateDraft = (f: (d: VoyageDates) => VoyageDates) => c.setVoyageDates(f(dateDraft))
   const datesChanged = dateDraft.polEta !== curDates.polEta || dateDraft.polEtd !== curDates.polEtd || dateDraft.podEta !== curDates.podEta
   const saveDates = async () => {
     if (!voyageId) return
@@ -366,12 +402,13 @@ export function VesselVoyageF() {
     }
     setMsg('Dates saved on the voyage. Every booking on this voyage now shows them.')
     c.set({ polEta: dateDraft.polEta, polEtd: dateDraft.polEtd, podEta: dateDraft.podEta } as Partial<FfShipment>)
+    c.setVoyageDates(null)
     reload()
   }
   const picked = voyages.find((v) => v.id === voyageId)
   const others = picked?.bookings ? picked.bookings - 1 : 0
   const note = fromMaster
-    ? <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA belong to the voyage in the vessel master{others > 0 ? `, and ${others} other booking${others === 1 ? '' : 's'} on it show${others === 1 ? 's' : ''} the same dates` : ''}. {c.editing ? 'Change them here and every booking on this voyage shows the new dates; the change is logged on the voyage and on each booking.' : 'Edit the booking to change them.'}</p>
+    ? <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA belong to the voyage in the vessel master{others > 0 ? `, and ${others} other booking${others === 1 ? '' : 's'} on it show${others === 1 ? 's' : ''} the same dates` : ''}. {c.editing ? 'Change them here and press Save at the top (or Save dates to the voyage): every booking on this voyage shows the new dates, and the change is logged on the voyage and on each booking.' : 'Edit the booking to change them.'}</p>
     : c.editing && vesselId ? <p className="col-span-full -mt-1 text-[11px] text-muted">Pick or add the voyage so these dates are kept on the voyage and shared with every booking on it.</p> : null
   if (!c.editing) {
     return (
