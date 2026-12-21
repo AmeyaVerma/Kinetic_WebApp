@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { InHero } from '../ui/heroSlot'
 import type { BlPendingRow } from '../../lib/blPending'
 import type { ReleaseHoldRow } from '../../lib/releaseHold'
+import { OdexFilingHero, type OdexDue } from './OdexFiling'
 
 /**
  * Bookings count cards (Ameya, 20 Dec: "add no. of bls who's release bl has not been received, bl pending and booking pending ... in
@@ -9,6 +10,7 @@ import type { ReleaseHoldRow } from '../../lib/releaseHold'
  * arriving and on hold counts; he picked mockup Option C "without the ship thingy"). RKS only, in the blue hero band.
  * Left: the three booking counts. Right: the paperwork lists as a route in shipment order: Booking pending (before sailing), BL pending,
  * Release BL not received (arrived at POD). Every row and card opens its list on this page.
+ * Far right (Ameya, 21 Dec: the route "doesnt need so much space"): Shipments to be filed on Odex, each booking opening its Lifecycle.
  */
 export type JourneyKey = 'open' | 'arriving' | 'hold' | 'line' | 'bl' | 'release'
 
@@ -42,9 +44,9 @@ function releaseSub(rows: ReleaseHoldRow[] | undefined): { text: string; warn: b
   return parts.length ? { text: parts.join(' · '), warn: true } : { text: 'All arrived in the last 7 days', warn: false }
 }
 
-export function OpsBookingsJourney({ open, arriving, hold, line, blRows, releaseRows, active, onOpen }: {
+export function OpsBookingsJourney({ open, arriving, hold, line, blRows, releaseRows, odex, active, onOpen }: {
   open?: number; arriving?: number; hold?: number; line?: number
-  blRows?: BlPendingRow[]; releaseRows?: ReleaseHoldRow[]
+  blRows?: BlPendingRow[]; releaseRows?: ReleaseHoldRow[]; odex?: OdexDue | null
   active: JourneyKey | null
   onOpen: (k: JourneyKey) => void
 }) {
@@ -62,7 +64,7 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
   ]
   return (
     <InHero fallback={false}>
-      <section className="bkj" aria-label="Booking counts" data-testid="bookings-journey">
+      <section className={`bkj${odex === null ? '' : ' bkj-has-odex'}`} aria-label="Booking counts" data-testid="bookings-journey">
         <div className="bkj-left">
           <p className="bkj-label">Bookings</p>
           <div className="bkj-rows">
@@ -87,6 +89,7 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
             ))}
           </ol>
         </div>
+        <OdexFilingHero data={odex} />
       </section>
     </InHero>
   )

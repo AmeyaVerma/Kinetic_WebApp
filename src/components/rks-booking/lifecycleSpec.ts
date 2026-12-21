@@ -90,6 +90,8 @@ const CODE_META: Record<string, { role: LcRole; group: LcGroup }> = {
   imp_obl_received: { role: 'Documentation', group: A },
   // SQL 2130 (Ameya, 19 Dec): optional; while ticked the booking shows as on hold by agent on Home and Bookings > Release BL / on hold
   imp_agent_hold: { role: 'Documentation', group: A },
+  // SQL 2420 (Ameya, 21 Dec): Filed on Odex, due 11 days before ETA at POD; the Home and Bookings Odex card waits on it
+  imp_odex_filing: { role: 'Documentation', group: A },
   imp_odex: { role: 'Documentation', group: A },
   imp_arrival_notice: { role: 'Documentation', group: A },
   imp_do_received: { role: 'Documentation', group: A },
