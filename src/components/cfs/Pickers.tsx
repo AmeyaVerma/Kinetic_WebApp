@@ -229,7 +229,52 @@ export function AddNameModal({ table, label, initial = '', onClose, onDone }: { 
   )
 }
 
-export interface Voyage { id: string; vessel_id: string; voyage: string; eta: string | null; igm_no: string | null; igm_date: string | null }
+export interface Voyage { id: string; vessel_id: string; voyage: string; eta: string | null; etb?: string | null; igm_no: string | null; igm_date: string | null }
+/** Change 5 (21 Dec): vessel and voyage read as one ("EVER LADEN 077W"); a voyage saved as "-" had none typed. */
+export const vvLabel = (vessel: string | null | undefined, voyage: string | null | undefined) => [vessel ?? '', voyage && voyage !== '-' ? voyage : ''].filter(Boolean).join(' ')
+
+/** Add a vessel-voyage to the master from any picker: pick a vessel or type a new one, the voyage, and its ETA, ETB and IGM. */
+export function AddVesselVoyageModal({ initial = '', onClose, onDone }: { initial?: string; onClose: () => void; onDone: (v: Voyage, vesselName: string) => void }) {
+  const tenant = useCfsTenant()
+  const vessels = useRows<{ id: string; name: string; active: boolean }>('cfs_vessels', { order: 'name', asc: true, limit: 3000 })
+  const guess = initial.trim().match(/^(.*\S)\s+(\S*\d\S*)$/)
+  const [f, setF] = useState({ vessel: guess ? guess[1] : initial.trim(), voyage: guess ? guess[2] : '', eta: '', etb: '', igm_no: '', igm_date: '' })
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setErr(null)
+    const vn = f.vessel.trim().toUpperCase()
+    if (!vn) { setErr('Type the vessel name.'); return }
+    if (!f.voyage.trim()) { setErr('Type the voyage.'); return }
+    setBusy(true)
+    let vid = vessels.rows.find((v) => v.name.trim().toUpperCase() === vn)?.id
+    if (!vid) {
+      const a = await supabase.from('cfs_vessels').insert({ tenant_id: tenant, name: vn }).select('id').single()
+      if (a.error) { setErr(noRight(a.error.message)); setBusy(false); return }
+      vid = a.data.id as string
+    }
+    const { data, error } = await supabase.from('cfs_voyages').insert({ tenant_id: tenant, vessel_id: vid, voyage: f.voyage.trim().toUpperCase(), eta: f.eta || null, etb: f.etb || null, igm_no: f.igm_no.trim() || null, igm_date: f.igm_date || null }).select('*').single()
+    setBusy(false)
+    if (error) { setErr(error.message.includes('duplicate') ? 'That vessel and voyage is already in the master. Pick it from the list.' : noRight(error.message)); return }
+    toast('Vessel and voyage added to the master'); onDone(data as Voyage, vn)
+  }
+  return (
+    <Modal open onClose={onClose} title="Add vessel and voyage" subtitle="Saved to the vessel master. Its ETA, ETB and IGM show on every job order that uses it." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
+      <ErrorLine msg={err} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Lab label="Vessel" wide>{f.vessel && !vessels.rows.some((v) => v.name.trim().toUpperCase() === f.vessel.trim().toUpperCase())
+          ? <div className="flex items-center gap-2"><Input value={f.vessel} onChange={(e) => setF({ ...f, vessel: e.target.value })} /><button type="button" className="shrink-0 text-[12.5px] text-mut hover:underline" onClick={() => setF({ ...f, vessel: '' })}>Pick from list</button></div>
+          : <Pick noun="vessel" placeholder="Pick a vessel, or type a new one…" value={vessels.rows.find((v) => v.name.trim().toUpperCase() === f.vessel.trim().toUpperCase())?.id ?? ''} onChange={(id) => setF({ ...f, vessel: vessels.rows.find((v) => v.id === id)?.name ?? '' })} opts={vessels.rows.filter((v) => v.active).map((v) => ({ id: v.id, name: v.name }))} onAdd={(t) => setF({ ...f, vessel: t.trim().toUpperCase() || ' ' })} />}
+          {f.vessel.trim() && !vessels.rows.some((v) => v.name.trim().toUpperCase() === f.vessel.trim().toUpperCase()) && <p className="mt-1 text-[12px] text-mut">New vessel: it is added to the master with this voyage.</p>}</Lab>
+        <Lab label="Voyage"><Input value={f.voyage} onChange={(e) => setF({ ...f, voyage: e.target.value })} /></Lab>
+        <Lab label="ETA"><Input type="date" value={f.eta} onChange={(e) => setF({ ...f, eta: e.target.value })} /></Lab>
+        <Lab label="ETB"><Input type="date" value={f.etb} onChange={(e) => setF({ ...f, etb: e.target.value })} /></Lab>
+        <Lab label="IGM number"><Input value={f.igm_no} onChange={(e) => setF({ ...f, igm_no: e.target.value })} /></Lab>
+        <Lab label="IGM date"><Input type="date" value={f.igm_date} onChange={(e) => setF({ ...f, igm_date: e.target.value })} /></Lab>
+      </div>
+    </Modal>
+  )
+}
 export function AddVoyageModal({ vesselId, vesselName, initial = '', onClose, onDone }: { vesselId: string; vesselName: string; initial?: string; onClose: () => void; onDone: (v: Voyage) => void }) {
   const tenant = useCfsTenant()
   const [f, setF] = useState({ voyage: initial, eta: '', igm_no: '', igm_date: '' })

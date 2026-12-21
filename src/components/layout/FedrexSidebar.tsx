@@ -15,7 +15,7 @@ export const GROUPS: { title?: string; items: Item[] }[] = [
   { items: [{ label: 'Home', path: '/home', icon: Home, key: 'cfs.home.view' }] },
   { items: [{ label: 'Job orders', path: '/cfs/job-orders', icon: FileText, key: 'cfs.jo.view', badge: 'jo' }] },
   { items: [{ label: 'DSR', path: '/cfs/dsr', icon: Table2, any: ['cfs.jo.view', 'cfs.reports.view'] }] },
-  { title: 'Yard', items: [
+  { title: 'Ops', items: [
     { label: 'Pipeline', path: '/cfs/pipeline', icon: ArrowRight, key: 'cfs.pipeline.view', badge: 'pipeline' },
     { label: 'Port pendency', path: '/cfs/port', icon: Anchor, key: 'cfs.port.view', badge: 'port' },
     { label: 'In CFS', path: '/cfs/in-cfs', icon: Warehouse, key: 'cfs.incfs.view', badge: 'incfs' },
@@ -27,8 +27,8 @@ export const GROUPS: { title?: string; items: Item[] }[] = [
   { items: [{ label: 'Finance', path: '/cfs/finance', icon: Wallet, any: ['cfs.invoices.view', 'cfs.bills.view', 'cfs.bank.view'] }] },
   { items: [{ label: 'Reports', path: '/cfs/reports', icon: BarChart3, any: ['cfs.reports.view', 'cfs.unbilled.view'] }] },
   { title: 'Control', items: [
-    { label: 'Masters and tariffs', path: '/cfs/masters', icon: Database, any: ['cfs.masters.view', 'cfs.tariffs.view'] },
-    { label: 'Vessels and voyages', path: '/cfs/vessels', icon: Ship, any: ['cfs.masters.view', 'cfs.jo.view'] },
+    { label: 'Masters and tariffs', path: '/cfs/masters', icon: Database, key: 'cfs.masters.view' },
+    { label: 'Vessels and voyages', path: '/cfs/vessels', icon: Ship, key: 'cfs.masters.view' },
     { label: 'Approvals', path: '/cfs/approvals', icon: Check, key: 'cfs.approvals.view', badge: 'appr' },
     { label: 'Users and roles', path: '/cfs/users', icon: User, admin: true },
     { label: 'Bank (view only)', path: '/cfs/bank', icon: Landmark, key: 'cfs.bank.view' },

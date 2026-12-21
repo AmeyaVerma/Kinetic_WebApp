@@ -43,7 +43,7 @@ export function CfsRoutes() {
       <Route path="job-orders" element={<Need any={['cfs.jo.view']}><JobOrdersPage /></Need>} />
       <Route path="job-orders/:id" element={<Need any={['cfs.jo.view']}><JobOrderPage /></Need>} />
       <Route path="dsr" element={<Need any={['cfs.jo.view', 'cfs.reports.view']}><Dsr /></Need>} />
-      <Route path="vessels" element={<Need any={['cfs.masters.view', 'cfs.jo.view']}><Vessels /></Need>} />
+      <Route path="vessels" element={<Need any={['cfs.masters.view']}><Vessels /></Need>} />
       <Route path="finance" element={<Need any={['cfs.invoices.view', 'cfs.bills.view', 'cfs.bank.view']}><Finance /></Need>} />
       <Route path="pipeline" element={<Need any={['cfs.pipeline.view']}><Pipeline /></Need>} />
       <Route path="port" element={<Need any={['cfs.port.view']}><Port /></Need>} />
@@ -57,7 +57,7 @@ export function CfsRoutes() {
       <Route path="bills" element={<Need any={['cfs.bills.view']}><Bills /></Need>} />
       <Route path="approvals" element={<Need any={['cfs.approvals.view']}><Approvals /></Need>} />
       <Route path="bank" element={<Need any={['cfs.bank.view']}><Bank /></Need>} />
-      <Route path="masters" element={<Need any={['cfs.masters.view', 'cfs.tariffs.view']}><MastersPage /></Need>} />
+      <Route path="masters" element={<Need any={['cfs.masters.view']}><MastersPage /></Need>} />
       <Route path="users" element={<Need admin><UsersPage /></Need>} />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>

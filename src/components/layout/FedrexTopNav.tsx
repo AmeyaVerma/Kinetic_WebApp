@@ -14,8 +14,8 @@ import { useDismiss } from '../../lib/useDismiss'
 
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
 
-/** A titled group (Yard, Billing, Control) as one button with a dropdown. It keeps the group's name and is highlighted while you are on one of its pages
- *  (UI review fix 9, Ameya 21 Dec: the label no longer changes to the page name, so "Yard" or "Billing" never disappears). */
+/** A titled group (Ops, Billing, Control) as one button with a dropdown. It keeps the group's name and is highlighted while you are on one of its pages
+ *  (UI review fix 9, Ameya 21 Dec: the label no longer changes to the page name, so "Ops" or "Billing" never disappears). */
 function FxGroup({ title, items }: { title: string; items: FxItem[] }) {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)

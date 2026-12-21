@@ -108,6 +108,7 @@ export interface JobOrder {
   igm_date: string | null; delivery_type: 'loaded' | 'destuff' | null; cha: string | null; consignee: string | null; tariff_id: string | null; status: 'draft' | 'ready'; hold: boolean; hold_reason: string | null
   mailed_at: string | null; mail_count: number; delivery: 'full' | 'partial'; edi_count: number | null; created_at: string; updated_at: string; cargo_desc: string | null; packages: number | null; weight: number | null
   boe_no: string | null; boe_date: string | null; bl_date: string | null; invoiced: boolean
+  hbl_no?: string | null; hbl_date?: string | null; mbl_no?: string | null; mbl_date?: string | null; etb?: string | null; vessel_id?: string | null; voyage_id?: string | null
   closed: boolean; closed_at: string | null; closed_by_name: string | null
   doc_boe: boolean; doc_bl: boolean; doc_duty: boolean; doc_do: boolean; doc_ooc: boolean; do_no: string | null; do_date: string | null; do_validity: string | null; ooc_no: string | null; ooc_date: string | null
   cu_rms_n: number; cu_below25_n: number; cu_above25_n: number; cu_destuff_n: number; cu_load_n: number; cu_scan_n: number
