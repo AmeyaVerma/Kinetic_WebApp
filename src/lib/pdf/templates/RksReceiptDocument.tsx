@@ -39,6 +39,10 @@ export interface RksReceipt {
   logoSize?: [number, number] | null
   /** sample renders only: a grey box where the logo prints */
   logoPlaceholder?: boolean
+  /** Fedrex (21 Dec): colours in place of the RKS blue */
+  palette?: Partial<Record<keyof typeof C, string>>
+  /** Fedrex (21 Dec): labels of the two reference rows (a CFS prints Job order and BL no.) */
+  refLabels?: [string, string]
 }
 
 const C = { blue: '#0B45B5', ink: '#1E293B', muted: '#64748B', line: '#E2E8F0', box: '#D5DCE6', tint: '#EEF2F8', words: '#F1F5FB', chip: '#E0E8F6', faint: '#8A94A6', green: '#15803D', greenBg: '#DCFCE7' }
@@ -60,6 +64,8 @@ export function receiptTotals(d: RksReceipt) {
 }
 
 export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
+  // Fedrex (21 Dec): the same receipt in another company's colours; RKS passes no palette
+  const P = { ...C, ...(d.palette ?? {}) }
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
   type St = Styles[string]
   const T = ({ style, bw, children }: { style: St; bw?: number; children?: ReactNode }) => (
@@ -74,12 +80,12 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
   const hasTds = t.tds > 0
   const curTxt = d.currency === 'INR' ? 'INR' : d.currency
 
-  const box = { borderWidth: 0.7, borderColor: C.box, borderRadius: 4, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 8 }
-  const lbl = (s: string) => <T style={{ ...w(700), fontSize: 6.6, letterSpacing: 1.3, color: C.muted, marginBottom: 2.5 }}>{s.toUpperCase()}</T>
+  const box = { borderWidth: 0.7, borderColor: P.box, borderRadius: 4, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 8 }
+  const lbl = (s: string) => <T style={{ ...w(700), fontSize: 6.6, letterSpacing: 1.3, color: P.muted, marginBottom: 2.5 }}>{s.toUpperCase()}</T>
   const pw = (CW - 9) / 2
   const kv = (k: string, v: string, kw: number, vw: number, bold = false) => (
     <View key={k} style={{ flexDirection: 'row', marginBottom: 0.6 }}>
-      <T style={{ width: kw, ...w(400), fontSize: 8.4, lineHeight: LH, color: C.muted }}>{k}</T>
+      <T style={{ width: kw, ...w(400), fontSize: 8.4, lineHeight: LH, color: P.muted }}>{k}</T>
       <T bw={vw} style={{ flex: 1, ...w(bold ? 700 : 400), fontSize: 8.4, lineHeight: LH }}>{v}</T>
     </View>
   )
@@ -91,24 +97,24 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
         <View style={{ width: d.logoSize ? d.logoSize[0] + 20 : 150, height: 46 }}>
           {co.logoUrl ? <Image src={co.logoUrl} style={{ width: d.logoSize ? d.logoSize[0] : 130, height: d.logoSize ? d.logoSize[1] : 46, marginLeft: 4, objectFit: 'contain', objectPosition: 'left top' }} />
             : d.logoPlaceholder ? (
-              <View style={{ width: 130, height: 46, marginLeft: 4, borderWidth: 0.7, borderColor: C.box, borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
-                <T style={{ ...w(700), fontSize: 7, color: C.faint }}>RKS logo prints here</T>
+              <View style={{ width: 130, height: 46, marginLeft: 4, borderWidth: 0.7, borderColor: P.box, borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
+                <T style={{ ...w(700), fontSize: 7, color: P.faint }}>RKS logo prints here</T>
               </View>
             ) : null}
         </View>
         <View style={{ alignItems: 'flex-end', paddingTop: 3, width: 300 }}>
-          <T bw={300} style={{ ...w(800), fontSize: 19.5, color: C.blue, letterSpacing: 0.4, textAlign: 'right' }}>{d.title}</T>
-          <T style={{ ...w(400), fontSize: 7.6, color: C.muted, marginTop: 4 }}>{d.sub}</T>
+          <T bw={300} style={{ ...w(800), fontSize: 19.5, color: P.blue, letterSpacing: 0.4, textAlign: 'right' }}>{d.title}</T>
+          <T style={{ ...w(400), fontSize: 7.6, color: P.muted, marginTop: 4 }}>{d.sub}</T>
         </View>
       </View>
       <View style={{ marginTop: 5 }}>
         <T bw={CW} style={{ ...w(700), fontSize: 9.2, lineHeight: LH }}>{co.legalName}</T>
-        {co.addressLines.map((s, i) => <T key={i} bw={CW} style={{ ...w(400), fontSize: 7.55, lineHeight: LH, color: C.muted, marginTop: i === 0 ? 2 : 0 }}>{s}</T>)}
-        <T style={{ ...w(400), fontSize: 7.8, color: C.muted, marginTop: 2.5 }}>
-          {co.gstin ? 'GSTIN ' : ''}{co.gstin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.gstin}</Text> : null}{co.gstin && co.pan ? '   ·   ' : ''}{co.pan ? 'PAN ' : ''}{co.pan ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.pan}</Text> : null}{co.cin && (co.gstin || co.pan) ? '   ·   ' : ''}{co.cin ? 'CIN ' : ''}{co.cin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.cin}</Text> : null}
+        {co.addressLines.map((s, i) => <T key={i} bw={CW} style={{ ...w(400), fontSize: 7.55, lineHeight: LH, color: P.muted, marginTop: i === 0 ? 2 : 0 }}>{s}</T>)}
+        <T style={{ ...w(400), fontSize: 7.8, color: P.muted, marginTop: 2.5 }}>
+          {co.gstin ? 'GSTIN ' : ''}{co.gstin ? <Text style={{ ...w(700), fontSize: 9, color: P.ink }}>{co.gstin}</Text> : null}{co.gstin && co.pan ? '   ·   ' : ''}{co.pan ? 'PAN ' : ''}{co.pan ? <Text style={{ ...w(700), fontSize: 9, color: P.ink }}>{co.pan}</Text> : null}{co.cin && (co.gstin || co.pan) ? '   ·   ' : ''}{co.cin ? 'CIN ' : ''}{co.cin ? <Text style={{ ...w(700), fontSize: 9, color: P.ink }}>{co.cin}</Text> : null}
         </T>
       </View>
-      <View style={{ height: 1.2, backgroundColor: C.blue, marginTop: 7, marginBottom: 8 }} />
+      <View style={{ height: 1.2, backgroundColor: P.blue, marginTop: 7, marginBottom: 8 }} />
     </View>
   )
 
@@ -118,8 +124,8 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
         {lbl('Received from')}
         <T bw={pw - 16} style={{ ...w(700), fontSize: 8.4, lineHeight: LH }}>{d.party.name}</T>
         {d.party.address ? <T bw={pw - 16} style={{ ...w(400), fontSize: 8.4, lineHeight: LH }}>{d.party.address}</T> : null}
-        {d.party.gstin ? <T style={{ ...w(400), fontSize: 8.4, lineHeight: LH }}><Text style={{ color: C.muted }}>GSTIN </Text>{d.party.gstin}</T> : null}
-        {d.party.state ? <T bw={pw - 16} style={{ ...w(400), fontSize: 8.4, lineHeight: LH }}><Text style={{ color: C.muted }}>State </Text>{d.party.state}{d.party.stateCode ? ` (${d.party.stateCode})` : ''}</T> : null}
+        {d.party.gstin ? <T style={{ ...w(400), fontSize: 8.4, lineHeight: LH }}><Text style={{ color: P.muted }}>GSTIN </Text>{d.party.gstin}</T> : null}
+        {d.party.state ? <T bw={pw - 16} style={{ ...w(400), fontSize: 8.4, lineHeight: LH }}><Text style={{ color: P.muted }}>State </Text>{d.party.state}{d.party.stateCode ? ` (${d.party.stateCode})` : ''}</T> : null}
       </View>
       <View style={{ ...box, width: pw, marginLeft: 9 }}>
         {lbl('Receipt details')}
@@ -127,8 +133,8 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
         {kv('Receipt date', d.receiptDate, 78, pw - 16 - 78)}
         {kv('Against invoice', `${d.invoiceNo} (Tax Invoice)`, 78, pw - 16 - 78)}
         {kv('Invoice date', d.invoiceDate, 78, pw - 16 - 78)}
-        {d.booking ? kv('Booking', d.booking, 78, pw - 16 - 78) : null}
-        {d.hbl ? kv('HBL No.', d.hbl, 78, pw - 16 - 78) : null}
+        {d.booking ? kv(d.refLabels?.[0] ?? 'Booking', d.booking, 78, pw - 16 - 78) : null}
+        {d.hbl ? kv(d.refLabels?.[1] ?? 'HBL No.', d.hbl, 78, pw - 16 - 78) : null}
       </View>
     </View>
   )
@@ -147,7 +153,7 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
     k === 'n' ? String(p.n) : k === 'date' ? p.date : k === 'mode' ? p.mode : k === 'ref' ? (p.reference || '-') : k === 'amount' ? inr(p.amount) : k === 'tds' ? (p.tds ? inr(p.tds) : '-') : inr(r2(p.amount + p.tds))
   const table = (
     <View style={{ marginTop: 9 }}>
-      <View style={{ flexDirection: 'row', backgroundColor: C.blue, paddingVertical: 4.5, alignItems: 'flex-end' }}>
+      <View style={{ flexDirection: 'row', backgroundColor: P.blue, paddingVertical: 4.5, alignItems: 'flex-end' }}>
         {cols.map((c) => (
           <View key={c.key} style={{ width: c.w, paddingHorizontal: PADH }}>
             <T style={{ ...w(700), fontSize: 7, lineHeight: 1.2, color: '#FFFFFF', textAlign: c.right ? 'right' : 'left' }}>{c.label}</T>
@@ -155,7 +161,7 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
         ))}
       </View>
       {d.payments.map((p) => (
-        <View key={p.n} wrap={false} style={{ flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: C.line, paddingVertical: 4 }}>
+        <View key={p.n} wrap={false} style={{ flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: P.line, paddingVertical: 4 }}>
           {cols.map((c) => {
             const s = cellText(c.key, p)
             const base = { ...w(400), fontSize: 8, lineHeight: LH, textAlign: c.right ? ('right' as const) : ('left' as const) }
@@ -176,21 +182,21 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
   const bottom = (
     <View wrap={false} style={{ flexDirection: 'row', marginTop: 9 }}>
       <View style={{ width: lw }}>
-        <View style={{ backgroundColor: C.words, borderRadius: 3, paddingVertical: 5, paddingHorizontal: 7 }}>
+        <View style={{ backgroundColor: P.words, borderRadius: 3, paddingVertical: 5, paddingHorizontal: 7 }}>
           <T bw={lw - 14} style={{ ...w(400), fontSize: 8.4, lineHeight: LH }}><Text style={w(700)}>Amount received in words: </Text>{d.words}</T>
         </View>
-        <T bw={lw} style={{ ...w(400), fontSize: 7.8, lineHeight: LH, color: C.muted, marginTop: 6 }}>{d.confirm}</T>
+        <T bw={lw} style={{ ...w(400), fontSize: 7.8, lineHeight: LH, color: P.muted, marginTop: 6 }}>{d.confirm}</T>
       </View>
       <View style={{ flex: 1, marginLeft: 12, paddingRight: PADH }}>
         {sumRows.map(([k, v, b]) => (
-          <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3.1, borderBottomWidth: 0.6, borderBottomColor: C.line }}>
+          <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3.1, borderBottomWidth: 0.6, borderBottomColor: P.line }}>
             <T bw={150} style={{ ...w(b ? 700 : 400), fontSize: 8.4 }}>{k}</T>
             {fig(v, 100, 8.4, w(700), true)}
           </View>
         ))}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 6, paddingBottom: 5 }}>
-          <T style={{ ...w(800), fontSize: 11.4, color: full ? C.green : C.blue }}>{`Balance due (${curTxt})`}</T>
-          {fig(inr(Math.max(0, t.balance)), 120, 11.4, { ...w(800), color: full ? C.green : C.blue }, true)}
+          <T style={{ ...w(800), fontSize: 11.4, color: full ? P.green : P.blue }}>{`Balance due (${curTxt})`}</T>
+          {fig(inr(Math.max(0, t.balance)), 120, 11.4, { ...w(800), color: full ? P.green : P.blue }, true)}
         </View>
       </View>
     </View>
@@ -200,31 +206,31 @@ export function RksReceiptDocument({ d, f }: { d: RksReceipt; f: Fonts }) {
     <View wrap={false} style={{ paddingBottom: 15 }}>
       {d.terms.length ? (
         <View>
-          <T style={{ ...w(700), fontSize: 7, color: C.muted, marginBottom: 3 }}>Terms and conditions</T>
+          <T style={{ ...w(700), fontSize: 7, color: P.muted, marginBottom: 3 }}>Terms and conditions</T>
           {d.terms.map((s, i) => (
             <View key={i} style={{ flexDirection: 'row' }}>
-              <T style={{ width: 12, ...w(400), fontSize: 6.8, lineHeight: 1.4, color: C.muted, textAlign: 'right', paddingRight: 3 }}>{`${i + 1}.`}</T>
-              <T bw={CW - 12} style={{ flex: 1, ...w(400), fontSize: 6.8, lineHeight: 1.4, color: C.muted }}>{s}</T>
+              <T style={{ width: 12, ...w(400), fontSize: 6.8, lineHeight: 1.4, color: P.muted, textAlign: 'right', paddingRight: 3 }}>{`${i + 1}.`}</T>
+              <T bw={CW - 12} style={{ flex: 1, ...w(400), fontSize: 6.8, lineHeight: 1.4, color: P.muted }}>{s}</T>
             </View>
           ))}
         </View>
       ) : null}
-      <View style={{ backgroundColor: C.words, borderRadius: 3, paddingVertical: 5, paddingHorizontal: 8, marginTop: 10, alignItems: 'center' }}>
-        <T style={{ ...w(700), fontSize: 7.6, color: C.muted }}>This is a system-generated receipt and does not need a signature.</T>
+      <View style={{ backgroundColor: P.words, borderRadius: 3, paddingVertical: 5, paddingHorizontal: 8, marginTop: 10, alignItems: 'center' }}>
+        <T style={{ ...w(700), fontSize: 7.6, color: P.muted }}>This is a system-generated receipt and does not need a signature.</T>
       </View>
-      <View style={{ borderTopWidth: 0.6, borderTopColor: C.line, marginTop: 10, paddingTop: 5, flexDirection: 'row', justifyContent: 'space-between' }}>
-        <T bw={300} style={{ ...w(700), fontSize: 6.8, color: C.faint }}>{d.footLeft ?? ''}</T>
-        <T style={{ ...w(700), fontSize: 6.8, color: C.faint, textAlign: 'right' }}>{`For ${titleCase(co.legalName)} · Receipt ${d.receiptNo}`}</T>
+      <View style={{ borderTopWidth: 0.6, borderTopColor: P.line, marginTop: 10, paddingTop: 5, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <T bw={300} style={{ ...w(700), fontSize: 6.8, color: P.faint }}>{d.footLeft ?? ''}</T>
+        <T style={{ ...w(700), fontSize: 6.8, color: P.faint, textAlign: 'right' }}>{`For ${titleCase(co.legalName)} · Receipt ${d.receiptNo}`}</T>
       </View>
     </View>
   )
 
   return (
     <Document title={`${d.title} ${d.receiptNo}`}>
-      <Page size="A4" style={{ ...w(400), color: C.ink, fontSize: 8.4, paddingTop: PAD_TOP, paddingHorizontal: PAD_X, paddingBottom: 0, flexDirection: 'column' }}>
+      <Page size="A4" style={{ ...w(400), color: P.ink, fontSize: 8.4, paddingTop: PAD_TOP, paddingHorizontal: PAD_X, paddingBottom: 0, flexDirection: 'column' }}>
         {d.watermark ? (
           <View fixed style={{ position: 'absolute', left: 0, top: 330, width: PAGE_W, alignItems: 'center' }}>
-            <Text style={{ ...w(800), fontSize: 96, color: C.blue, opacity: 0.045, transform: 'rotate(-32deg)', letterSpacing: 4 }}>{d.watermark}</Text>
+            <Text style={{ ...w(800), fontSize: 96, color: P.blue, opacity: 0.045, transform: 'rotate(-32deg)', letterSpacing: 4 }}>{d.watermark}</Text>
           </View>
         ) : null}
         {header}

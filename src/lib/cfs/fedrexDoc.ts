@@ -1,0 +1,244 @@
+import type { RksDoc, RksLine, RksTax } from '../pdf/templates/RksDocument'
+import type { RksReceipt } from '../pdf/templates/RksReceiptDocument'
+import { inWords } from './charges'
+
+/**
+ * Fedrex documents in the RKS design (Siddharth 21 Dec 2026: "format make something like rks's and put it in invoicing. sandesh sir liked the rks thing").
+ * The RKS layout (RksDocument / RksReceiptDocument) with Fedrex's logo, its coral + amber colours, its company details from Settings and a CFS box
+ * (job order, IGM, BE, BL, CHA, consignee, vessel) with the container table in place of the RKS Shipment box. Bank box is text only (no QR).
+ * Pure builders: every figure comes from the saved invoice, note, bill or receipts; nothing is worked out again here except the GST summary per rate.
+ */
+
+/** Fedrex logo colours: coral #FA6058 and amber #FAD068; a deeper coral carries text so it reads on white */
+export const FEDREX_PALETTE = { blue: '#C4372F', ink: '#2A1F1D', muted: '#6E625F', line: '#F0E4DF', box: '#EAD5CC', tint: '#FDEFE9', words: '#FFF6E0', chip: '#FDE7C0', terms: '#3E3431', faint: '#A1938F' }
+export const FEDREX_LOGO_SIZE: [number, number] = [150, 34]
+
+/** Head office and registered office when Settings has none typed yet (head office pin 400072, Siddharth 11 Dec). GSTIN, PAN and bank come from Settings only. */
+const HEAD_OFFICE = 'Head office: Crescent Business Square, Office No. 1009, 10th Floor, opp. Gundecha Enclave, Kherani Road, Saki Naka, Andheri (East), Mumbai 400072, Maharashtra'
+const REG_OFFICE = 'Registered office: A-304, Pratik Harmony, Plot No. 35, Sector 20, Kalamboli, Navi Mumbai, Raigad, Maharashtra 410218'
+
+export interface FedrexCompany {
+  legalName: string; headOffice: string; regOffice: string; email: string; gstin: string | null; pan: string | null; udyam: string | null
+  bankName: string; bankAccount: string; bankIfsc: string; logoUrl: string | null
+}
+
+/** Company details from Fedrex Settings (cfs_config, cfs_private); fallbacks for the addresses only. */
+export function fedrexCompany(cfg: Record<string, string>, priv: Record<string, string>, logoUrl: string | null): FedrexCompany {
+  const v = (k: string) => (priv[k] || cfg[k] || '').trim()
+  return {
+    legalName: v('legal_name') || 'FEDREX TERMINALS',
+    headOffice: v('head_office') ? `Head office: ${v('head_office')}` : HEAD_OFFICE,
+    regOffice: v('gst_address') ? `Registered office: ${v('gst_address')}` : REG_OFFICE,
+    email: v('email_accounts') || 'accounts@fedrexterminals.in',
+    gstin: v('gstin') || null, pan: v('pan') || null, udyam: v('udyam_no') || null,
+    bankName: v('bank_name'), bankAccount: v('bank_account'), bankIfsc: v('bank_ifsc'), logoUrl,
+  }
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100
+const dmy = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '')
+const words = (n: number) => inWords(n).replace(/^Rupees /, '').replace(/ Only$/, '') + ' Rupees Only'
+
+/** Terms printed on every Fedrex sales document (from the Fedrex Tax Invoice they used before, kept word for word in meaning). */
+export function fedrexTerms(c: FedrexCompany): string[] {
+  return [
+    `GSTIN: ${c.gstin ?? 'as per Settings'}${c.pan ? ` · PAN: ${c.pan}` : ''}${c.udyam ? ` · Udyam: ${c.udyam}` : ''}`,
+    `Payment by NEFT, RTGS, cheque or DD in favour of "${c.legalName.toUpperCase()}". Please quote the invoice number and send the payment advice to ${c.email}.`,
+    'This document is not a guarantee for the delivery of container or cargo. Delivery is strictly on completion of customs and other statutory formalities.',
+    'Storage is charged up to the date shown. If a container stays longer, the extra days are billed on a debit note before the NOC for gate pass.',
+    `Cargo and containers shall be adequately insured against all possible risks during transportation and storage. ${c.legalName} assumes no liability in this regard.`,
+    'If the invoice is not paid within the payment terms, interest at 18% p.a. may be charged from the date of the invoice.',
+    'Subject to Mumbai jurisdiction.',
+    'This is a system generated document and does not need a stamp or signature.',
+  ]
+}
+
+const bankBox = (c: FedrexCompany): [string, string][] | string =>
+  c.bankName || c.bankAccount ? [['Beneficiary', c.legalName.toUpperCase()], ['Bank', c.bankName || '-'], ['Account no.', c.bankAccount || 'as per Settings'], ['IFSC / RTGS', c.bankIfsc || '-']] : 'Bank details print once they are typed in Fedrex Settings.'
+
+export interface FxLine { description: string; sac: string | null; uom?: string | null; qty: number; rate: number; amount: number; gst_rate?: number | null; cgst?: number | null; sgst?: number | null; igst?: number | null; tariff_note?: string | null }
+
+/** Charge lines as the RKS table wants them; lines saved before 2440 (no split) get 18% worked out the old way. */
+export function fxLines(lines: FxLine[], mode: 'intra' | 'inter' | 'none'): RksLine[] {
+  return lines.map((l, i) => {
+    const amt = r2(Number(l.amount) || 0)
+    const rate = mode === 'none' ? 0 : Number(l.gst_rate ?? 18)
+    const has = (l.cgst ?? 0) + (l.sgst ?? 0) + (l.igst ?? 0) > 0
+    const cg = mode === 'intra' ? (has ? Number(l.cgst) : r2((amt * rate) / 200)) : 0
+    const sg = mode === 'intra' ? (has ? Number(l.sgst) : r2((amt * rate) / 200)) : 0
+    const ig = mode === 'inter' ? (has ? Number(l.igst) : r2((amt * rate) / 100)) : 0
+    return {
+      n: i + 1, name: l.description, sub: [l.tariff_note].filter((x): x is string => !!x && !/type the rate/i.test(x)), sac: l.sac ?? '996711', qty: Number(l.qty) || 0, uom: l.uom || 'NOS',
+      rate: Number(l.rate) || 0, cur: null, fcRate: 0, fx: 1, taxable: amt, gstRate: rate, cgst: cg, sgst: sg, igst: ig, amount: r2(amt + cg + sg + ig),
+    }
+  })
+}
+
+export function fxSummary(lines: RksLine[]): RksDoc['summary'] {
+  const m = new Map<number, RksDoc['summary'][number]>()
+  for (const l of lines) {
+    const e = m.get(l.gstRate) ?? { rate: l.gstRate, taxable: 0, cgst: 0, sgst: 0, igst: 0 }
+    e.taxable = r2(e.taxable + l.taxable); e.cgst = r2(e.cgst + l.cgst); e.sgst = r2(e.sgst + l.sgst); e.igst = r2(e.igst + l.igst)
+    m.set(l.gstRate, e)
+  }
+  return [...m.values()].sort((a, b) => a.rate - b.rate)
+}
+
+const taxOf = (mode: string): RksTax => (mode === 'inter' ? 'IGST' : mode === 'none' ? 'ZERO_RATED_LUT' : 'CGST_SGST')
+const stateCode = (gstin: string | null | undefined) => (gstin && /^\d{2}/.test(gstin) ? gstin.slice(0, 2) : null)
+
+export interface FxInvoice {
+  invoice_no: string; invoice_date: string; status: string; partner_code: string; proforma_no?: string | null; due_date?: string | null
+  customer_name: string; customer_gstin: string | null; customer_address: string | null; customer_state: string | null; customer_pan?: string | null; place_of_supply: string | null
+  gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; round_off?: number | null; total: number
+  rcm?: string | null; irn?: string | null; remarks?: string | null; payment_mode?: string | null
+  bl_no: string | null; cha_name?: string | null; consignee_name?: string | null; vessel?: string | null; line_name?: string | null; igm_no?: string | null; igm_date?: string | null; item_no?: string | null
+  boe_no?: string | null; boe_date?: string | null; item_desc?: string | null; jo_no?: string | null; jo_type?: string | null
+}
+export interface FxCont { container_no: string; size: string | null; cargo: string | null; scan_type: string | null; examine: string | null; weight: number | null; gate_in: string | null; storage_from: string | null; storage_to: string | null; total_days: number | null; storage_charges: number }
+export interface FxPartner { code: string; name: string; operator: string | null; address: string | null }
+
+function cfsBox(inv: Pick<FxInvoice, 'jo_no' | 'jo_type' | 'igm_no' | 'igm_date' | 'item_no' | 'boe_no' | 'boe_date' | 'bl_no' | 'vessel' | 'line_name' | 'cha_name' | 'consignee_name' | 'item_desc'>, partner: FxPartner | undefined) {
+  const j = (...p: (string | null | undefined)[]) => p.filter(Boolean).join(' · ')
+  return {
+    title: 'Job order and cargo',
+    rows: [
+      ['CFS', j(partner?.code, partner?.operator), 'Job order', j(inv.jo_no, inv.jo_type)],
+      ['IGM no. / date', j(inv.igm_no, dmy(inv.igm_date), inv.item_no ? `item ${inv.item_no}` : ''), 'BE no. / date', j(inv.boe_no, dmy(inv.boe_date))],
+      ['BL no.', inv.bl_no ?? '', 'Vessel', inv.vessel ?? ''],
+      ['CHA', inv.cha_name ?? '', 'Shipping line', inv.line_name ?? ''],
+      ['Consignee', inv.consignee_name ?? '', 'Cargo', inv.item_desc ?? ''],
+    ] as [string, string, string, string][],
+  }
+}
+
+function contTable(conts: FxCont[]): RksDoc['table'] {
+  if (!conts.length) return null
+  return {
+    title: 'Containers',
+    cols: [{ label: '#', w: 16 }, { label: 'Container', w: 70 }, { label: 'Size', w: 30 }, { label: 'Cargo', w: 36 }, { label: 'Scan', w: 40 }, { label: 'Exam', w: 52 }, { label: 'Weight', w: 44, right: true },
+      { label: 'Gate in', w: 48 }, { label: 'Storage from', w: 52 }, { label: 'Storage to', w: 50 }, { label: 'Days', w: 0, right: true }],
+    rows: conts.map((c, i) => [String(i + 1), c.container_no, c.size ?? '', c.cargo ?? '', c.scan_type ?? '', c.examine ?? '', c.weight != null ? Number(c.weight).toLocaleString('en-IN') : '', dmy(c.gate_in), dmy(c.storage_from), dmy(c.storage_to), c.total_days != null ? String(c.total_days) : '']),
+  }
+}
+
+function companyBlock(c: FedrexCompany): RksDoc['company'] {
+  return { legalName: c.legalName.toUpperCase(), addressLines: [c.headOffice, c.regOffice], gstin: c.gstin, pan: c.pan, cin: null, logoUrl: c.logoUrl }
+}
+
+/** A draft prints as the Proforma invoice, an issued one as the Tax invoice, a cancelled one with a CANCELLED mark. */
+export function fedrexInvoiceDoc(inv: FxInvoice, lines: FxLine[], conts: FxCont[], c: FedrexCompany, partner: FxPartner | undefined): RksDoc {
+  const pro = inv.status === 'draft'
+  const ls = fxLines(lines, inv.gst_mode)
+  const code = stateCode(inv.customer_gstin)
+  const pos = inv.place_of_supply || (inv.customer_state ? `${inv.customer_state}${code ? ` (${code})` : ''}` : '')
+  const taxNote = inv.gst_mode === 'intra' ? 'CGST + SGST apply' : inv.gst_mode === 'inter' ? 'IGST applies' : 'No GST'
+  const no = pro ? (inv.proforma_no || inv.invoice_no) : inv.invoice_no
+  const details: [string, string][] = [
+    [pro ? 'Proforma no.' : 'Invoice no.', no], ['Date', dmy(inv.invoice_date)], ['Place of supply', [pos, taxNote].filter(Boolean).join(' · ')],
+    ...(pro ? [['Tax invoice no.', inv.invoice_no] as [string, string]] : [['Reverse charge', inv.rcm || 'No'] as [string, string]]),
+    ['Due date', dmy(inv.due_date)], ['IRN', pro ? '' : (inv.irn ?? '')],
+  ]
+  const ro = Number(inv.round_off ?? 0)
+  const remarks = [inv.remarks].filter((x): x is string => !!x)
+  return {
+    title: pro ? 'PROFORMA INVOICE' : 'TAX INVOICE', sub: pro ? 'Not a tax invoice · for payment' : 'Original for recipient', watermark: inv.status === 'cancelled' ? 'CANCELLED' : pro ? 'PROFORMA' : null,
+    company: companyBlock(c),
+    partyLabel: 'Bill to', party: { name: inv.customer_name, address: inv.customer_address ?? '', gstin: inv.customer_gstin, state: inv.customer_state, stateCode: code },
+    detailsLabel: pro ? 'Proforma details' : 'Invoice details', details: details.filter(([, v]) => v),
+    docLabel: pro ? 'Proforma no.' : 'Invoice no.', docNo: no,
+    note: inv.status === 'cancelled' ? 'This invoice is cancelled.' : null,
+    ship: null, box: cfsBox(inv, partner), table: contTable(conts),
+    taxType: taxOf(inv.gst_mode), currency: 'INR', lines: ls, remarks,
+    summary: fxSummary(ls),
+    totals: { taxable: Number(inv.subtotal), cgst: Number(inv.cgst), sgst: Number(inv.sgst), igst: Number(inv.igst), roundOff: ro, grand: Number(inv.total) },
+    totalLabel: 'Total (INR)', chip: pro ? 'Proforma: the tax invoice follows once it is issued' : null,
+    words: words(Number(inv.total)),
+    bankTitle: 'Bank details for remittance', bank: bankBox(c),
+    terms: fedrexTerms(c), footLeft: `Please quote ${no} with every payment.`,
+    palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+  }
+}
+
+export interface FxNote {
+  kind: 'credit' | 'debit'; note_no: string; note_date: string; status: string; reason: string; party_name: string | null; party_gstin: string | null; party_address: string | null; party_state: string | null
+  place_of_supply: string | null; gst_mode: 'intra' | 'inter' | 'none'; amount: number; cgst: number; sgst: number; igst: number; total: number; remarks?: string | null
+}
+
+export function fedrexNoteDoc(n: FxNote, lines: FxLine[], against: { invoice_no: string; invoice_date: string } & Partial<FxInvoice> | null, c: FedrexCompany, partner: FxPartner | undefined): RksDoc {
+  const cn = n.kind === 'credit'
+  const ls = fxLines(lines, n.gst_mode)
+  const code = stateCode(n.party_gstin)
+  const details: [string, string][] = [[cn ? 'Credit note no.' : 'Debit note no.', n.note_no], ['Date', dmy(n.note_date)], ['Against invoice', against ? `${against.invoice_no} · ${dmy(against.invoice_date)}` : ''],
+    ['Place of supply', n.place_of_supply ?? ''], ['Status', n.status === 'approved' ? 'Approved' : n.status === 'rejected' ? 'Rejected' : 'Waiting for approval']]
+  return {
+    title: cn ? 'CREDIT NOTE' : 'DEBIT NOTE', sub: 'Original for recipient', watermark: n.status === 'pending' ? 'DRAFT' : n.status === 'rejected' ? 'REJECTED' : null,
+    company: companyBlock(c),
+    partyLabel: cn ? 'Credit to' : 'Debit to', party: { name: n.party_name ?? '', address: n.party_address ?? '', gstin: n.party_gstin, state: n.party_state, stateCode: code },
+    detailsLabel: cn ? 'Credit note details' : 'Debit note details', details: details.filter(([, v]) => v),
+    docLabel: cn ? 'Credit note no.' : 'Debit note no.', docNo: n.note_no, note: n.reason,
+    ship: null, box: against ? cfsBox({ ...against, jo_no: against.jo_no ?? null } as FxInvoice, partner) : null, table: null,
+    taxType: taxOf(n.gst_mode), currency: 'INR', lines: ls, remarks: [n.remarks].filter((x): x is string => !!x), summary: fxSummary(ls),
+    totals: { taxable: Number(n.amount), cgst: Number(n.cgst), sgst: Number(n.sgst), igst: Number(n.igst), roundOff: 0, grand: Number(n.total) },
+    totalLabel: cn ? 'Total credit (INR)' : 'Total debit (INR)', chip: cn ? 'Credit note: reduces the amount the customer owes us' : 'Debit note: adds to the amount the customer owes us',
+    words: words(Number(n.total)), bankTitle: 'Bank details for remittance', bank: cn ? 'The credit is adjusted against the next payment or refunded on request.' : bankBox(c),
+    terms: fedrexTerms(c), footLeft: null, palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+  }
+}
+
+export interface FxBill {
+  bill_no: string; bill_date: string; due_date: string | null; status?: string | null; vendor_name: string; gst_mode: 'intra' | 'inter' | 'none'
+  subtotal: number; cgst: number; sgst: number; igst: number; total: number; tds_section?: string | null; tds_rate?: number | null; tds_amount?: number | null; net_payable?: number | null; description?: string | null
+}
+export interface FxVendor { gstin: string | null; state: string | null; address?: string | null; bank_name?: string | null; bank_account?: string | null; bank_ifsc?: string | null }
+export interface FxBillLine { description: string; sac: string | null; qty: number; rate: number; amount: number; gst_rate: number; container_no?: string | null }
+
+/** Purchase invoice (vendor bill) for the internal record, RKS Purchase Invoice layout. */
+export function fedrexBillDoc(b: FxBill, lines: FxBillLine[], v: FxVendor | null, jo: Pick<FxInvoice, 'jo_no' | 'bl_no' | 'igm_no' | 'vessel' | 'consignee_name' | 'cha_name'> | null, c: FedrexCompany, partner: FxPartner | undefined): RksDoc {
+  const ls: RksLine[] = lines.map((l, i) => {
+    const amt = r2(Number(l.amount)); const rate = b.gst_mode === 'none' ? 0 : Number(l.gst_rate ?? 18); const tax = r2((amt * rate) / 100); const half = r2(tax / 2)
+    return { n: i + 1, name: l.description, sub: [l.container_no].filter((x): x is string => !!x), sac: l.sac ?? '', qty: Number(l.qty), uom: 'NOS', rate: Number(l.rate), cur: null, fcRate: 0, fx: 1, taxable: amt, gstRate: rate,
+      cgst: b.gst_mode === 'intra' ? half : 0, sgst: b.gst_mode === 'intra' ? r2(tax - half) : 0, igst: b.gst_mode === 'inter' ? tax : 0, amount: r2(amt + tax) }
+  })
+  const code = stateCode(v?.gstin)
+  const tdsAmt = Number(b.tds_amount ?? 0)
+  const status = b.status === 'approved' ? 'Approved' : b.status === 'rejected' ? 'Rejected' : 'Waiting for approval'
+  return {
+    title: 'PURCHASE INVOICE', sub: 'Vendor bill entry, for internal record', watermark: b.status === 'rejected' ? 'REJECTED' : null,
+    company: companyBlock(c),
+    partyLabel: 'Bill from (vendor)', party: { name: b.vendor_name, address: v?.address ?? '', gstin: v?.gstin ?? null, state: v?.state ?? null, stateCode: code },
+    detailsLabel: 'Purchase details', details: ([['Vendor inv. no.', b.bill_no], ['Bill date', dmy(b.bill_date)], ['Due date', dmy(b.due_date)], ['Status', status], ['Job order', jo?.jo_no ?? '']] as [string, string][]).filter(([, x]) => x),
+    docLabel: 'Vendor inv. no.', docNo: b.bill_no, note: b.description || null,
+    ship: null, box: jo ? { title: 'Job order', rows: [['CFS', partner?.code ?? '', 'Job order', jo.jo_no ?? ''], ['BL no.', jo.bl_no ?? '', 'IGM no.', jo.igm_no ?? ''], ['Consignee', jo.consignee_name ?? '', 'Vessel', jo.vessel ?? '']] } : null, table: null,
+    taxType: taxOf(b.gst_mode), currency: 'INR', lines: ls, remarks: [], summary: fxSummary(ls),
+    totals: { taxable: Number(b.subtotal), cgst: Number(b.cgst), sgst: Number(b.sgst), igst: Number(b.igst), roundOff: 0, grand: Number(b.total) },
+    totalLabel: tdsAmt > 0 ? 'Invoice total (INR)' : 'Total payable (INR)', chip: 'Purchase: amount we owe the vendor',
+    tds: tdsAmt > 0 ? { label: `TDS ${b.tds_section ?? ''} (${Number(b.tds_rate ?? 0)}%)`.replace('  ', ' '), amount: tdsAmt, net: Number(b.net_payable ?? b.total - tdsAmt), netLabel: 'Net payable (INR)' } : null,
+    words: words(Number(tdsAmt > 0 ? b.net_payable ?? b.total : b.total)),
+    bankTitle: 'Vendor bank details for payment', bank: v?.bank_account ? [['Bank', v.bank_name ?? ''], ['Account no.', v.bank_account], ['IFSC', v.bank_ifsc ?? '']] : 'Taken from the vendor record',
+    terms: ['Entered for the internal record. The bill is paid only after it is approved.', 'TDS is deducted as shown above and deposited under the section named.', 'Payment goes to the vendor bank account on the vendor record only.'], footLeft: null, palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+  }
+}
+
+export const FEDREX_RECEIPT_TERMS = [
+  'This receipt is valid only once the payment is credited to our bank account. A cheque payment is subject to realisation.',
+  'TDS shown on this receipt is accepted subject to the credit appearing in our Form 26AS. If it does not appear, that amount stays payable by the customer.',
+  'This receipt covers only the Tax Invoice named above. It does not settle any other invoice or charge on the job order.',
+  'Please check the details and tell us of any difference within 7 days of the receipt date.',
+  'Subject to Mumbai jurisdiction.',
+]
+
+export function fedrexReceiptDoc(receiptNo: string, receiptDate: string, inv: FxInvoice & { jo_no?: string | null }, pays: { received_on: string; mode: string; reference: string | null; amount: number; tds_amount: number }[], c: FedrexCompany): RksReceipt {
+  const received = r2(pays.reduce((a, p) => a + Number(p.amount), 0))
+  return {
+    title: 'PAYMENT RECEIPT', sub: 'Original for customer', watermark: null,
+    company: companyBlock(c),
+    party: { name: inv.customer_name, address: inv.customer_address ?? '', gstin: inv.customer_gstin, state: inv.customer_state, stateCode: stateCode(inv.customer_gstin) },
+    receiptNo, receiptDate: dmy(receiptDate), invoiceNo: inv.invoice_no, invoiceDate: dmy(inv.invoice_date), booking: inv.jo_no ?? '', hbl: inv.bl_no ?? '', currency: 'INR',
+    invoiceTotal: Number(inv.total),
+    payments: pays.map((p, i) => ({ n: i + 1, date: dmy(p.received_on), mode: p.mode, reference: p.reference ?? '', amount: Number(p.amount), tds: Number(p.tds_amount) })),
+    words: words(received),
+    confirm: `We confirm receipt of the payments above against Tax Invoice ${inv.invoice_no} dated ${dmy(inv.invoice_date)}.`,
+    terms: FEDREX_RECEIPT_TERMS, footLeft: null, logoSize: FEDREX_LOGO_SIZE, palette: FEDREX_PALETTE, refLabels: ['Job order', 'BL no.'],
+  }
+}

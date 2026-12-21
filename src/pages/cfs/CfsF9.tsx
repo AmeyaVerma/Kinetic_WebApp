@@ -31,11 +31,31 @@ export function CfsApprovalsPage() {
     <>
       <PageHeader title="Approvals" subtitle="Requests that need an Admin." />
       <ErrorLine msg={err ?? rows.error} />
+      <BillsAndMastersToDecide />
       <Table head={['Request', 'Reason', 'By', 'When', 'Status', '']} loading={rows.loading} empty="Nothing to approve.">
         {rows.rows.map((a) => <Tr key={a.id}><Td bold>{a.title}</Td><Td>{a.reason}</Td><Td>{a.requested_by_name}</Td><Td>{fmtDT(a.created_at)}</Td><Td><Chip tone={a.status === 'approved' ? 'green' : a.status === 'rejected' ? 'red' : 'amber'}>{a.status}</Chip></Td>
           <Td>{a.status === 'pending' && can('cfs.approvals.use') && <div className="flex gap-1"><Button size="sm" onClick={() => decide(a, 'approved')}>Approve</Button><Button size="sm" variant="secondary" onClick={() => decide(a, 'rejected')}>Reject</Button></div>}</Td></Tr>)}
       </Table>
     </>
+  )
+}
+
+/** 2440 (RKS way): purchase bills waiting for approval and new master entries an Admin looks at, beside the other requests. */
+function BillsAndMastersToDecide() {
+  const nav = useNavigate(); const can = useCan()
+  const bills = useRows<{ id: string; bill_no: string; vendor_name: string; total: number; created_by_name: string | null; status: string | null; bill_date: string }>('cfs_bills', { build: (q) => q.eq('status', 'entered'), limit: 500 })
+  const seen = ['cfs_customers', 'cfs_vendors', 'cfs_parties', 'cfs_lines', 'cfs_vessels', 'cfs_charges'].map((t) => ({ t, r: useRows<{ id: string }>(t, { select: 'id', build: (q) => q.eq('review_status', 'review'), limit: 1000 }) })) // eslint-disable-line react-hooks/rules-of-hooks
+  const tabOf: Record<string, [string, string]> = { cfs_customers: ['customers', 'customers'], cfs_vendors: ['vendors', 'vendors'], cfs_parties: ['parties', 'CHAs, shippers, consignees'], cfs_lines: ['lines', 'shipping lines'], cfs_vessels: ['vessels', 'vessels'], cfs_charges: ['charges', 'charges'] }
+  const rev = seen.filter((x) => x.r.rows.length)
+  if (!bills.rows.length && !rev.length) return null
+  return (
+    <div className="mb-5 grid gap-4 lg:grid-cols-2">
+      {bills.rows.length > 0 && can('cfs.bills.view') && <Card title="Purchase bills to approve" right={`${bills.rows.length}`} pad={false}>
+        <Table head={['Bill', 'Vendor', 'Total', 'By']}>{bills.rows.map((b) => <Tr key={b.id} onClick={() => nav('/cfs/bills')}><Td bold>{b.bill_no}</Td><Td>{b.vendor_name}</Td><Td right>{inr(b.total)}</Td><Td>{b.created_by_name}</Td></Tr>)}</Table></Card>}
+      {rev.length > 0 && <Card title="New master entries to look at">
+        <ul className="space-y-1 text-[13.5px]">{rev.map((x) => <li key={x.t}><button type="button" className="font-medium text-accent hover:underline" onClick={() => nav(`/cfs/masters?tab=${tabOf[x.t][0]}`)}>{x.r.rows.length} new {tabOf[x.t][1]}</button></li>)}</ul>
+        <p className="mt-2 text-[12.5px] text-mut">Added by staff and usable already. Approve or decline them in Masters.</p></Card>}
+    </div>
   )
 }
 
