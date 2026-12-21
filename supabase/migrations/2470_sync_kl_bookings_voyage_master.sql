@@ -165,7 +165,7 @@ create trigger zz_kl_voyage_to_bookings after update on public.vessel_voyages
 -- AFTER UPDATE OF name on vessels: open NVOCC bookings and freight jobs on the vessel show the new name.
 create or replace function public.sync_vessel_name()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
-declare r record; v_prev text;
+declare p_key_change text := coalesce(current_setting('app.key_change', true), ''); p_lifecycle_apply text := coalesce(current_setting('app.lifecycle_apply', true), ''); r record; v_prev text;
 begin
   if new.name is not distinct from old.name then return null; end if;
   v_prev := coalesce(current_setting('app.kl_voyage_push', true), '');
@@ -185,8 +185,8 @@ begin
     exception when others then null;  -- a locked booking keeps its old name; the rename itself never fails
     end;
   end loop;
-  perform set_config('app.key_change', '', true);
-  perform set_config('app.lifecycle_apply', '', true);
+  perform set_config('app.key_change', p_key_change, true);
+  perform set_config('app.lifecycle_apply', p_lifecycle_apply, true);
   return null;
 end $$;
 

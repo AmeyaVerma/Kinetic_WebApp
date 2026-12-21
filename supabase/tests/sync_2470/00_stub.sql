@@ -114,3 +114,18 @@ create trigger agent_party_link_trg before insert on public.agents for each row 
 -- like assign_party_code
 create or replace function public.assign_party_code() returns trigger language plpgsql as $$ begin new.code := coalesce(new.code, 'P' || substr(new.id::text, 1, 6)); return new; end $$;
 create trigger a00_assign_party_code before insert on public.parties for each row execute function public.assign_party_code();
+
+-- Key dates and lifecycle ticks (for 2474)
+alter table public.ff_shipments add column if not exists booking_type text;
+do $$ declare c text; begin
+  foreach c in array array['dsr_booking_request_sent','dsr_booking_confirmed','dsr_si_draft','dsr_si_confirmed','dsr_blfinal_confirmed','dsr_on_board','dsr_actual_arrival','dsr_cfs_nomination','dsr_odex','dsr_port_out','dsr_empty_dropoff','dsr_empty_pickup','dsr_bl_draft','dsr_bl_confirm'] loop
+    execute format('alter table public.ff_shipments add column if not exists %I date', c); end loop; end $$;
+create table if not exists public.lifecycle_steps (id uuid primary key default gen_random_uuid(), tenant_id uuid, direction text, code text, name text);
+create table if not exists public.ff_lifecycle_ticks (id uuid primary key default gen_random_uuid(), tenant_id uuid, ff_shipment_id uuid, step_id uuid, done_on date, unticked_at timestamptz, skipped boolean default false);
+create or replace function public.ff_keydate_code(p_type text, p_col text) returns text language sql immutable as $$
+  select case when p_type = 'Import' then case p_col when 'dsr_on_board' then 'imp_on_board' when 'dsr_actual_arrival' then 'imp_discharged' end
+              when p_type = 'Export' then case p_col when 'dsr_on_board' then 'exp_sailed' when 'dsr_bl_confirm' then 'exp_bl_approved' end end $$;
+-- a tick guard like guard_key_edit: refuses staff unless lifecycle_apply is on
+create or replace function public.guard_tick_test() returns trigger language plpgsql as $$
+begin if auth.uid() is not null and coalesce(current_setting('app.lifecycle_apply', true), '') <> '1' and tg_op = 'UPDATE' then raise exception 'guard: tick'; end if; return new; end $$;
+create trigger a0_guard_tick_test before update on public.ff_lifecycle_ticks for each row execute function public.guard_tick_test();

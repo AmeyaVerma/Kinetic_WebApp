@@ -32,6 +32,13 @@ delete from public.parties p where p.id in (select id from public._sync2479_part
    and not exists (select 1 from public.agents a where a.party_id = p.id)
    and not exists (select 1 from public.invoices i where i.party_id = p.id);
 
+do $$ declare r record; begin
+  perform set_config('app.keydate_tick_sync', '1', true); perform set_config('app.key_change', '1', true); perform set_config('app.lifecycle_apply', '1', true);
+  for r in select * from public._sync2479_keydates loop
+    execute format('update public.ff_shipments set %I = null where id = $1', r.col) using r.ff_shipment_id;
+  end loop;
+end $$;
+drop table public._sync2479_keydates;
 drop table public._sync2479_containers, public._sync2479_bookings, public._sync2479_vessels_before, public._sync2479_voyages_before,
            public._sync2479_box_rows, public._sync2479_agents, public._sync2479_parties_added;
 commit;

@@ -10,6 +10,8 @@
 --      allocation on the latest booking that lists it, and that booking as its current booking. Every other listing is a released
 --      allocation ("history_backfill"), so the old bookings no longer block the box from a new booking.
 --   D) Kinetic agents get their party: an existing party of the same name, else a new one with the role Agent.
+--   E) RKS and Kinetic freight jobs: a blank Key date takes the date of its ticked lifecycle step (40 on 21 Dec). Where both are set and
+--      differ (14), both stay as they are; the next edit of either brings them in sync (2474).
 begin;
 
 -- Backups
@@ -22,6 +24,7 @@ create table if not exists public._sync2479_voyages_before (id uuid primary key)
 create table if not exists public._sync2479_box_rows (id uuid primary key);
 create table if not exists public._sync2479_agents as select id, party_id from public.agents where false;
 create table if not exists public._sync2479_parties_added (id uuid primary key);
+create table if not exists public._sync2479_keydates (ff_shipment_id uuid, col text, primary key (ff_shipment_id, col));
 
 insert into public._sync2479_containers
   select id, port, current_port, depot, current_depot_id, status, fleet_status, current_booking_id from public.containers
@@ -112,6 +115,31 @@ begin
       raise notice 'Agent % was not linked: %', a.name, sqlerrm;  -- left for the Agents page
     end;
   end loop;
+end $$;
+
+-- E) Blank Key dates from ticks (the tick trigger is switched off: the dates are written here directly)
+do $$
+declare r record;
+begin
+  perform set_config('app.keydate_tick_sync', '1', true);
+  perform set_config('app.key_change', '1', true);
+  perform set_config('app.lifecycle_apply', '1', true);
+  for r in select s.id, public.ff_keydate_col(s.booking_type, st.code) as col, min(t.done_on) as d
+             from public.ff_lifecycle_ticks t
+             join public.lifecycle_steps st on st.id = t.step_id
+             join public.ff_shipments s on s.id = t.ff_shipment_id and s.deleted_at is null
+            where t.unticked_at is null and not coalesce(t.skipped, false) and t.done_on is not null
+              and public.ff_keydate_col(s.booking_type, st.code) is not null
+            group by 1, 2 loop
+    begin
+      execute format('update public.ff_shipments set %1$I = $1 where id = $2 and %1$I is null', r.col) using r.d, r.id;
+      if found then insert into public._sync2479_keydates values (r.id, r.col) on conflict do nothing; end if;
+    exception when others then raise notice 'Key date % on % not filled: %', r.col, r.id, sqlerrm;
+    end;
+  end loop;
+  perform set_config('app.keydate_tick_sync', '', true);
+  perform set_config('app.key_change', '', true);
+  perform set_config('app.lifecycle_apply', '', true);
 end $$;
 
 commit;

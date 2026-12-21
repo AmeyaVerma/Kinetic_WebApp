@@ -27,11 +27,19 @@ insert into ff_shipments (id, tenant_id, ref, vessel_id, voyage_id, workflow_sta
 \i ../../migrations/2471_sync_kl_fleet_and_booking_boxes.sql
 \i ../../migrations/2472_sync_master_renames.sql
 \i ../../migrations/2473_sync_fedrex_job_order_masters.sql
+\i ../../migrations/2474_sync_rks_keydates_ticks.sql
 \echo == apply again (must be safe to re-run)
 \i ../../migrations/2470_sync_kl_bookings_voyage_master.sql
 \i ../../migrations/2471_sync_kl_fleet_and_booking_boxes.sql
 \i ../../migrations/2472_sync_master_renames.sql
 \i ../../migrations/2473_sync_fedrex_job_order_masters.sql
+\i ../../migrations/2474_sync_rks_keydates_ticks.sql
+-- a ticked on-board step with a blank Key date on an RKS job (for backfill E)
+insert into lifecycle_steps (id, code) values ('00000000-0000-0000-0000-0000000006a1', 'exp_sailed');
+insert into ff_shipments (id, tenant_id, ref, booking_type) values ('00000000-0000-0000-0000-0000000006b1', :rks, 'RKS-E', 'Export');
+alter table ff_lifecycle_ticks disable trigger user;
+insert into ff_lifecycle_ticks (ff_shipment_id, step_id, done_on) values ('00000000-0000-0000-0000-0000000006b1', '00000000-0000-0000-0000-0000000006a1', '2026-12-05');
+alter table ff_lifecycle_ticks enable trigger user;
 \echo == backfill 2479
 \i ../../migrations/2479_sync_backfill.sql
 
@@ -49,6 +57,7 @@ insert into r (test, ok) select 'C2 c2 on 001 is released history', exists (sele
 insert into r (test, ok) select 'C3 c1 history on 001, not live', not exists (select 1 from booking_containers where container_id = '00000000-0000-0000-0000-0000000000c1' and released_at is null);
 insert into r (test, ok) select 'C4 booking lists unchanged by the backfill', (select container_nos from bookings where booking_ref = 'KLNVO2627000001') = '{KLCU1000001,KLCU1000002}';
 -- D: agent linked to a new party
+insert into r (test, ok) select 'E1 blank Key date filled from the tick', dsr_on_board = '2026-12-05' from ff_shipments where ref = 'RKS-E';
 insert into r (test, ok) select 'D1 Kinetic agent got a party', party_id is not null and exists (select 1 from parties p where p.id = a.party_id and 'Agent' = any (p.roles)) from agents a where a.name = 'GULF LINES LLC';
 
 -- Live behaviour as a staff user (auth.uid set; master inserts need the apply setting)
@@ -113,8 +122,10 @@ select count(*) filter (where not ok or ok is null) as failures from r;
 
 \echo == undo 2479 then 2473 2472 2471 2470
 \i ../../migrations/2479_undo.sql
+\i ../../migrations/2474_undo.sql
 \i ../../migrations/2473_undo.sql
 \i ../../migrations/2472_undo.sql
 \i ../../migrations/2471_undo.sql
 \i ../../migrations/2470_undo.sql
 select 'undo: c1 port back to JEBEL ALI' as check, port = 'JEBEL ALI' from containers where container_no = 'KLCU1000001';
+select 'undo: E1 Key date blank again' as check, dsr_on_board is null from ff_shipments where ref = 'RKS-E';

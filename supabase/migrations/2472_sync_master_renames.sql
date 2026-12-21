@@ -27,7 +27,7 @@ returns text language sql immutable as $$
 -- Parties
 create or replace function public.sync_party_rename()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
-declare r record; o_names text[]; v_new text;
+declare p_key_change text := coalesce(current_setting('app.key_change', true), ''); p_lifecycle_apply text := coalesce(current_setting('app.lifecycle_apply', true), ''); r record; o_names text[]; v_new text;
 begin
   if (new.legal_name, new.display_name) is not distinct from (old.legal_name, old.display_name) then return null; end if;
   o_names := array_remove(array[old.legal_name, old.display_name], null);
@@ -72,8 +72,8 @@ begin
     exception when others then null;
     end;
   end loop;
-  perform set_config('app.key_change', '', true);
-  perform set_config('app.lifecycle_apply', '', true);
+  perform set_config('app.key_change', p_key_change, true);
+  perform set_config('app.lifecycle_apply', p_lifecycle_apply, true);
 
   -- Draft invoices
   for r in select id from public.invoices
@@ -118,7 +118,7 @@ create trigger zz_sync_party_gstin after update of gstin on public.parties
 -- Ports
 create or replace function public.sync_port_rename()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
-declare r record;
+declare p_key_change text := coalesce(current_setting('app.key_change', true), ''); p_lifecycle_apply text := coalesce(current_setting('app.lifecycle_apply', true), ''); r record;
 begin
   if new.name is not distinct from old.name then return null; end if;
   for r in select id from public.bookings
@@ -145,8 +145,8 @@ begin
     exception when others then null;
     end;
   end loop;
-  perform set_config('app.key_change', '', true);
-  perform set_config('app.lifecycle_apply', '', true);
+  perform set_config('app.key_change', p_key_change, true);
+  perform set_config('app.lifecycle_apply', p_lifecycle_apply, true);
   return null;
 end $$;
 
@@ -157,7 +157,7 @@ create trigger zz_sync_port_rename after update of name on public.sea_ports
 -- Lines
 create or replace function public.sync_line_rename()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
-declare r record;
+declare p_key_change text := coalesce(current_setting('app.key_change', true), ''); p_lifecycle_apply text := coalesce(current_setting('app.lifecycle_apply', true), ''); r record;
 begin
   if new.name is not distinct from old.name then return null; end if;
   for r in select id from public.bookings
@@ -181,8 +181,8 @@ begin
     exception when others then null;
     end;
   end loop;
-  perform set_config('app.key_change', '', true);
-  perform set_config('app.lifecycle_apply', '', true);
+  perform set_config('app.key_change', p_key_change, true);
+  perform set_config('app.lifecycle_apply', p_lifecycle_apply, true);
   return null;
 end $$;
 
@@ -193,7 +193,7 @@ create trigger zz_sync_line_rename after update of name on public.lines
 -- Agents: freight jobs show the agent's new name.
 create or replace function public.sync_agent_rename()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
-declare r record;
+declare p_key_change text := coalesce(current_setting('app.key_change', true), ''); p_lifecycle_apply text := coalesce(current_setting('app.lifecycle_apply', true), ''); r record;
 begin
   if new.name is not distinct from old.name then return null; end if;
   perform set_config('app.key_change', '1', true);
@@ -206,8 +206,8 @@ begin
     exception when others then null;
     end;
   end loop;
-  perform set_config('app.key_change', '', true);
-  perform set_config('app.lifecycle_apply', '', true);
+  perform set_config('app.key_change', p_key_change, true);
+  perform set_config('app.lifecycle_apply', p_lifecycle_apply, true);
   return null;
 end $$;
 

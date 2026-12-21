@@ -42,3 +42,7 @@ union all select 'D Kinetic agents to link to a party', count(*) from public.age
 union all select 'D   of which a party of that name exists', count(*) from public.agents a
  where a.tenant_id = '346b813c-572d-487a-ba55-e800f04753fd' and a.party_id is null
    and exists (select 1 from public.parties p where p.tenant_id = a.tenant_id and p.merged_into is null and upper(btrim(a.name)) in (upper(btrim(p.legal_name)), upper(btrim(p.display_name))));
+-- E (needs 2474 for ff_keydate_col; before 2474 read the ff_keydate_code mapping by hand)
+-- select count(*) from ff_lifecycle_ticks t join lifecycle_steps st on st.id = t.step_id join ff_shipments s on s.id = t.ff_shipment_id
+--  where t.unticked_at is null and not t.skipped and public.ff_keydate_col(s.booking_type, st.code) is not null
+--    and (to_jsonb(s) ->> public.ff_keydate_col(s.booking_type, st.code)) is null;
