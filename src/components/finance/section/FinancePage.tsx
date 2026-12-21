@@ -86,7 +86,7 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
 function ReportsRoute({ children }: { children: ReactNode }) {
   const a = useFinanceAccess()
   const { search } = useLocation()
-  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2441) */
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
   if (!finReportKeys(rks).some((k) => a.see(reportStem(k)))) return <Navigate to={{ pathname: firstFinancePath(a, finReportKeys(rks), rks) ?? '/home', search }} replace />
   return <>{children}</>
 }
@@ -95,7 +95,7 @@ export function FinancePage() {
   const a = useFinanceAccess()
   const { full } = a
   const { pathname } = useLocation()
-  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2441) */
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
   const rksOnly = useCompanyKind() === 'rks' // the agent SOA stays at Kinetic
   const show = useMenuShow()
   const head = useRksPageTitle()
@@ -172,7 +172,7 @@ export function FinancePage() {
 function useMenuShow(): (path: string) => boolean {
   const a = useFinanceAccess()
   const zoho = useZohoBooksAccess()
-  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2441) */
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
   return (path) => path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
     : path === 'line-freight' ? rks && a.full
     : path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
@@ -238,5 +238,5 @@ export function FinanceSection() {
 
 /** RKS: the saved, auto-refreshing feed. Every other company: the live read, unchanged. */
 function BankPage() {
-  return useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2441) */ ? <BankFeed /> : <BankZoho />
+  return useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */ ? <BankFeed /> : <BankZoho />
 }

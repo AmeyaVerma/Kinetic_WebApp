@@ -13,7 +13,7 @@ import { logExport } from '../../lib/exportLog'
  * of Paid ("button should be at the right of paid"). The database checks the same again and gives the receipt its number.
  */
 export function MakeReceiptButton({ invoiceId, docKind, status, compact = false }: { invoiceId: string; docKind: string | null | undefined; status: string | null | undefined; compact?: boolean }) {
-  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec; SQL 2440 gives it KLR receipt numbers)
+  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec; SQL 2600 gives it KLR receipt numbers)
   const access = useAccess(); const adminView = useIsAdminView()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')

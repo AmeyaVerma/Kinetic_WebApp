@@ -1,4 +1,4 @@
--- Proof for 2440 (read only). Every row should say ok.
+-- Proof for 2600 (read only). Every row should say ok.
 select 'helper: RKS and Kinetic on, Fedrex off' as check,
   case when bool_and(case when t.name ilike 'rks%' or public.kl_tenant(t.id) then public._rks_pay_rules(t.id) else not public._rks_pay_rules(t.id) end)
        then 'ok' else 'FAIL' end as result
@@ -18,4 +18,4 @@ select 'Kinetic prefix is KL, RKS prefix is RKS',
        then 'ok' else 'FAIL' end
 from public.tenants t
 union all
-select 'backup holds the 10 old definitions', case when (select count(*) from public._kl_2440_backup) = 10 then 'ok' else 'FAIL' end;
+select 'backup holds the 10 old definitions', case when (select count(*) from public._kl_2600_backup) = 10 then 'ok' else 'FAIL' end;

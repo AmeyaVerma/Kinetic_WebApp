@@ -1,4 +1,4 @@
--- 2440 (Siddharth, 21 Dec: "make Kinetic match RKS in full ... invoicing, receipts"): Kinetic takes payments the RKS way.
+-- 2600 (Siddharth, 21 Dec: "make Kinetic match RKS in full ... invoicing, receipts"): Kinetic takes payments the RKS way.
 -- NOT RUN. Written on the side branch claude/kinetic-rks-parity-21dec; run only on Siddharth's yes, before that branch's
 -- receipts screens go live (the branch opens the RKS Paid sidebar, Make Receipt and pay-first at Kinetic; without this they are refused).
 --
@@ -13,7 +13,7 @@
 -- Kinetic's invoice numbers (KLINV...), its NVOCC docs-missing check (1750) and the RKS invoice numbers are untouched.
 --
 -- How: each listed function is re-created from its live definition with the RKS-only test swapped for _rks_pay_rules(tenant),
--- which is true for RKS and for Kinetic. The live definitions are first copied to _kl_2440_backup, which 2440_undo.sql puts back.
+-- which is true for RKS and for Kinetic. The live definitions are first copied to _kl_2600_backup, which 2600_undo.sql puts back.
 -- Every swap must change the function, or the whole script stops and nothing is changed.
 
 begin;
@@ -25,8 +25,8 @@ $$;
 revoke all on function public._rks_pay_rules(uuid) from public, anon;
 grant execute on function public._rks_pay_rules(uuid) to authenticated;
 
-create table if not exists public._kl_2440_backup (fn text primary key, def text not null, saved_at timestamptz not null default now());
-revoke all on public._kl_2440_backup from public, anon, authenticated;
+create table if not exists public._kl_2600_backup (fn text primary key, def text not null, saved_at timestamptz not null default now());
+revoke all on public._kl_2600_backup from public, anon, authenticated;
 
 do $$
 declare
@@ -36,27 +36,27 @@ declare
 begin
   foreach f in array fns loop
     select count(*) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = f;
-    if n <> 1 then raise exception '2440: expected one function %, found %', f, n; end if;
+    if n <> 1 then raise exception '2600: expected one function %, found %', f, n; end if;
     select p.oid into v_oid from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = f;
     v_old := pg_get_functiondef(v_oid);
-    insert into public._kl_2440_backup (fn, def) values (f, v_old) on conflict (fn) do nothing; -- a re-run keeps the first copy
+    insert into public._kl_2600_backup (fn, def) values (f, v_old) on conflict (fn) do nothing; -- a re-run keeps the first copy
     v_new := replace(replace(v_old, 'public._rks_tenant(', 'public._rks_pay_rules('), 'public.is_rks_tenant(', 'public._rks_pay_rules(');
     if f = '_rks_receipt_blocker' then
       v_new := replace(v_new, 'Receipts are made for RKS invoices only.', 'Receipts are made for RKS and Kinetic invoices only.');
     end if;
     if f = 'rks_make_receipt' then
       -- Kinetic's own receipt series: KLR2627001 (RKS stays RKSR2627001); the per-company sequence was already per tenant
-      if position('''RKSR'' || v_fy' in v_new) = 0 then raise exception '2440: receipt number pattern not found in rks_make_receipt'; end if;
+      if position('''RKSR'' || v_fy' in v_new) = 0 then raise exception '2600: receipt number pattern not found in rks_make_receipt'; end if;
       v_new := replace(v_new, '''RKSR'' || v_fy', 'public._doc_prefix(inv.tenant_id) || ''R'' || v_fy');
     end if;
-    if v_new = v_old then raise exception '2440: % did not change (its RKS test is not where 2440 expects it)', f; end if;
+    if v_new = v_old then raise exception '2600: % did not change (its RKS test is not where 2600 expects it)', f; end if;
     execute v_new;
   end loop;
 end $$;
 
 -- Kinetic must be a Kinetic-rules company, or nothing above reaches it
 do $$ begin
-  if not exists (select 1 from public.tenants t where public.kl_tenant(t.id)) then raise exception '2440: no company has kinetic_rules on'; end if;
+  if not exists (select 1 from public.tenants t where public.kl_tenant(t.id)) then raise exception '2600: no company has kinetic_rules on'; end if;
 end $$;
 
 commit;

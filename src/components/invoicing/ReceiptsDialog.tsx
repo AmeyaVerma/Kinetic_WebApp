@@ -39,7 +39,7 @@ const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
 /** 1611 (RKS, 19 Dec 2026): on RKS every Paid / Receipts button opens the Paid sidebar (with or without TDS); other companies keep this dialog.
-    Kinetic too from 21 Dec (Siddharth: match RKS). Needs SQL 2440 on the database first, or the sidebar's saves are refused at Kinetic. */
+    Kinetic too from 21 Dec (Siddharth: match RKS). Needs SQL 2600 on the database first, or the sidebar's saves are refused at Kinetic. */
 export function ReceiptsDialog(props: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
   return useCompanyKind() !== 'fedrex' ? <RksPaidSidebar {...props} /> : <ReceiptsModal {...props} />
 }
