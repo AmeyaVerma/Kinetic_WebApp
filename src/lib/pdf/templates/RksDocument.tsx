@@ -41,7 +41,11 @@ export interface RksDoc {
   docLabel: string
   docNo: string
   note: string | null
-  ship: { mode: string; hbl: string; shipper: string; consignee: string; vesselVoyage: string; containers: string; pol: string; pod: string; fpod: string; containerNos: string } | null
+  ship: {
+    mode: string; hbl: string; shipper: string; consignee: string; vesselVoyage: string; containers: string; pol: string; pod: string; fpod: string; containerNos: string
+    /** RKS sales documents (21 Dec): the booking's POL ETD and POD ETA, already formatted, printed beside POL and POD; blank or missing prints nothing extra */
+    polEtd?: string; podEta?: string
+  } | null
   taxType: RksTax
   currency: string
   lines: RksLine[]
@@ -108,6 +112,20 @@ function columns(d: RksDoc): Col[] {
 }
 const PADH = 3.5
 
+/**
+ * The Shipment box rows (label, value, label, value). RKS sales documents (21 Dec) add the booking's POL ETD and POD ETA beside
+ * POL and POD ("NHAVA SHEVA, IN · ETD 26/12/2026") instead of a row of their own, so the box stays the same height and an
+ * invoice that fitted on one page still does; a missing date leaves the port alone.
+ */
+function shipRows(s: NonNullable<RksDoc['ship']>): [string, string, string, string][] {
+  const withDate = (port: string, tag: string, date: string | undefined) => (date ? [port || '-', `${tag} ${date}`].join(' · ') : port)
+  return [
+    ['Mode', s.mode, 'HBL No.', s.hbl], ['Shipper', s.shipper, 'Vessel / voyage', s.vesselVoyage], ['Consignee', s.consignee, 'Containers', s.containers],
+    ['POL', withDate(s.pol, 'ETD', s.polEtd), 'POD', withDate(s.pod, 'ETA', s.podEta)],
+    ['FPOD', s.fpod, 'Container nos.', s.containerNos],
+  ]
+}
+
 // ---------- height estimates (points), used to cut pages ----------
 const LH = 1.32
 /** Row padding, top and bottom: the tight layout (used only when it saves a page) keeps less. */
@@ -133,7 +151,7 @@ function topH(d: RksDoc): number {
   if (d.ship) {
     const s = d.ship
     const vw = (CW - 16 - 48 - 66 - 8) / 2
-    const rows = [[s.mode, s.hbl], [s.shipper, s.vesselVoyage], [s.consignee, s.containers], [s.pol, s.pod], [s.fpod, s.containerNos]]
+    const rows = shipRows(s).map(([, l, , r]) => [l, r])
     ship = 7 + 12 + 10 + rows.reduce((a, [l, r]) => a + Math.max(nLines(l || '-', vw, 8.4), nLines(r || '-', vw, 8.4)) * 8.4 * LH + 0.6, 0)
   }
   // measured against rendered PDFs (17 Dec 2026): the parts above add up about 6 pt more than the page takes
@@ -352,7 +370,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
       {d.ship ? (() => {
         const s = d.ship
         const vw = (CW - 16 - 48 - 66 - 8) / 2
-        const rows: [string, string, string, string][] = [['Mode', s.mode, 'HBL No.', s.hbl], ['Shipper', s.shipper, 'Vessel / voyage', s.vesselVoyage], ['Consignee', s.consignee, 'Containers', s.containers], ['POL', s.pol, 'POD', s.pod], ['FPOD', s.fpod, 'Container nos.', s.containerNos]]
+        const rows = shipRows(s)
         return (
           <View style={{ ...box, marginTop: gap }}>
             {lbl('Shipment')}

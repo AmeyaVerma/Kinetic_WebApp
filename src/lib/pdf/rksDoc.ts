@@ -45,7 +45,8 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
     details: details.filter(([, v]) => v),
     docLabel: cn ? 'Credit note no.' : dn ? 'Debit note no.' : 'Invoice no.', docNo: s.details.number,
     note: note?.reason || null,
-    ship: s.rks,
+    // POL ETD / POD ETA print on RKS's own documents only (21 Dec); Kinetic's stay as they were
+    ship: s.rks && !/^rks/i.test(s.company.legalName) ? { ...s.rks, polEtd: undefined, podEta: undefined } : s.rks,
     taxType: s.taxType as RksTax, currency: s.currency, lines, remarks,
     summary: summaryOf(lines),
     totals: { taxable: s.totals.taxable, cgst: s.totals.cgst, sgst: s.totals.sgst, igst: s.totals.igst, roundOff: s.totals.roundOff, grand: s.totals.grand },

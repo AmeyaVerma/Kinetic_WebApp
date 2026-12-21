@@ -33,6 +33,8 @@ export interface InvoiceSnapshot {
 export interface RksShipment {
   mode: string; hbl: string; shipper: string; consignee: string; vesselVoyage: string; containers: string
   pol: string; pod: string; fpod: string; containerNos: string; cin: string | null
+  /** 21 Dec (Ameya): the booking's POL ETD and POD ETA (ff_shipments.pol_etd / pod_eta), read live, as the PDF's dd/mm/yyyy; '' when not set */
+  polEtd?: string; podEta?: string
 }
 
 /** The Containers line on invoices: the ERP's one container formatter, without the "(type not set)" words on a printed invoice. */
@@ -125,7 +127,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
         containers: invContainers({ count: f.number_of_containers, size: f.size_of_container }), blAwb: f.awb_no || f.mbl_no || f.lr_number || '',
         vesselVoyage: [f.vessel_name, f.voyage_no].filter(Boolean).join(' / '),
       }
-      rks = await loadRksShipment(inv.ff_shipment_id, shipment)
+      rks = await loadRksShipment(inv.ff_shipment_id, shipment, true)
     }
   }
 
@@ -197,9 +199,9 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
  * The Shipment box of the revised RKS formats: HBL No. from the booking (ff_shipments.hbl_no, no fallback to MBL or AWB),
  * shipper, consignee, POL, POD, FPOD and the container numbers. A column this person cannot read just prints blank.
  */
-export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['shipment']): Promise<RksShipment> {
+export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['shipment'], withDates = false): Promise<RksShipment> {
   const [{ data: x }, { data: cn }, { data: cs }] = await Promise.all([
-    supabase.from('ff_shipments').select('mode, booking_type, hbl_no, shipper, consignee, port_of_loading, origin, destination, fpod, vessel_name, voyage_no, number_of_containers, size_of_container, container_type').eq('id', ffId).maybeSingle(),
+    supabase.from('ff_shipments').select('mode, booking_type, hbl_no, shipper, consignee, port_of_loading, origin, destination, fpod, vessel_name, voyage_no, number_of_containers, size_of_container, container_type, pol_etd, pod_eta').eq('id', ffId).maybeSingle(),
     supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', ffId).order('created_at'),
     supabase.from('company_settings').select('cin').maybeSingle(),
   ])
@@ -219,5 +221,7 @@ export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['ship
     pol: r.port_of_loading || r.origin || base?.origin || '', pod: r.destination || base?.destination || '', fpod: r.fpod ?? '',
     containerNos: boxes.map((c) => c.container_no).join(', '),
     cin: ((cs as { cin?: string | null } | null)?.cin) || null,
+    // sales documents only (invoices and notes); the purchase invoice keeps its box as it was
+    ...(withDates ? { polEtd: fmtDate(r.pol_etd), podEta: fmtDate(r.pod_eta) } : {}),
   }
 }
