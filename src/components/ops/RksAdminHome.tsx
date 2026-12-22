@@ -46,7 +46,9 @@ export function RksAdminHome(p: {
 }) {
   // 22 Dec (Siddharth): on the simple view the staff-work cards are off (ODeX filing, job orders, Zoho, missing details); figures stay
   const simple = useSimpleView()
-  const show = (c: Parameters<HomeCards['has']>[0]) => p.cards.has(c) && !(simple && ['odex', 'joborders', 'zoho', 'missing'].includes(c))
+  // Siddharth, 22 Dec: "Sudarshan sir cannot see the ex rate card on his home". Every RKS staff login sees the exchange rate card and can enter the
+  // rate (SQL 1101: "everyone can use it, not just Admin"), so it no longer waits for a Home card tick; the other cards still follow the ticks.
+  const show = (c: Parameters<HomeCards['has']>[0]) => (c === 'fx' || p.cards.has(c)) && !(simple && ['odex', 'joborders', 'zoho', 'missing'].includes(c))
   const { ready, live } = p
   const [rel, setRel] = useState<{ n: number; hold: number } | null | undefined>(undefined)
   useEffect(() => {
