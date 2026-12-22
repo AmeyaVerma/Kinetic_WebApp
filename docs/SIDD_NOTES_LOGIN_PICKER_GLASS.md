@@ -89,11 +89,11 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 4:16 PM "now it has no animation ... i need it to be normal not glitchy": 0.8 s version too faint. Now ~1.4 s, still transform + opacity only: sign-in card slides up 160px and shrinks, globe drifts and fades, sign-in fades to the picker, title drops in, cards rise 140px on a soft ease-out with a 120 ms stagger. Reduce motion (Windows "Animation effects" off): a 320 ms cross-fade instead of a cut.
 
 ## 22 Dec, 9:10 AM: yesterday's sign-in and picker come back
-Sidd (main chat): "can we just keep the login and company chooser we had yesterday? this is very dull". Waits for his yes to go live.
+Sidd (main chat): "can we just keep the login and company chooser we had yesterday? this is very dull". Live on his "Put it live", 22 Dec, 9:31 AM.
 - The UI v2 sign-in and picker (f431bb0, live 22 Dec 6:07 AM) are off. Both screens are drawn as in 2908c71, the last release before it:
-  centred headline with its line under it, card under that, moving glows, shadowed gradient buttons; picker cards with no company tint and no count-up.
+  centred headline (without the description line, which he had asked to remove at 1:11 AM), card under that, moving glows, shadowed gradient buttons; picker cards with no company tint and no count-up.
 - Kept from UI v2: the company opening (veil timings, `.chooser.handing` transitions, the 820 ms card opening), and everything inside the app.
 - Kept from later work: Ameya's Subdomains v2 parts in AuthShell and LoginPage (off until VITE_SHARED_SESSION), the phone menu fix, session code.
 - Files: AuthShell.tsx, CompanyChooserPage.tsx, shared-v2.css. No SQL.
 - Check: built CSS of 2908c71 and of this branch compared rule by rule for every sign-in / picker selector: identical, apart from the two
-  `.chooser.handing` rules above. Markup is the old one plus Ameya's switched-off parts.
+  `.chooser.handing` rules above. Markup is the old one less the description line, plus Ameya's switched-off parts.
