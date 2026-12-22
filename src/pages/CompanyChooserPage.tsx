@@ -4,7 +4,7 @@ import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { companyKindOf } from '../lib/company'
 import { trimMargins, rksLogoSrc } from '../lib/useCompanyBrand'
 import { supabase } from '../lib/supabaseClient'
-import { takeSignedIn } from '../lib/authTransition'
+import { clearSignedIn, justSignedIn } from '../lib/authTransition'
 import { glowClock } from '../lib/glowClock'
 import { SignInHold } from '../components/ui/SignInHold'
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
@@ -34,7 +34,10 @@ export function CompanyChooserPage() {
   const [all, setAll] = useState<{ id: string; name: string; has_access: boolean }[] | null>(null)
   useEffect(() => { void supabase.rpc('chooser_companies').then(({ data, error }) => { if (!error && Array.isArray(data)) setAll(data as { id: string; name: string; has_access: boolean }[]) }) }, [companies.length])
   // the sign-in page, drawn once more on top, fading out (only straight after signing in)
-  const [ghost, setGhost] = useState(() => takeSignedIn())
+  // 22 Dec: read without using it up, then cleared once mounted; using it up inside the first render lost it when the chooser
+  // was drawn twice on the way in, so the sign-in card vanished in one frame instead of fading
+  const [ghost, setGhost] = useState(() => justSignedIn())
+  useEffect(() => { clearSignedIn() }, [])
   const row = useRef<HTMLDivElement>(null)
   const still = reducedMotion()
   // 45: the saved theme is applied here already, so what the chooser shows is what the app opens in
@@ -49,8 +52,8 @@ export function CompanyChooserPage() {
   const [intro] = useState(() => ghost && !still)
   const [settled, setSettled] = useState(false)
   const [clock] = useState(glowClock)
-  useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 320); return () => clearTimeout(t) }, [ghost])
-  useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 700 : 500); return () => clearTimeout(t) }, [intro])
+  useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 750); return () => clearTimeout(t) }, [ghost])
+  useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 1300 : 900); return () => clearTimeout(t) }, [intro])
 
   // the square mark of each company the person belongs to, signed for a short time
   useEffect(() => {
@@ -115,7 +118,7 @@ export function CompanyChooserPage() {
         { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 0 },
         { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 },
       ],
-      { duration: 150, easing: 'ease-out', fill: 'both' } // 22 Dec: even faster // UI v2 (22 Dec): a softer ease-out, so the card opens out smoothly,
+      { duration: 500, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' } // 22 Dec: "make smooth transitions": a slow, even fade // UI v2 (22 Dec): a softer ease-out, so the card opens out smoothly,
     )
     return () => a.cancel()
   }, [handing])
@@ -132,7 +135,7 @@ export function CompanyChooserPage() {
     const kind = card.kind === 'rks' || card.kind === 'fedrex' || card.kind === 'kinetic' ? card.kind : null
     if (!kind || still) {
       // the other cards fade (0.3 s) and this one grows a little, then the app opens
-      setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 120)
+      setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 350)
       return
     }
     const r = el.getBoundingClientRect()
@@ -145,7 +148,7 @@ export function CompanyChooserPage() {
         const after = useAuthStore.getState().authError
         if (after && after !== before) { endHandoff(); setHanding(null); setPicked(null) }
       })
-    }, 150)
+    }, 520)
   }
 
   // Left and Right move between the cards (Enter opens the focused one: they are real buttons)
@@ -206,7 +209,7 @@ export function CompanyChooserPage() {
                 aria-disabled={!c.live}
                 onClick={(e) => open(c, e.currentTarget)}
                 className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
-                style={settled ? undefined : { animationDelay: intro ? `${140 + i * 50}ms` : `${i * 50}ms` }}
+                style={settled ? undefined : { animationDelay: intro ? `${100 + i * 120}ms` : `${i * 120}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
                 {/* Siddharth 20 Dec 3:43 PM: "remove the logos from the cards"; the row keeps the lock and the Last used chip */}
