@@ -7,7 +7,7 @@ import { teuOfBooking, teuOfType } from '../components/reports/ops/teu'
  * and stages as the pendency report (rks_mnr_boxes, lib/rksPendency.ts), counted in TEU (20 ft = 1, 40 and 45 ft = 2, lib teu.ts).
  *  - Nhava Sheva: the booking ends at Nhava Sheva (no FPOD, or the FPOD is the port itself).
  *  - ICD: the booking goes on to another final place after its port of discharge.
- *  - Other ports: ends at a port that is not Nhava Sheva.
+ *  - Other ports: ends at a port that is not Nhava Sheva. In neither total, and not shown on the page (he asked for the two only).
  * Containers booked but not added to the booking yet count too, on their own line, by the size on the booking. One with no size anywhere is
  * reported as `unsized`, never guessed.
  */

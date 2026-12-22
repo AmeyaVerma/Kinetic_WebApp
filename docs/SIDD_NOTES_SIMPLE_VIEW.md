@@ -26,8 +26,8 @@ quickly search bookings to see their pol etd pod eta and put in the sell thats i
 
 ## TEU totals (`lib/portTeu.ts`), waiting for Siddharth to confirm
 Import containers on open bookings (`rks_mnr_boxes`). 20 ft = 1, 40 and 45 ft = 2. Nhava Sheva = the booking ends there. ICD = the booking
-goes on to another final place. Containers booked but not added yet count on their own line. Another port shows on its own card only if there is
-one. A container with no size anywhere is reported, not guessed. Empties returned count while the booking is open.
+goes on to another final place. Containers booked but not added yet count on their own line. A booking that ends at another port
+(Mundra) is in neither total and has no card: he asked for the two only. A container with no size anywhere is reported, not guessed. Empties returned count while the booking is open.
 
 ## Links that used to open the full booking
 `/freight/:id` (search, reports, notifications, warnings) opens the list on that booking with "Show all bookings". `/mnr-tracking/:id` opens MNR.

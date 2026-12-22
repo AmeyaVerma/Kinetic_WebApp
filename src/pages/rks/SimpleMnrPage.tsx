@@ -60,10 +60,9 @@ export function SimpleMnrPage() {
     <Bk className="space-y-5">
       <PageHeader title="MNR" subtitle={`Import containers on open bookings, as on ${bkDate(today)}`} />
       {err ? <p className="text-[13px] text-danger">{err}</p> : <>
-        <div className={`grid grid-cols-1 gap-4 ${teu?.other.containers ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <TeuCard title="Nhava Sheva" g={teu?.nhava} />
           <TeuCard title="ICD" g={teu?.icd} icd />
-          {!!teu?.other.containers && <TeuCard title="Other ports" g={teu.other} />}
         </div>
         <h2 className="pt-1 text-[16px] font-semibold text-text">ICD pendency report</h2>
         {boxes === null ? <MnrPanel><MnrLoading /></MnrPanel>
