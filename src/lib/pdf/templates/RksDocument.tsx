@@ -275,7 +275,8 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
       case 'rate': return l.cur ? (
         <View>
           {fig(`${l.cur} ${intl(l.fcRate)}`, iw, 7.6, base)}
-          <T style={{ ...w(400), fontSize: 6.6, lineHeight: LH, color: P.muted, textAlign: 'right' }}>Ex. rate {l.fx}</T>
+          {/* Siddharth, 22 Dec: the exchange rate to 2 decimals and always on one line (it shrinks to fit the column, never wraps) */}
+          {fig(`Ex. rate ${intl(l.fx)}`, iw, 6.6, { ...w(400), fontSize: 6.6, lineHeight: LH, color: P.muted, textAlign: 'right' })}
         </View>
       ) : fig(inr(l.rate), iw, 7.6, base)
       case 'taxable': return fig(inr(l.taxable), iw, 7.6, base)
