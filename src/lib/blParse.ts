@@ -124,6 +124,32 @@ export const spaceHeadings = (t: string): string => t.replace(/\b(of)(?=(deliver
 const notPort = (v: string) => /\b(CHARGES?|HANDLING|HAULAGE|SERVICE|FREIGHT|TARIFF|SURCHARGE|THC)\b/i.test(v)
 /** Terms and conditions text read as a party ("DEFINITIONS" under an empty "For delivery of goods please apply to:" box). */
 const termsWord = (v: string) => /^(DEFINITIONS?|TERMS( AND CONDITIONS)?|CONDITIONS( OF CARRIAGE)?|CLAUSES?|GENERAL( TERMS)?|INTERPRETATION)\b/i.test(fold(v.trim()))
+
+/**
+ * 22 Dec (Siddharth: "yes", apply the new rules to old reads): a read made by an older reader (a scan read by OCR in a browser before
+ * reader 8) keeps its stored values until a browser reads it again. The checks clean such a read with the reader's current rules first,
+ * so a heading or a charge line is never compared as a port and terms text never as a party. A value a person showed (_taught) is kept.
+ */
+export function cleanRead<T extends BlRead | null | undefined>(r: T): T {
+  if (!r) return r
+  const taught = new Set((r._taught ?? []).map((x) => x.field))
+  const out: BlRead = { ...r }
+  const keep = (f: string) => taught.has(f)
+  for (const f of ['pol', 'pod', 'fpod'] as const) {
+    const v = out[f]
+    if (v && !keep(f) && (notPort(v) || junk(spaceHeadings(v)))) out[f] = null
+  }
+  for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent'] as const) {
+    const v = out[f]
+    if (v && !keep(f) && termsWord(v)) out[f] = null
+  }
+  const blockOf = { consignee_block: 'consignee', delivery_agent_block: 'delivery_agent', shipper_block: 'shipper', notify_block: 'notify_party' } as const
+  for (const [f, owner] of Object.entries(blockOf) as [keyof typeof blockOf, string][]) {
+    const v = out[f]
+    if (v && !keep(owner) && !keep('own') && termsWord(v)) out[f] = null
+  }
+  return out as T
+}
 const meaningful = (s: string) => (s.match(/[A-Za-z0-9]/g) ?? []).length >= 3
 /**
  * 18 Dec: printed form text that is not a value (seen on real MSC MBLs): "AND VOYAGE NO(see Clause 8 & 9)", "AGENT:", "NEGOTIABLE",

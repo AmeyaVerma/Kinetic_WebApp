@@ -8,7 +8,7 @@ import { loadBlRules } from '../../lib/blRules'
 import { planBlSync, planHblSi, SYNC_LABEL, type SyncField } from '../../lib/blSyncPlan'
 import { applyBlSync, bookingNow, hasSomethingToSync, lastSync, outcomeText, type SecondDoc, type SyncOutcome } from '../../lib/blSync'
 import { siReadOf } from '../../lib/blAuto'
-import { READER_VERSION } from '../../lib/blParse'
+import { cleanRead, READER_VERSION } from '../../lib/blParse'
 import { RKS_DETAILS } from '../../lib/blOwnDetails'
 import { useCompanyKind } from '../../lib/company'
 import type { BookingNow } from '../../lib/blSyncPlan'
@@ -220,7 +220,7 @@ const icon = (s: RowStatus | 'none') => s === 'match' ? <CheckCircle2 size={13} 
 
 function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow }: { slot: 'HBL' | 'MBL'; check: BlCheck | null; facts: BookingFacts; busy: boolean; progress: string; canRead: boolean; onRead: () => void; onShow?: (list: Unread[], from?: number) => void }) {
   const read: BlRead | null = check?.read ?? null
-  const cmp = useMemo(() => (read ? compareWithBooking(slot, read, facts) : []), [read, slot, facts])
+  const cmp = useMemo(() => (read ? compareWithBooking(slot, cleanRead(read), facts) : []), [read, slot, facts])
   const byKey = new Map(cmp.map((r) => [r.key, r]))
   const rows: CompareRow[] = read ? [
     ...BL_FIELDS.map((fd) => byKey.get(fd.key) ?? { key: fd.key, label: fd.label, bl: (read[fd.key] as string | null | undefined) ?? null, other: null, status: ((read[fd.key] ? 'not on booking' : 'could not read') as RowStatus) }),
@@ -275,7 +275,7 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow
 }
 
 function HblMbl({ h, m, fill, second, onShow }: { h: BlRead; m: BlRead; fill: FillResult | null; second: 'MBL' | 'SI'; onShow?: (list: Unread[], from?: number) => void }) {
-  const rows = useMemo(() => (second === 'SI' ? compareHblSi(h, m) : compareHblMbl(h, m)), [h, m, second])
+  const rows = useMemo(() => (second === 'SI' ? compareHblSi(cleanRead(h), cleanRead(m)) : compareHblMbl(cleanRead(h), cleanRead(m))), [h, m, second])
   const diffs = rows.filter((r) => r.status === 'differs').length
   return (
     <details className={`rounded-btn border ${diffs ? 'border-accent-coral/50' : 'border-line'} bg-surface`} open={diffs > 0} data-testid="bl-check-hbl-mbl">
