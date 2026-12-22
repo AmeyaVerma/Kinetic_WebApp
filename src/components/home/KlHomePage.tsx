@@ -10,11 +10,11 @@ import { useOpsRole } from '../ops/role'
 import { freeEnding, loadAdminMoney, loadBase, MyDay, RateTile, useFx, type AdminMoney, type Base } from '../ops/OpsHome'
 import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
 import { addDays, fmtDay, isoDay, plural, todayIso } from '../ops/format'
-import { readRecent } from '../ops/recent'
 import { CutoffsCard, FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
 import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
 import { OpsHome } from '../ops/OpsHome'
+import { useHomeCards } from '../ops/homeCards'
 import { ActionList, HeroFigures } from '../ui/rksCards'
 
 /**
@@ -73,6 +73,7 @@ export function KlHomePage() {
   const user = useCurrentUser()
   const nav = useNavigate()
   const nv = useKlNvoccHome()
+  const cards = useHomeCards()
   const ff = useFfHome(admin)
   const [fxTick, setFxTick] = useState(0)
   const fx = useFx(fxTick)
@@ -86,7 +87,10 @@ export function KlHomePage() {
   ) : undefined
   // Siddharth, 21 Dec ("make Kinetic match RKS in full"): Admins get the RKS Home (hero figures, to-do, the week, containers, money,
   // Zoho, what is missing) with Kinetic's NVOCC figures in the hero and its NVOCC cards first. Staff keep the layout below.
-  if (admin) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <KlNvoccLead nv={nv} ff={ff} /> }} />
+  // Access plan (Siddharth, 22 Dec: Kinetic Home "same split as RKS"): a staff login with Home card ticks at Kinetic (SQL 2805) gets
+  // this same Home, showing only its ticked cards, as at RKS.
+  if (!admin && !cards.loaded) return null
+  if (admin || cards.any) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <KlNvoccLead nv={nv} ff={ff} /> }} />
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()} actions={actions}>
       {ff.err && <p className="ops-err">{ff.err}</p>}
@@ -214,14 +218,12 @@ function BoxTiles({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
 /* ── Staff ──────────────────────────────────────────────────── */
 
 function StaffHome({ nv, ff, rate }: { nv: KlNvoccHome; ff: FfHome; rate: ReactNode }) {
-  const nav = useNavigate()
   const user = useCurrentUser()
   const approvals = useDataStore((s) => s.approvals)
   const fetchApprovals = useDataStore((s) => s.fetchApprovals)
   const [read, setRead] = useState(false)
   useEffect(() => { let live = true; void fetchApprovals().finally(() => { if (live) setRead(true) }); return () => { live = false } }, [fetchApprovals])
   const mine = useMemo(() => approvals.filter((a) => a.status === 'Pending' && !!user?.name && a.requestedBy === user.name).length, [approvals, user?.name])
-  const recent = readRecent()
   return (
     <>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -237,16 +239,7 @@ function StaffHome({ nv, ff, rate }: { nv: KlNvoccHome; ff: FfHome; rate: ReactN
         <MyDay extra={nv.ready ? nv.myDay : null} />
         <div className="space-y-3">
           <Arriving nv={nv} ff={ff} />
-          {ff.ffOk && (
-            <Card title="Recently opened">
-              {recent.length === 0 ? <p className="ops-muted px-4 py-6 text-center">Bookings you open show here.</p>
-                : recent.slice(0, 6).map((r) => (
-                  <button key={r.id} type="button" className="ops-row w-full text-left" onClick={() => nav(`/freight/${r.id}`)}>
-                    <span className="font-medium">{r.ref}</span><span className="ops-cap min-w-0 flex-1 truncate">{r.customer}</span>
-                  </button>
-                ))}
-            </Card>
-          )}
+          {/* Access plan 22 Dec: "Recently opened" removed from Kinetic Home */}
           {rate}
         </div>
       </div>

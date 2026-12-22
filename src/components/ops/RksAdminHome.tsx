@@ -3,7 +3,6 @@ import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
 import { ActionList, HeroFigures, Meters, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
-import { CustomerSummaryCard } from './CustomerSummaryCard'
 import { AwaitingApprovalCard, useAwaitingApprovals } from './AwaitingApprovalCard'
 import { addDays, inr, isoDay, plural, todayIso, usd } from './format'
 import { arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, type FreeRow, type OpsBooking } from './data'
@@ -87,8 +86,19 @@ export function RksAdminHome(p: {
   const weekList = weekPick ?? (ready && !arriving!.length && sailing!.length ? 'sailing' : 'arriving')
   const linePending = live?.filter(lineBookingPending).length
 
+  // Access plan (Siddharth, 22 Dec): "Needs you today" is split by job. Admin sees every row. Staff see their own lane, read from their
+  // Home card ticks: BL and documents (Chitra: the "missing" card), containers (Dhananjay: "containers at destination"), freight invoices
+  // not raised in the 11 days before ETA (Sudarshan: the "freight" card), and job orders not sent 11 days before ETA (the "job orders" card).
+  const admin = p.cards.admin
+  const lane = { docs: admin || p.cards.has('missing'), box: admin || p.cards.has('containers'), money: !admin && p.cards.has('freight'), jo: !admin && p.cards.has('joborders') }
+  const dueFreight = freightDue?.rows ?? []
+  const lateFreight = dueFreight.filter((r) => r.late > 0).length
+  const laneRows = [
+    ...(lane.money && dueFreight.length ? [{ key: 'freightdue', title: 'Freight invoices not raised', sub: `Shipments arriving within 11 days${lateFreight ? ` · ${lateFreight} overdue` : ''}`, count: dueFreight.length, tone: (lateFreight ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=freightdue', button: 'Open' }] : []),
+    ...(lane.jo && jobOrders && jobOrders.rows.length ? [{ key: 'jobo', title: 'Job orders not sent', sub: 'Nhava Sheva: due 11 days before ETA', count: jobOrders.rows.length, tone: 'warn' as const, to: '/mnr-tracking', button: 'Open' }] : []),
+  ]
   // the to-do list: only what needs someone today
-  const todo = !ready || p.bl === undefined || rel === undefined || expRel === undefined ? undefined : [
+  const todoAll = !ready || p.bl === undefined || rel === undefined || expRel === undefined ? undefined : [
     ...(rel && rel.n ? [{ key: 'release', title: 'Release BL not received', tag: 'Imports', sub: rel.hold ? `${rel.hold} on hold by agent` : 'Arrived imports waiting for the release BL', count: rel.n, tone: 'danger' as const, to: '/freight?view=release', button: 'Open' }] : []),
     ...(expRel && expRel.n ? [{ key: 'exprelease', title: 'Export BL: awaiting customer release', tag: 'Exports', sub: expRel.sailed ? `${expRel.sailed} sailed, customer has not released the BL` : 'Customer has not released the BL', count: expRel.n, tone: (expRel.sailed ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=exprelease', button: 'Open' }] : []),
     ...(p.bl && p.bl.n ? [{ key: 'bl', title: 'BL pending', sub: p.bl.red ? `${p.bl.red} red: not surrendered, released or handed in` : 'Not surrendered, released or handed in', count: p.bl.n, tone: (p.bl.red ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=bl', button: 'Open' }] : []),
@@ -97,6 +107,11 @@ export function RksAdminHome(p: {
     ...(p.endingBookings ? [{ key: 'free', title: 'Free days ending', sub: `${plural(p.ending?.length ?? 0, 'container')} within 3 days`, count: p.endingBookings, tone: 'warn' as const, to: '/detention?max=3', button: 'MNR' }] : []),
     ...(p.approvals ? [{ key: 'close', title: 'Close requests', sub: 'Waiting for your decision', count: p.approvals, tone: 'accent' as const, onClick: () => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS)), button: 'Decide' }] : []),
     ...(p.attention ?? []).filter((a) => a.key !== 'free' && a.key !== 'fx').map((a) => ({ key: a.key, title: a.title, sub: a.line, tone: a.tone, to: a.to, button: 'Open' })),
+  ]
+  const DOC_KEYS = ['release', 'exprelease', 'bl', 'line', 'docs']
+  const todo = todoAll === undefined ? undefined : [
+    ...todoAll.filter((r) => admin || (DOC_KEYS.includes(r.key) ? lane.docs : r.key === 'free' ? lane.box : r.key === 'close' ? false : lane.docs)),
+    ...laneRows,
   ]
 
   // containers at destination, from the free-days board
@@ -193,7 +208,7 @@ export function RksAdminHome(p: {
       {awaiting !== null && <div className="m-stagger"><AwaitingApprovalCard rows={awaiting} /></div>}
 
       {/* Siddharth, 22 Dec: the MD's customer summary (TEUs, lanes, bookings with invoices pending); simple view only */}
-      {simple && !p.kl && <div className="m-stagger"><CustomerSummaryCard /></div>}
+      {/* Access plan 22 Dec: the Customer summary moved to its own page (/customer-summary) on Capt. Khurana's menu */}
 
       {/* Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet; the five most overdue, the rest on Invoicing.
           Beside it (Ameya, 21 Dec: the freight card "doesnt need so much space"): imports to be filed on Odex, same 11-day rule, until

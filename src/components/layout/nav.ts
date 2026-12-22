@@ -70,6 +70,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, module: 'approvals', badgeKey: 'approvals', group: 'control' },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports', group: 'control' },
   { label: 'Master data', path: '/master', icon: Database, module: 'master', group: 'control' },
+  // Access plan (Siddharth, 22 Dec): Capt. Khurana's Customer summary, off his Home onto its own page. RKS simple view only (RksSidebar).
+  { label: 'Customer summary', path: '/customer-summary', icon: FileBarChart2, module: 'home', group: 'main', only: 'rks', adminOnly: true },
   // RKS HR (19 Dec, Ameya: "add a hr tab below the master data"): people, KYC, agreements, attendance and salary. Admins and the box
   // hr.rks.view (Chitra, SQL 2050) see it; the rail and the route check that, and the database enforces it (rks_salary_ok).
   { label: 'HR', path: '/hr', icon: Briefcase, module: 'hr', group: 'control', only: 'rks' },
@@ -95,7 +97,7 @@ const APPROVALS = '/invoice-approvals'
 export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
 export function simpleNav(items: NavItem[]): NavItem[] {
   const invoicing = simpleInvoicingPath(items)
-  const main = ['/home', '/freight', '/mnr-tracking', invoicing, '/reports']
+  const main = ['/home', '/freight', '/mnr-tracking', invoicing, '/reports', '/customer-summary']
   return items.filter((i) => simplePageOpen(i.path, invoicing)).map((i) => {
     const at = main.indexOf(i.path)
     return at < 0 ? i : { ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: at }
