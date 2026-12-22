@@ -22,6 +22,10 @@ export const shortName = (n: string): string => {
 }
 export const waitingOn = (r: ApprovalRequest): string => r.people.find((p) => p.step === r.step)?.name ?? 'the approver'
 
+/** The total as the invoice PDF prints it: 3,09,938.00 in rupees, 309,938.00 in any other currency. */
+export const requestTotal = (r: Pick<ApprovalRequest, 'total' | 'currency'>): string =>
+  Number(r.total || 0).toLocaleString(r.currency === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 /** One short line on where a request stands. */
 export function stateLine(r: ApprovalRequest): string {
   if (r.status === 'Waiting') return r.for_me ? 'Waiting for you' : `Waiting for ${shortName(waitingOn(r))}`

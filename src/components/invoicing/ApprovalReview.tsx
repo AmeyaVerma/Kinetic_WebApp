@@ -5,9 +5,8 @@ import { Button } from '../ui/Button'
 import { PdfPages } from '../ui/PdfPages'
 import { buildInvoicePdf } from './InvoicePdfButton'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
-import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
-import { decide, decisionLine, shortName, stateLine, takeBack, toRedo, type ApprovalRequest } from '../../lib/invoiceApprovals'
+import { decide, decisionLine, requestTotal, shortName, stateLine, takeBack, toRedo, type ApprovalRequest } from '../../lib/invoiceApprovals'
 
 /**
  * One invoice to approve (Siddharth, 22 Dec: "he should get a request which should open the invoice pdf when he clicks, then presses on
@@ -46,6 +45,7 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
     onDone(decisionLine(r, done))
   }
   const openInvoice = () => nav(`/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}`)
+  const total = <p data-testid="approval-total" className={`font-bold tabular-nums text-text ${full ? 'mt-0.5 text-[18px]' : 'shrink-0 pt-0.5 text-right text-[20px]'}`}><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
   const big = 'min-h-12 flex-1 justify-center !text-[15px] font-semibold'
   return (
     <section aria-label={`${r.doc_kind} ${r.ref ?? ''}`} data-testid="approval-review" className={full
@@ -57,8 +57,10 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
           <div className="min-w-0 flex-1">
             <h2 ref={top} tabIndex={-1} className="truncate text-fs-section font-semibold text-text outline-none md:text-[18px]">{r.party ?? 'Customer'}</h2>
             <p className="truncate text-fs-table text-text-muted">{r.doc_kind} {r.ref}{r.booking ? ` · ${r.booking}` : ''}{r.invoice_date ? ` · ${fmtDate(r.invoice_date)}` : ''}</p>
+            {/* on a phone the total has a line of its own, so a long customer name can never push it off the screen */}
+            {full && total}
           </div>
-          <p className="shrink-0 pt-0.5 text-right text-[17px] font-bold tabular-nums text-text md:text-[20px]"><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {money(Number(r.total))}</p>
+          {!full && total}
         </div>
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-1 flex min-h-9 w-full items-center justify-between gap-2 text-left md:mt-2">
           <ApprovalSteps r={r} />

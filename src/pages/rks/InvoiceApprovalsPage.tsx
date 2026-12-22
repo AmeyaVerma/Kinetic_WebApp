@@ -10,9 +10,8 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { ApprovalSteps } from '../../components/invoicing/ApprovalSteps'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { useBackState } from '../../lib/backState'
-import { money } from '../../lib/invoiceCalc'
 import { fmtDayTime } from '../../components/ui/format'
-import { approvalList, stateLine, toRedo, useApprovalSetup, type ApprovalRequest } from '../../lib/invoiceApprovals'
+import { approvalList, requestTotal, stateLine, toRedo, useApprovalSetup, type ApprovalRequest } from '../../lib/invoiceApprovals'
 
 /**
  * Invoice approvals (RKS, Siddharth 22 Dec: "you can make a approval invoice screen for all 3 of us"). One screen for Seema, Siddharth and
@@ -115,7 +114,7 @@ function Row({ r, on, onOpen }: { r: ApprovalRequest; on: boolean; onOpen: () =>
       <button type="button" onClick={onOpen} aria-current={on ? 'true' : undefined} data-testid="approval-row" className={`block w-full px-4 py-3.5 text-left transition-colors ${on ? 'bg-accent-tint' : 'hover:bg-surface-head'}`}>
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[15px] font-semibold text-text">{r.party ?? 'Customer'}</span>
-          <span className="shrink-0 text-[15px] font-semibold tabular-nums text-text"><span className="text-fs-caption text-text-muted">{r.currency}</span> {money(Number(r.total))}</span>
+          <span className="shrink-0 text-[15px] font-semibold tabular-nums text-text"><span className="text-fs-caption text-text-muted">{r.currency}</span> {requestTotal(r)}</span>
         </span>
         <span className="mt-0.5 block truncate text-fs-table text-text-muted">{r.doc_kind} {r.ref}{r.booking ? ` · ${r.booking}` : ''}</span>
         <span className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
