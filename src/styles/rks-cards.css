@@ -107,6 +107,8 @@ html[data-tenant='rks'] .rkc-meter-fill { display: block; height: 100%; border-r
   html[data-tenant='rks'] .rkc-fig { padding: 12px 14px; border-radius: 0 !important; }
   html[data-tenant='rks'] .rkc-fig:nth-child(odd) { border-left: 0; }
   html[data-tenant='rks'] .rkc-fig:nth-child(n + 3) { border-top: 1px solid rgba(255, 255, 255, 0.16); }
+  /* an odd last figure takes the whole row */
+  html[data-tenant='rks'] .rkc-fig:last-child:nth-child(odd) { grid-column: 1 / -1; }
   html[data-tenant='rks'] .rkc-fig-value { font-size: 26px; }
   html[data-tenant='rks'] .rkc-pad, html[data-tenant='rks'] .rkc-actions, html[data-tenant='rks'] .rkc-meters { padding-left: 16px; padding-right: 16px; }
   html[data-tenant='rks'] .rkc-week { gap: 4px; }

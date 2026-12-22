@@ -12,6 +12,7 @@ import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
 import { MnrChip } from '../rks-booking/mnrUi'
 import { type AttentionRow, type Base, type Fx } from './OpsHome'
+import { useMonthFigures } from './monthFigures'
 import { FxRateCard } from './FxRateCard'
 import { HomeSection } from './HomeSections'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
@@ -149,7 +150,7 @@ export function RksAdminHome(p: {
       </>}>
       {p.err && <p className="ops-err">{p.err}</p>}
       <InHero>
-        {p.kl ? p.kl.hero : <RksHeroStrip live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
+        {p.kl ? p.kl.hero : <RksHeroStrip all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
       {p.kl?.lead}
 
@@ -264,7 +265,7 @@ export function RksAdminHome(p: {
  * The Home top strip: open bookings, arriving this week (Monday to Sunday), on hold and over free days. Ameya, 21 Dec ("make sure all staff
  * gets this"): the same strip on every RKS Home, Admin and staff, so "Arriving this week" counts the same week everywhere.
  */
-export function RksHeroStrip({ live, ready, underDetention, below }: { live: OpsBooking[] | undefined; ready: boolean; underDetention: number | undefined
+export function RksHeroStrip({ live, all, ready, underDetention, below }: { /** every booking, closed ones too, for the month's figures */ all: OpsBooking[] | undefined; live: OpsBooking[] | undefined; ready: boolean; underDetention: number | undefined
   /** Siddharth, 22 Dec: what already stands in a card under the strip on this login; the strip leaves it out, so no figure shows twice. */
   below: { arriving: boolean; freeDays: boolean } }) {
   const today = todayIso()
@@ -273,10 +274,16 @@ export function RksHeroStrip({ live, ready, underDetention, below }: { live: Ops
   const arriving = live?.filter((b) => arrivingThisWeek(b, today)).length
   const hold = live?.filter((b) => b.onHold).length
   const on = ready && !!live
+  const month = useMonthFigures(all)
   return (
     <HeroFigures testId="home-ops-cards" items={[
       { label: 'Open bookings', value: on ? live!.length : undefined, note: on ? `${imports} imports · ${exports} exports` : undefined, to: '/freight?view=open' },
       ...(below.arriving ? [] : [{ label: 'Arriving this week', value: on ? arriving : undefined, note: 'Monday to Sunday', to: '/freight?view=arriving' }]),
+      // Siddharth, 23 Dec: volume and new business this month, each with last month beside it
+      ...(month === null ? [] : [
+        { label: 'New bookings this month', value: month?.n, note: month ? `${month.lastN} in ${month.lastMonth}` : undefined },
+        { label: 'TEU this month', value: month?.teu, note: month ? [month.split, `${month.lastTeu} in ${month.lastMonth}`].filter(Boolean).join(' · ') : undefined },
+      ]),
       { label: 'On hold', value: on ? hold : undefined, note: 'paused bookings', to: '/freight?view=hold' },
       ...(below.freeDays ? [] : [{ label: 'Over free days', value: underDetention, note: underDetention ? 'containers in detention' : 'no container in detention', tone: underDetention ? 'danger' as const : undefined, to: underDetention ? '/detention?view=over' : '/detention?max=3' }]),
     ]} />
