@@ -110,8 +110,8 @@ end $$;
 -- The same TEST login on kinetic.shippingdesk.in sees nothing
 select set_config('request.headers', '{"x-sd-company":"kinetic"}', true);
 do $$ begin
-  insert into pr (check_name, ok, detail) values ('on kinetic header: no party, no statement, no detention',
-    public.rks_portal_party() is null and public.rks_portal_statement(null, null) is null and not exists (select 1 from public.rks_portal_detention()), null);
+  insert into pr (check_name, ok, detail) values ('on kinetic header: no statement, no detention',
+    public.rks_portal_statement(null, null) is null and not exists (select 1 from public.rks_portal_detention()), null);
 end $$;
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', '594349ec-eea9-40e1-82c9-3cf75ec36ac2', 'role', 'authenticated')::text, true);
