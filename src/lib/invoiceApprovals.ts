@@ -17,9 +17,12 @@ export type ApprovalSetup = Record<ApprovalKind, boolean> & { people: string[] }
 
 /** "Seema", "Siddharth", "Capt. Khurana": how the three are named on a small line. */
 export const shortName = (n: string): string => {
+  // SQL 2770: a person who is not an Admin gets "Step 1", "Step 2", "Step 3" in place of the approvers' names
+  if (isStepLabel(n)) return n.trim()
   const w = n.trim().split(/\s+/)
   return /^capt\.?$/i.test(w[0] ?? '') && w.length > 1 ? `Capt. ${w[w.length - 1]}` : w[0] ?? ''
 }
+export const isStepLabel = (n: string | null | undefined): boolean => /^step \d+$/i.test(String(n ?? '').trim())
 export const waitingOn = (r: ApprovalRequest): string => r.people.find((p) => p.step === r.step)?.name ?? 'the approver'
 
 /** The total as the invoice PDF prints it: 3,09,938.00 in rupees, 309,938.00 in any other currency. */
@@ -29,7 +32,10 @@ export const requestTotal = (r: Pick<ApprovalRequest, 'total' | 'currency'>): st
 /** One short line on where a request stands. */
 export function stateLine(r: ApprovalRequest): string {
   if (r.status === 'Waiting') return r.for_me ? 'Waiting for you' : `Waiting for ${shortName(waitingOn(r))}`
-  if (r.status === 'Rejected') return `Rejected by ${shortName(r.people.find((p) => p.decision === 'Rejected')?.name ?? 'an approver')}`
+  if (r.status === 'Rejected') {
+    const who = r.people.find((p) => p.decision === 'Rejected')?.name ?? 'an approver'
+    return isStepLabel(who) ? `Rejected at ${who}` : `Rejected by ${shortName(who)}`
+  }
   if (r.status === 'Changed') return 'Changed after it was sent'
   if (r.status === 'Withdrawn') return 'Taken back'
   return r.final_error ? 'Approved, not created yet' : r.doc_kind === 'Proforma' ? 'Approved' : 'Approved and final'
