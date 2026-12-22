@@ -109,3 +109,12 @@ html[data-tenant='rks'] .bkj-odex-note { margin: 6px 0 0; }
   html[data-tenant='rks'] .bkj-stop { min-height: 0; padding: 10px 12px; }
   html[data-tenant='rks'] .bkj-big { font-size: 24px; }
 }
+
+/* Bookings (Siddharth, 22 Dec): "To be filed on Odex" is the third count in place of On hold; pressed, its list opens full width under the
+   counts. MNR's job-order column keeps the rules above. */
+html[data-tenant='rks'] .bkj.bkj-odex-under .bkj-odex { grid-column: 1 / -1; border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+@media (min-width: 768px) { html[data-tenant='rks'] .bkj.bkj-odex-under .bkj-odex-list { columns: 3; column-gap: 16px; } }
+@media (max-width: 767px) {
+  html[data-tenant='rks'] .bkj.bkj-odex-under .bkj-odex { order: 1; border-top: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
+  html[data-tenant='rks'] .bkj.bkj-odex-under .bkj-right { order: 2; }
+}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { InHero } from '../ui/heroSlot'
 import type { BlPendingRow } from '../../lib/blPending'
 import type { ReleaseHoldRow } from '../../lib/releaseHold'
@@ -10,13 +10,15 @@ import { OdexFilingHero, type OdexDue } from './OdexFiling'
  * arriving and on hold counts; he picked mockup Option C "without the ship thingy"). RKS only, in the blue hero band.
  * Left: the three booking counts. Right: the paperwork lists as a route in shipment order: Booking pending (before sailing), BL pending,
  * Release BL not received (arrived at POD). Every row and card opens its list on this page.
- * Far right (Ameya, 21 Dec: the route "doesnt need so much space"): Shipments to be filed on Odex, each booking opening its Lifecycle.
+ * Siddharth, 22 Dec: the third count is "To be filed on Odex" in place of On hold; a press opens its bookings under the counts, each
+ * opening its Lifecycle. Where there is no Odex list (Kinetic, or it could not be read) On hold stays. On hold is still in Filters.
  */
 export type JourneyKey = 'open' | 'arriving' | 'hold' | 'line' | 'bl' | 'release'
 
-const ICON: Record<'open' | 'arriving' | 'hold', ReactNode> = {
+const ICON: Record<'open' | 'arriving' | 'hold' | 'odex', ReactNode> = {
   open: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M3 13h18" /></>,
   arriving: <><path d="M12 3v11" /><path d="M7 9.5l5 5 5-5" /><path d="M4 20h16" /></>,
+  odex: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 14l2 2 4-4" /></>,
   hold: <><circle cx="12" cy="12" r="9" /><path d="M10 9v6" /><path d="M14 9v6" /></>,
 }
 const Icon = ({ k }: { k: keyof typeof ICON }) => (
@@ -50,10 +52,11 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
   active: JourneyKey | null
   onOpen: (k: JourneyKey) => void
 }) {
-  const rows: { k: 'open' | 'arriving' | 'hold'; n?: number; label: string }[] = [
+  const [odexOpen, setOdexOpen] = useState(false)
+  const rows: { k: 'open' | 'arriving' | 'hold' | 'odex'; n?: number; label: string }[] = [
     { k: 'open', n: open, label: 'Open bookings' },
     { k: 'arriving', n: arriving, label: 'Arriving this week' },
-    { k: 'hold', n: hold, label: 'On hold' },
+    odex === null ? { k: 'hold', n: hold, label: 'On hold' } : { k: 'odex', n: odex?.rows.length, label: 'To be filed on Odex' },
   ]
   const bl = blSub(blRows)
   const rel = releaseSub(releaseRows)
@@ -64,12 +67,16 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
   ]
   return (
     <InHero fallback={false}>
-      <section className={`bkj${odex === null ? '' : ' bkj-has-odex'}`} aria-label="Booking counts" data-testid="bookings-journey">
+      <section className="bkj bkj-odex-under" aria-label="Booking counts" data-testid="bookings-journey">
         <div className="bkj-left">
           <p className="bkj-label">Bookings</p>
           <div className="bkj-rows">
-            {rows.map((r) => (
-              <button key={r.k} type="button" className="bkj-row" data-testid={`journey-${r.k}`} aria-pressed={active === r.k} onClick={() => onOpen(r.k)}>
+            {rows.map((r) => r.k === 'odex' ? (
+              <button key={r.k} type="button" className="bkj-row" data-testid="journey-odex-count" aria-expanded={odexOpen} aria-pressed={odexOpen} onClick={() => setOdexOpen((v) => !v)}>
+                <Icon k="odex" /><span className="bkj-row-label">{r.label}</span><span className={`bkj-num${odex?.rows.some((x) => x.late > 0) ? ' bkj-sub-warn' : ''}`}>{num(r.n)}</span><Chev />
+              </button>
+            ) : (
+              <button key={r.k} type="button" className="bkj-row" data-testid={`journey-${r.k}`} aria-pressed={active === r.k} onClick={() => onOpen(r.k as JourneyKey)}>
                 <Icon k={r.k} /><span className="bkj-row-label">{r.label}</span><span className="bkj-num">{num(r.n)}</span><Chev />
               </button>
             ))}
@@ -89,7 +96,7 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
             ))}
           </ol>
         </div>
-        <OdexFilingHero data={odex} />
+        {odexOpen && <OdexFilingHero data={odex} />}
       </section>
     </InHero>
   )
