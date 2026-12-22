@@ -87,3 +87,13 @@ Follow-up (20 Dec 1:33 PM IST, his words: "the shipping desk login doesnt have t
 - 3:58 PM "it is very slow and weird, almost glitchy": lean version, ~0.8 s, transform + opacity only (no filter blur, rotateX or overshoot); frosted backdrop blur and moving glows off while it plays (ghost and picker cards, back on once settled); hold screen card no longer replays its rise-in.
 - 4:00 PM "when we press login the screen goes white and then the transition starts" + "smoothen it out": markSignedIn is set before signIn (cleared on failure), since the session can arrive before signIn returns and App showed the white loader; moving glows share one clock (--sd-t, lib/glowClock.ts) and the globe keeps its turn across screens (TradeGlobe spin), so nothing jumps back when screens hand over.
 - 4:16 PM "now it has no animation ... i need it to be normal not glitchy": 0.8 s version too faint. Now ~1.4 s, still transform + opacity only: sign-in card slides up 160px and shrinks, globe drifts and fades, sign-in fades to the picker, title drops in, cards rise 140px on a soft ease-out with a 120 ms stagger. Reduce motion (Windows "Animation effects" off): a 320 ms cross-fade instead of a cut.
+
+## 22 Dec, 9:10 AM: yesterday's sign-in and picker come back
+Sidd (main chat): "can we just keep the login and company chooser we had yesterday? this is very dull". Waits for his yes to go live.
+- The UI v2 sign-in and picker (f431bb0, live 22 Dec 6:07 AM) are off. Both screens are drawn as in 2908c71, the last release before it:
+  centred headline with its line under it, card under that, moving glows, shadowed gradient buttons; picker cards with no company tint and no count-up.
+- Kept from UI v2: the company opening (veil timings, `.chooser.handing` transitions, the 820 ms card opening), and everything inside the app.
+- Kept from later work: Ameya's Subdomains v2 parts in AuthShell and LoginPage (off until VITE_SHARED_SESSION), the phone menu fix, session code.
+- Files: AuthShell.tsx, CompanyChooserPage.tsx, shared-v2.css. No SQL.
+- Check: built CSS of 2908c71 and of this branch compared rule by rule for every sign-in / picker selector: identical, apart from the two
+  `.chooser.handing` rules above. Markup is the old one plus Ameya's switched-off parts.

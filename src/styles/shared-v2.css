@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    Shared v2 pieces for all three companies. Moving gradients (Siddharth, 22 Dec: "for the gradients being used anywhere in the 3 erps, i want them to be moving as well").
-   Shared by RKS, Kinetic and Fedrex: this file holds the machinery and the screens all three share (sign-in, company picker);
+   Shared by RKS, Kinetic and Fedrex: this file holds the machinery and the company opening all three share;
    each company switches its own gradients on in its own file (RKS: rks-v2.css), so colours stay scoped.
    Two ways, both light:
    - small things (bars, buttons, avatars): .sd-grad-move slides the gradient sideways and back by a registered custom property,
@@ -25,80 +25,15 @@
   animation: sd-hero-drift 22s ease-in-out infinite alternate;
 }
 
-/* screens all three share: the sign-in button and the picker's Open button */
-.sd-auth-btn, .sd-pick-open {
-  background-size: 165% 100%;
-  background-position: var(--sd-gx) 50%;
-  animation: sd-gx 7s ease-in-out infinite alternate;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .sd-grad-move, .sd-hero-grad, .sd-auth-btn, .sd-pick-open { animation: none; }
+  .sd-grad-move, .sd-hero-grad { animation: none; }
 }
-html.reduce-motion :is(.sd-grad-move, .sd-hero-grad, .sd-auth-btn, .sd-pick-open) { animation: none; }
+html.reduce-motion :is(.sd-grad-move, .sd-hero-grad) { animation: none; }
 @media print { .sd-hero-grad { display: none; } }
 
 
-/* ─────────────────────────────────────────────────────────────────────────────────────────────
-   Sign-in and company picker, UI v2 (Siddharth, 22 Dec, 1:11-1:13 AM). Shared by all three companies.
-   - Colours as before (his choice was ours: "if you want match the gradients to how it was before"): ShippingDesk navy to teal
-     on shippingdesk.in, each company's own colours on its own address. The globe keeps its place and colours, so it still matches.
-   - Smoother: the page gradient now drifts slowly under the existing glows (.sd-bg-move, transform only), light and dark.
-   - Cards exactly as see-through as live; flat 2D buttons; nothing drawn inside cards.
-   - Sign-in: headline on the left, card on the right on wide screens; the description line is gone.
-   - Picker: each card lightly tinted in its company colour (--c), Open button flat in that colour, figures count up, cards lift on hover.
-   ───────────────────────────────────────────────────────────────────────────────────────────── */
-.sd-bg-move {
-  position: fixed; top: -12vh; left: -12vw; width: 124vw; height: 124vh; z-index: -2; pointer-events: none;
-  background: var(--au-hero, var(--pk-hero)); will-change: transform;
-  animation: sd-bg-drift 34s ease-in-out infinite alternate; animation-delay: var(--sd-t, 0s);
-}
-.dark .sd-auth .sd-bg-move { background: var(--au-aurora); }
-.sd-pick .sd-bg-move { background: var(--pk-hero); }
-.dark .sd-pick .sd-bg-move {
-  background: radial-gradient(780px 440px at 10% 0%, rgba(37, 99, 235, 0.28), transparent 72%),
-    radial-gradient(700px 420px at 92% 8%, rgba(20, 184, 166, 0.22), transparent 72%),
-    radial-gradient(760px 460px at 80% 95%, rgba(30, 64, 175, 0.20), transparent 72%), #050B14;
-}
-@keyframes sd-bg-drift {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(5vw, 3vh, 0) scale(1.04); }
-  100% { transform: translate3d(-4vw, 5vh, 0) scale(1.02); }
-}
-/* the glows behind the cards: a softer edge, so the colours blend more smoothly */
-.sd-auth::before, .sd-auth::after, .sd-pick::before, .sd-pick::after { filter: blur(60px); }
-
-/* sign-in headline: the second line in a soft white-to-teal gradient (company addresses: white to their light accent) */
-.sd-auth .sd-auth-head h1 { font-size: clamp(28px, 3.6vw, 48px) !important; line-height: 1.08; letter-spacing: -0.03em; }
-.sd-auth-head-accent { background: linear-gradient(90deg, #FFFFFF, #9FF3D6); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.sd-auth[data-brand='rks'] .sd-auth-head-accent { background-image: linear-gradient(90deg, #FFFFFF, #B9CEFF); }
-.sd-auth[data-brand='fedrex'] .sd-auth-head-accent { background-image: linear-gradient(90deg, #FFFFFF, #FFD9A0); }
-.sd-auth-head { animation: sd-head-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms backwards; }
-@media (min-width: 1024px) { .sd-auth-head { animation-name: sd-head-in-left; } }
-@keyframes sd-head-in { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
-@keyframes sd-head-in-left { from { opacity: 0; transform: translate3d(-24px, 0, 0); } to { opacity: 1; transform: none; } }
-/* the intro ghost keeps its own leaving animation */
-.sd-intro-ghost .sd-auth-head { animation-delay: 0ms; }
-
-/* flat 2D buttons (no drop shadow); fields fade their focus smoothly */
-.sd-auth-btn { box-shadow: none; }
-.sd-auth-input { transition: border-color .2s ease, background-color .2s ease, box-shadow .2s ease; }
-
-/* picker cards: a light wash of the company colour over the same see-through glass as live */
-.sd-pick .chooser-card-pearl.chooser-card {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 22%, transparent) 0%, transparent 58%), linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
-  transition: transform .3s cubic-bezier(.2, .8, .2, 1), border-color .3s ease, background-color .3s ease;
-}
-html:not(.dark) .sd-pick .chooser-card-pearl.chooser-card {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 22%, transparent) 0%, transparent 58%), linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
-}
-html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 30%, transparent) 0%, transparent 62%), linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06));
-}
-.sd-pick .chooser-card:not([aria-disabled='true']):not(.card-rise):hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--c) 55%, rgba(255, 255, 255, 0.5)); }
-.sd-pick-open { background: var(--c, #14B8A6); box-shadow: none; animation: none; transition: filter .2s ease; }
-.sd-pick-stat { transition: background-color .2s ease; }
-.sd-pick .chooser-card:not([aria-disabled='true']):hover .sd-pick-stat { background: rgba(255, 255, 255, 0.10); }
+/* The UI v2 sign-in and company picker styles that stood here are gone: Siddharth, 22 Dec, 9:10 AM: "can we just keep the login and
+   company chooser we had yesterday? this is very dull". Both screens are drawn by auth-glass.css alone again, as on 21 Dec. */
 
 /* opening a company (company-handoff.css, his "make a smooth animation for that as well"): the same one-colour hand-off,
    calmer and flat to match: no heavy shadow under the logo pane, slower glows, a longer soft fade to the app */
@@ -110,25 +45,3 @@ html:not(.dark) .sd-pick .chooser-card:not([aria-disabled='true']):hover {
 .sd-veil-leave .sd-veil-core { animation: sd-veil-core-out 560ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .chooser.handing .chooser-card:not(.picked) { transition: opacity 320ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1); }
 .chooser.handing .chooser-card.picked { transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease 260ms; }
-
-@media (prefers-reduced-motion: reduce) {
-  .sd-bg-move, .sd-auth-head { animation: none; }
-  .sd-pick .chooser-card:hover { transform: none !important; }
-}
-html.reduce-motion :is(.sd-bg-move, .sd-auth-head) { animation: none; }
-html.reduce-motion .sd-pick .chooser-card:hover { transform: none !important; }
-
-/* more light motion on the sign-in and picker (his "lots of them"): the sign-in fields rise in one after another under the card,
-   the picker's figure boxes pop in after their card. Transform and opacity only. */
-@media (prefers-reduced-motion: no-preference) {
-  html:not(.reduce-motion) .sd-auth-card form > * { animation: sd-head-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-  html:not(.reduce-motion) .sd-auth-card form > :nth-child(1) { animation-delay: 220ms; }
-  html:not(.reduce-motion) .sd-auth-card form > :nth-child(2) { animation-delay: 280ms; }
-  html:not(.reduce-motion) .sd-auth-card form > :nth-child(3) { animation-delay: 340ms; }
-  html:not(.reduce-motion) .sd-auth-card form > :nth-child(n+4) { animation-delay: 400ms; }
-  html:not(.reduce-motion) .sd-pick .card-rise .sd-pick-stat { animation: sd-stat-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 520ms backwards; }
-  html:not(.reduce-motion) .sd-pick .card-rise .sd-pick-stat:nth-child(2) { animation-delay: 580ms; }
-  html:not(.reduce-motion) .sd-pick .card-rise .sd-pick-stat:nth-child(3) { animation-delay: 640ms; }
-  html:not(.reduce-motion) .sd-intro-ghost .sd-auth-card form > * { animation: none; }
-}
-@keyframes sd-stat-pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }

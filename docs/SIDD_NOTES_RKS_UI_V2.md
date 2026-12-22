@@ -27,6 +27,7 @@ Later the same night (main chat): every gradient moving. Card frost was asked th
 9. Table row hover tint and input focus fade smoothly.
 
 ## Sign-in and company picker (shared by all three; Siddharth 1:11-1:13 AM)
+**Taken back 22 Dec, 9:10 AM (his ask): see SIDD_NOTES_LOGIN_PICKER_GLASS.md. Only the company opening below stays; animations 10 to 15 are off.**
 - Colours kept as before (navy-teal on shippingdesk.in, each company's own on its address), not the mockup's green/white:
   his words allowed it, the white text and the globe stay readable and matched, and company addresses keep their identity.
 - Sign-in: description line removed (no company names were on the live page); headline left, card right on wide screens; second line in a soft gradient.

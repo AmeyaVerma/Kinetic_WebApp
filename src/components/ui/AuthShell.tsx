@@ -45,15 +45,12 @@ export function AuthShell({
       <header className="relative z-10 flex shrink-0 items-center px-6 pt-6 md:px-10 md:pt-8">
         {own ? <CompanyMark kind={own} size={38} nameClass="text-white" onDark /> : <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />}
       </header>
-      {/* UI v2 (Siddharth, 22 Dec): the page gradient drifts slowly under the glows (shared-v2.css); colours as before */}
-      <div className="sd-bg-move" aria-hidden="true" />
-      {/* UI v2 layout (22 Dec mockup): headline on the left, the card on the right on a wide screen; stacked on a phone.
-          Siddharth 1:11 AM: "remove the description for shipping desk and the company names on the login page", so the headline stands alone. */}
-      <main className="sd-auth-main relative z-10 mx-auto flex w-full max-w-[1180px] flex-1 flex-col items-center justify-center gap-7 px-5 pb-16 pt-6 lg:flex-row lg:justify-between lg:gap-14 lg:px-10">
-        <div className="sd-auth-head w-full max-w-[460px] text-center lg:max-w-[560px] lg:text-left">
-          <h1 className="text-[28px] font-bold leading-[1.1] tracking-[-0.02em] md:text-[32px]">Every shipment,<br className="hidden lg:block" /> <span className="sd-auth-head-accent">one clear picture.</span></h1>
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-16 pt-6">
+        <div className="sd-auth-head mb-7 w-full max-w-[460px] text-center">
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] md:text-[32px]">Every shipment, one clear picture.</h1>
+          <p className="mt-2 text-[14px]">Bookings, documents, containers and finance, in one place.</p>
         </div>
-        <div className="sd-auth-card rise-in w-full max-w-[420px] shrink-0">
+        <div className="sd-auth-card rise-in w-full max-w-[420px]">
           <h2 className="mb-1.5 font-sans text-[26px] font-bold leading-tight tracking-[-0.02em]">{title}</h2>
           {subtitle && <p className="sd-auth-muted mb-[22px] text-sm">{subtitle}</p>}
           {!subtitle && <div className="mb-[22px]" />}
