@@ -14,7 +14,8 @@ import { useCompanyKind } from '../../lib/company'
 
 /**
  * Screen 18, Exchange rates: a rate for today in USD, EUR, AED, GBP and SGD, with its source and proof, and a history with the real name of
- * whoever entered each rate. Admin, and the people with the "Daily exchange rate on Home" tick (Chitra, Sudarshan), can enter; everyone else reads.
+ * whoever entered each rate. At RKS and Kinetic only the people on the server's list (fx_rate_editors, SQL 2803: Siddharth and Sudarshan) enter;
+ * everyone else reads. Fedrex keeps Admin and the "Daily exchange rate on Home" tick.
  * Weekends show a dash. A missing weekday rate is flagged here, and Home raises the alert from the same table.
  */
 const CURRENCIES = ['USD', 'EUR', 'AED', 'GBP', 'SGD'] as const
@@ -35,9 +36,17 @@ export function FxRatesPage() {
   const access = useAccess()
   const admin = useIsAdmin()
   const sister = fxSisterName(tenant)
-  // Siddharth, 22 Dec: at RKS every staff login can enter a rate with its proof (SQL 1101 already allows it in the database); Sudarshan, who does it, was held back by a missing tick
-  const atRks = useCompanyKind() === 'rks'
-  const canEdit = admin || access.can('home.fx_rate.use') || atRks
+  // Access plan, 22 Dec (SQL 2803): "only Sudarshan sir and me can edit". At RKS and Kinetic the server's list decides (fx_can_edit), for Admins too.
+  const kind = useCompanyKind()
+  const sharedCo = kind === 'rks' || kind === 'kinetic'
+  const [listed, setListed] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!sharedCo) return
+    let live = true
+    void Promise.resolve(supabase.rpc('fx_can_edit')).then(({ data, error }) => { if (live) setListed(!error && data === true) }, () => { if (live) setListed(false) })
+    return () => { live = false }
+  }, [sharedCo, tenant])
+  const canEdit = sharedCo ? listed === true : admin || access.can('home.fx_rate.use')
   const [rows, setRows] = useState<Rate[] | null>(null)
   const [cur, setCur] = useState<(typeof CURRENCIES)[number]>('USD')
   const [draft, setDraft] = useState<Record<string, { rate: string; source: string; proof: File | null }>>({})
@@ -109,7 +118,7 @@ export function FxRatesPage() {
 
   return (
     <div className="space-y-5" data-testid="fx-rates">
-      <PageHeader title="Exchange rates" subtitle={<>Daily rates to INR. The latest rate on or before a date is the one used. {sister ? `Shared with ${sister}: rates, proofs and history entered in either company show in both. ` : ''}{canEdit ? 'You can enter and change rates.' : 'Read only: only Admin and people ticked for it can enter a rate.'}</>} />
+      <PageHeader title="Exchange rates" subtitle={<>Daily rates to INR. The latest rate on or before a date is the one used. {sister ? `Shared with ${sister}: rates, proofs and history entered in either company show in both. ` : ''}{canEdit ? 'You can enter and change rates.' : (sharedCo ? 'Read only: only Siddharth and Sudarshan enter the rate.' : 'Read only: only Admin and people ticked for it can enter a rate.')}</>} />
 
       {missingToday.length > 0 && (
         <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-2.5 text-[13px] text-warning">No rate yet for today: {missingToday.join(', ')}.</div>

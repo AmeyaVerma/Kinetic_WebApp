@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { useAccess } from '../../lib/access'
+import { useAccess, bookingListOpen } from '../../lib/access'
 import { useLifecycleProgress } from '../../lib/lifecycleProgress'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import type { FfShipment } from '../../lib/types'
@@ -104,7 +104,13 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
       .then(({ count }) => { if (live) setCommentCount(count ?? 0) }, () => undefined)
     return () => { live = false }
   }, [f.dbId])
+  // Access plan (Siddharth, 22 Dec): staff without the Bookings list (Dhananjay, Sudarshan) get a slim booking: the details (Overview),
+  // then only their own tabs. Sudarshan: Lifecycle (invoice steps; SQL 2804) and Invoicing. Dhananjay: Container info (MNR dates and
+  // repairs), Documents and Lifecycle. Shipment edits, Comments and History stay with the people who run the booking.
+  const slim = !admin && access.loaded && !bookingListOpen('freight', role, access)
   const tabs = useMemo(() => ALL_TABS.filter((t) => {
+    if (slim && (t.key === 'shipment' || t.key === 'comments' || t.key === 'history')) return false
+    if (slim && t.key === 'container') return access.can('rb.lifecycle.container_dates.use') || access.can('rb.container.use')
     if (t.key === 'documents') return access.can('rb.documents.view')
     if (t.key === 'lifecycle') return access.can('rb.lifecycle.view')
     if (t.key === 'invoicing') return canSeeInvoices
@@ -112,7 +118,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     return true
   }).map((t) => (t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` }
     // 15 Dec: "Comments 2" only when there are comments
-    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [access, canSeeInvoices, docCount.mandDone, docCount.mandTotal, commentCount])
+    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [slim, access, canSeeInvoices, docCount.mandDone, docCount.mandTotal, commentCount])
 
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab') ?? 'overview'

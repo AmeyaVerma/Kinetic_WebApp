@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { useAccess, moduleOpenByTicks } from '../../lib/access'
+import { useAccess, moduleOpenByTicks, bookingListOpen } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { masterPlace } from '../../lib/masterAccess'
 import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useRksLook, useTicksOn } from '../../lib/company'
@@ -13,7 +13,8 @@ import { KL_ADMIN_ONLY_PATHS } from './nav'
 /** RKS Control modules open only for Admin (Settings is the exception and stays open to everyone). */
 const RKS_ADMIN_ONLY_MODULES: ModuleKey[] = ['approvals', 'reports', 'master', 'users']
 
-export function Guard({ module, children }: { module: ModuleKey; children: ReactNode }) {
+/** `list`: the bookings list page (access plan 22 Dec): only people ticked for the list open it; one booking still opens by the module. */
+export function Guard({ module, children, list = false }: { module: ModuleKey; children: ReactNode; list?: boolean }) {
   const user = useCurrentUser()
   const access = useAccess()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -68,6 +69,7 @@ export function Guard({ module, children }: { module: ModuleKey; children: React
   if (viewAsRole ? effectiveAccess(role, overrides, module) === 'none' : !moduleOpenByTicks(module, role, access)) {
     return deny(LANDING[role])
   }
+  if (list && !viewAsRole && !bookingListOpen(module, role, access)) return deny(LANDING[role])
   // 7 Dec (Phase 20): at RKS the Control pages (Approvals, Reports, Master Data, Users & Roles, Bin & year close) are Admin only, even by link.
   if (ticks && RKS_ADMIN_ONLY_MODULES.includes(module) && role !== 'admin') {
     return deny()

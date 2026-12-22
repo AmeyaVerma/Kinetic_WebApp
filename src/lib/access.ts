@@ -102,6 +102,15 @@ const MODULE_VIEW_KEYS: Record<string, (k: string) => boolean> = {
   bl_manifest: (k) => k === 'kl.bl_manifest.view',
   do_desk: (k) => k === 'kl.do_desk.use',
 }
+/**
+ * Access plan (Siddharth, 22 Dec): the bookings LIST is Chitra's (and Admins'). Dhananjay and Sudarshan keep opening one booking from
+ * their own pages (Invoicing, MNR, Tracker) or the top search, so the module stays open for them; only the list and its menu entry close.
+ */
+export function bookingListOpen(module: string, role: string, a: MyAccess): boolean {
+  if (module !== 'freight' && module !== 'nvocc') return moduleOpenByTicks(module, role, a)
+  if (role === 'admin') return true
+  return module === 'freight' ? a.can('bookings.list.view') || a.can('kbookings.ff_list.view') : a.can('kbookings.nvocc_list.view')
+}
 export function moduleOpenByTicks(module: string, role: string, a: MyAccess): boolean {
   if (role === 'admin') return true
   if (role === 'customer' || role === 'agent') return false
