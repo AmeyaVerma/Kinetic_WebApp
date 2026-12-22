@@ -7,8 +7,8 @@ export { approvalStates } from './invoiceApprovalStates'
 export type { ApprovalKind, ApprovalPerson, ApprovalRequest, ApprovalState } from './invoiceApprovalStates'
 
 /**
- * RKS invoice approvals (Siddharth, 22 Dec 2026, SQL 2660): Sudarshan makes the invoice, Seema approves, then Siddharth, then
- * Capt. Khurana; only then is it final. The order, the block and the record are kept by the database; this file only reads and asks.
+ * RKS invoice approvals (Siddharth, 22 Dec 2026, SQL 2660): Sudarshan makes the invoice; Seema, Siddharth and
+ * Capt. Khurana each approve it, in any order (SQL 2830); only then is it final. The block and the record are kept by the database; this file only reads and asks.
  * Before SQL 2660 is on the database every reader here answers "nothing", so the invoice screens look and work as they did.
  */
 export const APPROVALS_PATH = '/invoice-approvals'
@@ -23,7 +23,14 @@ export const shortName = (n: string): string => {
   return /^capt\.?$/i.test(w[0] ?? '') && w.length > 1 ? `Capt. ${w[w.length - 1]}` : w[0] ?? ''
 }
 export const isStepLabel = (n: string | null | undefined): boolean => /^step \d+$/i.test(String(n ?? '').trim())
-export const waitingOn = (r: ApprovalRequest): string => r.people.find((p) => p.step === r.step)?.name ?? 'the approver'
+/** SQL 2830: the three approve in any order, so a request waits on everyone who has not decided yet. */
+const stillOpen = (r: ApprovalRequest) => r.people.filter((p) => !p.decision)
+/** "waiting for Seema and Capt. Khurana"; for staff, who see no names, "1 of 3 steps approved". */
+export function waitingLine(r: ApprovalRequest): string {
+  const open = stillOpen(r)
+  if (open.some((p) => isStepLabel(p.name))) return `${r.people.length - open.length} of ${r.people.length} steps approved`
+  return `waiting for ${open.map((p) => shortName(p.name)).join(' and ') || 'the approver'}`
+}
 
 /** The total as the invoice PDF prints it: 3,09,938.00 in rupees, 309,938.00 in any other currency. */
 export const requestTotal = (r: Pick<ApprovalRequest, 'total' | 'currency'>): string =>
@@ -31,7 +38,7 @@ export const requestTotal = (r: Pick<ApprovalRequest, 'total' | 'currency'>): st
 
 /** One short line on where a request stands. */
 export function stateLine(r: ApprovalRequest): string {
-  if (r.status === 'Waiting') return r.for_me ? 'Waiting for you' : `Waiting for ${shortName(waitingOn(r))}`
+  if (r.status === 'Waiting') return r.for_me ? 'Waiting for you' : waitingLine(r).replace(/^w/, 'W')
   if (r.status === 'Rejected') {
     const who = r.people.find((p) => p.decision === 'Rejected')?.name ?? 'an approver'
     return isStepLabel(who) ? `Rejected at ${who}` : `Rejected by ${shortName(who)}`
@@ -75,7 +82,7 @@ export function decisionLine(r: ApprovalRequest, d: Decision): string {
   const doc = `${r.doc_kind} ${d.number ?? r.ref ?? ''}`.trim()
   if (d.result === 'closed') return d.message ?? 'This invoice is no longer waiting.'
   if (d.result === 'rejected') return `${doc} is rejected. ${shortName(r.sent_by ?? 'Accounts')} is told, with your comment.`
-  if (d.result === 'next') return `${doc} is approved by you. It is now with ${shortName(d.next ?? '')}.`
+  if (d.result === 'next') return `${doc} is approved by you. It still needs ${(d.next ?? '').split(' and ').map(shortName).join(' and ')}.`
   if (d.problem) return `${doc} is fully approved, but could not be created: ${d.problem}`
   return r.doc_kind === 'Proforma' ? `${doc} is fully approved. It can go to the customer.` : `${doc} is fully approved and is final.`
 }

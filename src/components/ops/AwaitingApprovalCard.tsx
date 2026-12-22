@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { APPROVALS_PATH, approvalList, requestTotal, shortName, stateLine, toRedo, waitingOn, type ApprovalRequest } from '../../lib/invoiceApprovals'
+import { APPROVALS_PATH, approvalList, requestTotal, stateLine, toRedo, waitingLine, type ApprovalRequest } from '../../lib/invoiceApprovals'
 import { useOpsRole } from './role'
 import { Card } from './ui'
 import { plural } from './format'
@@ -43,7 +43,7 @@ export function AwaitingApprovalCard({ rows, className = '' }: { rows: ApprovalR
         {rows && rows.length > 0 && <ul className="mt-2 divide-y divide-border">
           {shown.map((r) => <li key={r.id}>
             <Link to={to(r)} className="flex items-baseline justify-between gap-3 py-2 text-[13px]">
-              <span className="min-w-0"><b className="block truncate text-text">{r.ref || r.doc_kind}</b><span className="block truncate text-text-muted">{r.party || 'No customer'} · {r.status === 'Waiting' ? `waiting for ${shortName(waitingOn(r))}` : <span className="text-danger">{stateLine(r)}, send it again</span>}</span></span>
+              <span className="min-w-0"><b className="block truncate text-text">{r.ref || r.doc_kind}</b><span className="block truncate text-text-muted">{r.party || 'No customer'} · {r.status === 'Waiting' ? waitingLine(r) : <span className="text-danger">{stateLine(r)}, send it again</span>}</span></span>
               <span className="shrink-0 tabular-nums text-text"><span className="text-text-muted">{r.currency}</span> {requestTotal(r)}</span>
             </Link>
           </li>)}

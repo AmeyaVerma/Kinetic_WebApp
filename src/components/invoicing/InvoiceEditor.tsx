@@ -37,7 +37,7 @@ import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { useRksTaxCheck, pendingLine, PAID_GREEN } from './RksPaidSidebar'
 import { MakeReceiptButton } from './MakeReceiptButton'
 import { ApprovalStrip } from './ApprovalStrip'
-import { sendForApproval, shortName, useApprovalSetup, useApprovalState, waitingOn, type ApprovalKind } from '../../lib/invoiceApprovals'
+import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -209,7 +209,7 @@ export function InvoiceEditor({
     : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (rksCheck.docs ?? []).length > 0))
   const payBlocked = payFirst ? rksBlocked : unpaid
   const tdsBlocked = tdsWait && (!payFirst || rksCheckFailed)
-  // 22 Dec (Siddharth, SQL 2660): on RKS an invoice is final only after Seema, Siddharth and Capt. Khurana approve it, in that order.
+  // 22 Dec (Siddharth, SQL 2660): on RKS an invoice is final only after Seema, Siddharth and Capt. Khurana approve it, in any order (SQL 2830).
   // The green button then sends it to them instead of creating it; the third approval creates it. The database refuses any other way.
   const setup = useApprovalSetup()
   const { state: appr, reload: reloadAppr } = useApprovalState(row?.id ?? null, row?.saved_at ?? null)
@@ -435,7 +435,7 @@ export function InvoiceEditor({
     await reloadAppr()
     if (e) return setMsg({ ok: false, text: e })
     setSendNote('')
-    setMsg({ ok: true, text: `Sent. It is with ${shortName(setup?.people[0] ?? 'the first approver')} now.` })
+    setMsg({ ok: true, text: `Sent. It needs all ${setup?.people.length ?? 3} approvals.` })
   }
 
   const createTax = async () => {
@@ -559,7 +559,7 @@ export function InvoiceEditor({
       {/* A refusal (save, create, approve) also shows here at the top, next to the buttons: at the bottom it was off screen and looked like nothing happened. */}
       {msg && !msg.ok && <p role="alert" data-testid="invoice-error" className="rounded-btn border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-surface-2">{msg.text}</p>}
       <ApprovalStrip state={appr} onChanged={() => void reloadAppr()} />
-      {dirty && appr?.request && (apprWaiting || appr.request.status === 'Approved') && <p role="status" className="rounded-btn border border-line px-3 py-2 text-[13px] font-medium text-warning">{apprWaiting ? `This is with ${shortName(waitingOn(appr.request))}. ` : 'This is approved. '}If you save a change, it has to be sent for approval again.</p>}
+      {dirty && appr?.request && (apprWaiting || appr.request.status === 'Approved') && <p role="status" className="rounded-btn border border-line px-3 py-2 text-[13px] font-medium text-warning">{apprWaiting ? 'This is waiting for approval. ' : 'This is approved. '}If you save a change, it has to be sent for approval again.</p>}
       {gstGap && !locked && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
       {/* 1500 (change 1): the bill-to party's KYC status and what is missing, on proformas, tax invoices and notes */}
       {party?.id && <KycNote partyId={party.id} />}
@@ -800,10 +800,10 @@ export function InvoiceEditor({
         open={sending}
         onClose={() => setSending(false)}
         title={`Send ${apprKind ?? 'invoice'} for approval`}
-        subtitle={setup ? setup.people.join(', then ') : undefined}
+        subtitle={setup ? setup.people.join(', ') : undefined}
         footer={<><Button variant="ghost" onClick={() => setSending(false)}>Cancel</Button><Button data-testid="send-for-approval-yes" onClick={() => void sendIt()}>Send for approval</Button></>}
       >
-        <p className="mb-3 text-sm text-body">{apprKind === 'Proforma' ? 'It can go to the customer after the last approval.' : 'It becomes final by itself on the last approval, and its figures lock then.'} If you change it after sending, it starts again from the first approver.</p>
+        <p className="mb-3 text-sm text-body">{apprKind === 'Proforma' ? 'It can go to the customer after the last approval.' : 'It becomes final by itself on the last approval, and its figures lock then.'} If you change it after sending, all three approvals start again.</p>
         <label className="block text-xs font-medium text-text">Note to the approvers (optional)
           <textarea value={sendNote} onChange={(e) => setSendNote(e.target.value)} rows={2} maxLength={1000} className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm" />
         </label>

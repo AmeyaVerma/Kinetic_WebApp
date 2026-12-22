@@ -2,16 +2,15 @@ import { Check, X } from 'lucide-react'
 import { fmtDayTime } from '../ui/format'
 import { shortName, type ApprovalRequest } from '../../lib/invoiceApprovals'
 
-/** Seema, Siddharth, Capt. Khurana on one line: a tick once approved, a cross where it was rejected, a filled dot on whose turn it is. */
+/** Seema, Siddharth, Capt. Khurana on one line: a tick once approved, a cross where it was rejected, a filled dot on everyone still to decide, in any order. */
 export function ApprovalSteps({ r, className = '' }: { r: ApprovalRequest; className?: string }) {
   return (
-    <ol className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-fs-caption ${className}`} aria-label="Approvals">
+    <ol className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-fs-caption ${className}`} aria-label="Approvals">
       {r.people.map((p) => {
-        const now = r.status === 'Waiting' && p.step === r.step
+        const now = r.status === 'Waiting' && !p.decision // any of them may decide next (SQL 2830)
         const said = p.decision === 'Approved' ? 'approved' : p.decision === 'Rejected' ? 'rejected' : now ? 'waiting' : 'not yet'
         return (
           <li key={p.step} className="flex items-center gap-1.5" title={`${p.name}: ${said}${p.at ? `, ${fmtDayTime(p.at)}` : ''}`}>
-            {p.step > 1 && <span aria-hidden="true" className={`h-px w-3 ${p.decision || now ? 'bg-accent' : 'bg-border'}`} />}
             <span aria-hidden="true" className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full ${p.decision === 'Approved' ? 'bg-ok text-white dark:text-surface' : p.decision === 'Rejected' ? 'bg-danger text-white' : now ? 'border-2 border-accent' : 'border border-border'}`}>
               {p.decision === 'Approved' ? <Check size={11} strokeWidth={3} /> : p.decision === 'Rejected' ? <X size={11} strokeWidth={3} /> : now ? <span className="h-2 w-2 rounded-full bg-accent" /> : null}
             </span>
