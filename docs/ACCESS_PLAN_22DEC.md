@@ -41,13 +41,14 @@ Answers given one by one. Nothing here is applied until the plan is complete and
 | SOA | No | No | No (admins only) |
 | Finance | No | No | Yes, minus sensitive |
 
-- **Sudarshan in Finance sees:** receivables + payables, purchases & expenses, taxes + TDS report, Zoho unmatched bills, cash & collections, unbilled jobs.
+- **Sudarshan in Finance sees (RKS and Kinetic, SQL 2802):** receivables + payables, purchases & expenses, taxes + TDS report, Zoho unmatched bills, cash & collections, unbilled jobs; plus what he already held (sales register without GP, no-dues, bank lines without balances).
+- **Payables / purchase bills:** he sees them in both companies; paying, deciding a variance and editing a bill stay Admin only.
 - **Hidden from him (admin only):** owner dashboard, P&L, booking profit, sales by customer/lane, cash forecast, GP per TEU, agent profit & rebate, margin alerts, leakage, FX gain/loss, customer profitability, agent scorecard.
 - **Sudarshan's invoice flow:**
   - Creates, edits and deletes drafts (incl. credit/debit notes).
   - A proforma needs an admin's approval first; only after approval can he go forward with it and download the normal proforma.
   - Tax invoice only after the paid flow: Paid → with / without TDS → UTR no. → TDS declaration if applicable → payment advice, OR pick an incoming payment and link it. Then he can make the tax invoice.
-  - Records receipts and pays purchase bills.
+  - Records receipts. Sees purchase bills but cannot pay them (Siddharth, 22 Dec).
   - Cannot override document release.
 
 ### RKS other pages
@@ -124,7 +125,10 @@ The same invoice flow and report split as RKS applies.
 - **Recently opened:** removed for everyone.
 - **Exchange rate:** one rate for both companies. Whatever Sudarshan (or Siddharth) enters in either company shows in the other, with its proof and history. Only those two edit.
 
-## 6. Applying the plan (once the plan is complete)
+## 6. Applying the plan
+
+Done and live: SQL 2800 (re-tick), 2801 (Seema out of Fedrex), 2802 (Sudarshan's payables view + Finance at Kinetic). Each has an undo file.
+
 
 1. Sandesh: take away RKS + Kinetic; admin in Fedrex only.
 2. Seema, Chitra, Dhananjay, Sudarshan: no Fedrex.
