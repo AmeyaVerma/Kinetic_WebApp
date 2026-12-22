@@ -4,7 +4,7 @@ import { portTeu } from '../../src/lib/portTeu.ts'
 import { NAV_ITEMS, simpleInvoicingPath, simpleNav } from '../../src/components/layout/nav.ts'
 import { simpleTodo } from '../../src/lib/simpleTodo.ts'
 import { simpleNote, simplePageOpen, simpleRedirect } from '../../src/lib/simplePages.ts'
-import { bookingDate, containersByCustomer, findsBooking } from '../../src/lib/simpleBookings.ts'
+import { NO_FILTERS, bookingDate, containersByCustomer, countFilters, filterBookings, filterOptions, findsBooking, sortBookings } from '../../src/lib/simpleBookings.ts'
 
 const today = '2026-12-22'
 const box = (o) => ({ booking_type: 'Import', pod: 'Nhava Sheva', fpod: '', pod_port_id: null, fpod_port_id: null, booking_containers: null, booking_size: null, booking_ctype: null,
@@ -58,4 +58,14 @@ assert.deepEqual(simpleTodo(2, []).map((r) => [r.key, r.count, r.to]), [['invapp
 const fr = simpleTodo(1, [{ late: 4 }, { late: 0 }, { late: 1 }])
 assert.deepEqual(fr.map((r) => [r.key, r.count, r.tone]), [['invapproval', 1, 'accent'], ['freightdue', 3, 'danger']])
 assert.equal(fr[1].sub, 'Due 11 days before ETA at POD · 2 overdue · 1 due today'); assert.equal(simpleTodo(0, [{ late: 0 }])[0].tone, 'warn')
+// filters: together, several choices each, counts follow the other filters, a ticked choice stays listed
+const fb = (o) => ({ type: 'Import', partyId: null, partyName: '', customer: 'A Co', customerKey: 'a co', shipper: 'S One', pol: 'Izmir', pod: 'Nhava Sheva', eta: null, ...o })
+const fl = [fb({ eta: '2026-12-30' }), fb({ shipper: 's  one', pol: 'Mersin', eta: '2026-12-20' }), fb({ type: 'Export', customer: 'B Co', customerKey: 'b co', partyId: 'p1', partyName: 'B Company', shipper: 'S Two' })]
+const F = (o) => ({ ...NO_FILTERS, ...o })
+assert.equal(filterBookings(fl, NO_FILTERS).length, 3); assert.equal(filterBookings(fl, F({ type: 'Import', shipper: ['s one'] })).length, 2)
+assert.equal(filterBookings(fl, F({ shipper: ['s one'], pol: ['mersin', 'izmir'] })).length, 2); assert.equal(filterBookings(fl, F({ party: ['id:p1'], type: 'Import' })).length, 0)
+assert.deepEqual(filterOptions(fl, NO_FILTERS).party.map((o) => [o.value, o.label, o.n]), [['a co', 'A Co', 2], ['id:p1', 'B Company', 1]])
+assert.deepEqual(filterOptions(fl, F({ type: 'Import', shipper: ['s two'] })).shipper.map((o) => [o.label, o.n]), [['S One', 2], ['S Two', 0]])
+assert.equal(countFilters(F({ type: 'Export', pol: ['x', 'y'] })), 3)
+assert.deepEqual(sortBookings(fl, 'eta').map((b) => b.eta), ['2026-12-20', '2026-12-30', null]); assert.equal(sortBookings(fl, 'oldest')[0], fl[2]); assert.equal(sortBookings(fl, 'newest'), fl)
 console.log('simple view: all tests passed')

@@ -77,3 +77,10 @@ in time, the same bookings as Ameya's card (`lib/freightDue.ts`: 11 days before 
 | Bell: invoice approvals, credit and debit notes to approve, mentions | Warnings, My to-do, every other notice, No-dues reminder bar |
 | Profile: My settings, Help, Report a problem, Log out | My page, My requests; Parties in the search |
 Phone push notifications are sent by the server by each person's own notification choices, so this does not change them.
+
+## Sort and filters on his bookings (his words, 22 Dec: "add these filters in capt khuranas bookings")
+Sort, All / Import / Export, Customer, Shipper, POL and POD (`SimpleBookingFilters.tsx`, rules in `lib/simpleBookings.ts`). The full list's own
+controls (`OpsFilterBar`), several choices each, every filter and the search together; counts follow the other filters. View and Columns stay off:
+they belong to the staff list. On a computer they are one line under the search. On a phone a Filters button beside the search opens two rows and
+shows how many are on, so the list starts where it did. The three cards step aside while a filter is on. Back returns to the list as it was left
+(`useBackState`); a fresh open from the menu starts with no filter. "Newest" and "Oldest" go by booking date, the date the list shows.

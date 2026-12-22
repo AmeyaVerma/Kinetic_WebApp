@@ -8,21 +8,23 @@ import { AgentRatesSection } from '../ff/AgentRatesSection'
 import { arrivingThisWeek, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, notUpdated7, sailingThisWeek, type OpsBooking } from './data'
 import { fmtDay, isoDay, plural } from './format'
 import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
-import { bookingDate, findsBooking } from '../../lib/simpleBookings'
-import { useBackState } from '../../lib/backState'
+import { NO_FILTERS, SIMPLE_SORTS, bookingDate, countFilters, filterBookings, findsBooking, sortBookings, type SimpleFilters, type SimpleSort } from '../../lib/simpleBookings'
+import { entrySet, useBackState } from '../../lib/backState'
 import { loadBlPending } from '../../lib/blPending'
 import { loadReleaseHold } from '../../lib/releaseHold'
 import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { readReportIds } from '../reports/ops/openBookings'
 import { loadFreightDue } from '../finance/FreightNotRaised'
 import { SimpleBookingCards } from './SimpleBookingCards'
+import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
 
 /**
  * Bookings for a person on the simple view (Siddharth, 22 Dec, for the MD): "his bookings should only have a list of bookings, rows - Booking
  * date, Customer, shipper, line, agent, POL ETD, POD ETA and at last a button for Rates ( he should be able to add/see the existing Buy Sell And
  * incentive), he doesnt need to see anthing else in the bookings". The booking number sits under the date so a row can be told apart.
  * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Over the list sit three
- * cards (SimpleBookingCards); they step aside while a search or a link narrows the list.
+ * cards (SimpleBookingCards); they step aside while a search, a filter or a link narrows the list. Sort and the filters (SimpleBookingFilters,
+ * Siddharth, 22 Dec) work together with the search, and Back returns to the list as it was left.
  *
  * Links from Home and Reports (?view=, ?stage=, ?kpi=report) still open exactly the bookings they counted, and a link to one booking
  * (?booking=, from search, a report or a notification) opens the list on it. Both show a line with a way back to every booking.
@@ -61,6 +63,10 @@ export function SimpleBookings() {
   const [rows, setRows] = useState<Row[] | undefined>(undefined)
   const [err, setErr] = useState('')
   const [q, setQ] = useBackState('simple-bookings.q', '')
+  const [filters, setFilters] = useBackState<SimpleFilters>('simple-bookings.filters', NO_FILTERS)
+  const [sort, setSort] = useBackState<SimpleSort>('simple-bookings.sort', 'newest')
+  const [showFilters, setShowFilters] = useBackState('simple-bookings.showFilters', false) // a phone only; a computer always shows them
+  const [tableKey, setTableKey] = useState(0)
   const [rates, setRates] = useState<Row | null>(null)
   const [dirty, setDirty] = useState(false)
   const [details, setDetails] = useState(false) // opened from the recent card: the booking's details show over its rates
@@ -101,12 +107,17 @@ export function SimpleBookings() {
     if (customer !== null) out = out.filter((b) => isLive(b) && b.customerKey === customer)
     return out
   }, [rows, one, ids, stage, customer])
-  const list = useMemo(() => scoped.filter((b) => findsBooking(b, q)), [scoped, q])
+  const found = useMemo(() => scoped.filter((b) => findsBooking(b, q)), [scoped, q])
+  const list = useMemo(() => sortBookings(filterBookings(found, filters), sort), [found, filters, sort])
+  const nFilters = countFilters(filters)
+  const pickFilters = (f: SimpleFilters) => { setFilters(f); if (one) setParams({}, { replace: true }) }
+  // a heading pressed on a computer sorts over this, so a pick here lets go of the heading first
+  const pickSort = (v: SimpleSort) => { entrySet('sort.simple-bookings', null); setTableKey((k) => k + 1); setSort(v) }
   const scopeText = !rows ? '' : one ? (scoped.length ? `Showing booking ${scoped[0].ref}` : 'That booking is not on this list')
     : ids ? `Showing: ${view === 'report' ? readReportIds()?.label ?? 'From Reports' : VIEW_LABEL[view]}` : stage ? 'Showing the bookings at one stage'
       : customer !== null ? `Showing: open bookings of ${scoped[0]?.customer || 'this customer'}` : ''
-  const cards = !scopeText && !q.trim() && !one && !view && !stage
-  const showAll = () => { setParams({}, { replace: true }); setQ('') }
+  const cards = !scopeText && !q.trim() && !nFilters && !one && !view && !stage
+  const showAll = () => { setParams({}, { replace: true }); setQ(''); setFilters(NO_FILTERS) }
 
   const open = (b: Row, withDetails = false) => { setDirty(false); setDetails(withDetails); setRates(b) }
   const close = useCallback(() => {
@@ -154,23 +165,31 @@ export function SimpleBookings() {
   )
 
   return (
-    <OpsPage title="Bookings" sub={rows ? `${plural(rows.length, 'booking')}, newest first` : <Skel w={160} h={12} />}>
+    <OpsPage title="Bookings" sub={rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
       {err && <p className="ops-err">{err}</p>}
-      <label className="relative block">
-        <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
-        <input type="search" aria-label="Search bookings" value={q} onChange={(e) => { setQ(e.target.value); if (one) setParams({}, { replace: true }) }}
-          placeholder="Booking, BL, customer, shipper, line or port"
-          className="h-12 w-full rounded-card border border-border bg-surface pl-11 pr-4 text-[15px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
-      </label>
+      <div className="flex gap-2">
+        <label className="relative block min-w-0 flex-1">
+          <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+          <input type="search" aria-label="Search bookings" value={q} onChange={(e) => { setQ(e.target.value); if (one) setParams({}, { replace: true }) }}
+            placeholder="Booking, BL, customer, shipper, line or port"
+            className="h-12 w-full rounded-card border border-border bg-surface pl-11 pr-4 text-[15px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
+        </label>
+        <FiltersButton open={showFilters} n={nFilters} onClick={() => setShowFilters((v) => !v)} />
+      </div>
+      <SimpleBookingFilters rows={found} value={filters} onChange={pickFilters} sort={sort} onSort={pickSort} open={showFilters} />
       {cards && <SimpleBookingCards rows={rows} onBooking={(b) => open(b, true)}
         onOpenBookings={() => setParams({ view: 'open' })} onCustomer={(c) => setParams({ customer: c })} />}
+      {nFilters > 0 && rows && (
+        <p className="flex items-center gap-3 px-1 text-[13px] text-text-muted" data-testid="simple-filtered">{plural(list.length, 'booking')} with {plural(nFilters, 'filter')}
+          <button type="button" className="ops-link ml-auto md:hidden" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button></p>
+      )}
       {scopeText && (
         <p className="ops-note flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="simple-scope">{scopeText}{!one && ` (${scoped.length})`}
           <button type="button" className="ops-link ml-auto" onClick={showAll}>Show all bookings</button></p>
       )}
       <Card className="max-md:!overflow-visible max-md:!rounded-none max-md:!border-0 max-md:!bg-transparent max-md:!shadow-none max-md:before:hidden max-md:after:hidden max-md:![backdrop-filter:none]">
-        <DataTable<Row> screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={!rows && !err} rows={list} rowKey={(b) => b.id} columns={columns}
-          empty={{ title: q.trim() ? 'No booking matches' : 'No bookings here', hint: q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
+        <DataTable<Row> key={tableKey} screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={!rows && !err} rows={list} rowKey={(b) => b.id} columns={columns}
+          empty={{ title: q.trim() || nFilters ? 'No booking matches' : 'No bookings here', hint: nFilters ? 'Clear a filter to see more.' : q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
 
       <Modal open={!!rates} onClose={close} wide title={rates ? (details ? rates.ref : `Rates · ${rates.ref}`) : 'Rates'}
