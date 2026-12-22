@@ -47,14 +47,14 @@ import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings
 import { profitTone } from '../lib/profitTone'
 import { useBackState } from '../lib/backState'
 import { SimpleBookings } from '../components/ops/SimpleBookings'
-import { useSimpleView } from '../lib/simpleView'
+import { useSimpleBookings } from '../lib/simpleView'
 
 const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold'], ['dsr', 'DSR']] as const
 
 /** T2: the RKS company gets the redesigned list (04 Bookings); Kinetic keeps this page. */
 export function FreightPage() {
   const rksList = useRksLook()
-  const simple = useSimpleView()
+  const simple = useSimpleBookings()
   // Siddharth, 22 Dec: the MD's Bookings is one list with a Rates button (lib/simpleView.ts)
   if (simple) return <SimpleBookings />
   return rksList ? <OpsBookings /> : <LegacyFreightPage /> // P0 + K19: Kinetic's KLF runs on the RKS list (one code path)

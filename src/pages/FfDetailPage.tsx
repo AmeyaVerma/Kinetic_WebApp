@@ -69,7 +69,7 @@ import { mockAgents } from '../mocks/masters'
 import type { BookingWorkflowStatus, FfShipment, HazmatDetails, HazmatStatus } from '../lib/types'
 import { useUrlParam } from '../lib/useUrlState'
 import { BackLink } from '../components/ui/BackLink'
-import { useSimpleView } from '../lib/simpleView'
+import { useSimpleBookings } from '../lib/simpleView'
 
 // RKS: Agent details is merged into Shipment details, and Rates (sell only) is its own tab.
 const RKS_TABS = [
@@ -100,7 +100,7 @@ export function FfDetailPage() {
   const kind = useFfKind()
   const { id } = useParams<{ id: string }>()
   // Simple view (22 Dec): there is no booking page. A link to one (search, Reports, a notification) opens the bookings list on that booking.
-  if (useSimpleView()) return <Navigate to={`/freight?booking=${encodeURIComponent(id ?? '')}`} replace />
+  if (useSimpleBookings()) return <Navigate to={`/freight?booking=${encodeURIComponent(id ?? '')}`} replace />
   return kind === 'rks' ? <RksBookingPage /> : <FfDetailPageClassic />
 }
 

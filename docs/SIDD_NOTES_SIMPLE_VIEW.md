@@ -12,6 +12,10 @@ quickly search bookings to see their pol etd pod eta and put in the sell thats i
 - An Admin changes it on Permissions > the person > Simple view (`SimpleViewSwitch.tsx`). RKS Admins only. SQL 2650 switches it on for one login.
 - `useSimpleView()` (`lib/simpleView.ts`) is the one place that decides. Before SQL 2650 the column is missing, so it is off for everyone.
 
+## Live in two steps
+MNR and the menu went live first, on his "Put it live" for those two (22 Dec). The bookings list is in the code but off (`SIMPLE_BOOKINGS_ON` in
+`lib/simpleView.ts`) until he says yes to it: Bookings, a booking's page and Home's New booking button are as before for him until then.
+
 ## What he sees
 - **Bookings** (`SimpleBookings.tsx`): the seven columns and a Rates button. Booking number under the date, port under each date. One search
   box: booking no., container, HBL, MBL, line booking no., names, ports, vessel, in any order. A row opens nothing.

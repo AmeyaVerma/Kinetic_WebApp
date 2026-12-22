@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
+import { SIMPLE_BOOKINGS_ON } from '../../lib/simpleView'
 
 /**
  * Permissions page, on an Admin's card (RKS, 22 Dec): turns the simple view on or off for that person (memberships.simple_view, SQL 2650,
@@ -36,7 +37,7 @@ export function SimpleViewSwitch({ person }: { person: { user_id: string; name: 
       <label className="flex cursor-pointer items-start gap-3">
         <input type="checkbox" className="mt-0.5 accent-primary" checked={on} disabled={busy} onChange={(e) => void change(e.target.checked)} />
         <span><span className="block text-[13px] font-semibold text-heading">Simple view</span>
-          <span className="block text-[12px] text-muted">Bookings is one list with a Rates button, MNR shows ICD pendency and TEU totals, and Invoicing takes Inbox's place on the menu. {person.name} stays an Admin.</span></span>
+          <span className="block text-[12px] text-muted">{SIMPLE_BOOKINGS_ON && 'Bookings is one list with a Rates button. '}MNR shows ICD pendency and TEU totals, and Invoicing takes Inbox's place on the menu. {person.name} stays an Admin.</span></span>
       </label>
       {msg && <p className={`mt-2 text-xs ${msg.ok ? 'text-primary' : 'text-danger'}`} role="status">{msg.text}</p>}
     </div>

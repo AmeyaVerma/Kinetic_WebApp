@@ -23,7 +23,7 @@ import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
 import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
 import { useHomeCards, type HomeCards } from './homeCards'
-import { useSimpleView } from '../../lib/simpleView'
+import { useSimpleBookings } from '../../lib/simpleView'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -368,7 +368,7 @@ export type KlHomeParts = { hero: ReactNode; actions: ReactNode; lead: ReactNode
 function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const nav = useNavigate()
   const staff = !cards.admin
-  const simple = useSimpleView() // 22 Dec: the MD's view has no New booking button
+  const simple = useSimpleBookings() // 22 Dec: the MD's view has no New booking button
   const access = useAccess()
   const moneyCard = cards.has('money')
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
