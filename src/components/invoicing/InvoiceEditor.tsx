@@ -36,6 +36,8 @@ import { ReceiptsDialog } from './ReceiptsDialog'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { useRksTaxCheck, pendingLine, PAID_GREEN } from './RksPaidSidebar'
 import { MakeReceiptButton } from './MakeReceiptButton'
+import { ApprovalStrip } from './ApprovalStrip'
+import { sendForApproval, shortName, useApprovalSetup, useApprovalState, waitingOn, type ApprovalKind } from '../../lib/invoiceApprovals'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -207,6 +209,19 @@ export function InvoiceEditor({
     : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (rksCheck.docs ?? []).length > 0))
   const payBlocked = payFirst ? rksBlocked : unpaid
   const tdsBlocked = tdsWait && (!payFirst || rksCheckFailed)
+  // 22 Dec (Siddharth, SQL 2650): on RKS an invoice is final only after Seema, Siddharth and Capt. Khurana approve it, in that order.
+  // The green button then sends it to them instead of creating it; the third approval creates it. The database refuses any other way.
+  const setup = useApprovalSetup()
+  const { state: appr, reload: reloadAppr } = useApprovalState(row?.id ?? null, row?.saved_at ?? null)
+  const apprWaiting = appr?.request?.status === 'Waiting'
+  // what would be sent now: a draft that is not paid yet goes as a Proforma (if those need approval), a paid one as the Tax Invoice
+  const apprKind: ApprovalKind | null = row?.locked_at ? null
+    : isNoteDoc(row?.doc_kind) || docType !== 'sales'
+      ? (() => { const k = (docType === 'credit_note' || row?.doc_kind === 'Credit Note') ? 'Credit Note' : 'Debit Note'; return row ? (appr?.needs_final ? k : null) : setup?.[k] ? k : null })()
+      : !row ? (setup?.Proforma ? 'Proforma' : null)
+        : appr?.needs_final && !rksBlocked ? 'Tax Invoice' : appr?.hold ? 'Proforma' : null
+  const [sending, setSending] = useState(false)
+  const [sendNote, setSendNote] = useState('')
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
   const kycSales = docType === 'sales' && !locked
@@ -405,6 +420,24 @@ export function InvoiceEditor({
     return id
   }
 
+  const sendIt = async () => {
+    setSending(false)
+    if (!apprKind) return
+    const id = await save()
+    if (!id) return
+    if (isNote) {
+      const r = await supabase.rpc('set_note_reason', { p_id: id, p_reason: noteReason || row?.note_reason || '', p_note: noteNote || row?.note_reason_note || null })
+      if (r.error) return setMsg({ ok: false, text: r.error.message })
+    }
+    setBusy(true)
+    const e = await sendForApproval(id, apprKind, sendNote)
+    setBusy(false)
+    await reloadAppr()
+    if (e) return setMsg({ ok: false, text: e })
+    setSendNote('')
+    setMsg({ ok: true, text: `Sent. It is with ${shortName(setup?.people[0] ?? 'the first approver')} now.` })
+  }
+
   const createTax = async () => {
     setConfirming(false)
     const id = await save()
@@ -508,18 +541,22 @@ export function InvoiceEditor({
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && <MakeReceiptButton invoiceId={row.id} docKind={row.doc_kind} status={row.status} />}
-          {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
+          {row && !locked && canDelete && !apprWaiting && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {row && !!row.locked_at && isRks && isAdminUser && row.type === 'AR' && <button data-testid="admin-delete-invoice" className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setAdminDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
           {!locked && canCreate && (payFirst ? rksBlocked : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" className={payFirst ? PAID_GREEN : undefined} data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? 'Paid' : 'Mark paid'}</Button>}
-          {!locked && canCreate && <span data-testid="create-tax-invoice-why" title={!payFirst && dmBlock && dm ? missingText(dm.missing) : payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsBlocked || payBlocked || kycBlocked || (!payFirst && dmBlock) || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
+          {!locked && canCreate && apprKind && !apprWaiting && <Button size="sm" data-testid="send-for-approval" disabled={busy || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason)) || (apprKind === 'Tax Invoice' && tdsBlocked)}
+            why={kycBlocked ? kycTitle : isNote && !(noteReason || row?.note_reason) ? 'Choose a reason first' : undefined} className="disabled:opacity-50" onClick={() => setSending(true)}>{`Send ${apprKind} for approval`}</Button>}
+          {!locked && canCreate && !apprWaiting && (!apprKind || (apprKind === 'Proforma' && !!row)) && <span data-testid="create-tax-invoice-why" title={!payFirst && dmBlock && dm ? missingText(dm.missing) : payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || tdsBlocked || payBlocked || kycBlocked || (!payFirst && dmBlock) || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
           {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
-          {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
+          {row && (locked || !!row.zoho_invoice_id || role === 'admin') && !appr?.needs_final && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
       </div>
 
       {/* A refusal (save, create, approve) also shows here at the top, next to the buttons: at the bottom it was off screen and looked like nothing happened. */}
       {msg && !msg.ok && <p role="alert" data-testid="invoice-error" className="rounded-btn border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-surface-2">{msg.text}</p>}
+      <ApprovalStrip state={appr} onChanged={() => void reloadAppr()} />
+      {dirty && appr?.request && (apprWaiting || appr.request.status === 'Approved') && <p role="status" className="rounded-btn border border-line px-3 py-2 text-[13px] font-medium text-warning">{apprWaiting ? `This is with ${shortName(waitingOn(appr.request))}. ` : 'This is approved. '}If you save a change, it has to be sent for approval again.</p>}
       {gstGap && !locked && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
       {/* 1500 (change 1): the bill-to party's KYC status and what is missing, on proformas, tax invoices and notes */}
       {party?.id && <KycNote partyId={party.id} />}
@@ -756,6 +793,18 @@ export function InvoiceEditor({
       >
         <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : rksCo ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
+      <Modal
+        open={sending}
+        onClose={() => setSending(false)}
+        title={`Send ${apprKind ?? 'invoice'} for approval`}
+        subtitle={setup ? setup.people.join(', then ') : undefined}
+        footer={<><Button variant="ghost" onClick={() => setSending(false)}>Cancel</Button><Button data-testid="send-for-approval-yes" onClick={() => void sendIt()}>Send for approval</Button></>}
+      >
+        <p className="mb-3 text-sm text-body">{apprKind === 'Proforma' ? 'It can go to the customer after the third approval.' : 'It becomes final by itself on the third approval, and its figures lock then.'} If you change it after sending, it starts again from the first approver.</p>
+        <label className="block text-xs font-medium text-text">Note to the approvers (optional)
+          <textarea value={sendNote} onChange={(e) => setSendNote(e.target.value)} rows={2} maxLength={1000} className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm" />
+        </label>
+      </Modal>
       {adminDeleting && row && <AdminDeleteInvoiceDialog invoiceId={row.id} onClose={() => setAdminDeleting(false)} onDeleted={() => { setAdminDeleting(false); onClose() }} />}
       <Modal
         open={deleting}
@@ -773,7 +822,7 @@ export function InvoiceEditor({
         <input value={delNote} onChange={(e) => setDelNote(e.target.value)} placeholder="What happened, in a few words" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
-      {row && (isRks || klNvocc) && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}
+      {row && (isRks || klNvocc) && !appr?.hold && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}
     </div>
   )

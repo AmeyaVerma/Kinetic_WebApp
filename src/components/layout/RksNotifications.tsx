@@ -37,9 +37,9 @@ const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is wa
 // 1550 (change 3): no-dues certificate asked on mail 15+ days ago and not received (Admin and the No-dues do box, weekly)
 const FINANCE_TYPES: [string, string][] = [['tds_form16a', 'Form 16A not received from a customer'], ['no_dues_chase', 'No-dues certificate not received 15 days after asking']]
 const MONEY_TYPES = ['tds_form16a', 'invoice_unpaid', 'payment_paid', 'payment_received', 'payment_confirmed', 'soa_reopened', 'soa_disputed', 'zoho_failed', 'credit_hold', 'credit_note', 'collection', 'vendor_bill_pending']
-const APPROVAL_TYPES = ['approval_waiting', 'approval_overdue', 'request_decided']
+const APPROVAL_TYPES = ['invoice_approval', 'approval_waiting', 'approval_overdue', 'request_decided']
 const CRITICAL = ['approval_waiting', 'page_error', 'invoice_unpaid', 'zoho_failed']
-const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️', tds_form16a: '🧾', no_dues_chase: '📨' }
+const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', invoice_approval: '🧾', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️', tds_form16a: '🧾', no_dues_chase: '📨' }
 
 /** Row 005c (Kinetic audit): Kinetic shows plain line icons in the bell, no emoji. RKS keeps ICON above. */
 const KL_ICON: Record<string, LucideIcon> = { mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle, tds_form16a: FileWarning, no_dues_chase: Mail }
@@ -143,14 +143,14 @@ export function RksNotifications() {
   // F2: a credit or debit note waiting for approval is raised as an approval_waiting notice; it shows in Needs you for Admin.
   const isNoteWait = (n: { type: string; body: string | null }) => n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')
   // staff sweep 12 Dec: an approved request is news, not something to do, so only a rejected one (to redo) counts in "need you"
-  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (n.type === 'work_assigned' || isRejected(n) || (isAdmin && isNoteWait(n))))
+  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (n.type === 'work_assigned' || n.type === 'invoice_approval' || isRejected(n) || (isAdmin && isNoteWait(n))))
   const mentions = all.filter((n) => n.type === 'mention')
   // Bug 47: an Admin already sees each waiting request in the live list above, so the "still waiting" reminders for it
   // are not listed again; the same reminder sent more than once shows once (newest kept, the list is newest first).
   const approvalNotes = (() => {
     const seen = new Set<string>()
     return all.filter((n) => APPROVAL_TYPES.includes(n.type))
-      .filter((n) => !isAdmin || n.type === 'request_decided' || isNoteWait(n))
+      .filter((n) => !isAdmin || n.type === 'request_decided' || n.type === 'invoice_approval' || isNoteWait(n))
       .filter((n) => { const k = `${n.type}|${n.title}|${(n.body ?? '').replace(/\d+ day\(s\)/g, '')}`; if (seen.has(k)) return false; seen.add(k); return true })
   })()
   const unreadMentions = mentions.filter((n) => !n.read_at).length

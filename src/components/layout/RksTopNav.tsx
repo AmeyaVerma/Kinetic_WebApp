@@ -16,12 +16,18 @@ import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
 import { useMenuSpot } from './useMenuSpot'
+import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprovals'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
 type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
 const label = (i: BarItem) => (typeof document !== 'undefined' && document.documentElement.dataset.tenant === 'kinetic' ? i.labelFor?.kinetic : i.labelFor?.rks) ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
 
+
+/** 22 Dec: how many invoices wait for this person, on Invoice approvals and on the menu group that holds it (RKS). */
+function WaitingChip({ n }: { n: number }) {
+  return n > 0 ? <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold leading-none text-white" aria-label={`${n} to approve`}>{n > 99 ? '99+' : n}</span> : null
+}
 
 /** A group of the menu (Finance, Control) as one button with a dropdown; the button names the page you are on when it is in the group. */
 export function NavGroup({ title, items }: { title: string; items: BarItem[] }) {
@@ -34,12 +40,14 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
   const btn = useRef<HTMLButtonElement>(null)
   const spot = useMenuSpot(exit.show, btn, 224)
   const current = items.find((i) => isOn(pathname, i.path))
+  const count = useInvoiceApprovalCount()
+  const waiting = items.some((i) => i.path === APPROVALS_PATH) ? count : 0
   return (
     <div ref={box} className="relative shrink-0">
       <button ref={btn} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
         className={`rks-nav-link ${current ? 'is-active' : ''}`}>
         {/* RKS (Ameya, 21 Dec): the group keeps its own name (Finance, Control); the highlight says you are in it. Fedrex is unchanged. */}
-        {current && !['rks', 'kinetic'].includes(document.documentElement.dataset.tenant ?? '') ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        {current && !['rks', 'kinetic'].includes(document.documentElement.dataset.tenant ?? '') ? label(current) : title}<WaitingChip n={waiting} /><ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {exit.show && (
         <div role="menu" style={spot} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
@@ -48,7 +56,7 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
             return (
               <NavLink key={i.path} to={i.path} role="menuitem" onClick={() => setOpen(false)}
                 className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 text-fs-body ${isActive ? 'bg-accent-tint font-semibold text-accent' : 'text-text hover:bg-surface-head'}`}>
-                <Icon size={16} strokeWidth={1.7} className="shrink-0" />{label(i)}
+                <Icon size={16} strokeWidth={1.7} className="shrink-0" />{label(i)}{i.path === APPROVALS_PATH && <span className="ml-auto"><WaitingChip n={waiting} /></span>}
               </NavLink>
             )
           })}
