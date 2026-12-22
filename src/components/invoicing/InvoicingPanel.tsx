@@ -181,11 +181,9 @@ export function InvoicingPanel({
   }, [wanted, rows, editor, sp, setSp])
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
-  useEffect(() => {
-    if (!pf || pf.lines.length === 0) return
-    void (async () => {
+  const linesOf = async (charges: PrefillCharge[]): Promise<EditorLine[]> => {
       const lines: EditorLine[] = []
-      for (const c of pf.lines) {
+      for (const c of charges) {
         let item: InvoiceItem | null = null
         if (c.chargeCodeId && /^[0-9a-f-]{36}$/.test(c.chargeCodeId)) {
           const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').eq('id', c.chargeCodeId).maybeSingle()
@@ -198,8 +196,11 @@ export function InvoicingPanel({
         if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, qty: c.qty ?? 1, ...(c.unit ? { uom: c.unit } : {}) })
         else lines.push({ key: newKey(), itemId: null, name: c.name, sac: null, narration: '', qty: c.qty ?? 1, uom: c.unit || 'NOS', currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, discount: 0, gstRate: 18, source: 'booking', validTo: null })
       }
-      setEditor({ id: null, docType: 'sales', lines })
-    })()
+      return lines
+  }
+  useEffect(() => {
+    if (!pf || pf.lines.length === 0) return
+    void linesOf(pf.lines).then((lines) => setEditor({ id: null, docType: 'sales', lines }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pf?.nonce])
 
@@ -244,6 +245,19 @@ export function InvoicingPanel({
     if (k === 'purchase') return setShowPurchase(true)
     // RKS: a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
     if (k === 'credit_note' || (k === 'debit_note' && isRksPanel)) { setNoteKind(k); return setPickingCredit(true) }
+    // 22 Dec (Siddharth, SQL 2750): a new RKS sales invoice starts with the Ocean Freight line from the sell rate an Admin set per
+    // container type (Rates tab), quantity = the boxes of that type. Prefilled only: the person raising it can still change or remove it.
+    if (k === 'sales' && isRksPanel && ff?.id) {
+      const ffId = ff.id
+      void (async () => {
+        const { data, error } = await supabase.rpc('rks_freight_from_sell', { p_ff: ffId })
+        const rows = error ? [] : ((data as { container_type: string; quantity: number; currency: string; sell_rate: number }[]) ?? [])
+        if (!rows.length) return setEditor({ id: null, docType: k })
+        const lines = await linesOf(rows.map((r) => ({ name: 'OCEAN FREIGHT', chargeCodeId: null, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity) || 1, unit: r.container_type })))
+        setEditor({ id: null, docType: k, lines })
+      })()
+      return
+    }
     setEditor({ id: null, docType: k })
   }
 
