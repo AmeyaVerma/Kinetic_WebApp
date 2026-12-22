@@ -11,7 +11,7 @@ import { exportBlReleaseCounts, loadExportBlRelease } from '../../lib/exportBlRe
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
 import { MnrChip } from '../rks-booking/mnrUi'
-import { RateTile, type AttentionRow, type Base, type Fx } from './OpsHome'
+import { type AttentionRow, type Base, type Fx } from './OpsHome'
 import { FxRateCard } from './FxRateCard'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 import { OdexFilingCard, useOdexFiling } from './OdexFiling'
@@ -135,7 +135,7 @@ export function RksAdminHome(p: {
           <div data-testid="home-todo">{simple
             ? <ActionList rows={invoiceTodo} empty={freightDue === null || toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice needs you today.'} />
             : <ActionList rows={todo} empty="Nothing needs you today." />}</div>
-          {p.fxMissing && !simple && <div className="px-5 pb-4"><RateTile fx={p.fx} rks onSaved={p.onFxSaved} /></div>}
+          {/* Siddharth, 22 Dec: the USD rate no longer sits in Needs you today; it has its own exchange rate card (FxRateCard) */}
         </Card>
         {/* Siddharth, 22 Dec: "add a card after needs you today showing no. of bookings in which line booking no. is pending".
             Same rule as Bookings > Booking pending (lineBookingPending), so the number and the list it opens always match.
