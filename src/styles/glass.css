@@ -124,7 +124,8 @@ html[data-tenant='rks'] .ops-btn { font-size: 13px; }
    Top bar (56 px): logo, menu, search, company, light or dark, warnings, bell, profile.
    It sits on the hero; once the page scrolls it takes its own glass so it stays readable.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
-html[data-tenant='rks'] .rks-topnav-wrap { position: sticky; top: 0; z-index: 30; }
+/* Siddharth, 22 Dec: "stop the bar from coming down as i scroll": the bar stays at the top of the page and scrolls away with it */
+html[data-tenant='rks'] .rks-topnav-wrap { position: relative; z-index: 30; }
 /* the bar's glass is drawn by ::before (blur on the bar itself would box in the pop-ups and toasts it holds, which are fixed to the screen) */
 html[data-tenant='rks'] .rks-topnav-wrap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .2s ease;
   background: rgba(6, 26, 77, 0.88); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.10); }
