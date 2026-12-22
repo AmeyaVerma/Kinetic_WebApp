@@ -3,7 +3,7 @@ import { containerBreakdown, groupTypes, TYPE_NOT_SET, type ContainerSource } fr
 import { supabase } from '../supabaseClient'
 import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
 import { fmtDate } from '../dates'
-import { approvalStates } from '../invoiceApprovals'
+import { approvalStates } from '../invoiceApprovalStates'
 
 /**
  * Everything the invoice PDF prints, read from the saved invoice and Company settings (REQ-173). Nothing is typed on

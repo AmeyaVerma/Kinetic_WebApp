@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useCompanyKind } from './company'
+import { approvalStates, type ApprovalKind, type ApprovalRequest, type ApprovalState } from './invoiceApprovalStates'
+
+export { approvalStates } from './invoiceApprovalStates'
+export type { ApprovalKind, ApprovalPerson, ApprovalRequest, ApprovalState } from './invoiceApprovalStates'
 
 /**
  * RKS invoice approvals (Siddharth, 22 Dec 2026, SQL 2650): Sudarshan makes the invoice, Seema approves, then Siddharth, then
@@ -9,18 +13,6 @@ import { useCompanyKind } from './company'
  */
 export const APPROVALS_PATH = '/invoice-approvals'
 
-export type ApprovalKind = 'Proforma' | 'Tax Invoice' | 'Credit Note' | 'Debit Note'
-export interface ApprovalPerson { step: number; name: string; decision: 'Approved' | 'Rejected' | null; comment: string | null; at: string | null }
-export interface ApprovalRequest {
-  id: string; invoice_id: string; doc_kind: ApprovalKind; status: 'Waiting' | 'Approved' | 'Rejected' | 'Changed' | 'Withdrawn'; step: number
-  /** what the approver opened: the database refuses a decision on anything else */
-  seen: string
-  ref: string | null; party: string | null; currency: string; total: number; invoice_date: string | null; ff_id: string | null; booking: string | null
-  sent_by: string | null; sent_by_me: boolean; sent_note: string | null; sent_at: string; closed_at: string | null
-  final: boolean; final_error: string | null; for_me: boolean; latest: boolean; people: ApprovalPerson[]
-}
-/** hold: this document may not go out as it stands. needs_final: it needs the approvals before it can be made final. */
-export interface ApprovalState { invoice_id: string; hold: boolean; needs_final: boolean; request: ApprovalRequest | null }
 export type ApprovalSetup = Record<ApprovalKind, boolean> & { people: [string, string, string] }
 
 /** "Seema", "Siddharth", "Capt. Khurana": how the three are named on a small line. */
@@ -44,13 +36,6 @@ export const toRedo = (r: ApprovalRequest): boolean => r.latest && !r.final && (
 const CHANGED = 'rks-invoice-approvals'
 /** Tells the menu's number and any open list to read again. */
 export const approvalsChanged = () => window.dispatchEvent(new Event(CHANGED))
-
-export async function approvalStates(ids: string[]): Promise<Map<string, ApprovalState>> {
-  if (!ids.length) return new Map()
-  const { data, error } = await supabase.rpc('rks_invoice_approval_states', { p_ids: ids })
-  if (error || !Array.isArray(data)) return new Map()
-  return new Map((data as ApprovalState[]).map((s) => [s.invoice_id, s]))
-}
 
 export async function approvalList(): Promise<{ rows: ApprovalRequest[]; error: string | null }> {
   const { data, error } = await supabase.rpc('rks_invoice_approval_list')
