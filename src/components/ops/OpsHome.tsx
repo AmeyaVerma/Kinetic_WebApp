@@ -776,7 +776,7 @@ function StaffHome() {
       {err && <p className="ops-err">{err}</p>}
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" to={'/freight?view=mine'} />
-        <Stat label="Arriving this week" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your imports with POD ETA this week (Monday to Sunday)" to={'/freight?view=arriving&mine=1'} />
+        <Stat label="Arriving, next 11 days" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your imports with POD ETA in the next 11 days" to={'/freight?view=arriving&mine=1'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
           note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to={'/detention?max=3'} />
         {/* 176: the Approvals page opens only for people allowed to see it; for anyone else the tile is not a link that bounces back to Home */}
