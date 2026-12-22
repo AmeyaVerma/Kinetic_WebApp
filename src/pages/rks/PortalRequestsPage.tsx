@@ -24,7 +24,8 @@ interface StaffMessage { id: string; from_portal: boolean; internal: boolean; au
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 const NOT_ON = 'Portal requests are not switched on yet (SQL 1203).'
 
-export function PortalRequestsPage() {
+/** title: RKS opens this from Inbox on the menu, so its page says Inbox too (Siddharth, 23 Dec); elsewhere the menu says Portal requests. */
+export function PortalRequestsPage({ title = 'Portal requests' }: { title?: string }) {
   const [threads, setThreads] = useState<StaffThread[] | null>(null)
   const [status, setStatus] = useState<'Open' | 'Closed'>('Open')
   const [asking, setAsking] = useState(false)
@@ -41,7 +42,7 @@ export function PortalRequestsPage() {
   const current = threads?.find((t) => t.id === openId) ?? null
   return (
     <div className="space-y-5">
-      <PageHeader title="Portal requests" subtitle="Questions customers and agents sent from the portals. Internal notes never reach them."
+      <PageHeader title={title} subtitle="Questions customers and agents sent from the portals. Internal notes never reach them."
         actions={<div className="flex gap-1">{(['Open', 'Closed'] as const).map((s) => (
           <Button key={s} variant={!asking && status === s ? 'primary' : 'secondary'} aria-pressed={!asking && status === s} onClick={() => { setAsking(false); setStatus(s); setOpenId(null) }}>{s}</Button>
         ))}<Button variant={asking ? 'primary' : 'secondary'} aria-pressed={asking} onClick={() => setAsking(true)}>Documents asked</Button></div>} />

@@ -315,7 +315,7 @@ export function OpsBookings() {
     }
     return out
   }, [viewRows, filters])
-  const [showFilters, setShowFilters] = useBackState('t2-bookings.showFilters', true)
+  const [showFilters, setShowFilters] = useBackState('t2-bookings.showFilters', !window.matchMedia('(max-width: 767px)').matches) // a phone starts with the list; Filters opens them (Siddharth, 23 Dec)
   // staff sweep 12 Dec: Show (Mine, At risk, ...) narrows the list too, so it counts as a filter and gets a chip. Staff open on Mine, and the
   // page said "All 50" with 7 rows and "Filters (1)" with only Import shown, with nothing saying why 43 bookings were missing.
   const nFilters = MULTI.reduce((n, k) => n + filters[k].length, 0) + (filters.type ? 1 : 0) + (filters.etaFrom || filters.etaTo ? 1 : 0) + (scope !== DEFAULT_SCOPE ? 1 : 0)
@@ -494,7 +494,7 @@ export function OpsBookings() {
                   {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
                 </select></label>
               <TypeToggle value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })} />
-              {showFilters && <div className="flex w-full flex-wrap items-center gap-1.5 [&_.ops-btn]:max-md:!px-2 md:w-auto md:pb-0.5 md:border-l md:border-border md:pl-2" data-testid="filter-row">
+              {showFilters && <div className="flex w-full flex-wrap items-center gap-1.5 [&_.ops-btn]:max-md:!px-2 md:w-auto" data-testid="filter-row">
                 {(['party', 'shipper', 'pol', 'pod', 'line', 'agent', 'status'] as MultiKey[]).map((k) => (
                   <MultiPick key={k} label={MULTI_LABEL[k]} options={options[k]} value={filters[k]} onChange={(v) => setFilters({ ...filters, [k]: v })} />
                 ))}

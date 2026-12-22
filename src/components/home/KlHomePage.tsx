@@ -16,6 +16,7 @@ import { useKlBlPending } from '../kinetic/KlBlPending'
 import { OpsHome } from '../ops/OpsHome'
 import { useHomeCards } from '../ops/homeCards'
 import { ActionList, HeroFigures } from '../ui/rksCards'
+import { PhoneFold } from '../ops/HomeSections'
 import { supabase } from '../../lib/supabaseClient'
 import { loadNvBookings } from '../../pages/kinetic/klHomeData'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -197,11 +198,13 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
         </Card>
         <Arriving nv={nv} ff={ff} />
       </div>
+      {((nv.nvOk && lane.docs) || (nv.fleetOk && lane.box)) && <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs">
       <div className={`m-stagger sd-home-grid grid grid-cols-1 gap-3 ${[nv.nvOk && lane.docs, nv.fleetOk && lane.box, nv.nvOk && lane.docs].filter(Boolean).length === 3 ? 'md:grid-cols-2 xl:grid-cols-3' : 'xl:grid-cols-2'}`}>
         {nv.nvOk && lane.docs && <NvStepsCard h={nv} />}
         {nv.fleetOk && lane.box && <FleetByPortCard h={nv} />}
         {nv.nvOk && lane.docs && <CutoffsCard h={nv} />}
       </div>
+      </PhoneFold>}
     </>
   )
 }
@@ -317,13 +320,13 @@ function Arriving({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
     <Card title="Arriving in the next 7 days" right={rows ? <span className="ops-cap">{plural(rows.length, 'booking')}{missing ? ` · ETA not set on ${missing}` : ''}</span> : undefined}>
       {!rows ? <div className="space-y-3 p-4"><Skel h={24} /><Skel h={24} /><Skel h={24} /></div> : (
         <div data-testid="arriving-7">
-          <div className="ops-row ops-cap"><span className="w-36 shrink-0">Booking</span><span className="w-16 shrink-0">Type</span><span className="min-w-0 flex-1">POD</span><span className="w-24 text-right">ETA</span></div>
+          <div className="ops-row ops-cap"><span className="w-36 shrink-0">Booking</span><span className="w-16 shrink-0">Type</span><span className="min-w-0 flex-1 max-sm:hidden">POD</span><span className="w-24 text-right max-sm:ml-auto">ETA</span></div>
           {rows.slice(0, 12).map((r) => (
             <button key={r.key} type="button" className="ops-row w-full text-left" onClick={() => nav(r.to)}>
               <span className="w-36 shrink-0 font-medium">{r.ref}</span>
               <span className="ops-cap w-16 shrink-0">{r.kind}</span>
-              <span className="min-w-0 flex-1 truncate">{r.pod || '—'}</span>
-              <span className="w-24 whitespace-nowrap text-right">{fmtDay(r.eta, true)}</span>
+              <span className="min-w-0 flex-1 truncate max-sm:hidden">{r.pod || '—'}</span>
+              <span className="w-24 whitespace-nowrap text-right max-sm:ml-auto">{fmtDay(r.eta, true)}</span>
             </button>
           ))}
           {rows.length > 12 && (

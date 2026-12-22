@@ -36,6 +36,9 @@ function weekDays(): { iso: string; dow: string; day: string }[] {
 const allDone = (d: { rows: unknown[]; noEta: number } | undefined, text: string, one: string) =>
   d && !d.rows.length ? { text, note: d.noEta ? `${plural(d.noEta, one)} with no ETA at POD not checked yet` : undefined } : null
 
+/** Bookings waiting in a due-date card, for the folded heading on a phone. */
+const pendingOf = (d: { rows: unknown[] } | null | undefined) => d?.rows.length
+
 type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number } } | null | undefined
 type Collected = { inr: number; usd: number; n: number } | null | undefined
 
@@ -223,9 +226,9 @@ export function RksAdminHome(p: {
       {/* Siddharth, 22 Dec ("the cards are very messed up", for everyone): the cards sit by job under a heading, the same order on every login.
           What a login may not see drops out, an empty block is not drawn, and a card with nothing pending becomes one line (HomeSections). */}
       <HomeSection id="due" title="Due before arrival" note="11 days before ETA at POD" parts={[
-        show('freight') && !freightTop && freightDue !== null && { key: 'freight', done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
-        show('odex') && odexDue !== null && { key: 'odex', done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} headed /> },
-        show('joborders') && jobOrders !== null && { key: 'jo', done: allDone(jobOrders, 'Job orders: all sent', 'CFS import'), node: <JobOrdersCard data={jobOrders} headed /> },
+        show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
+        show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} headed /> },
+        show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'CFS import'), node: <JobOrdersCard data={jobOrders} headed /> },
       ]} />
       <HomeSection id="boxes" title="Containers" parts={[
         show('containers') && { key: 'containers', node: <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
@@ -234,7 +237,7 @@ export function RksAdminHome(p: {
         show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />
       <HomeSection id="money" title="Money" parts={[
-        awaiting !== null && { key: 'awaiting', done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
+        awaiting !== null && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
         show('money') && { key: 'money', node: <Card title={<span className="inline-flex items-center gap-2">Customers owe us {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/finance/invoice-payments?iview=outstanding'}>Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>

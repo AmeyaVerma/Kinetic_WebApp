@@ -18,7 +18,7 @@ export function RksInboxPage() {
   return (
     <div className="space-y-5">
       {mail && <Tabs tabs={[{ key: 'portal', label: 'Portal requests' }, { key: 'mail', label: 'Mail and documents' }]} active={tab} onChange={setTab} />}
-      {tab === 'mail' ? <MailInboxPage /> : <PortalRequestsPage />}
+      {tab === 'mail' ? <MailInboxPage /> : <PortalRequestsPage title="Inbox" />}
     </div>
   )
 }
