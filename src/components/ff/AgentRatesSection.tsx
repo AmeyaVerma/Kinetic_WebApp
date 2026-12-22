@@ -44,9 +44,10 @@ export const toUsd = (amount: number, currency: string, fx: number | null) => (c
 export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCreated, agentName, simple = false, onDirty }: { /** only Sell, Buy and Incentive per container type (the simple view's Rates window) */ simple?: boolean; /** told when there are changes not saved yet */ onDirty?: (d: boolean) => void; shipmentDbId: string | undefined; agentId?: string | null; agentName?: string | null; direction?: 'Import' | 'Export' | null; onNoteCreated?: () => void }) {
   const access = useAccess()
   const mayView = access.can('rb.rates.agent.view')
-  const mayEdit = access.can('rb.rates.agent.use')
   // 1240: profit is Admin only, never a tick
   const showProfit = useIsAdminView()
+  // 2750 (Siddharth, 22 Dec): the sell rate fills the invoice's Ocean Freight line, so only an Admin sets or changes these rates
+  const mayEdit = access.can('rb.rates.agent.use') && showProfit
   const [ctx, setCtx] = useState<Ctx | null>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [base, setBase] = useState('')
