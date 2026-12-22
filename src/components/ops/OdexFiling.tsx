@@ -96,31 +96,10 @@ export function OdexFilingCard({ data, className = '', headed = false }: { /** U
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
             {data && data.noEta > 0 ? `${plural(data.noEta, 'sea import')} with no ETA at POD not checked yet. ` : ''}
-            {more > 0 && <Link to="/freight" className="rkc-link">All {rows!.length} on Bookings</Link>}
+            {more > 0 && <Link to="/freight?view=odex" className="rkc-link">All {rows!.length} on Bookings</Link>}
           </p>
         )}
       </div>
     </Card>
-  )
-}
-
-/** Bookings header: the short list under the "To be filed on Odex" count, opened by pressing it (Siddharth, 22 Dec: not a full-width card). */
-export function OdexFilingList({ data }: { data: OdexDue }) {
-  return (
-    <div className="bkj-odex-drop" data-testid="journey-odex">
-      {data.rows.length > 0 ? (
-        <ul className="bkj-odex-list">
-          {data.rows.map((r) => (
-            <li key={r.id}>
-              <Link to={lifecycleLink(r.id)} className="bkj-odex-row" title={`${r.customer || r.ref} · ETA ${fmtDay(r.eta, true)} · ${etaWords(r)}. Opens Lifecycle to tick Filed on Odex`}>
-                <span className="bkj-odex-ref">{r.ref}</span>
-                <span className={`bkj-odex-late${r.late > 0 ? ' bkj-sub-warn' : ''}`}>{odexLateWords(r.late)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="bkj-sub">Nothing due. Each import is due {ODEX_LEAD_DAYS} days before its ETA.</p>}
-      {data.noEta > 0 && <p className="bkj-sub">{plural(data.noEta, 'import')} with no ETA not checked</p>}
-    </div>
   )
 }

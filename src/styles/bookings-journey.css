@@ -111,19 +111,14 @@ html[data-tenant='rks'] .bkj-odex-note { margin: 6px 0 0; }
 }
 
 /* Bookings (Siddharth, 22 Dec): "To be filed on Odex" is only a number. Phone: the third count, in place of On hold. Computer: a card of its
-   own before Release BL not received. Pressed, a short list drops under it. */
-html[data-tenant='rks'] .bkj-odex-drop { display: grid; gap: 4px; padding: 8px 6px 2px; }
-html[data-tenant='rks'] .bkj-odex-drop .bkj-sub { margin: 0; }
+   own before Release BL not received. Pressed, it opens its list on the page. */
 @media (max-width: 767px) {
   html[data-tenant='rks'] .bkj .bkj-wide { display: none; }
-  html[data-tenant='rks'] .bkj-odex-drop { padding: 8px 10px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
 }
 @media (min-width: 768px) {
   html[data-tenant='rks'] .bkj .bkj-phone { display: none; }
-  html[data-tenant='rks'] .bkj-odex-side { width: min(100%, 320px); margin: 6px 0 0; }
 }
 @media (min-width: 1200px) {
-  html[data-tenant='rks'] .bkj-odex-side { margin-left: 50%; }
   html[data-tenant='rks'] .bkj-odex-on .bkj-route { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   html[data-tenant='rks'] .bkj-odex-on .bkj-route::before { left: 12.5%; right: 12.5%; }
 }
