@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { ArrowRight, Search } from 'lucide-react'
 import { Card, OpsPage, Skel } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import { Modal } from '../ui/Modal'
@@ -119,6 +119,30 @@ export function SimpleBookings() {
     { key: 'rates', header: 'Rates', width: '6rem', render: (b) => <button type="button" className="ops-btn" aria-label={`Rates for ${b.ref}`} onClick={() => open(b)}>Rates</button> },
   ]
 
+  // a phone (Siddharth, 22 Dec: "you can make the mobile version a little more organised"): one short card per booking
+  const stop = (what: string, day: string | null, port: string, end = false) => (
+    <div className={`min-w-0 flex-1 basis-0 ${end ? 'text-right' : ''}`}>
+      <p className="truncate text-[12px] leading-4 text-text-muted">{port || '—'}</p>
+      <p className="whitespace-nowrap text-[13.5px] font-semibold leading-5 tabular-nums text-text"><span className="mr-1 text-[11px] font-medium text-text-muted">{what}</span>{fmtDay(day)}</p>
+    </div>
+  )
+  const phoneCard = (b: Row) => (
+    <>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12px] leading-4 text-text-muted"><span className="mono font-semibold text-text">{b.ref}</span><span className="ml-2 tabular-nums">{fmtDay(b.bookedOn)}</span>{b.cancelled && <span className="ml-2 font-semibold text-danger">Cancelled</span>}</p>
+          <p className="mt-1 truncate text-[15px] font-semibold leading-5 text-text">{b.customer || '—'}</p>
+          <p className="truncate text-[12.5px] leading-[18px] text-text-muted">Shipper: <span className="text-text">{b.shipper || '—'}</span></p>
+        </div>
+        <button type="button" className="ops-btn shrink-0" aria-label={`Rates for ${b.ref}`} onClick={() => open(b)}>Rates</button>
+      </div>
+      <div className="mt-2 flex items-center gap-2 border-t border-border pt-2">
+        {stop('ETD', b.etd, b.pol)}<ArrowRight size={14} className="shrink-0 text-text-muted" aria-hidden="true" />{stop('ETA', b.eta, b.pod, true)}
+      </div>
+      <p className="mt-1.5 truncate text-[12px] leading-4 text-text-muted">{b.line || 'No line'} · {b.agent || 'No agent'}</p>
+    </>
+  )
+
   return (
     <OpsPage title="Bookings" sub={rows ? `${plural(rows.length, 'booking')}, newest first` : <Skel w={160} h={12} />}>
       {err && <p className="ops-err">{err}</p>}
@@ -132,8 +156,8 @@ export function SimpleBookings() {
         <p className="ops-note flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="simple-scope">{scopeText}{!one && ` (${scoped.length})`}
           <button type="button" className="ops-link ml-auto" onClick={showAll}>Show all bookings</button></p>
       )}
-      <Card>
-        <DataTable<Row> screen="simple-bookings" pageSize={50} phoneCards loading={!rows && !err} rows={list} rowKey={(b) => b.id} columns={columns}
+      <Card className="max-md:!overflow-visible max-md:!rounded-none max-md:!border-0 max-md:!bg-transparent max-md:!shadow-none max-md:before:hidden max-md:after:hidden max-md:![backdrop-filter:none]">
+        <DataTable<Row> screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={!rows && !err} rows={list} rowKey={(b) => b.id} columns={columns}
           empty={{ title: q.trim() ? 'No booking matches' : 'No bookings here', hint: q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
 

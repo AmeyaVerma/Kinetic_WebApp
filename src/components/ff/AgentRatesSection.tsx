@@ -235,15 +235,15 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
               <label className="flex items-center gap-2 text-[12px] text-muted">Currency
                 <Select disabled={!mayEdit} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></label>
             </div>
-            <div className={`grid grid-cols-1 gap-3 ${boxes.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+            <div className={`grid grid-cols-1 gap-2.5 sm:gap-3 ${boxes.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
               {boxes.map(([k, label]) => {
                 const off = k === 'buy' && calc.per[i].expectedBuy !== null
                 return (
-                  <label key={k} className="block">
-                    <span className="mb-1 block text-[12px] text-muted">{label} per container</span>
+                  <label key={k} className="block max-sm:grid max-sm:grid-cols-[6.5rem_minmax(0,1fr)] max-sm:items-center">
+                    <span className="block text-[12px] text-muted max-sm:text-[13px] max-sm:leading-tight max-sm:text-heading sm:mb-1">{label} <span className="max-sm:block max-sm:text-[11px] max-sm:text-muted">per container</span></span>
                     <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right text-[15px] ${AMT[k]} ${off ? '!border-warning ring-1 ring-warning' : ''}`} disabled={!mayEdit}
                       value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
-                    {off && <span className="mt-1 block text-[11px] font-semibold text-warning">Should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</span>}
+                    {off && <span className="mt-1 block text-[11px] font-semibold text-warning max-sm:col-start-2 max-sm:text-right">Should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</span>}
                   </label>
                 )
               })}
@@ -251,19 +251,19 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
           </section>
         ))}
         {rows.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-card border border-line bg-surface-2/40 px-4 py-3 text-[13px]" data-testid="simple-rates-total">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-card border border-line bg-surface-2/40 px-4 py-3 text-[13px] max-sm:flex-col max-sm:items-stretch" data-testid="simple-rates-total">
             <span className="font-semibold text-heading">Booking total</span>
             {calc.totals.map((t) => (
-              <span key={t.cur} className="flex flex-wrap gap-x-4 gap-y-1 font-mono">
-                <span className="amt-sell">Sell {sym(t.cur)}{money(t.sell)}</span>
-                <span className="amt-buy">Buy {sym(t.cur)}{money(t.buy)}</span>
-                {incOn && <span className="amt-incentive">Incentive {sym(t.cur)}{money(t.inc)}</span>}
+              <span key={t.cur} className="flex flex-wrap gap-x-4 gap-y-1 font-mono max-sm:flex-col">
+                <span className="amt-sell max-sm:flex max-sm:justify-between"><span>Sell </span><span>{sym(t.cur)}{money(t.sell)}</span></span>
+                <span className="amt-buy max-sm:flex max-sm:justify-between"><span>Buy </span><span>{sym(t.cur)}{money(t.buy)}</span></span>
+                {incOn && <span className="amt-incentive max-sm:flex max-sm:justify-between"><span>Incentive </span><span>{sym(t.cur)}{money(t.inc)}</span></span>}
               </span>
             ))}
           </div>
         )}
         {rows.length > 0 && mayEdit && (
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex items-center justify-end gap-3 max-sm:flex-col-reverse max-sm:items-stretch max-sm:[&>button]:w-full max-sm:[&>button]:justify-center max-sm:[&>p]:text-center">
             {msg && <p className="text-[12px] text-muted" role="status">{msg}</p>}
             <Button disabled={!dirty || busy} why="Nothing has changed yet" className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : 'Save rates'}</Button>
           </div>

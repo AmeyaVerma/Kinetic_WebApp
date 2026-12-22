@@ -86,7 +86,24 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
           <span className="text-[12px] text-text-muted">Click a count to list those containers</span>
         </div>}
         footer={<p className="text-[11.5px] leading-relaxed text-text-muted">{chipName.podonly}: the container has a Port in date {icdOnly ? 'but no in date at the ICD.' : "but no in date at the booking's final place (only for bookings whose final place is not the port)."} Yet to arrive: no Port in date yet. A date after the as-on date does not count yet. Imports only.{noBoxBookings ? ` ${noBoxBookings} import booking${noBoxBookings === 1 ? ' has' : 's have'} no containers added and ${noBoxBookings === 1 ? 'is' : 'are'} not counted.` : ''}</p>}>
-        <MnrTable minWidth="52rem">
+        {/* 22 Dec, the simple view on a phone: one block per route with its counts to press, not a table that scrolls sideways */}
+        {icdOnly && (
+          <ul className="divide-y divide-border md:hidden" data-testid="pend-phone-routes">
+            {counts.routes.map((c) => (
+              <li key={c.route} className="px-4 py-3">
+                <p className="flex items-baseline justify-between gap-3 text-[13.5px] font-semibold text-text"><span className="min-w-0">{c.route}</span><span className="shrink-0 text-[12px] font-normal text-text-muted">{c.total} container{c.total === 1 ? '' : 's'}</span></p>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {PEND_STATUSES.filter((s) => c.by[s] > 0).map((s) => (
+                    <button key={s} type="button" className={`flex min-h-[34px] items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-left text-[12px] leading-tight ${PASTEL[s].cell} ${TONE[s]}`} onClick={() => { setChip(s); setPod(c.pod); setFpod(c.fpod) }}>
+                      <span>{chipName[s]}</span><b className="tabular-nums">{c.by[s]}</b></button>
+                  ))}
+                </div>
+              </li>
+            ))}
+            {!counts.routes.length && <li><MnrEmpty title="No import containers match" /></li>}
+          </ul>
+        )}
+        <div className={icdOnly ? 'max-md:hidden' : undefined}><MnrTable minWidth="52rem">
           <thead><tr><th>Route (from the bookings)</th><th className="text-right">Containers</th>{PEND_STATUSES.map((s) => <th key={s} className={`text-right ${PASTEL[s].head} ${TONE[s]}`}>{chipName[s]}</th>)}</tr></thead>
           <tbody>
             {counts.routes.map((c) => (
@@ -102,22 +119,22 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
             )}
             {!counts.routes.length && <tr><td colSpan={7}><MnrEmpty title="No import containers match" /></td></tr>}
           </tbody>
-        </MnrTable>
+        </MnrTable></div>
       </MnrPanel>
 
       <MnrPanel
         top={<>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
+          <div className={`flex flex-wrap gap-2 ${icdOnly ? 'max-md:-mx-5 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-5 max-md:py-1 max-md:[&>button]:shrink-0' : ''}`} role="group" aria-label="Status">
             {chips.map((c) => <MnrChip key={c} on={chip === c} onClick={() => setChip(c)} label={c === 'all' ? 'All' : chipName[c]} count={c === 'all' ? counts.total.total : counts.total.by[c]}
               tint={c === 'all' ? undefined : PASTEL[c].chip} toneText={c === 'all' ? undefined : TONE[c]} />)}
           </div>
-          <MnrFilterBar clear={anyFilter ? () => { setPod(''); setFpod(''); setCust(''); setLine(''); setQ('') } : undefined}
+          <div className={icdOnly ? 'max-md:[&>div]:grid max-md:[&>div]:grid-cols-2 max-md:[&_label]:w-full max-md:[&_label]:!h-11 max-md:[&_select]:w-full max-md:[&_label]:!border-0 max-md:[&_label]:!bg-transparent max-md:[&_label]:!pl-0 max-md:[&_label]:gap-2 max-md:[&_label>span]:w-[3.6rem] max-md:[&>div>div]:col-span-2 max-md:[&>div>div]:ml-0' : undefined}><MnrFilterBar clear={anyFilter ? () => { setPod(''); setFpod(''); setCust(''); setLine(''); setQ('') } : undefined}
             search={<MnrSearch className="w-full sm:w-80" placeholder="Booking, container, HBL or MBL no." value={q} onChange={setQ} />}>
             <MnrSelect label="POD" value={pod} onChange={(e) => setPod(e.target.value)}><option value="">All</option>{opts((r) => r.pod).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
             <MnrSelect label="FPOD" value={fpod} onChange={(e) => setFpod(e.target.value)}><option value="">All</option>{opts((r) => r.fpod).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
             <MnrSelect label="Customer" value={cust} onChange={(e) => setCust(e.target.value)}><option value="">All</option>{opts((r) => r.customer).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
             <MnrSelect label="Line" value={line} onChange={(e) => setLine(e.target.value)}><option value="">All</option>{opts((r) => r.line).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
-          </MnrFilterBar>
+          </MnrFilterBar></div>
         </>}
         footer={<p className="text-[11.5px] text-text-muted" role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {scoped.length} · one row per container, longest waiting first. Days: days since the date that put the container where it is, as on {bkDate(on)}.{icdOnly ? '' : " Open a row to set its dates on the booking's MNR page."}</p>}>
         {!groups.length ? <MnrEmpty title="No containers match" hint={anyFilter || chip !== 'all' ? 'Try another status, or clear the filters and search.' : undefined} /> : groups.map(([route, list], gi) => {
@@ -125,7 +142,24 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
           return (
             <section key={route} className={gi ? 'border-t border-border' : ''}>
               <h3 className="flex items-baseline gap-2 px-5 pb-2 pt-4 text-[13px] font-semibold text-text">{route} <span className="text-[12px] font-normal text-text-muted">{list.length} container{list.length === 1 ? '' : 's'}</span></h3>
-              <MnrTable minWidth="66rem">
+              {icdOnly && (
+                <ul className="space-y-2 px-4 pb-4 md:hidden" data-testid="pend-phone-rows">
+                  {list.map((r) => (
+                    <li key={r.containerId} className="rounded-lg border border-border px-3 py-2.5">
+                      <p className="flex items-baseline justify-between gap-2"><span className="bk-mono text-[13.5px] font-semibold text-text">{shownNo(r.containerNo) ?? 'No number yet'} <span className="text-[12px] font-normal text-text-muted">{r.sizeType}</span></span>
+                        {r.days !== null && <span className={`shrink-0 text-[12.5px] font-semibold tabular-nums ${TONE[r.status]}`}>{r.days} day{r.days === 1 ? '' : 's'}</span>}</p>
+                      <p className="truncate text-[13px] text-text">{r.customer} <span className="text-text-muted">· {r.line}</span></p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-text-muted"><span className="font-medium text-text">{r.ref}</span><span className={`rounded-full px-2 py-0.5 text-[11.5px] font-medium ${PASTEL[r.status].pill} ${TONE[r.status]}`}>{chipName[r.status]}</span></p>
+                      {/* only the dates already set; a date after the as-on day is not counted, as in the table */}
+                      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 text-[12px]">
+                        {[...(r.status === 'arrive' && r.eta ? [{ label: 'ETA', value: r.eta }] : []), ...r.dates.filter((x) => x.value)].map((x) => (
+                          <div key={x.label} className="min-w-0"><dt className="truncate text-[11px] text-text-muted">{x.label}</dt><dd className={`tabular-nums ${x.label !== 'ETA' && x.value!.slice(0, 10) > on ? 'text-text-muted' : 'text-text'}`}>{bkDate(x.value!, true)}</dd></div>))}
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className={icdOnly ? 'max-md:hidden' : undefined}><MnrTable minWidth="66rem">
                 <thead><tr><th>Booking no.</th><th>Container</th><th>Customer · line</th><th>Status</th><th className="text-right">Days</th>{cols.map((c) => <th key={c.label}>{c.label}</th>)}</tr></thead>
                 <tbody>{list.map((r) => (
                   <tr key={r.containerId} {...(icdOnly ? {} : { className: 'cursor-pointer', tabIndex: 0, 'aria-label': `Open ${r.ref} on MNR`, onClick: () => openRow(r.ffId), onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter') openRow(r.ffId) } })}>
@@ -136,7 +170,7 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
                     <td className={`text-right tabular-nums ${r.status === 'podonly' && (r.days ?? 0) > 3 ? 'font-semibold text-amber-700 dark:text-amber-300' : ''}`}>{r.days ?? '–'}</td>
                     {r.dates.map((x) => <td key={x.label} className={`bk-mono ${x.value && x.value.slice(0, 10) > on ? 'text-muted' : ''}`} title={x.value && x.value.slice(0, 10) > on ? 'After the as-on date: not counted yet' : undefined}>{x.value ? bkDate(x.value, true) : <span className="text-text-muted">–</span>}</td>)}
                   </tr>))}</tbody>
-              </MnrTable>
+              </MnrTable></div>
             </section>
           )
         })}

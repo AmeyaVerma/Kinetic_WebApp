@@ -16,6 +16,7 @@ import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
 import { inMenuLayer, useMenuSpot } from './useMenuSpot'
+import { useSimpleBookings } from '../../lib/simpleView'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
 type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
@@ -144,6 +145,8 @@ export function RksTopNav() {
   const { pathname } = useLocation()
   // Kinetic (21 Dec): the bar is drawn from Kinetic's own menu (KL_NAV), so NVOCC bookings, Fleet, Free days & M&R, Documents and
   // Enquiries are on it. Home, Sales, NVOCC and Freight forwarding show as links; Finance and Control open as menus, as at RKS.
+  // the simple bookings list has its own search box, so a phone does not show two (22 Dec)
+  const ownSearch = useSimpleBookings() && pathname === '/freight'
   const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
@@ -165,7 +168,7 @@ export function RksTopNav() {
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
       </nav>
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}
-      <div className="rks-search order-last flex w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0"><GlobalSearch /></div>
+      <div className={`rks-search order-last flex ${ownSearch ? 'max-md:!hidden' : ''} w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0`}><GlobalSearch /></div>
       {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}
       <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
