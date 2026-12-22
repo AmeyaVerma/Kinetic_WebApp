@@ -102,83 +102,6 @@ html.dark:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex'
 }
 html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) .rks-topnav .rks-search input { padding-top: 6px !important; padding-bottom: 6px !important; font-size: 13px !important; }
 
-/* 7. Light mode: the top bar and the page banner turn light, with dark text (Siddharth, 22 Dec: "in the light mode, the gradient
-   should be light and text should be dark, vice versa in the dark mode, for all companies"). Dark mode keeps its dark gradient and
-   light text. Each company keeps its own colours as soft tints; pop-ups and menus are untouched. */
-html[data-tenant='rks']:not(.dark) {
-  --cg-hero-light: radial-gradient(680px 320px at 88% -15%, rgba(194, 45, 36, 0.42), transparent 68%),
-    radial-gradient(760px 360px at 8% -10%, rgba(59, 111, 224, 0.55), transparent 70%),
-    linear-gradient(120deg, #c4d5ff 0%, #ddd3fb 55%, #ffcfcb 100%);
-  --cg-ink: #0B1733; --cg-ink2: #34425E; --cg-brand: #083FB4; --cg-chip: rgba(8, 63, 180, 0.08); --cg-chip-edge: rgba(8, 63, 180, 0.18);
-}
-html[data-tenant='kinetic']:not(.dark) {
-  --cg-hero-light: radial-gradient(680px 320px at 88% -15%, rgba(37, 99, 235, 0.36), transparent 68%),
-    radial-gradient(760px 360px at 8% -10%, rgba(20, 184, 166, 0.55), transparent 70%),
-    linear-gradient(120deg, #b5ece1 0%, #cde6f3 55%, #c9d8ff 100%);
-  --cg-ink: #06231F; --cg-ink2: #2F4A4C; --cg-brand: #0B7A6C; --cg-chip: rgba(11, 122, 108, 0.08); --cg-chip-edge: rgba(11, 122, 108, 0.20);
-}
-html[data-tenant='fedrex']:not(.dark) {
-  --cg-hero-light: radial-gradient(680px 320px at 88% -15%, rgba(250, 96, 88, 0.45), transparent 68%),
-    radial-gradient(760px 360px at 8% -10%, rgba(250, 208, 104, 0.65), transparent 70%),
-    linear-gradient(120deg, #ffe0a6 0%, #fdd9cc 55%, #ffc4bf 100%);
-  --cg-ink: #1A1312; --cg-ink2: #4A3B37; --cg-brand: #C4372F; --cg-chip: rgba(196, 55, 47, 0.08); --cg-chip-edge: rgba(196, 55, 47, 0.20);
-}
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) {
-  --glass-hero: var(--cg-hero-light);
-}
-/* the band and the stuck top bar */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero { background: var(--cg-hero-light) !important; color: var(--cg-ink) !important; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 10px 30px -18px rgba(15, 30, 70, 0.25); }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav-wrap::before { background: rgba(255, 255, 255, 0.62) !important; -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); box-shadow: 0 1px 0 rgba(15, 30, 70, 0.08); }
-/* the top bar: logo, menu, icons, search */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav { color: var(--cg-ink) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav :is(.rks-nav-link, .rks-icon-btn, .rks-topnav-tools > button, .rks-topnav-tools > div > button) { color: var(--cg-ink2) !important; border-color: var(--cg-chip-edge) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav :is(.rks-nav-link, .rks-icon-btn, .rks-topnav-tools > button):hover { color: var(--cg-ink) !important; background: var(--cg-chip) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav .rks-nav-link.is-active { color: var(--cg-brand) !important; background: rgba(255, 255, 255, 0.75) !important; box-shadow: inset 0 0 0 1px var(--cg-chip-edge) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav .rks-search input { background-color: rgba(255, 255, 255, 0.7) !important; border-color: var(--cg-chip-edge) !important; color: var(--cg-ink) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav .rks-search input::placeholder { color: var(--cg-ink2) !important; opacity: 0.75; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav .rks-search > div > :is(svg, button) { color: var(--cg-ink2) !important; }
-/* the RKS vector logo: white parts turn navy on the light bar (the red K stays) */
-html[data-tenant='rks']:not(.dark) .rks-topnav svg[aria-label='RKS Global Logistics'] path[fill='#FFFFFF'] { fill: #0B1733; }
-html[data-tenant='rks']:not(.dark) .rks-topnav svg[aria-label='RKS Global Logistics'] stop { stop-color: #0B1733; }
-/* the banner: title, date line, figures, text */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero .page-header > div:first-child h1 { color: var(--cg-ink) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero .page-header > div:first-child :is(p, a, button) { color: var(--cg-ink2) !important; text-decoration-color: var(--cg-chip-edge); }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.text-text, .text-heading, .text-ink, .text-white):not(:is([role='menu'], [role='listbox'], [role='dialog'], [role='tooltip'], .absolute, .fixed) *) { color: var(--cg-ink) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.text-body, .text-text-2, .ops-text2, .bk-text-2, .text-text-muted, .text-muted, .text-mut, .ops-muted, .ops-cap, .bk-caption, .bk-muted, .rkc-muted):not(:is([role='menu'], [role='listbox'], [role='dialog'], [role='tooltip'], .absolute, .fixed) *) { color: var(--cg-ink2) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot { color: var(--cg-ink); }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero :is(.page-header svg, .text-link):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) { color: var(--cg-brand) !important; }
-/* figure cards and panels in the banner: white frosted glass */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.metric-card, .bk-card, .ops-card, .rounded-card, .rounded-xl.border, .rounded-2xl.border, .bg-surface-head, .bg-surface-2):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):not(button):not(a) {
-  background: rgba(255, 255, 255, 0.55) !important; border-color: rgba(255, 255, 255, 0.85) !important; color: var(--cg-ink);
-  -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); box-shadow: 0 6px 18px -10px rgba(15, 30, 70, 0.25) !important;
-}
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.metric-card, .bk-card, .ops-card, .rounded-card) :is(h1, h2, h3, h4, b, strong, .font-semibold, .font-bold, .tabular-nums) { color: var(--cg-ink); }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.metric-card, .bk-card, .ops-card, .rounded-card) :is(*):is(.border-white\/20, .divide-white\/20) { border-color: rgba(15, 30, 70, 0.10) !important; }
-/* the banner's buttons: main one in the brand colour with white text, the rest white glass with dark text */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary) { background: var(--cg-brand) !important; border-color: var(--cg-brand) !important; color: #FFFFFF !important; box-shadow: 0 6px 16px -8px var(--cg-brand) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
-  background-color: rgba(255, 255, 255, 0.7) !important; border-color: var(--cg-chip-edge) !important; color: var(--cg-ink) !important;
-}
-/* the moving hero art (ship, route, waves) is drawn in white: dark ink on the light band */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) :is(.rk2-hero-art, .kl-hero-art, .fx-hero-art) { filter: invert(1) hue-rotate(180deg); opacity: 0.25; }
-/* light mode: the banner's figure strips (Home figures rkc-, Bookings journey bkj-, Fedrex fxc-) take dark ink and soft dark lines */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is([class*='rkc-'], [class*='bkj'], [class*='fxc-']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
-  color: var(--cg-ink2); border-color: rgba(15, 30, 70, 0.12);
-}
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-fig-value, .rkc-fig b, .rkc-fig strong, [class*='-value'], [class*='-num'], [class*='-count'], .bkj-row, .bkj-stop, .bkj-odex-row, .bkj-title, .text-[28px], .text-2xl, .text-3xl) { color: var(--cg-ink) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-fig-label, .rkc-fig-note, .bkj-label, .bkj-tag, .bkj-sub, .bkj-ico, .bkj-odex-late, .bkj-row-label) { color: var(--cg-ink2) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is([class*='warn'], [class*='danger'], [class*='late'], [class*='over']):not(.bkj-odex-late) { color: #B42318 !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-figs, .bkj, .fxc-figs, [class*='fxc-strip']) { background: rgba(255, 255, 255, 0.55) !important; border-color: rgba(255, 255, 255, 0.9) !important; -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); box-shadow: 0 6px 18px -10px rgba(15, 30, 70, 0.25); }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-fig, .bkj-row, .bkj-stop, .bkj-odex-row):hover { background: rgba(255, 255, 255, 0.7) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-stop { background: rgba(255, 255, 255, 0.6) !important; border-color: var(--cg-chip-edge) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-odex { background: rgba(255, 255, 255, 0.35) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-route::before { border-color: var(--cg-chip-edge) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-route > li::after { background: var(--cg-brand) !important; box-shadow: 0 0 0 5px var(--cg-chip) !important; }
-/* the search text itself */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav .rks-search input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) { color: var(--cg-ink) !important; background-color: rgba(255, 255, 255, 0.7) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav .rks-search input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file'])::placeholder { color: #5A6478 !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav :is(button, a):not(.rks-nav-link.is-active) svg { color: var(--cg-ink2); }
-
 /* 8. Home cards in tidy rows (Siddharth, 22 Dec: "organise them for everyone"): in every Home grid a card fills its cell, so cards in a
    row share one height and their bottoms line up; a column of stacked cards stretches its last card to the row's bottom. */
 html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) main .m-stagger.grid { align-items: stretch; }
@@ -186,7 +109,7 @@ html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) ma
 html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) main .m-stagger.grid > .flex-col > :last-child { flex: 1 1 auto; }
 
 /* 9. Light mode with more colour (Siddharth, 22 Dec: "the light mode gradient lacks colours"): the page and banner gradients above are
-   about twice as strong as the first try; cards stay white frosted glass so text keeps dark-on-light contrast. */
+   about twice as strong as the first try (the page wash only; the banner is back to its original colours, section 7). */
 /* dark mode, the week strip and other dates: day names, day numbers and the "when" column in light grey; days with bookings in a light
    brand tint on a brighter chip, so they stand out instead of sinking into the dark (Siddharth, 22 Dec) */
 html.dark:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) main :is(.rkc-day-dow, .rkc-week-when, .rkc-day-n) { color: var(--text-2) !important; }
@@ -202,51 +125,9 @@ html.dark:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex'
 html.dark:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) main :is(.font-mono, .tabular-nums, time) { color: inherit; }
 /* Kinetic top bar: the logo and company button never shrink under the menu (the menu scrolls sideways instead) */
 html:is([data-tenant='kinetic'], [data-tenant='rks'], [data-tenant='fedrex']) .rks-topnav > :first-child { flex-shrink: 0; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav :is(select, .rks-topnav-tools > div > button, .rks-topnav-tools button) { color: var(--cg-ink) !important; border-color: var(--cg-chip-edge) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav select { background-color: rgba(255, 255, 255, 0.6) !important; }
 html[data-tenant='kinetic'] .rks-topnav .rks-mainnav { gap: 0 !important; }
 html[data-tenant='kinetic'] .rks-topnav .rks-mainnav .rks-nav-link { padding-left: 8px !important; padding-right: 8px !important; font-size: 12.5px; }
 
-/* 10. Light mode: the banner's figure strip is part of the banner again, not a separate white card (Siddharth, 22 Dec: "i liked it
-   better when this was one unit"). The strip, the Bookings journey and the Fedrex figures are a faint see-through tint of the
-   banner's own gradient with a thin light edge and no shadow, like the dark mode strip. */
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-figs, .bkj, .fxc-figs, [class*='fxc-strip'], .metric-card):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
-  background: rgba(255, 255, 255, 0.20) !important; border-color: rgba(255, 255, 255, 0.50) !important; box-shadow: none !important;
-  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-}
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-fig, .bkj-row, .bkj-stop, .bkj-odex-row):hover { background: rgba(255, 255, 255, 0.22) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-stop { background: rgba(255, 255, 255, 0.22) !important; border-color: rgba(255, 255, 255, 0.55) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-odex { background: rgba(255, 255, 255, 0.10) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-fig + .rkc-fig, .rkc-fig, .bkj-left, .bkj-odex) { border-color: rgba(255, 255, 255, 0.45) !important; }
-
-/* 11. Light mode banner with real colour (Siddharth, 22 Dec: "this looks so dull"): saturated brand gradients, still light enough for
-   the dark text (navy on the lightest point is about 9:1), and the figure strip a white tint of that colour so it stays one unit. */
-html[data-tenant='rks']:not(.dark) { --cg-hero-light: radial-gradient(700px 340px at 90% -20%, rgba(232, 60, 50, 0.55), transparent 70%),
-  radial-gradient(800px 380px at 5% -15%, rgba(40, 100, 240, 0.60), transparent 72%), linear-gradient(115deg, #8FB0FF 0%, #B7A4F5 52%, #FF9E96 100%); }
-html[data-tenant='kinetic']:not(.dark) { --cg-hero-light: radial-gradient(700px 340px at 90% -20%, rgba(70, 110, 240, 0.45), transparent 70%),
-  radial-gradient(800px 380px at 5% -15%, rgba(16, 185, 160, 0.60), transparent 72%), linear-gradient(115deg, #6EDCC7 0%, #8CC7EE 52%, #A3B4FF 100%); }
-html[data-tenant='fedrex']:not(.dark) { --cg-hero-light: radial-gradient(700px 340px at 90% -20%, rgba(240, 80, 70, 0.55), transparent 70%),
-  radial-gradient(800px 380px at 5% -15%, rgba(250, 190, 60, 0.70), transparent 72%), linear-gradient(115deg, #FFCB66 0%, #FFAE92 52%, #FF8E86 100%); }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-figs, .bkj, .fxc-figs, [class*='fxc-strip'], .metric-card):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.22)) !important; border-color: rgba(255, 255, 255, 0.65) !important;
-}
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav-wrap::before { background: rgba(255, 255, 255, 0.35) !important; }
-
-/* 12. Light mode banner deeper still (Siddharth, 22 Dec: "a darker blue and red would be okay too on black text"): stronger brand
-   colours with black text; the darkest point stays above 7:1 contrast with black. */
-html[data-tenant='rks']:not(.dark) { --cg-ink: #05070F; --cg-ink2: #1A2033;
-  --cg-hero-light: radial-gradient(700px 340px at 92% -20%, rgba(235, 50, 40, 0.60), transparent 70%),
-  radial-gradient(820px 380px at 4% -15%, rgba(40, 95, 245, 0.65), transparent 72%), linear-gradient(115deg, #6F94FF 0%, #A388F0 50%, #FF7E74 100%); }
-html[data-tenant='kinetic']:not(.dark) { --cg-ink: #03110F; --cg-ink2: #15302C;
-  --cg-hero-light: radial-gradient(700px 340px at 92% -20%, rgba(70, 100, 245, 0.50), transparent 70%),
-  radial-gradient(820px 380px at 4% -15%, rgba(12, 175, 150, 0.65), transparent 72%), linear-gradient(115deg, #40CFB4 0%, #6DB4E9 50%, #8B9DFF 100%); }
-html[data-tenant='fedrex']:not(.dark) { --cg-ink: #120806; --cg-ink2: #33201C;
-  --cg-hero-light: radial-gradient(700px 340px at 92% -20%, rgba(235, 60, 50, 0.60), transparent 70%),
-  radial-gradient(820px 380px at 4% -15%, rgba(250, 175, 30, 0.75), transparent 72%), linear-gradient(115deg, #FFB733 0%, #FF9170 50%, #FF6F66 100%); }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-figs, .bkj, .fxc-figs, [class*='fxc-strip'], .metric-card):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0.14)) !important; border-color: rgba(255, 255, 255, 0.55) !important;
-}
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav-wrap::before { background: rgba(255, 255, 255, 0.22) !important; }
-html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav .rks-nav-link:not(.is-active) { color: var(--cg-ink) !important; }
-html[data-tenant='fedrex']:not(.dark) .rks-topnav .fx-cfs, html[data-tenant='fedrex']:not(.dark) .rks-topnav .fx-cfs :is(select, span, *) { color: var(--cg-ink) !important; }
-html[data-tenant='fedrex']:not(.dark) .rks-topnav .fx-cfs { background: rgba(255, 255, 255, 0.45) !important; border-color: rgba(255, 255, 255, 0.6) !important; }
+/* 7. Light mode banner (22 Dec): tried a light banner with dark text, then brighter and deeper versions; Siddharth: "its still just as
+   bad, revert it to white and make the colours as they were before". The light-banner rules are removed, so the top bar and banner are
+   back to each company's own dark gradient with white text and white logos (glass.css, kinetic-glass.css, fedrex-glass.css). */

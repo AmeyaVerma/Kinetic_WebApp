@@ -169,7 +169,7 @@ export function RksTopNav() {
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
         {kind === 'kinetic'
-          ? <NavLink to="/home" aria-label="Kinetic Line, Home" className="shrink-0"><img src="/brand/kinetic-line.png" alt="Kinetic Line" draggable={false} className="kl-topnav-logo dark:hidden h-[20px] w-auto lg:h-[26px]" /><img src="/brand/kinetic-line-light.png" alt="" draggable={false} className="kl-topnav-logo hidden dark:block h-[20px] w-auto lg:h-[26px]" /></NavLink>
+          ? <NavLink to="/home" aria-label="Kinetic Line, Home" className="shrink-0"><img src="/brand/kinetic-line-light.png" alt="Kinetic Line" draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" /></NavLink>
           : <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="shrink-0"><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>}
         <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
