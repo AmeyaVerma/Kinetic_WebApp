@@ -539,7 +539,10 @@ export function InvoiceEditor({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
+          {/* Access plan (Siddharth, 22 Dec): "only after approval from an admin can he go forward with the proforma download". At RKS a
+              proforma held for approval (appr.hold) has no PDF for staff until the third approval; Admins (the approvers) still open it. */}
+          {row && !(appr?.hold && !isAdminUser) && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
+          {row && appr?.hold && !isAdminUser && <span className="text-[12px] text-muted" data-testid="pdf-after-approval">PDF after approval</span>}
           {row && <MakeReceiptButton invoiceId={row.id} docKind={row.doc_kind} status={row.status} />}
           {row && !locked && canDelete && !apprWaiting && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {row && !!row.locked_at && isRks && isAdminUser && row.type === 'AR' && <button data-testid="admin-delete-invoice" className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setAdminDeleting(true)}>Delete</button>}
