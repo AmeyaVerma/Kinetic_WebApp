@@ -6,7 +6,7 @@
    1. Sign in: the headline and the card fade in, rising 8 px. On success the sign-in page fades out with the card lifting 12 px.
    2. Company chooser: the title fades in, then the cards fade in rising 12 px, 50 ms apart.
    3. Opening a company: the screen fades to the company's colour (no card growing), the logo fades in, and after a short hold the
-      colour fades away to the app (CompanyIntro: hold 650 ms, leave 300 ms; CompanyChooserPage: 300 ms fade).
+      colour fades away to the app (CompanyIntro: hold 250 ms, leave 200 ms; CompanyChooserPage: 150 ms fade). "Even faster", 22 Dec.
    4. Then the banner and the Home cards rise in, one after another (html.sd-reveal, set by CompanyIntro as the colour clears).
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 @keyframes sd-q-in { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
@@ -30,18 +30,18 @@
   /* 3. opening a company: the picked card brightens a touch, the rest fade; the colour screen fades in and out */
   html:not(.reduce-motion) .chooser.handing :is(.sd-pick-hero, .sd-pick-foot) { transition: opacity 180ms ease !important; transform: none !important; }
   html:not(.reduce-motion) .chooser.handing .chooser-card:not(.picked) { transition: opacity 180ms ease !important; transform: none !important; }
-  html:not(.reduce-motion) .chooser.handing .chooser-card.picked { transition: transform 200ms ease !important; transform: scale(1.01) !important; }
-  html:not(.reduce-motion) .sd-veil .sd-veil-core { animation: sd-q-fade 260ms ease-out var(--veil-t) both !important; }
-  html:not(.reduce-motion) .sd-veil .sd-veil-logo { animation: sd-q-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--veil-t) + 60ms) both !important; }
-  html:not(.reduce-motion) .sd-veil .sd-veil-name { animation: sd-q-fade 260ms ease-out calc(var(--veil-t) + 140ms) both !important; }
-  html:not(.reduce-motion) .sd-veil .sd-veil-line { animation: sd-q-fade 200ms ease-out calc(var(--veil-t) + 160ms) both !important; }
-  html:not(.reduce-motion) .sd-veil .sd-veil-line > span { animation: sd-veil-line-fill 480ms cubic-bezier(0.4, 0, 0.2, 1) calc(var(--veil-t) + 160ms) both !important; }
-  html:not(.reduce-motion) .sd-veil .sd-veil-glow { animation: sd-q-fade 300ms ease-out var(--veil-t) both !important; }
-  html:not(.reduce-motion) .sd-veil-leave { animation: sd-q-out 300ms ease-out both !important; }
-  html:not(.reduce-motion) .sd-veil-leave :is(.sd-veil-core, .sd-veil-glow) { animation: sd-q-out 200ms ease-out both !important; }
+  html:not(.reduce-motion) .chooser.handing .chooser-card.picked { transition: transform 120ms ease !important; transform: scale(1.01) !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-core { animation: sd-q-fade 150ms ease-out var(--veil-t) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-logo { animation: sd-q-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--veil-t) + 20ms) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-name { animation: sd-q-fade 160ms ease-out calc(var(--veil-t) + 60ms) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-line { animation: sd-q-fade 140ms ease-out calc(var(--veil-t) + 80ms) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-line > span { animation: sd-veil-line-fill 260ms cubic-bezier(0.4, 0, 0.2, 1) calc(var(--veil-t) + 80ms) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-glow { animation: sd-q-fade 150ms ease-out var(--veil-t) both !important; }
+  html:not(.reduce-motion) .sd-veil-leave { animation: sd-q-out 200ms ease-out both !important; }
+  html:not(.reduce-motion) .sd-veil-leave :is(.sd-veil-core, .sd-veil-glow) { animation: sd-q-out 140ms ease-out both !important; }
 
   /* 4. the app underneath: the banner, then the cards rise in, 40 ms apart */
-  html.sd-reveal:not(.reduce-motion) .rks-hero-slot > * { animation: sd-q-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-  html.sd-reveal:not(.reduce-motion) main .m-stagger > * { animation: sd-q-in-12 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both !important; animation-delay: calc(80ms + var(--m-i, 0) * 40ms) !important; }
+  html.sd-reveal:not(.reduce-motion) .rks-hero-slot > * { animation: sd-q-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  html.sd-reveal:not(.reduce-motion) main .m-stagger > * { animation: sd-q-in-12 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both !important; animation-delay: calc(30ms + var(--m-i, 0) * 30ms) !important; }
   html.sd-reveal:not(.reduce-motion) main .ops > :not(.m-stagger) { animation: sd-q-fade 300ms ease-out 60ms both; }
 }
