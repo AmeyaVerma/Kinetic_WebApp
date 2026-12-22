@@ -45,8 +45,8 @@ export function GlobalSearch() {
   const simple = useSimpleView() // the MD has no Parties pages, so parties are not listed
   // Kinetic looks like RKS here, but it also has NVOCC bookings, BLs and its own box fleet to search (sweep 18 Dec).
   const isKl = useCompanyKind() === 'kinetic'
-  // Siddharth, 20 Dec: no "Ctrl K" label in the RKS search box (the shortcut itself still works); Kinetic keeps its label
-  const showKbd = rks && isKl
+  // Siddharth, 20 Dec: no "Ctrl K" label in the RKS search box; 22 Dec: none in Kinetic either (the shortcut itself still works)
+  const showKbd = false
   // invoices are read by Admin, Finance and Management only (the database refuses the rest; the search just does not ask)
   const access = useAccess()
   const canSeeInvoices = access.can('acc.invoices.view')

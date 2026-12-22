@@ -149,7 +149,7 @@ export function RksAdminHome(p: {
 
       {(show('todo') || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${show('todo') && show('week') ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
         {show('todo') && <div className="flex min-w-0 flex-col gap-3">
-        <Card title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
+        <Card className="flex-1" title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo">{simple
             ? <ActionList rows={invoiceTodo} empty={freightDue === null || toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice needs you today.'} />
             : <ActionList rows={todo} empty="Nothing needs you today." />}</div>
@@ -214,20 +214,16 @@ export function RksAdminHome(p: {
           Beside it (Ameya, 21 Dec: the freight card "doesnt need so much space"): imports to be filed on Odex, same 11-day rule, until
           "Filed on Odex" is ticked in Lifecycle. Then (Ameya, 21 Dec) job orders to be sent for CFS imports, same 11-day rule, until
           "Job order sent to CFS" is ticked. Hidden cards drop out and the rest share the row. */}
+      {/* Siddharth, 22 Dec ("the cards arent organised, theyre just jumbled around, organise them for everyone"): every Home card below the
+          top row sits in one grid, in the same order as before (invoices and filings first, then boxes, money, Zoho, rate, missing), so the
+          rows line up whatever cards a login sees. Each card fills its cell, so a row's cards are the same height. */}
       {(() => {
         const cards = [
           show('freight') && freightDue !== null && <FreightNotRaisedCard key="freight" data={freightDue} compact className="min-w-0 h-full" allTo={simple ? '/freight?view=freightdue' : undefined} />,
           show('odex') && odexDue !== null && <OdexFilingCard key="odex" data={odexDue} className="min-w-0 h-full" />,
-          show('joborders') && jobOrders !== null && <JobOrdersCard key="jo" data={jobOrders} className="min-w-0 h-full lg:last:odd:col-span-2 xl:last:odd:col-span-1" />,
-        ].filter(Boolean)
-        if (!cards.length) return null
-        const cols = cards.length === 1 ? 'grid-cols-1' : cards.length === 2 ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1 lg:grid-cols-2 xl:grid-cols-3'
-        return <div className={`m-stagger grid gap-3 ${cols}`}>{cards}</div>
-      })()}
+          show('joborders') && jobOrders !== null && <JobOrdersCard key="jo" data={jobOrders} className="min-w-0 h-full" />,
+        
 
-      {/* Ameya, 21 Dec: ICD pendency beside Containers at destination; the row closes up around the cards this login does not see */}
-      {(() => {
-        const cards = [
         show('containers') && <Card key="containers" title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
           <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} out with no free days set.` : undefined} />
         </Card>,
@@ -245,19 +241,15 @@ export function RksAdminHome(p: {
           ]} empty="Nothing open." />
         </Card>,
         // Ameya (21 Dec): the exchange rate card sits under the Zoho card in the same column; it opens Accounts > Exchange rates
-        (show('zoho') || show('fx')) && <div key="zohofx" className="flex flex-col gap-3">
-          {show('zoho') && <ZohoNotBookedCard rows={zoho} compact />}
-          {show('fx') && <FxRateCard fx={p.fx} className="flex-1" readOnly={simple} />}
-        </div>,
+        show('zoho') && <ZohoNotBookedCard key="zoho" rows={zoho} compact />,
+        show('fx') && <FxRateCard key="fx" fx={p.fx} readOnly={simple} />,
         show('missing') && <Card key="missing" title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>
           <div data-testid="home-missing"><Meters rows={meters} /></div>
         </Card>,
         ].filter(Boolean)
         if (!cards.length) return null
-        const cols = cards.length === 1 ? 'grid-cols-1' : cards.length === 2 ? 'grid-cols-1 md:grid-cols-2'
-          : cards.length === 3 ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3' : cards.length === 4 ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4'
-          : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5'
-        return <div className={`m-stagger grid gap-3 ${cols}`}>{cards}</div>
+        const cols = cards.length === 1 ? 'grid-cols-1' : cards.length === 2 || cards.length === 4 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+        return <div className={`m-stagger sd-home-grid grid gap-3 ${cols}`}>{cards}</div>
       })()}
     </OpsPage>
   )
