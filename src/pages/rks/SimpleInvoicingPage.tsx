@@ -8,6 +8,7 @@ import { useBackState } from '../../lib/backState'
 import { fmtDate } from '../../lib/dates'
 import { approvalList, type ApprovalRequest } from '../../lib/invoiceApprovals'
 import { daysLate, outstandingByCustomer, owedAmount, type OwedCustomer, type OwedInvoice, type OwedRow } from '../../lib/outstandingByCustomer'
+import { loadBookings, type OpsBooking } from '../../components/ops/data'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -39,6 +40,13 @@ export function SimpleInvoicingPage() {
   const [owed, setOwed] = useState<OwedRow[] | null>(null)
   const [owedErr, setOwedErr] = useState('')
   const [said, setSaid] = useState('')
+  // Siddharth, 22 Dec: each outstanding invoice also shows the booking's line, container numbers and POL to POD (read once; if it fails the rows simply stay as before)
+  const [books, setBooks] = useState<Map<string, OpsBooking>>(new Map())
+  useEffect(() => {
+    let on = true
+    void loadBookings().then((b) => { if (on) setBooks(new Map(b.map((x) => [x.ref, x]))) }, () => undefined)
+    return () => { on = false }
+  }, [])
   const [openCust, setOpenCust] = useBackState<string[]>('md-invoicing.open', [])
   const [sp, setSp] = useSearchParams()
   const phone = usePhone()
@@ -120,7 +128,7 @@ export function SimpleInvoicingPage() {
             </div>
             {!out ? (owedErr ? <Problem text="The outstanding invoices could not be read." onAgain={load} /> : <div className="py-10"><Loading /></div>)
               : out.customers.length === 0 ? <EmptyState title="Nothing is outstanding" hint="Every invoice is paid in full." />
-                : <ul className="divide-y divide-[color:var(--row-line)]">{out.customers.map((c) => <Customer key={c.key} c={c} open={openCust.includes(c.key)} on={phone ? null : pdfId} onToggle={() => toggle(c.key)} onPdf={(i) => show({ pdf: i.id })} />)}</ul>}
+                : <ul className="divide-y divide-[color:var(--row-line)]">{out.customers.map((c) => <Customer key={c.key} c={c} books={books} open={openCust.includes(c.key)} on={phone ? null : pdfId} onToggle={() => toggle(c.key)} onPdf={(i) => show({ pdf: i.id })} />)}</ul>}
           </Card>
         </div>
         {!phone && (
@@ -138,6 +146,15 @@ export function SimpleInvoicingPage() {
   )
 }
 
+/** Line, POL to POD and container numbers of the invoice's booking (22 Dec): two lines, nothing when the booking is not known. */
+function Lane({ b }: { b: OpsBooking | undefined }) {
+  if (!b) return null
+  const boxes = b.containerNos.length > 2 ? `${b.containerNos.slice(0, 2).join(', ')} +${b.containerNos.length - 2} more` : b.containerNos.join(', ')
+  return <span data-testid="owed-lane">
+    <span className="block truncate text-fs-table text-text-muted">{[b.line || 'Line not set', `${b.pol || 'POL'} to ${b.pod || 'POD'}`].join(' · ')}</span>
+    <span className="block truncate text-fs-table text-text-muted">{boxes ? `Container ${boxes}` : 'No container no. yet'}</span>
+  </span>
+}
 function Split({ label, v }: { label: string; v: string }) {
   return <div className="flex justify-between gap-3"><dt>{label}</dt><dd className="font-medium tabular-nums text-text-2">{v}</dd></div>
 }
@@ -145,7 +162,7 @@ function Problem({ text, onAgain }: { text: string; onAgain: () => Promise<void>
   return <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4"><p role="alert" className="text-fs-body text-danger">{text}</p><Button variant="secondary" size="sm" onClick={() => void onAgain()}>Try again</Button></div>
 }
 
-function Customer({ c, open, on, onToggle, onPdf }: { c: OwedCustomer; open: boolean; on: string | null; onToggle: () => void; onPdf: (i: OwedInvoice) => void }) {
+function Customer({ c, books, open, on, onToggle, onPdf }: { c: OwedCustomer; books: Map<string, OpsBooking>; open: boolean; on: string | null; onToggle: () => void; onPdf: (i: OwedInvoice) => void }) {
   const n = c.invoices.length
   return (
     <li>
@@ -168,6 +185,7 @@ function Customer({ c, open, on, onToggle, onPdf }: { c: OwedCustomer; open: boo
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-fs-body font-semibold text-text">{i.ref}</span>
                   <span className="block truncate text-fs-table text-text-muted">{i.doc}{i.booking && i.booking !== i.ref ? ` · ${i.booking}` : ''}</span>
+                  <Lane b={i.booking ? books.get(i.booking) : undefined} />
                 </span>
                 <span className="shrink-0 text-right">
                   <span className="block text-fs-body font-semibold tabular-nums text-text"><span className="text-fs-caption text-text-muted">{i.currency}</span> {owedAmount(i.currency, i.balance)}</span>
