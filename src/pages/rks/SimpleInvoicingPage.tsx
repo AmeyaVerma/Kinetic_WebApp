@@ -146,12 +146,13 @@ export function SimpleInvoicingPage() {
   )
 }
 
-/** Line, POL to POD and container numbers of the invoice's booking (22 Dec): two lines, nothing when the booking is not known. */
+/** Line, POL to POD, shipper and container numbers of the invoice's booking (22 Dec): two lines, nothing when the booking is not known. */
 function Lane({ b }: { b: OpsBooking | undefined }) {
   if (!b) return null
   const boxes = b.containerNos.length > 2 ? `${b.containerNos.slice(0, 2).join(', ')} +${b.containerNos.length - 2} more` : b.containerNos.join(', ')
   return <span data-testid="owed-lane">
     <span className="block truncate text-fs-table text-text-muted">{[b.line || 'Line not set', `${b.pol || 'POL'} to ${b.pod || 'POD'}`].join(' · ')}</span>
+    <span className="block truncate text-fs-table text-text-muted">{b.shipper ? `Shipper: ${b.shipper}` : 'Shipper not set'}</span>
     <span className="block truncate text-fs-table text-text-muted">{boxes ? `Container ${boxes}` : 'No container no. yet'}</span>
   </span>
 }
