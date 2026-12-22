@@ -97,3 +97,9 @@ Sidd (main chat): "can we just keep the login and company chooser we had yesterd
 - Files: AuthShell.tsx, CompanyChooserPage.tsx, shared-v2.css. No SQL.
 - Check: built CSS of 2908c71 and of this branch compared rule by rule for every sign-in / picker selector: identical, apart from the two
   `.chooser.handing` rules above. Markup is the old one less the description line, plus Ameya's switched-off parts.
+
+## 22 Dec, 9:41 AM: company sign-in wording and logos
+Sidd: "we will obviously use the company login, not the customer login, change the logos as in the erp". Seen after Subdomains v2 was switched on.
+- rks. and kinetic. say "Sign in" / "Use your username or email and password.", like fedrex. and www. Wording only: customers still sign in there as before.
+- Sign-in logo = the one in that company's top bar inside the ERP, no white box: RksGlassLogo, kinetic-line-light.png, fedrex-mark-white.png
+  (CompanyMark, onDark). The "Continue at" step sits on a light card and keeps the full-colour logos. No SQL.
