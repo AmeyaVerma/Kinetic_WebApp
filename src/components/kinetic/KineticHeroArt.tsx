@@ -24,7 +24,7 @@ const WAVE2 = 'M0,142 q20,-6 40,0' + ' t40,0'.repeat(12)
 export function KineticHeroArt() {
   return (
     <div className="kl-hero-art" aria-hidden="true">
-      <div className="kl-hero-flow" />
+      <div className="sd-hero-grad" />{/* the shared moving hero layer (shared-v2.css), in Kinetic's own --glass-hero */}
       <div className="kl-hero-shine" />
       <svg className="kl-hero-sea" viewBox="0 0 460 150" preserveAspectRatio="xMaxYMax meet">
         <defs>

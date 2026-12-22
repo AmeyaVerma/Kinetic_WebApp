@@ -156,17 +156,8 @@ html.reduce-motion[data-tenant='kinetic'] :is(.metric-card, .rks-hero-slot .metr
    graphics card and nothing repaints. Small bars and banners slide their colours along. Charts (the fleet rings) are data, so they
    stay still. Buttons stay flat solid colours. All of it stops under "Reduce motion".
    ───────────────────────────────────────────────────────────────────────────────────────────── */
-/* header: a gradient twice the header's width that sways slowly left and right (the first half is the v2 gradient itself) */
-html[data-tenant='kinetic'] .kl-hero-flow {
-  position: absolute; top: 0; bottom: 0; left: 0; width: 200%; will-change: transform;
-  background: linear-gradient(105deg, #03302C 0%, #0B6A5D 22%, #1D4F6B 37%, #3A2D6B 50%, #1D4F6B 63%, #0B6A5D 78%, #03302C 100%);
-  animation: kl-flow 28s ease-in-out infinite alternate;
-}
-html[data-tenant='kinetic'] .kl-hero-art::before {
-  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: radial-gradient(900px 300px at 70% 0%, rgba(255, 255, 255, 0.18), transparent 60%);
-  animation: kl-glow-sway 16s ease-in-out infinite alternate; will-change: transform;
-}
+/* header: the shared moving hero layer (.sd-hero-grad in shared-v2.css) drifts Kinetic's v2 gradient (--glass-hero, light spot included) */
+html[data-tenant='kinetic'] .kl-hero-art .sd-hero-grad { z-index: 0; }
 html[data-tenant='kinetic'] .kl-hero-shine { z-index: 2; }
 html[data-tenant='kinetic'] .kl-hero-sea { z-index: 3; }
 
@@ -187,20 +178,16 @@ html[data-tenant='kinetic'].dark .kl-page-flow {
 /* small gradients (progress bars, the brand bar) and gradient banners: the colours slide along slowly.
    Only linear gradients: the fleet rings are conic charts and stay still. */
 html[data-tenant='kinetic'] :is(.glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']):not(button):not(:is(button, [role='button']) *) {
-  background-size: 200% 100% !important; animation: kl-slide 7s ease-in-out infinite alternate;
+  /* the shared slide (shared-v2.css: --sd-gx and its keyframes), the same as .sd-grad-move */
+  background-size: 165% 100% !important; background-position: var(--sd-gx) 50% !important; animation: sd-gx 7s ease-in-out infinite alternate;
 }
 
-@keyframes kl-flow { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes kl-glow-sway { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
 @keyframes kl-aurora { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-4vw, 3vh) scale(1.04); } 100% { transform: translate(3vw, -2vh) scale(0.98); } }
-@keyframes kl-slide { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-tenant='kinetic'] .kl-hero-art::before { animation: none; }
-  html[data-tenant='kinetic'] :is(.kl-hero-flow, .kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']) { animation: none; }
+  html[data-tenant='kinetic'] :is(.kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']) { animation: none; }
 }
-html.reduce-motion[data-tenant='kinetic'] :is(.kl-hero-flow, .kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']),
-html.reduce-motion[data-tenant='kinetic'] .kl-hero-art::before { animation: none; }
+html.reduce-motion[data-tenant='kinetic'] :is(.kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']) { animation: none; }
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    More motion (Siddharth, 22 Dec, 1:13 AM: "make sure animations are these too, lots of them").
