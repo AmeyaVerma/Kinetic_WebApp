@@ -19,8 +19,8 @@ const reduced = (appSetting: boolean) => {
   try { return (appSetting && document.documentElement.classList.contains('reduce-motion')) || window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }
 /** How long the veil stays before it lifts (from its first frame), and how long the lift takes (keep with .sd-veil-leave). */
-const VEIL_HOLD_MS = 1300
-const VEIL_LEAVE_MS = 640
+const VEIL_HOLD_MS = 650 // Siddharth, 22 Dec: quick and minimal (was 1300 and 640)
+const VEIL_LEAVE_MS = 300
 
 export function CompanyIntro() {
   const session = useAuthStore((s) => s.session)
@@ -77,8 +77,12 @@ export function CompanyIntro() {
   }, [go, veilKind, leaving])
   useEffect(() => {
     if (!leaving) return
+    // the app underneath: its banner and Home cards rise in as the colour clears (html.sd-reveal, styles/quick-motion.css)
+    const root = document.documentElement
+    root.classList.add('sd-reveal')
+    const off = setTimeout(() => root.classList.remove('sd-reveal'), 1400)
     const t = setTimeout(() => { setShow(false); endHandoff() }, VEIL_LEAVE_MS)
-    return () => clearTimeout(t)
+    return () => { clearTimeout(t); clearTimeout(off); root.classList.remove('sd-reveal') }
   }, [leaving])
   const skip = () => { if (veilKind) setLeaving(true); else setShow(false) }
   useEffect(() => {
