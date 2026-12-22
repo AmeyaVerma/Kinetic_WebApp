@@ -739,7 +739,7 @@ function StaffHome() {
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
       {/* Ameya, 21 Dec ("make sure all staff gets this"): the Admin top strip; Arriving counts Monday to Sunday, not the next 7 days */}
-      <InHero><RksHeroStrip live={ready ? liveAll : undefined} ready={ready} underDetention={free ? free.filter((r) => !r.returned && r.over > 0).length : undefined} /></InHero>
+      <InHero><RksHeroStrip live={ready ? liveAll : undefined} ready={ready} underDetention={free ? free.filter((r) => !r.returned && r.over > 0).length : undefined} below={{ arriving: true, freeDays: false }} /></InHero>
 
       <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
         <MyDay />

@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { readAll } from '../../lib/readAll'
-import { Card } from './ui'
-import { fmtDay, isoDay, plural, todayIso } from './format'
-import { ODEX_DONE_CODES, ODEX_LEAD_DAYS, odexChecked, odexLateWords, odexToFile, type OdexDueRow, type OdexShip } from '../../lib/odexFiling'
+import { isoDay, todayIso } from './format'
+import { ODEX_DONE_CODES, odexChecked, odexToFile, type OdexDueRow, type OdexShip } from '../../lib/odexFiling'
 
 /**
- * "Shipments to be filed on Odex" (Ameya, 21 Dec: on Home beside the freight card, and in the Bookings header beside the paperwork
- * route). RKS sea imports from 11 days before the ETA at POD until "Filed on Odex" is ticked in Lifecycle; each row opens the
+ * "Shipments to be filed on Odex" (Ameya, 21 Dec: now one line in Home's Needs you today and a number in the Bookings header, both
+ * opening Bookings > To be filed on Odex). RKS sea imports from 11 days before the ETA at POD until "Filed on Odex" is ticked in Lifecycle; each row opens the
  * booking's Lifecycle tab. The rules are in lib/odexFiling.ts. Reads only ids, names, dates and step ticks, never an amount.
  */
 export type OdexDue = { rows: OdexDueRow[]; noEta: number }
@@ -54,52 +52,4 @@ export function useOdexFiling(enabled = true): OdexDue | null | undefined {
     return () => { live = false }
   }, [enabled])
   return enabled ? data : null
-}
-
-const etaWords = (r: OdexDueRow) => (r.toEta < 0 ? 'ETA passed' : r.toEta === 0 ? 'arrives today' : `${plural(r.toEta, 'day')} to ETA`)
-const lifecycleLink = (id: string) => `/freight/${id}?tab=lifecycle`
-
-/** Home: a card like Freight invoices not raised, the five most overdue, the rest in the Bookings header card. */
-export function OdexFilingCard({ data, className = '', headed = false }: { /** Under a heading that already says when it is due (Home). */ headed?: boolean; data: OdexDue | null | undefined; className?: string }) {
-  if (data === null) return null
-  const rows = data?.rows
-  const shown = rows?.slice(0, 5)
-  const more = rows && shown ? rows.length - shown.length : 0
-  const overdue = rows?.filter((r) => r.late > 0).length ?? 0
-  return (
-    <Card className={className}
-      title={<span className="inline-flex items-center gap-2">Shipments to be filed on Odex{rows && rows.length > 0 && <span className={`rkc-pill rkc-pill-${overdue ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={headed ? undefined : <span className="text-xs text-text-muted">Due {ODEX_LEAD_DAYS} days before ETA at POD</span>}>
-      <div className="rkc-pad" data-testid="odex-filing">
-        {!shown ? (
-          <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
-        ) : !shown.length ? (
-          <p className="rkc-muted">Every import due so far has been filed on Odex.</p>
-        ) : (
-          <ul className="rkc-week-list !mt-0">
-            {shown.map((r) => (
-              <li key={r.id}>
-                <Link to={lifecycleLink(r.id)} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }} title="Open the booking's Lifecycle to tick Filed on Odex">
-                  <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
-                  <span className="min-w-0">
-                    <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
-                    <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', etaWords(r)].join(' · ')}
-                    </span>
-                  </span>
-                  <span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{odexLateWords(r.late)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        {(more > 0 || (data && data.noEta > 0)) && (
-          <p className="rkc-note">
-            {data && data.noEta > 0 ? `${plural(data.noEta, 'sea import')} with no ETA at POD not checked yet. ` : ''}
-            {more > 0 && <Link to="/freight?view=odex" className="rkc-link">All {rows!.length} on Bookings</Link>}
-          </p>
-        )}
-      </div>
-    </Card>
-  )
 }

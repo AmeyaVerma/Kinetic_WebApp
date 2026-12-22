@@ -15,8 +15,8 @@ import { type AttentionRow, type Base, type Fx } from './OpsHome'
 import { FxRateCard } from './FxRateCard'
 import { HomeSection } from './HomeSections'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
-import { OdexFilingCard, useOdexFiling } from './OdexFiling'
-import { JobOrdersCard, useJobOrders } from './JobOrders'
+import { useOdexFiling } from './OdexFiling'
+import { useJobOrders } from './JobOrders'
 import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
 import type { HomeCards } from './homeCards'
 import { useSimpleView } from '../../lib/simpleView'
@@ -95,12 +95,19 @@ export function RksAdminHome(p: {
   // Home card ticks: BL and documents (Chitra: the "missing" card), containers (Dhananjay: "containers at destination"), freight invoices
   // not raised in the 11 days before ETA (Sudarshan: the "freight" card), and job orders not sent 11 days before ETA (the "job orders" card).
   const admin = p.cards.admin
-  const lane = { docs: admin || p.cards.has('missing'), box: admin || p.cards.has('containers'), money: !admin && p.cards.has('freight'), jo: !admin && p.cards.has('joborders') }
+  const lane = { docs: admin || p.cards.has('missing'), box: admin || p.cards.has('containers') }
   const dueFreight = freightDue?.rows ?? []
   const lateFreight = dueFreight.filter((r) => r.late > 0).length
+  // Siddharth, 22 Dec ("remove the repeats from home"): freight, Odex and job orders are one line each here, opening their list; no card repeats
+  // them. Only a staff login whose job is the freight invoices (Sudarshan) has the full freight card instead of the line.
+  const freightAsCard = show('freight') && !admin
+  const lateOdex = odexDue?.rows.filter((r) => r.late > 0).length ?? 0, lateJobs = jobOrders?.rows.filter((r) => r.late > 0).length ?? 0
+  const dueSub = (late: number) => `Due 11 days before ETA${late ? ` · ${late} overdue` : ''}`
+  const dueTone = (late: number) => (late ? 'danger' : 'warn') as 'danger' | 'warn'
   const laneRows = [
-    ...(lane.money && dueFreight.length ? [{ key: 'freightdue', title: 'Freight invoices not raised', sub: `Shipments arriving within 11 days${lateFreight ? ` · ${lateFreight} overdue` : ''}`, count: dueFreight.length, tone: (lateFreight ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=freightdue', button: 'Open' }] : []),
-    ...(lane.jo && jobOrders && jobOrders.rows.length ? [{ key: 'jobo', title: 'Job orders not sent', sub: 'Nhava Sheva: due 11 days before ETA', count: jobOrders.rows.length, tone: 'warn' as const, to: '/mnr-tracking', button: 'Open' }] : []),
+    ...(show('freight') && !freightAsCard && dueFreight.length ? [{ key: 'freightdue', title: 'Freight invoices not raised', sub: dueSub(lateFreight), count: dueFreight.length, tone: dueTone(lateFreight), to: '/accounts', button: 'Open' }] : []),
+    ...(show('odex') && odexDue?.rows.length ? [{ key: 'odex', title: 'To be filed on Odex', tag: 'Imports', sub: dueSub(lateOdex), count: odexDue.rows.length, tone: dueTone(lateOdex), to: '/freight?view=odex', button: 'Open' }] : []),
+    ...(show('joborders') && jobOrders?.rows.length ? [{ key: 'jobo', title: 'Job orders to be sent', tag: 'CFS', sub: dueSub(lateJobs), count: jobOrders.rows.length, tone: dueTone(lateJobs), to: '/mnr-tracking', button: 'Open' }] : []),
   ]
   // the to-do list: only what needs someone today
   const todoAll = !ready || p.bl === undefined || rel === undefined || expRel === undefined ? undefined : [
@@ -109,17 +116,15 @@ export function RksAdminHome(p: {
     ...(p.bl && p.bl.n ? [{ key: 'bl', title: 'BL pending', sub: p.bl.red ? `${p.bl.red} red: not surrendered, released or handed in` : 'Not surrendered, released or handed in', count: p.bl.n, tone: (p.bl.red ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=bl', button: 'Open' }] : []),
     ...(linePending ? [{ key: 'line', title: 'Line booking no. missing', sub: 'Booking pending with the line', count: linePending, tone: 'warn' as const, to: '/freight?view=line', button: 'Fix' }] : []),
     ...(p.base && p.base.docsIncomplete.size ? [{ key: 'docs', title: 'Documents pending', sub: 'Mandatory documents not all uploaded', count: p.base.docsIncomplete.size, tone: 'warn' as const, to: '/freight?view=docs', button: 'Open' }] : []),
-    ...(p.endingBookings ? [{ key: 'free', title: 'Free days ending', sub: `${plural(p.ending?.length ?? 0, 'container')} within 3 days`, count: p.endingBookings, tone: 'warn' as const, to: '/detention?max=3', button: 'MNR' }] : []),
+    // free days ending is not a line here: the Containers card counts it ("Ending in 3 days") on every login that would get the line
     ...(p.approvals ? [{ key: 'close', title: 'Close requests', sub: 'Waiting for your decision', count: p.approvals, tone: 'accent' as const, onClick: () => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS)), button: 'Decide' }] : []),
     ...(p.attention ?? []).filter((a) => a.key !== 'free' && a.key !== 'fx').map((a) => ({ key: a.key, title: a.title, sub: a.line, tone: a.tone, to: a.to, button: 'Open' })),
   ]
-  const DOC_KEYS = ['release', 'exprelease', 'bl', 'line', 'docs']
   const todo = todoAll === undefined ? undefined : [
-    ...todoAll.filter((r) => admin || (DOC_KEYS.includes(r.key) ? lane.docs : r.key === 'free' ? lane.box : r.key === 'close' ? false : lane.docs)),
-    // a job with its own card below is counted there only (Siddharth, 22 Dec: each number once)
-    ...laneRows.filter((r) => r.key === 'freightdue' ? !show('freight') : !show('joborders')),
+    ...todoAll.filter((r) => admin || (r.key !== 'close' && lane.docs)),
+    ...laneRows,
   ]
-  // staff whose only jobs have their own cards below get no empty "Nothing needs you today" above them
+  // staff whose only job has its own card get no empty "Nothing needs you today" above them
   const todoOn = show('todo') && (simple || admin || lane.docs || lane.box || !todo || todo.length > 0)
 
   // containers at destination, from the free-days board
@@ -143,8 +148,8 @@ export function RksAdminHome(p: {
   ]
 
   // the freight card; a login with no to-do list and no other due-date card (Sudarshan) gets it at the top beside the arrivals
-  const freightTop = !todoOn && show('week') && show('freight') && !!freightDue && freightDue.rows.length > 0 && !show('odex') && !show('joborders')
-  const freightCard = <FreightNotRaisedCard data={freightDue} compact headed={!freightTop} allTo={simple ? '/freight?view=freightdue' : undefined} />
+  const freightTop = !todoOn && show('week') && freightAsCard && !!freightDue && freightDue.rows.length > 0
+  const freightCard = <FreightNotRaisedCard data={freightDue} compact headed={!freightTop} />
   const [allArriving, setAllArriving] = useState(false)
 
   const owed = p.owed
@@ -156,7 +161,7 @@ export function RksAdminHome(p: {
       </>}>
       {p.err && <p className="ops-err">{p.err}</p>}
       <InHero>
-        {p.kl ? p.kl.hero : <RksHeroStrip live={live} ready={ready} underDetention={p.underDetention} />}
+        {p.kl ? p.kl.hero : <RksHeroStrip live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
       {p.kl?.lead}
 
@@ -229,9 +234,7 @@ export function RksAdminHome(p: {
       {/* Siddharth, 22 Dec ("the cards are very messed up", for everyone): the cards sit by job under a heading, the same order on every login.
           What a login may not see drops out, an empty block is not drawn, and a card with nothing pending becomes one line (HomeSections). */}
       <HomeSection id="due" title="Due before arrival" note="11 days before ETA at POD" parts={[
-        show('freight') && !freightTop && freightDue !== null && { key: 'freight', done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
-        show('odex') && odexDue !== null && { key: 'odex', done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} headed /> },
-        show('joborders') && jobOrders !== null && { key: 'jo', done: allDone(jobOrders, 'Job orders: all sent', 'CFS import'), node: <JobOrdersCard data={jobOrders} headed /> },
+        freightAsCard && !freightTop && freightDue !== null && { key: 'freight', done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
       ]} />
       <HomeSection id="boxes" title="Containers" parts={[
         show('containers') && { key: 'containers', node: <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
@@ -271,7 +274,9 @@ export function RksAdminHome(p: {
  * The Home top strip: open bookings, arriving this week (Monday to Sunday), on hold and over free days. Ameya, 21 Dec ("make sure all staff
  * gets this"): the same strip on every RKS Home, Admin and staff, so "Arriving this week" counts the same week everywhere.
  */
-export function RksHeroStrip({ live, ready, underDetention }: { live: OpsBooking[] | undefined; ready: boolean; underDetention: number | undefined }) {
+export function RksHeroStrip({ live, ready, underDetention, below }: { live: OpsBooking[] | undefined; ready: boolean; underDetention: number | undefined
+  /** Siddharth, 22 Dec: what already stands in a card under the strip on this login; the strip leaves it out, so no figure shows twice. */
+  below: { arriving: boolean; freeDays: boolean } }) {
   const today = todayIso()
   const imports = live?.filter((b) => b.type === 'Import').length ?? 0
   const exports = live?.filter((b) => b.type === 'Export').length ?? 0
@@ -281,9 +286,9 @@ export function RksHeroStrip({ live, ready, underDetention }: { live: OpsBooking
   return (
     <HeroFigures testId="home-ops-cards" items={[
       { label: 'Open bookings', value: on ? live!.length : undefined, note: on ? `${imports} imports · ${exports} exports` : undefined, to: '/freight?view=open' },
-      { label: 'Arriving this week', value: on ? arriving : undefined, note: 'Monday to Sunday', to: '/freight?view=arriving' },
+      ...(below.arriving ? [] : [{ label: 'Arriving this week', value: on ? arriving : undefined, note: 'Monday to Sunday', to: '/freight?view=arriving' }]),
       { label: 'On hold', value: on ? hold : undefined, note: 'paused bookings', to: '/freight?view=hold' },
-      { label: 'Over free days', value: underDetention, note: underDetention ? 'containers in detention' : 'no container in detention', tone: underDetention ? 'danger' : undefined, to: underDetention ? '/detention?view=over' : '/detention?max=3' },
+      ...(below.freeDays ? [] : [{ label: 'Over free days', value: underDetention, note: underDetention ? 'containers in detention' : 'no container in detention', tone: underDetention ? 'danger' as const : undefined, to: underDetention ? '/detention?view=over' : '/detention?max=3' }]),
     ]} />
   )
 }

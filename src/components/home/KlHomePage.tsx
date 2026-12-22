@@ -107,6 +107,10 @@ export function KlHomePage() {
 
 /** The hero figures: NVOCC first (Kinetic's main business), then freight, then the boxes. Each opens the list it counts. */
 function KlHeroFigures({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
+  // Siddharth, 22 Dec: a figure that already stands in a card below on this login is left out here, so nothing shows twice
+  const cards = useHomeCards()
+  const boxLane = cards.has('containers')
+  const arrivingBelow = nv.nvOk || nv.fleetOk || nv.dndOk || cards.has('freight') || cards.has('week')
   const nvN = nv.nvOk ? nv.nv?.arriving ?? 0 : 0
   const ffN = ff.ffOk ? ff.arriving.length : 0
   const read = (!nv.nvOk || !!nv.nv) && (!ff.ffOk || ff.loaded)
@@ -116,9 +120,9 @@ function KlHeroFigures({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   const items = [
     ...(nv.nvOk ? [{ label: 'Open NVOCC bookings', value: nv.nv ? nv.nv.open : undefined, note: nv.nv ? `${nv.nv.madeThisMonth} made this month · ${nv.nv.onWater} on board` : undefined, to: '/nvocc?show=open' }] : []),
     ...(ff.ffOk ? [{ label: 'Open freight bookings', value: ff.loaded ? ff.liveB.length : undefined, note: ff.loaded ? `${ff.madeThisMonth} made this month` : undefined, to: '/freight?view=open' }] : []),
-    ...(nv.nvOk || ff.ffOk ? [{ label: 'Arriving in 7 days', value: read ? nvN + ffN : undefined, note: read ? `${nvN} NVOCC · ${ffN} freight` : undefined, to: nvN || !ff.ffOk ? '/nvocc?show=arriving' : '/freight?view=arriving' }] : []),
-    ...(nv.fleetOk ? [{ label: 'Boxes available', value: nv.bc ? nv.bc.available : undefined, note: nv.bc ? `of ${nv.bc.total} · ${nv.bc.mnr} in M&R` : undefined, to: '/fleet' }] : []),
-    ...(nv.dndOk || ff.ffOk ? [{ label: 'Detention running', value: runRead ? running : undefined, note: running ? 'boxes and containers over free days' : 'nothing over free days', tone: running ? 'danger' as const : undefined, to: dndOn && nv.running.length ? '/free-days?tab=dnd' : '/free-days?tab=tracking&which=freight&f=over' }] : []),
+    ...((nv.nvOk || ff.ffOk) && !arrivingBelow ? [{ label: 'Arriving in 7 days', value: read ? nvN + ffN : undefined, note: read ? `${nvN} NVOCC · ${ffN} freight` : undefined, to: nvN || !ff.ffOk ? '/nvocc?show=arriving' : '/freight?view=arriving' }] : []),
+    ...(nv.fleetOk && !boxLane ? [{ label: 'Boxes available', value: nv.bc ? nv.bc.available : undefined, note: nv.bc ? `of ${nv.bc.total} · ${nv.bc.mnr} in M&R` : undefined, to: '/fleet' }] : []),
+    ...((nv.dndOk || ff.ffOk) && !boxLane ? [{ label: 'Detention running', value: runRead ? running : undefined, note: running ? 'boxes and containers over free days' : 'nothing over free days', tone: running ? 'danger' as const : undefined, to: dndOn && nv.running.length ? '/free-days?tab=dnd' : '/free-days?tab=tracking&which=freight&f=over' }] : []),
   ]
   return <HeroFigures testId="kl-home-figures" items={items} />
 }
