@@ -30,7 +30,6 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
   }))
   const remarks: string[] = []
   if (s.currency !== 'INR' && s.exchangeRate) remarks.push(`Exchange rate: 1 ${s.currency} = ${s.exchangeRate} INR`)
-  if (s.byCurrency) remarks.push(`Lines by currency: ${s.byCurrency}. Totals are in ${s.currency}.`)
   if (s.taxType === 'ZERO_RATED_LUT') remarks.push(`Zero-rated supply under LUT ${s.lut ?? ''}`.trim())
   const against = s.details.against ? [s.details.against, note?.againstDate].filter(Boolean).join(' · ') : ''
   const details: [string, string][] = cn || dn
