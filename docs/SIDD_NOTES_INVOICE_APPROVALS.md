@@ -16,7 +16,7 @@ approval invoice screen for all 3 of us".
 - A Tax Invoice made from an approved proforma with exactly the same figures needs no second round.
 - Final invoices from before are untouched. Proformas from before may still go out; their Tax Invoice needs the approvals.
 
-## Where it is enforced (SQL 2650, database, not only the screen)
+## Where it is enforced (SQL 2660, database, not only the screen)
 - Trigger `guard_rks_invoice_approval` on invoices: no Tax Invoice / Credit Note / Debit Note becomes final, nothing goes on the portal and
   nothing goes to Zoho without the three approvals, whichever function or screen asks, Admin included. RKS only (a row in
   `rks_invoice_approval_rules`); Kinetic and Fedrex have none.
@@ -31,4 +31,4 @@ approval invoice screen for all 3 of us".
 
 ## Order on go-live
 Either order is safe: before the SQL the screens look as before (the readers answer nothing); before the code the database refuses
-Create Tax Invoice with a message naming the three approvers. Run `2650_proof.sql` in the same rolled-back run first. Undo: `2650_undo.sql`.
+Create Tax Invoice with a message naming the three approvers. Run `2660_proof.sql` in the same rolled-back run first. Undo: `2660_undo.sql`.

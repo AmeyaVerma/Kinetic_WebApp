@@ -138,7 +138,7 @@ export function InvoicingPanel({
   const mayAdminDelete = isRksPanel && sellAdmin
   // 1530 (change 10): what each open sales proforma still lacks before its Tax Invoice (RKS bookings)
   const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
-  // 22 Dec (SQL 2650): where each invoice that is not final yet stands with the three approvers
+  // 22 Dec (SQL 2660): where each invoice that is not final yet stands with the three approvers
   const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
   // 1520 (change 2): TDS deducted on this booking, and is the customer's TDS letter in?
   const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? null, booking?.id ?? null)

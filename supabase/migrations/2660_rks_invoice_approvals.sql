@@ -1,4 +1,4 @@
--- 2650 — RKS: three-step invoice approval before an invoice is final (Siddharth, 22 Dec 2026).
+-- 2660 — RKS: three-step invoice approval before an invoice is final (Siddharth, 22 Dec 2026).
 -- His words: "Invoice will be now made by sudarshan sent, sent for approval to seema ma'am, then me, then capt rohit. only then will it be
 -- finalised", "he should get a request which should open the invoice pdf when he clicks, then presses on approve/reject and has the option
 -- to put a comment too".
@@ -430,7 +430,7 @@ do $$ declare v text; n text; begin
   select pg_get_functiondef('public._push_collect(uuid,uuid,text)'::regprocedure) into v;
   if v like '%''invoice_approval''%' then return; end if;
   n := replace(v, 'x.type in (''mention'', ''work_assigned'',', 'x.type in (''invoice_approval'', ''mention'', ''work_assigned'',');
-  if n = v then raise exception '2650: the phone notification list was not found in _push_collect'; end if;
+  if n = v then raise exception '2660: the phone notification list was not found in _push_collect'; end if;
   execute n;
 end $$;
 

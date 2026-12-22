@@ -1,4 +1,4 @@
--- Undo 2650: invoices go back to being made final with Create Tax Invoice alone. The approval history is dropped with its tables.
+-- Undo 2660: invoices go back to being made final with Create Tax Invoice alone. The approval history is dropped with its tables.
 drop trigger if exists zz_guard_rks_invoice_approval on public.invoices;
 drop trigger if exists zz_rks_invoice_approval_changed on public.invoices;
 drop function if exists public.rks_invoice_approval_states(uuid[]), public.rks_invoice_approval_count(), public.rks_invoice_approval_list(), public.rks_invoice_approval_setup(), public.rks_invoice_approval_take_back(uuid),

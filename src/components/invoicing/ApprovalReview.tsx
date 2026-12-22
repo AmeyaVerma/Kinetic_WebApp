@@ -87,7 +87,8 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
             <p className="min-w-0 text-fs-body font-medium text-text">{stateLine(r)}{r.final_error ? `: ${r.final_error}` : r.status === 'Changed' && toRedo(r) ? `. ${r.sent_by_me ? 'Send it again from the invoice.' : `${shortName(r.sent_by ?? 'Accounts')} sends it again.`}` : ''}</p>
             <div className="flex gap-2">
               {r.sent_by_me && r.status === 'Waiting' && <Button variant="secondary" disabled={!!busy} onClick={async () => { setBusy('back'); const e = await takeBack(r.id); setBusy(null); if (e) setErr(e); else onDone(`${r.doc_kind} ${r.ref ?? ''} is taken back.`) }}>Take back</Button>}
-              {r.ff_id && <Button variant={toRedo(r) && r.sent_by_me ? 'primary' : 'secondary'} onClick={openInvoice}>Open invoice</Button>}
+              {/* the approvers read the PDF here; only the person who made it goes on to the booking to correct it */}
+              {r.ff_id && r.sent_by_me && <Button variant={toRedo(r) ? 'primary' : 'secondary'} onClick={openInvoice}>Open invoice</Button>}
             </div>
           </div>
         )}

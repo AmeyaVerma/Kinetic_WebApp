@@ -209,7 +209,7 @@ export function InvoiceEditor({
     : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (rksCheck.docs ?? []).length > 0))
   const payBlocked = payFirst ? rksBlocked : unpaid
   const tdsBlocked = tdsWait && (!payFirst || rksCheckFailed)
-  // 22 Dec (Siddharth, SQL 2650): on RKS an invoice is final only after Seema, Siddharth and Capt. Khurana approve it, in that order.
+  // 22 Dec (Siddharth, SQL 2660): on RKS an invoice is final only after Seema, Siddharth and Capt. Khurana approve it, in that order.
   // The green button then sends it to them instead of creating it; the third approval creates it. The database refuses any other way.
   const setup = useApprovalSetup()
   const { state: appr, reload: reloadAppr } = useApprovalState(row?.id ?? null, row?.saved_at ?? null)

@@ -181,7 +181,7 @@ export function AccountsPage() {
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
   const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
-  // 22 Dec (SQL 2650, RKS): invoices with the three approvers; the list calls them "Pending approval"
+  // 22 Dec (SQL 2660, RKS): invoices with the three approvers; the list calls them "Pending approval"
   const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
   const numberShown = (r: InvoiceRow) => (r.erp_ref ?? r.invoice_no ?? '')
   const bookings = useDataStore((s) => s.bookings)

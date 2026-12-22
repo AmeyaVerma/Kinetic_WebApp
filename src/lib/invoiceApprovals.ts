@@ -7,9 +7,9 @@ export { approvalStates } from './invoiceApprovalStates'
 export type { ApprovalKind, ApprovalPerson, ApprovalRequest, ApprovalState } from './invoiceApprovalStates'
 
 /**
- * RKS invoice approvals (Siddharth, 22 Dec 2026, SQL 2650): Sudarshan makes the invoice, Seema approves, then Siddharth, then
+ * RKS invoice approvals (Siddharth, 22 Dec 2026, SQL 2660): Sudarshan makes the invoice, Seema approves, then Siddharth, then
  * Capt. Khurana; only then is it final. The order, the block and the record are kept by the database; this file only reads and asks.
- * Before SQL 2650 is on the database every reader here answers "nothing", so the invoice screens look and work as they did.
+ * Before SQL 2660 is on the database every reader here answers "nothing", so the invoice screens look and work as they did.
  */
 export const APPROVALS_PATH = '/invoice-approvals'
 
@@ -70,7 +70,7 @@ export function decisionLine(r: ApprovalRequest, d: Decision): string {
   return r.doc_kind === 'Proforma' ? `${doc} is approved by all three. It can go to the customer.` : `${doc} is approved by all three and is final.`
 }
 
-/** Which documents need the approvals, and who gives them. Null on Kinetic and Fedrex, and before SQL 2650. Read once per company and tab. */
+/** Which documents need the approvals, and who gives them. Null on Kinetic and Fedrex, and before SQL 2660. Read once per company and tab. */
 const setups = new Map<string, Promise<ApprovalSetup | null>>()
 export function useApprovalSetup(on = true): ApprovalSetup | null {
   const rks = useCompanyKind() === 'rks' && on

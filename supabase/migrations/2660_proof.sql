@@ -1,5 +1,5 @@
--- Proof for 2650, on the newest draft RKS proforma that has all its papers. Everything is rolled back: it ends in an error on purpose,
--- "2650 PROOF OK", with the list of what was checked. Any other error is a failure. Run after 2650 inside the same rolled-back run, or later.
+-- Proof for 2660, on the newest draft RKS proforma that has all its papers. Everything is rolled back: it ends in an error on purpose,
+-- "2660 PROOF OK", with the list of what was checked. Any other error is a failure. Run after 2660 inside the same rolled-back run, or later.
 do $proof$
 declare
   rks constant uuid := '1aca8f16-a17c-4a99-96a9-a67302d0a430';
@@ -16,7 +16,7 @@ begin
   -- as if an Admin had allowed the Tax Invoice without the payment, so the proof is about the approvals only
   update public.profiles set active_tenant_id = rks where id in (seema, sidd, rohit, acc);
   perform set_config('request.jwt.claims', json_build_object('sub', sidd, 'role', 'authenticated')::text, true);
-  perform public.rks_tax_override(v, 'Proof of 2650, rolled back');
+  perform public.rks_tax_override(v, 'Proof of 2660, rolled back');
 
   perform set_config('request.jwt.claims', json_build_object('sub', acc, 'role', 'authenticated')::text, true);
   begin perform public.create_tax_invoice(v); raise exception 'FAIL: created with no approval';
@@ -140,5 +140,5 @@ begin
   if has_table_privilege('authenticated', 'public.rks_invoice_approvals', 'select,insert,update,delete') or has_table_privilege('authenticated', 'public.rks_invoice_approval_steps', 'insert')
      or has_function_privilege('anon', 'public.rks_invoice_approval_list()', 'execute') or has_function_privilege('authenticated', 'public._rks_appr_ok(uuid,text)', 'execute') then raise exception 'FAIL 13'; end if;
   done := done || '12 Kinetic and Fedrex untouched'::text || '13 nobody can write the approvals directly'::text;
-  raise exception '2650 PROOF OK: %', array_to_string(done, ' | ');
+  raise exception '2660 PROOF OK: %', array_to_string(done, ' | ');
 end $proof$;

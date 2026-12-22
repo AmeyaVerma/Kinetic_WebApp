@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient'
 
-/** RKS invoice approvals (SQL 2650): the plain reader, apart from the screens' hooks, so the invoice PDF can use it too. */
+/** RKS invoice approvals (SQL 2660): the plain reader, apart from the screens' hooks, so the invoice PDF can use it too. */
 export type ApprovalKind = 'Proforma' | 'Tax Invoice' | 'Credit Note' | 'Debit Note'
 export interface ApprovalPerson { step: number; name: string; decision: 'Approved' | 'Rejected' | null; comment: string | null; at: string | null }
 export interface ApprovalRequest {

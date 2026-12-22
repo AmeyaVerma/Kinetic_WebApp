@@ -28,7 +28,7 @@ export interface InvoiceSnapshot {
   words: string
   /** RKS documents only (the revised RKS formats): the booking's HBL and shipment parties, and the CIN. Null for Kinetic. */
   rks: RksShipment | null
-  /** 22 Dec (SQL 2650): not approved by all three yet. The PDF then says so across the page, so it can never pass for the real one. */
+  /** 22 Dec (SQL 2660): not approved by all three yet. The PDF then says so across the page, so it can never pass for the real one. */
   hold?: boolean
 }
 
@@ -153,7 +153,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
   const perCur = new Map<string, number>()
   for (const l of rows) perCur.set(String(l.currency), Math.round(((perCur.get(String(l.currency)) ?? 0) + Number(l.qty) * Number(l.rate) * (1 - Number(l.discount_pct ?? 0) / 100)) * 100) / 100)
   const byCurrency = perLine && perCur.size > 1 ? [...perCur.entries()].map(([c, a]) => `${c} ${fmt2(a)}`).join(' + ') : null
-  // 22 Dec (SQL 2650): an unapproved RKS invoice or note prints as not approved
+  // 22 Dec (SQL 2660): an unapproved RKS invoice or note prints as not approved
   const hold = !inv.locked_at && inv.type === 'AR' && !!inv.ff_shipment_id && (asTax || !!(await approvalStates([invoiceId])).get(invoiceId)?.hold)
   const preview = asTax && inv.doc_kind === 'Proforma'
   const proforma = inv.doc_kind === 'Proforma' && !preview
