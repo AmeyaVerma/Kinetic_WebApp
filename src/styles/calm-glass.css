@@ -131,3 +131,13 @@ html[data-tenant='kinetic'] .rks-topnav .rks-mainnav .rks-nav-link { padding-lef
 /* 7. Light mode banner (22 Dec): tried a light banner with dark text, then brighter and deeper versions; Siddharth: "its still just as
    bad, revert it to white and make the colours as they were before". The light-banner rules are removed, so the top bar and banner are
    back to each company's own dark gradient with white text and white logos (glass.css, kinetic-glass.css, fedrex-glass.css). */
+
+/* 8b. Light mode: the cards below the banner in frosted white (Siddharth, 22 Dec: "make the cards below frost white"): mostly white with a
+   strong blur, so the page colour only glows faintly through; dark mode unchanged. */
+html:not(.dark) {
+  --cg-card: linear-gradient(160deg, rgba(255, 255, 255, 0.90), rgba(255, 255, 255, 0.80));
+  --cg-card-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.86));
+  --cg-edge: rgba(255, 255, 255, 0.95);
+  --cg-blur: blur(28px) saturate(140%);
+  --cg-head: rgba(255, 255, 255, 0.6);
+}
