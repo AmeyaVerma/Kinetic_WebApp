@@ -19,9 +19,12 @@ const CHUNK = 1200
 /** Cookies cannot live longer than 400 days in Chrome; the refresh token decides the real length of a sign-in. */
 const MAX_AGE = 60 * 60 * 24 * 400
 
+/** Local screenshots only (npm run dev): rks.shippingdesk.localhost stands in for rks.shippingdesk.in. Never true in a build. */
+export const devShippingdeskHost = (h: string): boolean => Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) && (h === 'shippingdesk.localhost' || h.endsWith('.shippingdesk.localhost'))
+
 export function isShippingdeskHost(host: string): boolean {
   const h = host.toLowerCase()
-  return h === 'shippingdesk.in' || h.endsWith('.shippingdesk.in')
+  return h === 'shippingdesk.in' || h.endsWith('.shippingdesk.in') || devShippingdeskHost(h)
 }
 
 /** The switch, and only on shippingdesk.in addresses. */

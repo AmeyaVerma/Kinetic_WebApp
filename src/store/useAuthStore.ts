@@ -13,7 +13,7 @@ import { forgetThisDevice } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { forgetOpenCompany } from '../lib/loadingBrand'
 import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setStaffCompany, setTabCompany, signInErrorFor, tabCompanyKind, type LoginCheck } from '../lib/portalHost'
-import { addressMovesOn, companyAddressKind, companyAddressUrl, homeAddressFor, keptPath, switchAddressFor } from '../lib/companyAddress'
+import { addressMovesOn, companyAddressKind, homeAddressFor, keptPath, movePath, switchAddressFor, companyAddressUrl } from '../lib/companyAddress'
 import { companyKindOf, type CompanyKind } from '../lib/companyKind'
 import { startHandoff, withHandoffParam } from '../lib/companyHandoff'
 import { cookieStorage } from '../lib/sharedSession'
@@ -165,6 +165,8 @@ interface AuthState {
   activeCompanyId: string | null
   /** S3 (4): this is a company address (kinetic.shippingdesk.in) for a company the person does not belong to. */
   wrongAddress: CompanyKind | null
+  /** Subdomains v2: a one-company person who signed in on www; the app shows "Continue at <their address>" instead of moving them silently. */
+  continueAt: CompanyKind | null
   /** False until the signed-in person's profile has been read once: until then "awaiting approval" must not be shown. */
   profileLoaded: boolean
   companiesLoading: boolean
@@ -378,6 +380,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   companies: [],
   activeCompanyId: null,
   wrongAddress: null,
+  continueAt: null,
   profileLoaded: false,
   companiesLoading: true,
   companiesError: null,
@@ -444,7 +447,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         forgetOpenCompany() // signed out (or the session ended): no company is open in this tab any more
         set({
           profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null,
-          companies: [], activeCompanyId: null, wrongAddress: null, companiesLoading: false,
+          companies: [], activeCompanyId: null, wrongAddress: null, continueAt: null, companiesLoading: false,
         })
       }
     })
@@ -580,7 +583,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // stays up while the browser moves (companiesLoading is left true).
       const home = homeAddressFor(window.location.hostname, companies.map((c) => c.kind!), addressMovesOn())
       if (home) {
-        window.location.replace(companyAddressUrl(home, window.location.pathname + window.location.search + window.location.hash))
+        // Subdomains v2 (22 Dec): one-company staff sign in at their own address. Signing in on www is not refused; it ends on a
+        // "Continue at rks.shippingdesk.in" step (App.tsx) and the shared session goes with them, so there is no second sign-in.
+        set({ companies, activeCompanyId: null, wrongAddress: null, continueAt: home, companiesLoading: false, companiesError: null })
         return
       }
       // S3 (4): a company address opens only its own company. Someone who does not belong to it gets "No access" with a
@@ -605,7 +610,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (active) await realignTenant(uid, active)
       // Same list as before (a quiet re-read when the tab is shown again): keep the same array so nothing re-renders.
       const cur = get().companies
-      set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, wrongAddress, companiesLoading: false, companiesError: null })
+      set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, wrongAddress, continueAt: null, companiesLoading: false, companiesError: null })
     } catch (e) {
       failed(e instanceof Error ? e.message : '')
     }
@@ -644,7 +649,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const handoff = startHandoff(picked?.kind ?? companyKindOf(picked?.name))
     const target = switchAddressFor(window.location.hostname, picked?.kind ?? null, addressMovesOn())
     if (target) {
-      window.location.assign(withHandoffParam(companyAddressUrl(target, keep), handoff))
+      window.location.assign(withHandoffParam(companyAddressUrl(target, movePath(keep)), handoff))
       return
     }
 

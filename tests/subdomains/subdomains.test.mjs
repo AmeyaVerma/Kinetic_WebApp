@@ -1,7 +1,7 @@
 // Plan 18 Dec S1-S3 rules (src/lib/sharedSession.ts, src/lib/companyAddress.ts). Run: node tests/subdomains/run.mjs
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`) };
 import { sharedSessionOn, splitChunks, joinChunks, parseCookies, isShippingdeskHost } from '../../src/lib/sharedSession.ts';
-import { companyAddressKind, addressMovesOn, companyAddressUrl, homeAddressFor, keptPath, switchAddressFor } from '../../src/lib/companyAddress.ts';
+import { companyAddressKind, addressMovesOn, companyAddressUrl, homeAddressFor, keptPath, switchAddressFor, brandedLoginKind, movePath, COMPANY_HOME } from '../../src/lib/companyAddress.ts';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, e.message); process.exitCode = 1; } };
@@ -67,5 +67,21 @@ t('Reload (Ameya 19 Dec): a company picked in front of a page opens that page, n
   eq(keptPath('/companies', '', ''), '/');
   eq(keptPath('/agent/login', '', ''), '/');
   eq(keptPath('', '', ''), '/');
+});
+t('v2 branded sign-in only on a company address and only with the switch', () => {
+  eq(brandedLoginKind('rks.shippingdesk.in', true), 'rks');
+  eq(brandedLoginKind('kinetic.shippingdesk.in', true), 'kinetic');
+  eq(brandedLoginKind('fedrex.shippingdesk.in', true), 'fedrex');
+  eq(brandedLoginKind('rks.shippingdesk.in', false), null);
+  eq(brandedLoginKind('www.shippingdesk.in', true), null);
+  eq(brandedLoginKind('shippingdesk.in', true), null);
+  eq(brandedLoginKind('kinetic-web-app.vercel.app', true), null);
+});
+t('v2 a move that starts at Home opens /home on the new address, other pages are kept', () => {
+  eq(COMPANY_HOME, '/home');
+  eq(movePath('/'), '/home');
+  eq(movePath(''), '/home');
+  eq(movePath('/freight/X1?tab=a'), '/freight/X1?tab=a');
+  eq(companyAddressUrl('rks', movePath('/')), 'https://rks.shippingdesk.in/home');
 });
 console.log(`${n} subdomain checks passed`);

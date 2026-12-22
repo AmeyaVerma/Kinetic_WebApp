@@ -1,7 +1,7 @@
 import type { CompanyKind } from './company'
 import { hostCompanyKind } from './hostCompany'
 import { PORTAL_SITES } from './portalHost'
-import { isShippingdeskHost, sharedSessionOn } from './sharedSession'
+import { devShippingdeskHost, isShippingdeskHost, sharedSessionOn } from './sharedSession'
 
 /**
  * Plan 18 Dec, S2 and S3: each company on its own address (rks., kinetic., fedrex.shippingdesk.in).
@@ -12,7 +12,7 @@ import { isShippingdeskHost, sharedSessionOn } from './sharedSession'
     also starts with "kinetic-") and localhost, so nothing changes there. */
 export function companyAddressKind(host: string = typeof window === 'undefined' ? '' : window.location.hostname): CompanyKind | null {
   const h = host.toLowerCase()
-  return h.endsWith('.shippingdesk.in') ? hostCompanyKind(h) : null
+  return h.endsWith('.shippingdesk.in') || devShippingdeskHost(h) ? hostCompanyKind(h) : null
 }
 
 /**
@@ -30,8 +30,22 @@ export function companyAddressUrl(kind: CompanyKind, path: string = '/'): string
 }
 
 /**
- * S3 (1): after sign-in, where should this staff member go? Only from www (or the bare domain), only with exactly one
- * company. Null = stay. Admins and others with two or more companies stay for the picker.
+ * Subdomains v2 (22 Dec): a company address shows that company's own sign-in (logo, name, "Customer login", "Powered by
+ * ShippingDesk"). Only with the shared session switch, so live stays as it is until Ameya says yes. Null = the normal sign-in.
+ */
+export function brandedLoginKind(host: string = typeof window === 'undefined' ? '' : window.location.hostname, shared: boolean = sharedSessionOn(host)): CompanyKind | null {
+  return shared ? companyAddressKind(host) : null
+}
+
+/** Where a person lands on a company address after being moved there with no second sign-in (Ameya 22 Dec: rks.shippingdesk.in/home). */
+export const COMPANY_HOME = '/home'
+/** A move that starts at Home (the path is the plain "/") opens /home on the new address; any other page is kept. */
+export const movePath = (path: string): string => (!path || path === '/' ? COMPANY_HOME : path)
+
+/**
+ * S3 (1), changed in v2: after sign-in on www, which company address does this staff member belong at? Only from www (or the bare
+ * domain), only with exactly one company. Null = stay. Admins and others with two or more companies stay on www as today.
+ * They are no longer moved silently: the app shows a "Continue at rks.shippingdesk.in" step first (ContinueAtScreen).
  */
 export function homeAddressFor(host: string, companyKinds: CompanyKind[], movesOn: boolean): CompanyKind | null {
   if (!movesOn || companyKinds.length !== 1) return null

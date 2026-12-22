@@ -3,6 +3,8 @@ import { glowClock } from '../../lib/glowClock'
 import { TradeGlobe } from '../brand/TradeGlobe'
 import { ShippingDeskLogo } from '../brand/ShippingDeskLogo'
 import { hostCompanyKind, loginBrand } from '../../lib/loginBrand'
+import { brandedLoginKind } from '../../lib/companyAddress'
+import { CompanyMark } from '../auth/CompanyMark'
 
 /** The shared frame of the sign-in, reset-request, "check your inbox", OTP and new-password screens (K1).
  *  Glass look (Siddharth, 20 Dec; styles/auth-glass.css): the company's gradient hero with the globe on the left, the form on a glass
@@ -30,6 +32,9 @@ export function AuthShell({
   // A company address (rks., kinetic., fedrex.) keeps that company's colours.
   const desk = !hostCompanyKind()
   const [clock] = useState(glowClock)
+  // Subdomains v2 (22 Dec): on rks. / kinetic. / fedrex.shippingdesk.in the company's own logo and name replace the ShippingDesk mark
+  // at the top, and "Powered by ShippingDesk" sits small under the card. Off (as before) until VITE_SHARED_SESSION is set.
+  const own = brandedLoginKind()
   return (
     <div className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind} style={clock}>
       {/* Siddharth 20 Dec 2:31 PM: the globe becomes part of the background (large, faded, half off the bottom-right corner, no labels),
@@ -38,7 +43,7 @@ export function AuthShell({
         <TradeGlobe hue={desk ? 0 : brand.globeHue} maxSize={760} pills={false} bodyAlpha={0.14} glow />
       </div>
       <header className="relative z-10 flex shrink-0 items-center px-6 pt-6 md:px-10 md:pt-8">
-        <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />
+        {own ? <CompanyMark kind={own} size={38} nameClass="text-white" onDark /> : <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />}
       </header>
       {/* UI v2 (Siddharth, 22 Dec): the page gradient drifts slowly under the glows (shared-v2.css); colours as before */}
       <div className="sd-bg-move" aria-hidden="true" />
@@ -54,6 +59,7 @@ export function AuthShell({
           {!subtitle && <div className="mb-[22px]" />}
           {children}
           {footer && <div className="sd-auth-muted mt-5 text-center text-[12px]">{footer}</div>}
+          {own && <div className="sd-auth-muted mt-5 text-center text-[11px]" data-testid="powered-by">Powered by ShippingDesk</div>}
         </div>
       </main>
     </div>

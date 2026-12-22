@@ -6,6 +6,9 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { setStayIn, stayIn } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
+import { brandedLoginKind } from '../lib/companyAddress'
+import { loginBrand } from '../lib/loginBrand'
+import { PORTAL_KINDS } from '../lib/portalHost'
 import { isAgentLoginPath, isNotRecognised, pickerUrl } from '../lib/portalHost'
 import { loginKind } from '../lib/loginBrand'
 import { reducedMotion } from '../components/ui/motion'
@@ -105,10 +108,15 @@ export function LoginPage() {
   }
 
   const forgot = mode === 'forgot'
+  // Subdomains v2 (22 Dec): on a company address the page says "Customer login" for the companies that have customers; Fedrex has none.
+  const own = brandedLoginKind()
+  const customerPage = own !== null && !agentPage && PORTAL_KINDS[own].includes('customer')
+  const signInTitle = customerPage ? 'Customer login' : 'Sign in'
+  const signInSub = customerPage ? `${loginBrand(own).name}. Staff sign in here too. Use your username or email and password.` : 'Use your username or email and password.'
   return (
     <AuthShell
-      title={forgot ? 'Reset your password' : agentPage ? 'Agent sign in' : 'Sign in'}
-      subtitle={forgot ? "We'll email you a link to set a new one." : agentPage ? 'For agent offices. Your logins come from Kinetic Mumbai.' : 'Use your username or email and password.'}
+      title={forgot ? 'Reset your password' : agentPage ? 'Agent sign in' : signInTitle}
+      subtitle={forgot ? "We'll email you a link to set a new one." : agentPage ? 'For agent offices. Your logins come from Kinetic Mumbai.' : signInSub}
     >
       <form onSubmit={submit}>
         <div>
@@ -181,7 +189,7 @@ export function LoginPage() {
         <p className="mt-5 text-center text-xs text-text-muted">Agent office? Sign in on the <a href="/agent/login" className="font-semibold text-accent hover:underline">agent page</a>.</p>
       )}
       {/* Portal pack 2.1: on a company address, a way back to the company cards. Never says where else an email exists. */}
-      {hostCompanyKind() && (
+      {hostCompanyKind() && !own && (
         <p className="mt-5 text-center text-xs text-text-muted" data-testid="choose-company">
           Booking with another company? <a href={pickerUrl(window.location.hostname)} className="font-semibold text-accent hover:underline">Choose company</a>
         </p>

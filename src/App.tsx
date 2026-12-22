@@ -101,6 +101,9 @@ import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { CompanyPickerPage } from './pages/CompanyPickerPage'
 import { isRootHost, PORTAL_SITES, rootPickerOn } from './lib/portalHost'
+import { ContinueAtScreen } from './components/auth/ContinueAtScreen'
+import { keptPath, movePath } from './lib/companyAddress'
+import { startHandoff, withHandoffParam } from './lib/companyHandoff'
 import { companyAddressUrl } from './lib/companyAddress'
 import type { CompanyKind } from './lib/companyKind'
 const QuotationsPage = lazy(() => import('./pages/QuotationsPage').then((m) => ({ default: m.QuotationsPage })))
@@ -120,6 +123,7 @@ const CfsHome = lazy(() => import('./pages/cfs/CfsF9').then((m) => ({ default: m
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
 const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
 import { MfaGate } from './components/auth/MfaGate'
+const DevPreview = import.meta.env.DEV ? lazy(() => import('./pages/DevPreview').then((m) => ({ default: m.DevPreview }))) : null
 const loadChooser = () => import('./pages/CompanyChooserPage')
 const CompanyChooserPage = lazy(() => loadChooser().then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
@@ -220,6 +224,7 @@ export default function App() {
   const companiesError = useAuthStore((s) => s.companiesError)
   const companies = useAuthStore((s) => s.companies)
   const wrongAddress = useAuthStore((s) => s.wrongAddress)
+  const continueAt = useAuthStore((s) => s.continueAt)
   const kind = useCompanyKind()
   const rksLook = useRksLook()
 
@@ -228,6 +233,9 @@ export default function App() {
   }, [initAuth])
   // Company wall: when this tab is shown again the saved company is put back to this tab's (useAuthStore registers it, no reload).
   useIdleSignOut()
+
+  // Screens drawn with made-up data for screenshots (npm run dev only)
+  if (DevPreview && window.location.pathname.startsWith('/__preview/')) return <Suspense fallback={null}><DevPreview /></Suspense>
 
   // Checking for a persisted Supabase session — avoid flashing the login
   // screen before we know whether the user is already signed in.
@@ -284,6 +292,11 @@ export default function App() {
       // 18 Dec (shared): a failed load is not "No company access"; it offers a Retry
       if (companiesError) return <CompaniesLoadFailed onSignOut={signOut} />
       return <AccountStatusScreen onSignOut={signOut} kind="nocompany" />
+    }
+    // Subdomains v2: one-company staff who signed in on shippingdesk.in continue at their company's address (same session, no second sign-in)
+    if (continueAt) {
+      const go = () => window.location.assign(withHandoffParam(companyAddressUrl(continueAt, movePath(keptPath(window.location.pathname, window.location.search, window.location.hash))), startHandoff(continueAt)))
+      return <ContinueAtScreen kind={continueAt} onContinue={go} onSignOut={signOut} />
     }
     // S3 (4): kinetic.shippingdesk.in opened by someone who is not Kinetic staff
     if (wrongAddress) return <WrongAddressScreen company={wrongAddress} own={companies.map((c) => c.kind!)} onSignOut={signOut} />
@@ -463,7 +476,7 @@ export default function App() {
 /** S3 (4): a company address (kinetic.shippingdesk.in) opened by someone who does not work for that company. Nothing of
     that company is read (every call carries its x-sd-company header, and the database answers nothing). One link
     back: their own company's address, or the picker on www when they have more than one. */
-function WrongAddressScreen({ company, own, onSignOut }: { company: CompanyKind; own: CompanyKind[]; onSignOut: () => void }) {
+export function WrongAddressScreen({ company, own, onSignOut }: { company: CompanyKind; own: CompanyKind[]; onSignOut: () => void }) {
   const one = own.length === 1 ? own[0] : null
   const href = one ? companyAddressUrl(one, '/') : 'https://www.shippingdesk.in/'
   return (
