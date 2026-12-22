@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 /**
@@ -103,12 +103,21 @@ export function ActionList({ rows, empty = 'Nothing needs you right now.' }: {
   )
 }
 
+/** "Show 4 more" / "Show fewer" under a list cut to its first rows. */
+export function MoreRows({ n, max, all, onToggle }: { n: number; max?: number; all: boolean; onToggle: () => void }) {
+  if (!max || n <= max) return null
+  return <button type="button" className="rkc-link mt-2 text-[13px]" aria-expanded={all} onClick={onToggle}>{all ? 'Show fewer' : `Show ${n - max} more`}</button>
+}
+
 /** A week of days as small tiles (days with something are marked), then the items under it by day. */
-export function WeekStrip({ days, items, empty }: {
+export function WeekStrip({ days, items, empty, max }: {
   days: { iso: string; dow: string; day: string }[]
   items: { key: string; iso: string; title: ReactNode; sub?: ReactNode; chip?: ReactNode; to?: string }[] | undefined
   empty: string
+  /** Show this many first; the rest open with a press (the day tiles still mark them all). */
+  max?: number
 }) {
+  const [all, setAll] = useState(false)
   const has = new Set((items ?? []).map((i) => i.iso))
   return (
     <div className="rkc-pad">
@@ -120,13 +129,14 @@ export function WeekStrip({ days, items, empty }: {
       {!items ? <span className="shimmer mt-3 block h-10 rounded-chip" aria-busy="true" />
         : !items.length ? <p className="rkc-muted m-empty mt-3">{empty}</p>
         : (
-          <ul className="rkc-week-list">
-            {items.map((i) => {
+          <><ul className="rkc-week-list">
+            {(max && !all ? items.slice(0, max) : items).map((i) => {
               const d = days.find((x) => x.iso === i.iso)
               const body = <><span className="rkc-week-when">{d ? `${d.dow} ${d.day}` : i.iso}</span><span className="min-w-0"><span className="rkc-week-title">{i.title}</span>{i.sub ? <span className="rkc-action-sub">{i.sub}</span> : null}</span>{i.chip ?? <span />}</>
               return <li key={i.key}>{i.to ? <Link to={i.to} className="rkc-week-row">{body}</Link> : <div className="rkc-week-row">{body}</div>}</li>
             })}
           </ul>
+          <MoreRows n={items.length} max={max} all={all} onToggle={() => setAll((v) => !v)} /></>
         )}
     </div>
   )

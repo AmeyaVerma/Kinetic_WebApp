@@ -63,7 +63,7 @@ const etaWords = (r: JobOrderDueRow) => (r.toEta < 0 ? 'ETA passed' : r.toEta ==
 const lifecycleLink = (id: string) => `/freight/${id}?tab=lifecycle`
 
 /** Home: a card like the Odex filing card, the five most overdue, the rest in the MNR header card. */
-export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | null | undefined; className?: string }) {
+export function JobOrdersCard({ data, className = '', headed = false }: { /** Under a heading that already says when it is due (Home). */ headed?: boolean; data: JobOrdersDue | null | undefined; className?: string }) {
   if (data === null) return null
   const rows = data?.rows
   const shown = rows?.slice(0, 5)
@@ -72,7 +72,7 @@ export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | n
   return (
     <Card className={className}
       title={<span className="inline-flex items-center gap-2">Job orders to be sent{rows && rows.length > 0 && <span className={`rkc-pill rkc-pill-${overdue ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={<span className="text-xs text-text-muted">Due {JOB_ORDER_LEAD_DAYS} days before ETA at POD · CFS bookings</span>}>
+      right={headed ? <span className="text-xs text-text-muted">CFS bookings</span> : <span className="text-xs text-text-muted">Due {JOB_ORDER_LEAD_DAYS} days before ETA at POD · CFS bookings</span>}>
       <div className="rkc-pad" data-testid="job-orders">
         {!shown ? (
           <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
@@ -82,11 +82,11 @@ export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | n
           <ul className="rkc-week-list !mt-0">
             {shown.map((r) => (
               <li key={r.id}>
-                <Link to={lifecycleLink(r.id)} className="rkc-week-row" title="Open the booking's Lifecycle to tick Job order sent to CFS">
+                <Link to={lifecycleLink(r.id)} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }} title="Open the booking's Lifecycle to tick Job order sent to CFS">
                   <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
                   <span className="min-w-0">
-                    <span className="rkc-week-title truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
-                    <span className="rkc-action-sub truncate">
+                    <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
+                    <span className="rkc-action-sub sm:truncate">
                       {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', etaWords(r)].join(' · ')}
                     </span>
                   </span>

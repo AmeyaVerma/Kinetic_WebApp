@@ -60,7 +60,7 @@ const etaWords = (r: OdexDueRow) => (r.toEta < 0 ? 'ETA passed' : r.toEta === 0 
 const lifecycleLink = (id: string) => `/freight/${id}?tab=lifecycle`
 
 /** Home: a card like Freight invoices not raised, the five most overdue, the rest in the Bookings header card. */
-export function OdexFilingCard({ data, className = '' }: { data: OdexDue | null | undefined; className?: string }) {
+export function OdexFilingCard({ data, className = '', headed = false }: { /** Under a heading that already says when it is due (Home). */ headed?: boolean; data: OdexDue | null | undefined; className?: string }) {
   if (data === null) return null
   const rows = data?.rows
   const shown = rows?.slice(0, 5)
@@ -69,7 +69,7 @@ export function OdexFilingCard({ data, className = '' }: { data: OdexDue | null 
   return (
     <Card className={className}
       title={<span className="inline-flex items-center gap-2">Shipments to be filed on Odex{rows && rows.length > 0 && <span className={`rkc-pill rkc-pill-${overdue ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={<span className="text-xs text-text-muted">Due {ODEX_LEAD_DAYS} days before ETA at POD</span>}>
+      right={headed ? undefined : <span className="text-xs text-text-muted">Due {ODEX_LEAD_DAYS} days before ETA at POD</span>}>
       <div className="rkc-pad" data-testid="odex-filing">
         {!shown ? (
           <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
@@ -79,11 +79,11 @@ export function OdexFilingCard({ data, className = '' }: { data: OdexDue | null 
           <ul className="rkc-week-list !mt-0">
             {shown.map((r) => (
               <li key={r.id}>
-                <Link to={lifecycleLink(r.id)} className="rkc-week-row" title="Open the booking's Lifecycle to tick Filed on Odex">
+                <Link to={lifecycleLink(r.id)} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }} title="Open the booking's Lifecycle to tick Filed on Odex">
                   <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
                   <span className="min-w-0">
-                    <span className="rkc-week-title truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
-                    <span className="rkc-action-sub truncate">
+                    <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
+                    <span className="rkc-action-sub sm:truncate">
                       {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', etaWords(r)].join(' · ')}
                     </span>
                   </span>

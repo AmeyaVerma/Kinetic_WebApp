@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
-import { ActionList, HeroFigures, Meters, SplitBar, WeekStrip } from '../ui/rksCards'
+import { ActionList, HeroFigures, Meters, MoreRows, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
 import { AwaitingApprovalCard, useAwaitingApprovals } from './AwaitingApprovalCard'
 import { addDays, inr, isoDay, plural, todayIso, usd } from './format'
@@ -13,6 +13,7 @@ import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
 import { MnrChip } from '../rks-booking/mnrUi'
 import { type AttentionRow, type Base, type Fx } from './OpsHome'
 import { FxRateCard } from './FxRateCard'
+import { HomeSection } from './HomeSections'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 import { OdexFilingCard, useOdexFiling } from './OdexFiling'
 import { JobOrdersCard, useJobOrders } from './JobOrders'
@@ -29,6 +30,10 @@ function weekDays(): { iso: string; dow: string; day: string }[] {
   const t = todayIso()
   return Array.from({ length: 11 }, (_, i) => { const iso = addDays(t, i); return { iso, dow: DOW[(new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7], day: String(Number(iso.slice(8, 10))) } })
 }
+
+/** The one line a due-date card becomes when nothing is due; bookings that could not be checked are still named. */
+const allDone = (d: { rows: unknown[]; noEta: number } | undefined, text: string, one: string) =>
+  d && !d.rows.length ? { text, note: d.noEta ? `${plural(d.noEta, one)} with no ETA at POD not checked yet` : undefined } : null
 
 type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number } } | null | undefined
 type Collected = { inr: number; usd: number; n: number } | null | undefined
@@ -111,8 +116,11 @@ export function RksAdminHome(p: {
   const DOC_KEYS = ['release', 'exprelease', 'bl', 'line', 'docs']
   const todo = todoAll === undefined ? undefined : [
     ...todoAll.filter((r) => admin || (DOC_KEYS.includes(r.key) ? lane.docs : r.key === 'free' ? lane.box : r.key === 'close' ? false : lane.docs)),
-    ...laneRows,
+    // a job with its own card below is counted there only (Siddharth, 22 Dec: each number once)
+    ...laneRows.filter((r) => r.key === 'freightdue' ? !show('freight') : !show('joborders')),
   ]
+  // staff whose only jobs have their own cards below get no empty "Nothing needs you today" above them
+  const todoOn = show('todo') && (simple || admin || lane.docs || lane.box || !todo || todo.length > 0)
 
   // containers at destination, from the free-days board
   const free = p.free
@@ -130,9 +138,14 @@ export function RksAdminHome(p: {
   const meters = !ready || !sea ? undefined : [
     { key: 'hbl', label: 'No HBL no.', n: sea.filter((b) => !b.hbl.trim()).length, of: sea.length, to: '/freight?view=open', action: 'Open' },
     { key: 'mbl', label: 'No MBL no.', n: sea.filter((b) => !b.mbl.trim()).length, of: sea.length, to: '/freight?view=open', action: 'Open' },
-    { key: 'line', label: 'No line booking no.', n: linePending ?? 0, of: sea.length, to: '/freight?view=line', action: 'Fix' },
+    ...(todoOn && lane.docs && !simple ? [] : [{ key: 'line', label: 'No line booking no.', n: linePending ?? 0, of: sea.length, to: '/freight?view=line', action: 'Fix' }]),
     { key: 'vessel', label: 'No vessel or voyage', n: sea.filter((b) => !b.vessel.trim() || !b.voyage.trim()).length, of: sea.length, to: '/freight?view=open', action: 'Open' },
   ]
+
+  // the freight card; a login with no to-do list and no other due-date card (Sudarshan) gets it at the top beside the arrivals
+  const freightTop = !todoOn && show('week') && show('freight') && !!freightDue && freightDue.rows.length > 0 && !show('odex') && !show('joborders')
+  const freightCard = <FreightNotRaisedCard data={freightDue} compact headed={!freightTop} allTo={simple ? '/freight?view=freightdue' : undefined} />
+  const [allArriving, setAllArriving] = useState(false)
 
   const owed = p.owed
   return (
@@ -147,9 +160,9 @@ export function RksAdminHome(p: {
       </InHero>
       {p.kl?.lead}
 
-      {(show('todo') || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${show('todo') && show('week') ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
-        {show('todo') && <div className="flex min-w-0 flex-col gap-3">
-        <Card className="flex-1" title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
+      {(todoOn || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${(todoOn || freightTop) && show('week') ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
+        {todoOn && <div className="flex min-w-0 flex-col gap-3">
+        <Card className="flex-auto" title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo">{simple
             ? <ActionList rows={invoiceTodo} empty={freightDue === null || toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice needs you today.'} />
             : <ActionList rows={todo} empty="Nothing needs you today." />}</div>
@@ -165,12 +178,13 @@ export function RksAdminHome(p: {
           </div>
         </Card>}
         </div>}
+        {freightTop && freightCard}
         {/* Ameya, 21 Dec: imports arriving (POD ETA) or sailing (POL ETD) this week, with a switch in the card to show one list at a time */}
         {show('week') && simple && <Card title="Arriving in the next 11 days">
           <div className="rkc-pad" data-testid="arriving-11">
             {!ready ? <span className="shimmer block h-10 rounded-chip" aria-busy="true" />
               : !arriving11!.length ? <p className="rkc-muted m-empty">No import is due in the next 11 days.</p>
-              : <ul className="rkc-week-list">{arriving11!.map((b) => {
+              : <><ul className="rkc-week-list">{(allArriving ? arriving11! : arriving11!.slice(0, 5)).map((b) => {
                 const iso = isoDay(b.eta) ?? today
                 const d = new Date(iso + 'T00:00:00Z')
                 return <li key={b.id}><Link to={`/freight/${b.id}`} className="rkc-week-row">
@@ -178,7 +192,7 @@ export function RksAdminHome(p: {
                   <span className="min-w-0"><span className="rkc-week-title">{b.ref}</span><span className="rkc-action-sub">{`${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}`}</span></span>
                   {iso < today ? <span className="rkc-pill rkc-pill-warn">ETA passed</span> : <span className="rkc-pill rkc-pill-ok">Arrives</span>}
                 </Link></li>
-              })}</ul>}
+              })}</ul><MoreRows n={arriving11!.length} max={5} all={allArriving} onToggle={() => setAllArriving((v) => !v)} /></>}
           </div>
         </Card>}
         {show('week') && !simple && <Card title={`${p.kl ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing, next 11 days' : 'Arriving, next 11 days'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
@@ -188,7 +202,7 @@ export function RksAdminHome(p: {
           </span>
           <a className="ops-link" href={`/freight?view=${weekList}`}>Open list</a></span>}>
           <div data-testid="arriving-7">
-            <WeekStrip days={days} empty={weekList === 'sailing' ? 'No import sails in the next 11 days.' : 'No import is due in the next 11 days.'} items={!ready ? undefined : (weekList === 'arriving'
+            <WeekStrip key={weekList} max={5} days={days} empty={weekList === 'sailing' ? 'No import sails in the next 11 days.' : 'No import is due in the next 11 days.'} items={!ready ? undefined : (weekList === 'arriving'
               ? arriving!.map((b) => ({
                 key: `a-${b.id}`, iso: isoDay(b.eta) ?? today, title: b.ref, sub: `${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}`,
                 chip: (isoDay(b.eta) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETA passed</span> : <span className="rkc-pill rkc-pill-ok">Arrives</span>, to: `/freight/${b.id}`,
@@ -205,8 +219,6 @@ export function RksAdminHome(p: {
         </Card>}
       </div>}
 
-      {awaiting !== null && <div className="m-stagger"><AwaitingApprovalCard rows={awaiting} /></div>}
-
       {/* Siddharth, 22 Dec: the MD's customer summary (TEUs, lanes, bookings with invoices pending); simple view only */}
       {/* Access plan 22 Dec: the Customer summary moved to its own page (/customer-summary) on Capt. Khurana's menu */}
 
@@ -214,23 +226,23 @@ export function RksAdminHome(p: {
           Beside it (Ameya, 21 Dec: the freight card "doesnt need so much space"): imports to be filed on Odex, same 11-day rule, until
           "Filed on Odex" is ticked in Lifecycle. Then (Ameya, 21 Dec) job orders to be sent for CFS imports, same 11-day rule, until
           "Job order sent to CFS" is ticked. Hidden cards drop out and the rest share the row. */}
-      {/* Siddharth, 22 Dec ("the cards arent organised, theyre just jumbled around, organise them for everyone"): every Home card below the
-          top row sits in one grid, in the same order as before (invoices and filings first, then boxes, money, Zoho, rate, missing), so the
-          rows line up whatever cards a login sees. Each card fills its cell, so a row's cards are the same height. */}
-      {(() => {
-        const cards = [
-          show('freight') && freightDue !== null && <FreightNotRaisedCard key="freight" data={freightDue} compact className="min-w-0 h-full" allTo={simple ? '/freight?view=freightdue' : undefined} />,
-          show('odex') && odexDue !== null && <OdexFilingCard key="odex" data={odexDue} className="min-w-0 h-full" />,
-          show('joborders') && jobOrders !== null && <JobOrdersCard key="jo" data={jobOrders} className="min-w-0 h-full" />,
-        
-
-        show('containers') && <Card key="containers" title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
+      {/* Siddharth, 22 Dec ("the cards are very messed up", for everyone): the cards sit by job under a heading, the same order on every login.
+          What a login may not see drops out, an empty block is not drawn, and a card with nothing pending becomes one line (HomeSections). */}
+      <HomeSection id="due" title="Due before arrival" note="11 days before ETA at POD" parts={[
+        show('freight') && !freightTop && freightDue !== null && { key: 'freight', done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
+        show('odex') && odexDue !== null && { key: 'odex', done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} headed /> },
+        show('joborders') && jobOrders !== null && { key: 'jo', done: allDone(jobOrders, 'Job orders: all sent', 'CFS import'), node: <JobOrdersCard data={jobOrders} headed /> },
+      ]} />
+      <HomeSection id="boxes" title="Containers" parts={[
+        show('containers') && { key: 'containers', node: <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
           <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} out with no free days set.` : undefined} />
-        </Card>,
-        show('pendency') && <IcdPendencyCard key="pendency" data={pendency} />,
-        show('money') && <Card key="money" title={<span className="inline-flex items-center gap-2">Money {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/finance/invoice-payments?iview=outstanding'}>Receivables</a>}>
+        </Card> },
+        show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
+      ]} />
+      <HomeSection id="money" title="Money" parts={[
+        awaiting !== null && { key: 'awaiting', done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
+        show('money') && { key: 'money', node: <Card title={<span className="inline-flex items-center gap-2">Customers owe us {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/finance/invoice-payments?iview=outstanding'}>Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">
-            <p className="text-[12.5px] text-text-muted">Customers owe us</p>
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
             <p className="text-[12.5px] text-text-muted">{owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''}</p>
           </div>
@@ -239,18 +251,18 @@ export function RksAdminHome(p: {
             ...(p.unbilled && !simple ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: 'Moving or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
             ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}`, count: inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
           ]} empty="Nothing open." />
-        </Card>,
+        </Card> },
         // Ameya (21 Dec): the exchange rate card sits under the Zoho card in the same column; it opens Accounts > Exchange rates
-        show('zoho') && <ZohoNotBookedCard key="zoho" rows={zoho} compact />,
-        show('fx') && <FxRateCard key="fx" fx={p.fx} readOnly={simple} />,
-        show('missing') && <Card key="missing" title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>
-          <div data-testid="home-missing"><Meters rows={meters} /></div>
-        </Card>,
-        ].filter(Boolean)
-        if (!cards.length) return null
-        const cols = cards.length === 1 ? 'grid-cols-1' : cards.length === 2 || cards.length === 4 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
-        return <div className={`m-stagger sd-home-grid grid gap-3 ${cols}`}>{cards}</div>
-      })()}
+        ((show('zoho') && zoho !== null) || show('fx')) && { key: 'zohofx', node: <>
+          {show('zoho') && zoho !== null && <ZohoNotBookedCard rows={zoho} compact />}
+          {show('fx') && <FxRateCard fx={p.fx} readOnly={simple} />}
+        </> },
+      ]} />
+      <HomeSection id="data" title="Fix the data" parts={[
+        show('missing') && { key: 'missing', done: meters && meters.every((m) => !m.n) ? { text: 'Open bookings: nothing missing' } : null, node: <Card title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>
+          <div data-testid="home-missing" className="md:[&_.rkc-meters]:grid md:[&_.rkc-meters]:grid-cols-3 md:[&_.rkc-meters]:gap-x-8"><Meters rows={meters} /></div>
+        </Card> },
+      ]} />
     </OpsPage>
   )
 }

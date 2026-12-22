@@ -71,7 +71,7 @@ export function useFreightNotRaised(enabled = true): FreightDue | null | undefin
 }
 
 /** The card. compact (Home): the five most overdue and a link to the rest on Invoicing. */
-export function FreightNotRaisedCard({ data, compact = false, className = '', allTo }: { data: FreightDue | null | undefined; compact?: boolean; className?: string; /** Where the rest are listed, when it is not Invoicing (the simple view's Bookings). */ allTo?: string }) {
+export function FreightNotRaisedCard({ data, compact = false, className = '', allTo, headed = false }: { /** Under a heading that already says when it is due (Home). */ headed?: boolean; data: FreightDue | null | undefined; compact?: boolean; className?: string; /** Where the rest are listed, when it is not Invoicing (the simple view's Bookings). */ allTo?: string }) {
   if (data === null) return null
   const rows = data?.rows
   const shown = compact ? rows?.slice(0, 5) : rows
@@ -80,7 +80,7 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
   return (
     <Card className={className}
       title={<span className="inline-flex items-center gap-2">Freight invoices not raised{rows && rows.length > 0 && <span className={`rkc-pill rkc-pill-${overdue ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={<span className="text-xs text-text-muted">Due {FREIGHT_LEAD_DAYS} days before ETA at POD</span>}>
+      right={headed ? undefined : <span className="text-xs text-text-muted">Due {FREIGHT_LEAD_DAYS} days before ETA at POD</span>}>
       <div className="rkc-pad" data-testid="freight-not-raised">
         {!shown ? (
           <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
@@ -91,11 +91,11 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
             {shown.map((r) => (
               <li key={r.id}>
                 <Link to={`/freight/${r.id}?tab=invoicing`} className="rkc-week-row" title={allTo ? 'Open the booking' : "Open the booking's Invoicing tab"}
-                  style={allTo ? { gridTemplateColumns: '76px minmax(0, 1fr) auto' } : undefined}>
+                  style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }}>
                   <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
                   <span className="min-w-0">
-                    <span className="rkc-week-title truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
-                    <span className="rkc-action-sub truncate">
+                    <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
+                    <span className="rkc-action-sub sm:truncate">
                       {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', r.toEta < 0 ? 'ETA passed' : r.toEta === 0 ? 'arrives today' : `${plural(r.toEta, 'day')} to ETA`].join(' · ')}
                     </span>
                   </span>
