@@ -117,7 +117,7 @@ export function CountList({ rows, empty }: { rows: { key: string; title: string;
   return (
     <ul className="px-3 pb-3">
       {rows.map((r) => {
-        const body = <><span className={`rkc-dot rkc-dot-${r.tone ?? 'accent'}`} aria-hidden="true" /><span className="min-w-0 flex-1">{r.title}</span>{r.count !== undefined && <span className={`rkc-pill rkc-pill-${r.tone ?? 'accent'}`}>{r.count}</span>}</>
+        const body = <><span className={`rkc-dot rkc-dot-${r.tone ?? 'accent'}`} aria-hidden="true" /><span className="min-w-0 flex-1">{r.title}</span>{r.count !== undefined && <span className={`rkc-pill rkc-count rkc-pill-${r.tone ?? 'accent'}`}>{r.count}</span>}</>
         const tip = typeof r.sub === 'string' ? r.sub : undefined
         return <li key={r.key}>{r.to ? <Link to={r.to} className={cls} title={tip}>{body}</Link> : <button type="button" className={cls} title={tip} onClick={r.onClick}>{body}</button>}</li>
       })}
