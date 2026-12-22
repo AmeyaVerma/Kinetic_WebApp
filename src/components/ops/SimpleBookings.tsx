@@ -15,15 +15,14 @@ import { loadReleaseHold } from '../../lib/releaseHold'
 import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { readReportIds } from '../reports/ops/openBookings'
 import { loadFreightDue } from '../finance/FreightNotRaised'
-import { SimpleRecentBookings } from './SimpleRecentBookings'
 import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
 
 /**
  * Bookings for a person on the simple view (Siddharth, 22 Dec, for the MD): "his bookings should only have a list of bookings, rows - Booking
  * date, Customer, shipper, line, agent, POL ETD, POD ETA and at last a button for Rates ( he should be able to add/see the existing Buy Sell And
  * incentive), he doesnt need to see anthing else in the bookings". The booking number sits under the date so a row can be told apart.
- * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Over the list sit the
- * last five bookings (SimpleRecentBookings); they step aside while a search, a filter or a link narrows the list. Sort and the filters (SimpleBookingFilters,
+ * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Nothing
+ * else stands over the list: he took the cards off ("no need to show. recent bookings in bookings"). Sort and the filters (SimpleBookingFilters,
  * Siddharth, 22 Dec) work together with the search, and Back returns to the list as it was left.
  *
  * Links from Home and Reports (?view=, ?stage=, ?kpi=report) still open exactly the bookings they counted, and a link to one booking
@@ -69,7 +68,6 @@ export function SimpleBookings() {
   const [tableKey, setTableKey] = useState(0)
   const [rates, setRates] = useState<Row | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [details, setDetails] = useState(false) // opened from the recent card: the booking's details show over its rates
 
   useEffect(() => {
     let live = true
@@ -117,10 +115,9 @@ export function SimpleBookings() {
   const scopeText = !rows ? '' : one ? (scoped.length ? `Showing booking ${scoped[0].ref}` : 'That booking is not on this list')
     : ids ? `Showing: ${view === 'report' ? readReportIds()?.label ?? 'From Reports' : VIEW_LABEL[view]}` : stage ? 'Showing the bookings at one stage'
       : customer !== null ? `Showing: bookings of ${scoped[0]?.customer || 'this customer'}${month ? `, ${monthName(month)}` : ''}` : ''
-  const recent = !scopeText && !q.trim() && !nFilters && !one && !view && !stage
   const showAll = () => { setParams({}, { replace: true }); setQ(''); setFilters(NO_FILTERS) }
 
-  const open = (b: Row, withDetails = false) => { setDirty(false); setDetails(withDetails); setRates(b) }
+  const open = (b: Row) => { setDirty(false); setRates(b) }
   const close = useCallback(() => {
     if (dirty && !window.confirm('Close without saving the rates you changed?')) return
     setRates(null); setDirty(false)
@@ -178,7 +175,6 @@ export function SimpleBookings() {
         <FiltersButton open={showFilters} n={nFilters} onClick={() => setShowFilters((v) => !v)} />
       </div>
       <SimpleBookingFilters rows={found} value={filters} onChange={pickFilters} sort={sort} onSort={pickSort} open={showFilters} />
-      {recent && <SimpleRecentBookings rows={rows} onBooking={(b) => open(b, true)} />}
       {nFilters > 0 && rows && (
         <p className="flex items-center gap-3 px-1 text-[13px] text-text-muted" data-testid="simple-filtered">{plural(list.length, 'booking')} with {plural(nFilters, 'filter')}
           <button type="button" className="ops-link ml-auto md:hidden" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button></p>
@@ -192,14 +188,8 @@ export function SimpleBookings() {
           empty={{ title: q.trim() || nFilters ? 'No booking matches' : 'No bookings here', hint: nFilters ? 'Clear a filter to see more.' : q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
 
-      <Modal open={!!rates} onClose={close} wide title={rates ? (details ? rates.ref : `Rates · ${rates.ref}`) : 'Rates'}
-        subtitle={rates && !details ? [rates.customer, `${rates.pol || '—'} to ${rates.pod || '—'}`, rates.sizeType].filter(Boolean).join(' · ') : undefined}>
-        {rates && details && <dl className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-card border border-border px-3.5 py-3 text-[13px] sm:grid-cols-4" data-testid="simple-details">
-          {([['Booking date', fmtDay(rates.bookedOn)], ['Customer', rates.customer], ['Shipper', rates.shipper], ['Containers', rates.sizeType], ['POL ETD', `${fmtDay(rates.etd)} · ${rates.pol || '—'}`],
-            ['POD ETA', `${fmtDay(rates.eta)} · ${rates.pod || '—'}`], ['Line', rates.line], ['Agent', rates.agent]] as const).map(([k, v]) => (
-            <div key={k} className="min-w-0"><dt className="text-[11.5px] text-text-muted">{k}</dt><dd className="break-words font-medium text-text">{v || '—'}</dd></div>
-          ))}
-        </dl>}
+      <Modal open={!!rates} onClose={close} wide title={rates ? `Rates · ${rates.ref}` : 'Rates'}
+        subtitle={rates ? [rates.customer, `${rates.pol || '—'} to ${rates.pod || '—'}`, rates.sizeType].filter(Boolean).join(' · ') : undefined}>
         {rates && <AgentRatesSection simple shipmentDbId={rates.id} onDirty={setDirty} />}
       </Modal>
     </OpsPage>
