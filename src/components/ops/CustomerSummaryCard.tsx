@@ -1,0 +1,126 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronDown } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import { useBackState } from '../../lib/backState'
+import { Card, Skel } from './ui'
+import { loadBookings, type OpsBooking } from './data'
+import { fmtDay, inr, isoDay, plural, usd } from './format'
+import type { OwedRow } from '../../lib/outstandingByCustomer'
+
+/**
+ * Customer summary for Capt. Khurana (Siddharth, 22 Dec: "build a customer summary which allow the user to select customer and then shows the
+ * customers TEUs, lanes and bookings; the bookings drop down shows booking number, shipper name, POL, POD, ETA and invoices pending").
+ * Reading only. What counts is the same as TEUs per customer (lib/simpleBookings.ts): every booking, import and export, open and closed, not
+ * cancelled. Invoices pending are the unpaid ones of Outstanding payments (rks_invoice_report), matched to the booking by its number.
+ * Simple view only (RksAdminHome renders it for no one else).
+ */
+type Pending = { n: number; by: Map<string, number> }
+const money = (cur: string, n: number) => (cur === 'INR' ? inr(n) : cur === 'USD' ? usd(n) : `${cur} ${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`)
+const MAX_ROWS = 100
+
+export function CustomerSummaryCard({ className = '' }: { className?: string }) {
+  const [rows, setRows] = useState<OpsBooking[] | null | undefined>(undefined)
+  const [owed, setOwed] = useState<OwedRow[] | null | undefined>(undefined)
+  const [key, setKey] = useBackState('md-customer-summary.key', '')
+  const [open, setOpen] = useBackState('md-customer-summary.open', false)
+  const [all, setAll] = useState(false)
+
+  useEffect(() => {
+    let on = true
+    void loadBookings().then((b) => { if (on) setRows(b.filter((x) => !x.cancelled)) }, () => { if (on) setRows(null) })
+    // a failed read of the invoices shows the bookings with "–" under Invoices pending, never a false "none"
+    void Promise.resolve(supabase.rpc('rks_invoice_report', { p_include_test: false })).then(({ data, error }) => { if (on) setOwed(error ? null : (data as OwedRow[] | null) ?? []) }, () => { if (on) setOwed(null) })
+    return () => { on = false }
+  }, [])
+
+  // customers, the one with most TEU first
+  const customers = useMemo(() => {
+    const by = new Map<string, { key: string; name: string; teu: number }>()
+    for (const b of rows ?? []) {
+      const g = by.get(b.customerKey) ?? { key: b.customerKey, name: b.customer || 'No customer', teu: 0 }
+      g.teu += b.teu; by.set(b.customerKey, g)
+    }
+    return [...by.values()].sort((a, b) => b.teu - a.teu || a.name.localeCompare(b.name))
+  }, [rows])
+
+  const pendingByRef = useMemo(() => {
+    const m = new Map<string, Pending>()
+    for (const r of owed ?? []) {
+      const bal = Number(r.balance) || 0
+      if (bal <= 0 || !r.booking_ref) continue
+      const p = m.get(r.booking_ref) ?? { n: 0, by: new Map<string, number>() }
+      p.n++; p.by.set(r.currency, (p.by.get(r.currency) ?? 0) + bal); m.set(r.booking_ref, p)
+    }
+    return m
+  }, [owed])
+
+  const sel = customers.find((c) => c.key === key)
+  const mine = useMemo(() => (rows ?? []).filter((b) => b.customerKey === key).sort((a, b) => (isoDay(b.eta ?? b.etd) ?? '').localeCompare(isoDay(a.eta ?? a.etd) ?? '')), [rows, key])
+  const teu = mine.reduce((n, b) => n + b.teu, 0)
+  const boxes = mine.reduce((n, b) => n + b.containers, 0)
+  const unsized = mine.reduce((n, b) => n + b.unsized, 0)
+  const lanes = useMemo(() => {
+    const m = new Map<string, { pol: string; pod: string; teu: number; n: number }>()
+    for (const b of mine) {
+      const k = `${b.pol}\u0000${b.pod}`
+      const g = m.get(k) ?? { pol: b.pol || 'POL', pod: b.pod || 'POD', teu: 0, n: 0 }
+      g.teu += b.teu; g.n++; m.set(k, g)
+    }
+    return [...m.values()].sort((a, b) => b.teu - a.teu || b.n - a.n)
+  }, [mine])
+  const owedTotals = useMemo(() => {
+    const t = new Map<string, number>(); let n = 0
+    for (const b of mine) { const p = pendingByRef.get(b.ref); if (!p) continue; n += p.n; for (const [c, v] of p.by) t.set(c, (t.get(c) ?? 0) + v) }
+    return { n, by: [...t] }
+  }, [mine, pendingByRef])
+
+  const shown = all ? mine : mine.slice(0, MAX_ROWS)
+  return (
+    <Card title="Customer summary" className={className} right={
+      rows ? <select aria-label="Choose a customer" data-testid="cs-select" className="max-w-[60vw] rounded-chip border border-border bg-surface px-2.5 py-1.5 text-[13px] text-text" value={sel ? key : ''} onChange={(e) => { setKey(e.target.value); setAll(false) }}>
+        <option value="">Choose a customer</option>
+        {customers.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+      </select> : undefined}>
+      <div className="rkc-pad" data-testid="customer-summary">
+        {rows === undefined ? <Skel className="h-24" />
+          : rows === null ? <p className="rkc-muted m-empty">The bookings could not be read just now. Reload to try again.</p>
+          : !sel ? <p className="rkc-muted m-empty">Choose a customer to see their TEUs, lanes and bookings.</p>
+          : <>
+            <div className="grid grid-cols-3 gap-3">
+              <div><p className="text-[12.5px] text-text-muted">TEU</p><p className="text-[26px] font-bold leading-tight tabular-nums text-text" data-testid="cs-teu">{teu}</p></div>
+              <div><p className="text-[12.5px] text-text-muted">Bookings</p><p className="text-[26px] font-bold leading-tight tabular-nums text-text">{mine.length}</p></div>
+              <div><p className="text-[12.5px] text-text-muted">Invoices pending</p><p className="text-[26px] font-bold leading-tight tabular-nums text-text">{owed === undefined ? '–' : owed === null ? '–' : owedTotals.n}</p></div>
+            </div>
+            <p className="pt-1 text-[12.5px] text-text-muted">
+              {plural(boxes, 'container')}{owedTotals.by.length ? ` · owes ${owedTotals.by.map(([c, v]) => money(c, v)).join(' and ')}` : ''}
+              {unsized ? ` · ${plural(unsized, 'container')} with no size are not in the TEU` : ''}
+            </p>
+            <h3 className="pt-4 text-[13px] font-semibold text-text">Lanes</h3>
+            <ul className="divide-y divide-border" data-testid="cs-lanes">
+              {lanes.map((l) => <li key={`${l.pol}-${l.pod}`} className="flex items-baseline justify-between gap-3 py-2 text-[13px]">
+                <span className="min-w-0 truncate text-text">{l.pol} <span className="text-text-muted">to</span> {l.pod}</span>
+                <span className="shrink-0 tabular-nums text-text-muted">{plural(l.n, 'booking')} · {l.teu} TEU</span>
+              </li>)}
+            </ul>
+            <button type="button" className="mt-3 flex w-full items-center justify-between rounded-chip border border-border px-3 py-2 text-[13px] font-medium text-text" aria-expanded={open} data-testid="cs-bookings-toggle" onClick={() => setOpen(!open)}>
+              <span>Bookings ({mine.length})</span><ChevronDown size={16} className={open ? 'rotate-180' : ''} aria-hidden="true" />
+            </button>
+            {open && <>
+              <ul className="divide-y divide-border" data-testid="cs-bookings">
+                {shown.map((b) => {
+                  const p = pendingByRef.get(b.ref)
+                  return <li key={b.id}><Link to={`/freight/${b.id}`} className="block py-2.5 text-[13px]">
+                    <span className="flex items-baseline justify-between gap-3"><b className="text-text">{b.ref}</b><span className="shrink-0 text-text-muted">ETA {b.eta ? fmtDay(isoDay(b.eta) ?? '') : 'not set'}</span></span>
+                    <span className="block truncate text-text-muted">{b.shipper || 'Shipper not set'} · {b.pol || 'POL'} to {b.pod || 'POD'}</span>
+                    <span className={`block ${p ? 'text-danger' : 'text-text-muted'}`}>{owed === undefined || owed === null ? 'Invoices pending: –' : p ? `${plural(p.n, 'invoice')} pending · ${[...p.by].map(([c, v]) => money(c, v)).join(' and ')}` : 'No invoice pending'}</span>
+                  </Link></li>
+                })}
+              </ul>
+              {!all && mine.length > MAX_ROWS && <button type="button" className="ops-link pt-2" onClick={() => setAll(true)}>Show all {mine.length}</button>}
+            </>}
+          </>}
+      </div>
+    </Card>
+  )
+}

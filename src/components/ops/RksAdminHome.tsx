@@ -3,6 +3,7 @@ import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
 import { ActionList, HeroFigures, Meters, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
+import { CustomerSummaryCard } from './CustomerSummaryCard'
 import { addDays, inr, isoDay, plural, todayIso, usd } from './format'
 import { arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, type FreeRow, type OpsBooking } from './data'
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
@@ -183,6 +184,9 @@ export function RksAdminHome(p: {
           </div>
         </Card>}
       </div>}
+
+      {/* Siddharth, 22 Dec: the MD's customer summary (TEUs, lanes, bookings with invoices pending); simple view only */}
+      {simple && !p.kl && <div className="m-stagger"><CustomerSummaryCard /></div>}
 
       {/* Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet; the five most overdue, the rest on Invoicing.
           Beside it (Ameya, 21 Dec: the freight card "doesnt need so much space"): imports to be filed on Odex, same 11-day rule, until
