@@ -344,9 +344,9 @@ export default function App() {
           <Route path="/bl" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="bl" /> : <Guard module="bl_manifest"><BlManifestPage /></Guard>} />
           <Route path="/do" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="do" /> : <Guard module="do_desk"><DoDeskPage /></Guard>} />
           <Route path="/agreements" element={kind === 'kinetic' ? <Navigate to="/master/agents" replace /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
-          <Route path="/nvocc" element={<Guard module="nvocc"><NvoccPage /></Guard>} />
+          <Route path="/nvocc" element={<Guard module="nvocc" list><NvoccPage /></Guard>} />
           <Route path="/nvocc/:id" element={<Guard module="nvocc"><BookingDetailPage /></Guard>} />
-          <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
+          <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
           {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
