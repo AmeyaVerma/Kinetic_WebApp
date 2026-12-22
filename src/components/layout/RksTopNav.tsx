@@ -15,7 +15,7 @@ import { useDismiss } from '../../lib/useDismiss'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
-import { useMenuSpot } from './useMenuSpot'
+import { inMenuLayer, useMenuSpot } from './useMenuSpot'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
 type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
@@ -28,11 +28,12 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useDismiss(open, () => setOpen(false), box)
+  const menu = useRef<HTMLDivElement>(null)
+  useDismiss(open, () => setOpen(false), box, menu)
   useEffect(() => { setOpen(false) }, [pathname])
   const exit = useExit(open, 120)
   const btn = useRef<HTMLButtonElement>(null)
-  const spot = useMenuSpot(exit.show, btn, 224)
+  const { style, layer } = useMenuSpot(exit.show, btn, 224)
   const current = items.find((i) => isOn(pathname, i.path))
   return (
     <div ref={box} className="relative shrink-0">
@@ -41,8 +42,8 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
         {/* RKS (Ameya, 21 Dec): the group keeps its own name (Finance, Control); the highlight says you are in it. Fedrex is unchanged. */}
         {current && !['rks', 'kinetic'].includes(document.documentElement.dataset.tenant ?? '') ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      {exit.show && (
-        <div role="menu" style={spot} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
+      {exit.show && inMenuLayer(layer,
+        <div ref={menu} role="menu" aria-label={title} style={style} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
           {items.map((i) => {
             const Icon = i.icon
             return (
@@ -52,7 +53,7 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
               </NavLink>
             )
           })}
-        </div>
+        </div>,
       )}
     </div>
   )
