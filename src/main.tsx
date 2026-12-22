@@ -30,6 +30,7 @@ import './styles/kinetic-v2.css' // Kinetic UI v2 (Siddharth, 22 Dec): the v2 mo
 import './styles/no-glow.css' // RKS + Fedrex: no glow behind menus, pop-ups and panels (Siddharth, 20 Dec); last so it wins
 import './styles/calm-glass.css' // Calm glass (Siddharth, 22 Dec): see-through frosted cards over a brand gradient, all three companies; loaded last
 import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec); loaded last
+import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec); loaded last
 import App from './App'
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'

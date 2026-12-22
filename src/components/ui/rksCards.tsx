@@ -12,6 +12,12 @@ import { Link } from 'react-router-dom'
 type Tone = 'warn' | 'danger' | 'ok' | 'accent' | undefined
 const dash = (v: ReactNode | undefined) => (v === undefined || v === null ? '–' : v)
 
+/** A day outside the strip (an ETA already passed), written like the days in it: "Mon 21". */
+const shortDay = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`)
+  return Number.isNaN(d.getTime()) ? iso : `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()]} ${d.getUTCDate()}`
+}
+
 /** Plain figures in the hero band, divided by hairlines: no tiles. Each opens its list. */
 export function HeroFigures({ items, testId }: { items: { label: string; value: ReactNode | undefined; note?: ReactNode; tone?: Tone; to?: string; onClick?: () => void }[]; testId?: string }) {
   return (
@@ -148,7 +154,7 @@ export function WeekStrip({ days, items, empty, max }: {
           <><ul className="rkc-week-list">
             {(max && !all ? items.slice(0, max) : items).map((i) => {
               const d = days.find((x) => x.iso === i.iso)
-              const body = <><span className="rkc-week-when">{d ? `${d.dow} ${d.day}` : i.iso}</span><span className="min-w-0"><span className="rkc-week-title">{i.title}</span>{i.sub ? <span className="rkc-action-sub">{i.sub}</span> : null}</span>{i.chip ?? <span />}</>
+              const body = <><span className="rkc-week-when">{d ? `${d.dow} ${d.day}` : shortDay(i.iso)}</span><span className="min-w-0"><span className="rkc-week-title">{i.title}</span>{i.sub ? <span className="rkc-action-sub">{i.sub}</span> : null}</span>{i.chip ?? <span />}</>
               return <li key={i.key}>{i.to ? <Link to={i.to} className="rkc-week-row">{body}</Link> : <div className="rkc-week-row">{body}</div>}</li>
             })}
           </ul>
