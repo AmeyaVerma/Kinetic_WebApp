@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { NavigateFunction } from 'react-router-dom'
+import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
 import { ActionList, HeroFigures, Meters, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
 import { addDays, inr, isoDay, plural, todayIso, usd } from './format'
-import { arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, weekOf, type FreeRow, type OpsBooking } from './data'
+import { arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, weekOf, type FreeRow, type OpsBooking } from './data'
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
 import { exportBlReleaseCounts, loadExportBlRelease } from '../../lib/exportBlRelease'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
@@ -73,6 +73,8 @@ export function RksAdminHome(p: {
 
   const arriving = live?.filter((b) => arrivingThisWeek(b, today))
   const sailing = live?.filter((b) => sailingThisWeek(b, today))
+  // Siddharth, 22 Dec: on the simple view (Capt. Khurana) the card lists only imports arriving in the next 11 days, nothing about sailing
+  const arriving11 = live?.filter((b) => arrivingNextDays(b, today, 11)).sort((a, b) => (isoDay(a.eta) ?? '').localeCompare(isoDay(b.eta) ?? ''))
   // Ameya, 21 Dec ("let me switch between arrival and sailing list in the card itself"): one list at a time. Until he picks,
   // the card opens on Arriving, or on Sailing when nothing arrives this week.
   const [weekPick, setWeekPick] = useState<'arriving' | 'sailing' | null>(null)
@@ -125,14 +127,40 @@ export function RksAdminHome(p: {
       {p.kl?.lead}
 
       {(show('todo') || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${show('todo') && show('week') ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
-        {show('todo') && <Card title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
+        {show('todo') && <div className="flex min-w-0 flex-col gap-3">
+        <Card title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo">{simple
             ? <ActionList rows={invoiceTodo} empty={freightDue === null || toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice needs you today.'} />
             : <ActionList rows={todo} empty="Nothing needs you today." />}</div>
           {p.fxMissing && !simple && <div className="px-5 pb-4"><RateTile fx={p.fx} rks onSaved={p.onFxSaved} /></div>}
+        </Card>
+        {/* Siddharth, 22 Dec: "add a card after needs you today showing no. of bookings in which line booking no. is pending".
+            Same rule as Bookings > Booking pending (lineBookingPending), so the number and the list it opens always match.
+            Capt. Khurana only (the simple view); every other role and Kinetic do not get this card. */}
+        {simple && !p.kl && <Card title="Bookings yet to be received" right={<a className="ops-link" href="/freight?view=line">Open list</a>}>
+          <div className="rkc-pad" data-testid="home-line-pending">
+            <p className="text-[28px] font-bold leading-tight text-text">{linePending === undefined ? '–' : linePending}</p>
+            <p className="text-[12.5px] text-text-muted">{linePending === undefined ? '' : linePending === 0 ? 'All line bookings received' : `${plural(linePending, 'booking')} waiting for the line's booking no.`}</p>
+          </div>
         </Card>}
+        </div>}
         {/* Ameya, 21 Dec: imports arriving (POD ETA) or sailing (POL ETD) this week, with a switch in the card to show one list at a time */}
-        {show('week') && <Card title={`${p.kl ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing this week' : 'Arriving this week'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
+        {show('week') && simple && <Card title="Arriving in the next 11 days">
+          <div className="rkc-pad" data-testid="arriving-11">
+            {!ready ? <span className="shimmer block h-10 rounded-chip" aria-busy="true" />
+              : !arriving11!.length ? <p className="rkc-muted m-empty">No import is due in the next 11 days.</p>
+              : <ul className="rkc-week-list">{arriving11!.map((b) => {
+                const iso = isoDay(b.eta) ?? today
+                const d = new Date(iso + 'T00:00:00Z')
+                return <li key={b.id}><Link to={`/freight/${b.id}`} className="rkc-week-row">
+                  <span className="rkc-week-when">{`${DOW[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()}`}</span>
+                  <span className="min-w-0"><span className="rkc-week-title">{b.ref}</span><span className="rkc-action-sub">{`${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}`}</span></span>
+                  {iso < today ? <span className="rkc-pill rkc-pill-warn">ETA passed</span> : <span className="rkc-pill rkc-pill-ok">Arrives</span>}
+                </Link></li>
+              })}</ul>}
+          </div>
+        </Card>}
+        {show('week') && !simple && <Card title={`${p.kl ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing this week' : 'Arriving this week'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
           <span className="seg inline-flex gap-1.5" role="group" aria-label="Show arriving or sailing" data-testid="week-switch">
             <MnrChip on={weekList === 'arriving'} onClick={() => setWeekPick('arriving')} label="Arriving" count={ready ? arriving!.length : undefined} />
             <MnrChip on={weekList === 'sailing'} onClick={() => setWeekPick('sailing')} label="Sailing" count={ready ? sailing!.length : undefined} />

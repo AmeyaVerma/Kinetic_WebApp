@@ -436,6 +436,18 @@ export const arrivingThisWeek = (b: OpsBooking, today = todayIso()) => {
   return e >= w.from && e <= w.to
 }
 /**
+ * Siddharth, 22 Dec ("show only arriving in the next 11 days for capt. khurana"): the same Import rule as Arriving this week, but the window is
+ * today up to 11 days ahead (the same 11 days as Freight invoices not sent, lib/freightDue.ts). An ETA earlier this week that has not been
+ * marked arrived still counts, so a late ship does not drop off his list.
+ */
+export const arrivingNextDays = (b: OpsBooking, today = todayIso(), days = 11) => {
+  const e = isoDay(b.eta)
+  if (!isLive(b) || b.type !== 'Import' || !e) return false
+  const k = chipOf(b).kind
+  if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
+  return e >= weekOf(today).from && e <= addDays(today, days)
+}
+/**
  * Ameya, 21 Dec ("Add sailing this week"): an Import booking that is still open and not yet arrived (or later), whose POL ETD
  * (the day the vessel leaves the origin port) falls in this calendar week, Monday to Sunday. Same week as Arriving this week.
  */
