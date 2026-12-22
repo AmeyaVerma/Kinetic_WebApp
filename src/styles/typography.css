@@ -1,0 +1,57 @@
+/* Typography (Siddharth, 23 Dec: "MAKE THE TYPOGRAPHY PERFECT"). RKS, Kinetic and Fedrex, screen only (print keeps its own sizes). Loaded last.
+   One family (Inter) and one scale:
+     12/16 captions, labels, table heads   13/20 body, tables, controls   14/20 row titles
+     16/24 card titles                     20/28 small figures            26/32 page title, card figures   32/36 banner figures
+   Weights: 400 reading, 500 controls, 600 titles and labels, 700 page title and figures only.
+   Labels are sentence case: no small capitals. Fields that turn typing into capitals (container no., GSTIN) still do. */
+@media screen {
+  /* ── 1. One family. Refs, container numbers and amounts were in a typewriter face beside Inter; now Inter with equal-width digits, so columns still line up ── */
+  html[data-tenant][data-tenant] { --font-mono: var(--font-sans); --fs-section: 16px; font-kerning: normal; text-rendering: optimizeLegibility; }
+  /* equal-width digits only where figures stack in columns: on everything, they also stretched the hyphen in "Cut-offs" and "gate-in" */
+  html[data-tenant][data-tenant], html[data-tenant][data-tenant] body { font-feature-settings: 'cv11' 1; }
+  html[data-tenant] :is(.mono, .font-mono, .bk-mono, .tabular-nums, td, .rkc-pill, .rkc-day-n, .rkc-week-when) { font-variant-numeric: tabular-nums; }
+
+  /* ── 2. Off-scale sizes snap to the scale. :where() keeps line heights weak, so a leading-* class still wins ── */
+  html[data-tenant][data-tenant] :is(.text-\[13\.5px\], .text-\[14\.5px\]) { font-size: 14px; }
+  html[data-tenant][data-tenant] :is(.text-\[15px\], .text-\[17px\], .text-base) { font-size: 16px; }
+  html[data-tenant][data-tenant] :is(.text-\[18px\], .text-\[19px\], .text-\[21px\], .text-\[22px\], .text-lg, .text-xl) { font-size: 20px; letter-spacing: -0.012em; }
+  html[data-tenant][data-tenant] :is(.text-\[24px\], .text-\[26px\], .text-\[28px\], .text-2xl) { font-size: 26px; letter-spacing: -0.02em; }
+  html[data-tenant][data-tenant] :is(.text-\[30px\], .text-\[34px\], .text-3xl) { font-size: 32px; letter-spacing: -0.024em; }
+  :where(html[data-tenant]) :where(.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\], .text-\[12px\]) { line-height: 16px; }
+  :where(html[data-tenant]) :where(.text-\[12\.5px\], .text-\[13px\], .text-\[13\.5px\], .text-\[14px\]) { line-height: 20px; }
+  :where(html[data-tenant]) :where(.text-\[15px\], .text-\[16px\], .text-\[17px\]) { line-height: 24px; }
+  :where(html[data-tenant]) :where(.text-\[18px\], .text-\[20px\], .text-\[22px\]) { line-height: 28px; }
+
+  /* the card kits, set in their own files */
+  html[data-tenant][data-tenant] :is(.ops-cap, .ops-tag, .ops-tab .n, .ops-chip, .ops-table th, .ops-sheet-table th, .ops-sheet-band-n, .bk-label, .bk-caption, .bk-chip, .bk-role, .bk-admin-tag, .bk-avatar, .bk-wizard-num, .bk-table th, .mnr-table th, .cd-table th,
+    .m-since, .bkj-label, .bkj-stage, .bkj-tag, .bkj-odex-late, .rkc-action-tag, .rkc-route-note, .fxc-label, .fxc-stage) { font-size: 12px; }
+  html[data-tenant][data-tenant] :is(.ops-btn, .ops-input, .ops-tab, .ops-menu label, .mnr-table, .cd-table, .cd-date, .bkj-odex-row, .rkc-link, .rkc-action-sub, .fxc-note, .fxc-todo-note, .fxc-count, .fxc-week-when, .fxc-week-sub, .fxc-meter-sub) { font-size: 13px; }
+  html[data-tenant][data-tenant] :is(.fxc-empty, .fxc-todo-title, .fxc-week-title) { font-size: 14px; }
+  html[data-tenant][data-tenant] :is(.rkc-day-n, .fxc-panel-title, .fxc-week-num) { font-size: 16px; }
+  html[data-tenant][data-tenant] :is(.ops-title, .bk-title, .bkj-num, .fxc-road-num) { font-size: 20px; letter-spacing: -0.012em; }
+
+  /* ── 3. Titles: tight, balanced lines ── */
+  html[data-tenant][data-tenant] :is(h1, h2, h3) { text-wrap: balance; }
+  html[data-tenant][data-tenant] :is(main, [role='dialog']) p { text-wrap: pretty; }
+  html[data-tenant][data-tenant] .rks-hero .page-header > div:first-child h1 { letter-spacing: -0.022em; }
+  html[data-tenant][data-tenant] .text-fs-section { font-size: 16px; line-height: 24px; letter-spacing: -0.011em; }
+
+  html[data-tenant][data-tenant] h2[id^='home-sec-'] { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.014em; }
+  /* the Kinetic menu was half a size smaller to fit; the room now comes from its padding */
+  html[data-tenant='kinetic'][data-tenant] .rks-topnav .rks-mainnav .rks-nav-link { font-size: 13px; padding-left: 7px !important; padding-right: 7px !important; }
+  html[data-tenant] input::placeholder { text-overflow: ellipsis; }
+  html[data-tenant] input:placeholder-shown { text-overflow: ellipsis; }
+
+  /* ── 4. Figures: natural digit widths and the same weight, so a 1 does not float in a gap ── */
+  html[data-tenant][data-tenant] :is(.rkc-fig-value, .bkj-big, .fxc-big, .fxc-figure b, .ops-stat-num) { font-weight: 700; letter-spacing: -0.024em; font-variant-numeric: proportional-nums; }
+  @media (min-width: 768px) {
+    html[data-tenant][data-tenant] .bkj-big { font-size: 32px; line-height: 36px; }
+    html[data-tenant][data-tenant] :is(.fxc-big, .ops-stat-num) { font-size: 26px; line-height: 32px; }
+  }
+
+  /* ── 5. Labels and table heads: sentence case, no spread letters ── */
+  html[data-tenant][data-tenant] :is(.uppercase:is([class*='tracking-'], .text-muted, .text-text-muted, th, tr, thead):not(input, textarea, select),
+    .bkj-label, .bkj-stage, .bkj-tag, .rkc-action-tag, .fxc-label, .fxc-stage) { text-transform: none; letter-spacing: 0; }
+  html[data-tenant][data-tenant] main :is(.bk-table, .ops-table, .ops-sheet-table, .mnr-table, .cd-table, .fx-card table, table) th { text-transform: none; letter-spacing: 0; font-weight: 600; }
+  html[data-tenant] :is(th, .uppercase:not(input, textarea, select), .bkj-sub, .rkc-fig-note)::first-letter { text-transform: uppercase; }
+}
