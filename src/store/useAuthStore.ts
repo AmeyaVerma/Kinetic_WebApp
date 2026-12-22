@@ -150,6 +150,8 @@ export interface Company {
   ffRules?: boolean
   /** KP1: this company answers access checks by ticks (tenants.ticks_on) before its booking rules switch. Always true where ffRules is. */
   ticksOn?: boolean
+  /** SQL 2650: this person uses the simple view here (RKS Admins only, see lib/simpleView.ts). */
+  simpleView?: boolean
   /** Which of the three companies this is (from its name, as everywhere else). */
   kind?: CompanyKind
 }
@@ -558,10 +560,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver, ffRules: !!r.tenants!.ff_rks_rules, kind: companyKindOf(r.tenants!.name) }))
         .sort((a, b) => a.name.localeCompare(b.name))
       // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
-      const tk = await supabase.from('tenants').select('id, ticks_on')
+      // SQL 2650: the simple view switch is read the same way (before 2650 the read fails and everyone keeps the usual screens).
+      const [tk, sv] = await Promise.all([
+        supabase.from('tenants').select('id, ticks_on'),
+        supabase.from('memberships').select('tenant_id, simple_view').eq('user_id', uid),
+      ])
       if (!tk.error) {
         const on = new Set(((tk.data as { id: string; ticks_on: boolean }[]) ?? []).filter((t) => t.ticks_on).map((t) => t.id))
         companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
+      }
+      if (!sv.error) {
+        const on = new Set(((sv.data as { tenant_id: string; simple_view: boolean }[]) ?? []).filter((m) => m.simple_view).map((m) => m.tenant_id))
+        companies.forEach((c) => { if (on.has(c.id)) c.simpleView = true })
       }
 
       const hostKind = hostCompanyKind()

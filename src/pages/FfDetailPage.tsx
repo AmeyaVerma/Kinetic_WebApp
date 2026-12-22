@@ -8,7 +8,7 @@ import { CostingSheet } from '../components/ff/CostingSheet'
 import { BookingUnlock } from '../components/ff/BookingUnlock'
 import { SendButton } from '../components/ui/SendButton'
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { Navigate, useParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { useFfKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
@@ -69,6 +69,7 @@ import { mockAgents } from '../mocks/masters'
 import type { BookingWorkflowStatus, FfShipment, HazmatDetails, HazmatStatus } from '../lib/types'
 import { useUrlParam } from '../lib/useUrlState'
 import { BackLink } from '../components/ui/BackLink'
+import { useSimpleBookings } from '../lib/simpleView'
 
 // RKS: Agent details is merged into Shipment details, and Rates (sell only) is its own tab.
 const RKS_TABS = [
@@ -97,6 +98,9 @@ const TABS = [
 /** RKS bookings use the redesigned page (track T3); Kinetic keeps the page below unchanged. */
 export function FfDetailPage() {
   const kind = useFfKind()
+  const { id } = useParams<{ id: string }>()
+  // Simple view (22 Dec): there is no booking page. A link to one (search, Reports, a notification) opens the bookings list on that booking.
+  if (useSimpleBookings()) return <Navigate to={`/freight?booking=${encodeURIComponent(id ?? '')}`} replace />
   return kind === 'rks' ? <RksBookingPage /> : <FfDetailPageClassic />
 }
 

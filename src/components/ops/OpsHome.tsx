@@ -23,6 +23,7 @@ import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
 import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
 import { useHomeCards, type HomeCards } from './homeCards'
+import { useSimpleBookings } from '../../lib/simpleView'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -367,6 +368,7 @@ export type KlHomeParts = { hero: ReactNode; actions: ReactNode; lead: ReactNode
 function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const nav = useNavigate()
   const staff = !cards.admin
+  const simple = useSimpleBookings() // 22 Dec: the MD's view has no New booking button
   const access = useAccess()
   const moneyCard = cards.has('money')
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
@@ -452,7 +454,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
       first={first} nav={nav} err={err} ready={ready} live={liveB} base={base} free={free} ending={ending} endingBookings={endingBookings}
       underDetention={underDetention} approvals={approvals} bl={bl} owed={owed} collected={collected} unbilled={money?.unbilled}
       attention={attention} fxMissing={fxMissing} fx={fx} onFxSaved={() => setFxTick((n) => n + 1)}
-      cards={cards} kl={kl} canBook={!staff || access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')} />
+      cards={cards} kl={kl} canBook={!simple && (!staff || access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view'))} />
   }
 
   if (rks) return (

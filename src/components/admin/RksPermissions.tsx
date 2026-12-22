@@ -9,6 +9,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { forgetAccessCache } from '../../lib/access'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyKind, useFfKind } from '../../lib/company'
+import { SimpleViewSwitch } from './SimpleViewSwitch'
 import { KL_PRESETS, KL_PRESET_NAMES, type KlPreset } from '../../lib/klDomain'
 
 /**
@@ -149,6 +150,7 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
   const [showLog, setShowLog] = useState(false)
   const [log, setLog] = useState<Change[] | null>(null)
   const kineticCo = useCompanyKind() === 'kinetic'
+  const rksCo = useCompanyKind() === 'rks'
   const [preset, setPreset] = useState<KlPreset | ''>('')
 
   const loadLog = useCallback(async () => {
@@ -236,6 +238,7 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
       <Card className="p-5">
         <p className="text-sm font-semibold text-heading">{person.name}</p>
         <p className="mt-1 text-sm text-muted">{person.role === 'admin' ? 'An Admin sees and does everything, so there is nothing to tick.' : 'Admin (read-only) sees everything and changes nothing.'}</p>
+        {rksCo && person.role === 'admin' && <SimpleViewSwitch person={person} />}
       </Card>
     )
   }

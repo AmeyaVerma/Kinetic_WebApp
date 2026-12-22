@@ -40,6 +40,8 @@ export interface NavItem {
   group?: 'main' | 'sales' | 'equipment' | 'documents' | 'finance' | 'network' | 'control'
   /** Shown to Admins only (no staff role ever sees it, whatever its ticks). */
   adminOnly?: boolean
+  /** Place inside its group, when it is not the usual one for its address (rksNavRank). */
+  rank?: number
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -78,6 +80,27 @@ export const NAV_ITEMS: NavItem[] = [
   // N2: Help is open to everyone signed in (tutorials; content comes later).
   { label: 'Help', path: '/help', icon: LifeBuoy, module: 'settings', group: 'control' },
 ]
+
+/**
+ * Simple view (Siddharth, 22 Dec; lib/simpleView.ts), RKS only: the main row reads Home, Bookings, MNR, Invoicing, Reports. Invoicing takes
+ * Inbox's place and Reports comes out of the Control menu, because those are what the MD opens. Everything else the person may open stays
+ * where it was. Takes the items already allowed for the person, so it can never add one they may not open.
+ *
+ * His Invoicing is the invoices sent to him for approval ("he should get the invoices once approved by me"): the Invoice approvals page
+ * when the app has it, and the full Invoicing page is then "All invoices" under Finance. Without that page, Invoicing opens the full page.
+ */
+const APPROVALS = '/invoice-approvals'
+/** Where Invoicing on the simple view's main row opens (an old Inbox link goes there too). */
+export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
+export function simpleNav(items: NavItem[]): NavItem[] {
+  const invoicing = simpleInvoicingPath(items)
+  const main = ['/home', '/freight', '/mnr-tracking', invoicing, '/reports']
+  return items.filter((i) => i.path !== '/inbox').map((i) => {
+    if (i.path === '/accounts' && invoicing !== '/accounts') return { ...i, label: 'All invoices' }
+    const at = main.indexOf(i.path)
+    return at < 0 ? i : { ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: at }
+  })
+}
 
 /** KR2: is a menu item shown for this company? */
 export const navShownFor = (item: Pick<NavItem, 'only'>, kind: CompanyKind): boolean =>

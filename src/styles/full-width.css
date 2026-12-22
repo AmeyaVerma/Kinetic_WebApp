@@ -24,9 +24,26 @@ html[data-shell='full'] main.app-main .page-in > :not(.fixed):not(.absolute):not
 html[data-shell='full'] main.app-main .page-in > * > :is([class*='mx-auto'][class*='max-w-']):not(.fixed):not(.absolute):not([role='dialog']):not(.keep-width) { max-width: none; }
 
 /* The company switcher sits on the left beside the logo (.shell-tools-left): from a tablet up its list opens to the right of the button.
-   On a phone it keeps opening leftwards. Light or dark, warnings, bell and profile are in the top-right corner and open leftwards as before. */
+   Light or dark, warnings, bell and profile are in the top-right corner and open leftwards as before. */
 @media (min-width: 640px) {
   html[data-shell='full'] .shell-tools-left > * > .absolute.right-0 { right: auto; left: 0; }
+}
+/* Phone (22 Dec, Siddharth: menus not working on mobile): the button sits near the left edge now, so a list opening leftwards ran off the
+   screen. It opens under the button from the page's left edge, which fits every logo width. */
+@media (max-width: 639px) {
+  html[data-shell='full'] .shell-tools-left > .relative { position: static; }
+  html[data-shell='full'] .shell-tools-left > .relative > .absolute.right-0 { right: auto; left: var(--shell-pad); }
+}
+/* when the icons don't fit beside the logo and drop to a line of their own, they stay on the right, so the profile menu opens inside the screen */
+@media (max-width: 767px) {
+  html[data-shell='full'] .rks-topnav > .rks-topnav-tools { margin-left: auto; }
+}
+/* a short screen (a small phone, or one held sideways): the profile menu and the warnings, to-do and bell panels never run past the bottom, they scroll */
+@media (max-width: 1279px) {
+  html[data-shell='full'] .rks-topnav-tools [role='menu'].absolute { max-height: calc(100dvh - var(--rks-bar-h, 9.5rem) + 40px); overflow-y: auto; }
+}
+@media (max-width: 639px) {
+  html[data-shell='full'] .rks-topnav-wrap .max-sm\:top-\[4\.25rem\] { max-height: calc(100dvh - var(--rks-bar-h, 9.5rem) - 12px); overflow-y: auto; }
 }
 /* a thin line between the tools and the menu */
 html[data-shell='full']:is([data-tenant='rks'],[data-tenant='kinetic']) .rks-topnav .shell-tools-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }

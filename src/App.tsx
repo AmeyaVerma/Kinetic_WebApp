@@ -20,6 +20,7 @@ const BoxPage = lazy(() => import('./pages/kinetic/BoxPage').then((m) => ({ defa
 const DndPage = lazy(() => import('./pages/kinetic/DndPage').then((m) => ({ default: m.DndPage })))
 const BlManifestPage = lazy(() => import('./pages/kinetic/BlManifestPage').then((m) => ({ default: m.BlManifestPage })))
 const DoDeskPage = lazy(() => import('./pages/kinetic/DoDeskPage').then((m) => ({ default: m.DoDeskPage })))
+const SimpleMnrPage = lazy(() => import('./pages/rks/SimpleMnrPage').then((m) => ({ default: m.SimpleMnrPage })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })))
 const HelpTopicPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpTopicPage })))
 const PersonalPage = lazy(() => import('./pages/PersonalPage').then((m) => ({ default: m.PersonalPage })))
@@ -132,6 +133,8 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { useCompanyKind, useFfKind, useRksLook } from './lib/company'
+import { useSimpleView } from './lib/simpleView'
+import { simpleInvoicingPath } from './components/layout/nav'
 import { isExternal, LANDING } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
 import { KineticBootScreen } from './components/brand/KineticLogo'
@@ -196,6 +199,12 @@ function DetentionOrMnr() {
   if (kind === 'rks') return <Navigate to={`/mnr-tracking${p.get('max') ? '?f=soon' : ''}`} replace />
   return <DetentionPage />
 }
+
+/** Simple view (22 Dec, lib/simpleView.ts): MNR is the ICD pendency report with TEU totals; an old link to one booking's MNR page opens it too. */
+function MnrHome() { return useSimpleView() ? <SimpleMnrPage /> : <MnrTrackingPage /> }
+function MnrOneBooking() { return useSimpleView() ? <Navigate to="/mnr-tracking" replace /> : <MnrBookingPage /> }
+/** Simple view: Inbox is off the menu and Invoicing is in its place, so an old Inbox link opens Invoicing. */
+function RksInbox() { return useSimpleView() ? <Navigate to={simpleInvoicingPath()} replace /> : <RksInboxPage /> }
 
 export default function App() {
   const user = useCurrentUser()
@@ -344,9 +353,9 @@ export default function App() {
           <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Guard module="freight"><QuotationsPage /></Guard>} />
           <Route path="/freight/rate-cards" element={<Guard module="freight"><><RateCardsAdminOnly /></></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
-          <Route path="/mnr-tracking" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="tracking" /> : <Guard module="freight"><MnrTrackingPage /></Guard>} />
+          <Route path="/mnr-tracking" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="tracking" /> : <Guard module="freight"><MnrHome /></Guard>} />
           {/* 18 Dec (Siddharth): a booking opened from MNR shows only its MNR dates and container info, styled like the booking page */}
-          <Route path="/mnr-tracking/:id" element={<Guard module="freight"><MnrBookingPage /></Guard>} />
+          <Route path="/mnr-tracking/:id" element={<Guard module="freight"><MnrOneBooking /></Guard>} />
           <Route path="/mnr" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="repairs" /> : <Guard module="mnr"><MnrPage /></Guard>} />
           <Route
             path="/mnr/container-report"
@@ -363,7 +372,7 @@ export default function App() {
           <Route path="/payables" element={rksLook ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
           {/* 20 Dec (page plan): RKS has one Inbox on the main menu, Portal requests and Mail and documents as its tabs */}
-          <Route path="/inbox" element={kind === 'rks' ? <RksInboxPage /> : <MailInboxPage />} />
+          <Route path="/inbox" element={kind === 'rks' ? <RksInbox /> : <MailInboxPage />} />
           <Route path="/portal-requests" element={kind === 'rks' ? <Navigate to="/inbox" replace /> : <Guard module="freight"><PortalRequestsPage /></Guard>} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionOrMnr /></Guard>} />
           <Route path="/master" element={kind === 'kinetic' ? <KlMasterDataPage /> : <Guard module="master"><MasterDataPage /></Guard>} />

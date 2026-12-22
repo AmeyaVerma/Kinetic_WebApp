@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Download, LogOut } from 'lucide-react'
 import { KL_NAV_GROUPS, klActivePath, type NavItem } from './nav'
-import { useRksNav, useKlNav, RKS_NAV_GROUPS, rksNavRank } from './RksSidebar'
+import { useRksNav, useKlNav, RKS_NAV_GROUPS, byNavRank } from './RksSidebar'
 import { RksGlassLogo } from './RksGlassLogo'
 import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
@@ -15,7 +15,7 @@ import { useDismiss } from '../../lib/useDismiss'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
-import { useMenuSpot } from './useMenuSpot'
+import { inMenuLayer, useMenuSpot } from './useMenuSpot'
 import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprovals'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
@@ -34,11 +34,12 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useDismiss(open, () => setOpen(false), box)
+  const menu = useRef<HTMLDivElement>(null)
+  useDismiss(open, () => setOpen(false), box, menu)
   useEffect(() => { setOpen(false) }, [pathname])
   const exit = useExit(open, 120)
   const btn = useRef<HTMLButtonElement>(null)
-  const spot = useMenuSpot(exit.show, btn, 224)
+  const { style, layer } = useMenuSpot(exit.show, btn, 224)
   const current = items.find((i) => isOn(pathname, i.path))
   const count = useInvoiceApprovalCount()
   const waiting = items.some((i) => i.path === APPROVALS_PATH) ? count : 0
@@ -49,8 +50,8 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
         {/* RKS (Ameya, 21 Dec): the group keeps its own name (Finance, Control); the highlight says you are in it. Fedrex is unchanged. */}
         {current && !['rks', 'kinetic'].includes(document.documentElement.dataset.tenant ?? '') ? label(current) : title}<WaitingChip n={waiting} /><ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      {exit.show && (
-        <div role="menu" style={spot} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
+      {exit.show && inMenuLayer(layer,
+        <div ref={menu} role="menu" aria-label={title} style={style} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
           {items.map((i) => {
             const Icon = i.icon
             return (
@@ -60,7 +61,7 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
               </NavLink>
             )
           })}
-        </div>
+        </div>,
       )}
     </div>
   )
@@ -152,10 +153,12 @@ export function RksTopNav() {
   // Kinetic (21 Dec): the bar is drawn from Kinetic's own menu (KL_NAV), so NVOCC bookings, Fleet, Free days & M&R, Documents and
   // Enquiries are on it. Home, Sales, NVOCC and Freight forwarding show as links; Finance and Control open as menus, as at RKS.
   const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
+  // the simple view keeps Invoicing (his approvals) on the main row, so its number shows there
+  const toApprove = useInvoiceApprovalCount()
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
     ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: !['finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
-    : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path)) })).filter((g) => g.items.length)
+    : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
   return (
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
@@ -168,7 +171,7 @@ export function RksTopNav() {
       <nav ref={navRef} aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
         {kind === 'kinetic' && <span ref={pill} aria-hidden="true" className="kl-nav-pill" />}
         {groups.map((g) => (g.inline || !g.title || g.items.length === 1)
-          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}</NavLink>)
+          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
       </nav>
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}

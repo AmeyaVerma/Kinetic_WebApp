@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import { GROUPS, type FxItem } from './FedrexSidebar'
 import { ProfileMenu } from './RksTopNav'
-import { useMenuSpot } from './useMenuSpot'
+import { inMenuLayer, useMenuSpot } from './useMenuSpot'
 import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
 import { CfsSearch, CfsSelector, CfsBell } from './FedrexTopbar'
@@ -20,18 +20,19 @@ function FxGroup({ title, items }: { title: string; items: FxItem[] }) {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useDismiss(open, () => setOpen(false), box)
+  const menu = useRef<HTMLDivElement>(null)
+  useDismiss(open, () => setOpen(false), box, menu)
   useEffect(() => { setOpen(false) }, [pathname])
   const btn = useRef<HTMLButtonElement>(null)
-  const spot = useMenuSpot(open, btn, 240)
+  const { style, layer } = useMenuSpot(open, btn, 240)
   const current = items.find((i) => isOn(pathname, i.path))
   return (
     <div ref={box} className="relative shrink-0">
       <button ref={btn} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`rks-nav-link ${current ? 'is-active' : ''}`}>
         {title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      {open && (
-        <div role="menu" style={spot} className="z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card">
+      {open && inMenuLayer(layer,
+        <div ref={menu} role="menu" aria-label={title} style={style} className="z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card">
           {items.map((i) => {
             const Icon = i.icon
             return (
@@ -41,7 +42,7 @@ function FxGroup({ title, items }: { title: string; items: FxItem[] }) {
               </NavLink>
             )
           })}
-        </div>
+        </div>,
       )}
     </div>
   )
