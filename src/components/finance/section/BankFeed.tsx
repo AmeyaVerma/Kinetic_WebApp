@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useSimpleView } from '../../../lib/simpleView'
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Landmark, RefreshCw, Search, X } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../../../lib/supabaseClient'
@@ -71,7 +72,8 @@ export function BankFeed() {
   const [onlyUncat, setOnlyUncat] = useState(() => new URLSearchParams(window.location.search).get('only') === 'unmatched')
   const [q, setQ] = useState('')
   // ERP matching (SQL 2010): who can see bank lines can match them; removing a match that recorded a payment is Admin only (it voids it)
-  const canMatch = canOpen
+  const simple = useSimpleView() // 22 Dec: the MD reads the bank lines; matching and syncing are staff work
+  const canMatch = canOpen && !simple
   const [tick, setTick] = useState(0)
   const [openLine, setOpenLine] = useState<MatchLine | null>(null)
   const [onlySuggested, setOnlySuggested] = useState(false)
@@ -223,7 +225,7 @@ export function BankFeed() {
               {live ? 'Live' : line?.tone === 'bad' ? 'Needs a look' : 'Paused'}
               {status?.last_ok_at && <span className="text-white/70">· synced {sinceText(status.last_ok_at, now)}</span>}
             </span>
-            {showBalances && <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-[#0b1530] transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
+            {showBalances && !simple && <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-[#0b1530] transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
               disabled={syncing || !status?.set_up} onClick={() => void syncNow()}>
               <RefreshCw size={13} className={syncing || status?.running ? 'animate-spin' : ''} aria-hidden="true" />{syncing ? 'Reading Zoho…' : 'Sync now'}
             </button>}

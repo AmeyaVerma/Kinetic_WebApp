@@ -14,6 +14,8 @@ import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
 import { useZohoBooksAccess } from '../../../lib/zohoBooks'
 import { NoAccessNote } from '../../ui/LockPage'
 import { RksFinanceNav, RksPeriodBar, useRksPageTitle } from './FinanceNav'
+import { useSimpleView } from '../../../lib/simpleView'
+import { simplePageOpen } from '../../../lib/simplePages'
 
 const FinanceHome = lazy(() => import('./FinanceHome').then((m) => ({ default: m.FinanceHome })))
 const BookingProfit = lazy(() => import('./screens').then((m) => ({ default: m.BookingProfit })))
@@ -173,7 +175,8 @@ function useMenuShow(): (path: string) => boolean {
   const a = useFinanceAccess()
   const zoho = useZohoBooksAccess()
   const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
-  return (path) => path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
+  const simple = useSimpleView() // 22 Dec: the MD's Finance has no matching, splitting, certificate or Form 16A pages
+  return (path) => simple && !simplePageOpen(`/finance/${path}`, '/accounts') ? false : path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
     : path === 'line-freight' ? rks && a.full
     : path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
     : path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))

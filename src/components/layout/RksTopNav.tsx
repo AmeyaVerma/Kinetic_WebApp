@@ -16,7 +16,7 @@ import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
 import { inMenuLayer, useMenuSpot } from './useMenuSpot'
-import { useSimpleBookings } from '../../lib/simpleView'
+import { useSimpleBookings, useSimpleView } from '../../lib/simpleView'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
 type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
@@ -66,6 +66,7 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   const { signOut, signOutForgetDevice } = useAuthStore()
   const nav = useNavigate()
   const { pathname } = useLocation()
+  const simple = useSimpleView() // no My page (tasks, quick booking) and no My requests (staff ask an Admin) for the MD
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
@@ -90,11 +91,11 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
               <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-fs-caption font-normal text-text-muted">Tap Share, then Add to Home Screen.</span>}</span>
             </button>
           )}
-          <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>
+          {!simple && <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>}
           <button role="menuitem" onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
           <button role="menuitem" onClick={() => go('/help')} className={item}>Help</button>
           <button role="menuitem" onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
-          {!fedrex && <button role="menuitem" onClick={() => go('/my-requests')} className={item}>My requests</button>}
+          {!fedrex && !simple && <button role="menuitem" onClick={() => go('/my-requests')} className={item}>My requests</button>}
           <button role="menuitem" onClick={() => { setOpen(false); void signOut() }} className={`${item} border-t border-border`}><LogOut size={14} /> Log out</button>
           <button role="menuitem" onClick={() => { setOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh"
             className="flex w-full items-center px-3 pb-2.5 pl-[34px] text-left text-fs-caption text-text-muted hover:bg-surface-head hover:text-text">Also forget this device</button>
@@ -147,6 +148,8 @@ export function RksTopNav() {
   // Enquiries are on it. Home, Sales, NVOCC and Freight forwarding show as links; Finance and Control open as menus, as at RKS.
   // the simple bookings list has its own search box, so a phone does not show two (22 Dec)
   const ownSearch = useSimpleBookings() && pathname === '/freight'
+  // the MD's bar has no warnings list and no to-do list: both are staff work (22 Dec)
+  const simple = useSimpleView()
   const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
@@ -172,8 +175,8 @@ export function RksTopNav() {
       {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}
       <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
-        <RksWarnings />
-        <MyTodos />
+        {!simple && <RksWarnings />}
+        {!simple && <MyTodos />}
         <RksNotifications />
         <ProfileMenu />
       </div>

@@ -14,12 +14,15 @@ import { loadBlPending } from '../../lib/blPending'
 import { loadReleaseHold } from '../../lib/releaseHold'
 import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { readReportIds } from '../reports/ops/openBookings'
+import { loadFreightDue } from '../finance/FreightNotRaised'
+import { SimpleBookingCards } from './SimpleBookingCards'
 
 /**
  * Bookings for a person on the simple view (Siddharth, 22 Dec, for the MD): "his bookings should only have a list of bookings, rows - Booking
  * date, Customer, shipper, line, agent, POL ETD, POD ETA and at last a button for Rates ( he should be able to add/see the existing Buy Sell And
  * incentive), he doesnt need to see anthing else in the bookings". The booking number sits under the date so a row can be told apart.
- * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button.
+ * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Over the list sit three
+ * cards (SimpleBookingCards); they step aside while a search or a link narrows the list.
  *
  * Links from Home and Reports (?view=, ?stage=, ?kpi=report) still open exactly the bookings they counted, and a link to one booking
  * (?booking=, from search, a report or a notification) opens the list on it. Both show a line with a way back to every booking.
@@ -29,13 +32,14 @@ type Row = OpsBooking & { bookedOn: string }
 const VIEW_LABEL: Record<string, string> = {
   open: 'Open bookings', arriving: 'Arriving this week', sailing: 'Sailing this week', line: 'Line booking no. missing', hold: 'On hold', closed: 'Closed', stale: 'Not updated in 7 days',
   risk: 'At risk', docs: 'Documents pending', bl: 'BL pending', release: 'Release BL not received', exprelease: 'Export BL: awaiting customer release',
+  freightdue: 'Freight invoices not sent',
 }
 /** The ids a link's list holds, by the same rules the full Bookings list uses. Null = could not be read, so the whole list shows. */
 async function idsFor(view: string, rows: OpsBooking[]): Promise<Set<string> | null> {
   const pick = (f: (b: OpsBooking) => boolean) => new Set(rows.filter(f).map((b) => b.id))
   const from = async (p: Promise<{ rows: { ff_id: string }[]; error: string | null }>) => { const r = await p; return r.error ? null : new Set(r.rows.map((x) => x.ff_id)) }
   switch (view) {
-    case 'open': return pick((b) => !b.closed)
+    case 'open': return pick(isLive)
     case 'arriving': return pick((b) => arrivingThisWeek(b))
     case 'sailing': return pick((b) => sailingThisWeek(b))
     case 'line': return pick(lineBookingPending)
@@ -47,6 +51,7 @@ async function idsFor(view: string, rows: OpsBooking[]): Promise<Set<string> | n
     case 'bl': return from(loadBlPending())
     case 'release': return from(loadReleaseHold())
     case 'exprelease': return from(loadExportBlRelease())
+    case 'freightdue': { const d = await loadFreightDue(); return d && new Set(d.rows.map((r) => r.id)) }
     default: return null
   }
 }
@@ -58,6 +63,7 @@ export function SimpleBookings() {
   const [q, setQ] = useBackState('simple-bookings.q', '')
   const [rates, setRates] = useState<Row | null>(null)
   const [dirty, setDirty] = useState(false)
+  const [details, setDetails] = useState(false) // opened from the recent card: the booking's details show over its rates
 
   useEffect(() => {
     let live = true
@@ -75,6 +81,7 @@ export function SimpleBookings() {
   // where the person came from: one booking, or a list a number on Home or Reports counted
   const one = params.get('booking')
   const stage = params.get('stage')
+  const customer = params.get('customer') // from the containers card: that customer's open bookings
   const view = params.get('kpi') === 'report' ? 'report' : params.get('view') ?? ''
   const [ids, setIds] = useState<Set<string> | null>(null)
   useEffect(() => {
@@ -91,14 +98,17 @@ export function SimpleBookings() {
     if (one) { const hit = out.filter((b) => b.id === one || b.ref === one); return hit }
     if (ids) out = out.filter((b) => ids.has(b.id))
     if (stage) out = out.filter((b) => isLive(b) && chipOf(b).kind === stage)
+    if (customer !== null) out = out.filter((b) => isLive(b) && b.customerKey === customer)
     return out
-  }, [rows, one, ids, stage])
+  }, [rows, one, ids, stage, customer])
   const list = useMemo(() => scoped.filter((b) => findsBooking(b, q)), [scoped, q])
   const scopeText = !rows ? '' : one ? (scoped.length ? `Showing booking ${scoped[0].ref}` : 'That booking is not on this list')
-    : ids ? `Showing: ${view === 'report' ? readReportIds()?.label ?? 'From Reports' : VIEW_LABEL[view]}` : stage ? 'Showing the bookings at one stage' : ''
+    : ids ? `Showing: ${view === 'report' ? readReportIds()?.label ?? 'From Reports' : VIEW_LABEL[view]}` : stage ? 'Showing the bookings at one stage'
+      : customer !== null ? `Showing: open bookings of ${scoped[0]?.customer || 'this customer'}` : ''
+  const cards = !scopeText && !q.trim() && !one && !view && !stage
   const showAll = () => { setParams({}, { replace: true }); setQ('') }
 
-  const open = (b: Row) => { setDirty(false); setRates(b) }
+  const open = (b: Row, withDetails = false) => { setDirty(false); setDetails(withDetails); setRates(b) }
   const close = useCallback(() => {
     if (dirty && !window.confirm('Close without saving the rates you changed?')) return
     setRates(null); setDirty(false)
@@ -152,6 +162,8 @@ export function SimpleBookings() {
           placeholder="Booking no., container, BL, customer, line or port"
           className="h-12 w-full rounded-card border border-border bg-surface pl-11 pr-4 text-[15px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
       </label>
+      {cards && <SimpleBookingCards rows={rows} onBooking={(b) => open(b, true)}
+        onOpenBookings={() => setParams({ view: 'open' })} onCustomer={(c) => setParams({ customer: c })} />}
       {scopeText && (
         <p className="ops-note flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="simple-scope">{scopeText}{!one && ` (${scoped.length})`}
           <button type="button" className="ops-link ml-auto" onClick={showAll}>Show all bookings</button></p>
@@ -161,8 +173,14 @@ export function SimpleBookings() {
           empty={{ title: q.trim() ? 'No booking matches' : 'No bookings here', hint: q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
 
-      <Modal open={!!rates} onClose={close} wide title={rates ? `Rates · ${rates.ref}` : 'Rates'}
-        subtitle={rates ? [rates.customer, `${rates.pol || '—'} to ${rates.pod || '—'}`, rates.sizeType].filter(Boolean).join(' · ') : undefined}>
+      <Modal open={!!rates} onClose={close} wide title={rates ? (details ? rates.ref : `Rates · ${rates.ref}`) : 'Rates'}
+        subtitle={rates && !details ? [rates.customer, `${rates.pol || '—'} to ${rates.pod || '—'}`, rates.sizeType].filter(Boolean).join(' · ') : undefined}>
+        {rates && details && <dl className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-card border border-border px-3.5 py-3 text-[13px] sm:grid-cols-4" data-testid="simple-details">
+          {([['Booking date', fmtDay(rates.bookedOn)], ['Customer', rates.customer], ['Shipper', rates.shipper], ['Containers', rates.sizeType], ['POL ETD', `${fmtDay(rates.etd)} · ${rates.pol || '—'}`],
+            ['POD ETA', `${fmtDay(rates.eta)} · ${rates.pod || '—'}`], ['Line', rates.line], ['Agent', rates.agent]] as const).map(([k, v]) => (
+            <div key={k} className="min-w-0"><dt className="text-[11.5px] text-text-muted">{k}</dt><dd className="break-words font-medium text-text">{v || '—'}</dd></div>
+          ))}
+        </dl>}
         {rates && <AgentRatesSection simple shipmentDbId={rates.id} onDirty={setDirty} />}
       </Modal>
     </OpsPage>

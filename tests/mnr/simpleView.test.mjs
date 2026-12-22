@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { portTeu } from '../../src/lib/portTeu.ts'
 import { NAV_ITEMS, simpleInvoicingPath, simpleNav } from '../../src/components/layout/nav.ts'
-import { bookingDate, findsBooking } from '../../src/lib/simpleBookings.ts'
+import { simpleTodo } from '../../src/lib/simpleTodo.ts'
+import { simpleNote, simplePageOpen, simpleRedirect } from '../../src/lib/simplePages.ts'
+import { bookingDate, containersByCustomer, findsBooking } from '../../src/lib/simpleBookings.ts'
 
 const today = '2026-12-22'
 const box = (o) => ({ booking_type: 'Import', pod: 'Nhava Sheva', fpod: '', pod_port_id: null, fpod_port_id: null, booking_containers: null, booking_size: null, booking_ctype: null,
@@ -38,7 +40,22 @@ const row = (items) => simpleNav(items).filter((i) => i.rank !== undefined).sort
 assert.deepEqual(row(plain).map((x) => x.split(' ').pop()), ['/home', '/freight', '/mnr-tracking', '/accounts', '/reports'])
 const withPage = [...plain, { ...plain.find((i) => i.path === '/accounts'), label: 'Invoice approvals', path: '/invoice-approvals' }]
 assert.ok(row(withPage).includes('Invoicing /invoice-approvals')); assert.equal(simpleInvoicingPath(withPage), '/invoice-approvals'); assert.equal(simpleInvoicingPath(plain), '/accounts')
-assert.equal(simpleNav(withPage).find((i) => i.path === '/accounts').label, 'All invoices')
-for (const l of [plain, withPage]) { assert.ok(!simpleNav(l).some((i) => i.path === '/inbox')); assert.equal(simpleNav(l).length, l.length - 1) }
+// staff pages are off the menu: besides the main row only Finance is left, and Help and Settings pages sit in the profile menu
+assert.deepEqual(simpleNav(withPage).filter((i) => i.rank === undefined).map((i) => i.path).sort(), ['/finance', '/help'])
+assert.ok(!simpleNav(withPage).some((i) => i.path === '/accounts'))
+for (const [from, to] of [['/enquiries', '/home'], ['/soa/x/2026-11', '/home'], ['/master/parties', '/home'], ['/hr', '/home'], ['/admin/users', '/home'], ['/me', '/home'], ['/some-new-page', '/home'],
+  ['/accounts', '/invoice-approvals'], ['/finance/no-dues', '/finance'], ['/finance/zoho-bookings', '/finance'], ['/freight/quotations', '/freight']]) assert.equal(simpleRedirect(from, '/invoice-approvals'), to, from)
+for (const p of ['/home', '/freight', '/freight/RKS-1', '/mnr-tracking', '/detention', '/reports', '/finance', '/finance/receivables', '/finance/reports/creditors', '/my-settings', '/invoice-approvals', '/help/x']) assert.equal(simpleRedirect(p, '/invoice-approvals'), null, p)
+assert.equal(simpleRedirect('/accounts', '/accounts'), null); assert.ok(!simplePageOpen('/homework', '/accounts'))
+assert.ok(simpleNote({ type: 'invoice_approval', body: null }) && simpleNote({ type: 'mention', body: null }) && simpleNote({ type: 'approval_waiting', body: 'Credit Note CN-1' }))
+for (const t of ['cutoff_near', 'zoho_failed', 'document_missing', 'approval_waiting', 'page_error']) assert.ok(!simpleNote({ type: t, body: 'x' }), t)
+// containers per customer: most first, same customer under one key
+assert.deepEqual(containersByCustomer([{ customer: 'A', customerKey: 'a', containers: 2 }, { customer: 'B', customerKey: 'b', containers: 5 }, { customer: 'A ', customerKey: 'a', containers: 1 }]).map((c) => [c.name, c.containers, c.bookings]), [['B', 5, 1], ['A', 3, 2]])
 assert.deepEqual(row(plain.filter((i) => i.path !== '/reports')).length, 4, 'an item the person may not open is never added')
+// Home: only invoices, and the freight row says how many are overdue
+assert.deepEqual(simpleTodo(0, []), [])
+assert.deepEqual(simpleTodo(2, []).map((r) => [r.key, r.count, r.to]), [['invapproval', 2, '/invoice-approvals']])
+const fr = simpleTodo(1, [{ late: 4 }, { late: 0 }, { late: 1 }])
+assert.deepEqual(fr.map((r) => [r.key, r.count, r.tone]), [['invapproval', 1, 'accent'], ['freightdue', 3, 'danger']])
+assert.equal(fr[1].sub, 'Due 11 days before ETA at POD · 2 overdue · 1 due today'); assert.equal(simpleTodo(0, [{ late: 0 }])[0].tone, 'warn')
 console.log('simple view: all tests passed')

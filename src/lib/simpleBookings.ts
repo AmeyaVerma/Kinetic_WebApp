@@ -21,3 +21,16 @@ export function findsBooking(b: Findable, query: string): boolean {
 
 /** The booking date: the day the booking request came in (Lifecycle step 1), else the day the booking was added. */
 export const bookingDate = (requestDate: string | null | undefined, created: string): string => (requestDate || created || '')
+
+export interface CustomerBoxes { key: string; name: string; containers: number; bookings: number }
+/** Containers per customer on the bookings given (Siddharth, 22 Dec: "total no of containers per customer"), most first. The caller passes open
+    bookings only. A booking counts the containers added to it, or the number typed on it while none is added. */
+export function containersByCustomer(rows: Pick<OpsBooking, 'customer' | 'customerKey' | 'containers'>[]): CustomerBoxes[] {
+  const by = new Map<string, CustomerBoxes>()
+  for (const b of rows) {
+    const g = by.get(b.customerKey) ?? { key: b.customerKey, name: b.customer || 'No customer', containers: 0, bookings: 0 }
+    g.containers += b.containers; g.bookings++
+    by.set(b.customerKey, g)
+  }
+  return [...by.values()].sort((a, b) => b.containers - a.containers || b.bookings - a.bookings || a.name.localeCompare(b.name))
+}

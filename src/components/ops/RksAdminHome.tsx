@@ -17,6 +17,9 @@ import { OdexFilingCard, useOdexFiling } from './OdexFiling'
 import { JobOrdersCard, useJobOrders } from './JobOrders'
 import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
 import type { HomeCards } from './homeCards'
+import { useSimpleView } from '../../lib/simpleView'
+import { useInvoicesToApprove } from '../../lib/simpleHome'
+import { simpleTodo } from '../../lib/simpleTodo'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -40,7 +43,9 @@ export function RksAdminHome(p: {
       The NVOCC cards come first: NVOCC is Kinetic's main business. RKS passes none of these. */
   kl?: { hero: ReactNode; actions: ReactNode; lead: ReactNode }
 }) {
-  const show = p.cards.has
+  // 22 Dec (Siddharth): on the simple view the staff-work cards are off (ODeX filing, job orders, Zoho, missing details); figures stay
+  const simple = useSimpleView()
+  const show = (c: Parameters<HomeCards['has']>[0]) => p.cards.has(c) && !(simple && ['odex', 'joborders', 'zoho', 'missing'].includes(c))
   const { ready, live } = p
   const [rel, setRel] = useState<{ n: number; hold: number } | null | undefined>(undefined)
   useEffect(() => {
@@ -57,6 +62,9 @@ export function RksAdminHome(p: {
   }, [])
   const zoho = useZohoLate(show('zoho'))
   const freightDue = useFreightNotRaised(show('freight'))
+  // on the simple view "Needs you today" holds only invoices (lib/simpleTodo.ts)
+  const toApprove = useInvoicesToApprove(simple)
+  const invoiceTodo = freightDue === undefined || toApprove === undefined ? undefined : simpleTodo(toApprove ?? 0, freightDue?.rows ?? [])
   const odexDue = useOdexFiling(show('odex'))
   const jobOrders = useJobOrders(show('joborders'))
   const pendency = useIcdPendency(show('pendency'))
@@ -107,7 +115,7 @@ export function RksAdminHome(p: {
   return (
     <OpsPage title={`${greetingNow()}${p.first ? `, ${p.first}` : ''}`} sub={todayLongNow()}
       actions={p.kl ? p.kl.actions : <>
-        {p.cards.admin && <button type="button" className="ops-btn" onClick={() => p.nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>}
+        {p.cards.admin && !simple && <button type="button" className="ops-btn" onClick={() => p.nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>}
         {p.canBook && <button type="button" className="ops-btn ops-btn-primary" onClick={() => p.nav('/freight?new=1')}>New booking</button>}
       </>}>
       {p.err && <p className="ops-err">{p.err}</p>}
@@ -117,9 +125,11 @@ export function RksAdminHome(p: {
       {p.kl?.lead}
 
       {(show('todo') || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${show('todo') && show('week') ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
-        {show('todo') && <Card title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={<a className="ops-link" href="/freight">All bookings</a>}>
-          <div data-testid="home-todo"><ActionList rows={todo} empty="Nothing needs you today." /></div>
-          {p.fxMissing && <div className="px-5 pb-4"><RateTile fx={p.fx} rks onSaved={p.onFxSaved} /></div>}
+        {show('todo') && <Card title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
+          <div data-testid="home-todo">{simple
+            ? <ActionList rows={invoiceTodo} empty={freightDue === null || toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice needs you today.'} />
+            : <ActionList rows={todo} empty="Nothing needs you today." />}</div>
+          {p.fxMissing && !simple && <div className="px-5 pb-4"><RateTile fx={p.fx} rks onSaved={p.onFxSaved} /></div>}
         </Card>}
         {/* Ameya, 21 Dec: imports arriving (POD ETA) or sailing (POL ETD) this week, with a switch in the card to show one list at a time */}
         {show('week') && <Card title={`${p.kl ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing this week' : 'Arriving this week'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
@@ -152,7 +162,7 @@ export function RksAdminHome(p: {
           "Job order sent to CFS" is ticked. Hidden cards drop out and the rest share the row. */}
       {(() => {
         const cards = [
-          show('freight') && freightDue !== null && <FreightNotRaisedCard key="freight" data={freightDue} compact className="min-w-0 h-full" />,
+          show('freight') && freightDue !== null && <FreightNotRaisedCard key="freight" data={freightDue} compact className="min-w-0 h-full" allTo={simple ? '/freight?view=freightdue' : undefined} />,
           show('odex') && odexDue !== null && <OdexFilingCard key="odex" data={odexDue} className="min-w-0 h-full" />,
           show('joborders') && jobOrders !== null && <JobOrdersCard key="jo" data={jobOrders} className="min-w-0 h-full lg:last:odd:col-span-2 xl:last:odd:col-span-1" />,
         ].filter(Boolean)
@@ -168,22 +178,22 @@ export function RksAdminHome(p: {
           <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} out with no free days set.` : undefined} />
         </Card>,
         show('pendency') && <IcdPendencyCard key="pendency" data={pendency} />,
-        show('money') && <Card key="money" title={<span className="inline-flex items-center gap-2">Money {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href="/finance/invoice-payments?iview=outstanding">Receivables</a>}>
+        show('money') && <Card key="money" title={<span className="inline-flex items-center gap-2">Money {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/finance/invoice-payments?iview=outstanding'}>Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[12.5px] text-text-muted">Customers owe us</p>
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
             <p className="text-[12.5px] text-text-muted">{owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''}</p>
           </div>
           <ActionList rows={owed === undefined || p.collected === undefined || p.unbilled === undefined ? undefined : [
-            ...(owed && owed.pf.n ? [{ key: 'pf', title: 'Proformas not invoiced', sub: inr(owed.pf.inr), count: owed.pf.n, tone: 'warn' as const, to: '/accounts?type=Proforma', button: 'Open' }] : []),
-            ...(p.unbilled ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: 'Moving or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
-            ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}`, count: inr(p.collected.inr), tone: 'ok' as const, to: '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
+            ...(owed && owed.pf.n && !simple ? [{ key: 'pf', title: 'Proformas not invoiced', sub: inr(owed.pf.inr), count: owed.pf.n, tone: 'warn' as const, to: '/accounts?type=Proforma', button: 'Open' }] : []),
+            ...(p.unbilled && !simple ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: 'Moving or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
+            ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}`, count: inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
           ]} empty="Nothing open." />
         </Card>,
         // Ameya (21 Dec): the exchange rate card sits under the Zoho card in the same column; it opens Accounts > Exchange rates
         (show('zoho') || show('fx')) && <div key="zohofx" className="flex flex-col gap-3">
           {show('zoho') && <ZohoNotBookedCard rows={zoho} compact />}
-          {show('fx') && <FxRateCard fx={p.fx} className="flex-1" />}
+          {show('fx') && <FxRateCard fx={p.fx} className="flex-1" readOnly={simple} />}
         </div>,
         show('missing') && <Card key="missing" title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>
           <div data-testid="home-missing"><Meters rows={meters} /></div>

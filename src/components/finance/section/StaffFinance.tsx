@@ -9,6 +9,7 @@ import { useFinanceAccess } from './financeAccess'
 import { FeedView, FinTable, RuleNote, splitLabel, useFeed, type FinCol } from './ui'
 import { BillBookingCell, useBillLinks, type BillLinks } from './BillBookingLink'
 import { ALL_FROM, ALL_TO, staffAp, staffAr, staffReceipts, zohoLate } from './staffFinanceApi'
+import { useSimpleView } from '../../../lib/simpleView'
 import { ZohoLateCard } from './ZohoLateCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { bankToMatch } from './bankToMatch'
@@ -175,7 +176,8 @@ export function FinanceOverview() {
   const receipts = useFeed(() => (seeAr ? staffReceipts(fy.from, f.today) : none), [seeAr, fy.from, f.today])
   // 2100 (Ameya, 19 Dec): invoices and purchases not booked in Zoho within 15 days or the same month
   const late = useFeed(() => (seeSales || seeBuy ? zohoLate() : none), [seeSales, seeBuy])
-  const seeBank = a.see('fin.bank')
+  const simple = useSimpleView() // 22 Dec: no Zoho or bank matching work on the MD's Overview
+  const seeBank = a.see('fin.bank') && !simple
   const [bank, setBank] = useState<{ lines: number; accounts: number } | null | undefined>(undefined)
   useEffect(() => { if (!seeBank) return; let live = true; void bankToMatch(a.full).then((r) => { if (live) setBank(r) }); return () => { live = false } }, [seeBank, a.full])
   const ready = <T,>(x: { state: string; data?: T } | undefined): T | null => (x?.state === 'ready' ? (x as { data: T }).data : null)
@@ -228,7 +230,7 @@ export function FinanceOverview() {
       )}
 
       {/* 2100: what is not booked in Zoho on time; a click opens the list */}
-      {(seeSales || seeBuy) && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
+      {(seeSales || seeBuy) && !simple && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
 
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
       {a.full && (seeSales || seeBuy) && (

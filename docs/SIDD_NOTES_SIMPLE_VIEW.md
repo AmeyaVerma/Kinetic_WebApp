@@ -24,9 +24,8 @@ MNR and the menu went live first, on his "Put it live" for those two (22 Dec, 4e
   line and the rebate go back unchanged. The Buy check (Payable to line - Rebate) still shows and never blocks. Other customer charge lines
   (`ff_rate_lines`) are not in this window.
 - **MNR** (`SimpleMnrPage.tsx`): TEU cards and `MnrPendencyReport icdOnly` (Ameya's report of 19 Dec, only routes going on to another place).
-- **Menu** (`simpleNav`): Home, Bookings, MNR, Invoicing, Reports on the main row, no Inbox. The rest he may open stays (Enquiries, Finance, Control).
-  Invoicing opens `/invoice-approvals` when the app has that page; the full Invoicing page is then "All invoices" under Finance.
-  Without that page Invoicing opens `/accounts`. An old Inbox link opens the same place.
+- **Menu** (`simpleNav`): Home, Bookings, MNR, Invoicing, Reports, Finance. Nothing else (see "Staff work off his pages").
+  Invoicing opens `/invoice-approvals` when the app has that page, else `/accounts`. An old Inbox link opens the same place.
 
 ## TEU totals (`lib/portTeu.ts`), waiting for Siddharth to confirm
 Import containers on open bookings (`rks_mnr_boxes`). 20 ft = 1, 40 and 45 ft = 2. Nhava Sheva = the booking ends there. ICD = the booking
@@ -56,3 +55,25 @@ SQL: `2650_rks_simple_view.sql`, `2650_proof.sql`, undo `2650_undo.sql`.
 - Rates: each figure is one row (name left, box right), totals in a column, Save across the full width.
 - MNR (`icdOnly` only): route blocks with counts to press and one card per container with the dates that are set, in place of two wide tables.
   Status chips scroll sideways, filters sit two by two. Everyone else's pendency report is unchanged.
+
+## Three cards over the list (his words, 22 Dec: "let his cards show, open bookings, total no of containers per customer, and recent 5 bookings card so he can open")
+`SimpleBookingCards.tsx`. Open = not closed and not cancelled. Containers are counted on open bookings only: the containers added to a booking, or
+the number typed on it while none is added. Top five customers (three on a phone), the rest behind "All n customers"; a customer opens that
+customer's open bookings (`?customer=`). A recent booking opens its details over its rates. The cards step aside while a search or a link
+narrows the list.
+
+## Needs you today (his words: "should only get invoicing approvals on needs you today, also if a freight invoice is not made and sent in time(11days before)")
+`lib/simpleTodo.ts`: invoices waiting for his approval (0 and nothing asked until the approvals page is in the app) and freight invoices not sent
+in time, the same bookings as Ameya's card (`lib/freightDue.ts`: 11 days before ETA at POD, imports and exports). Open lists them on Bookings
+(`?view=freightdue`). No USD rate box and no "All bookings" link there.
+
+## Staff work off his pages (his words: "all clerk/staff work you can remove from his pages")
+`lib/simplePages.ts` lists the pages he keeps; any other address goes to the nearest kept page (`Layout.tsx`). His Admin rights are not touched.
+| Stays | Off |
+|---|---|
+| Home figures, Arriving or sailing, Freight invoices not raised, Containers at destination, ICD pendency, Money, Exchange rate (figure only) | Add enquiry, New booking, To be filed on ODeX, Job orders, Zoho, Missing on open bookings, proforma and unbilled rows |
+| Bookings, Rates (sell, buy, incentive), MNR, Invoicing, Reports | Enquiries, Inbox, SOA, Master data, HR, Permissions, Settings |
+| Finance: Overview, Sales register, Receivables, Purchases, Payables, Bank (reading), Reports, Profit, Booking profit, Sales and GP | Taxes and Form 16A, No-dues, Zoho by booking, Line freight, bank matching and syncing, Zoho and bank matching cards |
+| Bell: invoice approvals, credit and debit notes to approve, mentions | Warnings, My to-do, every other notice, No-dues reminder bar |
+| Profile: My settings, Help, Report a problem, Log out | My page, My requests; Parties in the search |
+Phone push notifications are sent by the server by each person's own notification choices, so this does not change them.

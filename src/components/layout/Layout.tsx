@@ -8,11 +8,13 @@ import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
-import { Outlet, useLocation, useNavigationType } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { noteLocation } from '../../lib/arrival'
 import { trackEntry } from '../../lib/backState'
 import { useBackScroll } from '../../lib/backScroll'
-import { NAV_ITEMS, KL_NAV, klActivePath } from './nav'
+import { NAV_ITEMS, KL_NAV, klActivePath, simpleInvoicingPath } from './nav'
+import { useSimpleView } from '../../lib/simpleView'
+import { simpleRedirect } from '../../lib/simplePages'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
 import { RksTopNav } from './RksTopNav'
@@ -143,6 +145,9 @@ export function Layout() {
   // Motion 65 (RKS): sticky table headers get a soft shadow once their box is scrolled
   useStickyHeadShadow()
 
+  // simple view (22 Dec, lib/simplePages.ts): an old link to a staff page opens the nearest page the person keeps
+  const simple = useSimpleView()
+  const elsewhere = simple ? simpleRedirect(pathname, simpleInvoicingPath()) : null
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const maint = useMaintenance(true)
@@ -168,7 +173,7 @@ export function Layout() {
         {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {rksLook && !previewAs && <KycBanner />}
         {!previewAs && <BlAutoSync />}
-        {rksLook && !previewAs && <NoDuesBanner />}
+        {rksLook && !previewAs && !simple && <NoDuesBanner />}
         {previewAs && (
           <div className="flex flex-wrap items-center justify-center gap-3 bg-chip-customs-bg px-4 py-2 text-fs-table font-semibold text-chip-customs-fg" data-testid="preview-banner">
             Previewing as {previewAs.name} ({staffLabel(previewAs.role, rksLook)}). View only. This shows the menus and sections they get, exactly as ticked. Nothing can be saved while you preview.
@@ -187,7 +192,7 @@ export function Layout() {
               </div>
             )}
             <div key={pathname} className="page-in">
-              <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
+              <Suspense fallback={<PageLoading />}>{elsewhere ? <Navigate to={elsewhere} replace /> : <Outlet />}</Suspense>
             </div>
             <UndoBar />
             <AskTextHost />

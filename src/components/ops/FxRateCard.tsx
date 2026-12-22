@@ -13,7 +13,7 @@ const rupees = (n: number | string) => `₹${Number(n).toFixed(2)}`
  * USD first, with the change from the rate before it; any other currency the company keeps sits under it in one short line each.
  * While the rate loads the card keeps its final height (no jump); if the rate cannot be read it says so instead of hiding.
  */
-export function FxRateCard({ fx, className = '' }: { fx: Fx | null | undefined; className?: string }) {
+export function FxRateCard({ fx, className = '', readOnly = false }: { fx: Fx | null | undefined; className?: string; /** The figure only, with no way to the entry page (simple view, 22 Dec). */ readOnly?: boolean }) {
   const to = '/accounts?tab=fx'
   const items = (fx?.items ?? []) as FxItem[]
   const u = items.find((i) => i.currency === 'USD')
@@ -31,7 +31,7 @@ export function FxRateCard({ fx, className = '' }: { fx: Fx | null | undefined; 
       </div>
     )
   } else if (fx === null) {
-    body = <p className="rkc-pad rkc-muted">The rate could not be read just now. Open Exchange rates to see it.</p>
+    body = <p className="rkc-pad rkc-muted">The rate could not be read just now.{readOnly ? '' : ' Open Exchange rates to see it.'}</p>
   } else if (!u) {
     body = (
       <div className="rkc-pad">
@@ -62,6 +62,7 @@ export function FxRateCard({ fx, className = '' }: { fx: Fx | null | undefined; 
     )
   }
 
+  if (readOnly) return <Card title="Exchange rate" className={className}><div data-testid="home-fx-card">{body}</div></Card>
   return (
     <Card title="Exchange rate" right={<Link className="ops-link" to={to}>Exchange rates</Link>} className={className}>
       <Link to={to} className="block rounded-b-card text-inherit no-underline transition-colors hover:bg-accent-tint focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2"

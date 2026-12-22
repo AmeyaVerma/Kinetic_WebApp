@@ -7,6 +7,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useRksLook, useCompanyKind } from '../../lib/company'
+import { useSimpleView } from '../../lib/simpleView'
 
 /**
  * The top-bar search, which until now was an input with nothing behind it.
@@ -35,6 +36,7 @@ export function GlobalSearch() {
   const navigate = useNavigate()
   const { bookings } = useDataStore()
   const rks = useRksLook()
+  const simple = useSimpleView() // the MD has no Parties pages, so parties are not listed
   // Kinetic looks like RKS here, but it also has NVOCC bookings, BLs and its own box fleet to search (sweep 18 Dec).
   const isKl = useCompanyKind() === 'kinetic'
   // Siddharth, 20 Dec: no "Ctrl K" label in the RKS search box (the shortcut itself still works); Kinetic keeps its label
@@ -90,7 +92,7 @@ export function GlobalSearch() {
 
   // Parties live in Postgres, not the store, so they are searched there.
   useEffect(() => {
-    if (needle.length < 2) {
+    if (needle.length < 2 || simple) {
       setParties([])
       return
     }
@@ -131,7 +133,7 @@ export function GlobalSearch() {
       cancelled = true
       clearTimeout(t)
     }
-  }, [q, needle, cap])
+  }, [q, needle, cap, simple])
 
   useEffect(() => {
     if (needle.length < 2) {

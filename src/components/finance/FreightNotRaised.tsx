@@ -26,7 +26,7 @@ export function useCanSeeInvoices(): boolean {
 
 const s = (v: unknown): string => (v == null ? '' : String(v).trim())
 
-async function loadFreightDue(): Promise<FreightDue | null> {
+export async function loadFreightDue(): Promise<FreightDue | null> {
   const ships = await readAll((from, to) => supabase.from('ff_shipments')
     .select('id, ref, booking_type, customer_name, vessel_name, voyage_no, destination, pod_eta, eta, hbl_freight_terms, on_hold, workflow_status, lc_closed, closed_at')
     .eq('is_test', false).is('deleted_at', null).is('parent_id', null).is('closed_at', null)
@@ -71,7 +71,7 @@ export function useFreightNotRaised(enabled = true): FreightDue | null | undefin
 }
 
 /** The card. compact (Home): the five most overdue and a link to the rest on Invoicing. */
-export function FreightNotRaisedCard({ data, compact = false, className = '' }: { data: FreightDue | null | undefined; compact?: boolean; className?: string }) {
+export function FreightNotRaisedCard({ data, compact = false, className = '', allTo }: { data: FreightDue | null | undefined; compact?: boolean; className?: string; /** Where the rest are listed, when it is not Invoicing (the simple view's Bookings). */ allTo?: string }) {
   if (data === null) return null
   const rows = data?.rows
   const shown = compact ? rows?.slice(0, 5) : rows
@@ -90,7 +90,8 @@ export function FreightNotRaisedCard({ data, compact = false, className = '' }: 
           <ul className={`rkc-week-list !mt-0${compact ? '' : ' max-h-[420px] overflow-y-auto'}`}>
             {shown.map((r) => (
               <li key={r.id}>
-                <Link to={`/freight/${r.id}?tab=invoicing`} className="rkc-week-row" title="Open the booking's Invoicing tab">
+                <Link to={`/freight/${r.id}?tab=invoicing`} className="rkc-week-row" title={allTo ? 'Open the booking' : "Open the booking's Invoicing tab"}
+                  style={allTo ? { gridTemplateColumns: '76px minmax(0, 1fr) auto' } : undefined}>
                   <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
                   <span className="min-w-0">
                     <span className="rkc-week-title truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
@@ -107,7 +108,7 @@ export function FreightNotRaisedCard({ data, compact = false, className = '' }: 
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
             {data && data.noEta > 0 ? `${plural(data.noEta, 'open booking')} with no ETA at POD not checked yet.` : ''}
-            {more > 0 && <Link to="/accounts" className="rkc-link">All {rows!.length} on Invoicing</Link>}
+            {more > 0 && <Link to={allTo ?? '/accounts'} className="rkc-link">All {rows!.length} on {allTo ? 'Bookings' : 'Invoicing'}</Link>}
           </p>
         )}
       </div>
