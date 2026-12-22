@@ -127,7 +127,8 @@ The same invoice flow and report split as RKS applies.
 
 ## 6. Applying the plan
 
-Done and live: SQL 2800 (re-tick), 2801 (Seema out of Fedrex), 2802 (Sudarshan's payables view + Finance at Kinetic). Each has an undo file.
+Done and live: SQL 2800 (re-tick), 2801 (Seema out of Fedrex), 2802 (Sudarshan's payables view + Finance at Kinetic).
+Also live: 2803 (FX rate: Siddharth and Sudarshan only), 2804 (Sudarshan ticks invoice steps only; invoice steps need the invoice-steps tick), 2805 (Kinetic Home cards as at RKS). Each has an undo file.
 
 
 1. Sandesh: take away RKS + Kinetic; admin in Fedrex only.
