@@ -45,7 +45,7 @@ export interface BlRead {
 }
 
 /** 19 Dec: raise by one whenever the reading changes, so every booking's HBL and MBL are read again by the new reader on their own. */
-export const READER_VERSION = 7
+export const READER_VERSION = 8 // 8 (22 Dec): headings run together, charge lines as ports, terms text as a party
 export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | '_v' | '_layout_key' | '_layout_name' | '_taught' | '_hints_seen' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
 /** Every field the reader looks for, in the order the BL check card lists them. */
 export const BL_FIELDS: { key: BlField; label: string }[] = [
@@ -119,6 +119,12 @@ export function fold(s: string): string {
   return out
 }
 const up = fold
+/** "Place ofDelivery", "PORT OFDISCHARGE", "Port ofLoading" (OCR and some PDFs drop the space): spaced again. */
+export const spaceHeadings = (t: string): string => t.replace(/\b(of)(?=(delivery|discharge|loading|receipt|issue|lading|origin|destination)\b)/gi, '$1 ')
+/** A port read as a port: never a charge line ("Destination Terminal Handling/LCL Service Charge" under "DESTINATION"). */
+const notPort = (v: string) => /\b(CHARGES?|HANDLING|HAULAGE|SERVICE|FREIGHT|TARIFF|SURCHARGE|THC)\b/i.test(v)
+/** Terms and conditions text read as a party ("DEFINITIONS" under an empty "For delivery of goods please apply to:" box). */
+const termsWord = (v: string) => /^(DEFINITIONS?|TERMS( AND CONDITIONS)?|CONDITIONS( OF CARRIAGE)?|CLAUSES?|GENERAL( TERMS)?|INTERPRETATION)\b/i.test(fold(v.trim()))
 const meaningful = (s: string) => (s.match(/[A-Za-z0-9]/g) ?? []).length >= 3
 /**
  * 18 Dec: printed form text that is not a value (seen on real MSC MBLs): "AND VOYAGE NO(see Clause 8 & 9)", "AGENT:", "NEGOTIABLE",
@@ -366,6 +372,12 @@ function leftBoxes(lines: Line[]): string[][] {
 
 /** hints.blNo: the booking's own HBL/MBL number; when no label is printed as text, the BL number is taken if it appears anywhere. */
 export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, string[]>> = {}, hints: { blNo?: string | null } = {}): { read: BlRead; used: Partial<Record<BlField, string>> } {
+  // 22 Dec (Siddharth: "the BL checker ... runs itself without any manual adjustment"; scanned HBL on RKSF2627000010 printed
+  // "Place ofDelivery"): a heading whose "of" is run into the next word is spaced again, so it is known as a heading, not read as a value
+  lines = lines.map((l) => {
+    const cells = l.cells.map((c) => ({ ...c, text: spaceHeadings(c.text) }))
+    return { ...l, cells, text: cells.map((c) => c.text).join('  ') }
+  })
   const read: BlRead = { containers: [] }
   const used: Partial<Record<BlField, string>> = {}
   const front = lines.filter((l) => l.y > -20000)   // labels: page 1 only (later pages are terms and container riders)
@@ -419,6 +431,9 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   // OCR reads the I of an MSC voyage as 1 ("1S645R" for IS645R)
   if (read.voyage && /^[1l][A-Z]\d{3}[A-Z]$/i.test(read.voyage)) read.voyage = `I${read.voyage.slice(1)}`.toUpperCase()
   for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent', 'vessel', 'voyage', 'pol', 'pod', 'fpod'] as const) if (read[f] && junk(read[f])) read[f] = null
+  for (const f of ['pol', 'pod', 'fpod'] as const) if (read[f] && notPort(read[f]!)) read[f] = null
+  for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent'] as const) if (read[f] && termsWord(read[f]!)) read[f] = null
+  for (const f of ['consignee_block', 'delivery_agent_block', 'shipper_block', 'notify_block'] as const) if (read[f] && termsWord(read[f]!)) read[f] = null
   // 18 Dec (Gemline HBL on RKSF2627000009: "Vessel | Voyage No." over "AL SEEF  0004", the vessel printed under the voyage heading):
   // a port is not a vessel, and a voyage has a digit. A voyage with no digit is the vessel; the voyage is then the short token with a
   // digit printed beside the vessel on the row under the vessel heading.

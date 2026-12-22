@@ -100,6 +100,10 @@ function ownChecks(own: OwnDetails | null, facts: BookingFacts, boxes: OwnBox[],
     // 18 Dec: a detail printed anywhere on that BL counts as there (the box can run on beside or below where the reader stopped)
     if (!box || !String(box).trim()) {
       if (read._text && !ownDetailIssues(null, own, read._text).length) continue
+      // 22 Dec (HBL on RKSF2627000012: the "For delivery of goods please apply to:" box printed empty): a BL read as text that does not
+      // carry our name anywhere is one clear discrepancy, not a list of missing parts or a reading to check
+      const whole = String(read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+      if (read._text && read._method !== 'ocr' && !whole.includes(own.nameKey)) { issues.push({ area, text: `${own.name} is not printed on this BL (the box is empty)`, slot, key: 'own' }); continue }
       unconfirmed.push({ area, text: `could not be read, so the ${own.name} details are not confirmed`, slot, key: 'own' }); continue
     }
     // 18 Dec: the box the reader took is not ours (a neighbouring box), but our name is printed on the BL: check the whole BL
@@ -121,6 +125,10 @@ function hblPartyChecks(hbl: BlRead, facts: BookingFacts, issues: Issue[], uncon
     if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(mine) && sameParty(v, facts.consignee)) continue
     // the same name, whatever legal words follow (Siddharth: "its okay as long as the name is same")
     if (sameParty(v, mine) || (box && sameParty(box, mine))) continue
+    // 22 Dec (HBL on RKSF2627000017: "TO ORDER OF HDFC BANK LTD." for NITCO): a BL made out to the order of a bank (LC shipment) is right
+    // when the booking's consignee is the notify party on it
+    if (key === 'consignee' && /\bORDER\b/i.test(v) && /\bBANK\b/i.test(`${v} ${box ?? ''}`)
+        && [hbl.notify_party, hbl.notify_block].some((n) => n && (sameParty(n, mine) || sameParty(String(n).split('\n')[0], mine)))) continue
     // a scanned HBL (read by OCR): a name that does not match is a reading to check by eye, not a discrepancy (18 Dec, 0001: the scan
     // lost the consignee's first line and read the box's small print instead)
     if (hbl._method === 'ocr') { unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: `scanned BL, read as "${v}"; check it shows "${mine}"`, slot: 'HBL', key }); continue }
