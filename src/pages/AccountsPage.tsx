@@ -213,7 +213,8 @@ export function AccountsPage() {
       // 1750: at Kinetic, NVOCC proformas (booking, no freight job) too; the database answers for them once 1750 is applied
       const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id)) && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setDm(pf.length ? await docsMissingFor(pf) : new Map())
-      setAppr(rksCoOnly ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && !!r.ff_shipment_id).map((r) => r.id)) : new Map())
+      // SQL 2807: Kinetic invoices (freight jobs and NVOCC bookings) go through the same approvals as RKS
+      setAppr(rksCoOnly || kineticCo ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id))).map((r) => r.id)) : new Map())
     }
     setLoading(false)
   }, [activeCompanyId, companyKind, kineticCo, rksCoOnly])

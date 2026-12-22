@@ -74,28 +74,29 @@ export function decisionLine(r: ApprovalRequest, d: Decision): string {
   return r.doc_kind === 'Proforma' ? `${doc} is fully approved. It can go to the customer.` : `${doc} is fully approved and is final.`
 }
 
-/** Which documents need the approvals, and who gives them. Null on Kinetic and Fedrex, and before SQL 2660. Read once per company and tab. */
+/** Which documents need the approvals, and who gives them. RKS and, from SQL 2807 (22 Dec), Kinetic; null on Fedrex. Read once per company and tab. */
 const setups = new Map<string, Promise<ApprovalSetup | null>>()
 export function useApprovalSetup(on = true): ApprovalSetup | null {
-  const rks = useCompanyKind() === 'rks' && on
+  const kind = useCompanyKind()
+  const rks = (kind === 'rks' || kind === 'kinetic') && on
   const [setup, setSetup] = useState<ApprovalSetup | null>(null)
   useEffect(() => {
     if (!rks) { setSetup(null); return }
     let live = true
-    const p = setups.get('rks') ?? Promise.resolve(supabase.rpc('rks_invoice_approval_setup')).then(({ data, error }) => {
-      if (error) setups.delete('rks')
+    const p = setups.get(kind) ?? Promise.resolve(supabase.rpc('rks_invoice_approval_setup')).then(({ data, error }) => {
+      if (error) setups.delete(kind)
       return error ? null : ((data as ApprovalSetup | null) ?? null)
     })
-    setups.set('rks', p)
+    setups.set(kind, p)
     void p.then((s) => { if (live) setSetup(s) })
     return () => { live = false }
-  }, [rks])
+  }, [rks, kind])
   return setup
 }
 
 /** One invoice's approval state, for the invoice screen. */
 export function useApprovalState(invoiceId: string | null | undefined, stamp: unknown) {
-  const rks = useCompanyKind() === 'rks'
+  const rks = ['rks', 'kinetic'].includes(useCompanyKind())
   const [state, setState] = useState<ApprovalState | null>(null)
   const load = useCallback(async (): Promise<ApprovalState | null> => {
     if (!rks || !invoiceId) { setState(null); return null }
@@ -110,7 +111,7 @@ export function useApprovalState(invoiceId: string | null | undefined, stamp: un
 /** How many invoices wait for the signed-in person: the number on the menu. Read on load, after each decision, on coming back to the tab,
     and every two minutes while the tab is open. */
 export function useInvoiceApprovalCount(): number {
-  const rks = useCompanyKind() === 'rks'
+  const rks = ['rks', 'kinetic'].includes(useCompanyKind())
   const [n, setN] = useState(0)
   useEffect(() => {
     if (!rks) { setN(0); return }

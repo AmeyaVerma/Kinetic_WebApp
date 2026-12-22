@@ -163,7 +163,8 @@ export function InvoicingPanel({
     } else setBal(new Map())
     const pf = isRksPanel || klPanel ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
     setDm(pf.length ? await docsMissingFor(pf) : new Map())
-    setAppr(isRksPanel ? await approvalStates(list.filter((r) => r.type === 'AR' && !!r.made_in_erp && !r.locked_at).map((r) => r.id)) : new Map())
+    // SQL 2807: Kinetic NVOCC invoices go through the same approvals
+    setAppr(isRksPanel || klPanel ? await approvalStates(list.filter((r) => r.type === 'AR' && !!r.made_in_erp && !r.locked_at).map((r) => r.id)) : new Map())
     void reloadTds()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.id, ff?.id, isRksPanel, klPanel])

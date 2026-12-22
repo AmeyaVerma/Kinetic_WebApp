@@ -115,7 +115,7 @@ export function useKlNav() {
   const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
   // Access plan (22 Dec): Kinetic simple view (Capt. Khurana): data pages only, as at RKS (lib/simplePages.ts)
   const simple = useSimpleView()
-  const klShown = simple ? klVisible.filter((i) => i.path === '/accounts' || simplePageOpen(i.path, '/accounts')) : klVisible
+  const klShown = simple ? klVisible.filter((i) => simplePageOpen(i.path, '/invoice-approvals')) : klVisible
   return { ...nav, isKl, klVisible: klShown }
 }
 
