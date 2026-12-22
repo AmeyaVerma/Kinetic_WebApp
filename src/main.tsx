@@ -29,6 +29,7 @@ import './styles/fedrex-v2.css' // Fedrex UI v2 (Siddharth, 21 Dec): the v2 mock
 import './styles/kinetic-v2.css' // Kinetic UI v2 (Siddharth, 22 Dec): the v2 mockups' design only, no new cards or data; Kinetic only
 import './styles/no-glow.css' // RKS + Fedrex: no glow behind menus, pop-ups and panels (Siddharth, 20 Dec); last so it wins
 import './styles/calm-glass.css' // Calm glass (Siddharth, 22 Dec): see-through frosted cards over a brand gradient, all three companies; loaded last
+import './styles/few-colours.css' // Fewer colours (Siddharth, 23 Dec): one page tint, red only for late; after calm-glass
 import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec); loaded last
 import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec); loaded last
 import App from './App'
