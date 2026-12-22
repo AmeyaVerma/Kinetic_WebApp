@@ -4,6 +4,7 @@ import { InHero } from '../ui/heroSlot'
 import { ActionList, HeroFigures, Meters, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
 import { CustomerSummaryCard } from './CustomerSummaryCard'
+import { AwaitingApprovalCard, useAwaitingApprovals } from './AwaitingApprovalCard'
 import { addDays, inr, isoDay, plural, todayIso, usd } from './format'
 import { arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, type FreeRow, type OpsBooking } from './data'
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
@@ -67,6 +68,8 @@ export function RksAdminHome(p: {
   const freightDue = useFreightNotRaised(show('freight'))
   // on the simple view "Needs you today" holds only invoices (lib/simpleTodo.ts)
   const toApprove = useInvoicesToApprove(simple)
+  // Siddharth, 22 Dec: invoices sent for approval that still wait on someone else (RKS, not the MD's simple view); null hides the card
+  const awaiting = useAwaitingApprovals(!simple && !p.kl)
   const invoiceTodo = freightDue === undefined || toApprove === undefined ? undefined : simpleTodo(toApprove ?? 0, freightDue?.rows ?? [])
   const odexDue = useOdexFiling(show('odex'))
   const jobOrders = useJobOrders(show('joborders'))
@@ -186,6 +189,8 @@ export function RksAdminHome(p: {
           </div>
         </Card>}
       </div>}
+
+      {awaiting !== null && <div className="m-stagger"><AwaitingApprovalCard rows={awaiting} /></div>}
 
       {/* Siddharth, 22 Dec: the MD's customer summary (TEUs, lanes, bookings with invoices pending); simple view only */}
       {simple && !p.kl && <div className="m-stagger"><CustomerSummaryCard /></div>}
