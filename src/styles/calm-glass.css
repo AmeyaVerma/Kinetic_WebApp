@@ -218,3 +218,16 @@ html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):no
 html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-stop { background: rgba(255, 255, 255, 0.22) !important; border-color: rgba(255, 255, 255, 0.55) !important; }
 html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-odex { background: rgba(255, 255, 255, 0.10) !important; }
 html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-fig + .rkc-fig, .rkc-fig, .bkj-left, .bkj-odex) { border-color: rgba(255, 255, 255, 0.45) !important; }
+
+/* 11. Light mode banner with real colour (Siddharth, 22 Dec: "this looks so dull"): saturated brand gradients, still light enough for
+   the dark text (navy on the lightest point is about 9:1), and the figure strip a white tint of that colour so it stays one unit. */
+html[data-tenant='rks']:not(.dark) { --cg-hero-light: radial-gradient(700px 340px at 90% -20%, rgba(232, 60, 50, 0.55), transparent 70%),
+  radial-gradient(800px 380px at 5% -15%, rgba(40, 100, 240, 0.60), transparent 72%), linear-gradient(115deg, #8FB0FF 0%, #B7A4F5 52%, #FF9E96 100%); }
+html[data-tenant='kinetic']:not(.dark) { --cg-hero-light: radial-gradient(700px 340px at 90% -20%, rgba(70, 110, 240, 0.45), transparent 70%),
+  radial-gradient(800px 380px at 5% -15%, rgba(16, 185, 160, 0.60), transparent 72%), linear-gradient(115deg, #6EDCC7 0%, #8CC7EE 52%, #A3B4FF 100%); }
+html[data-tenant='fedrex']:not(.dark) { --cg-hero-light: radial-gradient(700px 340px at 90% -20%, rgba(240, 80, 70, 0.55), transparent 70%),
+  radial-gradient(800px 380px at 5% -15%, rgba(250, 190, 60, 0.70), transparent 72%), linear-gradient(115deg, #FFCB66 0%, #FFAE92 52%, #FF8E86 100%); }
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-figs, .bkj, .fxc-figs, [class*='fxc-strip'], .metric-card):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.22)) !important; border-color: rgba(255, 255, 255, 0.65) !important;
+}
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav-wrap::before { background: rgba(255, 255, 255, 0.35) !important; }
