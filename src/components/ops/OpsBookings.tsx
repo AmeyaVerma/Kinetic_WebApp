@@ -48,8 +48,9 @@ type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 // 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. The booking party and the customer are one field on the
 // booking, so they are one filter, "Booking party / Customer", listing the parties by their Parties name. Views saved before carry
 // single values (the old Customer filter held a name); normFilters reads them.
-type MultiKey = 'party' | 'pol' | 'pod' | 'status' | 'agent' | 'line'
-interface Filters { type: '' | 'Import' | 'Export'; party: string[]; pol: string[]; pod: string[]; status: string[]; agent: string[]; line: string[]; etaFrom: string; etaTo: string }
+// 22 Dec (Siddharth: "why cant we search bookings using the shipper name"): Shipper is a filter too, listing the shipper names on the bookings.
+type MultiKey = 'party' | 'shipper' | 'pol' | 'pod' | 'status' | 'agent' | 'line'
+interface Filters { type: '' | 'Import' | 'Export'; party: string[]; shipper: string[]; pol: string[]; pod: string[]; status: string[]; agent: string[]; line: string[]; etaFrom: string; etaTo: string }
 interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope }
 const SCOPES: Scope[] = ['open', 'risk', 'hold', 'stale', 'closed']
 
@@ -62,9 +63,9 @@ const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'On board' }, { id: 'arrived', label: 'Arrived' },
   { id: 'customs', label: 'At customs' }, { id: 'delivered', label: 'Delivered or closed' }, { id: 'hold', label: 'On hold' },
 ]
-const EMPTY: Filters = { type: '', party: [], pol: [], pod: [], status: [], agent: [], line: [], etaFrom: '', etaTo: '' }
-const MULTI: MultiKey[] = ['party', 'pol', 'pod', 'status', 'agent', 'line']
-const MULTI_LABEL: Record<MultiKey, string> = { party: 'Customer', pol: 'POL', pod: 'POD', status: 'Status', agent: 'Agent', line: 'Line' }
+const EMPTY: Filters = { type: '', party: [], shipper: [], pol: [], pod: [], status: [], agent: [], line: [], etaFrom: '', etaTo: '' }
+const MULTI: MultiKey[] = ['party', 'shipper', 'pol', 'pod', 'status', 'agent', 'line']
+const MULTI_LABEL: Record<MultiKey, string> = { party: 'Customer', shipper: 'Shipper', pol: 'POL', pod: 'POD', status: 'Status', agent: 'Agent', line: 'Line' }
 const SCREEN = 't2-bookings'
 const VIEW_NAME = '__view__'
 // Siddharth (21 Dec): the view, filters, sort and Show kept per history step, so Back (or a reload) opens the list exactly as it was left
@@ -85,7 +86,7 @@ function normFilters(x: unknown): Filters {
   return {
     type: o.type === 'Import' || o.type === 'Export' ? o.type : '',
     party: arr('party' in o ? o.party : o.customer),
-    pol: arr(o.pol), pod: arr(o.pod), status: arr(o.status), agent: arr(o.agent), line: arr(o.line),
+    shipper: arr(o.shipper), pol: arr(o.pol), pod: arr(o.pod), status: arr(o.status), agent: arr(o.agent), line: arr(o.line),
     etaFrom: typeof o.etaFrom === 'string' ? o.etaFrom : '', etaTo: typeof o.etaTo === 'string' ? o.etaTo : '',
   }
 }
@@ -93,6 +94,7 @@ function normFilters(x: unknown): Filters {
 function keyOf(b: OpsBooking, k: MultiKey): string {
   switch (k) {
     case 'party': return b.partyId ? `id:${b.partyId}` : b.customerKey
+    case 'shipper': return b.shipper.toLowerCase().replace(/\s+/g, ' ')
     case 'status': return chipOf(b).kind
     default: return b[k] ?? ''
   }
@@ -472,7 +474,7 @@ export function OpsBookings() {
             columns={view === 'line' ? pendingColumns : columns}
             empty={{ title: klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
             pageSize={50}
-            // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, POL, POD, Line, Agent, Status and ETA in the
+            // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, Shipper, POL, POD, Line, Agent, Status and ETA in the
             // middle (the Filters button hides these); Columns and Clear all on the right.
             toolbar={<>
               {(view === 'all' || view === 'line' || (rksCo && (view === 'arriving' || view === 'sailing'))) && showPick}
@@ -482,7 +484,7 @@ export function OpsBookings() {
                 </select></label>
               <TypeToggle value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })} />
               {showFilters && <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:w-auto md:flex-wrap md:overflow-visible md:border-l md:border-border md:pl-2" data-testid="filter-row">
-                {(['party', 'pol', 'pod', 'line', 'agent', 'status'] as MultiKey[]).map((k) => (
+                {(['party', 'shipper', 'pol', 'pod', 'line', 'agent', 'status'] as MultiKey[]).map((k) => (
                   <MultiPick key={k} label={MULTI_LABEL[k]} options={options[k]} value={filters[k]} onChange={(v) => setFilters({ ...filters, [k]: v })} />
                 ))}
                 <DateRangePick label="ETA" from={filters.etaFrom} to={filters.etaTo} onChange={(etaFrom, etaTo) => setFilters({ ...filters, etaFrom, etaTo })} />
