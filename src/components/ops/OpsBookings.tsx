@@ -393,8 +393,8 @@ export function OpsBookings() {
     replay(listRef.current, 'm-view-in', 200)
   }, [view, scope])
   const showPick = (
-    <label className="ops-cap flex items-center gap-2">{rksCo ? 'View' : 'Show'}
-      <select className="ops-input" data-testid="show-pick" value={showValue} onChange={(e) => {
+    <label className="ops-cap flex items-center gap-2 max-md:min-w-0 max-md:max-w-full">{rksCo ? 'View' : 'Show'}
+      <select className="ops-input max-md:min-w-0 max-md:max-w-full max-md:text-ellipsis" data-testid="show-pick" value={showValue} onChange={(e) => {
         const v = e.target.value
         if (v === 'all' || SCOPES.includes(v as Scope)) { setView('all'); setScope(v as Scope) } else setView(v as View)
         setDocsOnly(false)
@@ -483,7 +483,7 @@ export function OpsBookings() {
                   {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
                 </select></label>
               <TypeToggle value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })} />
-              {showFilters && <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:w-auto md:flex-wrap md:overflow-visible md:border-l md:border-border md:pl-2" data-testid="filter-row">
+              {showFilters && <div className="flex w-full flex-wrap items-center gap-1.5 [&_.ops-btn]:max-md:!px-2 md:w-auto md:pb-0.5 md:border-l md:border-border md:pl-2" data-testid="filter-row">
                 {(['party', 'shipper', 'pol', 'pod', 'line', 'agent', 'status'] as MultiKey[]).map((k) => (
                   <MultiPick key={k} label={MULTI_LABEL[k]} options={options[k]} value={filters[k]} onChange={(v) => setFilters({ ...filters, [k]: v })} />
                 ))}

@@ -84,3 +84,8 @@ controls (`OpsFilterBar`), several choices each, every filter and the search tog
 they belong to the staff list. On a computer they are one line under the search. On a phone a Filters button beside the search opens two rows and
 shows how many are on, so the list starts where it did. The three cards step aside while a filter is on. Back returns to the list as it was left
 (`useBackState`); a fresh open from the menu starts with no filter. "Newest" and "Oldest" go by booking date, the date the list shows.
+
+## Full Bookings list on a phone: the View box ran past the card (Siddharth, 22 Dec: "Yes, fix it")
+A labelled box kept the width of its longest option. Fixed in the shared table bar (`DataTable`, phone only), so every list that uses it is
+covered, and on the View box itself, which the DSR, BL pending, Release BL and Export BL views draw outside that bar. The filter buttons wrap onto
+a second row instead of scrolling out of sight (Line, Agent, Status and ETA were hidden). Checked at 320, 360, 390 and 430 px; a computer is unchanged.
