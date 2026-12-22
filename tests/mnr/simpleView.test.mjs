@@ -4,7 +4,7 @@ import { portTeu } from '../../src/lib/portTeu.ts'
 import { NAV_ITEMS, simpleInvoicingPath, simpleNav } from '../../src/components/layout/nav.ts'
 import { simpleTodo } from '../../src/lib/simpleTodo.ts'
 import { simpleNote, simplePageOpen, simpleRedirect } from '../../src/lib/simplePages.ts'
-import { NO_FILTERS, bookingDate, containersByCustomer, countFilters, filterBookings, filterOptions, findsBooking, sortBookings } from '../../src/lib/simpleBookings.ts'
+import { NO_FILTERS, bookingDate, countFilters, filterBookings, filterOptions, findsBooking, monthName, monthsOf, sortBookings, teuByCustomer } from '../../src/lib/simpleBookings.ts'
 
 const today = '2026-12-22'
 const box = (o) => ({ booking_type: 'Import', pod: 'Nhava Sheva', fpod: '', pod_port_id: null, fpod_port_id: null, booking_containers: null, booking_size: null, booking_ctype: null,
@@ -49,8 +49,13 @@ for (const p of ['/home', '/freight', '/freight/RKS-1', '/mnr-tracking', '/deten
 assert.equal(simpleRedirect('/accounts', '/accounts'), null); assert.ok(!simplePageOpen('/homework', '/accounts'))
 assert.ok(simpleNote({ type: 'invoice_approval', body: null }) && simpleNote({ type: 'mention', body: null }) && simpleNote({ type: 'approval_waiting', body: 'Credit Note CN-1' }))
 for (const t of ['cutoff_near', 'zoho_failed', 'document_missing', 'approval_waiting', 'page_error']) assert.ok(!simpleNote({ type: t, body: 'x' }), t)
-// containers per customer: most first, same customer under one key
-assert.deepEqual(containersByCustomer([{ customer: 'A', customerKey: 'a', containers: 2 }, { customer: 'B', customerKey: 'b', containers: 5 }, { customer: 'A ', customerKey: 'a', containers: 1 }]).map((c) => [c.name, c.containers, c.bookings]), [['B', 5, 1], ['A', 3, 2]])
+// TEUs per customer: overall or one month, open and closed alike, cancelled left out, same customer under one key, months add up to overall
+const tr = (o) => ({ customer: 'A', customerKey: 'a', teu: 2, unsized: 0, cancelled: false, month: '2026-11', ...o })
+const tl = [tr(), tr({ customer: 'A ', teu: 1, month: '2026-12' }), tr({ customer: 'B', customerKey: 'b', teu: 5, month: '2026-12' }), tr({ teu: 9, cancelled: true }), tr({ customer: 'C', customerKey: 'c', teu: 0, unsized: 1 })]
+const teuList = (m) => teuByCustomer(tl, m).customers.map((c) => [c.name, c.teu, c.bookings])
+assert.deepEqual(teuList(''), [['B', 5, 1], ['A', 3, 2], ['C', 0, 1]]); assert.deepEqual(teuList('2026-12'), [['B', 5, 1], ['A ', 1, 1]]); assert.deepEqual(teuList('2026-11'), [['A', 2, 1], ['C', 0, 1]])
+assert.deepEqual(monthsOf(tl), ['2026-12', '2026-11']); assert.equal(monthsOf(tl).reduce((n, m) => n + teuByCustomer(tl, m).teu, 0), teuByCustomer(tl).teu)
+assert.equal(teuByCustomer(tl).unsized, 1); assert.equal(teuByCustomer(tl, '2026-12').unsized, 0); assert.equal(monthName('2026-12'), 'Dec 2026'); assert.equal(monthName('x'), 'x')
 assert.deepEqual(row(plain.filter((i) => i.path !== '/reports')).length, 4, 'an item the person may not open is never added')
 // Home: only invoices, and the freight row says how many are overdue
 assert.deepEqual(simpleTodo(0, []), [])

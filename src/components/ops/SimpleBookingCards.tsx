@@ -1,59 +1,57 @@
 import { useMemo, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
 import { Card, Skel } from './ui'
-import { isLive, type OpsBooking } from './data'
-import { fmtDay, plural } from './format'
-import { containersByCustomer } from '../../lib/simpleBookings'
+import type { OpsBooking } from './data'
+import { fmtDay, isoDay, plural } from './format'
+import { monthName, monthsOf, teuByCustomer } from '../../lib/simpleBookings'
+import { useBackState } from '../../lib/backState'
+import { PeriodPick } from './PeriodPick'
 
 /**
- * The three cards over the simple bookings list (Siddharth, 22 Dec: "let his cards show, open bookings, total no of containers per customer, and
- * recent 5 bookings card so he can open"). Open means not closed and not cancelled; containers are counted on those bookings.
- * On a phone they stay short so the list is near: open bookings on one line, the top three customers, and the five bookings side by side.
+ * The two cards over the simple bookings list: TEUs per customer, by month or overall, and the last five bookings (Siddharth, 22 Dec: "remove the
+ * open bookings, move teus per customer to bookings, add an option for monthly and overall"; before that "recent 5 bookings card so he can open").
+ * What counts is in lib/simpleBookings.ts. On a phone they stay short so the list is near: the top three customers, and the five bookings side by side.
  */
 type Row = OpsBooking & { bookedOn: string }
 
-export function SimpleBookingCards({ rows, onOpenBookings, onCustomer, onBooking }: {
-  rows: Row[] | undefined; onOpenBookings: () => void; onCustomer: (key: string) => void; onBooking: (b: Row) => void
+export function SimpleBookingCards({ rows, onCustomer, onBooking }: {
+  rows: Row[] | undefined; onCustomer: (key: string, month: string) => void; onBooking: (b: Row) => void
 }) {
   const [all, setAll] = useState(false)
-  const live = useMemo(() => rows?.filter(isLive), [rows])
-  const customers = useMemo(() => (live ? containersByCustomer(live) : undefined), [live])
+  const [picked, setPicked] = useBackState('simple-bookings.teuMonth', '')
+  const dated = useMemo(() => rows?.map((b) => ({ ...b, month: isoDay(b.bookedOn)?.slice(0, 7) ?? '' })), [rows])
+  const months = useMemo(() => monthsOf((dated ?? []).filter((b) => !b.cancelled)), [dated])
+  const month = dated && !months.includes(picked) ? '' : picked
+  const t = useMemo(() => (dated ? teuByCustomer(dated, month) : undefined), [dated, month])
+  const customers = t?.customers
   const recent = useMemo(() => rows?.filter((b) => !b.cancelled).slice(0, 5), [rows])
-  const boxes = customers?.reduce((t, c) => t + c.containers, 0) ?? 0
-  const top = customers?.[0]?.containers || 1
-  const n = (type: string) => live?.filter((b) => b.type === type).length ?? 0
+  const top = customers?.[0]?.teu || 1
   return (
-    <div className="grid gap-2.5 md:gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.9fr)]" data-testid="simple-cards">
+    <div className="grid gap-2.5 md:gap-3 lg:grid-cols-2" data-testid="simple-cards">
       <Card className="min-w-0">
-        <button type="button" onClick={onOpenBookings} disabled={!live} data-testid="simple-open"
-          className="flex h-full w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-accent-tint lg:flex-col lg:items-start lg:gap-1 lg:py-4">
-          <span className="text-[14px] font-semibold text-text">Open bookings</span>
-          <span className="text-[26px] font-bold leading-none tabular-nums text-text lg:mt-2 lg:text-[40px]">{live ? live.length : '–'}</span>
-          <span className="ml-auto flex items-center gap-1 text-[12.5px] text-text-muted lg:ml-0 lg:mt-1">{live ? `${n('Import')} import · ${n('Export')} export` : ''}<ChevronRight size={14} aria-hidden="true" /></span>
-        </button>
-      </Card>
-
-      <Card className="min-w-0">
-        <div className="px-4 py-2.5 lg:py-3.5" data-testid="simple-containers">
-          <p className="flex items-baseline justify-between gap-2"><span className="text-[14px] font-semibold text-text">Containers per customer</span>
-            {customers && <span className="whitespace-nowrap text-[12.5px] text-text-muted"><b className="tabular-nums text-text">{boxes}</b> on open bookings</span>}</p>
+        <div className="px-4 py-2.5 lg:py-3.5" data-testid="simple-teu">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <p className="text-[14px] font-semibold text-text">TEUs per customer</p>
+            {t && <p className="whitespace-nowrap text-[12.5px] text-text-muted max-md:ml-auto"><b className="tabular-nums text-text">{t.teu}</b> TEU {month ? `in ${monthName(month)}` : 'overall'}</p>}
+            <div className="max-md:w-full md:ml-auto"><PeriodPick value={month} months={months} onChange={setPicked} /></div>
+          </div>
           {!customers ? <div className="mt-2 space-y-2"><Skel h={16} /><Skel h={16} /><Skel h={16} /></div>
-            : !customers.length ? <p className="mt-2 text-[13px] text-text-muted">No open booking.</p> : (
+            : !customers.length ? <p className="mt-2 text-[13px] text-text-muted">No booking yet.</p> : (
               <>
-                <ul className={`mt-1 ${all ? 'max-h-[18rem] overflow-y-auto' : ''}`}>
+                <ul className={`mt-1.5 ${all ? 'max-h-[18rem] overflow-y-auto' : ''}`}>
                   {(all ? customers : customers.slice(0, 5)).map((c, i) => (
                     <li key={c.key || '-'} className={!all && i > 2 ? 'max-lg:hidden' : ''}>
-                      <button type="button" onClick={() => onCustomer(c.key)} title={`${c.name}: ${plural(c.bookings, 'open booking')}`}
+                      <button type="button" onClick={() => onCustomer(c.key, month)} title={`${c.name}: ${plural(c.bookings, 'booking')}`}
                         className="relative flex max-md:!min-h-[32px] w-full items-center gap-2 rounded-chip px-2 py-1 text-left text-[13px] hover:bg-accent-tint">
-                        <span aria-hidden="true" className="absolute inset-y-0.5 left-0 rounded-chip bg-accent-tint" style={{ width: `${Math.max(2, (c.containers / top) * 100)}%` }} />
+                        <span aria-hidden="true" className="absolute inset-y-0.5 left-0 rounded-chip bg-accent-tint" style={{ width: `${Math.max(2, (c.teu / top) * 100)}%` }} />
                         <span className="relative min-w-0 flex-1 truncate text-text">{c.name}</span>
-                        <span className="relative font-semibold tabular-nums text-text">{c.containers}</span>
+                        <span className="relative font-semibold tabular-nums text-text">{c.teu}</span>
                       </button>
                     </li>
                   ))}
                 </ul>
                 {customers.length > 3 && <button type="button" className={`mt-0.5 px-2 max-md:!min-h-[32px] text-[12.5px] font-semibold text-accent hover:underline ${customers.length <= 5 ? 'lg:hidden' : ''}`} onClick={() => setAll(!all)}>
                   {all ? 'Show fewer' : `All ${customers.length} customers`}</button>}
+                {t.unsized > 0 && <p className="mt-0.5 px-2 text-[12px] text-text-muted">{plural(t.unsized, 'container')} with no size on the booking, not in the TEU.</p>}
               </>
             )}
         </div>

@@ -8,7 +8,7 @@ import { AgentRatesSection } from '../ff/AgentRatesSection'
 import { arrivingThisWeek, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, notUpdated7, sailingThisWeek, type OpsBooking } from './data'
 import { fmtDay, isoDay, plural } from './format'
 import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
-import { NO_FILTERS, SIMPLE_SORTS, bookingDate, countFilters, filterBookings, findsBooking, sortBookings, type SimpleFilters, type SimpleSort } from '../../lib/simpleBookings'
+import { NO_FILTERS, SIMPLE_SORTS, bookingDate, countFilters, countsForTeu, filterBookings, findsBooking, monthName, sortBookings, type SimpleFilters, type SimpleSort } from '../../lib/simpleBookings'
 import { entrySet, useBackState } from '../../lib/backState'
 import { loadBlPending } from '../../lib/blPending'
 import { loadReleaseHold } from '../../lib/releaseHold'
@@ -22,7 +22,7 @@ import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
  * Bookings for a person on the simple view (Siddharth, 22 Dec, for the MD): "his bookings should only have a list of bookings, rows - Booking
  * date, Customer, shipper, line, agent, POL ETD, POD ETA and at last a button for Rates ( he should be able to add/see the existing Buy Sell And
  * incentive), he doesnt need to see anthing else in the bookings". The booking number sits under the date so a row can be told apart.
- * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Over the list sit three
+ * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Over the list sit two
  * cards (SimpleBookingCards); they step aside while a search, a filter or a link narrows the list. Sort and the filters (SimpleBookingFilters,
  * Siddharth, 22 Dec) work together with the search, and Back returns to the list as it was left.
  *
@@ -87,7 +87,8 @@ export function SimpleBookings() {
   // where the person came from: one booking, or a list a number on Home or Reports counted
   const one = params.get('booking')
   const stage = params.get('stage')
-  const customer = params.get('customer') // from the containers card: that customer's open bookings
+  const customer = params.get('customer') // from the TEU card: the bookings it counted for that customer, of one month or overall
+  const month = params.get('month') ?? ''
   const view = params.get('kpi') === 'report' ? 'report' : params.get('view') ?? ''
   const [ids, setIds] = useState<Set<string> | null>(null)
   useEffect(() => {
@@ -104,9 +105,9 @@ export function SimpleBookings() {
     if (one) { const hit = out.filter((b) => b.id === one || b.ref === one); return hit }
     if (ids) out = out.filter((b) => ids.has(b.id))
     if (stage) out = out.filter((b) => isLive(b) && chipOf(b).kind === stage)
-    if (customer !== null) out = out.filter((b) => isLive(b) && b.customerKey === customer)
+    if (customer !== null) out = out.filter((b) => b.customerKey === customer && countsForTeu({ cancelled: b.cancelled, month: isoDay(b.bookedOn)?.slice(0, 7) ?? '' }, month))
     return out
-  }, [rows, one, ids, stage, customer])
+  }, [rows, one, ids, stage, customer, month])
   const found = useMemo(() => scoped.filter((b) => findsBooking(b, q)), [scoped, q])
   const list = useMemo(() => sortBookings(filterBookings(found, filters), sort), [found, filters, sort])
   const nFilters = countFilters(filters)
@@ -115,7 +116,7 @@ export function SimpleBookings() {
   const pickSort = (v: SimpleSort) => { entrySet('sort.simple-bookings', null); setTableKey((k) => k + 1); setSort(v) }
   const scopeText = !rows ? '' : one ? (scoped.length ? `Showing booking ${scoped[0].ref}` : 'That booking is not on this list')
     : ids ? `Showing: ${view === 'report' ? readReportIds()?.label ?? 'From Reports' : VIEW_LABEL[view]}` : stage ? 'Showing the bookings at one stage'
-      : customer !== null ? `Showing: open bookings of ${scoped[0]?.customer || 'this customer'}` : ''
+      : customer !== null ? `Showing: bookings of ${scoped[0]?.customer || 'this customer'}${month ? `, ${monthName(month)}` : ''}` : ''
   const cards = !scopeText && !q.trim() && !nFilters && !one && !view && !stage
   const showAll = () => { setParams({}, { replace: true }); setQ(''); setFilters(NO_FILTERS) }
 
@@ -178,7 +179,7 @@ export function SimpleBookings() {
       </div>
       <SimpleBookingFilters rows={found} value={filters} onChange={pickFilters} sort={sort} onSort={pickSort} open={showFilters} />
       {cards && <SimpleBookingCards rows={rows} onBooking={(b) => open(b, true)}
-        onOpenBookings={() => setParams({ view: 'open' })} onCustomer={(c) => setParams({ customer: c })} />}
+        onCustomer={(c, m) => setParams({ customer: c, ...(m ? { month: m } : {}) })} />}
       {nFilters > 0 && rows && (
         <p className="flex items-center gap-3 px-1 text-[13px] text-text-muted" data-testid="simple-filtered">{plural(list.length, 'booking')} with {plural(nFilters, 'filter')}
           <button type="button" className="ops-link ml-auto md:hidden" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button></p>

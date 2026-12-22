@@ -9,6 +9,8 @@ import {
 import { Bars, EXPORT_COLOR, IMPORT_COLOR, Panel, RankBars, Tile, TopCards, Trend, VIZ } from './Charts'
 import { ReportTable, type Col } from './ReportTable'
 import { useOpenBookings } from './openBookings'
+import { PeriodPick } from '../../ops/PeriodPick'
+import { useBackState } from '../../../lib/backState'
 
 /**
  * The ready-made operations reports. Every one counts bookings, containers and TEU only: no buy, sell, profit, rebate or invoice
@@ -52,7 +54,13 @@ const TEU_NOTE = 'By booking date (the booking request date, else the day the bo
  * Overview (final decisions): the Owner view and Volume tabs in one. Tiles compare with the same months last year once last year
  * has bookings, and with last month until then; each tile opens the bookings it counts. TEU month by month is stacked bars.
  */
-export function OwnerView({ rows, scope, onCustomer, onLanes, onSeeAllCustomers }: { rows: OpsRow[]; scope: Scope; onCustomer: (c: string) => void; onLanes?: () => void; onSeeAllCustomers?: () => void }) {
+export function OwnerView({ rows, scope, onCustomer, onLanes, onSeeAllCustomers, byMonthPick }: {
+  rows: OpsRow[]; scope: Scope; onLanes?: () => void
+  /** `month` (YYYY-MM) when the customers card shows one month, so the next page opens on the same figures. */
+  onCustomer: (c: string, month?: string) => void; onSeeAllCustomers?: (month?: string) => void
+  /** RKS (Siddharth, 22 Dec: "an option for monthly and overall wherever tues per customer is overall"): the choice on the customers card. */
+  byMonthPick?: boolean
+}) {
   const open = useOpenBookings()
   const fyRows = useMemo(() => scoped(rows, scope), [rows, scope])
   const prevRows = useMemo(() => scoped(rows, { ...scope, fy: scope.fy - 1, fromMonth: shiftYear(scope.fromMonth), toMonth: shiftYear(scope.toMonth) }), [rows, scope])
@@ -74,7 +82,12 @@ export function OwnerView({ rows, scope, onCustomer, onLanes, onSeeAllCustomers 
     : prevM[key] ? `This month ${fmtNum(nowM[key])}, ${pct(nowM[key], prevM[key])} on last month` : `This month ${fmtNum(nowM[key])}, none last month`
   const mtdRows = fyRows.filter((r) => r.month === thisMonth)
   const mtd = totalsOf(mtdRows)
-  const allCustomers = sortBy(groupRows(fyRows, ['customer']), (g) => g.teu, true)
+  // the customers card alone can show one month of the year and filters chosen above; everything else on the page stays as it is
+  const [picked, setPicked] = useBackState('reports.customerMonth', '')
+  const custMonths = [...new Set(fyRows.map((r) => r.month))].sort().reverse()
+  const custMonth = byMonthPick && custMonths.includes(picked) ? picked : ''
+  const custRows = custMonth ? fyRows.filter((r) => r.month === custMonth) : fyRows
+  const allCustomers = sortBy(groupRows(custRows, ['customer']), (g) => g.teu, true)
   const customers = allCustomers.slice(0, 5).map((g) => ({ label: g.label, teu: g.teu, bookings: g.bookings, importTeu: g.importTeu, exportTeu: g.exportTeu }))
   const lanes = sortBy(groupRows(fyRows, ['lane']), (g) => g.teu, true).map((g) => ({ label: g.label, value: g.teu, sub: `${nBookings(g.bookings)}` }))
   const handling = (['Active', 'On hold', 'Closed', 'Cancelled'] as HandlingStatus[]).map((h) => ({ h, list: fyRows.filter((r) => r.handling === h) }))
@@ -90,8 +103,11 @@ export function OwnerView({ rows, scope, onCustomer, onLanes, onSeeAllCustomers 
         <Tile label="Export TEU" value={t.exportTeu} color={EXPORT_COLOR} sub={`${fmtNum(t.exports)} export bookings · ${change('exportTeu')}`} onClick={() => open(exp, `Export bookings ${fyLabel(scope.fy)}`)} />
         <Tile label="This month so far" value={`${fmtNum(mtd.teu)} TEU`} color={VIZ[3]} sub={`${nBookings(mtd.bookings)} · ${fmtNum(active.length)} open jobs now`} onClick={() => open(mtdRows, 'Bookings this month')} />
       </div>
-      <Panel title="Top customers by TEU" right={onSeeAllCustomers && allCustomers.length > 5 ? <button type="button" onClick={onSeeAllCustomers} className="text-[12px] font-medium text-accent hover:underline">See all {fmtNum(allCustomers.length)}</button> : undefined}>
-        <TopCards items={customers} onPick={onCustomer} totalTeu={t.teu} />
+      <Panel title="Top customers by TEU" right={<>
+        {byMonthPick && <PeriodPick value={custMonth} months={custMonths} onChange={setPicked} />}
+        {onSeeAllCustomers && allCustomers.length > 5 && <button type="button" onClick={() => onSeeAllCustomers(custMonth || undefined)} className="text-[12px] font-medium text-accent hover:underline">See all {fmtNum(allCustomers.length)}</button>}
+      </>}>
+        <TopCards items={customers} onPick={(c) => onCustomer(c, custMonth || undefined)} totalTeu={custMonth ? totalsOf(custRows).teu : t.teu} />
         {customers.length === 0 && <p className="py-6 text-center text-[12px] text-text-muted">No bookings in this choice.</p>}
       </Panel>
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">

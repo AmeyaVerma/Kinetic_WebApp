@@ -6,6 +6,7 @@ import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
 import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
 import { onBoard } from '../../lib/onBoard'
+import { teuOfBooking } from '../reports/ops/teu'
 
 /**
  * T2 data: the rows behind Home, Bookings, Tracker, Free days and DSR. No money column is ever selected here
@@ -48,6 +49,9 @@ export interface OpsBooking {
   etd: string | null
   eta: string | null
   containers: number
+  /** TEU by the rule Reports uses (reports/ops/teu.ts), and the containers left out of it because no size is known anywhere. */
+  teu: number
+  unsized: number
   containerNos: string[]
   /** Siddharth 56: "8 × 40'RF, 2 × 20'GP" from the container rows, else the booking's own size and type (one shared formatter). */
   sizeType: string
@@ -110,7 +114,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
-    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, containerNos: [], sizeType: containerBreakdown({ count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }),
+    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, teu: 0, unsized: 0, containerNos: [], sizeType: containerBreakdown({ count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }),
     stage: plainStepName(s(r.lc_stage)), closed: !!r.lc_closed || !!r.closed_at, lastAt: (r.lc_last_at ?? null) as string | null, lastStep: r.lc_last_step ? plainStepName(s(r.lc_last_step)) : null,
     lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: r.lc_next ? plainStepName(s(r.lc_next)) : null,
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
@@ -146,7 +150,7 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   if (res.error) throw new Error(res.error.message)
   const raws = (res.data as unknown as Record<string, unknown>[]) ?? []
   const rows = raws.map(toBooking)
-  const rawRow = new Map(raws.map((r) => [s(r.id), { size: s(r.size_of_container), type: s(r.container_type) }]))
+  const rawRow = new Map(raws.map((r) => [s(r.id), { count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }]))
   // one spelling per customer (section 10: the same name in different capitals shows once)
   const spell = new Map<string, string>()
   for (const b of rows) if (b.customerKey) spell.set(b.customerKey, spell.has(b.customerKey) ? pickSpelling(spell.get(b.customerKey)!, b.customer) : b.customer)
@@ -189,10 +193,11 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   }
   void ids
   for (const b of rows) {
-    const list = byId.get(b.id)
+    const list = byId.get(b.id), raw = rawRow.get(b.id)
+    const t = teuOfBooking({ rows: (typesById.get(b.id) ?? []).map((x) => ({ t: x ?? '', n: 1 })), count: raw?.count, size: raw?.size, type: raw?.type })
+    b.teu = t.teu; b.unsized = t.unsized
     if (list) {
       b.containerNos = list.filter(Boolean); b.containers = list.length || b.containers
-      const raw = rawRow.get(b.id)
       b.sizeType = containerBreakdown({ count: b.containers, types: groupTypes(typesById.get(b.id) ?? []), size: raw?.size, type: raw?.type })
     }
   }

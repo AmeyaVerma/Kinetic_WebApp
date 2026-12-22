@@ -22,18 +22,30 @@ export function findsBooking(b: Findable, query: string): boolean {
 /** The booking date: the day the booking request came in (Lifecycle step 1), else the day the booking was added. */
 export const bookingDate = (requestDate: string | null | undefined, created: string): string => (requestDate || created || '')
 
-export interface CustomerBoxes { key: string; name: string; containers: number; bookings: number }
-/** Containers per customer on the bookings given (Siddharth, 22 Dec: "total no of containers per customer"), most first. The caller passes open
-    bookings only. A booking counts the containers added to it, or the number typed on it while none is added. */
-export function containersByCustomer(rows: Pick<OpsBooking, 'customer' | 'customerKey' | 'containers'>[]): CustomerBoxes[] {
-  const by = new Map<string, CustomerBoxes>()
+export interface CustomerTeu { key: string; name: string; teu: number; bookings: number }
+/**
+ * TEUs per customer (Siddharth, 22 Dec: "add an option for monthly and overall wherever tues per customer is overall"), most first. `month` is
+ * '' for overall or YYYY-MM for the bookings of one month, by booking date. Open and closed bookings both count, so the months add up to
+ * overall and a past month does not shrink when its bookings close. A cancelled booking does not count.
+ */
+export type TeuRow = Pick<OpsBooking, 'customer' | 'customerKey' | 'teu' | 'unsized' | 'cancelled'> & { month: string }
+export const countsForTeu = (b: Pick<TeuRow, 'cancelled' | 'month'>, month: string): boolean => !b.cancelled && (!month || b.month === month)
+export function teuByCustomer(rows: TeuRow[], month = ''): { customers: CustomerTeu[]; teu: number; unsized: number } {
+  const by = new Map<string, CustomerTeu>()
+  let unsized = 0
   for (const b of rows) {
-    const g = by.get(b.customerKey) ?? { key: b.customerKey, name: b.customer || 'No customer', containers: 0, bookings: 0 }
-    g.containers += b.containers; g.bookings++
+    if (!countsForTeu(b, month)) continue
+    const g = by.get(b.customerKey) ?? { key: b.customerKey, name: b.customer || 'No customer', teu: 0, bookings: 0 }
+    g.teu += b.teu; g.bookings++; unsized += b.unsized
     by.set(b.customerKey, g)
   }
-  return [...by.values()].sort((a, b) => b.containers - a.containers || b.bookings - a.bookings || a.name.localeCompare(b.name))
+  const customers = [...by.values()].sort((a, b) => b.teu - a.teu || b.bookings - a.bookings || a.name.localeCompare(b.name))
+  return { customers, teu: customers.reduce((n, c) => n + c.teu, 0), unsized }
 }
+/** The months that hold a booking, newest first. */
+export const monthsOf = (rows: { month: string }[]): string[] => [...new Set(rows.map((r) => r.month).filter(Boolean))].sort().reverse()
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const monthName = (ym: string): string => (/^\d{4}-(0[1-9]|1[0-2])$/.test(ym) ? `${MON[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}` : ym)
 
 /**
  * Filters on the simple list (Siddharth, 22 Dec: "add these filters in capt khuranas bookings"): the full list's Import/Export, Customer, Shipper,

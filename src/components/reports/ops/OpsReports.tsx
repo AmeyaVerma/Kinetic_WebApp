@@ -92,7 +92,8 @@ export function OpsReports() {
   const fyOptions = [0, 1, 2].map((i) => currentFyStart() - i)
   const monthOptions = fyMonths(scope.fy)
   const anyFilter = !!(scope.direction || scope.customer || scope.agent || scope.line || scope.pol || scope.pod || scope.fromMonth || scope.toMonth)
-  const pickCustomer = (c: string) => { setScope((s) => ({ ...s, customer: c })); if (view === 'overview') go('customers') }
+  const toMonth = (s: Scope, m?: string): Scope => (m ? { ...s, fromMonth: m, toMonth: m } : s)
+  const pickCustomer = (c: string, m?: string) => { setScope((s) => toMonth({ ...s, customer: c }, m)); if (view === 'overview') go('customers') }
 
   if (!canSee) {
     return (
@@ -170,7 +171,8 @@ export function OpsReports() {
       {!['group', 'nvocc', 'mnr'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>
-          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} onSeeAllCustomers={() => go('customers')} />}
+          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} byMonthPick={rksOnly}
+            onSeeAllCustomers={(m) => { setScope((s) => toMonth(s, m)); go('customers') }} />}
           {view === 'lanes' && <ByFieldReport rows={data.rows} scope={scope} field="lane" title="Lane" color={VIZ[2]} mom={mom} onMom={setMom} />}
           {view === 'customers' && <ByFieldReport rows={data.rows} scope={scope} field="customer" title="Customer" color={VIZ[0]} onCustomer={pickCustomer} mom={mom} onMom={setMom} />}
           {view === 'agents' && <ByFieldReport rows={data.rows} scope={scope} field="agent" title="Agent" color={VIZ[6]} mom={mom} onMom={setMom} />}

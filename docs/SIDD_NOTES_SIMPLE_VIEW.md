@@ -56,11 +56,25 @@ SQL: `2650_rks_simple_view.sql`, `2650_proof.sql`, undo `2650_undo.sql`.
 - MNR (`icdOnly` only): route blocks with counts to press and one card per container with the dates that are set, in place of two wide tables.
   Status chips scroll sideways, filters sit two by two. Everyone else's pendency report is unchanged.
 
-## Three cards over the list (his words, 22 Dec: "let his cards show, open bookings, total no of containers per customer, and recent 5 bookings card so he can open")
-`SimpleBookingCards.tsx`. Open = not closed and not cancelled. Containers are counted on open bookings only: the containers added to a booking, or
-the number typed on it while none is added. Top five customers (three on a phone), the rest behind "All n customers"; a customer opens that
-customer's open bookings (`?customer=`). A recent booking opens its details over its rates. The cards step aside while a search or a link
-narrows the list.
+## Two cards over the list: TEUs per customer and Recent bookings
+His words, 22 Dec: "let his cards show, open bookings, total no of containers per customer, and recent 5 bookings card so he can open"; then the same
+morning "remove the open bookings, move teus per customer to bookings, add an option for monthly and overall wherever tues per customer is overall".
+`SimpleBookingCards.tsx`, counted by `teuByCustomer` in `lib/simpleBookings.ts`. The Open bookings card is gone and TEUs per customer stands in its place.
+- TEU, not containers: the rule Reports uses (`reports/ops/teu.ts`, 20 ft = 1, 40 and 45 ft = 2), set on every booking by `loadBookings` (`teu`, `unsized`).
+- Monthly or Overall (`PeriodPick.tsx`). A booking's month is its booking date: Lifecycle step 1, else the day it was added.
+- Overall is every booking on the ERP, open and closed, not cancelled. Before this the card counted open bookings only; with months that would shrink a past
+  month each time a booking closes, and the months would not add up. 22 Dec live: 339 overall (59 bookings), of which 294 on the 53 open ones.
+- A customer opens the bookings counted (`?customer=`, and `?month=` for one month). Back keeps the choice (`useBackState`).
+Top five customers (three on a phone), the rest behind "All n customers". A recent booking opens its details over its rates. The cards step aside
+while a search, a filter or a link narrows the list.
+
+### Where else TEUs per customer shows in RKS
+| Place | Monthly and overall |
+|---|---|
+| Reports > Overview, Top customers by TEU | New: the same choice on that card, RKS only. Overall is the financial year chosen above. A customer or See all opens Customers on that month |
+| Reports > Customers | Had it: Year totals or Month on month, and From / To month |
+| Reports > Report builder | Had it: date range, and Month as a field |
+| Finance > Reports > Customer profitability, GP per TEU by customer; Finance > Sales by customer | Had it: the period box (this month, last month, year, own dates) |
 
 ## Needs you today (his words: "should only get invoicing approvals on needs you today, also if a freight invoice is not made and sent in time(11days before)")
 `lib/simpleTodo.ts`: invoices waiting for his approval (0 and nothing asked until the approvals page is in the app) and freight invoices not sent
@@ -82,7 +96,7 @@ Phone push notifications are sent by the server by each person's own notificatio
 Sort, All / Import / Export, Customer, Shipper, POL and POD (`SimpleBookingFilters.tsx`, rules in `lib/simpleBookings.ts`). The full list's own
 controls (`OpsFilterBar`), several choices each, every filter and the search together; counts follow the other filters. View and Columns stay off:
 they belong to the staff list. On a computer they are one line under the search. On a phone a Filters button beside the search opens two rows and
-shows how many are on, so the list starts where it did. The three cards step aside while a filter is on. Back returns to the list as it was left
+shows how many are on, so the list starts where it did. The cards step aside while a filter is on. Back returns to the list as it was left
 (`useBackState`); a fresh open from the menu starts with no filter. "Newest" and "Oldest" go by booking date, the date the list shows.
 
 ## Full Bookings list on a phone: the View box ran past the card (Siddharth, 22 Dec: "Yes, fix it")
