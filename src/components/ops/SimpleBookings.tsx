@@ -15,15 +15,15 @@ import { loadReleaseHold } from '../../lib/releaseHold'
 import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { readReportIds } from '../reports/ops/openBookings'
 import { loadFreightDue } from '../finance/FreightNotRaised'
-import { SimpleBookingCards } from './SimpleBookingCards'
+import { SimpleRecentBookings } from './SimpleRecentBookings'
 import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
 
 /**
  * Bookings for a person on the simple view (Siddharth, 22 Dec, for the MD): "his bookings should only have a list of bookings, rows - Booking
  * date, Customer, shipper, line, agent, POL ETD, POD ETA and at last a button for Rates ( he should be able to add/see the existing Buy Sell And
  * incentive), he doesnt need to see anthing else in the bookings". The booking number sits under the date so a row can be told apart.
- * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Over the list sit two
- * cards (SimpleBookingCards); they step aside while a search, a filter or a link narrows the list. Sort and the filters (SimpleBookingFilters,
+ * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Over the list sit the
+ * last five bookings (SimpleRecentBookings); they step aside while a search, a filter or a link narrows the list. Sort and the filters (SimpleBookingFilters,
  * Siddharth, 22 Dec) work together with the search, and Back returns to the list as it was left.
  *
  * Links from Home and Reports (?view=, ?stage=, ?kpi=report) still open exactly the bookings they counted, and a link to one booking
@@ -87,7 +87,7 @@ export function SimpleBookings() {
   // where the person came from: one booking, or a list a number on Home or Reports counted
   const one = params.get('booking')
   const stage = params.get('stage')
-  const customer = params.get('customer') // from the TEU card: the bookings it counted for that customer, of one month or overall
+  const customer = params.get('customer') // from TEUs per customer on MNR: the bookings it counted for that customer, of one month or overall
   const month = params.get('month') ?? ''
   const view = params.get('kpi') === 'report' ? 'report' : params.get('view') ?? ''
   const [ids, setIds] = useState<Set<string> | null>(null)
@@ -117,7 +117,7 @@ export function SimpleBookings() {
   const scopeText = !rows ? '' : one ? (scoped.length ? `Showing booking ${scoped[0].ref}` : 'That booking is not on this list')
     : ids ? `Showing: ${view === 'report' ? readReportIds()?.label ?? 'From Reports' : VIEW_LABEL[view]}` : stage ? 'Showing the bookings at one stage'
       : customer !== null ? `Showing: bookings of ${scoped[0]?.customer || 'this customer'}${month ? `, ${monthName(month)}` : ''}` : ''
-  const cards = !scopeText && !q.trim() && !nFilters && !one && !view && !stage
+  const recent = !scopeText && !q.trim() && !nFilters && !one && !view && !stage
   const showAll = () => { setParams({}, { replace: true }); setQ(''); setFilters(NO_FILTERS) }
 
   const open = (b: Row, withDetails = false) => { setDirty(false); setDetails(withDetails); setRates(b) }
@@ -178,8 +178,7 @@ export function SimpleBookings() {
         <FiltersButton open={showFilters} n={nFilters} onClick={() => setShowFilters((v) => !v)} />
       </div>
       <SimpleBookingFilters rows={found} value={filters} onChange={pickFilters} sort={sort} onSort={pickSort} open={showFilters} />
-      {cards && <SimpleBookingCards rows={rows} onBooking={(b) => open(b, true)}
-        onCustomer={(c, m) => setParams({ customer: c, ...(m ? { month: m } : {}) })} />}
+      {recent && <SimpleRecentBookings rows={rows} onBooking={(b) => open(b, true)} />}
       {nFilters > 0 && rows && (
         <p className="flex items-center gap-3 px-1 text-[13px] text-text-muted" data-testid="simple-filtered">{plural(list.length, 'booking')} with {plural(nFilters, 'filter')}
           <button type="button" className="ops-link ml-auto md:hidden" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button></p>

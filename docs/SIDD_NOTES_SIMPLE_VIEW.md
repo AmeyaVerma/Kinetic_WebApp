@@ -23,7 +23,7 @@ MNR and the menu went live first, on his "Put it live" for those two (22 Dec, 4e
 - **Rates**: `AgentRatesSection simple`: Sell, Buy and Incentive per container type. Same load, same `save_agent_rates`, one record. Payable to
   line and the rebate go back unchanged. The Buy check (Payable to line - Rebate) still shows and never blocks. Other customer charge lines
   (`ff_rate_lines`) are not in this window.
-- **MNR** (`SimpleMnrPage.tsx`): TEU cards and `MnrPendencyReport icdOnly` (Ameya's report of 19 Dec, only routes going on to another place).
+- **MNR** (`SimpleMnrPage.tsx`): TEU cards, TEUs per customer and `MnrPendencyReport icdOnly` (Ameya's report of 19 Dec, only routes going on to another place).
 - **Menu** (`simpleNav`): Home, Bookings, MNR, Invoicing, Reports, Finance. Nothing else (see "Staff work off his pages").
   Invoicing opens `/invoice-approvals` when the app has that page, else `/accounts`. An old Inbox link opens the same place.
 
@@ -56,17 +56,18 @@ SQL: `2650_rks_simple_view.sql`, `2650_proof.sql`, undo `2650_undo.sql`.
 - MNR (`icdOnly` only): route blocks with counts to press and one card per container with the dates that are set, in place of two wide tables.
   Status chips scroll sideways, filters sit two by two. Everyone else's pendency report is unchanged.
 
-## Two cards over the list: TEUs per customer and Recent bookings
-His words, 22 Dec: "let his cards show, open bookings, total no of containers per customer, and recent 5 bookings card so he can open"; then the same
-morning "remove the open bookings, move teus per customer to bookings, add an option for monthly and overall wherever tues per customer is overall".
-`SimpleBookingCards.tsx`, counted by `teuByCustomer` in `lib/simpleBookings.ts`. The Open bookings card is gone and TEUs per customer stands in its place.
-- TEU, not containers: the rule Reports uses (`reports/ops/teu.ts`, 20 ft = 1, 40 and 45 ft = 2), set on every booking by `loadBookings` (`teu`, `unsized`).
+## Recent bookings over the list, TEUs per customer on MNR
+His words, 22 Dec: "let his cards show, open bookings, total no of containers per customer, and recent 5 bookings card so he can open"; then "remove the
+open bookings, move teus per customer to bookings, add an option for monthly and overall wherever tues per customer is overall"; then "actually move
+teus per customer to mnr". So Bookings keeps the last five bookings only (`SimpleRecentBookings.tsx`, one row; a phone scrolls it sideways) and the
+Open bookings card is gone. A recent booking opens its details over its rates; the row steps aside while a search, a filter or a link narrows the list.
+`CustomerTeuCard.tsx` stands on his MNR page beside the Nhava Sheva and ICD totals, counted by `teuByCustomer` in `lib/simpleBookings.ts`:
+- TEU by the rule Reports uses (`reports/ops/teu.ts`, 20 ft = 1, 40 and 45 ft = 2), set on every booking by `loadBookings` (`teu`, `unsized`).
 - Monthly or Overall (`PeriodPick.tsx`). A booking's month is its booking date: Lifecycle step 1, else the day it was added.
-- Overall is every booking on the ERP, open and closed, not cancelled. Before this the card counted open bookings only; with months that would shrink a past
-  month each time a booking closes, and the months would not add up. 22 Dec live: 339 overall (59 bookings), of which 294 on the 53 open ones.
-- A customer opens the bookings counted (`?customer=`, and `?month=` for one month). Back keeps the choice (`useBackState`).
-Top five customers (three on a phone), the rest behind "All n customers". A recent booking opens its details over its rates. The cards step aside
-while a search, a filter or a link narrows the list.
+- Overall is every booking on the ERP, open and closed, not cancelled. Counting open ones only would shrink a past month each time a booking closes.
+- A customer opens the bookings counted, on Bookings (`?customer=`, and `?month=` for one month). Back returns to MNR with the same choice.
+It counts more than the two totals beside it, so the card says so. Live, 22 Dec, read only: Nhava Sheva 124 + ICD 150 + other ports 13 (not shown)
+= 287 TEU of imports on open bookings; + 7 exports = 294 open; + 45 on 6 closed bookings = 339 overall.
 
 ### Where else TEUs per customer shows in RKS
 | Place | Monthly and overall |
@@ -96,7 +97,7 @@ Phone push notifications are sent by the server by each person's own notificatio
 Sort, All / Import / Export, Customer, Shipper, POL and POD (`SimpleBookingFilters.tsx`, rules in `lib/simpleBookings.ts`). The full list's own
 controls (`OpsFilterBar`), several choices each, every filter and the search together; counts follow the other filters. View and Columns stay off:
 they belong to the staff list. On a computer they are one line under the search. On a phone a Filters button beside the search opens two rows and
-shows how many are on, so the list starts where it did. The cards step aside while a filter is on. Back returns to the list as it was left
+shows how many are on, so the list starts where it did. Recent bookings steps aside while a filter is on. Back returns to the list as it was left
 (`useBackState`); a fresh open from the menu starts with no filter. "Newest" and "Oldest" go by booking date, the date the list shows.
 
 ## Full Bookings list on a phone: the View box ran past the card (Siddharth, 22 Dec: "Yes, fix it")

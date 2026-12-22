@@ -8,11 +8,13 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { SplitBar } from '../../components/ui/rksCards'
 import { Bk, bkDate, todayIst } from '../../components/rks-booking/ui'
 import { MnrLoading, MnrPanel } from '../../components/rks-booking/mnrUi'
+import { CustomerTeuCard } from '../../components/ops/CustomerTeuCard'
 import { MnrPendencyReport } from '../../components/rks-booking/MnrPendencyReport'
 
 /**
  * MNR for a person on the simple view (Siddharth, 22 Dec, for the MD): "mnr mai he just needs to see the ICD pendancy report, total teus for
- * Nhava Sheva and for ICD". Two TEU totals on top (lib/portTeu.ts), then the pendency report of Reports > MNR, ICD routes only.
+ * Nhava Sheva and for ICD". Two TEU totals on top (lib/portTeu.ts) with TEUs per customer
+ * beside them (his words later that day: "actually move teus per customer to mnr"), then the pendency report of Reports > MNR, ICD routes only.
  * For reading: dates are set on the usual MNR page by the MNR team.
  */
 const STAGES: { key: TeuStage; tone: 'a' | 'b' | 'danger' | 'muted' | 'ok'; port: string; icd: string }[] = [
@@ -58,11 +60,12 @@ export function SimpleMnrPage() {
   const teu = useMemo(() => (boxes ? portTeu(boxes, today) : undefined), [boxes, today])
   return (
     <Bk className="space-y-5">
-      <PageHeader title="MNR" subtitle={`Import containers on open bookings, as on ${bkDate(today)}`} />
+      <PageHeader title="MNR" subtitle={`Nhava Sheva and ICD: import containers on open bookings, as on ${bkDate(today)}`} />
       {err ? <p className="text-[13px] text-danger">{err}</p> : <>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
           <TeuCard title="Nhava Sheva" g={teu?.nhava} />
           <TeuCard title="ICD" g={teu?.icd} icd />
+          <CustomerTeuCard className="lg:col-span-2 xl:col-span-1" />
         </div>
         <h2 className="pt-1 text-[16px] font-semibold text-text">ICD pendency report</h2>
         {boxes === null ? <MnrPanel><MnrLoading /></MnrPanel>
