@@ -49,8 +49,8 @@ export function CompanyChooserPage() {
   const [intro] = useState(() => ghost && !still)
   const [settled, setSettled] = useState(false)
   const [clock] = useState(glowClock)
-  useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 900); return () => clearTimeout(t) }, [ghost])
-  useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 1700 : 900); return () => clearTimeout(t) }, [intro])
+  useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 320); return () => clearTimeout(t) }, [ghost])
+  useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 700 : 500); return () => clearTimeout(t) }, [intro])
 
   // the square mark of each company the person belongs to, signed for a short time
   useEffect(() => {
@@ -111,11 +111,11 @@ export function CompanyChooserPage() {
     if (!handing || !flood.current || typeof flood.current.animate !== 'function') return
     const a = flood.current.animate(
       [
-        { clipPath: handing.clip, opacity: 0 },
-        { clipPath: handing.clip, opacity: 1, offset: 0.24 },
+        // Siddharth, 22 Dec (quick and minimal): the colour screen simply fades in over the whole page; the card no longer grows into it
+        { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 0 },
         { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 },
       ],
-      { duration: 820, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' } // UI v2 (22 Dec): a softer ease-out, so the card opens out smoothly,
+      { duration: 280, easing: 'ease-out', fill: 'both' } // UI v2 (22 Dec): a softer ease-out, so the card opens out smoothly,
     )
     return () => a.cancel()
   }, [handing])
@@ -132,7 +132,7 @@ export function CompanyChooserPage() {
     const kind = card.kind === 'rks' || card.kind === 'fedrex' || card.kind === 'kinetic' ? card.kind : null
     if (!kind || still) {
       // the other cards fade (0.3 s) and this one grows a little, then the app opens
-      setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 450)
+      setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 200)
       return
     }
     const r = el.getBoundingClientRect()
@@ -145,7 +145,7 @@ export function CompanyChooserPage() {
         const after = useAuthStore.getState().authError
         if (after && after !== before) { endHandoff(); setHanding(null); setPicked(null) }
       })
-    }, 800)
+    }, 300)
   }
 
   // Left and Right move between the cards (Enter opens the focused one: they are real buttons)
@@ -206,7 +206,7 @@ export function CompanyChooserPage() {
                 aria-disabled={!c.live}
                 onClick={(e) => open(c, e.currentTarget)}
                 className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
-                style={settled ? undefined : { animationDelay: intro ? `${420 + i * 120}ms` : `${i * 100}ms` }}
+                style={settled ? undefined : { animationDelay: intro ? `${140 + i * 50}ms` : `${i * 50}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
                 {/* Siddharth 20 Dec 3:43 PM: "remove the logos from the cards"; the row keeps the lock and the Last used chip */}
