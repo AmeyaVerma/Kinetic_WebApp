@@ -144,6 +144,25 @@ export function agreedText(h: BlRead, hv: string | null | undefined, m: BlRead, 
   }
   return s(hv) ?? s(mv)
 }
+/**
+ * 22 Dec: a voyage as OCR reads it: "I1S645R" for IS645R (a look-alike printed twice), "1S645R" or "IS64SR" (a look-alike for the
+ * letter or digit). Only look-alike slips count: IS645R and IS647E (another voyage) still differ.
+ */
+export function sameVoyage(a: unknown, b: unknown): boolean {
+  const A = tight(a); const B = tight(b)
+  if (!A || !B) return false
+  if (A === B) return true
+  const look = (c: string) => ({ '0': 'O', Q: 'O', D: 'O', '1': 'I', L: 'I', '5': 'S', '8': 'B', '2': 'Z', '6': 'G' } as Record<string, string>)[c] ?? c
+  const f = (v: string) => [...v].map(look).join('')
+  if (f(A) === f(B)) return true
+  if (Math.abs(A.length - B.length) !== 1 || Math.min(A.length, B.length) < 4) return false
+  const [lo, sh] = A.length > B.length ? [A, B] : [B, A]
+  for (let i = 0; i < lo.length; i++) {
+    const nb = (i > 0 && look(lo[i - 1]) === look(lo[i])) || (i + 1 < lo.length && look(lo[i + 1]) === look(lo[i]))
+    if (nb && f(lo.slice(0, i) + lo.slice(i + 1)) === f(sh)) return true
+  }
+  return false
+}
 /** A port name: the first word that names the place ("NHAVA SHEVA, INDIA" and "Nhava Sheva (INNSA)"), or the UN code. */
 export function samePort(a: unknown, b: unknown): boolean {
   if (near(a, b)) return true
@@ -221,7 +240,7 @@ export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: Booking
       row('notify_party', 'Notify party', read.notify_party, b.notifyParty, (x, y) => sameParty(x, y) || (/SAME AS CONSIGNEE/i.test(String(x)) && (/SAME AS CONSIGNEE/i.test(String(y)) || sameParty(y, b.consignee) || sameParty(read.consignee, y))) || (/SAME AS CONSIGNEE/i.test(String(y)) && sameParty(x, b.consignee))),
     ] : []),
     row('vessel', 'Vessel', read.vessel, b.vessel, (x, y) => near(x, y) || printedOn(read, y, 4)),
-    row('voyage', 'Voyage', read.voyage, b.voyage, (x, y) => eqTight(x, y) || printedOn(read, y)),
+    row('voyage', 'Voyage', read.voyage, b.voyage, (x, y) => eqTight(x, y) || sameVoyage(x, y) || printedOn(read, y)),
     row('pol', 'POL', read.pol ?? portOnBl(read, b.pol), b.pol, samePort),
     row('pod', 'POD', read.pod ?? portOnBl(read, b.pod), b.pod, samePort),
     row('fpod', 'FPOD', read.fpod, b.fpod, samePort),
@@ -250,7 +269,7 @@ export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: Booking
 export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
   const rows: CompareRow[] = [
     row('vessel', 'Vessel', h.vessel, m.vessel, (x, y) => near(x, y) || printedOn(h, y, 4) || printedOn(m, x, 4)),
-    row('voyage', 'Voyage', h.voyage, m.voyage, (x, y) => eqTight(x, y) || printedOn(h, y) || printedOn(m, x)),
+    row('voyage', 'Voyage', h.voyage, m.voyage, (x, y) => eqTight(x, y) || sameVoyage(x, y) || printedOn(h, y) || printedOn(m, x)),
     row('pol', 'POL', h.pol ?? portOnBl(h, m.pol), m.pol ?? portOnBl(m, h.pol), samePort),
     row('pod', 'POD', h.pod ?? portOnBl(h, m.pod), m.pod ?? portOnBl(m, h.pod), samePort),
     row('packages', 'Packages', h.packages, m.packages, eqNum),
