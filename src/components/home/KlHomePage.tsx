@@ -193,7 +193,7 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
         </Card>
         <Arriving nv={nv} ff={ff} />
       </div>
-      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-2">
+      <div className={`m-stagger sd-home-grid grid grid-cols-1 gap-3 ${[nv.nvOk && lane.docs, nv.fleetOk && lane.box, nv.nvOk && lane.docs].filter(Boolean).length === 3 ? 'md:grid-cols-2 xl:grid-cols-3' : 'xl:grid-cols-2'}`}>
         {nv.nvOk && lane.docs && <NvStepsCard h={nv} />}
         {nv.fleetOk && lane.box && <FleetByPortCard h={nv} />}
         {nv.nvOk && lane.docs && <CutoffsCard h={nv} />}
