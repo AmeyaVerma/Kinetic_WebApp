@@ -1,0 +1,76 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Calm glass (Siddharth, 22 Dec: "make the ui better, it looks chaotic now, i like frosted glass ... and gradients";
+   his pick: real see-through frosted glass, with gradients, RKS and Kinetic, every page. Fedrex unchanged).
+   Loaded last, so it settles the many earlier layers into one look:
+   1. The page: one soft brand gradient wash behind everything (RKS blue to red, Kinetic teal to blue), so the glass has colour to frost.
+   2. Every card, panel and table box: the same frosted glass (see-through white, blur, light edge, one shadow, one corner size).
+   3. Quieter: the hero ship and route drawing no longer sit over figures and text; one date and text font in tables.
+   4. Kinetic's long menu no longer runs under the search box.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+:root {
+  --cg-radius: 16px;
+  --cg-blur: blur(22px) saturate(165%);
+  --cg-card: linear-gradient(160deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.52));
+  --cg-card-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.62));
+  --cg-edge: rgba(255, 255, 255, 0.75);
+  --cg-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 10px 30px -12px rgba(15, 30, 70, 0.22), 0 2px 6px -2px rgba(15, 30, 70, 0.08);
+  --cg-head: rgba(255, 255, 255, 0.55);
+  --cg-row: rgba(255, 255, 255, 0.35);
+}
+html.dark {
+  --cg-card: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.04));
+  --cg-card-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.06));
+  --cg-edge: rgba(255, 255, 255, 0.14);
+  --cg-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 12px 32px -14px rgba(0, 0, 0, 0.55);
+  --cg-head: rgba(255, 255, 255, 0.05);
+  --cg-row: rgba(255, 255, 255, 0.04);
+}
+
+/* 1. the page: a fixed brand gradient wash; the drifting blobs above it stay, a little stronger so the glass reads */
+html[data-tenant='rks'] body { background: linear-gradient(125deg, #e9effc 0%, #f3f1f8 45%, #f9ecec 100%) fixed; }
+html[data-tenant='kinetic'] body { background: linear-gradient(125deg, #e4f5f2 0%, #eef3f8 50%, #e7eefb 100%) fixed; }
+html.dark[data-tenant='rks'] body { background: linear-gradient(125deg, #0b1430 0%, #121428 50%, #24101a 100%) fixed; }
+html.dark[data-tenant='kinetic'] body { background: linear-gradient(125deg, #062421 0%, #0b1a24 50%, #0c1630 100%) fixed; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) :is(.rks-app, main) { background-color: transparent !important; }
+html[data-tenant='rks']:not(.dark) .rks-app::before { background: radial-gradient(circle, rgba(59, 111, 224, 0.30), rgba(59, 111, 224, 0) 65%); }
+html[data-tenant='rks']:not(.dark) .rks-app::after { background: radial-gradient(circle, rgba(194, 45, 36, 0.22), rgba(194, 45, 36, 0) 65%); }
+html[data-tenant='kinetic']:not(.dark) .rks-app::before { background: radial-gradient(circle, rgba(20, 184, 166, 0.30), rgba(20, 184, 166, 0) 65%); }
+html[data-tenant='kinetic']:not(.dark) .rks-app::after { background: radial-gradient(circle, rgba(37, 99, 235, 0.20), rgba(37, 99, 235, 0) 65%); }
+
+/* 2. one frosted glass for every card, panel and table box in the page (not menus, pop-ups or dialogs, which stay solid to read) */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) main :is(.ops-card, .bk-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface, .rounded-2xl.bg-surface, .rounded-lg.border.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .absolute, .fixed, .rks-hero-slot) *) {
+  background: var(--cg-card) !important;
+  -webkit-backdrop-filter: var(--cg-blur);
+  backdrop-filter: var(--cg-blur);
+  border: 1px solid var(--cg-edge) !important;
+  border-radius: var(--cg-radius) !important;
+  box-shadow: var(--cg-shadow) !important;
+}
+/* inner fills inside a card read as part of the glass, not white blocks */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) main :is(.ops-card, .bk-card, .rounded-card.bg-surface) :is(.bg-surface, .bg-white, .bg-surface-2):not(:is(button, a, input, select, textarea, [role='dialog'] *, .absolute, .fixed)) {
+  background-color: transparent !important;
+}
+/* table heads and row hover: faint glass bands */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) main :is(thead, thead tr, .bg-surface-head) { background-color: var(--cg-head) !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) main tbody tr:hover > * { background-color: var(--cg-row) !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) main :is(table, tbody tr, td, th) { border-color: rgba(120, 130, 160, 0.16) !important; }
+
+/* buttons and fields inside the page: light glass too, one corner size */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) main :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not(:is([role='dialog'] *)) {
+  background-color: rgba(255, 255, 255, 0.6) !important; border-color: rgba(120, 130, 160, 0.28) !important; border-radius: 10px;
+}
+html.dark:is([data-tenant='rks'], [data-tenant='kinetic']) main :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not(:is([role='dialog'] *)) {
+  background-color: rgba(255, 255, 255, 0.06) !important; border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 3. quieter: the hero drawing stays behind, never over the figures; tables use one text font */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) :is(.rk2-hero-art, .kl-hero-art) { opacity: 0.35; }
+@media (max-width: 1599px) { html:is([data-tenant='rks'], [data-tenant='kinetic']) :is(.rk2-hero-art, .kl-hero-art) { display: none; } }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .rks-hero-slot { position: relative; z-index: 1; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) main td :is(.font-mono, .mono):not(:first-child) { font-family: inherit; }
+
+/* 4. Kinetic's long menu: a little tighter, and it scrolls sideways before it ever runs under the search box */
+html[data-tenant='kinetic'] .rks-topnav .rks-mainnav { min-width: 0; flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+html[data-tenant='kinetic'] .rks-topnav .rks-mainnav::-webkit-scrollbar { display: none; }
+html[data-tenant='kinetic'] .rks-topnav .rks-mainnav > * { flex-shrink: 0; }
+html[data-tenant='kinetic'] .rks-topnav .rks-mainnav .rks-nav-link { padding-left: 9px; padding-right: 9px; }

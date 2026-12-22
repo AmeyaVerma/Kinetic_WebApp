@@ -28,6 +28,7 @@ import './styles/rks-v2.css' // RKS UI v2 (Siddharth, 22 Dec): the v2 mockups' d
 import './styles/fedrex-v2.css' // Fedrex UI v2 (Siddharth, 21 Dec): the v2 mockups' design only, no new cards or data; Fedrex only
 import './styles/kinetic-v2.css' // Kinetic UI v2 (Siddharth, 22 Dec): the v2 mockups' design only, no new cards or data; Kinetic only
 import './styles/no-glow.css' // RKS + Fedrex: no glow behind menus, pop-ups and panels (Siddharth, 20 Dec); last so it wins
+import './styles/calm-glass.css' // Calm glass (Siddharth, 22 Dec): see-through frosted cards over a brand gradient, RKS and Kinetic; loaded last
 import App from './App'
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'
