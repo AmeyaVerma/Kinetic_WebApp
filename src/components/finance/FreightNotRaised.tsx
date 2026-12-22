@@ -96,7 +96,7 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
                   <span className="min-w-0">
                     <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
                     <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', r.toEta < 0 ? 'ETA passed' : r.toEta === 0 ? 'arrives today' : `${plural(r.toEta, 'day')} to ETA`].join(' · ')}
+                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', r.toEta < 0 ? 'ETA passed' : r.toEta === 0 ? 'arrives today' : ''].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                   <span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{lateWords(r.late)}</span>
