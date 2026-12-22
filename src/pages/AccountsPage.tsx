@@ -44,7 +44,7 @@ import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
 import { useBackState } from '../lib/backState'
-import { approvalStates, stateLine, type ApprovalState } from '../lib/invoiceApprovals'
+import { approvalStates, type ApprovalState } from '../lib/invoiceApprovals'
 
 /**
  * Accounts (called Invoicing at RKS).
