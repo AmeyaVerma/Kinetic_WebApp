@@ -94,7 +94,7 @@ export function InvoiceApprovalsPage() {
               <Card className="overflow-hidden">
                 {list.length === 0 ? <EmptyState title={empty[tab][0]} hint={empty[tab][1]} /> : (
                   <ul className="divide-y divide-[color:var(--row-line)] lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto" data-testid="approval-list">
-                    {list.map((r) => <Row key={r.id} r={r} on={!phone && beside?.id === r.id} onOpen={() => show(r)} />)}
+                    {list.map((r) => <ApprovalRow key={r.id} r={r} on={!phone && beside?.id === r.id} onOpen={() => show(r)} />)}
                   </ul>
                 )}
               </Card>
@@ -107,7 +107,8 @@ export function InvoiceApprovalsPage() {
   )
 }
 
-function Row({ r, on, onOpen }: { r: ApprovalRequest; on: boolean; onOpen: () => void }) {
+/** Also the list of Capt. Khurana's Invoicing (SimpleInvoicingPage). */
+export function ApprovalRow({ r, on, onOpen }: { r: ApprovalRequest; on: boolean; onOpen: () => void }) {
   const bad = r.status === 'Rejected' || (r.status === 'Changed' && r.latest) || !!r.final_error
   return (
     <li>
