@@ -63,7 +63,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Finance', path: '/finance', icon: Landmark, module: 'accounts', group: 'finance', adminOnly: true },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, module: 'accounts', group: 'finance' },
   // 22 Dec (Siddharth): the approval screen for Seema, Siddharth and Capt. Khurana; Sudarshan sees his own there too (SQL 2660)
-  { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, module: 'accounts', group: 'finance', only: 'rks' },
+  // Siddharth, 22 Dec: Admins only. Staff send an invoice for approval from the invoice itself and follow it on their Home card.
+  { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, module: 'accounts', group: 'finance', only: 'rks', adminOnly: true },
   { label: 'SOA', path: '/soa', icon: Scale, module: 'soa', labelFor: { kinetic: 'SOA & settlement' }, group: 'finance' },
   { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', group: 'network' },
   { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },

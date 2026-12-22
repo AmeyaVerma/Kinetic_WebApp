@@ -9,6 +9,7 @@ import { fmtDate } from '../../lib/dates'
 import { approvalList, type ApprovalRequest } from '../../lib/invoiceApprovals'
 import { daysLate, outstandingByCustomer, owedAmount, type OwedCustomer, type OwedInvoice, type OwedRow } from '../../lib/outstandingByCustomer'
 import { loadBookings, type OpsBooking } from '../../components/ops/data'
+import { useOpsRole } from '../../components/ops/role'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -24,7 +25,29 @@ import { ApprovalRow, InvoiceApprovalsPage } from './InvoiceApprovalsPage'
  * wait for him, and what customers owe. A customer opens to their unpaid invoices; an invoice opens its PDF, for reading only.
  * It stands at the approvals address, so the menu, the number on it and the approval notices all lead here.
  */
-export function RksInvoiceApprovals() { return useSimpleView() ? <SimpleInvoicingPage /> : <InvoiceApprovalsPage /> }
+export function RksInvoiceApprovals() {
+  const { admin } = useOpsRole()
+  const simple = useSimpleView()
+  if (!admin) return <StaffApprovalLink />
+  return simple ? <SimpleInvoicingPage /> : <InvoiceApprovalsPage />
+}
+
+/**
+ * Siddharth, 22 Dec: "why does sudarshan see the invoice approvals list like we do? show him only the option to send for approval". Staff
+ * have no approvals page: a notice or old link to one request opens that invoice in its booking; anything else goes to Accounts.
+ */
+function StaffApprovalLink() {
+  const nav = useNavigate()
+  const open = useSearchParams()[0].get('open')
+  useEffect(() => {
+    if (!open) { nav('/accounts', { replace: true }); return }
+    void approvalList().then(({ rows }) => {
+      const r = rows.find((x) => x.id === open)
+      nav(r?.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : '/accounts', { replace: true })
+    }, () => nav('/accounts', { replace: true }))
+  }, [open, nav])
+  return null
+}
 
 const PHONE = '(max-width: 1023px)'
 function usePhone() {
