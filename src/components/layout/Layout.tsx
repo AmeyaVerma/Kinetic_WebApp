@@ -147,8 +147,7 @@ export function Layout() {
 
   // simple view (22 Dec, lib/simplePages.ts): an old link to a staff page opens the nearest page the person keeps
   const simple = useSimpleView()
-  // Kinetic's simple view (22 Dec): its Invoicing is the Invoicing page itself
-  const elsewhere = simple ? simpleRedirect(pathname, kind === 'kinetic' ? '/accounts' : simpleInvoicingPath()) : null
+  const elsewhere = simple ? simpleRedirect(pathname, simpleInvoicingPath()) : null
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const maint = useMaintenance(true)
