@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { trackedFetch } from './errorTracking'
+import { withTimeout } from './fetchTimeout'
 import { previewBlocks, PREVIEW_MESSAGE } from './previewGuard'
 import { withCompanyHeader } from './portalHost'
 import { watchedFetch } from './saveFeedback'
@@ -23,6 +24,9 @@ export const AUTH_STORAGE_KEY = `sb-${new URL(supabaseUrl).hostname.split('.')[0
 export const SHARED_SESSION = sharedSessionOn()
 if (SHARED_SESSION) moveLocalSessionToCookie(AUTH_STORAGE_KEY)
 
+/** Every request through the tracked fetch, with a time limit so a quiet connection cannot hang a screen (fetchTimeout.ts). */
+const timedFetch = withTimeout(trackedFetch)
+
 /** Single Supabase client. Session persistence + refresh is handled
     automatically (localStorage, or the shared cookie above), which is what keeps a user signed in
     across navigation and page reloads. */
@@ -35,7 +39,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
       if (previewBlocks(url, method)) return Promise.resolve(new Response(JSON.stringify({ message: PREVIEW_MESSAGE, code: 'PREVIEW_VIEW_ONLY' }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
       // Portal pack: a portal user on a company subdomain sends that company with every database call (SQL 1200 reads it).
       // A write made right after a Save press shows "Saved" or the reason it failed (saveFeedback.ts).
-      return watchedFetch(url, method, () => trackedFetch(input, withCompanyHeader(url, init)))
+      return watchedFetch(url, method, () => timedFetch(input, withCompanyHeader(url, init)))
     },
   },
 })

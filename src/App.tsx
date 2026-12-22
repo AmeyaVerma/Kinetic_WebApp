@@ -3,7 +3,7 @@ import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { NewVersionWatch } from './lib/appVersion'
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { justSignedIn } from './lib/authTransition'
 import { SignInHold } from './components/ui/SignInHold'
 import { Layout } from './components/layout/Layout'
@@ -152,6 +152,10 @@ import { CompanyVeil } from './components/ui/CompanyVeil'
  * RKS and everyone else keep the plain loading look. It is the same element at each step, so the reveal plays once and does not restart.
  */
 function BootLoading({ text }: { text?: string }) {
+  return <><BootScreen text={text} /><BootWatch /></>
+}
+
+function BootScreen({ text }: { text?: string }) {
   const activeName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name)
   // Siddharth 20 Dec: RKS or Fedrex just picked: their colour screen stays up while the company loads (no white page, no spinner)
   const opening = handoffKind()
@@ -164,6 +168,35 @@ function BootLoading({ text }: { text?: string }) {
   ) : (
     <div className="flex min-h-screen items-center justify-center bg-bg">
       <Loading />
+    </div>
+  )
+}
+
+/**
+ * Siddharth, 22 Dec ("sudarshan sir has trouble loading the website always, always takes 6-7 tries"): the start-up screen never waits for
+ * ever. After 20 seconds the page reloads by itself, once in two minutes; if it is still stuck after that, a bar says so with a Reload button.
+ */
+const BOOT_RELOAD_KEY = 'boot-stuck-reload-at'
+function BootWatch() {
+  const [stuck, setStuck] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      let last = 0
+      try { last = Number(sessionStorage.getItem(BOOT_RELOAD_KEY) || 0) } catch { /* private mode */ }
+      if (Date.now() - last > 120_000) {
+        try { sessionStorage.setItem(BOOT_RELOAD_KEY, String(Date.now())) } catch { /* private mode */ }
+        window.location.reload()
+        return
+      }
+      setStuck(true)
+    }, 20_000)
+    return () => window.clearTimeout(t)
+  }, [])
+  if (!stuck) return null
+  return (
+    <div role="alert" data-testid="boot-stuck" className="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-btn border border-border bg-surface px-4 py-2 text-xs text-text shadow-card">
+      <span>This is taking longer than usual. Check the internet connection.</span>
+      <button type="button" onClick={() => window.location.reload()} className="press rounded-btn bg-accent px-3 py-1 font-semibold text-accent-ink">Reload</button>
     </div>
   )
 }
