@@ -8,7 +8,7 @@ import { VeilWhileOpening } from '../ui/CompanyVeil'
 /**
  * Sign-in code by email (spec A1). Built, and OFF until an Admin switches on "Require OTP" (Settings), which waits for the real email sender.
  * After the password, a 6-digit code goes to the person's email: it lasts 10 minutes, works once, five wrong tries lock it for 15 minutes, and a new
- * code can be asked for after 60 seconds. A device the person chose to remember (7 days) is not asked again. If the check cannot run, the app does not lock people out.
+ * code can be asked for after 60 seconds. A device the person chose to remember (until that sign-in ends, SQL 2680) is not asked again. If the check cannot run, the app does not lock people out.
  * The same gate records this device on the server (the remembered-device list in Settings).
  */
 export function OtpGate({ children, onSignOut }: { children: ReactNode; onSignOut: () => void }) {
@@ -62,7 +62,7 @@ export function OtpGate({ children, onSignOut }: { children: ReactNode; onSignOu
           <label className={authLabel}>Code</label>
           <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" className={`${authInput} text-center font-mono text-lg tracking-[0.4em]`} autoFocus />
         </div>
-        <label className="flex items-center gap-2 text-xs text-[#64748b] dark:text-[#94a3b8]"><input type="checkbox" className="accent-[#0f766e]" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember this device for 7 days</label>
+        <label className="flex items-center gap-2 text-xs text-[#64748b] dark:text-[#94a3b8]"><input type="checkbox" className="accent-[#0f766e]" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember this device</label>
         {msg && <p className="text-xs text-accent-coral" role="alert">{msg}</p>}
         <button type="submit" disabled={busy || code.length !== 6} className={authButton}>{busy ? 'Checking…' : 'Verify and continue'}</button>
       </form>

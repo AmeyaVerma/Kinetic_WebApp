@@ -22,19 +22,20 @@ export function TopBanners() {
   )
 }
 
-/** 72: "You'll be signed out in 30 minutes…", again at 15 minutes. Stay signed in (or any click, key, touch or scroll) hides it. */
+/** 72: "You'll be signed out in 30 minutes…", again at 15 minutes. Idle (customers, agents): Stay signed in, or any click, key, touch or scroll, hides it.
+    Staff and Admins get it before their 15 or 30 days end (SQL 2680); nothing extends those, so its button only closes it. */
 function IdleWarningBanner() {
-  const bucket = useIdleWarning()
-  const [last, setLast] = useState<30 | 15>(30)
-  useEffect(() => { if (bucket) setLast(bucket) }, [bucket])
-  const bar = useExit(bucket !== null, 200)
+  const warning = useIdleWarning()
+  const [last, setLast] = useState(warning)
+  useEffect(() => { if (warning) setLast(warning) }, [warning])
+  const bar = useExit(warning !== null, 200)
   if (!isRks() || !bar.show) return null
-  const mins = bucket ?? last
+  const { mins, days } = warning ?? last ?? { mins: 30, days: null }
   return (
     <div role="alert" data-testid="idle-warning"
       className={`${bar.closing ? 'm-x-topbanner pointer-events-none' : 'm-topbanner-in pointer-events-auto'} flex max-w-full flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-2.5 text-fs-body text-text shadow-[var(--sh)]`}>
-      <span>You'll be signed out in {mins} minutes because nothing has happened on this screen.</span>
-      <button type="button" onClick={staySignedIn} className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover">Stay signed in</button>
+      <span>{days ? `You'll be signed out in ${mins} minutes because your ${days} days are up. Save your work, then sign in again.` : `You'll be signed out in ${mins} minutes because nothing has happened on this screen.`}</span>
+      <button type="button" onClick={staySignedIn} className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover">{days ? 'OK' : 'Stay signed in'}</button>
     </div>
   )
 }

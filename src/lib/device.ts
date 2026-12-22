@@ -1,7 +1,7 @@
 import { supabase } from './supabaseClient'
 
 /**
- * This browser's device key, kept on the server as a "remembered device" (spec A1): stay signed in for 7 days, and Logout and forget this device.
+ * This browser's device key, kept on the server as a "remembered device" (spec A1): until its sign-in ends (SQL 2680), and Logout and forget this device.
  * The key is random and only identifies this browser; nothing else about the person is in it.
  */
 const KEY = 'kinetic.deviceKey'
@@ -25,7 +25,7 @@ export function deviceLabel(): string {
   return `${browser} on ${os}`
 }
 
-/** Records this device on the server at sign-in (remembered for 7 days when "stay signed in" is on). Never blocks the sign-in. */
+/** Records this device on the server at sign-in (remembered until this sign-in ends). Never blocks the sign-in. */
 export async function registerThisDevice(): Promise<void> {
   try { await supabase.rpc('register_device', { p_key: deviceKey(), p_label: deviceLabel(), p_remember: stayIn() }) } catch { /* the sign-in goes on */ }
 }
