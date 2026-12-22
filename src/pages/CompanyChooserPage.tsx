@@ -115,7 +115,7 @@ export function CompanyChooserPage() {
         { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 0 },
         { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 },
       ],
-      { duration: 280, easing: 'ease-out', fill: 'both' } // UI v2 (22 Dec): a softer ease-out, so the card opens out smoothly,
+      { duration: 150, easing: 'ease-out', fill: 'both' } // 22 Dec: even faster // UI v2 (22 Dec): a softer ease-out, so the card opens out smoothly,
     )
     return () => a.cancel()
   }, [handing])
@@ -132,7 +132,7 @@ export function CompanyChooserPage() {
     const kind = card.kind === 'rks' || card.kind === 'fedrex' || card.kind === 'kinetic' ? card.kind : null
     if (!kind || still) {
       // the other cards fade (0.3 s) and this one grows a little, then the app opens
-      setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 200)
+      setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 120)
       return
     }
     const r = el.getBoundingClientRect()
@@ -145,7 +145,7 @@ export function CompanyChooserPage() {
         const after = useAuthStore.getState().authError
         if (after && after !== before) { endHandoff(); setHanding(null); setPicked(null) }
       })
-    }, 300)
+    }, 150)
   }
 
   // Left and Right move between the cards (Enter opens the focused one: they are real buttons)

@@ -19,8 +19,8 @@ const reduced = (appSetting: boolean) => {
   try { return (appSetting && document.documentElement.classList.contains('reduce-motion')) || window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }
 /** How long the veil stays before it lifts (from its first frame), and how long the lift takes (keep with .sd-veil-leave). */
-const VEIL_HOLD_MS = 650 // Siddharth, 22 Dec: quick and minimal (was 1300 and 640)
-const VEIL_LEAVE_MS = 300
+const VEIL_HOLD_MS = 250 // Siddharth, 22 Dec: quick and minimal (was 1300 and 640), then "even faster" (650 and 300)
+const VEIL_LEAVE_MS = 200
 
 export function CompanyIntro() {
   const session = useAuthStore((s) => s.session)
