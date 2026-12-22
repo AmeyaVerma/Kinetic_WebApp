@@ -13,7 +13,7 @@ export type { ApprovalKind, ApprovalPerson, ApprovalRequest, ApprovalState } fro
  */
 export const APPROVALS_PATH = '/invoice-approvals'
 
-export type ApprovalSetup = Record<ApprovalKind, boolean> & { people: [string, string, string] }
+export type ApprovalSetup = Record<ApprovalKind, boolean> & { people: string[] }
 
 /** "Seema", "Siddharth", "Capt. Khurana": how the three are named on a small line. */
 export const shortName = (n: string): string => {
@@ -70,8 +70,8 @@ export function decisionLine(r: ApprovalRequest, d: Decision): string {
   if (d.result === 'closed') return d.message ?? 'This invoice is no longer waiting.'
   if (d.result === 'rejected') return `${doc} is rejected. ${shortName(r.sent_by ?? 'Accounts')} is told, with your comment.`
   if (d.result === 'next') return `${doc} is approved by you. It is now with ${shortName(d.next ?? '')}.`
-  if (d.problem) return `${doc} is approved by all three, but could not be created: ${d.problem}`
-  return r.doc_kind === 'Proforma' ? `${doc} is approved by all three. It can go to the customer.` : `${doc} is approved by all three and is final.`
+  if (d.problem) return `${doc} is fully approved, but could not be created: ${d.problem}`
+  return r.doc_kind === 'Proforma' ? `${doc} is fully approved. It can go to the customer.` : `${doc} is fully approved and is final.`
 }
 
 /** Which documents need the approvals, and who gives them. Null on Kinetic and Fedrex, and before SQL 2660. Read once per company and tab. */
