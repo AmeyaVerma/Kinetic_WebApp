@@ -26,6 +26,8 @@ import { RollFigure } from './RollFigure'
  * To = Payable to line + Rebate. Profit stays Sell − Buy. The debit note is raised only for a From rebate, to its party.
  * 20 Dec (Ameya, SQL 2270): an Incentive per unit on every row, prepaid or collect. Profit = Sell − Buy − Incentive. Shown and saved
  * only in the Admin view, like the profit.
+ * 22 Dec (Siddharth, the MD's bookings list): `simple` shows the same rows as Sell, Buy and Incentive only. Same load and the same save, so there
+ * is one record: Payable to line and the rebate go back exactly as they were, and the Buy check still shows.
  */
 interface Ctx { request_date: string; fx_rate: number | null; fx_date: string | null; fx_exact: boolean | null; types: { type: string; qty: number }[]; version: string | null; types_from?: 'containers' | 'booked_count' }
 interface Row { type: string; qty: number; currency: 'USD' | 'INR'; sell: number | null; buy: number | null; paid: number | null; rebate: number | null; incentive: number | null; savedQty: number | null; checkSplit: boolean }
@@ -39,7 +41,7 @@ const sym = (c: string) => (c === 'INR' ? '₹' : 'USD ')
 /** USD value of an amount in a line currency, or null when it is INR and no rate is known. */
 export const toUsd = (amount: number, currency: string, fx: number | null) => (currency === 'USD' ? amount : fx ? amount / fx : null)
 
-export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCreated, agentName }: { shipmentDbId: string | undefined; agentId?: string | null; agentName?: string | null; direction?: 'Import' | 'Export' | null; onNoteCreated?: () => void }) {
+export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCreated, agentName, simple = false, onDirty }: { /** only Sell, Buy and Incentive per container type (the simple view's Rates window) */ simple?: boolean; /** told when there are changes not saved yet */ onDirty?: (d: boolean) => void; shipmentDbId: string | undefined; agentId?: string | null; agentName?: string | null; direction?: 'Import' | 'Export' | null; onNoteCreated?: () => void }) {
   const access = useAccess()
   const mayView = access.can('rb.rates.agent.view')
   const mayEdit = access.can('rb.rates.agent.use')
@@ -110,6 +112,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
 
   const core = (r: Row) => ({ t: r.type, c: r.currency, s: r.sell ?? 0, b: r.buy ?? 0, p: r.paid, x: r.rebate ?? 0, i: r.incentive ?? 0 })
   const dirty = JSON.stringify(rows.map(core)) !== base || JSON.stringify([reb.dir, reb.partyId]) !== rebBase
+  useEffect(() => { onDirty?.(dirty) }, [dirty, onDirty])
   // who the rebate is with, by name: the picked party, else the agent on a From rebate
   const rebParty = reb.partyName || (reb.dir === 'from' ? agentParty.name || agentName || 'agent' : '')
   const rebHead = rebateLabel(reb.dir, rebParty)
@@ -160,7 +163,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     })), p_expected: ctx?.version ?? null })
     setBusy(false)
     if (error) { setMsg(error.message); return }
-    setMsg('Agent rates saved.')
+    setMsg(simple ? 'Rates saved.' : 'Agent rates saved.')
     setHist(null)
     await load()
   }
@@ -217,6 +220,56 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const oldNew = (r: Row) => {
     const mul = (q: number) => q * agentProfit(r.sell, r.buy, r.incentive)
     return { was: mul(r.savedQty ?? 0), now: mul(r.qty) }
+  }
+
+  if (simple) {
+    const boxes = [['sell', 'Sell'], ['buy', 'Buy'], ...(incOn ? [['incentive', 'Incentive']] : [])] as ['sell' | 'buy' | 'incentive', string][]
+    return (
+      <div className="space-y-3" data-testid="simple-rates">
+        {rows.length === 0 ? (
+          <p className="rounded-btn border border-dashed border-line px-3 py-6 text-center text-sm text-muted">No containers on this booking yet. Rates open here for each container type once they are added.</p>
+        ) : rows.map((r, i) => (
+          <section key={r.type} className="rounded-card border border-line p-4" aria-label={`Rates for ${r.type}`}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[14px] font-semibold text-heading">{r.type} <span className="ml-1 text-[12px] font-normal text-muted">{r.qty} container{r.qty === 1 ? '' : 's'}</span></p>
+              <label className="flex items-center gap-2 text-[12px] text-muted">Currency
+                <Select disabled={!mayEdit} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></label>
+            </div>
+            <div className={`grid grid-cols-1 gap-3 ${boxes.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+              {boxes.map(([k, label]) => {
+                const off = k === 'buy' && calc.per[i].expectedBuy !== null
+                return (
+                  <label key={k} className="block">
+                    <span className="mb-1 block text-[12px] text-muted">{label} per container</span>
+                    <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right text-[15px] ${AMT[k]} ${off ? '!border-warning ring-1 ring-warning' : ''}`} disabled={!mayEdit}
+                      value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                    {off && <span className="mt-1 block text-[11px] font-semibold text-warning">Should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</span>}
+                  </label>
+                )
+              })}
+            </div>
+          </section>
+        ))}
+        {rows.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-card border border-line bg-surface-2/40 px-4 py-3 text-[13px]" data-testid="simple-rates-total">
+            <span className="font-semibold text-heading">Booking total</span>
+            {calc.totals.map((t) => (
+              <span key={t.cur} className="flex flex-wrap gap-x-4 gap-y-1 font-mono">
+                <span className="amt-sell">Sell {sym(t.cur)}{money(t.sell)}</span>
+                <span className="amt-buy">Buy {sym(t.cur)}{money(t.buy)}</span>
+                {incOn && <span className="amt-incentive">Incentive {sym(t.cur)}{money(t.inc)}</span>}
+              </span>
+            ))}
+          </div>
+        )}
+        {rows.length > 0 && mayEdit && (
+          <div className="flex items-center justify-end gap-3">
+            {msg && <p className="text-[12px] text-muted" role="status">{msg}</p>}
+            <Button disabled={!dirty || busy} why="Nothing has changed yet" className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : 'Save rates'}</Button>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (

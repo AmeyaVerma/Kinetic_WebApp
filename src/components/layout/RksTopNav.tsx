@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Download, LogOut } from 'lucide-react'
 import { KL_NAV_GROUPS, klActivePath, type NavItem } from './nav'
-import { useRksNav, useKlNav, RKS_NAV_GROUPS, rksNavRank } from './RksSidebar'
+import { useRksNav, useKlNav, RKS_NAV_GROUPS, byNavRank } from './RksSidebar'
 import { RksGlassLogo } from './RksGlassLogo'
 import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
@@ -147,7 +147,7 @@ export function RksTopNav() {
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
     ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: !['finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
-    : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path)) })).filter((g) => g.items.length)
+    : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
   return (
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">

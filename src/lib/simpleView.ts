@@ -1,0 +1,19 @@
+import { useAuthStore } from '../store/useAuthStore'
+import { companyKindOf } from './companyKind'
+
+/**
+ * The simple view (Siddharth, 22 Dec 2026), made for the MD: "hes the md, so he just needs to see the reports and quickly search bookings
+ * to see their pol etd pod eta and put in the sell thats it".
+ *
+ * It is a switch on the person's RKS membership (memberships.simple_view, SQL 2650), turned on or off by an Admin on the Permissions page.
+ * It only picks which screens open: Bookings is one list with a Rates button, MNR is the ICD pendency report with TEU totals, and Invoicing
+ * takes Inbox's place on the menu. It is not a permission: the person stays an Admin and the database is unchanged for them.
+ * RKS Admins only. Everyone else, and the same person at Kinetic or Fedrex, sees the usual screens.
+ */
+export function useSimpleView(): boolean {
+  return useAuthStore((s) => {
+    if (s.previewAs || (s.viewAsRole && s.viewAsRole !== 'admin')) return false // a preview shows the previewed person's own screens
+    const c = s.companies.find((x) => x.id === s.activeCompanyId)
+    return !!c?.simpleView && c.role === 'admin' && companyKindOf(c.name) === 'rks'
+  })
+}

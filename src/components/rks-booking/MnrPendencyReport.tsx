@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download } from 'lucide-react'
 import type { MnrBox } from '../../lib/rksMnr'
-import { PEND_STATUSES, STATUS_CHIP, pendColumns, pendMatches, pendencyCounts, pendencyRows, type PendRow, type PendStatus } from '../../lib/rksPendency'
+import { PEND_STATUSES, STATUS_CHIP, pendColumns, pendMatches, pendencyCounts, pendencyRows, samePlace, type PendRow, type PendStatus } from '../../lib/rksPendency'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { shownNo } from '../../lib/containerSlots'
 import { DateInput } from '../ui/DateInput'
@@ -29,16 +29,21 @@ const PASTEL: Record<PendStatus, { head: string; cell: string; chip: string; pil
   back: { head: 'bg-emerald-100/70 dark:bg-emerald-300/15', cell: 'bg-emerald-50 dark:bg-emerald-300/10', chip: 'border-emerald-200 bg-emerald-50 dark:border-emerald-300/30 dark:bg-emerald-300/10', pill: 'bg-emerald-100/70 dark:bg-emerald-300/15' },
 }
 
-export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, picker }: { boxes: MnrBox[]; today: string; companyName: string; logo: string | null | undefined; fpodReady: boolean; /** the report pick, shown first in this report's toolbar */ picker?: ReactNode }) {
+/** 22 Dec (Siddharth, the simple view): only the routes going on to an ICD, and the rows do not open the booking. Same rows and rules. */
+const ICD_CHIP: Record<PendStatus, string> = { arrive: 'Yet to arrive', podonly: 'At port, not yet at ICD', atfinal: 'At ICD, not out', out: 'Out, empty not back', back: 'Empty returned' }
+
+export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, picker, icdOnly = false }: { icdOnly?: boolean; boxes: MnrBox[]; today: string; companyName: string; logo: string | null | undefined; fpodReady: boolean; /** the report pick, shown first in this report's toolbar */ picker?: ReactNode }) {
   const navigate = useNavigate()
   const [asOn, setAsOn] = useState(today)
   const [chip, setChip] = useState<Chip>('podonly')
   const [pod, setPod] = useState(''); const [fpod, setFpod] = useState(''); const [cust, setCust] = useState(''); const [line, setLine] = useState(''); const [q, setQ] = useState('')
   const [msg, setMsg] = useState('')
   const on = asOn || today
+  const openRow = (id: string) => navigate(`/mnr-tracking/${id}`, { state: { back: '/mnr-tracking?tab=Pendency' } })
 
-  const all = useMemo(() => pendencyRows(boxes, on), [boxes, on])
-  const noBoxBookings = useMemo(() => new Set(boxes.filter((b) => b.booking_type === 'Import' && !b.container_id).map((b) => b.ff_id)).size, [boxes])
+  const chipName = icdOnly ? ICD_CHIP : STATUS_CHIP
+  const all = useMemo(() => pendencyRows(boxes, on).filter((r) => !icdOnly || !r.same), [boxes, on, icdOnly])
+  const noBoxBookings = useMemo(() => new Set(boxes.filter((b) => b.booking_type === 'Import' && !b.container_id && !(icdOnly && samePlace(b.pod, b.fpod, b.pod_port_id, b.fpod_port_id))).map((b) => b.ff_id)).size, [boxes, icdOnly])
   // the drop-downs and search narrow everything (counts too); the status chip narrows only the list
   const scoped = useMemo(() => all.filter((r) => (!pod || r.pod === pod) && (!fpod || r.fpod === fpod) && (!cust || r.customer === cust) && (!line || r.line === line) && pendMatches(r, q)),
     [all, pod, fpod, cust, line, q])
@@ -59,9 +64,9 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
       const midVals = mid.map((label) => (label === `${r.same ? 'CFS' : r.fpod} in` ? a : label === `${r.same ? 'CFS' : r.fpod} out` ? b : ''))
       return [r.ref, r.customer, r.line, shownNo(r.containerNo) ?? '', r.sizeType ?? '', r.pod, r.same ? r.pod : r.fpod, r.statusText, r.days === null ? '' : String(r.days), d(r.eta), pin, pout, ...midVals, empty]
     })
-    const filt = [chip === 'all' ? 'All statuses' : STATUS_CHIP[chip], pod && `POD ${pod}`, fpod && `FPOD ${fpod}`, cust, line, q && `Search ${q}`].filter(Boolean).join(' · ')
-    setMsg(await downloadXlsx({ title: 'MNR pendency', ...sheetBrand(companyName, logo), heading: ['MNR pendency report', `As on ${bkDate(on)}`, filt], noGroups: true,
-      cols: cols.map((label) => ({ label, group: 'MNR' })), rows: list }, `MNR_pendency_${on}.xlsx`))
+    const filt = [chip === 'all' ? 'All statuses' : chipName[chip], pod && `POD ${pod}`, fpod && `FPOD ${fpod}`, cust, line, q && `Search ${q}`].filter(Boolean).join(' · ')
+    setMsg(await downloadXlsx({ title: icdOnly ? 'ICD pendency' : 'MNR pendency', ...sheetBrand(companyName, logo), heading: [icdOnly ? 'ICD pendency report' : 'MNR pendency report', `As on ${bkDate(on)}`, filt], noGroups: true,
+      cols: cols.map((label) => ({ label, group: 'MNR' })), rows: list }, `${icdOnly ? 'ICD' : 'MNR'}_pendency_${on}.xlsx`))
   }
 
   const chips: Chip[] = ['podonly', 'arrive', 'atfinal', 'out', 'back', 'all']
@@ -80,9 +85,9 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
           <h3 className="text-[14px] font-semibold text-text">Counts as on {bkDate(on)}</h3>
           <span className="text-[12px] text-text-muted">Click a count to list those containers</span>
         </div>}
-        footer={<p className="text-[11.5px] leading-relaxed text-text-muted">At port, not yet at final place: the container has a Port in date but no in date at the booking's final place (only for bookings whose final place is not the port). Yet to arrive: no Port in date yet. A date after the as-on date does not count yet. Imports only.{noBoxBookings ? ` ${noBoxBookings} import booking${noBoxBookings === 1 ? ' has' : 's have'} no containers added and ${noBoxBookings === 1 ? 'is' : 'are'} not counted.` : ''}</p>}>
+        footer={<p className="text-[11.5px] leading-relaxed text-text-muted">{chipName.podonly}: the container has a Port in date {icdOnly ? 'but no in date at the ICD.' : "but no in date at the booking's final place (only for bookings whose final place is not the port)."} Yet to arrive: no Port in date yet. A date after the as-on date does not count yet. Imports only.{noBoxBookings ? ` ${noBoxBookings} import booking${noBoxBookings === 1 ? ' has' : 's have'} no containers added and ${noBoxBookings === 1 ? 'is' : 'are'} not counted.` : ''}</p>}>
         <MnrTable minWidth="52rem">
-          <thead><tr><th>Route (from the bookings)</th><th className="text-right">Containers</th>{PEND_STATUSES.map((s) => <th key={s} className={`text-right ${PASTEL[s].head} ${TONE[s]}`}>{STATUS_CHIP[s]}</th>)}</tr></thead>
+          <thead><tr><th>Route (from the bookings)</th><th className="text-right">Containers</th>{PEND_STATUSES.map((s) => <th key={s} className={`text-right ${PASTEL[s].head} ${TONE[s]}`}>{chipName[s]}</th>)}</tr></thead>
           <tbody>
             {counts.routes.map((c) => (
               <tr key={c.route}>
@@ -103,7 +108,7 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
       <MnrPanel
         top={<>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
-            {chips.map((c) => <MnrChip key={c} on={chip === c} onClick={() => setChip(c)} label={c === 'all' ? 'All' : STATUS_CHIP[c]} count={c === 'all' ? counts.total.total : counts.total.by[c]}
+            {chips.map((c) => <MnrChip key={c} on={chip === c} onClick={() => setChip(c)} label={c === 'all' ? 'All' : chipName[c]} count={c === 'all' ? counts.total.total : counts.total.by[c]}
               tint={c === 'all' ? undefined : PASTEL[c].chip} toneText={c === 'all' ? undefined : TONE[c]} />)}
           </div>
           <MnrFilterBar clear={anyFilter ? () => { setPod(''); setFpod(''); setCust(''); setLine(''); setQ('') } : undefined}
@@ -114,7 +119,7 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
             <MnrSelect label="Line" value={line} onChange={(e) => setLine(e.target.value)}><option value="">All</option>{opts((r) => r.line).map((v) => <option key={v} value={v}>{v}</option>)}</MnrSelect>
           </MnrFilterBar>
         </>}
-        footer={<p className="text-[11.5px] text-text-muted" role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {scoped.length} · one row per container, longest waiting first. Days: days since the date that put the container where it is, as on {bkDate(on)}. Open a row to set its dates on the booking's MNR page.</p>}>
+        footer={<p className="text-[11.5px] text-text-muted" role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {scoped.length} · one row per container, longest waiting first. Days: days since the date that put the container where it is, as on {bkDate(on)}.{icdOnly ? '' : " Open a row to set its dates on the booking's MNR page."}</p>}>
         {!groups.length ? <MnrEmpty title="No containers match" hint={anyFilter || chip !== 'all' ? 'Try another status, or clear the filters and search.' : undefined} /> : groups.map(([route, list], gi) => {
           const cols = pendColumns(list[0].fpod, list[0].same)
           return (
@@ -123,9 +128,8 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
               <MnrTable minWidth="66rem">
                 <thead><tr><th>Booking no.</th><th>Container</th><th>Customer · line</th><th>Status</th><th className="text-right">Days</th>{cols.map((c) => <th key={c.label}>{c.label}</th>)}</tr></thead>
                 <tbody>{list.map((r) => (
-                  <tr key={r.containerId} className="cursor-pointer" tabIndex={0} aria-label={`Open ${r.ref} on MNR`}
-                    onClick={() => navigate(`/mnr-tracking/${r.ffId}`, { state: { back: '/mnr-tracking?tab=Pendency' } })} onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/mnr-tracking/${r.ffId}`, { state: { back: '/mnr-tracking?tab=Pendency' } }) }}>
-                    <td><span className="font-semibold text-accent">{r.ref}</span></td>
+                  <tr key={r.containerId} {...(icdOnly ? {} : { className: 'cursor-pointer', tabIndex: 0, 'aria-label': `Open ${r.ref} on MNR`, onClick: () => openRow(r.ffId), onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter') openRow(r.ffId) } })}>
+                    <td><span className={`font-semibold ${icdOnly ? 'text-text' : 'text-accent'}`}>{r.ref}</span></td>
                     <td><div className="bk-mono">{shownNo(r.containerNo) ?? 'No number yet'}</div><div className="bk-caption">{r.sizeType}</div></td>
                     <td><div className="font-medium text-text">{r.customer}</div><div className="bk-caption">{r.line}</div></td>
                     <td><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-medium ${PASTEL[r.status].pill} ${TONE[r.status]}`}>{r.statusText}</span>{r.status === 'arrive' && r.eta && <div className="bk-caption mt-0.5">ETA {bkDate(r.eta, true)}</div>}</td>

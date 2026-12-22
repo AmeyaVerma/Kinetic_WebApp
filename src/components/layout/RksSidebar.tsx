@@ -4,7 +4,7 @@ import { useDismiss } from '../../lib/useDismiss'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Download, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
-import { NAV_ITEMS, navShownFor, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, type KlNavItem } from './nav'
+import { NAV_ITEMS, navShownFor, simpleNav, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, type KlNavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -13,6 +13,7 @@ import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
+import { useSimpleView } from '../../lib/simpleView'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
 const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
@@ -59,6 +60,9 @@ function Brand({ collapsed = false }: { collapsed?: boolean }) {
 }
 
 /** The RKS menu items this person may open, by the same rules the side rail uses (shared with the RKS top bar). */
+/** Order of two items in a group: an item's own rank first (simple view), else the usual order of its address. */
+export const byNavRank = (a: Pick<NavItem, 'path' | 'rank'>, b: Pick<NavItem, 'path' | 'rank'>) => (a.rank ?? 100 + rksNavRank(a.path)) - (b.rank ?? 100 + rksNavRank(b.path))
+
 export function useRksNav() {
   const approvalsPending = useApprovalCount()
   const user = useCurrentUser()
@@ -82,7 +86,10 @@ export function useRksNav() {
     || (isRks && (access.can('master.lifecycle_steps.view') || access.can('acc.invoice.restore.use')))
   // RKS HR (SQL 2050): Admins, and whoever holds the HR box (Chitra); a preview shows the previewed person's boxes.
   const hrOpen = isRks && ((role === 'admin' && !previewAs) || access.can('hr.rks.view'))
-  const visible = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => i.path !== '/settings' || staffSettings).filter((i) => i.path === '/hr' ? hrOpen : i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && navShownFor(i, kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+  const allowed = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => i.path !== '/settings' || staffSettings).filter((i) => i.path === '/hr' ? hrOpen : i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && navShownFor(i, kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+  // Simple view (22 Dec): Invoicing in Inbox's place and Reports on the main row, for a person an Admin switched it on for
+  const simple = useSimpleView()
+  const visible = simple ? simpleNav(allowed) : allowed
   return { approvalsPending, user, viewAsRole, previewAs, role, overrides, kind, isRks, rksLook, access, financeOpen, staffSettings, visible }
 }
 
@@ -149,7 +156,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
           )
         })}
         {!isKl && RKS_NAV_GROUPS.map((g) => {
-          const items = visible.filter((i) => groupOf(i) === g.key).sort((a, b) => rksNavRank(a.path) - rksNavRank(b.path))
+          const items = visible.filter((i) => groupOf(i) === g.key).sort(byNavRank)
           if (!items.length) return null
           return (
             <div key={g.key}>
