@@ -35,7 +35,8 @@ export async function buildInvoicePdf(id: string, purchase = false, asTax = fals
     const [{ rksDocFromInvoice }, { rksPdfBlob }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
     const note = isNote ? await (await import('../../lib/pdf/noteSnapshot')).loadNoteSnapshot(id) : null
     const blob = await rksPdfBlob(rksDocFromInvoice(snap, note), fonts)
-    return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
+    // a draft shown as the Tax Invoice it will become has no number yet, so the file is named after the booking
+    return { blob, name: `${fileStem(asTax ? `Tax-Invoice-${snap.details.booking || 'draft'}-for-approval` : snap.details.number || snap.title)}.pdf` }
   }
   // F2: a credit or debit note has its own layout (two copies); the invoice PDF below is unchanged
   if (isNote) {

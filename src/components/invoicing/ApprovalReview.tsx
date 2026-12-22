@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, ChevronDown } from 'lucide-react'
+import { ArrowLeft, ChevronDown, MessageSquare } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { PdfPages } from '../ui/PdfPages'
 import { buildInvoicePdf } from './InvoicePdfButton'
@@ -21,7 +21,9 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
   const [pdfErr, setPdfErr] = useState('')
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState<'yes' | 'no' | 'back' | null>(null)
-  const [more, setMore] = useState(!full)
+  // what was written along the way: shown at once on a laptop, one tap away (with the count) on a phone, where the invoice needs the room
+  const said = r.people.filter((p) => p.comment).length + (r.sent_note ? 1 : 0)
+  const [more, setMore] = useState(!full && said > 0)
   const [again, setAgain] = useState(0)
   const top = useRef<HTMLHeadingElement>(null)
 
@@ -60,10 +62,10 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
         </div>
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-1 flex min-h-9 w-full items-center justify-between gap-2 text-left md:mt-2">
           <ApprovalSteps r={r} />
-          <ChevronDown size={16} className={`shrink-0 text-text-muted transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" />
+          <span className="flex shrink-0 items-center gap-1 text-fs-caption font-semibold text-accent">{said > 0 && !more && <><MessageSquare size={14} aria-hidden="true" />{said}<span className="sr-only"> comment{said === 1 ? '' : 's'}</span></>}<ChevronDown size={16} className={`text-text-muted transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" /></span>
           <span className="sr-only">{more ? 'Hide' : 'Show'} who said what</span>
         </button>
-        {more && <div className="max-h-[30vh] overflow-y-auto pb-1 pt-2"><ApprovalNotes r={r} /></div>}
+        {more && <div className="max-h-[30vh] overflow-y-auto pb-1 pt-2 lg:max-h-[20vh]"><ApprovalNotes r={r} /></div>}
       </header>
 
       {pdfErr
@@ -73,15 +75,15 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
       <footer className="space-y-2 border-t border-border bg-surface px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 md:px-5 md:pb-4">
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
         {r.for_me ? (
-          <>
+          <div className="space-y-2 lg:flex lg:items-stretch lg:gap-2.5 lg:space-y-0">
             {/* 16 px text: an iPhone zooms the whole page into any smaller box */}
-            <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={full ? 1 : 2} maxLength={1000} aria-label="Comment, optional" placeholder="Add a comment (optional)"
-              className="block w-full resize-none rounded-input border border-border bg-surface px-3 py-2.5 text-[16px] leading-snug text-text focus:border-accent focus:outline-none" data-testid="approval-comment" />
-            <div className="flex gap-2.5">
+            <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={1} maxLength={1000} aria-label="Comment, optional" placeholder="Add a comment (optional)"
+              className="block w-full min-w-0 resize-none lg:flex-1 rounded-input border border-border bg-surface px-3 py-2.5 text-[16px] leading-snug text-text focus:border-accent focus:outline-none" data-testid="approval-comment" />
+            <div className="flex gap-2.5 lg:w-[300px] lg:shrink-0">
               <Button variant="secondary" className={`${big} !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={() => void act(false)} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
               <Button className={big} disabled={!!busy || (!blob && !pdfErr) || !!pdfErr} why={pdfErr ? 'Open the invoice first' : 'The invoice is still opening'} onClick={() => void act(true)} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
             </div>
-          </>
+          </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="min-w-0 text-fs-body font-medium text-text">{stateLine(r)}{r.final_error ? `: ${r.final_error}` : r.status === 'Changed' && toRedo(r) ? `. ${r.sent_by_me ? 'Send it again from the invoice.' : `${shortName(r.sent_by ?? 'Accounts')} sends it again.`}` : ''}</p>

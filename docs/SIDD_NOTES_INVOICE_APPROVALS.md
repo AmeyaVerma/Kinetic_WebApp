@@ -32,3 +32,9 @@ approval invoice screen for all 3 of us".
 ## Order on go-live
 Either order is safe: before the SQL the screens look as before (the readers answer nothing); before the code the database refuses
 Create Tax Invoice with a message naming the three approvers. Run `2660_proof.sql` in the same rolled-back run first. Undo: `2660_undo.sql`.
+
+## Checked on 22 Dec (sample data, not live)
+- Build, types, lint and the repo's offline tests pass. The smoke, roles and booking readback tests need the live test logins and were not run.
+- The real screens were run in a page simulator (jsdom) against a throwaway database with SQL 2660, as Sudarshan, Seema, Siddharth and
+  Capt. Khurana: send, approve x3 to a numbered final invoice, reject with a comment, send again after a rejection. All pass.
+- Not seen in a real browser or on a real iPhone. The pictures are the real page and styles drawn by a print engine, so small positions can differ.
