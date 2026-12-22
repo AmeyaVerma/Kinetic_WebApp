@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient'
 import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
 import { fmtDate } from '../dates'
 import { approvalStates } from '../invoiceApprovalStates'
+import { itemCase } from '../itemCase'
 
 /**
  * Everything the invoice PDF prints, read from the saved invoice and Company settings (REQ-173). Nothing is typed on
@@ -186,7 +187,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
       const cur = String(l.currency)
       const foreign = cur !== inv.currency
       return {
-        n: i + 1, name: String(l.particulars), narration: (l.narration as string) ?? null,
+        n: i + 1, name: itemCase(String(l.particulars)), narration: (l.narration as string) ?? null,
         original: perLine ? (cur === 'INR' && inv.currency === 'INR' ? null : `${cur} ${fmt2(Number(l.rate))} @ ${exOf(l)} INR = INR ${fmt2(inrOf(l))}`) : foreign ? `${cur} ${fmt2(Number(l.rate))} @ ${Number(l.ex_rate)}` : null,
         sac: String(l.sac_code ?? ''), qty: Number(l.qty), uom: String(l.uom ?? ''), cur, fcRate: Number(l.rate), fx: perLine ? exOf(l) : Number(l.ex_rate) || 1,
         // The Rate column is in the invoice currency: foreign lines show their converted unit rate
