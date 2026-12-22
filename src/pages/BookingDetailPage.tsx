@@ -58,6 +58,7 @@ import { ContainerActivitiesTab } from '../components/booking/ContainerActivitie
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { useAccess, bookingListOpen } from '../lib/access'
 import { supabase } from '../lib/supabaseClient'
 import { CloneBookingButton } from '../components/booking/CloneBookingButton'
 import { DocumentCentre } from '../components/booking/DocumentCentre'
@@ -504,7 +505,12 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
       .then(({ count }) => { if (live) setCommentCount(count ?? 0) }, () => undefined)
     return () => { live = false }
   }, [booking.dbId])
-  const tabs = [
+  // Access plan (Siddharth, 22 Dec): staff without the NVOCC bookings list (Dhananjay, Sudarshan) get a slim booking, as on RKS: the
+  // Overview, then only their own tabs (Container info for those who work the containers, Invoicing for Accounts, Documents, Lifecycle).
+  const access = useAccess()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const slim = !isAdmin && access.loaded && !bookingListOpen('nvocc', String(viewAs ?? currentUser?.role ?? ''), access)
+  const all = [
     { key: 'overview', label: 'Overview' },
     { key: 'shipment', label: 'Shipment' },
     { key: 'container', label: 'Container info', badge: boxCount },
@@ -515,6 +521,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
     { key: 'comments', label: commentCount ? `Comments ${commentCount}` : 'Comments' },
     { key: 'history', label: 'History' },
   ]
+  const tabs = all.filter((t) => !slim || (t.key === 'container' ? access.can('kb.container.use') : t.key === 'invoicing' ? access.can('kb.invoicing.view') : !['shipment', 'comments', 'history'].includes(t.key)))
   const aliased = KL_TAB_ALIAS[raw] ?? raw
   const tab = tabs.some((t) => t.key === aliased) ? aliased : 'overview'
   return (
