@@ -159,7 +159,7 @@ export function SimpleBookings() {
       <label className="relative block">
         <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
         <input type="search" aria-label="Search bookings" value={q} onChange={(e) => { setQ(e.target.value); if (one) setParams({}, { replace: true }) }}
-          placeholder="Booking no., container, BL, customer, line or port"
+          placeholder="Booking, BL, customer, shipper, line or port"
           className="h-12 w-full rounded-card border border-border bg-surface pl-11 pr-4 text-[15px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
       </label>
       {cards && <SimpleBookingCards rows={rows} onBooking={(b) => open(b, true)}
