@@ -104,24 +104,13 @@ export function OdexFilingCard({ data, className = '', headed = false }: { /** U
   )
 }
 
-/** Bookings header: a narrow glass card beside the paperwork route, every booking due in a short scrolling list. */
-export function OdexFilingHero({ data }: { data: OdexDue | null | undefined }) {
-  if (data === null) return null
-  const rows = data?.rows
-  const overdue = rows?.filter((r) => r.late > 0).length ?? 0
+/** Bookings header: the short list under the "To be filed on Odex" count, opened by pressing it (Siddharth, 22 Dec: not a full-width card). */
+export function OdexFilingList({ data }: { data: OdexDue }) {
   return (
-    <div className="bkj-odex" data-testid="journey-odex">
-      <p className="bkj-label">To be filed on Odex</p>
-      <div className="bkj-odex-head">
-        <span className="bkj-big">{rows ? rows.length : '–'}</span>
-        <span className={`bkj-sub${overdue ? ' bkj-sub-warn' : ''}`}>
-          {!rows ? '' : !rows.length ? 'Nothing due' : overdue ? `${overdue} overdue` : 'Due today'}
-          <br />Due {ODEX_LEAD_DAYS} days before ETA
-        </span>
-      </div>
-      {rows && rows.length > 0 && (
+    <div className="bkj-odex-drop" data-testid="journey-odex">
+      {data.rows.length > 0 ? (
         <ul className="bkj-odex-list">
-          {rows.map((r) => (
+          {data.rows.map((r) => (
             <li key={r.id}>
               <Link to={lifecycleLink(r.id)} className="bkj-odex-row" title={`${r.customer || r.ref} · ETA ${fmtDay(r.eta, true)} · ${etaWords(r)}. Opens Lifecycle to tick Filed on Odex`}>
                 <span className="bkj-odex-ref">{r.ref}</span>
@@ -130,8 +119,8 @@ export function OdexFilingHero({ data }: { data: OdexDue | null | undefined }) {
             </li>
           ))}
         </ul>
-      )}
-      {data && data.noEta > 0 && <p className="bkj-sub bkj-odex-note">{plural(data.noEta, 'import')} with no ETA not checked</p>}
+      ) : <p className="bkj-sub">Nothing due. Each import is due {ODEX_LEAD_DAYS} days before its ETA.</p>}
+      {data.noEta > 0 && <p className="bkj-sub">{plural(data.noEta, 'import')} with no ETA not checked</p>}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { InHero } from '../ui/heroSlot'
 import type { BlPendingRow } from '../../lib/blPending'
 import type { ReleaseHoldRow } from '../../lib/releaseHold'
-import { OdexFilingHero, type OdexDue } from './OdexFiling'
+import { OdexFilingList, type OdexDue } from './OdexFiling'
 
 /**
  * Bookings count cards (Ameya, 20 Dec: "add no. of bls who's release bl has not been received, bl pending and booking pending ... in
@@ -10,8 +10,8 @@ import { OdexFilingHero, type OdexDue } from './OdexFiling'
  * arriving and on hold counts; he picked mockup Option C "without the ship thingy"). RKS only, in the blue hero band.
  * Left: the three booking counts. Right: the paperwork lists as a route in shipment order: Booking pending (before sailing), BL pending,
  * Release BL not received (arrived at POD). Every row and card opens its list on this page.
- * Siddharth, 22 Dec: the third count is "To be filed on Odex" in place of On hold; a press opens its bookings under the counts, each
- * opening its Lifecycle. Where there is no Odex list (Kinetic, or it could not be read) On hold stays. On hold is still in Filters.
+ * Siddharth, 22 Dec: "To be filed on Odex" is only a number: on a phone the third count, in place of On hold; on a computer the card before
+ * Release BL not received. A press opens its short list, each booking opening its Lifecycle. Where there is no Odex list (Kinetic, or it could not be read) On hold stays. On hold is still in Filters.
  */
 export type JourneyKey = 'open' | 'arriving' | 'hold' | 'line' | 'bl' | 'release'
 
@@ -58,6 +58,7 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
     { k: 'arriving', n: arriving, label: 'Arriving this week' },
     odex === null ? { k: 'hold', n: hold, label: 'On hold' } : { k: 'odex', n: odex?.rows.length, label: 'To be filed on Odex' },
   ]
+  const odexLate = odex?.rows.filter((x) => x.late > 0).length ?? 0
   const bl = blSub(blRows)
   const rel = releaseSub(releaseRows)
   const stops: { k: 'line' | 'bl' | 'release'; n?: number; label: string; stage: string; sub: { text: string; warn: boolean } | null; tag?: string }[] = [
@@ -67,13 +68,13 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
   ]
   return (
     <InHero fallback={false}>
-      <section className="bkj bkj-odex-under" aria-label="Booking counts" data-testid="bookings-journey">
+      <section className={`bkj${odex === null ? '' : ' bkj-odex-on'}`} aria-label="Booking counts" data-testid="bookings-journey">
         <div className="bkj-left">
           <p className="bkj-label">Bookings</p>
           <div className="bkj-rows">
             {rows.map((r) => r.k === 'odex' ? (
-              <button key={r.k} type="button" className="bkj-row" data-testid="journey-odex-count" aria-expanded={odexOpen} aria-pressed={odexOpen} onClick={() => setOdexOpen((v) => !v)}>
-                <Icon k="odex" /><span className="bkj-row-label">{r.label}</span><span className={`bkj-num${odex?.rows.some((x) => x.late > 0) ? ' bkj-sub-warn' : ''}`}>{num(r.n)}</span><Chev />
+              <button key={r.k} type="button" className="bkj-row bkj-phone" data-testid="journey-odex-count" aria-expanded={odexOpen} aria-pressed={odexOpen} onClick={() => setOdexOpen((v) => !v)}>
+                <Icon k="odex" /><span className="bkj-row-label">{r.label}</span><span className={`bkj-num${odexLate ? ' bkj-sub-warn' : ''}`}>{num(r.n)}</span><Chev />
               </button>
             ) : (
               <button key={r.k} type="button" className="bkj-row" data-testid={`journey-${r.k}`} aria-pressed={active === r.k} onClick={() => onOpen(r.k as JourneyKey)}>
@@ -81,22 +82,29 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
               </button>
             ))}
           </div>
+          {odexOpen && odex && <div className="bkj-phone"><OdexFilingList data={odex} /></div>}
         </div>
         <div className="bkj-right">
           <p className="bkj-label">Shipment paperwork, in order</p>
           <ol className="bkj-route m-stagger">
-            {stops.map((s) => (
+            {stops.flatMap((s) => [s.k === 'release' && odex !== null && (
+            <li key="odex" className={`bkj-wide${odexLate ? ' bkj-warn' : ''}`}>
+              <button type="button" className="bkj-stop" data-testid="journey-odex-stop" aria-expanded={odexOpen} aria-pressed={odexOpen} onClick={() => setOdexOpen((v) => !v)}>
+                <span className="bkj-stage">Before arrival<Chev /></span>
+                <span className="bkj-main"><span className="bkj-big">{num(odex?.rows.length)}</span><span className="bkj-name">To be filed on Odex</span><span className="bkj-tag">Imports</span></span>
+                {odex && <span className={`bkj-sub${odexLate ? ' bkj-sub-warn' : ''}`}>{odexLate ? `${odexLate} overdue` : odex.rows.length ? 'Due today' : 'Nothing due'}</span>}
+              </button>
+            </li>), (
               <li key={s.k} className={s.sub?.warn ? 'bkj-warn' : undefined}>
                 <button type="button" className="bkj-stop" data-testid={`journey-${s.k}`} aria-pressed={active === s.k} onClick={() => onOpen(s.k)}>
                   <span className="bkj-stage">{s.stage}<Chev /></span>
                   <span className="bkj-main"><span className="bkj-big">{num(s.n)}</span><span className="bkj-name">{s.label}</span>{s.tag && <span className="bkj-tag">{s.tag}</span>}</span>
                   {s.sub && <span className={`bkj-sub${s.sub.warn ? ' bkj-sub-warn' : ''}`}>{s.sub.text}</span>}
                 </button>
-              </li>
-            ))}
+              </li>)])}
           </ol>
+          {odexOpen && odex && <div className="bkj-wide bkj-odex-side"><OdexFilingList data={odex} /></div>}
         </div>
-        {odexOpen && <OdexFilingHero data={odex} />}
       </section>
     </InHero>
   )
