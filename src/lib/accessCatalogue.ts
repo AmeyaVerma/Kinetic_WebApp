@@ -122,6 +122,8 @@ U(RB, 'rb.rates.prefill', 'Prefill a sales invoice from the rates', { r: 'mxF:ac
 E(RB, 'rb.costing', 'Costing sheet (review)', { r: 'roles:admin', k: '-' }, { r: 'roles:admin', k: '-' })
 E(RB, 'rb.invoicing', 'Invoicing tab (invoices of this booking)', { r: 'mx:accounts&fn:can_read_accounts&tabV:accounts', k: '-' }, { r: 'mxF:accounts&fn:can_write_accounts&tabE:accounts', k: '-' })
 E(RB, 'rb.invoicing.amounts', 'Invoicing tab: invoice amounts, payment proof and UTR', { r: 'sens:invoicing_amounts', k: '-' }, { r: 'sensE:invoicing_amounts', k: '-' })
+// SQL 2760 (Siddharth, 22 Dec): only Sudarshan sir among staff; a new sales invoice starts with Ocean Freight at the agent sell rate
+V(RB, 'rb.invoicing.freight_sell', 'Invoicing tab: new sales invoice starts with Ocean Freight at the sell rate (shows the sell rate)', { r: 'admin', k: '-' })
 E(RB, 'rb.documents', 'Documents tab (the 13 import / 10 export lists)', { r: 'fn:can_read_ff&tabV:documents', k: '-' }, { r: 'fn:can_write_documents&tabE:documents', k: '-' })
 U(RB, 'rb.documents.upload', 'Upload a document file', { r: 'fn:can_write_documents&tabE:documents', k: '-' }, 'rb.documents.view')
 U(RB, 'rb.documents.download', 'Open or download a document file', { r: 'fn:can_read_ff&tabV:documents', k: '-' }, 'rb.documents.view')
