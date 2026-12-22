@@ -14,7 +14,7 @@
  * PDF and press "Fill anyway".
  */
 import { agreedText, agreedWeight, compareHblMbl, compareHblSi, compareWithBooking, sameParty, type BookingFacts } from './blCompare.ts'
-import { containersAnywhere, type BlRead } from './blParse.ts'
+import { cleanRead, containersAnywhere, type BlRead } from './blParse.ts'
 import { issueText, ownDetailIssues, type OwnDetails } from './blOwnDetails.ts'
 
 /** 19 Dec: slot is the BL the issue shows beside on the Documents tab ('both' for HBL against MBL); key is the compared field. */
@@ -46,6 +46,7 @@ const kg = (v: unknown): number | null => { const m = String(v ?? '').replace(/,
 const tight = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: BookingNow, own: OwnDetails | null): SyncPlan {
+  hbl = cleanRead(hbl); mbl = cleanRead(mbl)
   const issues: Issue[] = []
   const unconfirmed: Issue[] = []
 
@@ -144,6 +145,7 @@ function hblPartyChecks(hbl: BlRead, facts: BookingFacts, issues: Issue[], uncon
  * Containers printed on both the HBL and the SI go into Container info (blPair.ts).
  */
 export function planHblSi(hbl: BlRead, si: BlRead, facts: BookingFacts, now: BookingNow, own: OwnDetails | null): SyncPlan {
+  hbl = cleanRead(hbl); si = cleanRead(si)
   const issues: Issue[] = []
   const unconfirmed: Issue[] = []
   ownChecks(own, facts, [['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl, 'HBL']], issues, unconfirmed)

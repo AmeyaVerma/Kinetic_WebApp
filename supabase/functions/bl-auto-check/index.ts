@@ -136,10 +136,10 @@ async function readOne(db: SupabaseClient, f: FileTodo): Promise<{ outcome: stri
   }
   read._method = 'text'
   // an SI, HBL draft or MBL draft is kept in bl_auto_reads (only a final HBL or MBL is a BL check)
-  if (f.slot !== 'HBL' && f.slot !== 'MBL') { await record('read', { method: 'text', read }); return { outcome: 'read' } }
+  if (f.slot !== 'HBL' && f.slot !== 'MBL') { await record('read', { method: 'text', read, detail: null }); return { outcome: 'read' } }
   const { data: saved, error: se } = await db.rpc('bl_auto_save_check', { p_file: f.doc_file_id, p_read: read, p_method: 'text' })
   if (se) { await record('error', { detail: se.message }); return { outcome: 'error', detail: se.message } }
-  await record('read', { method: 'text', check_id: (saved as { id: string }).id })
+  await record('read', { method: 'text', check_id: (saved as { id: string }).id, detail: null })
   return { outcome: 'read' }
 }
 
