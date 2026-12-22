@@ -33,6 +33,10 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
+// A function not there yet (before its SQL is applied): fall back to the old read.
+const missingFn = (e: { code?: string; message?: string }) =>
+  e.code === 'PGRST202' || e.code === '42883' || /could not find the function|does not exist|schema cache/i.test(e.message ?? '')
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
 
@@ -102,11 +106,19 @@ Deno.serve(async (req) => {
     if (body.booking_document_id !== undefined) {
       const docId = String(body.booking_document_id ?? '')
       if (!/^[0-9a-f-]{36}$/i.test(docId)) return fail(400, 'A document id is needed')
-      const { data: d } = await asUser
-        .from('booking_documents')
-        .select('id, tenant_id, doc_type, storage_path')
-        .eq('id', docId)
-        .maybeSingle()
+      // Security audit H3 (SQL 2820): portal logins can no longer read booking_documents directly. portal_booking_document_file
+      // answers with the caller's token, only for a document on their own booking that the portal may show (no MBL or line copy,
+      // no TDS letter). Before 2820 is applied the function is missing and the old direct read stands in.
+      let d: { tenant_id: string; doc_type: string | null; storage_path: string | null } | null = null
+      const viaFn = await asUser.rpc('portal_booking_document_file', { p_doc: docId })
+      if (viaFn.error && missingFn(viaFn.error)) {
+        const { data } = await asUser.from('booking_documents').select('id, tenant_id, doc_type, storage_path').eq('id', docId).maybeSingle()
+        d = data
+      } else if (viaFn.error) {
+        return fail(500, viaFn.error.message)
+      } else {
+        d = (viaFn.data as typeof d[] | null)?.[0] ?? null
+      }
       if (!d) return fail(404, 'That document is not on your portal.')
       if (/invoice/i.test(String(d.doc_type ?? ''))) return fail(403, 'Invoices are opened from the invoice list.')
       if (!d.storage_path) return fail(404, 'That document has no file yet.')
@@ -122,11 +134,26 @@ Deno.serve(async (req) => {
       const invId = String(body.invoice_id ?? '')
       if (!/^[0-9a-f-]{36}$/i.test(invId)) return fail(400, 'An invoice id is needed')
       const wantReceipt = body.kind === 'receipt'
-      const { data: inv } = await asUser
-        .from('invoices')
-        .select('id, tenant_id, invoice_no, zoho_invoice_id, pdf_path, receipt_path, receipt_name, paid_at')
-        .eq('id', invId)
-        .maybeSingle()
+      // Security audit H3 (SQL 2820): portal logins can no longer read invoices directly. portal_invoice_file answers with the
+      // caller's token, only for an invoice their own portal list shows (published, not held for a TDS letter). Before 2820 is
+      // applied the function is missing and the old direct read stands in.
+      type Inv = { tenant_id: string; invoice_no: string | null; zoho_invoice_id: string | null; pdf_path: string | null;
+                   receipt_path: string | null; receipt_name: string | null; paid_at: string | null }
+      let inv: Inv | null = null
+      const viaFn = await asUser.rpc('portal_invoice_file', { p_invoice: invId })
+      if (viaFn.error && missingFn(viaFn.error)) {
+        const { data } = await asUser
+          .from('invoices')
+          .select('id, tenant_id, invoice_no, zoho_invoice_id, pdf_path, receipt_path, receipt_name, paid_at')
+          .eq('id', invId)
+          .maybeSingle()
+        inv = data
+      } else if (viaFn.error) {
+        return fail(500, viaFn.error.message)
+      } else {
+        const r = (viaFn.data as ({ label: string | null } & Omit<Inv, 'invoice_no' | 'zoho_invoice_id'>)[] | null)?.[0]
+        inv = r ? { ...r, invoice_no: r.label, zoho_invoice_id: null } : null
+      }
       if (!inv) return fail(404, 'That invoice was not found')
       if (wantReceipt) {
         if (!inv.paid_at) return fail(403, 'This invoice has not been paid yet.')
