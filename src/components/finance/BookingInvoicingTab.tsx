@@ -104,7 +104,7 @@ export function BookingInvoicingTab(props: Props) {
   const state = (i: Inv) => (i.zoho_invoice_id ? 'In Zoho' : i.locked_at ? 'Created' : 'Draft')
   const taxInvs = rks && seeAmounts ? inv.filter((i) => i.doc_kind === 'Proforma' || i.status !== 'Draft') : []
   const mayPay = access.can('acc.receipts.use')
-  const numberOf = (i: Inv) => i.erp_ref ?? i.invoice_no ?? (i.doc_kind === 'Proforma' ? 'Draft' : 'Tax Invoice')
+  const numberOf = (i: Inv) => i.erp_ref ?? i.invoice_no ?? (i.doc_kind === 'Proforma' ? 'Proforma' : 'Tax Invoice')
   const totalOf = (i: Inv) => Number(i.grand_total ?? i.total_inr ?? 0)
 
   return (
@@ -129,7 +129,7 @@ export function BookingInvoicingTab(props: Props) {
                 return (
                   <tr key={i.id} className="h-11 border-t border-border">
                     <td className="px-3 font-mono text-text">{numberOf(i)}</td>
-                    <td className="px-3 text-text-2">{i.doc_kind === 'Proforma' ? 'Draft' : 'Tax Invoice'}</td>
+                    <td className="px-3 text-text-2">{i.doc_kind === 'Proforma' ? 'Proforma' : 'Tax Invoice'}</td>
                     <td className="px-3 text-text-2">{fmtDate(i.invoice_date)}</td>
                     <td className="px-3 text-right font-mono text-text">{amountIn(i.currency, totalOf(i))}</td>
                     <td className="px-3 text-right font-mono text-text-2">{amountIn(i.currency, p.got)}</td>

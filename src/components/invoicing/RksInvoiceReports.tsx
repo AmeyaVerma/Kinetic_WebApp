@@ -16,6 +16,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useBackState } from '../../lib/backState'
+import { loadBookings } from '../ops/data'
 
 /**
  * RKS invoice and payment reports (SQL 1610 + 1611, Ameya 19 Dec 2026). Shown in Invoicing > Reports and in Finance > Invoice payments.
@@ -114,6 +115,14 @@ export function RksInvoiceReports() {
     setGaps(c.error ? [] : ((c.data as Gap[]) ?? []).map((r) => ({ ...r, total: Number(r.total), balance: Number(r.balance), tds: Number(r.tds), missing: r.missing ?? [] })))
   }, [])
   useEffect(() => { void load() }, [load])
+  // Siddharth, 22 Dec: the shipping line of each booking, from the bookings list (read once; if it fails the Line column stays blank)
+  const [lines, setLines] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    let on = true
+    void loadBookings().then((b) => { if (on) setLines(new Map(b.map((x) => [x.id, x.line]))) }, () => undefined)
+    return () => { on = false }
+  }, [])
+  const lineOf = (ff: string | null) => (ff ? lines.get(ff) || '' : '')
 
   // POL / POD of each booking, from the invoice report and the payments (the gaps list has only the booking)
   const lane = useMemo(() => {
@@ -226,7 +235,7 @@ export function RksInvoiceReports() {
   }, [gaps, onlyAllowed, doc, party, from, to, q, gapLaneOk])
 
   const pay = (id: string, ref: string | null, currency: string, total: number, partyName: string | null) =>
-    mayPay ? <Button size="sm" onClick={() => setPayFor({ id, ref: ref ?? 'Draft', currency, total, party: partyName })}>Paid</Button> : null
+    mayPay ? <Button size="sm" onClick={() => setPayFor({ id, ref: ref ?? 'Proforma', currency, total, party: partyName })}>Paid</Button> : null
 
   const filterLine = () => [party && `Customer: ${customers.find((c) => c[0] === party)?.[1] ?? ''}`, pol && `POL: ${pol}`, pod && `POD: ${pod}`,
     view === 'status' && status !== 'All' && `Status: ${status}`, (view === 'status' || view === 'nopay') && doc !== 'All' && `Type: ${doc}`,
@@ -248,8 +257,8 @@ export function RksInvoiceReports() {
     setMsg('')
     let m = ''
     if (view === 'status') {
-      m = await sheet('Invoice status', ['Invoice no.', 'Type', 'Date', 'Due', 'Customer', 'Booking', 'Shipper', 'Consignee', 'POL', 'POD', 'Containers', 'HBL', 'Currency', 'Total', 'Received', 'TDS', 'Balance', 'Status', 'Days overdue', 'Last paid', 'UTR'],
-        shown.map((r) => [r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.party_name ?? '', r.booking_ref ?? '', r.shipper ?? '', r.consignee ?? '', r.pol ?? '', r.pod ?? '', r.container_nos ?? '', r.hbl_no ?? '', r.currency,
+      m = await sheet('Invoice status', ['Invoice no.', 'Type', 'Date', 'Due', 'Customer', 'Booking', 'Line', 'Shipper', 'Consignee', 'POL', 'POD', 'Containers', 'HBL', 'Currency', 'Total', 'Received', 'TDS', 'Balance', 'Status', 'Days overdue', 'Last paid', 'UTR'],
+        shown.map((r) => [r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.party_name ?? '', r.booking_ref ?? '', lineOf(r.ff_shipment_id), r.shipper ?? '', r.consignee ?? '', r.pol ?? '', r.pod ?? '', r.container_nos ?? '', r.hbl_no ?? '', r.currency,
           money(r.total), money(r.cash), money(r.tds), money(r.balance), r.pay_status, r.days_past_due ? String(r.days_past_due) : '', r.last_paid_on ? fmtDate(r.last_paid_on) : '', r.utrs ?? '']), 'invoice-status')
     } else if (view === 'outstanding') {
       // Ameya (20 Dec): each customer, their unpaid invoices under them, a customer total, then the total outstanding
@@ -257,13 +266,13 @@ export function RksInvoiceReports() {
       for (const o of outstanding) {
         data.push([`${o.party} · ${o.currency} · ${o.docs} unpaid invoice${o.docs === 1 ? '' : 's'} · last payment ${o.last ? fmtDate(o.last) : 'none'}`]); kinds.push('band')
         for (const r of o.invs) {
-          data.push([r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.booking_ref ?? '', r.pol ?? '', r.pod ?? '', String(ctrCount(r.container_nos) || ''), r.currency, money(r.balance), r.days_past_due ? String(r.days_past_due) : '', r.pay_status])
+          data.push([r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.booking_ref ?? '', lineOf(r.ff_shipment_id), r.shipper ?? '', r.pol ?? '', r.pod ?? '', String(ctrCount(r.container_nos) || ''), r.currency, money(r.balance), r.days_past_due ? String(r.days_past_due) : '', r.pay_status])
           kinds.push('row')
         }
-        data.push([`${o.party} total (${o.docs} invoice${o.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', String(o.containers || ''), o.currency, money(o.due), o.oldest ? String(o.oldest) : '', '']); kinds.push('total')
+        data.push([`${o.party} total (${o.docs} invoice${o.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', '', '', String(o.containers || ''), o.currency, money(o.due), o.oldest ? String(o.oldest) : '', '']); kinds.push('total')
       }
-      for (const t of outTotals) { data.push([`Total outstanding (${t.customers.size} customer${t.customers.size === 1 ? '' : 's'}, ${t.docs} invoice${t.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', String(t.containers || ''), t.currency, money(t.due), t.oldest ? String(t.oldest) : '', '']); kinds.push('total') }
-      m = await sheet('Outstanding payments', ['Invoice', 'Type', 'Date', 'Due', 'Booking', 'POL', 'POD', 'Containers', 'Currency', 'Outstanding', 'Days overdue', 'Status'], data, 'outstanding-payments', kinds)
+      for (const t of outTotals) { data.push([`Total outstanding (${t.customers.size} customer${t.customers.size === 1 ? '' : 's'}, ${t.docs} invoice${t.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', '', '', String(t.containers || ''), t.currency, money(t.due), t.oldest ? String(t.oldest) : '', '']); kinds.push('total') }
+      m = await sheet('Outstanding payments', ['Invoice', 'Type', 'Date', 'Due', 'Booking', 'Line', 'Shipper', 'POL', 'POD', 'Containers', 'Currency', 'Outstanding', 'Days overdue', 'Status'], data, 'outstanding-payments', kinds)
     } else if (view === 'received') {
       m = await sheet('Payments received', ['Date', 'Customer', 'Invoice', 'Type', 'Booking', 'POL', 'POD', 'Mode', 'UTR / reference', 'Currency', 'Amount', 'TDS', 'How paid', 'Payment advice', 'TDS declaration', 'Recorded by'],
         received.map((r) => [fmtDate(r.received_on), r.party_name ?? '', r.invoice_ref ?? '', r.doc, r.booking_ref ?? '', r.pol ?? '', r.pod ?? '', r.mode ?? '', r.reference ?? '', r.currency, money(r.amount), money(r.tds),
@@ -291,11 +300,11 @@ export function RksInvoiceReports() {
   const curF = <label className={lbl}>Currency<Select value={cur} onChange={(e) => setCur(e.target.value)}><option>All</option>{currencies.map((c) => <option key={c}>{c}</option>)}</Select></label>
   const datesF = <><label className={lbl}>From<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label><label className={lbl}>To<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></>
   const searchF = (ph: string) => <label className={`${lbl} min-w-[12rem] flex-1`}>Search<TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={ph} /></label>
-  const docF = <label className={lbl}>Type<Select value={doc} onChange={(e) => setDoc(e.target.value)}><option>All</option><option>Draft</option><option>Tax Invoice</option></Select></label>
+  const docF = <label className={lbl}>Type<Select value={doc} onChange={(e) => setDoc(e.target.value)}><option>All</option><option>Proforma</option><option>Tax Invoice</option></Select></label>
   const bookingCell = (ff: string | null, ref: string | null) => (ff ? <Link className="text-link hover:underline" to={`/freight/${ff}`}>{ref ?? 'Booking'}</Link> : '—')
   // Ameya (20 Dec): the invoice number opens that invoice (draft or Tax Invoice) on its booking, where View PDF is
   const invoiceCell = (r: Row) => (r.ff_shipment_id
-    ? <Link className="text-link hover:underline" to={`/freight/${r.ff_shipment_id}?tab=invoicing&invoice=${r.invoice_id}`}>{r.invoice_ref ?? 'Draft'}</Link>
+    ? <Link className="text-link hover:underline" to={`/freight/${r.ff_shipment_id}?tab=invoicing&invoice=${r.invoice_id}`}>{r.invoice_ref ?? 'Proforma'}</Link>
     : (r.invoice_ref ?? '—'))
 
   return (
@@ -323,7 +332,7 @@ export function RksInvoiceReports() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1400px] text-[12px]">
               <thead><tr className="border-b-2 border-border">
-                {['Invoice', 'Date', 'Due', 'Customer', 'Booking', 'Shipper', 'Consignee', 'POL', 'POD', 'Containers'].map((h) => <th key={h} className={th}>{h}</th>)}
+                {['Invoice', 'Date', 'Due', 'Customer', 'Booking', 'Line', 'Shipper', 'Consignee', 'POL', 'POD', 'Containers'].map((h) => <th key={h} className={th}>{h}</th>)}
                 {['Total', 'Received', 'Balance'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
                 <th className={th}>Status</th><th className={th}>Last paid / UTR</th><th className={th} />
               </tr></thead>
@@ -335,6 +344,7 @@ export function RksInvoiceReports() {
                     <td className={`${td} whitespace-nowrap`}>{r.due_date ? fmtDate(r.due_date) : '—'}</td>
                     <td className={td}>{r.party_name ?? '—'}</td>
                     <td className={`${td} whitespace-nowrap font-mono`}>{bookingCell(r.ff_shipment_id, r.booking_ref)}</td>
+                    <td className={td}>{lineOf(r.ff_shipment_id) || '—'}</td>
                     <td className={td}>{r.shipper ?? '—'}</td>
                     <td className={td}>{r.consignee ?? '—'}</td>
                     <td className={td}>{r.pol ?? '—'}</td>
@@ -348,7 +358,7 @@ export function RksInvoiceReports() {
                     <td className={`${td} whitespace-nowrap text-right`}>{(r.balance > 0.005 || r.pay_status === 'TDS declaration pending') && pay(r.invoice_id, r.invoice_ref, r.currency, r.total, r.party_name)}</td>
                   </tr>
                 ))}
-                {shown.length === 0 && <tr><td colSpan={16} className="px-3 py-8 text-center text-text-muted">No invoices match these filters.</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={17} className="px-3 py-8 text-center text-text-muted">No invoices match these filters.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -389,7 +399,7 @@ export function RksInvoiceReports() {
                           <td colSpan={9} className="px-3 pb-3 pl-7 pt-0">
                             <table className="w-full rounded-btn border border-border bg-surface text-[12px]">
                               <thead><tr className="border-b border-border">
-                                {['Invoice', 'Date', 'Due', 'Booking', 'POL', 'POD'].map((h) => <th key={h} className={th}>{h}</th>)}
+                                {['Invoice', 'Date', 'Due', 'Booking', 'Line', 'Shipper', 'POL', 'POD'].map((h) => <th key={h} className={th}>{h}</th>)}
                                 {['Containers', 'Outstanding'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
                                 <th className={th}>Status</th>
                               </tr></thead>
@@ -402,6 +412,8 @@ export function RksInvoiceReports() {
                                       <td className={`${td} whitespace-nowrap`}>{fmtDate(r.invoice_date)}</td>
                                       <td className={`${td} whitespace-nowrap`}>{r.due_date ? fmtDate(r.due_date) : '—'}</td>
                                       <td className={`${td} whitespace-nowrap font-mono`}>{bookingCell(r.ff_shipment_id, r.booking_ref)}</td>
+                                      <td className={td}>{lineOf(r.ff_shipment_id) || '—'}</td>
+                                      <td className={td}>{r.shipper ?? '—'}</td>
                                       <td className={td}>{r.pol ?? '—'}</td>
                                       <td className={td}>{r.pod ?? '—'}</td>
                                       <td className={`${td} text-right font-mono`}>{n || '—'}</td>
@@ -411,7 +423,7 @@ export function RksInvoiceReports() {
                                   )
                                 })}
                                 <tr className="bg-surface-head font-semibold">
-                                  <td className={td} colSpan={6}>{o.party} total ({o.docs} invoice{o.docs === 1 ? '' : 's'})</td>
+                                  <td className={td} colSpan={8}>{o.party} total ({o.docs} invoice{o.docs === 1 ? '' : 's'})</td>
                                   <td className={`${td} text-right font-mono`}>{o.containers || '—'}</td>
                                   <td className={`${td} whitespace-nowrap text-right font-mono font-bold`}>{o.currency} {money(o.due)}</td>
                                   <td className={td} />
