@@ -19,8 +19,17 @@ const reduced = (appSetting: boolean) => {
   try { return (appSetting && document.documentElement.classList.contains('reduce-motion')) || window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }
 /** How long the veil stays before it lifts (from its first frame), and how long the lift takes (keep with .sd-veil-leave). */
-const VEIL_HOLD_MS = 250 // Siddharth, 22 Dec: quick and minimal (was 1300 and 640), then "even faster" (650 and 300)
-const VEIL_LEAVE_MS = 200
+/* Siddharth, 22 Dec ("make smooth transitions, its okay if its 2-4 seconds long"): the veil stays at least VEIL_HOLD_MS so the logo is
+   seen, then waits until the app has drawn Home with its numbers (no loading placeholders left, checked twice in a row) but never more
+   than VEIL_MAX_MS, and then fades out over VEIL_LEAVE_MS (keep with .sd-veil-leave in styles/quick-motion.css). */
+const VEIL_HOLD_MS = 1200
+const VEIL_MAX_MS = 3200
+const VEIL_LEAVE_MS = 700
+/** The app under the veil has drawn: its page is there and nothing in it is still a loading placeholder. */
+const appDrawn = () => {
+  const main = document.querySelector('main')
+  return !!main && main.childElementCount > 0 && !main.querySelector('.shimmer, [aria-busy="true"]') && !document.querySelector('.page-loader, [data-testid="route-loading"]')
+}
 
 export function CompanyIntro() {
   const session = useAuthStore((s) => s.session)
@@ -72,17 +81,20 @@ export function CompanyIntro() {
   // RKS and Fedrex: hold the veil until the logo has been seen, then lift it
   useEffect(() => {
     if (!go || !veilKind || leaving) return
-    const t = setTimeout(() => setLeaving(true), Math.max(0, VEIL_HOLD_MS - veilElapsed()))
-    return () => clearTimeout(t)
+    let stable = 0
+    let poll: ReturnType<typeof setInterval> | undefined
+    const start = setTimeout(() => {
+      poll = setInterval(() => {
+        stable = appDrawn() ? stable + 1 : 0
+        if (stable >= 2 || veilElapsed() >= VEIL_MAX_MS) { clearInterval(poll); setLeaving(true) }
+      }, 100)
+    }, Math.max(0, VEIL_HOLD_MS - veilElapsed()))
+    return () => { clearTimeout(start); if (poll) clearInterval(poll) }
   }, [go, veilKind, leaving])
   useEffect(() => {
     if (!leaving) return
-    // the app underneath: its banner and Home cards rise in as the colour clears (html.sd-reveal, styles/quick-motion.css)
-    const root = document.documentElement
-    root.classList.add('sd-reveal')
-    const off = setTimeout(() => root.classList.remove('sd-reveal'), 1400)
     const t = setTimeout(() => { setShow(false); endHandoff() }, VEIL_LEAVE_MS)
-    return () => { clearTimeout(t); clearTimeout(off); root.classList.remove('sd-reveal') }
+    return () => clearTimeout(t)
   }, [leaving])
   const skip = () => { if (veilKind) setLeaving(true); else setShow(false) }
   useEffect(() => {

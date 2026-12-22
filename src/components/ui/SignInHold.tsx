@@ -10,6 +10,8 @@ export function SignInHold() {
       <label className={authLabel}>Username or email</label><div className={authInput}>&nbsp;</div>
       <label className={authLabel}>Password</label><div className={authInput}>••••••••</div>
       <div className={`${authButton} inline-flex items-center justify-center gap-1.5`}><Check size={16} strokeWidth={2.6} aria-hidden="true" />Signed in</div>
+      {/* the same height as the real form's "Forgot password?" line, so the card does not jump when this copy replaces it (22 Dec) */}
+      <div className="mt-4 flex justify-end text-xs" aria-hidden="true"><span className="invisible font-semibold">Forgot password?</span></div>
     </AuthShell>
     </div>
   )
