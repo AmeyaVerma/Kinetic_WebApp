@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { ShippingScene } from './ShippingScene'
 import { RksGlassLogo } from '../layout/RksGlassLogo'
 import { handoffKind, releasePagePaint, veilElapsed, type HandoffKind } from '../../lib/companyHandoff'
 
@@ -6,7 +7,7 @@ const NAME: Record<HandoffKind, string> = { rks: 'RKS Global Logistics', fedrex:
 
 /**
  * The company veil (Siddharth, 20 Dec, styles/company-handoff.css): the company's own gradient with two slow glows, the logo
- * rising in on the glass, its name, and a thin line. The loading screen and the company intro both draw it, on one clock
+ * rising in on the glass, a small shipping scene (ShippingScene) and what is opening. The loading screen and the company intro both draw it, on one clock
  * (veilElapsed), so moving from one to the other never restarts the logo. `leaving` lifts it off the app underneath.
  */
 export function CompanyVeil({ kind, leaving = false, waiting = false, onClick }: { kind: HandoffKind; leaving?: boolean; waiting?: boolean; onClick?: () => void }) {
@@ -26,14 +27,15 @@ export function CompanyVeil({ kind, leaving = false, waiting = false, onClick }:
       <div className="sd-veil-glow sd-veil-glow-a" aria-hidden="true" />
       <div className="sd-veil-glow sd-veil-glow-b" aria-hidden="true" />
       <div className="sd-veil-glow sd-veil-glow-c" aria-hidden="true" />
+      {/* the ship (or the CFS truck) crosses the whole foot of the screen, in place of the thin loading line (Siddharth, 23 Dec) */}
+      <ShippingScene kind={kind === 'fedrex' ? 'truck' : 'ship'} />
       <div className="sd-veil-core">
         {kind === 'rks'
           ? <RksGlassLogo className="sd-veil-logo sd-veil-logo-rks" />
           : kind === 'kinetic'
             ? <img src="/brand/kinetic-line-light.png" alt="Kinetic Line" className="sd-veil-logo sd-veil-logo-kl" draggable={false} />
             : <img src="/brand/fedrex-mark-white.png" alt="Fedrex Terminals" className="sd-veil-logo sd-veil-logo-fx" draggable={false} />}
-        <p className="sd-veil-name">{NAME[kind]}</p>
-        <div className="sd-veil-line" aria-hidden="true"><span /></div>
+        <p className="sd-veil-name">{`Opening ${NAME[kind]}`}</p>
       </div>
     </div>
   )

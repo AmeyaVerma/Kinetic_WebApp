@@ -1,4 +1,5 @@
 import './kineticLogo.css'
+import { ShippingScene } from '../ui/ShippingScene'
 import type { CSSProperties } from 'react'
 
 /**
@@ -22,8 +23,9 @@ export function KineticLogo({ play = false, tone = 'auto', width, className = ''
 export function KineticBootScreen({ text }: { text?: string }) {
   return (
     <div className="kl-boot" role="status" aria-live="polite" aria-label={text ?? 'Loading'} data-testid="kl-boot">
+      <ShippingScene />
       <KineticLogo play />
-      {text && <p className="kl-boot-text">{text}</p>}
+      {text && <p className="kl-boot-text">{text.replace(/[….]+$/, '')}</p>}
     </div>
   )
 }

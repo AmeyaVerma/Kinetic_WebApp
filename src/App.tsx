@@ -5,6 +5,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } 
 import { NewVersionWatch } from './lib/appVersion'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { justSignedIn } from './lib/authTransition'
+import { ShippingBoot } from './components/ui/ShippingScene'
 import { SignInHold } from './components/ui/SignInHold'
 import { Layout } from './components/layout/Layout'
 import { Guard } from './components/layout/RouteGuard'
@@ -141,7 +142,6 @@ import { useCompanyKind, useFfKind, useRksLook } from './lib/company'
 import { useSimpleView } from './lib/simpleView'
 import { simpleInvoicingPath } from './components/layout/nav'
 import { isExternal, LANDING } from './lib/rbac'
-import { Loading } from './components/ui/Loading'
 import { KineticBootScreen } from './components/brand/KineticLogo'
 import { browserLoadingKind } from './lib/loadingBrand'
 import { handoffKind } from './lib/companyHandoff'
@@ -162,15 +162,7 @@ function BootScreen({ text }: { text?: string }) {
   const opening = handoffKind()
   if (opening) return <CompanyVeil kind={opening} waiting />
   if (browserLoadingKind(activeName) === 'kinetic') return <KineticBootScreen text={text} />
-  return text ? (
-    <div className="flex min-h-screen items-center justify-center bg-bg">
-      <p className="text-sm text-muted">{text}</p>
-    </div>
-  ) : (
-    <div className="flex min-h-screen items-center justify-center bg-bg">
-      <Loading />
-    </div>
-  )
+  return <ShippingBoot text={text} />
 }
 
 /**
