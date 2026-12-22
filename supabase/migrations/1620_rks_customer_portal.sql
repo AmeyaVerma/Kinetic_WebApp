@@ -14,6 +14,24 @@
 --      from the line's slabs). No line name, no buy or rebate.
 -- Tenant-scoped; every portal read goes through rks_portal_party(), so a customer only ever sees its own rows.
 
+-- 0. audit_log takes the portal login actions this file writes (the live check refused them; found 19 Dec, same block as
+--    1650 F0, added here by DEV 36 on 22 Dec so 1620 works without 1650; 1650 then sees them and skips).
+-- Built from the live list, so actions other builds added since stay.
+do $$
+declare v_def text; v_list text[];
+begin
+  select pg_get_constraintdef(oid) into v_def from pg_constraint where conname = 'audit_log_action_check' and conrelid = 'public.audit_log'::regclass;
+  if v_def is null then return; end if;
+  -- Every upper-case word in the check is an action, apart from the SQL words around them (works for both the
+  -- ARRAY['A'::text, ...] and the '{A,B}' forms, so a second run never loses an action).
+  select array_agg(distinct m[1]) into v_list from regexp_matches(v_def, '([A-Z][A-Z_]+)', 'g') as m where m[1] not in ('CHECK', 'ANY', 'ARRAY');
+  if coalesce(cardinality(v_list), 0) < 10 then raise exception 'audit_log_action_check not read: %', v_def; end if;
+  if v_list @> array['PORTAL_LOGIN_ADDED', 'PORTAL_LOGIN_ROLE', 'PORTAL_LOGIN_REMOVED'] then return; end if;
+  v_list := array(select distinct x from unnest(v_list || array['PORTAL_LOGIN_ADDED', 'PORTAL_LOGIN_ROLE', 'PORTAL_LOGIN_REMOVED']) x order by 1);
+  alter table public.audit_log drop constraint audit_log_action_check;
+  execute format('alter table public.audit_log add constraint audit_log_action_check check (action = any (%L::text[]))', v_list);
+end $$;
+
 -- 2. Account cap -------------------------------------------------------------------------------------------------------
 create or replace function public.handle_new_user()
  returns trigger
