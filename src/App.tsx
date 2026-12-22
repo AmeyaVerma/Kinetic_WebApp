@@ -33,6 +33,7 @@ const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ de
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
 const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
+const InvoiceApprovalsPage = lazy(() => import('./pages/rks/SimpleInvoicingPage').then((m) => ({ default: m.RksInvoiceApprovals }))) // the MD's own Invoicing on the simple view, else the approvals page
 const PortalRequestsPage = lazy(() => import('./pages/rks/PortalRequestsPage').then((m) => ({ default: m.PortalRequestsPage })))
 const DetentionPage = lazy(() => import('./pages/DetentionPage').then((m) => ({ default: m.DetentionPage })))
 const NvoccPage = lazy(() => import('./pages/NvoccPage').then((m) => ({ default: m.NvoccPage })))
@@ -365,6 +366,8 @@ export default function App() {
             }
           />
           <Route path="/accounts" element={<Guard module="accounts"><><AccountsPage /></></Guard>} />
+          {/* 22 Dec (Siddharth): RKS invoices are final only after Seema, Siddharth and Capt. Khurana approve them here */}
+          <Route path="/invoice-approvals" element={kind === 'rks' ? <Guard module="accounts"><InvoiceApprovalsPage /></Guard> : <Navigate to="/home" replace />} />
           {/* #101: on RKS these two are tabs of Invoicing; the old addresses open the tab */}
           <Route path="/payables" element={rksLook ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />

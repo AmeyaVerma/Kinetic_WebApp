@@ -3,6 +3,7 @@ import { containerBreakdown, groupTypes, TYPE_NOT_SET, type ContainerSource } fr
 import { supabase } from '../supabaseClient'
 import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
 import { fmtDate } from '../dates'
+import { approvalStates } from '../invoiceApprovalStates'
 
 /**
  * Everything the invoice PDF prints, read from the saved invoice and Company settings (REQ-173). Nothing is typed on
@@ -27,6 +28,8 @@ export interface InvoiceSnapshot {
   words: string
   /** RKS documents only (the revised RKS formats): the booking's HBL and shipment parties, and the CIN. Null for Kinetic. */
   rks: RksShipment | null
+  /** 22 Dec (SQL 2660): not approved by all three yet. The PDF then says so across the page, so it can never pass for the real one. */
+  hold?: boolean
 }
 
 /** What the revised RKS formats print in the Shipment box, all from the booking (ff_shipments and its containers). */
@@ -72,7 +75,8 @@ export function fullAddress(saved: string | null | undefined, p?: Record<string,
 /** Thrown when a Tax Invoice is held back until the customer's TDS letter is uploaded (SQL 1520). Its message is for the user. */
 export class TdsLetterBlock extends Error { constructor(msg: string) { super(msg); this.name = 'TdsLetterBlock' } }
 
-export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSnapshot> {
+/** `asTax`: a draft shown to the approvers as the Tax Invoice it will become (its number is given on the last approval). */
+export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: { asTax?: boolean } = {}): Promise<InvoiceSnapshot> {
   const { data: inv, error } = await supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
   // 1520 (change 2, 19 Dec 2026): the customer cut TDS on this job and their TDS letter is not on the booking yet, so the Tax Invoice
@@ -149,7 +153,10 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
   const perCur = new Map<string, number>()
   for (const l of rows) perCur.set(String(l.currency), Math.round(((perCur.get(String(l.currency)) ?? 0) + Number(l.qty) * Number(l.rate) * (1 - Number(l.discount_pct ?? 0) / 100)) * 100) / 100)
   const byCurrency = perLine && perCur.size > 1 ? [...perCur.entries()].map(([c, a]) => `${c} ${fmt2(a)}`).join(' + ') : null
-  const proforma = inv.doc_kind === 'Proforma'
+  // 22 Dec (SQL 2660): an unapproved RKS invoice or note prints as not approved
+  const hold = !inv.locked_at && inv.type === 'AR' && !!inv.ff_shipment_id && (asTax || !!(await approvalStates([invoiceId])).get(invoiceId)?.hold)
+  const preview = asTax && inv.doc_kind === 'Proforma'
+  const proforma = inv.doc_kind === 'Proforma' && !preview
   const title = inv.doc_kind === 'Credit Note' ? 'CREDIT NOTE' : inv.doc_kind === 'Debit Note' ? 'DEBIT NOTE' : proforma ? 'PROFORMA INVOICE' : 'TAX INVOICE'
   const legal = cs.legal_name as string
   const igstSum = rows.reduce((a, l) => a + Number(l.igst_amount), 0)
@@ -169,7 +176,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     details: {
       // Zoho's number once the invoice is in Zoho, otherwise the ERP reference. A proforma never carries a GST invoice number.
       // 17 Dec: an RKS tax invoice is numbered in the ERP (RKS2627056, RKS2627057 ...; SQL 1273) and Zoho gets that same number, so it comes first.
-      number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : (/^RKS\d/.test(inv.erp_ref ?? '') ? inv.erp_ref : null) ?? inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
+      number: preview ? 'Given on final approval' : proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : (/^RKS\d/.test(inv.erp_ref ?? '') ? inv.erp_ref : null) ?? inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
       date: fmtDate(inv.invoice_date), booking: bookingRef, against, customerPo: (inv as { customer_po_number?: string | null }).customer_po_number ?? null,
       placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
     },
@@ -191,7 +198,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     summary: summaryByRate(editor, inv.currency, taxType),
     totals: { taxable: Number(inv.subtotal), igst: igstSum, cgst: cgstSum, sgst: sgstSum, roundOff: Number(inv.round_off), grand: Number(inv.grand_total ?? inv.total_inr) },
     words: inv.amount_in_words ?? '',
-    rks,
+    rks, hold,
   }
 }
 

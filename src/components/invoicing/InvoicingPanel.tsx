@@ -22,6 +22,7 @@ import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { DocsMissingCell } from './DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
+import { approvalStates, stateLine, toRedo, type ApprovalState } from '../../lib/invoiceApprovals'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
 const TABS: { key: Tab; label: string }[] = [
@@ -137,6 +138,8 @@ export function InvoicingPanel({
   const mayAdminDelete = isRksPanel && sellAdmin
   // 1530 (change 10): what each open sales proforma still lacks before its Tax Invoice (RKS bookings)
   const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
+  // 22 Dec (SQL 2660): where each invoice that is not final yet stands with the three approvers
+  const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
   // 1520 (change 2): TDS deducted on this booking, and is the customer's TDS letter in?
   const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? null, booking?.id ?? null)
 
@@ -158,6 +161,7 @@ export function InvoicingPanel({
     } else setBal(new Map())
     const pf = isRksPanel || klPanel ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
     setDm(pf.length ? await docsMissingFor(pf) : new Map())
+    setAppr(isRksPanel ? await approvalStates(list.filter((r) => r.type === 'AR' && !!r.made_in_erp && !r.locked_at).map((r) => r.id)) : new Map())
     void reloadTds()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.id, ff?.id, isRksPanel, klPanel])
@@ -330,6 +334,7 @@ export function InvoicingPanel({
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.tax_total))}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.grand_total ?? i.total_inr))}</td>
                   <td className={`px-3 py-2.5 text-[13px] font-semibold ${cls}`}>{st}
+                    {(() => { const q = appr.get(i.id)?.request; return q && q.status !== 'Withdrawn' ? <span data-testid="approval-state" className={`mt-0.5 block text-[11px] font-semibold ${toRedo(q) ? 'text-er' : q.status === 'Approved' ? 'text-ok' : 'text-wa'}`}>{stateLine(q)}</span> : null })()}
                     {(() => { const z = zohoState(i); return z ? (
                       <span className="mt-0.5 block text-[11px] font-normal text-muted" data-testid="zoho-state">
                         Zoho: <b className={z.word === 'Failed' ? 'text-er' : z.word === 'Pushed' ? 'text-ok' : 'text-wa'}>{z.word}</b>{z.why ? ` · ${z.why}` : ''}

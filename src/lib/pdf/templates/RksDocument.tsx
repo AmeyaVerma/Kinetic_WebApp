@@ -33,6 +33,8 @@ export interface RksDoc {
   title: string
   sub: string
   watermark: string | null
+  /** 22 Dec: not approved yet; its watermark is smaller and clearly visible, on every page */
+  hold?: boolean
   company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; cin?: string | null; logoUrl: string | null }
   partyLabel: string
   party: { name: string; address: string; gstin: string | null; state: string | null; stateCode: string | null }
@@ -511,7 +513,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
           <Page key={p} size="A4" style={{ ...w(400), color: P.ink, fontSize: 8.4, paddingTop: PAD_TOP, paddingHorizontal: PAD_X, paddingBottom: last ? 0 : 48, flexDirection: 'column' }}>
             {d.watermark ? (
               <View fixed style={{ position: 'absolute', left: 0, top: 330, width: PAGE_W, alignItems: 'center' }}>
-                <Text style={{ ...w(800), fontSize: 96, color: P.blue, opacity: 0.045, transform: 'rotate(-32deg)', letterSpacing: 4 }}>{d.watermark}</Text>
+                <Text style={{ ...w(800), fontSize: d.hold ? 58 : 96, color: d.hold ? '#C62828' : P.blue, opacity: d.hold ? 0.13 : 0.045, transform: 'rotate(-32deg)', letterSpacing: 4 }}>{d.watermark}</Text>
               </View>
             ) : null}
             {p === 1 ? <>{header}{boxes}</> : strip(p)}

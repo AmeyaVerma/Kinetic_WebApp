@@ -29,6 +29,12 @@ type Hit = {
 
 const MAX_PER_GROUP = 5
 
+/** Which shipper matched, for a booking found by its shipper's name; blank when the customer's own name matched too (an export's shipper is its customer). */
+function shipperNote(r: { shipper?: string | null; customer_name?: string | null }, needle: string): string {
+  const has = (v?: string | null) => String(v ?? '').toUpperCase().includes(needle)
+  return has(r.shipper) && !has(r.customer_name) ? `Shipper ${r.shipper}` : ''
+}
+
 export function GlobalSearch() {
   // 11 Dec (C3): "See all N results" lifts the 5-per-group cut to 50
   const [seeAll, setSeeAll] = useState(false)
@@ -66,8 +72,8 @@ export function GlobalSearch() {
   // Screen 31: while the database lookups run, say so instead of "Nothing matches"
   const [pending, setPending] = useState(0)
   const [cursor, setCursor] = useState(0)
-  // A21: two or more words are read as filters (customer, port, vessel, agent, line, commodity, ETD month) and shown as chips that can be removed.
-  type Smart = { chips: { token: string; field: string; label: string }[]; unmatched?: string[]; bookings: { id: string; ref: string; booking_type: string | null; customer_name: string | null; pol: string | null; pod: string | null; vessel_name: string | null; etd: string | null }[] }
+  // A21: two or more words are read as filters (customer, shipper, port, vessel, agent, line, commodity, ETD month) and shown as chips that can be removed.
+  type Smart = { chips: { token: string; field: string; label: string }[]; unmatched?: string[]; bookings: { id: string; ref: string; booking_type: string | null; customer_name: string | null; shipper?: string | null; pol: string | null; pod: string | null; vessel_name: string | null; etd: string | null }[] }
   const [smart, setSmart] = useState<Smart | null>(null)
   const [skip, setSkip] = useState<string[]>([])
   const boxRef = useRef<HTMLDivElement>(null)
@@ -171,12 +177,12 @@ export function GlobalSearch() {
             .select('id, container_no, status, depot, port')
             .ilike('container_no', `%${safe}%`)
             .limit(cap),
-          // RKS bookings: the booking number, MBL, HBL, agent booking no., line booking no. and customer (row security applies)
+          // RKS bookings: the booking number, MBL, HBL, agent booking no., line booking no., customer and shipper (Siddharth, 22 Dec); row security applies
           rks ? supabase
             .from('ff_shipments')
-            .select('id, ref, created_at, booking_type, customer_name, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
+            .select('id, ref, created_at, booking_type, customer_name, shipper, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
             .is('deleted_at', null)
-            .or(`ref.ilike.%${safe}%,ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,agent_booking_no.ilike.%${compact}%,line_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${compact}%,customer_name.ilike.%${safe}%`)
+            .or(`ref.ilike.%${safe}%,ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,agent_booking_no.ilike.%${compact}%,line_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${compact}%,customer_name.ilike.%${safe}%,shipper.ilike.%${safe}%`)
             .order('created_at', { ascending: false })
             .limit(cap) : none,
           // Kinetic NVOCC bookings: booking number, MBL, HBL or customer
@@ -252,7 +258,7 @@ export function GlobalSearch() {
         const ffRaw = (ffs.data as any[]) ?? []
         const reqDates = await loadRequestDates(ffRaw.map((r) => r.id))
         const ffHits: Hit[] = sortNewestFirst(ffRaw.map((r) => ({ ...r, requestDate: reqDates.get(r.id) ?? null, createdAt: r.created_at }))).map((r) => {
-          const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : r.agent_booking_no && (String(r.agent_booking_no).toUpperCase().includes(needle) || String(r.agent_booking_no).toUpperCase().includes(up)) ? `Agent booking no. ${r.agent_booking_no}` : r.line_booking_no && (String(r.line_booking_no).toUpperCase().includes(needle) || String(r.line_booking_no).toUpperCase().includes(up)) ? `Line booking no. ${r.line_booking_no}` : ''
+          const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : r.agent_booking_no && (String(r.agent_booking_no).toUpperCase().includes(needle) || String(r.agent_booking_no).toUpperCase().includes(up)) ? `Agent booking no. ${r.agent_booking_no}` : r.line_booking_no && (String(r.line_booking_no).toUpperCase().includes(needle) || String(r.line_booking_no).toUpperCase().includes(up)) ? `Line booking no. ${r.line_booking_no}` : shipperNote(r, needle)
           return { id: r.id, group: 'Bookings' as const, title: r.ref, subtitle: [r.booking_type, via, r.customer_name, `${r.origin || '—'} → ${r.destination || '—'}`].filter(Boolean).join(' · '), to: `/freight/${r.ref}` }
         })
         /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -300,7 +306,7 @@ export function GlobalSearch() {
         to: b.module === 'nvocc' ? `/nvocc/${b.id}` : `/freight/${b.id}`,
       }))
 
-    const smartHits: Hit[] = smart && smart.chips.length > 0 ? smart.bookings.map((b) => ({ id: b.id, group: 'Matching bookings' as const, title: b.ref, subtitle: [b.booking_type, b.customer_name, `${b.pol || '—'} → ${b.pod || '—'}`, b.vessel_name, b.etd ? `ETD ${b.etd}` : ''].filter(Boolean).join(' · '), to: `/freight/${b.ref}` })) : []
+    const smartHits: Hit[] = smart && smart.chips.length > 0 ? smart.bookings.map((b) => ({ id: b.id, group: 'Matching bookings' as const, title: b.ref, subtitle: [b.booking_type, smart.chips.some((c) => c.field === 'shipper') && b.shipper ? `Shipper ${b.shipper}` : '', b.customer_name, `${b.pol || '—'} → ${b.pod || '—'}`, b.vessel_name, b.etd ? `ETD ${b.etd}` : ''].filter(Boolean).join(' · '), to: `/freight/${b.ref}` })) : []
     return [...smartHits, ...bookingHits, ...dbHits, ...parties]
   }, [needle, bookings, dbHits, parties, rks, smart, cap])
 
@@ -335,7 +341,7 @@ export function GlobalSearch() {
         ref={inputRef}
         type="text"
         value={q}
-        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Search bookings, containers, customers...' : 'Search booking, BL, container, invoice...'}
+        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Booking, customer, shipper...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)

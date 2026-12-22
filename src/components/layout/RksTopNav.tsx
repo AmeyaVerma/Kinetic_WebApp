@@ -16,6 +16,7 @@ import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
 import { inMenuLayer, useMenuSpot } from './useMenuSpot'
+import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprovals'
 import { useSimpleBookings, useSimpleView } from '../../lib/simpleView'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
@@ -23,6 +24,11 @@ type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['
 const label = (i: BarItem) => (typeof document !== 'undefined' && document.documentElement.dataset.tenant === 'kinetic' ? i.labelFor?.kinetic : i.labelFor?.rks) ?? i.label
 const isOn = (pathname: string, path: string) => pathname === path || pathname.startsWith(path + '/')
 
+
+/** 22 Dec: how many invoices wait for this person, on Invoice approvals and on the menu group that holds it (RKS). */
+function WaitingChip({ n }: { n: number }) {
+  return n > 0 ? <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold leading-none text-white" aria-label={`${n} to approve`}>{n > 99 ? '99+' : n}</span> : null
+}
 
 /** A group of the menu (Finance, Control) as one button with a dropdown; the button names the page you are on when it is in the group. */
 export function NavGroup({ title, items }: { title: string; items: BarItem[] }) {
@@ -36,12 +42,14 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
   const btn = useRef<HTMLButtonElement>(null)
   const { style, layer } = useMenuSpot(exit.show, btn, 224)
   const current = items.find((i) => isOn(pathname, i.path))
+  const count = useInvoiceApprovalCount()
+  const waiting = items.some((i) => i.path === APPROVALS_PATH) ? count : 0
   return (
     <div ref={box} className="relative shrink-0">
       <button ref={btn} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
         className={`rks-nav-link ${current ? 'is-active' : ''}`}>
         {/* RKS (Ameya, 21 Dec): the group keeps its own name (Finance, Control); the highlight says you are in it. Fedrex is unchanged. */}
-        {current && !['rks', 'kinetic'].includes(document.documentElement.dataset.tenant ?? '') ? label(current) : title}<ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        {current && !['rks', 'kinetic'].includes(document.documentElement.dataset.tenant ?? '') ? label(current) : title}<WaitingChip n={waiting} /><ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {exit.show && inMenuLayer(layer,
         <div ref={menu} role="menu" aria-label={title} style={style} className={`z-50 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card ${exit.closing ? 'm-x-menu' : ''}`}>
@@ -50,7 +58,7 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
             return (
               <NavLink key={i.path} to={i.path} role="menuitem" onClick={() => setOpen(false)}
                 className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 text-fs-body ${isActive ? 'bg-accent-tint font-semibold text-accent' : 'text-text hover:bg-surface-head'}`}>
-                <Icon size={16} strokeWidth={1.7} className="shrink-0" />{label(i)}
+                <Icon size={16} strokeWidth={1.7} className="shrink-0" />{label(i)}{i.path === APPROVALS_PATH && <span className="ml-auto"><WaitingChip n={waiting} /></span>}
               </NavLink>
             )
           })}
@@ -151,6 +159,8 @@ export function RksTopNav() {
   // the MD's bar has no warnings list and no to-do list: both are staff work (22 Dec)
   const simple = useSimpleView()
   const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
+  // the simple view keeps Invoicing (his approvals) on the main row, so its number shows there
+  const toApprove = useInvoiceApprovalCount()
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
     ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: !['finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
@@ -167,7 +177,7 @@ export function RksTopNav() {
       <nav ref={navRef} aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
         {kind === 'kinetic' && <span ref={pill} aria-hidden="true" className="kl-nav-pill" />}
         {groups.map((g) => (g.inline || !g.title || g.items.length === 1)
-          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}</NavLink>)
+          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
       </nav>
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}

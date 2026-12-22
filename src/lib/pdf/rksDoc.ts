@@ -37,7 +37,8 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
     ? [[cn ? 'Credit note no.' : 'Debit note no.', s.details.number], ['Date', s.details.date], ...(against ? [['Against invoice', against] as [string, string]] : []), ['Place of supply', s.details.placeOfSupply], ['Booking', s.details.booking]]
     : [['Invoice no.', s.details.number], ['Date', s.details.date], ['Place of supply', s.details.placeOfSupply], ...(s.proforma ? [] : [['Reverse charge', 'No'] as [string, string]]), ...(s.details.customerPo ? [['Customer PO', s.details.customerPo] as [string, string]] : []), ['Booking', s.details.booking]]
   return {
-    title: s.title, sub: 'Original for recipient', watermark: s.proforma ? 'PROFORMA' : null,
+    title: s.title, sub: s.hold ? 'Waiting for approval, not valid as an invoice' : 'Original for recipient',
+    watermark: s.hold ? 'NOT APPROVED' : s.proforma ? 'PROFORMA' : null, hold: !!s.hold,
     company: { legalName: s.company.legalName, addressLines: s.company.addressLines, gstin: s.company.gstin, pan: s.company.pan, cin: s.rks?.cin || cinFromTerms(s.company.terms), logoUrl: s.company.logoUrl },
     partyLabel: cn ? 'Credit to' : dn ? 'Debit to' : 'Bill to',
     party: s.billTo,

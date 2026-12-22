@@ -44,6 +44,7 @@ import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
 import { useBackState } from '../lib/backState'
+import { approvalStates, type ApprovalState } from '../lib/invoiceApprovals'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -180,6 +181,8 @@ export function AccountsPage() {
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
   const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
+  // 22 Dec (SQL 2660, RKS): invoices with the three approvers; the list calls them "Pending approval"
+  const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
   const numberShown = (r: InvoiceRow) => (r.erp_ref ?? r.invoice_no ?? '')
   const bookings = useDataStore((s) => s.bookings)
   const ffShipments = useDataStore((s) => s.ffShipments)
@@ -210,9 +213,10 @@ export function AccountsPage() {
       // 1750: at Kinetic, NVOCC proformas (booking, no freight job) too; the database answers for them once 1750 is applied
       const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id)) && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setDm(pf.length ? await docsMissingFor(pf) : new Map())
+      setAppr(rksCoOnly ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && !!r.ff_shipment_id).map((r) => r.id)) : new Map())
     }
     setLoading(false)
-  }, [activeCompanyId, companyKind, kineticCo])
+  }, [activeCompanyId, companyKind, kineticCo, rksCoOnly])
 
   useEffect(() => {
     void load()
@@ -251,7 +255,7 @@ export function AccountsPage() {
   const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
   const rks = companyKind === 'rks'
   const today = istToday()
-  const statusOf = useCallback((r: InvoiceRow): string => (rks ? rksStatus(r, bal.get(r.id), today) : r.status), [rks, bal, today])
+  const statusOf = useCallback((r: InvoiceRow): string => (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, today, appr])
   const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks])
   const [dFrom, dTo] = range === 'this' || range === 'last' ? monthBounds(range, today) : range === 'custom' ? [from, to] : ['', '']
 
