@@ -182,3 +182,16 @@ html[data-tenant='kinetic'].dark .kl-page-flow {
 }
 html[data-tenant='kinetic'].dark { --glass-bar: linear-gradient(90deg, #2DB5A3, #3D63D8); }
 html[data-tenant='kinetic'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary) { background: linear-gradient(90deg, #2DB5A3, #3D63D8) !important; color: #FFFFFF !important; border-color: transparent !important; }
+
+/* 15. The top bar matches the banner (Siddharth, 22 Dec: "why does the upper bar go dark when i scroll down, also why does the upper bar
+   not match the down thingy when i go to dark mode"). It had its own dark tint: always on in dark mode, and on after scrolling in light.
+   Now, at the top of the page the bar is clear, so the banner's gradient runs up behind it as one piece, in light and dark. Once the page
+   scrolls, the bar takes the banner's own gradient (frosted) instead of a dark tint. RKS in dark mode has a see-through banner over the
+   dark page, so its scrolled bar is a frosted dark navy, like the page. */
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) .rks-topnav-wrap::before { opacity: 0 !important; box-shadow: none !important; transition: opacity .3s ease !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) .rks-topnav-wrap.is-stuck::before {
+  opacity: 1 !important; background: var(--glass-hero) !important; background-size: 100% 100% !important;
+  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.45) !important;
+}
+html[data-tenant='rks'].dark .rks-topnav-wrap.is-stuck::before { background: rgba(10, 18, 40, 0.78) !important; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) !important; }
