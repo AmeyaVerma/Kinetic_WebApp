@@ -152,7 +152,15 @@ html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):no
 
 /* 13. RKS gradient the other way round, same colours (Siddharth, 22 Dec: "change the rks gradient direction, same colours tho"):
    the banner now runs red (top left) to blue (bottom right), a mirror of before; in dark mode the page glows swap sides to match. */
-html[data-tenant='rks'] {
+/* 13b. Siddharth, 22 Dec: "keep the dark mode mirrored, the light mode just bring the little red gradient from bottom from on hold side".
+   Light mode: the original direction (blue left to red right) plus a soft red glow rising from the bottom edge under "On hold". */
+html[data-tenant='rks']:not(.dark) {
+  --glass-hero: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.62), transparent 68%),
+    radial-gradient(600px 260px at 60% 112%, rgba(215, 35, 35, 0.80), transparent 70%),
+    radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
+    linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
+}
+html[data-tenant='rks'].dark {
   --glass-hero: radial-gradient(680px 320px at 12% -15%, rgba(167, 23, 23, 0.62), transparent 68%),
     radial-gradient(620px 340px at 88% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
     linear-gradient(235deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
