@@ -14,6 +14,7 @@ import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
 import { useSimpleView } from '../../lib/simpleView'
+import { simplePageOpen } from '../../lib/simplePages'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
 const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
@@ -112,7 +113,10 @@ export function useKlNav() {
     return viewAsRole ? effectiveAccess(role, overrides, module) !== 'none' : moduleOpenByTicks(module, role, access)
   }
   const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
-  return { ...nav, isKl, klVisible }
+  // Access plan (22 Dec): Kinetic simple view (Capt. Khurana): data pages only, as at RKS (lib/simplePages.ts)
+  const simple = useSimpleView()
+  const klShown = simple ? klVisible.filter((i) => i.path === '/accounts' || simplePageOpen(i.path, '/accounts')) : klVisible
+  return { ...nav, isKl, klVisible: klShown }
 }
 
 export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { collapsed?: boolean; onToggleCollapsed?: () => void } = {}) {
