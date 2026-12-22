@@ -38,3 +38,9 @@ Create Tax Invoice with a message naming the three approvers. Run `2660_proof.sq
 - The real screens were run in a page simulator (jsdom) against a throwaway database with SQL 2660, as Sudarshan, Seema, Siddharth and
   Capt. Khurana: send, approve x3 to a numbered final invoice, reject with a comment, send again after a rejection. All pass.
 - Not seen in a real browser or on a real iPhone. The pictures are the real page and styles drawn by a print engine, so small positions can differ.
+
+## Go-live, 22 Dec 2026 (Siddharth: "Live, with proformas"; "Yes to both", with the MD's Invoicing page)
+1. SQL 2660 without its last insert: the tables and functions do nothing for a company that has no row in `rks_invoice_approval_rules`.
+2. `2660_proof.sql` on the live database with that row, rolled back: 13 of 13. Issued invoices, drafts and the number series were the same after.
+3. The app from main. 4. Then the row with the three approvers, which switches it on. All four document types are on.
+To switch it off without undoing anything: set the `on_...` columns to false, or delete that one row. Full undo: `2660_undo.sql`.
