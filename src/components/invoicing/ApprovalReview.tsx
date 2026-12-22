@@ -55,7 +55,8 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
         <div className="flex items-start gap-2">
           {full && <button type="button" onClick={onClose} aria-label="Back to the list" className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-btn text-text hover:bg-accent-tint"><ArrowLeft size={20} /></button>}
           <div className="min-w-0 flex-1">
-            <h2 ref={top} tabIndex={-1} className="truncate text-fs-section font-semibold text-text outline-none md:text-[18px]">{r.party ?? 'Customer'}</h2>
+            {/* takes the focus for screen readers when an invoice opens; the app's focus ring is for things you can press, so none here */}
+            <h2 ref={top} tabIndex={-1} style={{ outline: 'none', boxShadow: 'none' }} className="truncate text-fs-section font-semibold text-text md:text-[18px]">{r.party ?? 'Customer'}</h2>
             <p className="truncate text-fs-table text-text-muted">{r.doc_kind} {r.ref}{r.booking ? ` · ${r.booking}` : ''}{r.invoice_date ? ` · ${fmtDate(r.invoice_date)}` : ''}</p>
             {/* on a phone the total has a line of its own, so a long customer name can never push it off the screen */}
             {full && total}
