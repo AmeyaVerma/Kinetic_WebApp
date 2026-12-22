@@ -47,7 +47,7 @@ function sortRows<R>(rows: R[], col: Column<R> | undefined, dir: 'asc' | 'desc')
  * row hover, clickable rows. With `screen` set it also pages 15 / 25 / 50 (remembered per screen) and, with `columnsChooser`,
  * shows a Columns button whose choice is saved for the person (saved_filters). `loading` shows placeholder rows at the real height.
  */
-export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort, phoneCards }: {
+export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort, phoneCards, phoneCard }: {
   columns: Column<R>[]
   rows: R[]
   rowKey: (r: R) => string
@@ -71,6 +71,8 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   /** Mobile pass (20 Dec): on a phone each row shows as a card (first column as its title, the next visible columns as label and value)
    *  instead of a wide table that scrolls sideways. Desktop keeps the table. */
   phoneCards?: boolean
+  /** With `phoneCards`: the list's own layout for one row on a phone, each in its own box with a gap between, instead of the label and value grid. */
+  phoneCard?: (r: R) => ReactNode
 }) {
   // Siddharth (21 Dec): a named list keeps its sort arrow on Back
   const [sort, setSort] = useBackState<Sort>(screen ? `sort.${screen}` : '', initialSort ?? null)
@@ -101,7 +103,12 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   return (
     <>
     {bar}
-    {phoneCards && (
+    {phoneCards && phoneCard && (
+      <ul className="space-y-2.5 md:hidden" data-testid="phone-cards">
+        {shown.map((r) => <li key={rowKey(r)} className="rounded-card border border-border bg-surface px-3.5 py-3 shadow-card">{phoneCard(r)}</li>)}
+      </ul>
+    )}
+    {phoneCards && !phoneCard && (
       <ul className="divide-y divide-row-line md:hidden" data-testid="phone-cards">
         {shown.map((r) => {
           const [head, ...rest] = shownCols

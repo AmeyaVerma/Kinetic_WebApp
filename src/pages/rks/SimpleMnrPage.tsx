@@ -29,12 +29,12 @@ function TeuCard({ title, g, icd }: { title: string; g: TeuGroup | undefined; ic
     .map((s) => ({ key: s.key, label: icd ? s.icd : s.port, value: g.by[s.key], tone: s.tone }))
   return (
     <section className="overflow-hidden rounded-card border border-border bg-surface shadow-card max-sm:[&_.rkc-legend]:!grid-cols-1" data-testid={icd ? 'teu-icd' : 'teu-port'}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-4 max-sm:px-4">
         <h2 className="text-[14px] font-semibold text-text">{title}</h2>
         {g && <span className="text-[12px] text-text-muted">{g.containers} container{g.containers === 1 ? '' : 's'} · {g.n20} × 20 ft · {g.n40} × 40 ft</span>}
       </div>
-      <p className="px-5 pt-1 text-[32px] font-bold leading-tight tabular-nums text-text">{g ? g.teu : '–'} <span className="text-[14px] font-medium text-text-muted">TEU</span></p>
-      {icd && g && g.places.length > 0 && <p className="px-5 pb-1 pt-1 text-[12.5px] text-text-muted">{g.places.map((p) => `${p.name} ${p.teu}`).join(' · ')}</p>}
+      <p className="px-5 pt-1 max-sm:px-4 text-[32px] font-bold leading-tight tabular-nums text-text">{g ? g.teu : '–'} <span className="text-[14px] font-medium text-text-muted">TEU</span></p>
+      {icd && g && g.places.length > 0 && <p className="px-5 pb-1 pt-1 max-sm:px-4 text-[12.5px] text-text-muted">{g.places.map((p) => `${p.name} ${p.teu}`).join(' · ')}</p>}
       <SplitBar parts={parts} note={g?.unsized ? `${g.unsized} more container${g.unsized === 1 ? ' has' : 's have'} no size on the booking, so ${g.unsized === 1 ? 'it is' : 'they are'} not in the TEU.` : undefined} />
     </section>
   )

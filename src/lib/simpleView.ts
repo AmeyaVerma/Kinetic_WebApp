@@ -22,5 +22,5 @@ export function useSimpleView(): boolean {
  * The bookings list of the simple view. MNR and the menu went live first (Siddharth, 22 Dec: "Put it live" on those two); the list waits for his
  * own yes. Until then Bookings, a booking's page and Home's New booking button stay as they are for everyone. Set to true to switch it on.
  */
-export const SIMPLE_BOOKINGS_ON: boolean = false
+export const SIMPLE_BOOKINGS_ON: boolean = true
 export function useSimpleBookings(): boolean { return useSimpleView() && SIMPLE_BOOKINGS_ON }

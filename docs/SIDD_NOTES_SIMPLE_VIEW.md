@@ -13,7 +13,7 @@ quickly search bookings to see their pol etd pod eta and put in the sell thats i
 - `useSimpleView()` (`lib/simpleView.ts`) is the one place that decides. Before SQL 2650 the column is missing, so it is off for everyone.
 
 ## Live in two steps
-MNR and the menu went live first, on his "Put it live" for those two (22 Dec). The bookings list is in the code but off (`SIMPLE_BOOKINGS_ON` in
+MNR and the menu went live first, on his "Put it live" for those two (22 Dec, 4e568b2, SQL 2650 run, proof all ok). The bookings list is in the code but off (`SIMPLE_BOOKINGS_ON` in
 `lib/simpleView.ts`) until he says yes to it: Bookings, a booking's page and Home's New booking button are as before for him until then.
 
 ## What he sees
@@ -48,3 +48,11 @@ three suites that need a live test login (booking read-back, smoke, roles).
 In the full Rates tab the "Should be" hint uses `text-warn`, which is not a colour of the theme, so it shows black, not amber. Left as it is.
 
 SQL: `2650_rks_simple_view.sql`, `2650_proof.sql`, undo `2650_undo.sql`.
+
+## On a phone (his words, 22 Dec: "you can make the mobile version a little more organised")
+- Bookings: one short card per booking (`phoneCard` in `DataTable`, used by this list only): number, date and customer with Rates beside them,
+  shipper, POL ETD to POD ETA on one row, line and agent at the foot. Three whole cards at 390 px. The top search is hidden on this page on a
+  phone, because the list has its own.
+- Rates: each figure is one row (name left, box right), totals in a column, Save across the full width.
+- MNR (`icdOnly` only): route blocks with counts to press and one card per container with the dates that are set, in place of two wide tables.
+  Status chips scroll sideways, filters sit two by two. Everyone else's pendency report is unchanged.
