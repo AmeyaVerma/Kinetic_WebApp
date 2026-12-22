@@ -40,7 +40,8 @@ export function FxRatesSection() {
   const sister = fxSisterName(tenant)
   const proofs = rks || !!sister
   const access = useAccess()
-  const canEdit = access.can(rks ? 'home.fx_rate.use' : 'acc.fx_rate_k.use')
+  // 22 Dec: at RKS every staff login can enter a rate and its proof (SQL 1101), so no tick is needed there
+  const canEdit = rks || access.can('acc.fx_rate_k.use')
   const [rows, setRows] = useState<Rate[]>([])
   const [changes, setChanges] = useState<Change[]>([])
   const [date, setDate] = useState(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))

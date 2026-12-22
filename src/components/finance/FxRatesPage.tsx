@@ -10,6 +10,7 @@ import { useAccess } from '../../lib/access'
 import { Loading } from '../ui/Loading'
 import { inputCls, isWeekend, thCls, todayIst, useIsAdmin } from './shared'
 import { fxSisterName } from '../../lib/fxShared'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Screen 18, Exchange rates: a rate for today in USD, EUR, AED, GBP and SGD, with its source and proof, and a history with the real name of
@@ -34,7 +35,9 @@ export function FxRatesPage() {
   const access = useAccess()
   const admin = useIsAdmin()
   const sister = fxSisterName(tenant)
-  const canEdit = admin || access.can('home.fx_rate.use')
+  // Siddharth, 22 Dec: at RKS every staff login can enter a rate with its proof (SQL 1101 already allows it in the database); Sudarshan, who does it, was held back by a missing tick
+  const atRks = useCompanyKind() === 'rks'
+  const canEdit = admin || access.can('home.fx_rate.use') || atRks
   const [rows, setRows] = useState<Rate[] | null>(null)
   const [cur, setCur] = useState<(typeof CURRENCIES)[number]>('USD')
   const [draft, setDraft] = useState<Record<string, { rate: string; source: string; proof: File | null }>>({})
