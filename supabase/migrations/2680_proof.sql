@@ -1,0 +1,10 @@
+-- After 2680: every line should read ok (the info lines are for reading).
+select 'signed-in people can ask' k, case when has_function_privilege('authenticated', 'public.sign_in_end()', 'execute') then 'ok' else 'MISSING' end v
+union all select 'closed to logged-out visitors', case when not has_function_privilege('anon', 'public.sign_in_end()', 'execute') and not has_function_privilege('anon', 'public.register_device(text,text,boolean)', 'execute') then 'ok' else 'OPEN' end
+union all select 'only the server ends sign-ins', case when not has_function_privilege('authenticated', 'public.end_old_sign_ins()', 'execute') and not has_function_privilege('anon', 'public.end_old_sign_ins()', 'execute') and not has_function_privilege('authenticated', 'public._sign_in_days(uuid)', 'execute') then 'ok' else 'OPEN' end
+union all select 'runs every 15 minutes', case when exists (select 1 from cron.job where jobname = 'end-old-sign-ins' and active) then 'ok' else 'MISSING' end
+union all select 'every Admin gets 30', case when not exists (select 1 from public.profiles p where p.role = 'admin' and p.status = 'Active' and public._sign_in_days(p.id) is distinct from 30 and not exists (select 1 from public.memberships m where m.user_id = p.id and m.role <> 'admin')) then 'ok' else 'CHECK' end
+union all select 'staff get 15', case when not exists (select 1 from public.memberships m join public.profiles p on p.id = m.user_id where m.role = 'staff' and public._sign_in_days(p.id) is distinct from 15) then 'ok' else 'CHECK' end
+union all select 'portal logins untouched', case when not exists (select 1 from public.profiles p where p.role in ('customer', 'agent') and public._sign_in_days(p.id) is not null) then 'ok' else 'CHECK' end
+union all select 'people by days (info)', string_agg(coalesce(d::text, 'portal or no company') || ': ' || n, ', ') from (select public._sign_in_days(id) d, count(*) n from public.profiles group by 1 order by 1) x
+union all select 'sign-ins past their end (info)', count(*)::text from auth.sessions s where s.created_at + make_interval(days => public._sign_in_days(s.user_id)) <= now();

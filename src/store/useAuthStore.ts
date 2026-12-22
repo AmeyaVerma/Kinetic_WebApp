@@ -10,6 +10,7 @@
 import { setPreviewGuard } from '../lib/previewGuard'
 import { holdDataCalls, setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
+import { logoutScope } from '../lib/signInLimit'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { forgetOpenCompany } from '../lib/loadingBrand'
 import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setStaffCompany, setTabCompany, signInErrorFor, tabCompanyKind, type LoginCheck } from '../lib/portalHost'
@@ -348,7 +349,7 @@ async function endSession(forget: boolean) {
   await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)
   if (forget) { await disablePush(); await forgetThisDevice() }
   else await Promise.resolve(supabase.rpc('log_security_event', { p_event: 'logout' })).catch(() => undefined)
-  await supabase.auth.signOut()
+  await supabase.auth.signOut({ scope: logoutScope() })
 }
 
 // Reset links must land on one canonical, allow-listed origin. www.shippingdesk.in and

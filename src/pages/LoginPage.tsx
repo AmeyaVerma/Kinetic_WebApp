@@ -4,11 +4,8 @@ import { AuthShell, authButton, authInput, authLabel } from '../components/ui/Au
 import { clearSignedIn, markSignedIn } from '../lib/authTransition'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
-import { setStayIn, stayIn } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { brandedLoginKind } from '../lib/companyAddress'
-import { loginBrand } from '../lib/loginBrand'
-import { PORTAL_KINDS } from '../lib/portalHost'
 import { isAgentLoginPath, isNotRecognised, pickerUrl } from '../lib/portalHost'
 import { loginKind } from '../lib/loginBrand'
 import { reducedMotion } from '../components/ui/motion'
@@ -59,7 +56,6 @@ export function LoginPage() {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const submitBtn = useRef<HTMLButtonElement>(null)
-  const [stay, setStay] = useState(stayIn())
   // Set by the idle timeout when it ends a session, so the person is told why they are back at the sign-in screen.
   const idleNotice = useAuthStore((st) => st.authError)
 
@@ -80,7 +76,6 @@ export function LoginPage() {
     try {
       const email = await emailFor(who)
       if (mode === 'signin') {
-        setStayIn(stay)
         // Siddharth 20 Dec "the screen goes white": the app switches screens as soon as the session arrives, which can be before signIn
         // returns, so the flag is set first (and cleared on a failed sign-in) and the sign-in screen stays up instead of a white loader.
         markSignedIn()
@@ -108,15 +103,12 @@ export function LoginPage() {
   }
 
   const forgot = mode === 'forgot'
-  // Subdomains v2 (22 Dec): on a company address the page says "Customer login" for the companies that have customers; Fedrex has none.
+  // Every address says "Sign in", staff and customers alike (Siddharth, 22 Dec: "we will obviously use the company login, not the customer login").
   const own = brandedLoginKind()
-  const customerPage = own !== null && !agentPage && PORTAL_KINDS[own].includes('customer')
-  const signInTitle = customerPage ? 'Customer login' : 'Sign in'
-  const signInSub = customerPage ? `${loginBrand(own).name}. Staff sign in here too. Use your username or email and password.` : 'Use your username or email and password.'
   return (
     <AuthShell
-      title={forgot ? 'Reset your password' : agentPage ? 'Agent sign in' : signInTitle}
-      subtitle={forgot ? "We'll email you a link to set a new one." : agentPage ? 'For agent offices. Your logins come from Kinetic Mumbai.' : signInSub}
+      title={forgot ? 'Reset your password' : agentPage ? 'Agent sign in' : 'Sign in'}
+      subtitle={forgot ? "We'll email you a link to set a new one." : agentPage ? 'For agent offices. Your logins come from Kinetic Mumbai.' : 'Use your username or email and password.'}
     >
       <form onSubmit={submit}>
         <div>
@@ -166,11 +158,7 @@ export function LoginPage() {
           {busy ? 'Please wait…' : forgot ? 'Send reset link' : 'Sign in'}
         </button>
         {!forgot && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <label className="flex cursor-pointer items-center gap-2 text-text-muted">
-              <input type="checkbox" className="accent-[color:var(--accent)]" checked={stay} onChange={(e) => setStay(e.target.checked)} />
-              Stay signed in (7 days)
-            </label>
+          <div className="mt-4 flex justify-end text-xs">
             <button type="button" onClick={() => switchMode('forgot')} className="font-semibold text-accent hover:underline">
               Forgot password?
             </button>

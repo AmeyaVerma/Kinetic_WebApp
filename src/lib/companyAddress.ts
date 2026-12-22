@@ -30,7 +30,7 @@ export function companyAddressUrl(kind: CompanyKind, path: string = '/'): string
 }
 
 /**
- * Subdomains v2 (22 Dec): a company address shows that company's own sign-in (logo, name, "Customer login", "Powered by
+ * Subdomains v2 (22 Dec): a company address shows that company's own sign-in (logo, name, "Powered by
  * ShippingDesk"). Only with the shared session switch, so live stays as it is until Ameya says yes. Null = the normal sign-in.
  */
 export function brandedLoginKind(host: string = typeof window === 'undefined' ? '' : window.location.hostname, shared: boolean = sharedSessionOn(host)): CompanyKind | null {
