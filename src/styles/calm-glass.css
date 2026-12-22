@@ -231,3 +231,22 @@ html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):no
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.22)) !important; border-color: rgba(255, 255, 255, 0.65) !important;
 }
 html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav-wrap::before { background: rgba(255, 255, 255, 0.35) !important; }
+
+/* 12. Light mode banner deeper still (Siddharth, 22 Dec: "a darker blue and red would be okay too on black text"): stronger brand
+   colours with black text; the darkest point stays above 7:1 contrast with black. */
+html[data-tenant='rks']:not(.dark) { --cg-ink: #05070F; --cg-ink2: #1A2033;
+  --cg-hero-light: radial-gradient(700px 340px at 92% -20%, rgba(235, 50, 40, 0.60), transparent 70%),
+  radial-gradient(820px 380px at 4% -15%, rgba(40, 95, 245, 0.65), transparent 72%), linear-gradient(115deg, #6F94FF 0%, #A388F0 50%, #FF7E74 100%); }
+html[data-tenant='kinetic']:not(.dark) { --cg-ink: #03110F; --cg-ink2: #15302C;
+  --cg-hero-light: radial-gradient(700px 340px at 92% -20%, rgba(70, 100, 245, 0.50), transparent 70%),
+  radial-gradient(820px 380px at 4% -15%, rgba(12, 175, 150, 0.65), transparent 72%), linear-gradient(115deg, #40CFB4 0%, #6DB4E9 50%, #8B9DFF 100%); }
+html[data-tenant='fedrex']:not(.dark) { --cg-ink: #120806; --cg-ink2: #33201C;
+  --cg-hero-light: radial-gradient(700px 340px at 92% -20%, rgba(235, 60, 50, 0.60), transparent 70%),
+  radial-gradient(820px 380px at 4% -15%, rgba(250, 175, 30, 0.75), transparent 72%), linear-gradient(115deg, #FFB733 0%, #FF9170 50%, #FF6F66 100%); }
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-figs, .bkj, .fxc-figs, [class*='fxc-strip'], .metric-card):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0.14)) !important; border-color: rgba(255, 255, 255, 0.55) !important;
+}
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav-wrap::before { background: rgba(255, 255, 255, 0.22) !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav .rks-nav-link:not(.is-active) { color: var(--cg-ink) !important; }
+html[data-tenant='fedrex']:not(.dark) .rks-topnav .fx-cfs, html[data-tenant='fedrex']:not(.dark) .rks-topnav .fx-cfs :is(select, span, *) { color: var(--cg-ink) !important; }
+html[data-tenant='fedrex']:not(.dark) .rks-topnav .fx-cfs { background: rgba(255, 255, 255, 0.45) !important; border-color: rgba(255, 255, 255, 0.6) !important; }
