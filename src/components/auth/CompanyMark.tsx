@@ -15,7 +15,10 @@ export function CompanyMark({ kind, size = 40, nameClass = '', onDark = false }:
   return (
     <span className="inline-flex items-center gap-3">
       {!broken && (
-        <img src={logo} alt="" style={{ height: size, width: 'auto', maxWidth: size * 3.2 }} className="object-contain" onError={() => setBroken(true)} />
+        // RKS's logo has dark lettering, so on a dark screen it sits on a white tile (like Fedrex's)
+        <span className={kind === 'rks' && onDark ? 'rounded-[8px] bg-white px-2 py-1' : ''}>
+          <img src={logo} alt="" style={{ height: kind === 'rks' && onDark ? size - 10 : size, width: 'auto', maxWidth: size * 3.2 }} className="object-contain" onError={() => setBroken(true)} />
+        </span>
       )}
       {(broken || kind !== 'kinetic') && <span className={`font-semibold leading-tight ${nameClass}`} style={{ fontSize: Math.round(size * 0.46) }}>{brand.name}</span>}
     </span>
