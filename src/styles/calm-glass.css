@@ -206,3 +206,15 @@ html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):no
 html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-topnav select { background-color: rgba(255, 255, 255, 0.6) !important; }
 html[data-tenant='kinetic'] .rks-topnav .rks-mainnav { gap: 0 !important; }
 html[data-tenant='kinetic'] .rks-topnav .rks-mainnav .rks-nav-link { padding-left: 8px !important; padding-right: 8px !important; font-size: 12.5px; }
+
+/* 10. Light mode: the banner's figure strip is part of the banner again, not a separate white card (Siddharth, 22 Dec: "i liked it
+   better when this was one unit"). The strip, the Bookings journey and the Fedrex figures are a faint see-through tint of the
+   banner's own gradient with a thin light edge and no shadow, like the dark mode strip. */
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-figs, .bkj, .fxc-figs, [class*='fxc-strip'], .metric-card):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: rgba(255, 255, 255, 0.20) !important; border-color: rgba(255, 255, 255, 0.50) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-fig, .bkj-row, .bkj-stop, .bkj-odex-row):hover { background: rgba(255, 255, 255, 0.22) !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-stop { background: rgba(255, 255, 255, 0.22) !important; border-color: rgba(255, 255, 255, 0.55) !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot .bkj-odex { background: rgba(255, 255, 255, 0.10) !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']):not(.dark) .rks-hero-slot :is(.rkc-fig + .rkc-fig, .rkc-fig, .bkj-left, .bkj-odex) { border-color: rgba(255, 255, 255, 0.45) !important; }
