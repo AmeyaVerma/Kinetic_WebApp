@@ -32,6 +32,7 @@ import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
+import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
 import { Bars } from '../components/ui/rksCards'
 import { Card as OpsCard } from '../components/ops/ui'
 import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
@@ -303,6 +304,7 @@ export function AccountsPage() {
   const zohoLate = useZohoLate()
   // Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet, RKS only
   const freightDue = useFreightNotRaised(rksInvoicing)
+  const toMake = useSalesYetToMake(rksInvoicing)
   const owedBy = useMemo(() => {
     if (!rksInvoicing) return undefined
     if (loading) return undefined
@@ -441,6 +443,7 @@ export function AccountsPage() {
       )}
 
       {hubTab === 'invoices' && <>
+      {!!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
       {rksInvoicing && <FreightNotRaisedCard data={freightDue} />}
       {rksInvoicing && (
             <div className="grid gap-4 lg:grid-cols-2">

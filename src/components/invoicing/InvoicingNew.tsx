@@ -144,7 +144,7 @@ export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; o
   const waiting = lists.docs.length - all.length
   const toLink = all.filter((d) => !d.paid).length
   const n = q.trim().toLowerCase()
-  const shown = all.filter((d) => (!only || !d.paid) && (!n || [d.vendor, d.vendor_invoice_no, d.file_name, d.invoice_ref, d.booking_ref].some((v) => (v ?? '').toLowerCase().includes(n))))
+  const shown = all.filter((d) => (!only || !d.paid) && (!n || [d.vendor, d.vendor_invoice_no, d.file_name, ...(d.sales ?? []).map((x) => x.ref), d.booking_ref].some((v) => (v ?? '').toLowerCase().includes(n))))
   return (
     <div className="space-y-4">
       {adding && lists.may_add && (
@@ -164,7 +164,7 @@ export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; o
           <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left">
             <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">{['Type', 'Reference', 'Date', 'Party', 'Taxable', 'Tax', 'Total', 'Status', 'Actions'].map((h) => <th key={h} className={`px-3 py-2 font-medium ${['Taxable', 'Tax', 'Total'].includes(h) ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
             <tbody>{shown.map((d) => <PurchaseRow key={d.id} d={d} mayLink={lists.may_link} mayPay={lists.may_pay} run={run} onError={(text) => setSaid({ ok: false, text })}
-              table={{ docsCol: false, under: false, booking: true, connect: lists.may_add, onSales: d.invoice_id ? () => onSales(d.invoice_id!) : undefined }} />)}</tbody>
+              table={{ docsCol: false, under: false, booking: true, connect: lists.may_add, onSales: (id) => () => onSales(id) }} />)}</tbody>
           </table></div>
         )}
         {waiting > 0 && <p className="border-t border-border px-4 py-2.5 text-xs text-muted">{waiting} more {waiting === 1 ? 'waits' : 'wait'} with a proforma that is not approved yet.</p>}

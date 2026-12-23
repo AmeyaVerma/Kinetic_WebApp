@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { PdfPages } from '../ui/PdfPages'
+import { KIND_WORD, type PurchaseKind } from './PurchaseDocs'
 import { Loading } from '../ui/Loading'
 
 /**
  * Approving a proforma (Siddharth, 23 Dec, SQL 2860): when the maker uploaded a purchase invoice with it, the approver sees that PDF too, to
  * compare. It opens one at a time, the sales invoice first; a laptop can put the two side by side. With none uploaded, nothing changes.
  */
-interface Doc { id: string; file_name: string; path: string; vendor: string | null; vendor_invoice_no: string | null; by: string }
+interface Doc { id: string; file_name: string; path: string; vendor: string | null; vendor_invoice_no: string | null; by: string; kind?: PurchaseKind }
 
 export function PurchaseCompare({ invoiceId, sales, phone }: { invoiceId: string; sales: ReactNode; phone: boolean }) {
   const [docs, setDocs] = useState<Doc[]>([])
@@ -27,7 +28,7 @@ export function PurchaseCompare({ invoiceId, sales, phone }: { invoiceId: string
   const tab = (key: string, label: string, on: boolean) => (
     <button key={key} type="button" aria-pressed={on} onClick={() => setAt(key)} className={`min-h-10 min-w-0 shrink-0 max-w-[60vw] truncate rounded-btn px-3 text-fs-table font-semibold ${on ? 'bg-accent-tint text-accent' : 'text-text-muted hover:text-text'}`}>{label}</button>
   )
-  const nameOf = (d: Doc, i: number) => `Purchase${docs.length > 1 ? ` ${i + 1}` : ''}${d.vendor ? ` · ${d.vendor}` : ''}`
+  const nameOf = (d: Doc, i: number) => `${KIND_WORD[d.kind ?? 'other']}${docs.filter((x) => (x.kind ?? 'other') === (d.kind ?? 'other')).length > 1 ? ` ${docs.slice(0, i + 1).filter((x) => (x.kind ?? 'other') === (d.kind ?? 'other')).length}` : ''}${d.vendor ? ` · ${d.vendor}` : ''}`
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="purchase-compare">
       <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-2 py-1.5">

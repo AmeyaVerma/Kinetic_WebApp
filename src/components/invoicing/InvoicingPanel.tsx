@@ -10,7 +10,7 @@ import { InvoicePdfButton } from './InvoicePdfButton'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { VendorBillsPanel } from '../ff/VendorBillsPanel'
 import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
-import { PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
+import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
@@ -200,6 +200,14 @@ export function InvoicingPanel({
   // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has
   // View PDF and Download PDF) once the rows are read, then drop the parameter so Back and a reload behave normally.
   const [sp, setSp] = useSearchParams()
+  // the card "Sales invoices yet to be made" opens a new one here (?new=sales)
+  const startNew = sp.get('new') === 'sales' && !!ff && mayAdd && !onHold
+  useEffect(() => {
+    if (!startNew) return
+    const next = new URLSearchParams(sp); next.delete('new'); setSp(next, { replace: true })
+    add('sales')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startNew])
   const wanted = sp.get('invoice')
   useEffect(() => {
     if (!wanted || editor) return
@@ -275,11 +283,13 @@ export function InvoicingPanel({
     setEditor({ id: null, docType: k })
   }
 
-  const buyRow = (d: PurchaseDoc, under: boolean) => {
-    const s = d.invoice_id ? byId.get(d.invoice_id) : undefined
-    return <PurchaseRow key={d.id} d={d} mayLink={!!buys?.may_link} mayPay={!!buys?.may_pay} run={runBuy} onError={(text) => setBuySaid({ ok: false, text })}
-      table={{ docsCol, under, onSales: s?.made_in_erp ? () => setEditor({ id: s.id, docType: kindOf(s) === 'debit_note' ? 'debit_note' : 'sales' }) : undefined }} />
-  }
+  const onSale = (d: PurchaseDoc, id: string) => (d.sales ? d.sales.some((x) => x.id === id) : d.invoice_id === id)
+  // a purchase on several sales invoices is one row, under the first of them; the others name it
+  const firstSale = (d: PurchaseDoc) => shown.find((r) => onSale(d, r.id))?.id
+  const buyRow = (d: PurchaseDoc, under: boolean) => (
+    <PurchaseRow key={d.id} d={d} mayLink={!!buys?.may_link} mayPay={!!buys?.may_pay} run={runBuy} onError={(text) => setBuySaid({ ok: false, text })}
+      table={{ docsCol, under, connect: !!buys?.may_add, onSales: (id) => { const s = byId.get(id); return s?.made_in_erp ? () => setEditor({ id: s.id, docType: kindOf(s) === 'debit_note' ? 'debit_note' : 'sales' }) : undefined } }} />
+  )
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -367,7 +377,7 @@ export function InvoicingPanel({
                     {i.made_in_erp
                       ? <button type="button" className="font-medium text-link hover:underline" title="Open this invoice" data-testid="invoice-ref-open" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>{reference(i)}</button>
                       : reference(i)}
-                    {(buys?.docs ?? []).filter((d) => d.invoice_id === i.id && (tab === 'sales' || !d.confirmed)).map((d) => <span key={d.id} className="block text-xs text-muted" data-testid="sales-purchase">Purchase: {d.vendor_invoice_no || d.file_name}{d.confirmed ? '' : ' · joins once approved'}</span>)}
+                    {(buys?.docs ?? []).filter((d) => onSale(d, i.id) && (tab === 'sales' || !d.confirmed || firstSale(d) !== i.id)).map((d) => <span key={d.id} className="block text-xs text-muted" data-testid="sales-purchase">{KIND_WORD[d.kind ?? 'other']}: {d.vendor_invoice_no || d.file_name}{d.confirmed && (d.sales?.find((x) => x.id === i.id)?.confirmed ?? true) ? '' : ' · linked once approved'}</span>)}
                   </td>
                   <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
@@ -405,11 +415,11 @@ export function InvoicingPanel({
                     ) : <span className="text-xs text-muted">{i.zoho_invoice_id ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="hover:underline">Zoho ↗</a> : '—'}</span>}
                   </td>
                 </tr>
-                {tab === 'all' && purchases.filter((d) => d.invoice_id === i.id).map((d) => buyRow(d, true))}
+                {tab === 'all' && purchases.filter((d) => firstSale(d) === i.id).map((d) => buyRow(d, true))}
                 </Fragment>
               )
             })}
-            {(tab === 'all' || tab === 'purchase') && purchases.filter((d) => tab === 'purchase' || !shown.some((r) => r.id === d.invoice_id)).map((d) => buyRow(d, false))}
+            {(tab === 'all' || tab === 'purchase') && purchases.filter((d) => tab === 'purchase' || !firstSale(d)).map((d) => buyRow(d, false))}
             {shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>

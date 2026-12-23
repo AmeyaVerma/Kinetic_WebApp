@@ -6,6 +6,8 @@ import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFil
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const STEP_KEY = '__step__'
+/** The line sends one freight invoice per booking; its local invoices can be many (Siddharth, 23 Dec; SQL 2920 refuses a second one). */
+const ONE_FILE = new Set(['LINE_FREIGHT_INV'])
 
 /**
  * R5e: the documents of an upload step. They are the same rows as on the Documents tab (one shared store): a file added here shows there with the
@@ -79,9 +81,10 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
           )}
         </span>
       ))}
-      {canUpload && (
+      {canUpload && ONE_FILE.has(key) && live.length > 0 && <span>Only one is allowed. {canRemove ? 'Remove it to upload another.' : ''}</span>}
+      {canUpload && !(ONE_FILE.has(key) && live.length > 0) && (
         <>
-          <input ref={(el) => { inputs.current[key] = el }} type="file" multiple className="hidden" accept={ACCEPT}
+          <input ref={(el) => { inputs.current[key] = el }} type="file" multiple={!ONE_FILE.has(key)} className="hidden" accept={ACCEPT}
             onChange={(e) => { void upload(key, Array.from(e.target.files ?? [])); e.target.value = '' }} />
           <Button size="sm" variant="ghost" disabled={busy === key} onClick={() => inputs.current[key]?.click()}>
             <Upload size={12} /> {busy === key ? 'Uploading…' : live.length ? 'Add files' : 'Upload files'}
