@@ -1,3 +1,4 @@
+import { withWish } from '../../lib/season'
 import { arrivalWords } from '../../components/ops/format'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -90,7 +91,7 @@ const greeting = () => {
   const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()))
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
-const todayLong = () => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
+const todayLong = () => withWish(new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date()))
 
 export function CfsHome() {
   const y = useYard(); const can = useCan(); const access = useAccess(); const nav = useNavigate(); const user = useCurrentUser()

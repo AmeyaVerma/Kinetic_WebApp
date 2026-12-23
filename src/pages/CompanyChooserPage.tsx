@@ -1,3 +1,4 @@
+import { SeasonSky } from '../components/ui/Season'
 import { useEffect, useRef, useState } from 'react'
 import { Lock, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
@@ -181,6 +182,7 @@ export function CompanyChooserPage() {
   return (
     <>
     <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${handing ? 'handing' : ''} ${intro && !settled ? 'sd-intro' : ''}`} style={clock}>
+      <SeasonSky lightsAt={0} />
       {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): one gradient across the page, the cards are frosted glass on it. */}
       <div className="sd-pick-hero">
         <header className="sd-pick-bar mx-auto flex h-16 w-full max-w-[1480px] shrink-0 items-center justify-between gap-3 px-5 text-sm font-semibold md:px-10">
