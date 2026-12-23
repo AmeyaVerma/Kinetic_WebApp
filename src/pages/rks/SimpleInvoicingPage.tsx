@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useSimpleView } from '../../lib/simpleView'
 import { useBackState } from '../../lib/backState'
 import { fmtDate } from '../../lib/dates'
-import { approvalList, type ApprovalRequest } from '../../lib/invoiceApprovals'
+import { approvalList, canPreApprove, type ApprovalRequest } from '../../lib/invoiceApprovals'
 import { daysLate, outstandingByCustomer, owedAmount, type OwedCustomer, type OwedInvoice, type OwedRow } from '../../lib/outstandingByCustomer'
 import { loadBookings, type OpsBooking } from '../../components/ops/data'
 import { useOpsRole } from '../../components/ops/role'
@@ -88,9 +88,9 @@ export function SimpleInvoicingPage() {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', again) }
   }, [load])
 
-  const mine = useMemo(() => (asks ?? []).filter((r) => r.for_me), [asks])
-  // SQL 2840: with the two checkers; he may read and comment, and it moves up once both have approved
-  const early = useMemo(() => (asks ?? []).filter((r) => r.can_comment), [asks])
+  const mine = useMemo(() => (asks ?? []).filter((r) => r.for_me || canPreApprove(r)), [asks])
+  // SQL 2930 (Siddharth, 23 Dec): everything waiting on him is above, the checkers done or not; here is what he approved ahead, until they do
+  const early = useMemo(() => (asks ?? []).filter((r) => r.can_comment && r.pre_at), [asks])
   const out = useMemo(() => (owed ? outstandingByCustomer(owed) : null), [owed])
   const openId = sp.get('open'); const pdfId = sp.get('pdf')
   // a notice can point at a request he has decided since, so an open request is looked for among all of them
@@ -139,7 +139,7 @@ export function SimpleInvoicingPage() {
           )}
           {early.length > 0 && (
             <Card className="overflow-hidden" data-testid="md-with-checkers">
-              <h2 className="border-b border-border px-4 py-3 text-fs-section font-semibold text-text">With the checkers <span className="text-fs-table font-normal text-text-muted">view and comment</span></h2>
+              <h2 className="border-b border-border px-4 py-3 text-fs-section font-semibold text-text">Pre-approved by you <span className="text-fs-table font-normal text-text-muted">final once the checkers approve</span></h2>
               <ul className="divide-y divide-[color:var(--row-line)]">{early.map((r) => <ApprovalRow key={r.id} r={r} on={!phone && besideAsk?.id === r.id} onOpen={() => show({ open: r.id })} />)}</ul>
             </Card>
           )}

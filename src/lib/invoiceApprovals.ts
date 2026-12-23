@@ -85,6 +85,15 @@ export async function commentOn(id: string, comment: string): Promise<string | n
   return error?.message ?? null
 }
 
+/** SQL 2930 (Siddharth, 23 Dec): the Final Checker approves ahead of the checkers, or takes that back. */
+export async function preApprove(r: ApprovalRequest, on: boolean, comment = ''): Promise<{ text: string; error: string | null }> {
+  const { data, error } = await supabase.rpc('rks_invoice_pre_approve', { p_approval: r.id, p_on: on, p_comment: comment.trim() || null, p_seen: r.seen })
+  if (!error) { approvalsChanged(); window.dispatchEvent(new Event('rks-notes-refresh')) }
+  return { text: String(data ?? ''), error: error?.message ?? null }
+}
+/** It waits for the signed-in Final Checker even while the checkers are still at it: he can approve it ahead. */
+export const canPreApprove = (r: ApprovalRequest): boolean => !!r.can_comment && !r.pre_at
+
 /** What the person reads right after deciding. */
 export function decisionLine(r: ApprovalRequest, d: Decision): string {
   const doc = `${r.doc_kind} ${d.number ?? r.ref ?? ''}`.trim()

@@ -12,7 +12,7 @@ import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { KycRequestsCard } from '../../components/kyc/KycBlock'
 import { useBackState } from '../../lib/backState'
 import { fmtDayTime } from '../../components/ui/format'
-import { approvalList, requestTotal, stateLine, toRedo, useApprovalSetup, type ApprovalRequest } from '../../lib/invoiceApprovals'
+import { approvalList, canPreApprove, requestTotal, stateLine, toRedo, useApprovalSetup, type ApprovalRequest } from '../../lib/invoiceApprovals'
 
 /**
  * Invoice approvals (RKS, Siddharth 22 Dec: "you can make a approval invoice screen for all 3 of us"). One screen for Seema, Siddharth and
@@ -20,7 +20,7 @@ import { approvalList, requestTotal, stateLine, toRedo, useApprovalSetup, type A
  * Approve, Reject and a comment. On a phone it fills the screen; on a laptop it opens beside the list.
  */
 type Tab = 'you' | 'waiting' | 'done'
-const needsYou = (r: ApprovalRequest) => r.for_me || (r.sent_by_me && toRedo(r))
+const needsYou = (r: ApprovalRequest) => r.for_me || canPreApprove(r) || (r.sent_by_me && toRedo(r))
 const PHONE = '(max-width: 1023px)'
 function usePhone() {
   const [p, setP] = useState(() => window.matchMedia(PHONE).matches)
@@ -54,7 +54,7 @@ export function InvoiceApprovalsPage() {
   const by = useMemo(() => {
     const all = rows ?? []
     const you = all.filter(needsYou)
-    const waiting = all.filter((r) => r.status === 'Waiting' && !r.for_me)
+    const waiting = all.filter((r) => r.status === 'Waiting' && !r.for_me && !canPreApprove(r))
     return { you, waiting, done: all.filter((r) => !you.includes(r) && r.status !== 'Waiting' && r.latest) }
   }, [rows])
   const open = useMemo(() => (rows ?? []).find((r) => r.id === openId) ?? null, [rows, openId])

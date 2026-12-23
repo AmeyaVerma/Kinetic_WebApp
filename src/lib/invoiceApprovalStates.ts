@@ -11,7 +11,7 @@ export interface ApprovalRequest {
   sent_by: string | null; sent_by_me: boolean; sent_note: string | null; sent_at: string; closed_at: string | null
   final: boolean; final_error: string | null; for_me: boolean; latest: boolean; people: ApprovalPerson[]
   /** SQL 2840: the Final Checker (Capt. Khurana) while the two checkers are not done: may read and comment, not decide. */
-  can_comment?: boolean; comments?: { name: string; comment: string; at: string }[]
+  can_comment?: boolean; /** SQL 2930: he approved it ahead; final by itself once both checkers approve */ pre_at?: string | null; comments?: { name: string; comment: string; at: string }[]
 }
 /** hold: this document may not go out as it stands. needs_final: it needs the approvals before it can be made final. */
 export interface ApprovalState { invoice_id: string; hold: boolean; needs_final: boolean; request: ApprovalRequest | null }
