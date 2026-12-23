@@ -27,6 +27,8 @@ It does not learn new wording rules or accept differences by itself: that is wha
 | 24 Dec | 4,012 of 4,284 booking edits in 3 days changed nothing | The hourly Zoho job rewrote every open invoice; each rewrite recalculated its booking | Saves that change nothing no longer count (3020) | A job writes only what changed |
 | 24 Dec | A deleted invoice was refused every hour | The Zoho job did not skip deleted invoices | 3020 | Jobs skip deleted rows |
 | 24 Dec | Alerts timed out twice | It scanned those false edits, and read ticks once per container | 3020, 3030 | Look at what feeds a slow query, not only at the query |
+| 24 Dec | "DO expired, containers not returned" stood on a booking with every empty returned | The alert looked at the date only; it never showed because no DO validity was ever entered | 3080 | When a field starts being filled, check the alerts that read it |
+| 24 Dec | Pop-ups on a page card were see-through | Drawn inside the glass card | Modal is drawn on the page body | Look at pop-ups from the real screen |
 | 23 Dec | Every staff tick on Kinetic NVOCC bookings failed | A guard read a column the table does not have | 2965 | Test guards on every table they are attached to, as staff |
 
 ## Open
