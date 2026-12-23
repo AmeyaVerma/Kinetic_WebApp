@@ -1,3 +1,4 @@
+import { EmptyArt, type EmptyArtKind } from '../ui/Moments'
 import { DateBox } from '../ui/DateInput'
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 import { Link } from 'react-router-dom'
@@ -41,7 +42,7 @@ export function Tile({ label, value, sub, to, tone }: { label: string; value: Re
   return to ? <Link to={to} className="block">{body}</Link> : body
 }
 
-export function Table({ head, children, empty, loading }: { head: ReactNode[]; children: ReactNode; empty?: string; loading?: boolean }) {
+export function Table({ head, children, empty, loading, art }: { head: ReactNode[]; children: ReactNode; empty?: string; loading?: boolean; /** a calm picture above the empty line */ art?: EmptyArtKind }) {
   const none = !loading && empty && !(Array.isArray(children) ? children.length : children)
   return (
     <div className="fx-card overflow-x-auto rounded-[16px] border border-line bg-card shadow-card">
@@ -50,7 +51,7 @@ export function Table({ head, children, empty, loading }: { head: ReactNode[]; c
         <tbody>{children}</tbody>
       </table>
       {loading && <p className="px-4 py-6 text-center text-sm text-mut">Loading…</p>}
-      {none && <p className="px-4 py-8 text-center text-sm text-mut">{empty}</p>}
+      {none && <div className="px-4 py-8 text-center">{art && <EmptyArt kind={art} />}<p className="text-sm text-mut">{empty}</p></div>}
     </div>
   )
 }

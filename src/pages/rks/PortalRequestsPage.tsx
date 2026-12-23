@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Loading } from '../../components/ui/Loading'
 import { AttachFiles, FileLinks } from '../../components/portalShell/PortalRequests'
@@ -48,7 +49,9 @@ export function PortalRequestsPage({ title = 'Portal requests' }: { title?: stri
         ))}<Button variant={asking ? 'primary' : 'secondary'} aria-pressed={asking} onClick={() => setAsking(true)}>Documents asked</Button></div>} />
       {err && <p className="text-fs-body text-danger" role="alert">{err}</p>}
       {asking ? <StaffDocAsks onOpenThread={(id, closed) => { setAsking(false); setStatus(closed ? 'Closed' : 'Open'); setOpenId(id) }} />
-        : !threads ? <Loading /> : (
+        : !threads ? <Loading /> : !threads.length ? (
+        <Card><EmptyState art="tray" title={`No ${status.toLowerCase()} requests`} hint={status === 'Open' ? 'New questions from customers and agents will appear here.' : undefined} /></Card>
+      ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <Card className="overflow-hidden">
             {threads.length === 0 ? <p className="px-5 py-8 text-center text-fs-body text-text-muted">No {status.toLowerCase()} requests.</p> : (

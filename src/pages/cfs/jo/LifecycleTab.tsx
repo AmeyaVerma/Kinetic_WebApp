@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { toast } from '../../../components/ui/Toast'
+import { playMoment } from '../../../lib/moments'
 import { askText } from '../../../components/ui/askText'
 import { PHASES, summary, type LcStep } from '../../../lib/cfs/lifecycle'
 import { fmtDate } from '../../../lib/cfs/core'
@@ -24,7 +25,7 @@ export function LifecycleTab({ steps, ready, joId, tenant, me, canEdit, onChange
       if (!why) return
       if (await save(s.n, { done: false, untick_reason: why, done_at: null, done_by_name: me }, `Unticked ${s.n}. ${s.name}: ${why}`)) toast('Step unticked')
     } else {
-      if (await save(s.n, { done: true, done_at: new Date().toISOString(), done_by_name: me, untick_reason: null }, `Ticked ${s.n}. ${s.name}`)) toast(`Step ${s.n} done`)
+      if (await save(s.n, { done: true, done_at: new Date().toISOString(), done_by_name: me, untick_reason: null }, `Ticked ${s.n}. ${s.name}`)) { toast(`Step ${s.n} done`); if (s.n === 17) playMoment('emptied', 'Container emptied', s.name) }
     }
   }
   const plan = async (s: LcStep, v: string) => { if ((v || null) !== (s.row?.planned_date ?? null) && v !== s.planned) await save(s.n, { planned_date: v || null, done: s.row?.done ?? null }, `Planned date of ${s.n}. ${s.name}: ${v ? fmtDate(v) : 'cleared'}`) }

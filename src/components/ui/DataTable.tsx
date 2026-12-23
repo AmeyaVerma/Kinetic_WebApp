@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { useBackState } from '../../lib/backState'
 import { EmptyState } from './EmptyState'
+import type { EmptyArtKind } from './Moments'
 import { SkeletonRows } from './Skeleton'
 import { Pager, usePaging } from '../list/Pager'
 import { ColumnChooser } from '../list/ColumnChooser'
@@ -52,7 +53,7 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   rows: R[]
   rowKey: (r: R) => string
   onRowClick?: (r: R) => void
-  empty?: { title: string; hint?: string; action?: ReactNode }
+  empty?: { title: string; hint?: string; action?: ReactNode; art?: EmptyArtKind }
   /** Keeps the first column pinned (and fully visible) while the rest scrolls sideways. */
   stickyFirst?: boolean
   /** Names the screen; turns on 15/25/50 paging and the fixed header (the list scrolls inside its own area). */

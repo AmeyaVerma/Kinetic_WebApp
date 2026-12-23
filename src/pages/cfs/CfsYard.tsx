@@ -12,6 +12,8 @@ import { containerServices, type SvcBox, type TAddonD, type TLineD } from '../..
 import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
+import { playMoment } from '../../lib/moments'
+import { FreeDaysBar } from '../../components/ui/Moments'
 import { useBackState } from '../../lib/backState'
 
 /** Writes one container change and one history line, so who/when/what is always kept. */
@@ -56,7 +58,7 @@ export function CfsPipelinePage() {
       ]}</FxHeroFigures>
       <ErrorLine msg={err ?? y.error} />
       <Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: y.pipeline.length }, { key: 'soon', label: `Next ${y.ahead} days`, n: y.arriving.length }, { key: 'late', label: 'ETA passed', n: y.pipeline.filter((r) => (days(r) ?? 0) < 0).length }]} />
-      <Table head={[...cols, 'ETA', 'In', '']} loading={y.loading} empty="Nothing in the pipeline.">
+      <Table head={[...cols, 'ETA', 'In', '']} loading={y.loading} art="gate" empty="Nothing in the pipeline.">
         {rows.map((r) => { const d = days(r); return (
           <Tr key={r.c.id}>{base(r)}<Td>{fmtDate(r.jo.eta)}</Td><Td>{d == null ? '' : d < 0 ? <Chip tone="red">{-d} days late</Chip> : <Chip tone={d <= y.ahead ? 'amber' : 'gray'}>{d} days</Chip>}</Td>
             <Td>{can('cfs.port.use') && <div className="flex gap-2"><Input type="date" className="w-[150px]" value={dates[r.c.id] ?? ''} onChange={(e) => setDates({ ...dates, [r.c.id]: e.target.value })} /><Button size="sm" onClick={() => mark(r)}>Port in</Button></div>}</Td></Tr>) })}
@@ -76,7 +78,7 @@ export function CfsPortPage() {
     const d = dates[r.c.id] || todayIso()
     const free = fd[r.c.id] !== undefined && fd[r.c.id] !== '' ? Number(fd[r.c.id]) : null
     const e = await step(r, { cfs_in_date: d, ...(free != null ? { free_days: free } : {}) }, 'cfs_in', `CFS IN ${d}${free != null ? `, ${free} free days` : ''}`)
-    if (e) setErr(e); else { toast('CFS IN recorded: free days start today (day 1)'); y.reload() }
+    if (e) setErr(e); else { toast('CFS IN recorded: free days start today (day 1)'); playMoment('gatein', 'In the CFS', r.c.container_no); y.reload() }
   }
   return (
     <>
@@ -87,7 +89,7 @@ export function CfsPortPage() {
         <Stat key="p" label="Coming next" value={y.loading ? undefined : y.arriving.length} note={`Due in ${y.ahead} days`} to="/cfs/pipeline" />,
       ]}</FxHeroFigures>
       <ErrorLine msg={err ?? y.error} />
-      <Table head={[...cols, 'Port in', 'At port', 'CFS IN date', 'Free days', '']} loading={y.loading} empty="No container is waiting at the port.">
+      <Table head={[...cols, 'Port in', 'At port', 'CFS IN date', 'Free days', '']} loading={y.loading} art="yard" empty="No container is waiting at the port.">
         {y.port.map((r) => (
           <Tr key={r.c.id} red={age(r) > y.redDays}>{base(r)}<Td>{fmtDate(r.c.port_in_date)}</Td><Td><Chip tone={age(r) > y.redDays ? 'red' : 'gray'}>{age(r)} days</Chip></Td>
             {can('cfs.incfs.use') ? <><Td><Input type="date" className="w-[150px]" value={dates[r.c.id] ?? ''} onChange={(e) => setDates({ ...dates, [r.c.id]: e.target.value })} /></Td><Td><Input className="w-[80px]" inputMode="numeric" placeholder="per tariff" value={fd[r.c.id] ?? ''} onChange={(e) => setFd({ ...fd, [r.c.id]: e.target.value })} /></Td><Td><Button size="sm" onClick={() => cfsIn(r)}>CFS IN</Button></Td></> : <><Td /><Td /><Td /></>}</Tr>
@@ -114,10 +116,10 @@ export function CfsInCfsPage() {
         <Stat key="l" label="Long outstanding" value={y.loading ? undefined : y.longOut.length} tone={y.longOut.length ? 'danger' : undefined} note={`Over ${y.longDays} days`} onClick={() => setF('long')} />,
       ]}</FxHeroFigures>
       <Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: y.inCfs.length }, { key: 'ending', label: 'Free days ending', n: y.freeEnding.length }, { key: 'over', label: 'Free days over', n: y.inCfs.filter((r) => (y.fd(r)?.left ?? 0) < 0).length }, { key: 'long', label: 'Long outstanding', n: y.longOut.length }]} />
-      <Table head={[...cols, 'CFS IN', 'Day', 'Free days', 'Customs']} loading={y.loading} empty="Nothing in the CFS.">
+      <Table head={[...cols, 'CFS IN', 'Day', 'Free days', 'Customs']} loading={y.loading} art="yard" empty="Nothing in the CFS.">
         {rows.map((r) => { const d = y.fd(r); return (
           <Tr key={r.c.id} onClick={() => nav(`/cfs/job-orders/${r.jo.id}`)}>{base(r)}<Td>{fmtDate(r.c.cfs_in_date)}</Td><Td right>{dayNo(r)}</Td>
-            <Td>{d ? (d.left >= 0 ? <Chip tone={d.left <= y.alertDays ? 'amber' : 'green'}>{d.left} left</Chip> : <Chip tone="red">{-d.left} over</Chip>) : <span className="text-mut">not set</span>}</Td><Td>{r.c.customs_status ?? <span className="text-mut">none</span>}</Td></Tr>) })}
+            <Td>{d ? (d.left >= 0 ? <Chip tone={d.left <= y.alertDays ? 'amber' : 'green'}>{d.left} left</Chip> : <Chip tone="red">{-d.left} over</Chip>) : <span className="text-mut">not set</span>}{d && !!r.c.free_days && <FreeDaysBar left={d.left} total={r.c.free_days} warn={y.alertDays} />}</Td><Td>{r.c.customs_status ?? <span className="text-mut">none</span>}</Td></Tr>) })}
       </Table>
     </>
   )
@@ -253,7 +255,7 @@ export function CfsOutPage() {
   const out = async (r: YardRow, override: string | null) => {
     const d = todayIso()
     const e = await step(r, { cfs_out_date: d, vehicle_no: veh[r.c.id] || r.c.vehicle_no || null, ...(override ? { out_override_reason: override } : {}) }, override ? 'override' : 'cfs_out', `CFS OUT ${d}${override ? ' with Admin override' : ''}`, override ?? undefined)
-    if (e) setErr(e); else { toast('CFS OUT recorded'); y.reload() }
+    if (e) setErr(e); else { toast('CFS OUT recorded'); playMoment('gateout', 'Out of the CFS', r.c.container_no); y.reload() }
   }
   const doOut = async (r: YardRow) => {
     setErr(null)

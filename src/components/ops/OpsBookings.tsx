@@ -25,6 +25,7 @@ import { loadBlPending, type BlPendingRow } from '../../lib/blPending'
 import { OpsBookingsJourney, type JourneyKey } from './OpsBookingsJourney'
 import { useOdexFiling } from './OdexFiling'
 import { ODEX_LEAD_DAYS, odexLateWords } from '../../lib/odexFiling'
+import { playBooked } from '../../lib/moments'
 import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
 import { bookingDraftFrom, loadEnquiry } from '../../lib/enquiries'
 import { entryGet, entrySet, isReturning, useBackState } from '../../lib/backState'
@@ -483,7 +484,7 @@ export function OpsBookings() {
             rowKey={(b) => b.id}
             onRowClick={open}
             columns={view === 'line' ? pendingColumns : view === 'odex' ? odexColumns : columns}
-            empty={{ title: view === 'odex' ? 'Nothing to file on Odex' : klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
+            empty={{ art: 'ship', title: view === 'odex' ? 'Nothing to file on Odex' : klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
             pageSize={50}
             // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, Shipper, POL, POD, Line, Agent, Status and ETA in the
             // middle (the Filters button hides these); Columns and Clear all on the right.
@@ -512,7 +513,7 @@ export function OpsBookings() {
         initialAgentId={agentPrefill}
         draft={draft}
         onClose={() => { setWizardOpen(false); setAgentPrefill(null); setDraft(null); setDraftKey((k) => k + 1) }}
-        onCreated={(id) => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1); navigate(`/freight/${id}`) }}
+        onCreated={(id) => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1); navigate(`/freight/${id}`); playBooked(klCo ? 'Freight job created' : 'Booking created', 'ff_shipments', id) }}
       />
     </OpsPage>
   )

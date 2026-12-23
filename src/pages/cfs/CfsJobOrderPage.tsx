@@ -16,6 +16,8 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
+import { playMoment } from '../../lib/moments'
+import { FreeDaysBar } from '../../components/ui/Moments'
 import { useCfsTenant, useConfig, usePartners, useRows, stageOf, stageTone, validContainer, cleanContainer, fmtDate, fmtDT, freeDays, daysBetween, todayIso, type Container, type JobOrder, type Partner } from '../../lib/cfs/core'
 import { buildMail, mailKindOf, REQUIRED_FILES, FILE_KINDS, type MailKind } from '../../lib/cfs/mail'
 import { AddLookupModal, AddNameModal, AddPartyModal, AddVesselVoyageModal, AddZohoPartyModal, MasterPick, Pick, usePartyOpts, vvLabel, type Voyage } from '../../components/cfs/Pickers'
@@ -355,7 +357,7 @@ export function CfsJobOrderPage() {
                         <td className="px-2 py-2"><Input inputMode="decimal" disabled={locked} value={r.weight} onChange={(e) => upd('weight', e.target.value)} />{heavy && <p className="mt-1 text-[12px] text-wa">Over {MAX_BOX_KG.toLocaleString('en-IN')} kg. Please check.</p>}</td>
                         <td className="px-2 py-2"><Input inputMode="numeric" disabled={locked} value={r.packages} onChange={(e) => upd('packages', e.target.value)} /></td>
                         <td className="px-2 py-2"><Select disabled={locked || !!c?.cfs_out_date} value={r.delivery_type} onChange={(e) => upd('delivery_type', e.target.value)}><option value="">Same as job order</option><option value="loaded">Loaded</option><option value="destuff">Destuff</option></Select></td>
-                        <td className="px-4 py-3 text-[12.5px] text-mut">{c?.cfs_in_date ? <>{fmtDate(c.cfs_in_date)} · {fd && (fd.left >= 0 ? <Chip tone={fd.left <= 3 ? 'amber' : 'green'}>{fd.left} left</Chip> : <Chip tone="red">{-fd.left} over</Chip>)}</> : ''}</td>
+                        <td className="px-4 py-3 text-[12.5px] text-mut">{c?.cfs_in_date ? <>{fmtDate(c.cfs_in_date)} · {fd && (fd.left >= 0 ? <Chip tone={fd.left <= 3 ? 'amber' : 'green'}>{fd.left} left</Chip> : <Chip tone="red">{-fd.left} over</Chip>)}{fd && !!c.free_days && !c.cfs_out_date && <FreeDaysBar left={fd.left} total={c.free_days} warn={3} />}</> : ''}</td>
                         <td className="px-2 py-2">{!c && rows.length > 1 && <button type="button" className="text-[12px] text-mut hover:underline" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}>Remove</button>}</td>
                       </tr>
                     )
@@ -513,6 +515,7 @@ function MailModal({ jo, cs, files, partner, kind, cfg, prior, tenant, me, onClo
       await supabase.from('cfs_job_orders').update({ mailed_at: new Date().toISOString(), mail_count: jo.mail_count + 1 }).eq('id', jo.id)
       await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo.id, kind: 'mailed', detail: `${subject} to ${partner.code}`, by_name: me })
     }
+    if (status === 'sent') playMoment('mailed', `Mailed to ${partner.code}`, jo.jo_no)
     toast(status === 'sent' ? 'Mail sent and logged' : status === 'failed' ? 'Failed: logged, you can retry' : 'Sending is off: logged only, nothing left the system')
     onDone()
   }

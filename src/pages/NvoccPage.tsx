@@ -1,3 +1,4 @@
+import { playBooked } from '../lib/moments'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
@@ -356,7 +357,7 @@ export function NvoccPage() {
             rowKey={(x) => x.id}
             onRowClick={(x) => navigate(`/nvocc/${x.id}`)}
             columns={columns}
-            empty={{ title: items.length ? 'No bookings in this view' : 'No NVOCC bookings yet', hint: nFilters || find.trim() ? 'Clear the filters or the search to see more.' : undefined }}
+            empty={{ art: 'ship', title: items.length ? 'No bookings in this view' : 'No NVOCC bookings yet', hint: nFilters || find.trim() ? 'Clear the filters or the search to see more.' : undefined }}
             pageSize={50}
             toolbar={<>
               <label className="relative min-w-[200px]">
@@ -396,7 +397,7 @@ export function NvoccPage() {
 
       <NewBookingWizard open={wizardOpen} draft={draft} fromEnquiry={fromEnquiry}
         onClose={() => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setDraftKey((k) => k + 1) }}
-        onCreated={(id) => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setDraftKey((k) => k + 1); navigate(`/nvocc/${id}`) }} />
+        onCreated={(id) => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setDraftKey((k) => k + 1); navigate(`/nvocc/${id}`); playBooked('NVOCC booking created', 'bookings', id) }} />
     </OpsPage>
   )
 }

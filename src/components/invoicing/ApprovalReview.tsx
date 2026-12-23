@@ -6,6 +6,7 @@ import { PdfPages } from '../ui/PdfPages'
 import { buildInvoicePdf } from './InvoicePdfButton'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
 import { fmtDate } from '../../lib/dates'
+import { playMoment } from '../../lib/moments'
 import { decide, decisionLine, requestTotal, shortName, stateLine, takeBack, toRedo, type ApprovalRequest } from '../../lib/invoiceApprovals'
 
 /**
@@ -42,6 +43,7 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
     const { done, error } = await decide(r, yes, comment)
     setBusy(null)
     if (error || !done) { setErr(error ?? 'That did not go through. Try again.'); return }
+    if (yes && (done.result === 'next' || done.result === 'approved')) playMoment('approved', done.result === 'approved' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())
     onDone(decisionLine(r, done))
   }
   const openInvoice = () => nav(`/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}`)

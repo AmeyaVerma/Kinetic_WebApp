@@ -73,7 +73,7 @@ export function CfsJobOrdersPage() {
       <FxYardRoad title="Where the boxes are, in order" rows={road} stops={stops} active={f} onOpen={toggle} />
       <ErrorLine msg={y.error} />
       <Pills value={f} onChange={setF} items={[pill('all', 'All'), pill('Enbloc', 'Enbloc'), pill('DPD', 'DPD'), pill('Non-DPD', 'Non-DPD'), pill('MSWC', 'MSWC'), pill('DRT', 'DRT'), pill('notmailed', 'Not mailed'), pill('pending', 'Pending'), pill('month', 'This month'), pill('hold', 'On hold')]} />
-      <Table head={['Job order', 'BL / EDI ref', 'Customer', 'Source', 'Type', 'CFS', 'Boxes', 'ETA', 'Stage']} loading={y.loading} empty="No job orders match.">
+      <Table head={['Job order', 'BL / EDI ref', 'Customer', 'Source', 'Type', 'CFS', 'Boxes', 'ETA', 'Stage']} loading={y.loading} art="gate" empty="No job orders match.">
         {rows.map((j) => {
           const s = stage(j.id)
           const late = j.eta && !byJo.get(j.id)?.some((r) => r.c.port_in_date || r.c.cfs_in_date) && (daysBetween(j.eta, y.today) ?? 0) > 0

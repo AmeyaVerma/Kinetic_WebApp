@@ -1,0 +1,69 @@
+/* Step animations, empty-list pictures and the free-days bar (Moments.tsx; Siddharth, 23 Dec). Each plays once. Only transform and opacity
+   move (the free-days bar also changes colour). */
+.mo, .mo-empty { --mo-0: #2457D6; --mo-1: #D9454F; --mo-2: #0E9F8E; --mo-ink: #14234F; --mo-pane: #BFD3FF; --mo-paper: #FFFFFF; --mo-faint: #C9D3EA; --mo-ground: #E3E9F6; --mo-water: #8FB0F3; --mo-sky: #EFF4FE; --mo-stamp: #15803D; }
+html[data-tenant='kinetic'] :is(.mo, .mo-empty) { --mo-0: #14A08E; --mo-1: #F0705F; --mo-2: #8E97C9; --mo-ink: #0B4A47; --mo-pane: #BFEDE4; --mo-ground: #DDEFEB; --mo-water: #86D3C6; --mo-sky: #EDF8F6; --mo-faint: #C4DCD8; }
+html[data-tenant='fedrex'] :is(.mo, .mo-empty) { --mo-0: #E0912A; --mo-1: #C4372F; --mo-2: #F1C15A; --mo-ink: #4A1611; --mo-pane: #FBD9B8; --mo-ground: #F6E3D6; --mo-water: #F2B79B; --mo-sky: #FEF5EE; --mo-faint: #E9CFC2; }
+html.dark :is(.mo, .mo-empty) { --mo-ink: #DCE5FF; --mo-pane: #33477F; --mo-paper: #F4F7FF; --mo-ground: #22315C; --mo-water: #2E4F9E; --mo-sky: #14203F; --mo-stamp: #15803D; }
+html.dark[data-tenant='kinetic'] :is(.mo, .mo-empty) { --mo-ink: #DDF5F0; --mo-pane: #14564F; --mo-ground: #12403B; --mo-water: #1C6F65; --mo-sky: #0B2A27; }
+html.dark[data-tenant='fedrex'] :is(.mo, .mo-empty) { --mo-ink: #FBE4D8; --mo-pane: #7A2F22; --mo-ground: #4A2219; --mo-water: #7A3A26; --mo-sky: #2A1510; }
+
+.mo { position: fixed; z-index: 115; left: 50%; top: max(96px, 20vh); width: min(340px, calc(100vw - 32px)); margin-left: calc(min(340px, 100vw - 32px) / -2); border-radius: 18px; overflow: hidden; pointer-events: none;
+  background: var(--surface, #fff); color: var(--text, #14234F); border: 1px solid color-mix(in srgb, var(--text, #14234F) 12%, transparent); box-shadow: 0 24px 60px -18px rgba(10, 20, 50, 0.42); animation: mo-show 2100ms ease both; }
+.mo > svg { display: block; width: 100%; height: auto; background: var(--mo-sky); }
+.mo-words { display: flex; align-items: center; gap: 12px; padding: 12px 16px 14px; }
+.mo-words p { margin: 0; } .mo-words b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; } .mo-words span { display: block; font-size: 13px; line-height: 18px; color: var(--text-muted, #55617F); }
+.mo-tick { width: 24px; height: 24px; flex: none; animation: mo-pop 300ms cubic-bezier(0.3, 1.4, 0.5, 1) 1050ms both; } .mo-tick circle { fill: #15803D; } .mo-tick path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.mo-c0 { fill: var(--mo-0); } .mo-c1 { fill: var(--mo-1); } .mo-c2 { fill: var(--mo-2); } .mo-ink { fill: var(--mo-ink); } .mo-pane { fill: var(--mo-pane); } .mo-paper { fill: var(--mo-paper); } .mo-faint { fill: var(--mo-faint); }
+.mo-ground { fill: var(--mo-ground); } .mo-water { fill: var(--mo-water); } .mo-rib { stroke: rgba(0, 0, 0, 0.15); stroke-width: 1; } .mo-spoke { stroke: var(--mo-pane); stroke-width: 1.2; } .mo-rope { fill: none; stroke: var(--mo-ink); stroke-width: 1.5; }
+.mo-band { fill: none; stroke: var(--mo-1); stroke-width: 3; } .mo-line { stroke: var(--mo-faint); stroke-width: 1.2; } .mo-bed { fill: none; stroke: var(--mo-ink); stroke-width: 2.5; } .mo-inside { fill: #1B120F; opacity: 0.55; } .mo-carton-f { fill: #D9A566; }
+.mo-stamp-ring { fill: none; stroke: var(--mo-stamp); stroke-width: 3; } .mo-stamp-text { fill: var(--mo-stamp); font: 800 14px/1 'Inter', 'Segoe UI', sans-serif; letter-spacing: 0.06em; }
+
+.mo-wheel { transform-box: fill-box; transform-origin: center; }
+.mo-drop { animation: mo-drop 620ms cubic-bezier(0.4, 0, 0.3, 1) 150ms both; } .mo-bob { animation: mo-dip 420ms ease-out 740ms both; } .mo-sea { animation: mo-sea 2100ms linear both; }
+.mo-drop .mo-rope { animation: mo-out 220ms ease-out 820ms both; }
+.mo-sheet { animation: mo-rise 320ms ease-out both; } .mo-stamp { transform-box: fill-box; transform-origin: center; animation: mo-stamp 380ms cubic-bezier(0.5, 0, 0.3, 1) 520ms both; }
+.mo-page { animation: mo-tuck 420ms ease-in-out 150ms both; } .mo-seal { transform-box: fill-box; transform-origin: center; animation: mo-pop 220ms ease-out 560ms both; }
+.mo-flap { animation: mo-in-fade 160ms ease-out 520ms both; }
+.mo-drive { transform: translateX(96px); animation: mo-drive 780ms cubic-bezier(0.6, 0, 0.9, 0.6) 880ms forwards; } .mo-mailed .mo-wheel { animation: mo-spin 780ms ease-in 880ms both; }
+.mo-gatein .mo-arm { animation: mo-lift 320ms ease-in-out 80ms both; } .mo-in-truck { animation: mo-in 760ms cubic-bezier(0.3, 0, 0.3, 1) 220ms both; } .mo-gatein .mo-wheel { animation: mo-spin 760ms ease-out 220ms both; }
+.mo-in-box { animation: mo-in-box 1180ms 220ms both; }
+.mo-gateout .mo-arm { animation: mo-lift 320ms ease-in-out 520ms both; } .mo-out-truck { transform: translateX(98px); animation: mo-out-truck 780ms cubic-bezier(0.5, 0, 0.9, 0.7) 760ms forwards; } .mo-gateout .mo-wheel { animation: mo-spin 780ms ease-in 760ms both; }
+.mo-out-box { animation: mo-out-box 1540ms both; }
+.mo-door-l { transform-box: fill-box; transform-origin: left center; animation: mo-door 420ms cubic-bezier(0.4, 0, 0.2, 1) 150ms both; } .mo-door-r { transform-box: fill-box; transform-origin: right center; animation: mo-door 420ms cubic-bezier(0.4, 0, 0.2, 1) 220ms both; }
+.mo-carton { animation: mo-carton 440ms cubic-bezier(0.3, 0, 0.3, 1) both; } .mo-carton-0 { animation-delay: 740ms; } .mo-carton-1 { animation-delay: 560ms; } .mo-carton-2 { animation-delay: 900ms; }
+
+@keyframes mo-show { 0% { opacity: 0; transform: translateY(10px) } 9%, 88% { opacity: 1; transform: none } 100% { opacity: 0; transform: translateY(-6px) } }
+@keyframes mo-pop { from { opacity: 0; transform: scale(0.4) } to { opacity: 1; transform: none } }
+@keyframes mo-out { to { opacity: 0; transform: translateY(-16px) } }
+@keyframes mo-drop { from { transform: translateY(-52px) } to { transform: translateY(7px) } }
+@keyframes mo-dip { 0%, 100% { transform: none } 40% { transform: translateY(3px) } }
+@keyframes mo-sea { to { transform: translateX(-40px) } }
+@keyframes mo-rise { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+@keyframes mo-stamp { 0% { opacity: 0; transform: rotate(-4deg) scale(2.1) } 70% { opacity: 1; transform: rotate(-10deg) scale(0.94) } 100% { opacity: 1; transform: rotate(-10deg) scale(1) } }
+@keyframes mo-tuck { from { transform: translateY(-14px) } to { transform: translateY(19px) } }
+@keyframes mo-in-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes mo-drive { to { transform: translateX(340px) } }
+@keyframes mo-spin { to { transform: rotate(540deg) } }
+@keyframes mo-lift { to { transform: rotate(78deg) } }
+@keyframes mo-in { from { transform: translateX(-100px) } to { transform: translateX(150px) } }
+@keyframes mo-in-box { 0% { transform: translateX(-98px); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1) } 64% { transform: translateX(152px); animation-timing-function: ease-out } 76% { transform: translate(152px, -34px); animation-timing-function: ease-in-out } 90% { transform: translate(254px, -34px); animation-timing-function: ease-in } 100% { transform: translate(254px, -9px) } }
+@keyframes mo-out-truck { to { transform: translateX(340px) } }
+@keyframes mo-out-box { 0% { transform: translate(12px, -9px); animation-timing-function: ease-out } 10% { transform: translate(12px, -36px); animation-timing-function: ease-in-out } 30% { transform: translate(100px, -36px); animation-timing-function: ease-in } 38% { transform: translate(100px, 0) } 49.35% { transform: translate(100px, 0); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.7) } 100% { transform: translate(342px, 0) } }
+@keyframes mo-door { to { transform: scaleX(0.14) } }
+@keyframes mo-carton { from { opacity: 0; transform: translateX(-92px) } 25% { opacity: 1 } to { opacity: 1; transform: none } }
+
+/* empty lists */
+.mo-empty { display: block; width: 184px; max-width: 70%; height: auto; margin: 0 auto 6px; --mo-mid: color-mix(in srgb, var(--mo-0) 55%, var(--mo-faint)); --mo-soft: color-mix(in srgb, var(--mo-0) 18%, transparent); }
+.mo-mid { fill: var(--mo-mid); } .mo-soft { fill: var(--mo-soft); } .mo-hole { fill: var(--surface, #fff); } .mo-dash { fill: none; stroke: var(--mo-mid); stroke-width: 1.4; stroke-dasharray: 4 3; } .mo-chain { fill: none; stroke: var(--mo-mid); stroke-width: 1.8; stroke-linecap: round; }
+
+/* free days */
+.mo-free { display: block; width: 84px; height: 5px; margin-top: 6px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--text, #14234F) 12%, transparent); }
+.mo-free > span { display: block; height: 100%; border-radius: inherit; transform-origin: left center; transform: scaleX(var(--mo-to)); animation: mo-drain 900ms cubic-bezier(0.3, 0, 0.2, 1) 200ms backwards; }
+.mo-free .is-ok { background: #15803D; } .mo-free .is-warn { background: #D88A1E; animation-name: mo-drain-warn; } .mo-free .is-over { background: #C22A2A; animation-name: mo-drain-over; }
+@keyframes mo-drain { from { transform: scaleX(1) } }
+@keyframes mo-drain-warn { from { transform: scaleX(1); background: #15803D } 45% { background: #15803D } }
+@keyframes mo-drain-over { 0% { transform: scaleX(1); background: #15803D } 35% { background: #D88A1E } 60% { transform: scaleX(0.04); background: #C22A2A } 100% { transform: scaleX(1); background: #C22A2A } }
+@media (prefers-reduced-motion: reduce) { .mo, .mo *, .mo-free > span { animation: none !important; } }
+html.reduce-motion :is(.mo, .mo *, .mo-free > span) { animation: none !important; }
+@media print { .mo, .mo-empty { display: none; } }

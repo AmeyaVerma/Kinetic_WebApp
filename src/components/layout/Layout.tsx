@@ -4,6 +4,7 @@ import { PageLoading } from '../ui/Loading'
 import { TopProgress } from '../ui/TopProgress'
 import { StartScreen } from '../ui/StartScreen'
 import { CompanyIntro } from '../ui/CompanyIntro'
+import { MomentHost } from '../ui/Moments'
 import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
@@ -164,6 +165,7 @@ export function Layout() {
       {(rksLook || kind === 'fedrex') && <BackToTop />}
       <StartScreen />
       <CompanyIntro />
+      <MomentHost />
       {/* Ameya (21 Dec): RKS and Fedrex have no side menu at any width; the menu is in the top bar. Kinetic keeps its side menu. */}
       {!glass && <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
