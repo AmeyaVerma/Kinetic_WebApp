@@ -47,7 +47,7 @@ export function fundsOf(r: Report) {
   const { data: d, today } = r, fx = d.fx ? Number(d.fx) : null
   const billsOf = new Map<string, CrBill[]>(), noAmount = new Map<string, number>()
   const add = (ff: string, b: CrBill) => { const l = billsOf.get(ff) ?? []; if (!l.some((x) => x.id === b.id)) billsOf.set(ff, [...l, b]) }
-  for (const b of d.buys) if (b.ff) { if (b.zb) add(b.ff, b.zb); else noAmount.set(b.ff, (noAmount.get(b.ff) ?? 0) + 1) }
+  for (const b of d.buys) if (b.ff) { const bill = b.zb ?? b.rd; if (bill) add(b.ff, bill); else noAmount.set(b.ff, (noAmount.get(b.ff) ?? 0) + 1) }
   for (const b of d.bkbills ?? []) if (b.ff) add(b.ff, b)
   const live = d.invoices, invOf = (id: string) => live.filter((i) => i.ff === id)
 

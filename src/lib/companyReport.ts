@@ -24,8 +24,8 @@ export interface CrInvoice {
   /** without GST, in INR; its ocean freight part without and with GST */ net?: number | null; fr?: number; frg?: number
 }
 export interface CrZoho { id: string; no: string; ref: D; party: D; date: D; due: D; cur: string; bal: number; inr: number; ff?: D }
-export interface CrBuy { id: string; ff: D; kind: string; vendor: D; no: D; file: D; at: string; sales: number; bill: D; paid: boolean; /** the Zoho bill with this invoice's number, linked or not */ zb: CrBill | null }
-export interface CrBill { id: string; ff?: D; no: string; status: string; inr: number; bal?: number; net?: number | null; txt?: D; date?: D }
+export interface CrBuy { id: string; ff: D; kind: string; vendor: D; no: D; file: D; at: string; sales: number; bill: D; paid: boolean; /** the Zoho bill with this invoice's number, linked or not */ zb: CrBill | null; /** what the uploaded invoice itself says (SQL 3050), used until its Zoho bill is in */ rd?: CrBill | null }
+export interface CrBill { id: string; ff?: D; no: string; status: string; inr: number; bal?: number; net?: number | null; txt?: D; date?: D; due?: D }
 export interface CrData { bookings: CrBooking[]; invoices: CrInvoice[]; zinv: CrZoho[]; zbills: CrZoho[]; buys: CrBuy[]; /** Zoho bills already on a booking */ bkbills?: CrBill[]; /** INR per USD, latest */ fx?: number | null }
 
 export type Stage = 'pipeline' | 'ongoing' | 'arrived' | 'closed'
@@ -71,8 +71,10 @@ export function buildReport(d: CrData, today: string) {
 
   /* money out: open Zoho bills. An uploaded line invoice carries the bill number in its number or file name, which tells the booking. */
   const payable: Payable[] = d.zbills.filter((z) => z.inr >= 1 && !isSister(z.party)).map((z) => { const b = d.buys.find((x) => x.zb?.id === z.id), ff = z.ff ?? b?.ff ?? null; return { id: z.id, no: z.no, party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, days: late(z.due), ff, ref: refOf.get(ff ?? '') ?? '', guess: !z.ff && !!b } })
-  // uploaded line and vendor invoices with no bill in Zoho and no payment: their amount is not in the system
-  const linePending: Payable[] = d.buys.filter((b) => !b.paid && !b.zb).map((b) => ({ id: b.id, no: b.no || b.file || 'Line invoice', party: b.vendor ?? '', date: b.at, due: null, inr: null, days: 0, ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', guess: false }))
+  // uploaded line and vendor invoices with no bill in Zoho yet: to pay by the amount on the invoice itself; once the Zoho bill is in, only that one counts
+  for (const b of d.buys) if (!b.zb && b.rd && (b.rd.bal ?? 0) >= 1 && !isSister(b.vendor)) payable.push({ id: b.id, no: b.rd.no, party: b.vendor ?? '', date: b.rd.date ?? b.at, due: b.rd.due ?? null, inr: b.rd.bal!, days: late(b.rd.due ?? null), ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', guess: false })
+  // and those whose amount could not be read
+  const linePending: Payable[] = d.buys.filter((b) => !b.paid && !b.zb && !b.rd).map((b) => ({ id: b.id, no: b.no || b.file || 'Line invoice', party: b.vendor ?? '', date: b.at, due: null, inr: null, days: 0, ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', guess: false }))
   payable.sort((a, b) => b.days - a.days || (b.inr ?? 0) - (a.inr ?? 0))
 
   const ships: Ship[] = d.bookings.map((b) => {
@@ -112,12 +114,12 @@ export function buildReport(d: CrData, today: string) {
 
   /* papers and links that are missing */
   const gaps = {
-    buyNoSale: d.buys.filter((b) => !b.sales).map((b) => ({ id: b.id, no: b.no || b.file || '', party: b.vendor ?? '', ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', inr: null as number | null, note: 'No sales invoice made' })),
+    buyNoSale: d.buys.filter((b) => !b.sales).map((b) => ({ id: b.id, no: b.no || b.file || '', party: b.vendor ?? '', ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', inr: (b.zb ?? b.rd)?.inr ?? null, note: 'No sales invoice made' })),
     saleNoBuy: live.filter((i) => !i.buys).map((i) => ({ id: i.id, no: i.no, party: i.party ?? '', ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', inr: Number(i.inr ?? i.total), note: 'No purchase invoice linked' })),
     noZoho: [
       ...live.filter((i) => i.kind !== 'Proforma' && !i.zoho && !d.zinv.some((z) => key(z.no) === key(i.no))).map((i) => ({ id: i.id, no: i.no, party: i.party ?? '', ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', inr: Number(i.inr ?? i.total), note: 'Sales: not in Zoho' })),
       ...live.filter((i) => i.kind !== 'Proforma' && i.paid && (i.zbal ?? 0) > 1).map((i) => ({ id: `${i.id}p`, no: i.no, party: i.party ?? '', ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', inr: Math.round(i.zbal!), note: 'Sales: paid in the ERP, still open in Zoho' })),
-      ...d.buys.filter((b) => !b.bill && !b.paid).map((b) => ({ id: b.id, no: b.no || b.file || '', party: b.vendor ?? '', ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', inr: b.zb?.inr ?? null, note: b.zb ? `Purchase: Zoho bill is there (${b.zb.status}), not linked` : 'Purchase: no Zoho bill or payment' })),
+      ...d.buys.filter((b) => !b.bill && !b.paid).map((b) => ({ id: b.id, no: b.no || b.file || '', party: b.vendor ?? '', ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', inr: (b.zb ?? b.rd)?.inr ?? null, note: b.zb ? `Purchase: Zoho bill is there (${b.zb.status}), not linked` : 'Purchase: no Zoho bill or payment' })),
     ],
   }
 

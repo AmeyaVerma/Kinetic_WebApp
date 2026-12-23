@@ -124,7 +124,7 @@ function Overview({ r, ym }: { r: Report; ym: string }) {
       <Card title="Money" right={more('money')}>
         <Lines rows={[
           { k: 'in', label: 'To receive from customers', sub: plural(r.receivable.length, 'invoice'), v: inrShort(inAll) },
-          { k: 'out', label: 'To pay lines and vendors', sub: `${plural(r.payable.length, 'bill')} open in Zoho`, v: inrShort(out), tone: 'danger' },
+          { k: 'out', label: 'To pay lines and vendors', sub: `${plural(r.payable.length, 'open bill')}`, v: inrShort(out), tone: 'danger' },
           { k: 'n', label: 'Money needed, next 30 days', sub: `${inrShort(f.next30.come)} expected in`, v: inrShort(f.next30.need), tone: f.next30.need > f.next30.come ? 'danger' : undefined, to: go('funds') },
           { k: 'g', label: 'Sales invoices with no purchase linked', v: r.gaps.saleNoBuy.length, to: '/company?tab=money&show=saleNoBuy' },
           { k: 'h', label: 'Purchases with no sales invoice', v: r.gaps.buyNoSale.length, tone: r.gaps.buyNoSale.length ? 'danger' : 'ok', to: '/company?tab=money&show=buyNoSale' },

@@ -23,7 +23,7 @@ async function openPdf(data: ArrayBuffer): Promise<PdfDoc> {
  * 3,000 px wide (small print such as a GST number stays readable) with a white margin all round, because OCR drops letters that touch
  * the picture's edge (the GNW scan on RKSF2627000001 lost "T" of TRADE, "G" of GST, "N" of NOTIFY).
  */
-async function pdfPages(data: ArrayBuffer, max = 3): Promise<HTMLCanvasElement[]> {
+export async function pdfPages(data: ArrayBuffer, max = 3): Promise<HTMLCanvasElement[]> {
   const doc = await openPdf(data)
   const out: HTMLCanvasElement[] = []
   for (let p = 1; p <= Math.min(doc.numPages, max); p++) {

@@ -35,4 +35,15 @@ assert.deepEqual(r.gaps.buyNoSale.map((g) => g.id), ['d1']); assert.deepEqual(r.
 const u = Object.fromEntries(r.urgent.map((x) => [x.key, x.rows.map((y) => y.id)])); assert.deepEqual(u.line, ['pre']); assert.deepEqual(u.pay, ['unpaid']); assert.deepEqual(u.bl, ['byEta']); assert.deepEqual(u.bills, ['b2', 'b1'])
 const m = monthOf(r, '2026-12'); assert.equal(boxesOf(m.imps), 10); assert.equal(boxesOf(m.toCome), 0); assert.equal(m.weeks.reduce((a, w) => a + w.all, 0), 10); assert.equal(boxesOf(monthOf(r, '2027-01').toCome), 6)
 assert.equal(inrShort(13084505), '₹1.31 Cr'); assert.equal(inrShort(7080), '₹7,080')
+// 24 Dec: an uploaded invoice whose amount was read is to pay by that amount until its Zoho bill is in, then only the Zoho bill counts
+{
+  const base = { bookings: [], invoices: [], zinv: [], zbills: [], buys: [] }
+  const doc = { id: 'u1', ff: null, kind: 'local', vendor: 'MSC', no: 'MSC-1', file: 'a.pdf', at: '2026-12-20', sales: 0, bill: null, paid: false, zb: null, rd: { id: 'u1', no: 'MSC-1', status: 'uploaded', inr: 11800, bal: 11800, net: 10000, txt: 'STORAGE', date: '2026-12-14', due: '2026-12-20' } }
+  const a = buildReport({ ...base, buys: [doc] }, '2026-12-24')
+  assert.deepEqual(a.payable.map((x) => [x.no, x.inr, x.days]), [['MSC-1', 11800, 4]]); assert.equal(a.linePending.length, 0)
+  const zb = { id: 'z1', no: 'MSC-1', status: 'overdue', inr: 11800, bal: 11800 }
+  const b = buildReport({ ...base, zbills: [{ id: 'z1', no: 'MSC-1', ref: null, party: 'MSC', date: '2026-12-14', due: '2026-12-20', cur: 'INR', bal: 11800, inr: 11800, ff: null }], buys: [{ ...doc, zb }] }, '2026-12-24')
+  assert.deepEqual(b.payable.map((x) => [x.id, x.inr]), [['z1', 11800]])
+  assert.equal(buildReport({ ...base, buys: [{ ...doc, rd: { ...doc.rd, bal: 0 } }] }, '2026-12-24').payable.length, 0)
+}
 console.log('companyReport: ok')

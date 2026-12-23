@@ -1,0 +1,72 @@
+import { supabase } from './supabaseClient'
+import { chargeText, readLineInvoice, type LineInvoice } from './lineInvoice'
+
+/** The browser half of the line invoice reader: a PDF's own text, else (ocr) a scan or photo read with OCR. Null when nothing could be read. */
+export async function readInvoiceFile(file: Blob, name: string, ocr = true): Promise<LineInvoice | null> {
+  try {
+    const { pdfLines, pdfPages, ocrLines } = await import('./blReader')
+    const pdf = file.type.includes('pdf') || /\.pdf$/i.test(name)
+    let lines = pdf ? await pdfLines(await file.arrayBuffer()) : []
+    if (lines.map((l) => l.text).join('').replace(/\s/g, '').length < 40) {
+      if (!ocr) return null
+      lines = await ocrLines(pdf ? await pdfPages(await file.arrayBuffer(), 2) : [file])
+    }
+    const v = readLineInvoice(lines)
+    return v.no || v.total !== null ? v : null
+  } catch { return null }
+}
+
+/** What the upload form holds, as typed. */
+export interface InvoiceForm { vendor: string; no: string; date: string; due: string; currency: string; taxable: string; gst: string; total: string }
+export const EMPTY_FORM: InvoiceForm = { vendor: '', no: '', date: '', due: '', currency: 'INR', taxable: '', gst: '', total: '' }
+const s = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n))
+export const formOf = (v: Partial<Pick<LineInvoice, 'vendor' | 'no' | 'date' | 'due' | 'currency' | 'taxable' | 'gst' | 'total'>>): InvoiceForm =>
+  ({ vendor: v.vendor ?? '', no: v.no ?? '', date: v.date ?? '', due: v.due ?? '', currency: v.currency ?? 'INR', taxable: s(v.taxable), gst: s(v.gst), total: s(v.total) })
+const amount = (t: string) => { const n = t.replace(/[,\s₹$]/g, ''); return n === '' ? null : Number(n) }
+/** What is wrong with the typed amounts, or an empty string. */
+export function formProblem(f: InvoiceForm): string {
+  const [a, b, c] = [f.taxable, f.gst, f.total].map(amount)
+  if ([a, b, c].some((n) => n !== null && (!Number.isFinite(n) || n < 0))) return 'The amounts must be numbers.'
+  return ''
+}
+export function formDoesNotAddUp(f: InvoiceForm): boolean {
+  const [a, b, c] = [f.taxable, f.gst, f.total].map(amount)
+  return a !== null && b !== null && c !== null && Math.abs(a + b - c) > 1
+}
+export const detailsOf = (f: InvoiceForm, read: LineInvoice | null | undefined) => ({
+  ...f, vendor: f.vendor.trim(), no: f.no.trim(), taxable: s(amount(f.taxable)), gst: s(amount(f.gst)), total: s(amount(f.total)),
+  ...(read ? { bl: read.bl, boxes: read.boxes, charges: read.charges, text: chargeText(read) } : {}),
+})
+export const saveDetails = (docId: string, f: InvoiceForm, read: LineInvoice | null | undefined, checked: boolean) =>
+  supabase.rpc('purchase_doc_details_set', { p_doc: docId, p: detailsOf(f, read), p_checked: checked })
+
+export async function invoiceWarnings(where: { ffId?: string | null; bookingId?: string | null; docId?: string | null }, no: string, read: LineInvoice | null | undefined): Promise<string[]> {
+  if (!no.trim() && !read) return []
+  const { data, error } = await supabase.rpc('purchase_invoice_check', { p_ff: where.ffId ?? null, p_booking: where.ffId ? null : where.bookingId ?? null, p_no: no.trim() || null, p_bl: read?.bl ?? null, p_boxes: read?.boxes ?? [], p_doc: where.docId ?? null })
+  return error ? [] : ((data as string[] | null) ?? [])
+}
+
+/**
+ * Line invoices that came in another way (the lifecycle step, the Documents tab) are read when someone who may open them sees the list: once per
+ * file, PDF text only, saved as not checked. A file with nothing to read is marked so it is not tried again.
+ */
+const tried = new Set<string>()
+let reading = false
+export async function readMissing(docs: { id: string; path: string | null; file_name: string; read?: boolean; may_edit?: boolean }[], done: () => void): Promise<void> {
+  if (reading) return
+  const todo = docs.filter((d) => d.path && d.read === false && d.may_edit && !tried.has(d.id)).slice(0, 10)
+  if (!todo.length) return
+  reading = true
+  let saved = 0
+  try {
+    for (const d of todo) {
+      tried.add(d.id)
+      const { data } = await supabase.storage.from('ff-doc-files').download(d.path!)
+      if (!data) continue
+      const v = /\.pdf$/i.test(d.file_name) || data.type.includes('pdf') ? await readInvoiceFile(data, d.file_name, false) : null
+      const { error } = await saveDetails(d.id, v ? formOf(v) : EMPTY_FORM, v, false)
+      if (!error) saved++
+    }
+  } finally { reading = false }
+  if (saved) done()
+}
