@@ -1,3 +1,4 @@
+import { qtyText } from '../format'
 import { Document, Page, View, Text, Image, Font } from '@react-pdf/renderer'
 import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
@@ -75,7 +76,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
     switch (k) {
       case 'n': return String(l.n)
       case 'sac': return l.sac
-      case 'qty': return l.qty.toFixed(3)
+      case 'qty': return qtyText(l.qty)
       case 'uom': return l.uom
       case 'rate': return money(l.rate)
       case 'taxable': return money(l.taxable)

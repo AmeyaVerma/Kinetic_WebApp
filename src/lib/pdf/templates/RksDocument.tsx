@@ -1,3 +1,4 @@
+import { qtyText } from '../format'
 import { Document, Page, View, Text, Image, pdf } from '@react-pdf/renderer'
 import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
@@ -270,7 +271,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
         </View>
       )
       case 'sac': return fig(l.sac, iw, 7.6, base)
-      case 'qty': return fig(l.qty.toFixed(3), iw, 7.6, base)
+      case 'qty': return fig(qtyText(l.qty), iw, 7.6, base)
       case 'uom': return fig(l.uom, iw, 7.6, base)
       case 'rate': return l.cur ? (
         <View>
