@@ -170,9 +170,17 @@ export const ALL_FILTERS: FilterDef[] = [
   { id: 'eir', label: 'EIR missing', test: (b) => b.eirMissing },
   { id: 'nobox', label: 'No containers added', test: (b) => b.noBoxes },
 ]
-/** Exports stay on the page until every box is loaded, and for a week after. Imports stay until the booking is closed. */
-export const stillOnPage = (b: MnrBooking, today: string) => b.type === 'Import' || b.noBoxes
-  || !(b.nLoaded === b.boxes.length && b.boxes.every((x) => x.loaded_on && daysBetween(x.loaded_on, today) > 7))
+/** Siddharth, 23 Dec: "show mnr only bookings once they have 5 days left for sailing till they are closed, not before". rks_mnr_boxes() leaves out
+ *  closed bookings. One already moving (sailed, or any container date in) shows whatever its ETD says; with no ETD and nothing moving it waits. */
+export const SAIL_DAYS = 5
+const moving = (b: MnrBooking) => !!(b.head.sailed_on || b.head.arrived_fpod_on) || b.boxes.some((x) => x.port_in_on || x.port_out_on || x.cfs_in_on || x.cfs_out_on
+  || x.fpod_in_on || x.fpod_out_on || x.empty_return_on || x.empty_pickup_on || x.stuffed_on || x.gate_in_on || x.loaded_on)
+export const stillOnPage = (b: MnrBooking, today: string) => moving(b) || (!!b.head.etd && daysBetween(today, b.head.etd) <= SAIL_DAYS)
+/** What the list leaves out, in words, so a booking without a sailing date is not lost. Blank when nothing is left out. */
+export function notYetText(all: MnrBooking[], today: string): string {
+  const out = all.filter((b) => !stillOnPage(b, today)), noEtd = out.filter((b) => !b.head.etd).length, later = out.length - noEtd
+  return [later ? `${later} sail${later === 1 ? 's' : ''} in more than ${SAIL_DAYS} days` : '', noEtd ? `${noEtd} ${noEtd === 1 ? 'has' : 'have'} no sailing date yet` : ''].filter(Boolean).join(', ')
+}
 
 /** The daily MNR list (M4): what needs a look today, booking by booking. Same rules as the page filters. */
 export interface DailyItem { section: string; ref: string; ffId: string; party: string; detail: string }

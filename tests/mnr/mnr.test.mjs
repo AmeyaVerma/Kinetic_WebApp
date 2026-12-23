@@ -1,6 +1,6 @@
 // MNR page (SQL 1241): bookings with no container rows still show, and the All tab keeps imports and exports together.
 import assert from 'node:assert/strict'
-import { ALL_FILTERS, EXPORT_FILTERS, IMPORT_FILTERS, dailyList, groupBookings, mnrMatches, stillOnPage } from '../../src/lib/rksMnr.ts'
+import { ALL_FILTERS, EXPORT_FILTERS, IMPORT_FILTERS, dailyList, groupBookings, mnrMatches, notYetText, stillOnPage } from '../../src/lib/rksMnr.ts'
 import { pendencyCounts, pendencyRows, samePlace } from '../../src/lib/rksPendency.ts'
 import { groupRepairs, inRange, openDays, repairMatches, shownStatus, statusCounts, totalsText } from '../../src/lib/rksRepairs.ts'
 
@@ -12,14 +12,16 @@ const blank = { customer: 'C', shipper: 'S', line_name: 'MSC', pol: 'A', pod: 'B
 const row = (o) => ({ ...blank, ...o })
 const rows = [
   row({ ff_id: 'i1', ref: 'IMP1', booking_type: 'Import', container_id: 'c1', container_no: 'MSCU1', size_type: '20GP', port_in_on: '2026-12-01', days_left: -2, over_days: 2, free_ends_on: '2026-12-14' }),
-  row({ ff_id: 'i2', ref: 'IMP2', booking_type: 'Import', booking_containers: '3', booking_size: '20', booking_ctype: 'GP', eta: '2026-12-18' }),
+  row({ ff_id: 'i2', ref: 'IMP2', booking_type: 'Import', booking_containers: '3', booking_size: '20', booking_ctype: 'GP', etd: '2026-12-02', eta: '2026-12-18' }),
   row({ ff_id: 'e1', ref: 'EXP1', booking_type: 'Export', booking_containers: '2', booking_size: "40'", booking_ctype: 'HC', etd: '2026-12-17', cutoff_on: '2026-12-17' }),
   row({ ff_id: 'e2', ref: 'EXP2', booking_type: 'Export', container_id: 'c2', container_no: 'X1', empty_pickup_on: '2026-12-01', export_free_days_pol: 7 }),
   row({ ff_id: 'e3', ref: 'EXP3', booking_type: 'Export', container_id: 'c3', container_no: 'X2', loaded_on: '2026-11-01', gate_in_on: '2026-10-30' }),
+  row({ ff_id: 'i3', ref: 'IMP3', booking_type: 'Import', etd: '2026-12-22', eta: '2027-01-10' }),
+  row({ ff_id: 'i4', ref: 'IMP4', booking_type: 'Import', etd: '2026-12-21', eta: '2027-01-10' }),
 ]
 const all = groupBookings(rows, today)
 const by = Object.fromEntries(all.map((b) => [b.ref, b]))
-assert.equal(all.length, 5, 'one row per booking, with or without containers')
+assert.equal(all.length, 7, 'one row per booking, with or without containers')
 assert.equal(by.IMP2.noBoxes, true); assert.equal(by.IMP2.boxes.length, 0); assert.equal(by.IMP2.sizes, "3 × 20'GP")
 assert.equal(by.EXP1.sizes, "2 × 40'HC"); assert.equal(by.EXP1.stageText, 'No containers added')
 assert.equal(by.IMP1.noBoxes, false); assert.equal(by.IMP1.tone, 'red')
@@ -27,13 +29,15 @@ assert.equal(by.EXP2.tone, 'red', 'export POL clock over (7 free days from 1 Dec
 // order: reds first, bookings with no containers last
 assert.deepEqual(all.slice(0, 2).map((b) => b.ref).sort(), ['EXP2', 'IMP1'])
 assert.ok(all.findIndex((b) => b.noBoxes) > all.findIndex((b) => b.ref === 'EXP3'))
-// an export fully loaded more than a week ago leaves the page; one with no containers stays
+// Siddharth, 23 Dec: from 5 days before sailing (IMP4) until the booking is closed (EXP3 stays), not before (IMP3); moving boxes show without an ETD
 const shown = all.filter((b) => stillOnPage(b, today)).map((b) => b.ref)
-assert.ok(!shown.includes('EXP3')); assert.ok(shown.includes('EXP1')); assert.equal(shown.length, 4)
+assert.deepEqual([...shown].sort(), ['EXP1', 'EXP2', 'EXP3', 'IMP1', 'IMP2', 'IMP4'])
+assert.equal(notYetText(all, today), '1 sails in more than 5 days')
+assert.equal(notYetText(groupBookings([row({ ff_id: 'n', ref: 'N', booking_type: 'Export' })], today), today), '1 has no sailing date yet')
 const n = (list, id, type) => all.filter((b) => stillOnPage(b, today) && (!type || b.type === type) && list.find((f) => f.id === id).test(b, today)).length
-assert.equal(n(ALL_FILTERS, 'all'), 4); assert.equal(n(ALL_FILTERS, 'over'), 2); assert.equal(n(ALL_FILTERS, 'nobox'), 2)
+assert.equal(n(ALL_FILTERS, 'all'), 6); assert.equal(n(ALL_FILTERS, 'over'), 2); assert.equal(n(ALL_FILTERS, 'nobox'), 3)
 assert.equal(n(ALL_FILTERS, 'cutoff'), 1, 'export with no containers and cut-off tomorrow')
-assert.equal(n(IMPORT_FILTERS, 'nobox', 'Import'), 1); assert.equal(n(EXPORT_FILTERS, 'nobox', 'Export'), 1)
+assert.equal(n(IMPORT_FILTERS, 'nobox', 'Import'), 2); assert.equal(n(EXPORT_FILTERS, 'nobox', 'Export'), 1)
 assert.equal(n(EXPORT_FILTERS, 'sailed', 'Export'), 0, 'no containers is not sailed')
 const daily = dailyList(all, today)
 assert.ok(daily.some((d) => d.ref === 'IMP2' && d.section === 'No containers added'))

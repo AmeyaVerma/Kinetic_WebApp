@@ -1,3 +1,4 @@
+import { UomSelect } from './UomSelect'
 import { useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -117,7 +118,7 @@ function AddItemForm({ typed, side, onSaved, onPending, onCancel }: { typed: str
             {['Sales', 'Purchase', 'Sales and Purchase'].map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         </label>
-        <label className="block text-[11px] text-muted">Default UOM<input className={box} value={uom} onChange={(e) => setUom(e.target.value)} /></label>
+        <label className="block text-[11px] text-muted">Default UOM<UomSelect className="mt-0.5 w-full !px-2.5 !py-1.5 text-sm" value={uom} onChange={setUom} /></label>
         <label className="block text-[11px] text-muted">Default currency
           <select className={box} value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="INR">INR</option><option value="USD">USD</option>

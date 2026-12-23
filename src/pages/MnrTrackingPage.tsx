@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
+import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
 import { Bk, BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../components/rks-booking/mnrUi'
 import { Modal } from '../components/ui/Modal'
@@ -96,8 +96,9 @@ export function MnrTrackingPage() {
   }
 
   const all = useMemo(() => (boxes ? groupBookings(boxes, today) : []), [boxes, today])
-  // an export stays here until every box is loaded, and for a week after
+  // Siddharth, 23 Dec: from 5 days before sailing until the booking is closed
   const shown = useMemo(() => all.filter((b) => stillOnPage(b, today)), [all, today])
+  const notYet = useMemo(() => notYetText(all, today), [all, today])
   const base = useMemo(() => shown.filter((b) => tab === 'All' || b.type === tab), [shown, tab])
   const filters = tab === 'Import' ? IMPORT_FILTERS : tab === 'Export' ? EXPORT_FILTERS : ALL_FILTERS
   const counts = useMemo(() => Object.fromEntries(filters.map((f) => [f.id, base.filter((b) => f.test(b, today)).length])), [base, filters, today])
@@ -222,9 +223,9 @@ export function MnrTrackingPage() {
               </>}
               footer={<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[11.5px] text-text-muted">
                 <MnrLegend items={[[DOT.red, 'Over free days'], [DOT.amber, '3 days or fewer left'], [DOT.green, 'More than 3 days'], [DOT.grey, 'Not started or done']]} />
-                <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last</span>
+                <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last{notYet && <span className="block" data-testid="mnr-not-yet">Not shown yet: {notYet}</span>}</span>
               </div>}>
-              {boxes === null ? <MnrLoading /> : !rows.length ? (anyFilter || filter !== 'all' || tab !== 'All' ? <MnrEmpty title="No bookings match" hint="Try another quick filter, or clear the filters and search." /> : <MnrEmpty title="No open bookings on MNR" hint="Open imports and exports show here once they are booked." />) : (
+              {boxes === null ? <MnrLoading /> : !rows.length ? (anyFilter || filter !== 'all' || tab !== 'All' ? <MnrEmpty title="No bookings match" hint="Try another quick filter, or clear the filters and search." /> : <MnrEmpty title="No open bookings on MNR" hint={`Bookings show here from 5 days before sailing until they are closed.${notYet ? ` Not shown yet: ${notYet}.` : ''}`} />) : (
                 <MnrTable minWidth={tab === 'Export' ? '68rem' : '60rem'}>
                   <thead>{tab === 'All'
                     ? <tr><th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>Free days end · cut-off</th><th>Left</th></tr>
@@ -238,7 +239,7 @@ export function MnrTrackingPage() {
               )}
             </MnrPanel>)}
         </div>
-        {daily && <DailyModal bookings={all} today={today} companyName={companyName} logo={logo} onClose={() => setDaily(false)} />}
+        {daily && <DailyModal bookings={shown} today={today} companyName={companyName} logo={logo} onClose={() => setDaily(false)} />}
       </Bk>
     )
   }
@@ -304,9 +305,9 @@ export function MnrTrackingPage() {
           </div>
         )}
         {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
-        <p className="bk-caption mt-3">One row per booking, worst container first; bookings at POL or sailed come last, then those with no containers added. Red: over · Amber: 3 days or fewer · Green: more · Grey: not started or done. Showing {rows.length} of {base.length}.</p>
+        <p className="bk-caption mt-3">One row per booking, worst container first; bookings at POL or sailed come last, then those with no containers added. Red: over · Amber: 3 days or fewer · Green: more · Grey: not started or done. Showing {rows.length} of {base.length}.{notYet && ` Not shown yet: ${notYet}.`}</p>
       </BkCard>)}
-      {daily && <DailyModal bookings={all} today={today} companyName={companyName} logo={logo} onClose={() => setDaily(false)} />}
+      {daily && <DailyModal bookings={shown} today={today} companyName={companyName} logo={logo} onClose={() => setDaily(false)} />}
     </div>
   )
 }
