@@ -4,6 +4,7 @@ import { ChevronDown, Download, LogOut } from 'lucide-react'
 import { KL_NAV_GROUPS, klActivePath, type NavItem } from './nav'
 import { useRksNav, useKlNav, RKS_NAV_GROUPS, byNavRank } from './RksSidebar'
 import { RksGlassLogo } from './RksGlassLogo'
+import { SeasonHat } from '../ui/Season'
 import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
 import { MyTodos } from './MyTodos'
@@ -169,8 +170,8 @@ export function RksTopNav() {
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
         {kind === 'kinetic'
-          ? <NavLink to="/home" aria-label="Kinetic Line, Home" className="shrink-0"><img src="/brand/kinetic-line-light.png" alt="Kinetic Line" draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" /></NavLink>
-          : <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="shrink-0"><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>}
+          ? <NavLink to="/home" aria-label="Kinetic Line, Home" className="relative shrink-0"><SeasonHat left="-5px" /><img src="/brand/kinetic-line-light.png" alt="Kinetic Line" draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" /></NavLink>
+          : <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="relative shrink-0"><SeasonHat left="34%" /><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>}
         <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>

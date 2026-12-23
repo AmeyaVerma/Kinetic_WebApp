@@ -1,3 +1,4 @@
+import { SeasonSky } from './Season'
 import { useState, type ReactNode } from 'react'
 import { glowClock } from '../../lib/glowClock'
 import { TradeGlobe } from '../brand/TradeGlobe'
@@ -42,6 +43,7 @@ export function AuthShell({
       <div className="sd-auth-globe" aria-hidden="true">
         <TradeGlobe hue={desk ? 0 : brand.globeHue} maxSize={760} pills={false} bodyAlpha={0.14} glow />
       </div>
+      <SeasonSky lightsAt={0} />
       <header className="relative z-10 flex shrink-0 items-center px-6 pt-6 md:px-10 md:pt-8">
         {own ? <CompanyMark kind={own} size={38} nameClass="text-white" onDark /> : <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />}
       </header>

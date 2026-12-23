@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { useAfter } from './Loading'
+import { SeasonDeck, SeasonSky } from './Season'
 import './shippingScene.css'
 
 /**
@@ -28,6 +29,7 @@ function Box({ x, y, w, h, c, i }: { x: number; y: number; w: number; h: number;
 export function ShippingScene({ kind = 'ship' }: { kind?: 'ship' | 'truck' }) {
   if (kind === 'truck') return (
     <div className="ss ss-land" aria-hidden="true">
+      <SeasonSky />
       <div className="ss-port-far" />
       <div className="ss-ground" /><div className="ss-lane-marks" />
       <svg viewBox="26 28 182 54" className="ss-vehicle" focusable="false">
@@ -37,6 +39,7 @@ export function ShippingScene({ kind = 'ship' }: { kind?: 'ship' | 'truck' }) {
           <rect x="30" y="65" width="150" height="4.5" rx="1.5" className="ss-hull" />
           <path d="M168 69.5 V42 Q168 38 172 38 H188 Q191 38 193 41 L202 54 Q204 57 204 60 V69.5 Z" className="ss-hull" />
           <path d="M178 43 H187 L195 55 H178 Z" className="ss-window" />
+          <SeasonDeck kind="truck" />
         </g>
         {[48, 64, 148, 190].map((x) => <g key={x} className="ss-wheel" style={{ transformOrigin: `${x}px 74px` }}><circle cx={x} cy="74" r="7" className="ss-hull" /><circle cx={x} cy="74" r="2.6" className="ss-window" /><line x1={x - 5} x2={x + 5} y1="74" y2="74" className="ss-spoke" /></g>)}
       </svg>
@@ -44,6 +47,7 @@ export function ShippingScene({ kind = 'ship' }: { kind?: 'ship' | 'truck' }) {
   )
   return (
     <div className="ss" aria-hidden="true">
+      <SeasonSky />
       <div className="ss-port-far" />
       <div className="ss-sea ss-sea-back" />
       <svg viewBox="26 2 196 80" className="ss-vehicle" focusable="false">
@@ -55,6 +59,7 @@ export function ShippingScene({ kind = 'ship' }: { kind?: 'ship' | 'truck' }) {
           {BOXES.map((b, i) => <Box key={i} {...b} w={22} h={10} i={i} />)}
           <path d="M36 58 H200 L214 52 L200 80 H50 Q42 80 40 72 Z" className="ss-hull" />
           <path d="M39 68 H206" className="ss-band" />
+          <SeasonDeck kind="ship" />
         </g>
       </svg>
       <div className="ss-sea ss-sea-front" />

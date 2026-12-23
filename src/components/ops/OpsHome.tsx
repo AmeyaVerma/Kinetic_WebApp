@@ -1,3 +1,4 @@
+import { withWish } from '../../lib/season'
 import { InHero } from '../ui/heroSlot'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -84,7 +85,7 @@ function useSinceLastVisit(label: string, value: unknown): { cls: string; line: 
 }
 /** RKS motion 28: Home cards rise in one after another, 40 ms apart (motion.css m-stagger, RKS only). */
 const STAGGER = { ['--m-step' as string]: '40ms' } as CSSProperties
-const todayLong = () => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
+const todayLong = () => withWish(new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date()))
 
 export function OpsHome({ kl }: { kl?: KlHomeParts } = {}) {
   const { admin } = useOpsRole()
