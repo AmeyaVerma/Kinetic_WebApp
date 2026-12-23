@@ -222,6 +222,7 @@ export function InvoiceEditor({
         : appr?.hold ? 'Proforma' : null
   const [sending, setSending] = useState(false)
   const [sendNote, setSendNote] = useState('')
+  const purchasePending = useRef<((invoiceId: string) => Promise<boolean>) | null>(null)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
   const kycSales = docType === 'sales' && !locked
@@ -430,6 +431,8 @@ export function InvoiceEditor({
       if (r.error) return setMsg({ ok: false, text: r.error.message })
     }
     setBusy(true)
+    // a purchase invoice chosen but not uploaded yet goes with it, so the approvers can compare
+    if (purchasePending.current && !(await purchasePending.current(id))) { setBusy(false); return setMsg({ ok: false, text: 'Not sent: the purchase invoice could not be uploaded. Try again, or cancel the file and send without it.' }) }
     const e = await sendForApproval(id, apprKind, sendNote)
     setBusy(false)
     await reloadAppr()
@@ -825,7 +828,7 @@ export function InvoiceEditor({
         <input value={delNote} onChange={(e) => setDelNote(e.target.value)} placeholder="What happened, in a few words" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
       {/* 23 Dec (Siddharth, SQL 2850): the vendor's invoice kept with this sales invoice; it also shows under the booking's purchases */}
-      {docType === 'sales' && (isRks || klNvocc || !!ff) && (row?.doc_kind ?? 'Proforma') !== 'Credit Note' && <PurchaseDocs onlyInvoice invoiceId={row?.id ?? null} ffId={ff?.id ?? row?.ff_shipment_id ?? null} bookingId={booking?.id ?? row?.booking_id ?? null} />}
+      {docType === 'sales' && (isRks || klNvocc || !!ff) && (row?.doc_kind ?? 'Proforma') !== 'Credit Note' && <PurchaseDocs onlyInvoice invoiceId={row?.id ?? null} ffId={ff?.id ?? row?.ff_shipment_id ?? null} bookingId={booking?.id ?? row?.booking_id ?? null} saveFirst={save} pending={purchasePending} />}
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
       {row && (isRks || klNvocc) && !appr?.hold && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}

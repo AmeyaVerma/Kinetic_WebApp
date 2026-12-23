@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, MessageSquare } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { PdfPages } from '../ui/PdfPages'
+import { PurchaseCompare } from './PurchaseCompare'
 import { buildInvoicePdf } from './InvoicePdfButton'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
 import { fmtDate } from '../../lib/dates'
@@ -80,9 +81,9 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
         {more && <div className="max-h-[30vh] overflow-y-auto pb-1 pt-2 lg:max-h-[20vh]"><ApprovalNotes r={r} /></div>}
       </header>
 
-      {pdfErr
+      <PurchaseCompare invoiceId={r.invoice_id} phone={full} sales={pdfErr
         ? <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div>
-        : <PdfPages blob={blob} name={name} className="flex-1" />}
+        : <PdfPages blob={blob} name={name} className="flex-1" />} />
 
       <footer className="space-y-2 border-t border-border bg-surface px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 md:px-5 md:pb-4">
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}

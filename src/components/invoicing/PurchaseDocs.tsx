@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Paperclip } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -38,7 +38,7 @@ export function usePurchaseDocs(where: { ffId?: string | null; bookingId?: strin
 }
 
 /** invoiceId: the sales invoice this sits on (its own files only); without it every file of the booking. */
-export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false }: { ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
+export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, saveFirst, pending }: { /** on a draft that is not saved yet: saves it and gives its id */ saveFirst?: () => Promise<string | null>; /** set while a file is chosen but not uploaded, so sending for approval uploads it too */ pending?: RefObject<((invoiceId: string) => Promise<boolean>) | null>; ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
   const lists = usePurchaseDocs({ ffId, bookingId })
   const [file, setFile] = useState<File | null>(null)
   const [vendor, setVendor] = useState('')
@@ -46,6 +46,11 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const pick = useRef<HTMLInputElement>(null)
+  const uploadRef = useRef<(id?: string) => Promise<boolean>>(async () => true)
+  useEffect(() => {
+    if (pending) pending.current = file ? (id) => uploadRef.current(id) : null
+    return () => { if (pending) pending.current = null }
+  }, [pending, file])
   if (!lists || (!lists.may_add && !lists.docs.length)) return null
   const docs = onlyInvoice ? lists.docs.filter((d) => d.invoice_id === invoiceId) : lists.docs
   const changed = () => window.dispatchEvent(new Event(CHANGED))
@@ -57,16 +62,20 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false }
     if (f && f.size > 20 * 1024 * 1024) { drop(); return setMsg({ ok: false, text: 'The file can be at most 20 MB.' }) }
     setFile(f)
   }
-  const upload = async () => {
-    if (!file) return
+  const upload = async (given?: string): Promise<boolean> => {
+    if (!file) return true
     setBusy(true); setMsg(null)
+    const forInvoice = onlyInvoice ? given ?? invoiceId ?? (await saveFirst?.()) ?? null : null
+    if (onlyInvoice && !forInvoice) { setBusy(false); setMsg({ ok: false, text: 'The draft could not be saved, so the file is not uploaded. See the message at the top.' }); return false }
     const path = `${useAuthStore.getState().activeCompanyId}/purchase-bills/${ffId ?? bookingId}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120)}`
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
-    const error = up.error ?? (await supabase.rpc('purchase_doc_add', { p_invoice: onlyInvoice ? invoiceId : null, p_ff: ffId ?? null, p_booking: ffId ? null : bookingId ?? null, p_path: path, p_file_name: file.name, p_vendor: vendor || null, p_vendor_no: no || null })).error
+    const error = up.error ?? (await supabase.rpc('purchase_doc_add', { p_invoice: forInvoice, p_ff: ffId ?? null, p_booking: ffId ? null : bookingId ?? null, p_path: path, p_file_name: file.name, p_vendor: vendor || null, p_vendor_no: no || null })).error
     setBusy(false)
-    if (error) return setMsg({ ok: false, text: error.message })
-    drop(); setMsg({ ok: true, text: 'Uploaded. It is under this booking’s purchases.' }); changed()
+    if (error) { setMsg({ ok: false, text: error.message }); return false }
+    drop(); setMsg({ ok: true, text: 'Uploaded. The approvers see it beside the proforma, and it is under this booking’s purchases.' }); changed()
+    return true
   }
+  uploadRef.current = upload
   const run = async (p: PromiseLike<{ data?: unknown; error: { message: string } | null }>, ok: string) => {
     const { data, error } = await p
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: typeof data === 'string' && data ? data : ok })
@@ -78,7 +87,7 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false }
     <section className="space-y-3 rounded-card border border-line bg-surface p-4" aria-label="Purchase invoices" data-testid="purchase-docs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-heading">Purchase invoices{docs.length ? ` (${docs.length})` : ''}</h3>
-        {lists.may_add && !file && (onlyInvoice && !invoiceId
+        {lists.may_add && !file && (onlyInvoice && !invoiceId && !saveFirst
           ? <span className="text-xs text-muted">Save the draft first, then upload the purchase invoice.</span>
           : <Button size="sm" variant="secondary" data-testid="purchase-doc-upload" onClick={() => pick.current?.click()}>Upload purchase invoice</Button>)}
         <input ref={pick} type="file" accept={TYPES.join(',')} className="hidden" aria-label="Purchase invoice file" onChange={(e) => choose(e.target.files?.[0] ?? null)} />
