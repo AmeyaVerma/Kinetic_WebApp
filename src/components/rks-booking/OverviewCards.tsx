@@ -163,15 +163,15 @@ const addDays = (iso: string, n: number) => { const d = new Date(`${iso.slice(0,
 
 /**
  * Final decisions 14 Dec: the number of free days with the date they end. They start when the vessel arrives at POD, or at FPOD when FPOD differs.
- * Once started, the end is the arrival date plus the free days; before that it is worked out from POD ETA (or FPOD ETA) and marked planned.
+ * Once started, the arrival day is day 1 (Siddharth, 23 Dec; SQL 2900); before that it is worked out from POD ETA (or FPOD ETA) and marked planned.
  */
 function freeDaysText(f: FfShipment, free: FreeDaysRow | null): string {
   if (f.freeDays == null) return ''
   const n = Number(f.freeDays)
   if (f.bookingType !== 'Import') return String(n)
-  if (free?.started && free.start) return `${n}, end on ${bkDate(free.ends_on ?? addDays(free.start, n))}`
+  if (free?.started && free.start) return `${n}, end on ${bkDate(free.ends_on ?? addDays(free.start, n - 1))}`
   const eta = fpodDiffers(f) ? f.fpodEta : f.podEta
-  return eta ? `${n}, end on ${bkDate(addDays(eta, n))} (planned)` : String(n)
+  return eta ? `${n}, end on ${bkDate(addDays(eta, n - 1))} (planned)` : String(n)
 }
 
 function MblCard({ f }: { f: FfShipment }) {
