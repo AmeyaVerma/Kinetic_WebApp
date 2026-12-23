@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Download, Trash2, Upload } from 'lucide-react'
+import { askForSale } from '../finance/SaleDuePrompt'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
 import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
@@ -30,6 +31,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
     const e = key === STEP_KEY && stepCode ? await uploadStepFiles(ffId, stepCode, list) : await uploadFiles(ffId, key as SlotKey, list)
     setBusy('')
     if (e) setErr(e)
+    else if (key === 'LINE_LOCAL_INV' || key === 'LINE_FREIGHT_INV') { window.dispatchEvent(new Event('purchase-docs-changed')); askForSale({ ffId, kind: key === 'LINE_LOCAL_INV' ? 'local' : 'freight', files: list.length }) }
     onChanged()
   }
   const open = async (f: DocFile) => {

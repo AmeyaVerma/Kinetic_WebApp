@@ -1,3 +1,4 @@
+import { SaleDuePrompt } from '../finance/SaleDuePrompt'
 import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
 import { PageLoading } from '../ui/Loading'
@@ -168,6 +169,7 @@ export function Layout() {
       <StartScreen />
       <CompanyIntro />
       <MomentHost />
+      <SaleDuePrompt />
       {/* Ameya (21 Dec): RKS and Fedrex have no side menu at any width; the menu is in the top bar. Kinetic keeps its side menu. */}
       {!glass && <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">

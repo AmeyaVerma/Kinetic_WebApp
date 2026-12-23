@@ -150,7 +150,7 @@ export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; o
       {adding && lists.may_add && (
         <div className="space-y-2">
           <div className="max-w-sm"><span className="mb-1 block text-xs font-medium text-muted">Booking (optional)</span><BookingPick value={ff} onChange={setFf} className="rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-[13px]" /></div>
-          <PurchaseDocs key={ff?.id ?? 'none'} ffId={ff?.id} forInvoices={sales} onClose={() => { setFf(null); onAdding(false) }} />
+          <PurchaseDocs key={ff?.id ?? 'none'} ffId={ff?.id} bookingRef={ff?.ref ?? ''} forInvoices={sales} onClose={() => { setFf(null); onAdding(false) }} />
         </div>
       )}
       <Card className="overflow-hidden">

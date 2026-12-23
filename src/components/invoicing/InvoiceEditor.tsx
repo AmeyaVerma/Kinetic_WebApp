@@ -1,3 +1,4 @@
+import { DitFiles } from './DitFiles'
 import { useUndo } from '../ui/UndoBar'
 import { KycNote } from '../kyc/KycBadge'
 import { KycBlockedLine, KycOverrideForm } from '../kyc/KycBlock'
@@ -385,7 +386,7 @@ export function InvoiceEditor({
 
   // Siddharth, 23 Dec (SQL 2960): Freight (one per booking) or Local (many); the invoice then stands on that Lifecycle step by itself
   const [billPick, setBillPick] = useState<'freight' | 'local' | null>(null)
-  const typed = docType === 'sales' && !against && !booking && !row?.booking_id && !!(ff?.id ?? row?.ff_shipment_id)
+  const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
   const billType = billPick ?? row?.bill_type ?? (lines.some((l) => isFreightLine(l.name)) ? 'freight' : 'local')
 
   const payload = () => ({
@@ -849,6 +850,7 @@ export function InvoiceEditor({
       </Modal>
       {/* 23 Dec (Siddharth, SQL 2850): the vendor's invoice kept with this sales invoice; it also shows under the booking's purchases */}
       {docType === 'sales' && (isRks || klNvocc || !!ff) && (row?.doc_kind ?? 'Proforma') !== 'Credit Note' && <PurchaseDocs onlyInvoice invoiceId={row?.id ?? null} ffId={ff?.id ?? row?.ff_shipment_id ?? null} bookingId={booking?.id ?? row?.booking_id ?? null} saveFirst={save} pending={purchasePending} />}
+      {docType === 'sales' && (row?.doc_kind ?? 'Proforma') !== 'Credit Note' && <DitFiles invoiceId={row?.id ?? null} saveFirst={save} />}
       {row && (isRks || klNvocc) && <InvoicePayments invoiceId={row.id} savedAt={`${row.saved_at ?? ''}${row.locked_at ?? ''}`} onChanged={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }); void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
       {row && (isRks || klNvocc) && !appr?.hold && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}

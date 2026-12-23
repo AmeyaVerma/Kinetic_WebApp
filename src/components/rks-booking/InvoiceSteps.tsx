@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { signedUrl } from '../../lib/ffDocs'
 import { buildInvoicePdf } from '../invoicing/InvoicePdfButton'
+import { askForSale } from '../finance/SaleDuePrompt'
 import { DateInput } from '../ui/DateInput'
 import { Chip, bkDate, todayIst } from './ui'
 
@@ -17,15 +18,18 @@ export interface InvStep {
   on: string | null; by: string | null; ready: boolean; may_remove: boolean
   invoice?: { id: string; ref: string; doc: string; approved: boolean } | null; file?: { path: string | null; name: string } | null
 }
-export interface InvSteps { may: boolean; may_buy: boolean; line: string | null; customer: string | null; next_local: number; rows: InvStep[] }
+export interface InvSteps { /** NVOCC (SQL 2970): the line's freight invoice is in already */ line_freight?: boolean; may: boolean; may_buy: boolean; line: string | null; customer: string | null; next_local: number; rows: InvStep[] }
 
-export function useInvoiceSteps(ffId: string | undefined, on: boolean) {
+/** A freight booking, or a Kinetic NVOCC booking (SQL 2970). */
+export type InvScope = { ffId: string; bookingId?: undefined; bookingRef?: undefined } | { bookingId: string; bookingRef: string; ffId?: undefined }
+
+export function useInvoiceSteps(id: string | undefined, on: boolean, nvocc = false) {
   const [data, setData] = useState<InvSteps | null>(null)
   const load = useCallback(async () => {
-    if (!on || !ffId) { setData(null); return }
-    const { data: d, error } = await supabase.rpc('ff_invoice_steps_list', { p_ff: ffId })
+    if (!on || !id) { setData(null); return }
+    const { data: d, error } = await (nvocc ? supabase.rpc('kl_invoice_steps_list', { p_booking: id }) : supabase.rpc('ff_invoice_steps_list', { p_ff: id }))
     setData((was) => (error ? was : (d as InvSteps | null)))
-  }, [ffId, on])
+  }, [id, on, nvocc])
   useEffect(() => { void load() }, [load])
   return { data, reload: load }
 }
@@ -108,13 +112,14 @@ export function InvoiceStepRow({ r, may, onChanged }: { r: InvStep; may: boolean
 
 type Pick = 'purchase' | 'sales'
 /** "+ Others": an invoice that was not made in the ERP. */
-export function OtherInvoice({ ffId, data, onChanged }: { ffId: string; data: InvSteps; onChanged: (text: string) => void }) {
+export function OtherInvoice({ scope, data, onChanged }: { scope: InvScope; data: InvSteps; onChanged: (text: string) => void }) {
   const [open, setOpen] = useState(false)
   const [side, setSide] = useState<Pick>('sales')
   const [party, setParty] = useState<InvStep['party']>('customer')
   const [who, setWho] = useState('')
   const [which, setWhich] = useState('') // sales: "1", "2"… or "other"
   const [title, setTitle] = useState('')
+  const [buy, setBuy] = useState<'local' | 'freight' | 'other'>('local') // NVOCC has no line invoice steps, so the line's own invoices come in here
   const [no, setNo] = useState('')
   const [on, setOn] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -125,9 +130,10 @@ export function OtherInvoice({ ffId, data, onChanged }: { ffId: string; data: In
   const used = new Set(data.rows.filter((r) => r.side === 'sales' && r.kind === 'local').map((r) => r.no))
   const locals = Array.from({ length: Math.max(data.next_local, 1) + 2 }, (_, i) => i + 1)
   const local = side === 'sales' && which !== 'other'
-  const start = () => { setOpen(true); setSide('sales'); setParty('customer'); setWho(''); setWhich(String(locals.find((n) => !used.has(n)) ?? data.next_local)); setTitle(''); setNo(''); setOn(''); setFile(null); setErr('') }
+  const start = () => { setOpen(true); setSide('sales'); setParty('customer'); setWho(''); setWhich(String(locals.find((n) => !used.has(n)) ?? data.next_local)); setTitle(''); setBuy('local'); setNo(''); setOn(''); setFile(null); setErr('') }
+  const lineBuy = !!scope.bookingId && side === 'purchase' && party === 'line' && buy !== 'other'
   const target = party === 'other' ? who.trim() || '…' : party === 'line' ? data.line || 'the line' : side === 'purchase' ? data.customer || 'the customer' : 'customer'
-  const label = `${local ? `Local invoice ${which}` : title.trim() || 'Other invoice'} ${side === 'sales' ? 'sent to' : 'received from'} ${target}`
+  const label = `${local ? `Local invoice ${which}` : title.trim() || (lineBuy ? `Line ${buy} invoice` : 'Other invoice')} ${side === 'sales' ? 'sent to' : 'received from'} ${target}`
   const save = async () => {
     setErr('')
     if (party === 'other' && !who.trim()) { setErr('Type the name.'); return }
@@ -138,15 +144,16 @@ export function OtherInvoice({ ffId, data, onChanged }: { ffId: string; data: In
     let path: string | null = null
     if (file) {
       const t = useAuthStore.getState().activeCompanyId, n = `${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-100)}`
-      path = side === 'purchase' ? `${t}/purchase-bills/${ffId}/${n}` : `${t}/${ffId}/STEP_FILE/${n}`
+      path = side === 'purchase' ? `${t}/purchase-bills/${scope.ffId ?? scope.bookingId}/${n}` : scope.bookingId ? `${t}/nvocc-invoices/${scope.bookingId}/${n}` : `${t}/${scope.ffId}/STEP_FILE/${n}`
       const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
       if (up.error) { setBusy(false); setErr(up.error.message); return }
     }
-    const { error } = await supabase.rpc('ff_invoice_step_add', { p: { ff: ffId, side, kind: local ? 'local' : 'other', no: local ? which : null, party, party_name: party === 'other' ? who : null, title: local ? null : title, on: on || null, path, file_name: file?.name ?? null, size: file?.size ?? null, type: file?.type ?? null, vendor_no: side === 'purchase' ? no : null } })
+    const { error } = await supabase.rpc('ff_invoice_step_add', { p: { ...(scope.bookingId ? { booking: scope.bookingId } : { ff: scope.ffId }), buy_kind: lineBuy ? buy : null, side, kind: local ? 'local' : 'other', no: local ? which : null, party, party_name: party === 'other' ? who : null, title: local ? null : title, on: on || null, path, file_name: file?.name ?? null, size: file?.size ?? null, type: file?.type ?? null, vendor_no: side === 'purchase' ? no : null } })
     setBusy(false)
     if (error) { setErr(error.message); return }
     setOpen(false)
     window.dispatchEvent(new Event('purchase-docs-changed'))
+    if (lineBuy) askForSale({ ...scope, kind: buy as 'local' | 'freight', files: 1 })
     onChanged(side === 'purchase' ? `${label}: added. It is in the booking's purchase list too, to link with its sales invoice.` : `${label}: added${on ? ' and marked sent' : ', not marked sent yet'}.`)
   }
   const seg = <T extends string>(value: T, set: (v: T) => void, list: [T, string, boolean?][], name: string) => (
@@ -164,7 +171,8 @@ export function OtherInvoice({ ffId, data, onChanged }: { ffId: string; data: In
             {side === 'sales' && <label className="bk-label">Which invoice<select className="bk-input mt-1" value={which} onChange={(e) => setWhich(e.target.value)} data-testid="inv-other-which">
               {locals.map((n) => <option key={n} value={n} disabled={used.has(n)}>{`Local ${n}${used.has(n) ? ' (already here)' : ''}`}</option>)}<option value="other">Other</option></select></label>}
             {party === 'other' && <label className="bk-label">Name<input className="bk-input mt-1" value={who} onChange={(e) => setWho(e.target.value)} placeholder="e.g. transporter or CHA" /></label>}
-            {!local && <label className="bk-label">What it is for (optional)<input className="bk-input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Storage invoice" /></label>}
+            {!!scope.bookingId && side === 'purchase' && party === 'line' && <label className="bk-label">Which invoice<select className="bk-input mt-1" value={buy} onChange={(e) => setBuy(e.target.value as 'local' | 'freight' | 'other')} data-testid="inv-other-buy"><option value="local">Line local invoice</option><option value="freight" disabled={!!data.line_freight}>Line freight invoice{data.line_freight ? ' (already in)' : ''}</option><option value="other">Other</option></select></label>}
+            {!local && !lineBuy && <label className="bk-label">What it is for (optional)<input className="bk-input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Storage invoice" /></label>}
             {side === 'purchase' && <label className="bk-label">Their invoice no. (optional)<input className="bk-input mt-1" value={no} onChange={(e) => setNo(e.target.value)} /></label>}
             <label className="bk-label">{side === 'sales' ? 'Date sent (leave empty if not sent yet)' : 'Date received'}<DateInput aria-label="Date" className="mt-1" value={on} onChange={setOn} /></label>
           </div>

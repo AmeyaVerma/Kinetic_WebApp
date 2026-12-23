@@ -201,7 +201,7 @@ export function InvoicingPanel({
   // View PDF and Download PDF) once the rows are read, then drop the parameter so Back and a reload behave normally.
   const [sp, setSp] = useSearchParams()
   // the card "Sales invoices yet to be made" opens a new one here (?new=sales)
-  const startNew = sp.get('new') === 'sales' && !!ff && mayAdd && !onHold
+  const startNew = sp.get('new') === 'sales' && !!(ff || booking) && mayAdd && !onHold
   useEffect(() => {
     if (!startNew) return
     const next = new URLSearchParams(sp); next.delete('new'); setSp(next, { replace: true })
@@ -336,7 +336,7 @@ export function InvoicingPanel({
       )}
       {showPurchase && (
         <div className="space-y-2">
-          <PurchaseDocs ffId={ff?.id} bookingId={booking?.id} onClose={() => setShowPurchase(false)}
+          <PurchaseDocs ffId={ff?.id} bookingId={booking?.id} bookingRef={(ff ?? booking)?.ref ?? ''} onClose={() => setShowPurchase(false)}
             forInvoices={rows.filter((r) => r.type === 'AR' && r.doc_kind !== 'Credit Note' && r.made_in_erp && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => ({ id: r.id, label: reference(r) }))} />
           {/* the older form with items and amounts: nothing was ever entered in it at RKS, so it stays only for those who hold its tick */}
           {(!isRksPanel && access.can('rb.vendor_bills.use')) && (ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null)}

@@ -5,7 +5,7 @@ import { Card } from '../ops/ui'
 import { fmtDay, plural } from '../ops/format'
 
 /** Bookings with a line or vendor invoice that no sales invoice covers yet (Siddharth, 23 Dec, SQL 2920), counted from the day it was uploaded. */
-export interface SalesToMake { ff_id: string; ref: string; customer: string | null; line: string | null; freight: number; local: number; other: number; since: string; days: number }
+export interface SalesToMake { ff_id: string | null; /** a Kinetic NVOCC booking (SQL 2970) */ booking_ref?: string | null; ref: string; customer: string | null; line: string | null; freight: number; local: number; other: number; since: string; days: number }
 
 /** undefined while loading, null when this person may not see purchases (the card then hides). */
 export function useSalesYetToMake(enabled = true): SalesToMake[] | null | undefined {
@@ -34,7 +34,7 @@ export function SalesYetToMakeCard({ rows, className = '', max = 5 }: { rows: Sa
         {!shown ? <span className="shimmer block h-10 rounded-chip" aria-busy="true" /> : !shown.length ? <p className="rkc-muted">Every purchase invoice has its sales invoice.</p> : (
           <ul className="rkc-week-list !mt-0">
             {shown.map((r) => (
-              <li key={r.ff_id}><Link to={`/freight/${r.ff_id}?tab=invoicing&new=sales`} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }} title="Make the sales invoice on this booking">
+              <li key={r.ref}><Link to={r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&new=sales` : `/nvocc/${encodeURIComponent(r.booking_ref ?? r.ref)}?tab=invoicing&new=sales`} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }} title="Make the sales invoice on this booking">
                 <span className="rkc-week-when">Since<br />{fmtDay(r.since, true)}</span>
                 <span className="min-w-0"><span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span><span className="rkc-action-sub sm:truncate">{[what(r), r.line].filter(Boolean).join(' · ')}</span></span>
                 <span className={`rkc-pill rkc-pill-${r.days > 0 ? 'danger' : 'warn'}`}>{r.days <= 0 ? 'Due today' : `${plural(r.days, 'day')} overdue`}</span>

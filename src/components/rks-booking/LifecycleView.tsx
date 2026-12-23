@@ -439,7 +439,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 ), ...(custKind === 'local' ? mine.map((r) => <InvoiceStepRow key={r.id} r={r} may={inv.data!.may} onChanged={(text) => { setMsg({ text }); void after() }} />) : []),
                 ...(custKind === 'local' && inv.data && f.dbId ? [
                   ...inv.data.rows.filter((r) => r.kind === 'other').map((r) => <InvoiceStepRow key={r.id} r={r} may={inv.data!.may} onChanged={(text) => { setMsg({ text }); void after() }} />),
-                  <OtherInvoice key="others" ffId={f.dbId} data={inv.data} onChanged={(text) => { setMsg({ text }); void after() }} />] : [])]
+                  <OtherInvoice key="others" scope={{ ffId: f.dbId }} data={inv.data} onChanged={(text) => { setMsg({ text }); void after() }} />] : [])]
               })}
             </ol>
           </BkCard>

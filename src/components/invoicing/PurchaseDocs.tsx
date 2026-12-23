@@ -1,3 +1,4 @@
+import { askForSale } from '../finance/SaleDuePrompt'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Paperclip } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -55,11 +56,11 @@ export function usePurchaseRun() {
 }
 
 /** invoiceId: the sales invoice this sits on (its own files only); without it every file of the booking. */
-export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, saveFirst, pending, forInvoices, onClose }: { /** the booking's + Add > Purchase: upload only, for one of these sales invoices or none */ forInvoices?: { id: string; label: string }[]; onClose?: () => void; /** on a draft that is not saved yet: saves it and gives its id */ saveFirst?: () => Promise<string | null>; /** set while a file is chosen but not uploaded, so sending for approval uploads it too */ pending?: RefObject<((invoiceId: string) => Promise<boolean>) | null>; ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
+export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoice = false, saveFirst, pending, forInvoices, onClose }: { /** the booking's own number: set where the pop-up may ask for its sales invoice */ bookingRef?: string; /** the booking's + Add > Purchase: upload only, for one of these sales invoices or none */ forInvoices?: { id: string; label: string }[]; onClose?: () => void; /** on a draft that is not saved yet: saves it and gives its id */ saveFirst?: () => Promise<string | null>; /** set while a file is chosen but not uploaded, so sending for approval uploads it too */ pending?: RefObject<((invoiceId: string) => Promise<boolean>) | null>; ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
   // with a booking or without one, a sales invoice reads its own files by its id
   const lists = usePurchaseDocs(onlyInvoice ? { invoiceId } : { ffId, bookingId })
   const [files, setFiles] = useState<File[]>([])
-  const [kind, setKind] = useState<PurchaseKind>(ffId ? 'local' : 'other')
+  const [kind, setKind] = useState<PurchaseKind>(ffId || bookingId ? 'local' : 'other')
   const [vendor, setVendor] = useState('')
   const [no, setNo] = useState('')
   const [busy, setBusy] = useState(false)
@@ -90,18 +91,21 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, 
     setBusy(true); setMsg(null)
     const forInvoice = onlyInvoice ? given ?? invoiceId ?? (await saveFirst?.()) ?? null : target || null
     if (onlyInvoice && !forInvoice) { setBusy(false); setMsg({ ok: false, text: 'The draft could not be saved, so the file is not uploaded. See the message at the top.' }); return false }
-    const line = !!ffId && kind !== 'other'
+    const line = !!(ffId || bookingId) && kind !== 'other'
     for (const [n, file] of files.entries()) {
       const path = `${useAuthStore.getState().activeCompanyId}/purchase-bills/${ffId ?? bookingId ?? 'no-booking'}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120)}`
       const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
       const theirNo = files.length === 1 ? no || null : null
-      const error = up.error ?? (line
+      const error = up.error ?? (line && !ffId // a Kinetic NVOCC booking (SQL 2970)
+        ? await supabase.rpc('kl_line_invoice_add', { p_booking: bookingId, p_kind: kind, p_path: path, p_file_name: file.name, p_vendor: vendor || null, p_vendor_no: theirNo, p_invoice: forInvoice })
+        : line
         ? await supabase.rpc('line_invoice_add', { p_ff: ffId, p_kind: kind, p_path: path, p_file_name: file.name, p_size: file.size, p_type: file.type, p_vendor: vendor || null, p_vendor_no: theirNo, p_invoice: forInvoice })
         : await supabase.rpc('purchase_doc_add', { p_invoice: forInvoice, p_ff: ffId ?? null, p_booking: ffId ? null : bookingId ?? null, p_path: path, p_file_name: file.name, p_vendor: vendor || null, p_vendor_no: theirNo })).error
       if (error) { setBusy(false); setFiles(files.slice(n)); changed(); setMsg({ ok: false, text: `${n ? `${n} of ${files.length} uploaded. ` : ''}${file.name}: ${error.message}` }); return false }
     }
     const many = files.length > 1
     setBusy(false); drop()
+    if (line && !forInvoice && bookingRef !== undefined) askForSale({ ffId: ffId ?? undefined, bookingId: bookingId ?? undefined, bookingRef, kind: kind as 'local' | 'freight', files: files.length })
     setMsg({ ok: true, text: `${many ? `${files.length} files uploaded` : 'Uploaded'}. ${forInvoice ? 'The approvers see it beside the proforma; it is linked to the sales invoice once approved.' : 'It is in the list below, and its sales invoice shows as yet to be made.'}` }); changed()
     return true
   }
@@ -116,16 +120,16 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, 
           : <Button size="sm" variant="secondary" data-testid="purchase-doc-upload" onClick={() => pick.current?.click()}>{onlyInvoice ? 'Upload a new one' : 'Choose files'}</Button>)}{onClose && <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>}</span>
         <input ref={pick} type="file" multiple accept={TYPES.join(',')} className="hidden" aria-label="Purchase invoice files" onChange={(e) => choose(Array.from(e.target.files ?? []))} />
       </div>
-      {forInvoices && !waiting && ffId && <p className="text-[13px] text-muted">Line local invoices: as many as you receive, several at once. Line freight invoice: one per booking{freightIn ? ', already in' : ''}.</p>}
+      {forInvoices && !waiting && (ffId || bookingId) && <p className="text-[13px] text-muted">Line local invoices: as many as you receive, several at once. Line freight invoice: one per booking{freightIn ? ', already in' : ''}.</p>}
       {waiting && (
         <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
           <ul className="space-y-1">{files.map((f, i) => <li key={`${f.name}${i}`} className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-heading"><Paperclip size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{f.name}</span>{files.length > 1 && <button type="button" className="text-xs font-normal text-muted hover:underline" aria-label={`Leave out ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>Leave out</button>}</li>)}</ul>
           <div className="flex flex-wrap items-center gap-2">
-            {ffId && <select value={kind} onChange={(e) => setKind(e.target.value as PurchaseKind)} aria-label="Type of purchase invoice" data-testid="purchase-kind" className={box}>
+            {(ffId || bookingId) && <select value={kind} onChange={(e) => setKind(e.target.value as PurchaseKind)} aria-label="Type of purchase invoice" data-testid="purchase-kind" className={box}>
               <option value="local">Line local invoice{files.length > 1 ? 's' : ''}</option><option value="freight" disabled={freightIn}>Line freight invoice{freightIn ? ' (already in)' : ''}</option><option value="other">Other vendor</option>
             </select>}
             {forInvoices && <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="For which sales invoice" className={box}><option value="">Sales invoice not made yet</option>{forInvoices.map((i) => <option key={i.id} value={i.id}>For {i.label}</option>)}</select>}
-            <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder={ffId && kind !== 'other' ? 'Vendor (the booking’s line)' : 'Vendor (optional)'} aria-label="Vendor" className={box} />
+            <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder={(ffId || bookingId) && kind !== 'other' ? 'Vendor (the booking’s line)' : 'Vendor (optional)'} aria-label="Vendor" className={box} />
             {files.length === 1 && <input value={no} onChange={(e) => setNo(e.target.value)} placeholder="Their invoice no. (optional)" aria-label="Vendor invoice number" className={box} />}
             <Button size="sm" disabled={busy || oneOnly} why={oneOnly ? 'Only one line freight invoice per booking' : undefined} data-testid="purchase-doc-save" onClick={() => void upload()}>{busy ? 'Uploading…' : files.length > 1 ? `Upload ${files.length} files` : 'Upload'}</Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={drop}>Cancel</Button>

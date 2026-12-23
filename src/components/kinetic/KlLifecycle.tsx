@@ -7,6 +7,8 @@ import { useDataStore } from '../../store/useDataStore'
 import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import { stepCountText } from '../../lib/lifecycleProgress'
+import { InvoiceLine, InvoiceStepRow, OtherInvoice, useInvoiceSteps } from '../rks-booking/InvoiceSteps'
+import { supabase } from '../../lib/supabaseClient'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Bk, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
 import {
@@ -15,6 +17,8 @@ import {
 } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
 import { KlRollOverButton, RollLine, useRollovers } from './KlRollover'
+
+const INV_KIND: Record<string, 'freight' | 'local' | undefined> = { lc_freight_invoice: 'freight', lc_local_invoice: 'local' }
 
 /** One counter per booking: a save on any tab (Lifecycle, Container info, header) reloads the others, so they always agree. */
 const useLcVersion = create<{ v: Record<string, number>; bump: (id: string) => void }>((set) => ({
@@ -187,6 +191,10 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const [confirmNext, setConfirmNext] = useState(false)
   // change 7: roll-overs show at the loading and transhipment steps, with the Roll over button there
   const rolls = useRollovers(booking.dbId)
+  // Siddharth, 23 Dec (SQL 2970): the billing steps as on freight bookings: each sales invoice stands here by itself, + Others adds the rest
+  const inv = useInvoiceSteps(booking.dbId, true, true)
+  const [refused, setRefused] = useState<{ key: string; text: string } | null>(null)
+  const invChanged = (text: string) => { setMsg({ text }); void inv.reload(); after() }
 
   if (!booking.dbId) return <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
   if (!lc.ready) return <BkCard><p className="bk-muted text-[13px]">Loading the lifecycle…</p></BkCard>
@@ -200,10 +208,12 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const tick = async (s: KlLcStep, day: string | null) => {
     if (day && day > today) { setMsg({ text: 'A date in the future cannot be saved as done. Set it as the planned date instead.', bad: true }); return }
     if (day && s.closing && others > 0) { setMsg({ text: `Close needs every other step done (${others} open).`, bad: true }); return }
-    setBusy(true); setMsg(null)
-    const err = await saveTick(booking.dbId!, s.key, day, me?.name ?? null)
+    setBusy(true); setMsg(null); setRefused(null)
+    const bill = INV_KIND[s.key]
+    const err = bill && inv.data ? (await supabase.rpc('kl_invoice_step_tick', { p_booking: booking.dbId, p_kind: bill, p_on: day })).error?.message ?? null : await saveTick(booking.dbId!, s.key, day, me?.name ?? null)
     setBusy(false)
-    if (err) { setMsg({ text: err, bad: true }); return }
+    if (err) { setMsg({ text: err, bad: true }); setRefused({ key: s.key, text: err }); return }
+    if (bill) void inv.reload()
     setMsg({ text: day ? `${s.name}: done.` : `${s.name}: unticked.` })
     setDateFor(null)
     after()
@@ -264,7 +274,9 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
           return (
             <BkCard key={g} title={title} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0">
               <ol className="bk-divide">
-                {list.map(({ step: s, done, date, boxesDone }) => {
+                {list.flatMap(({ step: s, done, date, boxesDone }) => {
+                  const bill = INV_KIND[s.key]
+                  const mine = bill && inv.data ? inv.data.rows.filter((r) => r.side === 'sales' && r.kind === bill) : []
                   const isNext = next?.step.key === s.key
                   const box = s.group === 'Container'
                   const allowed = mayTick(s) && !booking.cancelled
@@ -277,7 +289,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                     if (box) setGrid(grid === s.key ? null : s.key)
                     else setDateFor(dateFor?.key === s.key ? null : { key: s.key, day: doneDay(s), plan: planOf(s) ?? '' })
                   }
-                  return (
+                  return [(
                     <li key={s.key} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                       <div className="flex flex-wrap items-center gap-3">
                         {box
@@ -296,15 +308,19 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                             {s.name}
                             {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                           </p>
+                          {bill === 'freight' && mine.map((r) => <InvoiceLine key={r.id} r={r} />)}
+                          {bill === 'freight' && mine.length > 0 && !done && !mine[0].ready && <p className="bk-muted text-[11px]">Can be marked sent once it is approved.</p>}
+                          {bill === 'local' && inv.data && !done && <p className="bk-muted text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step.'}</p>}
+                          {refused?.key === s.key && !done && <p role="alert" className="bk-danger text-[12px] font-medium">{refused.text}</p>}
                           {box && boxNos.length > 0 && !done && <p className="bk-caption">{boxesDone} of {boxNos.length} boxes</p>}
                           {s.optional && !done && <p className="bk-caption">Also on Bookings, BL pending. Not needed to close the booking.</p>}
                           {planned && planned === today && <p className="bk-warning text-[11px]">Planned for today, not ticked yet.</p>}
                           {planned && planned > today && <p className="bk-muted text-[11px]">Planned for {bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.</p>}
                         </div>
-                        <span className="bk-mono w-[96px] text-right text-[12px]">
+                        <span className="bk-mono w-[96px] text-right max-sm:w-auto text-[12px]">
                           {date ? bkDate(date, true) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'} title={late ? `Planned for ${bkDate(planned)}, not done yet` : `Planned for ${bkDate(planned)}`}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}
                         </span>
-                        <div className="flex w-[96px] justify-end gap-1.5">
+                        <div className="flex w-[96px] justify-end max-sm:w-auto gap-1.5">
                           {s.admin && !admin && !done && <span className="bk-caption self-center">Admin only</span>}
                           {((box && (boxNos.length > 0 || mayPlan)) || (!box && allowed && !done)) && (
                             <button type="button" className={`bk-btn bk-btn-ghost bk-btn-sm ${planned ? '' : 'bk-muted'}`}
@@ -350,7 +366,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                         </div>
                       )}
                     </li>
-                  )
+                  ), ...(bill === 'local' && inv.data ? [...mine, ...inv.data.rows.filter((r) => r.kind === 'other')].map((r) => <InvoiceStepRow key={r.id} r={r} may={inv.data!.may} onChanged={invChanged} />) : []),
+                  ...(bill === 'local' && inv.data ? [<OtherInvoice key="others" scope={{ bookingId: booking.dbId!, bookingRef: booking.bookingRef }} data={inv.data} onChanged={invChanged} />] : [])]
                 })}
               </ol>
             </BkCard>

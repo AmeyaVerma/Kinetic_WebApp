@@ -101,12 +101,11 @@ export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: Kl
               </div>
             )
           }
-          const up = docs.find((d) => d.docType === it.docType)
           return (
             <DocumentRow key={it.key} index={i} docType={it.docType} label={it.label} trigger={`${it.hint}${it.optional ? ' (only if needed)' : ''}`}
-              uploaded={up ?? (it.auto ? { status: it.auto, uploadedBy: null } : undefined)} canUpload={!!booking.dbId}
+              files={docs.filter((d) => d.docType === it.docType)} status={it.auto || undefined} canUpload={!!booking.dbId}
               onUpload={(file) => uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file)}
-              onView={up?.storagePath ? () => getDocumentUrl(up.storagePath!) : undefined} />
+              onView={getDocumentUrl} />
           )
         })}
       </div>

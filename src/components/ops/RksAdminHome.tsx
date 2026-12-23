@@ -1,3 +1,4 @@
+import { useAccess } from '../../lib/access'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
@@ -81,6 +82,7 @@ export function RksAdminHome(p: {
   const mineSent = !p.cards.admin && !!awaiting?.some((r) => r.sent_by_me)
   // Siddharth, 23 Dec: line and vendor invoices uploaded with no sales invoice yet; the database gives it only to people who may see purchases
   const toMake = useSalesYetToMake()
+  const makesSales = useAccess().can('acc.invoice.create.use') // Admins and Accounts; others keep the card in its section below
   const invoiceTodo = freightDue === undefined || toApprove === undefined ? undefined : simpleTodo(toApprove ?? 0, []) // late freight invoices stand in their own card below
   const odexDue = useOdexFiling(show('odex'))
   const jobOrders = useJobOrders(show('joborders'))
@@ -161,6 +163,8 @@ export function RksAdminHome(p: {
         {p.kl ? p.kl.hero : <RksHeroStrip all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
       {mineSent && <MyApprovalsCard rows={awaiting!} />}
+      {/* Siddharth, 23 Dec: for Sudarshan, himself, Capt. Khurana and Seema, at the top while a line or vendor invoice has no sales invoice */}
+      {makesSales && !!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
       {p.kl?.lead}
 
       {(todoOn || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${!show('week') ? '' : todoOn ? 'md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]' : freightTop ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
@@ -244,7 +248,7 @@ export function RksAdminHome(p: {
         show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />
       <HomeSection id="money" title="Money" parts={[
-        toMake !== null && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
+        toMake !== null && !(makesSales && toMake?.length) && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
         awaiting !== null && !mineSent && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
         show('money') && { key: 'money', node: <Card title={<span className="inline-flex items-center gap-2">Customers owe us {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/finance/invoice-payments?iview=outstanding'}>Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">
