@@ -25,11 +25,11 @@ const data = {
 const r = buildReport(data, '2026-12-23'), s = Object.fromEntries(r.ships.map((x) => [x.id, x]))
 assert.deepEqual(Object.fromEntries(r.ships.map((x) => [x.id, x.stage + (x.byDate ? '*' : '')])), { pre: 'pipeline', firm: 'pipeline', sea: 'ongoing', byEtd: 'ongoing*', byEta: 'arrived*', here: 'arrived', done: 'closed', unpaid: 'arrived', oneOut: 'arrived', mundra: 'pipeline', future: 'pipeline', junk: 'pipeline' })
 assert.equal(s.sea.dest, 'ICD Tumb') // an ICD wins over the CFS name
-assert.equal(s.byEta.dest, 'MSWC CFS (Fedrex)'); assert.equal(s.firm.destKind, 'none'); assert.equal(s.junk.dest, 'Hazira')
+assert.equal(s.byEta.dest, 'MSWC CFS'); assert.equal(s.firm.destKind, 'none'); assert.equal(s.junk.dest, 'Hazira')
 assert.deepEqual(s.here.states, ['pod', 'out']); assert.deepEqual(s.byEta.states, ['noentry', 'noentry']); assert.equal(s.here.blOk, true)
 const ns = routesOf(r.open)[0]; assert.equal(ns.pod, 'Nhava Sheva'); assert.equal(ns.routes[0].kind, 'mswc'); assert.equal(boxesOf(ns.routes[0].ships), 4)
 // ERP balance 600 and the old Zoho invoices; A-2 is the ERP's own A2, so it is not counted twice
-assert.equal(sumInr(r.receivable), 600 + 700 + 900); assert.equal(sumInr(r.receivable.filter((x) => x.sister)), 900); assert.equal(s.unpaid.owed, 600); assert.equal(s.here.owed, 0)
+assert.equal(sumInr(r.receivable), 600 + 700); assert.ok(!r.receivable.some((x) => /kinetic/i.test(x.party))); assert.equal(s.unpaid.owed, 600); assert.equal(s.here.owed, 0)
 assert.deepEqual(r.payable.map((p) => [p.no, p.ref, p.days]), [['X-9', '', 175], ['INMUMPM260088680', 'here', -2]]); assert.deepEqual(r.linePending.map((p) => p.id), ['d2'])
 assert.deepEqual(r.gaps.buyNoSale.map((g) => g.id), ['d1']); assert.deepEqual(r.gaps.saleNoBuy.map((g) => g.id), ['A2']); assert.deepEqual(r.gaps.noZoho.map((g) => g.id), ['A1p', 'd1', 'd2'])
 const u = Object.fromEntries(r.urgent.map((x) => [x.key, x.rows.map((y) => y.id)])); assert.deepEqual(u.line, ['pre']); assert.deepEqual(u.pay, ['unpaid']); assert.deepEqual(u.bl, ['byEta']); assert.deepEqual(u.bills, ['b2', 'b1'])

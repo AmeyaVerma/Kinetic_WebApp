@@ -121,7 +121,7 @@ function Overview({ r, ym }: { r: Report; ym: string }) {
       </div>
       <Card title="Money" right={more('money')}>
         <Lines rows={[
-          { k: 'in', label: 'To receive from customers', sub: `${plural(r.receivable.length, 'invoice')}${r.receivable.some((x) => x.sister) ? `, ${inrShort(sumInr(r.receivable.filter((x) => x.sister)))} from our own companies` : ''}`, v: inrShort(inAll) },
+          { k: 'in', label: 'To receive from customers', sub: plural(r.receivable.length, 'invoice'), v: inrShort(inAll) },
           { k: 'out', label: 'To pay lines and vendors', sub: `${plural(r.payable.length, 'bill')} open in Zoho`, v: inrShort(out), tone: 'danger' },
           { k: 'g', label: 'Sales invoices with no purchase linked', v: r.gaps.saleNoBuy.length, to: '/company?tab=money&show=saleNoBuy' },
           { k: 'h', label: 'Purchases with no sales invoice', v: r.gaps.buyNoSale.length, tone: r.gaps.buyNoSale.length ? 'danger' : 'ok', to: '/company?tab=money&show=buyNoSale' },
@@ -177,7 +177,7 @@ function Shipments({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: 
 type Save = (title: string, cols: string[], rows: (string | number | null | undefined)[][]) => void
 function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: Record<string, string | null>) => void; save: Save }) {
   const show = (sp.get('show') ?? 'in') as 'in' | 'out' | 'buyNoSale' | 'saleNoBuy' | 'noZoho'
-  const inAll = sumInr(r.receivable), out = sumInr(r.payable), outside = sumInr(r.receivable.filter((x) => !x.sister)), g = show === 'buyNoSale' || show === 'saleNoBuy' || show === 'noZoho' ? r.gaps[show] : []
+  const inAll = sumInr(r.receivable), out = sumInr(r.payable), g = show === 'buyNoSale' || show === 'saleNoBuy' || show === 'noZoho' ? r.gaps[show] : []
   const late = (n: number, due: string | null) => (due === null ? <span className="text-text-muted">No due date</span> : n > 0 ? <span className="text-danger">{plural(n, 'day')} late</span> : <span className="text-text-muted">Due {day(due)}</span>)
   const outs = [...r.payable, ...r.linePending]
   const excel = () => (show === 'in' ? save('To receive', ['Invoice', 'Type', 'Customer', 'Booking', 'Date', 'Due', 'Days late', 'Amount INR'], r.receivable.map((x) => [x.no, x.kind, x.party, x.ref, day(x.date), day(x.due), Math.max(0, x.days), x.inr]))
@@ -187,16 +187,16 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
   return <div className="space-y-3">
     <Card title="Money in and out">
       <Lines rows={[
-        { k: 'in', label: 'To receive', sub: `${inrShort(sumInr(r.receivable.filter((x) => x.kind === 'Proforma')))} on proformas, ${inrShort(sumInr(r.receivable.filter((x) => x.kind !== 'Proforma' && !x.sister)))} on tax invoices, ${inrShort(sumInr(r.receivable.filter((x) => x.sister)))} from our own companies`, v: inrShort(inAll) },
+        { k: 'in', label: 'To receive', sub: `${inrShort(sumInr(r.receivable.filter((x) => x.kind === 'Proforma')))} on proformas, ${inrShort(sumInr(r.receivable.filter((x) => x.kind !== 'Proforma')))} on tax invoices`, v: inrShort(inAll) },
         { k: 'out', label: 'To pay', sub: `${inrShort(sumInr(r.payable.filter((x) => x.days > 0)))} is past its due date`, v: inrShort(out), tone: 'danger' },
-        { k: 'net', label: outside >= out ? 'Left over after all bills' : 'Short, if every bill is paid', sub: 'Counting outside customers only, not our own companies', v: inrShort(Math.abs(outside - out)), tone: outside >= out ? 'ok' : 'danger' },
+        { k: 'net', label: inAll >= out ? 'Left over after all bills' : 'Short, if every bill is paid', v: inrShort(Math.abs(inAll - out)), tone: inAll >= out ? 'ok' : 'danger' },
       ]} />
     </Card>
     <Card title="Details" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>
       <div className="px-5 pb-2 pt-3"><Chips label="Show" value={show} onPick={(v) => set({ show: v === 'in' ? null : v })} items={[{ v: 'in', label: 'To receive', n: r.receivable.length }, { v: 'out', label: 'To pay', n: outs.length }, { v: 'buyNoSale', label: 'Purchase, no sales', n: r.gaps.buyNoSale.length }, { v: 'saleNoBuy', label: 'Sales, no purchase', n: r.gaps.saleNoBuy.length }, { v: 'noZoho', label: 'Not linked to Zoho', n: r.gaps.noZoho.length }]} /></div>
       {show === 'in' ? <List key="in" rows={r.receivable} empty="Nothing to receive." cols={[
         { h: 'Invoice', cell: (x) => <><b className="font-semibold">{x.no}</b><span className={`block ${muted}`}>{x.kind}</span></> },
-        { h: 'Customer', cell: (x) => <>{x.party || '—'}{x.sister && <span className={`block ${muted}`}>Our own company</span>}</> },
+        { h: 'Customer', cell: (x) => x.party || '—' },
         { h: 'Booking', cell: (x) => (x.where === 'zoho' ? <span className="text-text-muted">Only in Zoho</span> : <Ref id={x.ff} r={x.ref} />) },
         { h: 'Date', wide: true, cell: (x) => day(x.date) }, { h: 'Due', cell: (x) => late(x.days, x.due) },
         { h: 'Pending', right: true, side: true, cell: (x) => <b className="font-semibold">{inrShort(x.inr)}</b> },

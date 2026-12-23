@@ -34,7 +34,7 @@ export interface Ship extends CrBooking {
   firm: boolean; bl: D; blOk: boolean; doIn: D; doOut: D; agentHold: boolean; states: BoxState[]
   invoices: Receivable[]; owed: number; invoiced: boolean
 }
-export interface Receivable { id: string; no: string; kind: string; party: string; date: D; due: D; inr: number; ff: D; ref: string; days: number; where: 'erp' | 'zoho'; sister: boolean }
+export interface Receivable { id: string; no: string; kind: string; party: string; date: D; due: D; inr: number; ff: D; ref: string; days: number; where: 'erp' | 'zoho' }
 export interface Payable { id: string; no: string; party: string; date: D; due: D; inr: number | null; days: number; ff: D; ref: string; /** the booking is read from the bill number in an uploaded line invoice */ guess: boolean }
 
 const num = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z') / 86_400_000
@@ -59,13 +59,14 @@ export function buildReport(d: CrData, today: string) {
     const total = Number(i.total) || 0, bal = Math.max(0, total - Number(i.got))
     return bal <= 1 ? 0 : Math.round((Number(i.inr ?? total) || 0) * (total ? bal / total : 1))
   }
-  const erpOpen: Receivable[] = live.filter((i) => left(i) > 0).map((i) => ({ id: i.id, no: i.no, kind: i.kind, party: i.party ?? '', date: i.date, due: i.due, inr: left(i), ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', days: late(i.due), where: 'erp', sister: isSister(i.party) }))
+  const erpOpen: Receivable[] = live.filter((i) => left(i) > 0).map((i) => ({ id: i.id, no: i.no, kind: i.kind, party: i.party ?? '', date: i.date, due: i.due, inr: left(i), ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', days: late(i.due), where: 'erp' }))
   // the same bill standing in both: the same number, or the same amount for the same customer
   const inErp = (z: CrZoho) => live.some((i) => key(i.no) === key(z.no) || (Math.round(Number(i.inr ?? i.total)) === Math.round(z.inr) && first(i.party) === first(z.party) && !!i.date && !!z.date && Math.abs(daysBetween(i.date, z.date)) <= 15))
-  const receivable = [...erpOpen, ...d.zinv.filter((z) => !inErp(z) && z.inr >= 1).map((z): Receivable => ({ id: z.id, no: z.no, kind: 'Tax Invoice', party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, ff: null, ref: '', days: late(z.due), where: 'zoho', sister: isSister(z.party) }))].sort((a, b) => b.days - a.days || b.inr - a.inr)
+  // Siddharth, 23 Dec: "show only rks data in rks": what Kinetic and Fedrex owe RKS, or RKS owes them, is left out of every figure
+  const receivable = [...erpOpen, ...d.zinv.filter((z) => !inErp(z) && z.inr >= 1).map((z): Receivable => ({ id: z.id, no: z.no, kind: 'Tax Invoice', party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, ff: null, ref: '', days: late(z.due), where: 'zoho' }))].filter((x) => !isSister(x.party)).sort((a, b) => b.days - a.days || b.inr - a.inr)
 
   /* money out: open Zoho bills. An uploaded line invoice carries the bill number in its number or file name, which tells the booking. */
-  const payable: Payable[] = d.zbills.filter((z) => z.inr >= 1).map((z) => { const b = d.buys.find((x) => x.zb?.id === z.id), ff = z.ff ?? b?.ff ?? null; return { id: z.id, no: z.no, party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, days: late(z.due), ff, ref: refOf.get(ff ?? '') ?? '', guess: !z.ff && !!b } })
+  const payable: Payable[] = d.zbills.filter((z) => z.inr >= 1 && !isSister(z.party)).map((z) => { const b = d.buys.find((x) => x.zb?.id === z.id), ff = z.ff ?? b?.ff ?? null; return { id: z.id, no: z.no, party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, days: late(z.due), ff, ref: refOf.get(ff ?? '') ?? '', guess: !z.ff && !!b } })
   // uploaded line and vendor invoices with no bill in Zoho and no payment: their amount is not in the system
   const linePending: Payable[] = d.buys.filter((b) => !b.paid && !b.zb).map((b) => ({ id: b.id, no: b.no || b.file || 'Line invoice', party: b.vendor ?? '', date: b.at, due: null, inr: null, days: 0, ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', guess: false }))
   payable.sort((a, b) => b.days - a.days || (b.inr ?? 0) - (a.inr ?? 0))
@@ -74,7 +75,7 @@ export function buildReport(d: CrData, today: string) {
     const t = (c: string) => (past(b.t[c]) ? b.t[c] : null)
     const any = (k: keyof CrBox) => b.boxes.map((x) => x[k]).filter((x): x is string => past(x)).sort()[0] ?? null
     const imp = b.type === 'Import'
-    const own = live.filter((i) => i.ff === b.id), mine = receivable.filter((r) => r.where === 'erp' && r.ff === b.id)
+    const own = live.filter((i) => i.ff === b.id), mine = erpOpen.filter((r) => r.ff === b.id)
     const seen = imp ? t('imp_discharged') ?? (past(b.actual) ? b.actual : null) ?? any('dis') ?? any('out') ?? t('imp_port_out') ?? t('imp_fpod_arrived') ?? any('fin') ?? any('cin') ?? any('drop') ?? t('imp_empty_drop') : t('exp_arrived_fpod')
     const went = t('imp_on_board') ?? t('exp_sailed') ?? any('sail')
     const arrived = !!seen || past(b.eta), sailed = arrived || !!went || past(b.etd)
@@ -86,7 +87,7 @@ export function buildReport(d: CrData, today: string) {
     const junk = /other than/i.test(b.fpod ?? '')
     const pod = tidy(b.pod) || 'POD not set', inland = b.inland && !junk && tidy(b.fpod) !== pod
     const destKind = !imp ? 'pod' : inland ? (/icd|inland/i.test(b.fpod ?? '') ? 'icd' : 'port') : /mswc/i.test(b.cfs ?? '') ? 'mswc' : b.cfs ? 'cfs' : isNS(b.pod) ? 'none' : 'pod'
-    const dest = destKind === 'icd' || destKind === 'port' ? caps(tidy(b.fpod)) : destKind === 'mswc' ? 'MSWC CFS (Fedrex)' : destKind === 'cfs' ? b.cfs! : destKind === 'none' ? 'CFS or ICD not entered' : pod
+    const dest = destKind === 'icd' || destKind === 'port' ? caps(tidy(b.fpod)) : destKind === 'mswc' ? 'MSWC CFS' : destKind === 'cfs' ? b.cfs! : destKind === 'none' ? 'CFS or ICD not entered' : pod
     const boxes: CrBox[] = [...b.boxes, ...Array.from({ length: Math.max(0, b.n - b.boxes.length) }, () => ({ s: b.size, dis: null, out: null, cin: null, fin: null, fout: null, drop: null, sail: null }))]
     const states = !imp ? [] : boxes.map((x): BoxState => {
       if (past(x.drop) || (!b.boxes.length && t('imp_empty_drop'))) return 'back'
