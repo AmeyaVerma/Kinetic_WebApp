@@ -6,8 +6,8 @@ import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFil
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const STEP_KEY = '__step__'
-/** The line sends one freight invoice per booking; its local invoices can be many (Siddharth, 23 Dec; SQL 2920 refuses a second one). */
-const ONE_FILE = new Set(['LINE_FREIGHT_INV'])
+/** One freight invoice per booking from the line and one to the customer; local ones can be many (Siddharth, 23 Dec; SQL 2920 and 2960 refuse a second one). */
+const ONE_FILE = new Set(['LINE_FREIGHT_INV', 'CUST_FREIGHT_INV'])
 
 /**
  * R5e: the documents of an upload step. They are the same rows as on the Documents tab (one shared store): a file added here shows there with the

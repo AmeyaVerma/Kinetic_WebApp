@@ -171,3 +171,9 @@ button.bk-step-open:disabled { cursor: not-allowed; opacity: .5; }
 .cd-no:hover:not(:disabled) { border-color: var(--bk-border); }
 .cd-no:focus { outline: none; background: var(--bk-surface); border-color: var(--bk-accent); box-shadow: 0 0 0 1px var(--bk-accent); }
 .cd-foot { background: color-mix(in srgb, var(--bk-head) 50%, var(--bk-surface)); }
+
+/* Siddharth, 23 Dec: Lifecycle's round ticks stay round on a phone; the space around them still takes the press */
+@media (max-width: 767px) {
+  html body button:is(.bk-step-open, .bk-step-done) { position: relative; height: 20px !important; width: 20px !important; min-height: 0 !important; min-width: 0 !important; }
+  html body button:is(.bk-step-open, .bk-step-done)::after { content: ''; position: absolute; inset: -12px; }
+}

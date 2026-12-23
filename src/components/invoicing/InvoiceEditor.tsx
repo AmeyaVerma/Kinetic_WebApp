@@ -15,6 +15,7 @@ import { Modal } from '../ui/Modal'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BillToAddForm, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from './BillToMaster'
 import { ItemSearch, type InvoiceItem } from './ItemSearch'
+import { isFreightLine } from '../../lib/freightDue'
 import { UomSelect } from './UomSelect'
 import { InvoicePayments } from './ZohoPayPicker'
 import { BookingPick, type PickedBooking } from './BookingPick'
@@ -82,6 +83,8 @@ export interface InvoiceRow {
   zoho_exception_reason: string | null
   discount_approved_by: string | null
   saved_at: string | null
+  /** SQL 2960: which Lifecycle billing step it stands on */
+  bill_type?: 'freight' | 'local' | null
 }
 
 interface PartyInfo {
@@ -380,7 +383,13 @@ export function InvoiceEditor({
   // a new line in a foreign currency takes the rate already typed for that currency on this invoice
   const rksEx = (cur: string, ls: EditorLine[]) => (cur === 'INR' ? 1 : ls.find((x) => x.currency === cur && x.exRate > 0)?.exRate ?? 0)
 
+  // Siddharth, 23 Dec (SQL 2960): Freight (one per booking) or Local (many); the invoice then stands on that Lifecycle step by itself
+  const [billPick, setBillPick] = useState<'freight' | 'local' | null>(null)
+  const typed = docType === 'sales' && !against && !booking && !row?.booking_id && !!(ff?.id ?? row?.ff_shipment_id)
+  const billType = billPick ?? row?.bill_type ?? (lines.some((l) => isFreightLine(l.name)) ? 'freight' : 'local')
+
   const payload = () => ({
+    ...(typed ? { bill_type: billType } : {}),
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: pickBooking ? ff?.id ?? null : ff?.id ?? row?.ff_shipment_id ?? null,
     party_id: party?.id, invoice_date: date, ...(isRks && creditDays != null ? { due_date: addDays(date, creditDays) } : {}), currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
@@ -388,7 +397,7 @@ export function InvoiceEditor({
   })
 
   // PDF: what the PDF shows is the SAVED invoice, so unsaved edits ask to save first
-  const sigNow = JSON.stringify([lines, currency, date, notes, ...(pickBooking ? [ff?.id ?? null] : [])])
+  const sigNow = JSON.stringify([lines, currency, date, notes, ...(typed ? [billType] : []), ...(pickBooking ? [ff?.id ?? null] : [])])
   const [savedSig, setSavedSig] = useState('')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setSavedSig(sigNow) }, [row?.id, row?.saved_at])
@@ -609,6 +618,8 @@ export function InvoiceEditor({
           if (b?.partyId && !party) void loadParty(b.partyId)
           void pickBooking(b).then((start) => { if (start?.length) setLines((ls) => (ls.length ? ls : start)) })
         }} /> : <div className={fieldBox}>{booking?.ref ?? ff?.ref ?? (pickBooking ? 'No booking' : '—')}</div>}</div>
+        {typed && <div><span className={label}>Invoice type</span>{locked ? <div className={fieldBox}>{billType === 'freight' ? 'Freight invoice' : 'Local invoice'}</div>
+          : <select value={billType} onChange={(e) => setBillPick(e.target.value as 'freight' | 'local')} data-testid="invoice-bill-type" title="Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many." className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice (one per booking)</option><option value="local">Local invoice</option></select>}</div>}
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}

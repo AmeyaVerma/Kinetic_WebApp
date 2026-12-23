@@ -15,6 +15,7 @@ import { missingForStep } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
 import { useUndo } from '../ui/UndoBar'
 import { LifecycleStepFiles } from '../ff/LifecycleStepFiles'
+import { InvoiceLine, InvoiceStepRow, OtherInvoice, useInvoiceSteps } from './InvoiceSteps'
 import { MailsSent, SendJobOrderButton, useBookingMails } from '../ff/JobOrderDialog'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from '../ff/LifecycleStepExtras'
 import { LC_GROUPS, cleanStepName, ownSteps, phaseName, stepGroup, type LcGroup } from './lifecycleSpec'
@@ -44,6 +45,7 @@ const STEP_DOC_SLOTS = new Set(['MBL', 'HBL', 'MBL_DRAFT', 'HBL_DRAFT', 'FREIGHT
 const docSlots = (s: BkStep): string[] => (s.invoicing ? [] : (s.doc_slots ?? []).filter((x) => STEP_DOC_SLOTS.has(x)))
 
 /** M5 (Siddharth 162): rates, Zoho push and agent SOA steps are ticked and unticked by an Admin only (the database refuses staff: 0835). */
+const FREIGHT_CUST = new Set(['imp_cust_freight_inv', 'exp_freight_invoice']), LOCAL_CUST = new Set(['imp_cust_local_inv', 'exp_local_invoice'])
 const MONEY_STEPS = new Set(['imp_rates_set', 'exp_rates_set', 'imp_zoho_draft', 'exp_zoho_draft', 'imp_agent_soa', 'exp_agent_soa'])
 
 /** RKS change 7 (19 Dec, SQL 1570): Roll over sits on the sailing step (POL loading; after sailing, at a transhipment port) with its markers. */
@@ -147,6 +149,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     setReady(true)
   }, [f.dbId, type, access, admin, rks])
   useEffect(() => { void load() }, [load, version])
+  const inv = useInvoiceSteps(f.dbId, rks && !!type)
 
   const live = useMemo(() => new Map(ticks.filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t])), [ticks, type])
   // own list: this direction only, no stuffing or SI on an import; a switched-off step this booking already ticked stays visible
@@ -161,7 +164,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   if (!type) return <BkCard><p className="bk-muted text-[13px]">Choose Import or Export on Shipment details to start this booking's lifecycle.</p></BkCard>
   if (!ready) return <BkCard><div className="space-y-3" aria-busy="true"><Skel h={84} /><Skel h={44} /><Skel h={44} /><Skel h={44} /></div></BkCard>
 
-  const after = async () => { await load(); bumpLifecycle(f.dbId ?? ''); await fetchFfShipments() }
+  const after = async () => { await load(); void inv.reload(); bumpLifecycle(f.dbId ?? ''); await fetchFfShipments() }
   const plannedOf = (s: BkStep): string | null => {
     // a container step with no container date yet shows the planned date from the booking (POD ETA for Discharged at POD, SQL 1122)
     if (s.container_field) { const ds = conts.map((c) => c[s.container_field!]).filter(Boolean).sort() as string[]; return ds[0] ?? (s.code ? dates.get(s.code)?.step_date ?? null : null) }
@@ -322,7 +325,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
           <BkCard key={g} title={head} tag={facts} bodyClass="p-0"
             action={finished || phased ? <button type="button" className="bk-link text-[12px] font-semibold" onClick={() => setFold(g, false)}>Fold</button> : undefined}>
             <ol className="bk-divide">
-              {list.map((s) => {
+              {list.flatMap((s) => {
                 const t = live.get(s.id)
                 const isNext = next?.id === s.id
                 const name = cleanStepName(s.name)
@@ -337,7 +340,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 const late = !t && !!planned && planned < today
                 const showOptional = s.optional && !optionalShown.has('x')
                 if (s.optional) optionalShown.add('x')
-                return (
+                const custKind = FREIGHT_CUST.has(s.code ?? '') ? 'freight' : LOCAL_CUST.has(s.code ?? '') ? 'local' : null
+                const mine = custKind && inv.data ? inv.data.rows.filter((r) => r.side === 'sales' && r.kind === custKind) : []
+                return [(
                   <li key={s.id} id={`lc-step-${s.id}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                     <div className="flex flex-wrap items-center gap-3">
                       {t ? (canUntick && (!money || admin)
@@ -369,8 +374,12 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           // 17 Dec (Ameya): every Invoicing and close step takes several documents, each with view, download and remove.
                           // A step with its own document slot (line and customer invoices, payment proof) keeps it, so the files also show on
                           // Documents; Draft pushed to Zoho Books, Close shipment and any other step keep them as the step's own files (SQL 1279).
-                          (s.doc_slots ?? []).length > 0
-                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} canUpload={canTick} canRemove onChanged={() => void after()}
+                          // SQL 2960: an invoice made in Invoicing is here already, so it is not uploaded again; a local one is a step of its own below
+                          custKind === 'freight' && mine.length > 0 ? <>{mine.map((r) => <InvoiceLine key={r.id} r={r} />)}{!t && !mine[0].ready && <p className="bk-muted mt-0.5 text-[11px]">Can be marked sent once it is approved.</p>}</>
+                          : custKind === 'local' && inv.data && !files.some((x) => x.slot === 'CUST_LOCAL_INV' && x.status !== 'Superseded')
+                            ? <p className="bk-muted mt-0.5 text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step. Add one made elsewhere with Others.'}</p>
+                          : (s.doc_slots ?? []).length > 0
+                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} canUpload={canTick && !(custKind === 'local' && !!inv.data)} canRemove onChanged={() => void after()}
                                 {...(BL_STEPS.has(s.code) ? { stepCode: s.code, stepLabel: BL_FILES_LABEL(s.code) } : {})} />
                             : <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={[]} stepCode={s.code} stepLabel="Documents" files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
                         ) : rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
@@ -380,8 +389,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
-                      <span className="bk-mono w-[96px] text-right text-[12px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
-                      <div className="flex w-[96px] justify-end gap-1.5">
+                      <span className="bk-mono text-right text-[12px] sm:w-[96px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
+                      <div className="flex justify-end gap-1.5 sm:w-[96px]">
                         {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
                         {((canPress && (s.container_field || (s.code && !s.is_closing))) || (!t && s.container_field && canDates)) && (
                           <button type="button" className={`bk-btn bk-btn-ghost bk-btn-sm ${planned ? '' : 'bk-muted'}`} title={planned ? `Change the date of ${name}` : `Set a date for ${name}`}
@@ -423,7 +432,10 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                       </div>
                     )}
                   </li>
-                )
+                ), ...(custKind === 'local' ? mine.map((r) => <InvoiceStepRow key={r.id} r={r} may={inv.data!.may} onChanged={(text) => { setMsg({ text }); void after() }} />) : []),
+                ...(custKind === 'local' && inv.data && f.dbId ? [
+                  ...inv.data.rows.filter((r) => r.kind === 'other').map((r) => <InvoiceStepRow key={r.id} r={r} may={inv.data!.may} onChanged={(text) => { setMsg({ text }); void after() }} />),
+                  <OtherInvoice key="others" ffId={f.dbId} data={inv.data} onChanged={(text) => { setMsg({ text }); void after() }} />] : [])]
               })}
             </ol>
           </BkCard>
