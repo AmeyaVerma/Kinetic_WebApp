@@ -67,6 +67,8 @@ V('Home', 'home.card.pendency', 'Home card: ICD pendency', { r: 'admin', k: '-' 
 V('Home', 'home.card.money', 'Home card: Money (customers owe us, proformas, unbilled, collected)', { r: 'admin', k: '-' })
 V('Home', 'home.card.zoho', 'Home card: Not booked in Zoho yet', { r: 'admin', k: '-' })
 V('Home', 'home.card.fx', 'Home card: Exchange rate', { r: 'admin', k: '-' })
+// SQL 2950: not a home.card tick, so it does not switch a staff login to the Admin Home
+V('Home', 'topbar.fx', 'Exchange rate button in the top bar', { r: 'admin', k: '-' })
 V('Home', 'home.card.missing', 'Home card: Missing on open bookings', { r: 'admin', k: '-' })
 E('Home', 'home.fx_rate', 'Daily exchange rate card (and entering the rate with its proof)', { r: 'sens:home_fx_rate', k: '-' }, { r: 'sensE:home_fx_rate', k: '-' })
 U('Home', 'mail.arrival', 'Queue arrival notices to customers (sending is off)', { r: 'admin', k: '-' }, 'home.page.view')
