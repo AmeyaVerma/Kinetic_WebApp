@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, MessageSquare, PanelLeftOpen } from 'lucide-rea
 import { Button } from '../ui/Button'
 import { PdfPages } from '../ui/PdfPages'
 import { PurchaseCompare } from './PurchaseCompare'
+import { ApprovalFaults } from './InvoiceFaults'
 import { buildInvoicePdf } from './InvoicePdfButton'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
 import { fmtDate } from '../../lib/dates'
@@ -97,6 +98,8 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide 
           <p className="shrink-0 font-bold tabular-nums text-text max-xl:ml-auto"><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
         </div>
       )}
+      {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}
+      {r.status === 'Waiting' && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}
       <PurchaseCompare onSide={onWide} invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
         ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div></>
         : <PdfPages blob={blob} name={name} className="flex-1" lead={lead} />} />

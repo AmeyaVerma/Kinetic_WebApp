@@ -1,8 +1,15 @@
 import { supabase } from './supabaseClient'
+import type { Line } from './blParse'
 import { chargeText, readLineInvoice, type LineInvoice } from './lineInvoice'
 
 /** The browser half of the line invoice reader: a PDF's own text, else (ocr) a scan or photo read with OCR. Null when nothing could be read. */
 export async function readInvoiceFile(file: Blob, name: string, ocr = true): Promise<LineInvoice | null> {
+  const lines = await linesOfFile(file, name, ocr)
+  const v = lines ? readLineInvoice(lines) : null
+  return v && (v.no || v.total !== null) ? v : null
+}
+/** The printed lines of a PDF or picture; a scan only when ocr is on. Null when it cannot be read. */
+export async function linesOfFile(file: Blob, name: string, ocr = true): Promise<Line[] | null> {
   try {
     const { pdfLines, pdfPages, ocrLines } = await import('./blReader')
     const pdf = file.type.includes('pdf') || /\.pdf$/i.test(name)
@@ -11,8 +18,7 @@ export async function readInvoiceFile(file: Blob, name: string, ocr = true): Pro
       if (!ocr) return null
       lines = await ocrLines(pdf ? await pdfPages(await file.arrayBuffer(), 2) : [file])
     }
-    const v = readLineInvoice(lines)
-    return v.no || v.total !== null ? v : null
+    return lines
   } catch { return null }
 }
 

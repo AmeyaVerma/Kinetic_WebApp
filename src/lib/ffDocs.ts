@@ -134,6 +134,7 @@ export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: Fi
     if (error) return error.message
   }
   docsMissingChanged() // 1530 (change 10): the proforma's Docs missing list reads again
+  if (slot === 'DO') window.dispatchEvent(new CustomEvent('do-uploaded', { detail: { ffId: shipmentDbId, files } })) // 24 Dec: read and offered to the booking (DoCheckPrompt)
   return null
 }
 
