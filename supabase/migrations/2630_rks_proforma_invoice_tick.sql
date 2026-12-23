@@ -1,8 +1,10 @@
 -- 2630: RKS "invoice raised" Lifecycle steps (Freight / Local invoice raised to customer) accept a Proforma on the booking.
 -- Ameya, 21 Dec: "freight invoice raised to a customer is draft only, draft is sent, when its paid then we issue tax invoice".
 -- Before: tick_ff_step refused these steps at RKS and Kinetic until an issued (locked) Tax Invoice existed.
--- After: at RKS a Proforma (draft or issued, not Cancelled/Void) is enough; Kinetic is unchanged. Nothing else in the function changes.
--- Base: live definition read 21 Dec, rechecked unchanged 22 Dec (md5 match); first drafted as 2440, which live already uses. Undo: 2630_undo.sql.
+-- After: at RKS a Proforma (draft or issued, not Cancelled/Void) is enough once it is approved (2840 maker-checker: Checker 1, Checker 2,
+--   Final Checker), or if it was made before the approvals started; a Proforma still waiting on its checkers, or rejected, does not count.
+--   Kinetic is unchanged. Nothing else in the function changes.
+-- Base: live definition read 21 Dec, rechecked unchanged 22 and 23 Dec (md5 match, after 2840-2880); first drafted as 2440, which live already uses. Undo: 2630_undo.sql.
 CREATE OR REPLACE FUNCTION public.tick_ff_step(p_ff uuid, p_step uuid, p_date date, p_note text)
  RETURNS void
  LANGUAGE plpgsql
@@ -54,12 +56,15 @@ begin
       v_inv := exists (select 1 from public.invoices i where i.ff_shipment_id = p_ff and i.tenant_id = s.tenant_id and i.doc_kind = 'Tax Invoice' and i.locked_at is not null
                          and i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft'));
       -- 2630 (Ameya, 21 Dec): at RKS the customer gets the Proforma as a draft and the Tax Invoice is issued only once paid,
-      -- so an "invoice raised" step also takes a Proforma on the booking (draft or not, never cancelled or void)
+      -- so an "invoice raised" step also takes an approved Proforma on the booking (draft or not, never cancelled or void; made before the approvals counts too)
       if st.name ilike '%invoice raised%' and not v_inv then
         if public.is_rks_tenant(s.tenant_id) then
           if not exists (select 1 from public.invoices i where i.ff_shipment_id = p_ff and i.tenant_id = s.tenant_id and i.doc_kind = 'Proforma'
-                           and i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void')) then
-            raise exception 'No Proforma or invoice has been made for this booking yet. Make the Proforma first, then tick this step.' using errcode = 'restrict_violation';
+                           and i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void')
+                           and (not public._rks_appr_on(s.tenant_id, 'Proforma')
+                                or i.created_at < (select r.starts_at from public._rks_appr_rules(s.tenant_id) r)
+                                or public._rks_appr_ok(i.id, 'Proforma'))) then
+            raise exception 'No approved Proforma or invoice for this booking yet. Make the Proforma and get it approved, then tick this step.' using errcode = 'restrict_violation';
           end if;
         else
           raise exception 'No invoice has been issued for this booking yet. Issue the invoice first, then tick this step.' using errcode = 'restrict_violation';
