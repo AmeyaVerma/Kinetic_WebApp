@@ -16,6 +16,7 @@ import { Modal } from '../ui/Modal'
 interface Ask { ffId: string; files: File[] }
 
 interface Check { ref: string; warnings: string[]; wrong: boolean; valid: string | null; free_days: number | null; inland: boolean; discharged: string | null; add: string[]; not_on_do: string[]; may_edit: boolean; may_boxes: boolean }
+const daysOf = (d: DeliveryOrder) => [...new Set(d.boxes.map((b) => b.valid).filter((x): x is string => !!x))].sort().map((day) => { const nos = d.boxes.filter((b) => b.valid === day).map((b) => b.no); return { day, nos, n: nos.length } })
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 export function DoCheckPrompt() {
@@ -58,13 +59,17 @@ export function DoCheckPrompt() {
   const save = async () => {
     setBusy(true); setErr('')
     const { data, error } = await supabase.rpc('do_apply', { p_ff: ask.ffId, p_valid: valid || null, p_free: free.trim() === '' ? null : Number(free), p_boxes: add && c?.may_boxes ? d?.boxes.filter((b) => c.add.includes(b.no)) ?? [] : [] })
+    // each container's own last day; when they share one, the date as typed
+    const dates = error || !d ? [] : d.boxes.map((b) => ({ no: b.no, valid: d.differ ? b.valid : valid || b.valid })).filter((b) => b.valid)
+    const put = dates.length ? await supabase.rpc('container_return_dates', { p_ff: ask.ffId, p_dates: dates }) : null
     setBusy(false)
     if (error) { setErr(error.message); return }
-    setMsg(String(data)); setState('done')
+    const n = Number(put?.data ?? 0)
+    setMsg(`${n && /already had/.test(String(data)) ? '' : String(data)}${n ? ` Last day set on ${plural(n, 'container')}.` : ''}`.trim()); setState('done')
     void useDataStore.getState().fetchFfShipments() // the booking on screen shows it
   }
   const past = !!valid && valid < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-  const warn = c ? [...c.warnings, ...(d?.differ ? ['The containers have different validity dates. The earliest is filled in.'] : []), ...(!c.wrong && c.not_on_do.length ? [`${plural(c.not_on_do.length, 'container')} of the booking ${c.not_on_do.length === 1 ? 'is' : 'are'} not on this DO: ${c.not_on_do.join(', ')}.`] : []), ...(past ? [`This validity date has passed.`] : [])] : []
+  const warn = c ? [...c.warnings, ...(d?.differ ? [`The containers have different last days: ${daysOf(d).map((x) => `${x.n === 1 ? x.nos[0] : plural(x.n, 'container')} by ${fmtDate(x.day)}`).join(', ')}. Each keeps its own.`] : []), ...(!c.wrong && c.not_on_do.length ? [`${plural(c.not_on_do.length, 'container')} of the booking ${c.not_on_do.length === 1 ? 'is' : 'are'} not on this DO: ${c.not_on_do.join(', ')}.`] : []), ...(past ? [`This validity date has passed.`] : [])] : []
   const readOnly = !!c && !c.may_edit
   const freeBad = free.trim() !== '' && !/^\d{1,2}$/.test(free.trim())
   return (

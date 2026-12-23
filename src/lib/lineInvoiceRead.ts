@@ -52,6 +52,14 @@ export async function invoiceWarnings(where: { ffId?: string | null; bookingId?:
   return error ? [] : ((data as string[] | null) ?? [])
 }
 
+/** This line's rates against its earlier invoices (Siddharth, 24 Dec, SQL 3090). Never the buy. */
+export async function rateWarnings(where: { ffId?: string | null; bookingId?: string | null }, read: LineInvoice, vendor?: string): Promise<string[]> {
+  const v = vendor?.trim() || read.vendor
+  if (!v || !read.charges.length) return []
+  const { data, error } = await supabase.rpc('purchase_rate_check', { p_ff: where.ffId ?? null, p_booking: where.ffId ? null : where.bookingId ?? null, p_vendor: v, p_charges: read.charges })
+  return error ? [] : ((data as string[] | null) ?? [])
+}
+
 /**
  * Line invoices that came in another way (the lifecycle step, the Documents tab) are read when someone who may open them sees the list: once per
  * file, PDF text only, saved as not checked. A file with nothing to read is marked so it is not tried again.

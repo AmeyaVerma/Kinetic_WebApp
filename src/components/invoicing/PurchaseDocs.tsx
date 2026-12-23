@@ -7,7 +7,7 @@ import { fmtDate } from '../../lib/dates'
 import { Button } from '../ui/Button'
 import { cash, ZohoPayPicker } from './ZohoPayPicker'
 import { LineInvoiceForm } from './LineInvoiceForm'
-import { EMPTY_FORM, formOf, formProblem, invoiceWarnings, readInvoiceFile, readMissing, saveDetails, type InvoiceForm } from '../../lib/lineInvoiceRead'
+import { EMPTY_FORM, formOf, formProblem, invoiceWarnings, rateWarnings, readInvoiceFile, readMissing, saveDetails, type InvoiceForm } from '../../lib/lineInvoiceRead'
 import type { LineCharge, LineInvoice } from '../../lib/lineInvoice'
 
 /**
@@ -21,7 +21,7 @@ interface ZohoBill { id: string; number?: string | null; party?: string | null; 
 export type PurchaseKind = 'freight' | 'local' | 'other'
 export const KIND_WORD: Record<PurchaseKind, string> = { freight: 'Line freight', local: 'Line local', other: 'Purchase' }
 interface DocInvoice { date: string | null; due: string | null; currency: string | null; taxable: number | null; gst: number | null; total: number | null; checked_by: string | null; bl: string | null; boxes: string[] | null; charges: LineCharge[] | null }
-export interface PurchaseDoc { id: string; /** what the invoice itself says; read: a reading was tried */ inv?: DocInvoice | null; read?: boolean; may_edit?: boolean; /** Admins: the line's freight differs from the buy */ buy_note?: string | null; kind?: PurchaseKind; /** every sales invoice that covers it (SQL 2920) */ sales?: { id: string; ref: string; confirmed: boolean }[]; booking_ref?: string | null; ff_id?: string | null; invoice_id: string | null; invoice_ref: string | null; file_name: string; path: string | null; vendor: string | null; vendor_invoice_no: string | null; by: string; at: string; may_remove: boolean; zoho: ZohoBill | null; confirmed: boolean; paid: boolean; payments: { id: string; date: string; amount: number; payee: string | null; reference: string | null }[] }
+export interface PurchaseDoc { id: string; /** what the invoice itself says; read: a reading was tried */ inv?: DocInvoice | null; read?: boolean; may_edit?: boolean; /** Admins: the line's freight differs from the buy */ buy_note?: string | null; /** a rate higher than before, a new charge, or more containers than booked (SQL 3090) */ rate_notes?: string[] | null; kind?: PurchaseKind; /** every sales invoice that covers it (SQL 2920) */ sales?: { id: string; ref: string; confirmed: boolean }[]; booking_ref?: string | null; ff_id?: string | null; invoice_id: string | null; invoice_ref: string | null; file_name: string; path: string | null; vendor: string | null; vendor_invoice_no: string | null; by: string; at: string; may_remove: boolean; zoho: ZohoBill | null; confirmed: boolean; paid: boolean; payments: { id: string; date: string; amount: number; payee: string | null; reference: string | null }[] }
 interface Lists { may_add: boolean; may_link: boolean; may_pay: boolean; docs: PurchaseDoc[] }
 
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png']
@@ -95,13 +95,14 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
       for (const row of rows) {
         const read = await readInvoiceFile(row.file, row.file.name)
         const warnings = read ? await invoiceWarnings({ ffId, bookingId }, read.no ?? '', read) : []
+        if (read) warnings.push(...await rateWarnings({ ffId, bookingId }, read))
         patch(row.key, (x) => ({ ...x, state: 'done', read, warnings, form: read ? formOf(read) : x.form, kind: !x.set && start !== 'other' && read?.kind === 'freight' && !freightIn ? 'freight' : x.kind }))
       }
     })()
   }
   const patch = (key: string, f: (x: Picked) => Picked) => setFiles((all) => all.map((x) => (x.key === key ? f(x) : x)))
   // a number typed by hand is checked too
-  const recheck = async (x: Picked) => { const w = await invoiceWarnings({ ffId, bookingId }, x.form.no, x.read); patch(x.key, (y) => ({ ...y, warnings: w })) }
+  const recheck = async (x: Picked) => { const w = [...await invoiceWarnings({ ffId, bookingId }, x.form.no, x.read), ...(x.read ? await rateWarnings({ ffId, bookingId }, x.read, x.form.vendor) : [])]; patch(x.key, (y) => ({ ...y, warnings: w })) }
   const oneOnly = files.filter((x) => x.kind === 'freight').length > 1
   const reading = files.some((x) => x.state === 'reading'), bad = files.find((x) => formProblem(x.form))
   const upload = async (given?: string): Promise<boolean> => {
@@ -260,8 +261,9 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
             ? <span className="flex items-center gap-2"><button type="button" className="font-semibold text-er hover:underline" onClick={() => void run(supabase.rpc('purchase_doc_remove', { p_doc: d.id }), 'Removed.')}>Remove it</button><button type="button" className="text-muted hover:underline" onClick={() => setSure(false)}>Keep</button></span>
             : <button type="button" className="text-muted hover:text-er hover:underline" onClick={() => setSure(true)}>Remove</button>)}
   </>
-  const details = d.payments.length > 0 || paying || joining || edit || d.buy_note || (q !== null && !d.zoho) ? <>
+  const details = d.payments.length > 0 || paying || joining || edit || d.buy_note || d.rate_notes?.length || (q !== null && !d.zoho) ? <>
       {d.buy_note && <p className="mt-1.5 text-[13px] font-medium text-er" data-testid="purchase-buy-note">{d.buy_note}</p>}
+      {d.rate_notes?.map((t) => <p key={t} className="mt-1.5 break-words text-[13px] font-medium text-er" data-testid="purchase-rate-note">{t}</p>)}
       {edit && (
         <div className="mt-2 space-y-2.5 rounded-btn border border-line bg-surface-2/50 p-3">
           <LineInvoiceForm value={edit} onChange={setEdit} read={d.inv ? { ...formRead, bl: d.inv.bl, boxes: d.inv.boxes ?? [], charges: d.inv.charges ?? [] } : null} />

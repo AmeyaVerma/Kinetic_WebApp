@@ -13,6 +13,7 @@ assert.deepEqual(r.rows.map((x) => [x.ref, x.booked, x.offloaded, x.balance, x.l
 assert.deepEqual(r.noDates.map((x) => x.ref), ['x'])
 // containers still out with different last days: the earliest; a returned container's day does not count
 const m = emptyOffload([...mk('m', 1, 1, { free_ends_on: '2026-12-01' }), ...mk('m', 1, 0, { free_ends_on: '2026-12-28', container_id: 'm9' }), ...mk('m', 1, 0, { free_ends_on: '2026-12-22', container_id: 'm8', size_type: '40HC' })], today).rows[0]
+assert.deepEqual(m.due.map((d) => [d.day, d.left, d.nos.length, d.size]), [['2026-12-22', -1, 1, '1X40'], ['2026-12-28', 5, 1, '1X20']])
 assert.deepEqual([m.booked, m.balance, m.lastDay], ['2X20 + 1X40', '1X20 + 1X40', '2026-12-22'])
 assert.deepEqual([-1, -3, 0, 1, 6, null].map(leftWords), ['1 day over', '3 days over', 'Today', '1 day left', '6 days left', 'Free days not set'])
 console.log('emptyOffload: ok')

@@ -12,6 +12,8 @@ export interface OffloadRow {
   lastDay: string | null
   /** days from today to the last day (negative = over), null without one */
   left: number | null
+  /** the containers still out by their last day (24 Dec: MSC prints one per container), the earliest first; those without one last */
+  due: { day: string | null; left: number | null; nos: string[]; size: string }[]
 }
 export interface Offload { rows: OffloadRow[]; /** arrived by ETA, no date entered on MNR yet, so they cannot be judged */ noDates: { ffId: string; ref: string }[] }
 
@@ -40,11 +42,13 @@ export function emptyOffload(boxes: MnrBox[], today: string): Offload {
     const back = list.filter((b) => b.empty_return_on), out = list.filter((b) => !b.empty_return_on)
     if (!out.length) continue
     const lastDay = out.map((b) => b.free_ends_on?.slice(0, 10)).filter((d): d is string => !!d).sort()[0] ?? null
+    const days = [...new Set(out.map((b) => b.free_ends_on?.slice(0, 10) ?? null))].sort((a, b) => (a ?? '9999').localeCompare(b ?? '9999'))
     rows.push({
       ffId: f.ff_id, ref: f.ref, customer: f.customer ?? '', line: f.line_name ?? '',
       loc: samePlace(f.pod, f.fpod, f.pod_port_id, f.fpod_port_id) ? place(f.pod) : place(f.fpod),
       booked: countText(list), offloaded: back.length ? countText(back) : '0', balance: countText(out), nBooked: list.length, nOffloaded: back.length, nBalance: out.length,
       lastDay, left: lastDay ? dayNum(lastDay) - dayNum(today) : null,
+      due: days.map((day) => { const l = out.filter((b) => (b.free_ends_on?.slice(0, 10) ?? null) === day); return { day, left: day ? dayNum(day) - dayNum(today) : null, nos: l.map((b) => b.container_no ?? 'No number').sort(), size: countText(l) } }),
     })
   }
   rows.sort((a, b) => (a.lastDay ?? '9999').localeCompare(b.lastDay ?? '9999') || a.ref.localeCompare(b.ref))
