@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, Download } from 'lucide-react'
-import { readMnrBoxes } from '../../lib/mnrBoxes'
+import { boxLink as to, readAllBoxes } from '../../lib/mnrBoxes'
 import type { MnrBox } from '../../lib/rksMnr'
 import { emptyOffload, leftWords, type Offload, type OffloadRow } from '../../lib/emptyOffload'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
@@ -21,7 +21,7 @@ export function useEmptyOffload(enabled = true): Offload | null | undefined {
   useEffect(() => {
     if (!enabled) { setData(null); return }
     let live = true
-    void readMnrBoxes().then(({ data: b, error }) => { if (live) setData(error ? null : emptyOffload((b as MnrBox[] | null) ?? [], todayIso())) }, () => { if (live) setData(null) })
+    void readAllBoxes().then(({ data: b, error }) => { if (live) setData(error ? null : emptyOffload(b, todayIso())) }, () => { if (live) setData(null) })
     return () => { live = false }
   }, [enabled, again])
   useEffect(() => { const on = () => setAgain((n) => n + 1); window.addEventListener(CHANGED, on); return () => window.removeEventListener(CHANGED, on) }, [])
@@ -32,7 +32,7 @@ const CHANGED = 'mnr-return-dates'
 /** The containers still out by their own last day (Siddharth, 24 Dec, "return countdown") and a way to correct the date. No detention cost: the lines' slabs are not known yet. */
 function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
   const access = useAccess()
-  const may = access.can('rb.container.use')
+  const may = access.can('rb.container.use') && !r.nv // an NVOCC box's last day follows the booking's free days
   const [edit, setEdit] = useState<number | null>(null)
   const [day, setDay] = useState('')
   const [err, setErr] = useState('')
@@ -66,7 +66,6 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
   const { rows, noDates } = data
   const [openId, setOpenId] = useState('')
   const onSaved = () => window.dispatchEvent(new Event(CHANGED))
-  const to = (r: { ffId: string }) => `/mnr-tracking/${r.ffId}`
   return (
     <div data-testid="empty-offload">
       {!rows.length ? <p className="px-5 py-6 text-[13px] text-text-muted">No empty is waiting to be offloaded.</p> : <>
@@ -74,7 +73,7 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-border text-[12px] text-text-muted">
-                {['Sr no.', 'Customer', 'Booking', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}
+                {['Sr no.', 'Customer', 'Booking', 'Offloaded', 'Balance', rows.some((r) => r.nv) ? 'Line or vessel' : 'Line', 'Loc', 'Last day'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -103,7 +102,7 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
                 <span className="mt-1 block text-[13px] tabular-nums text-text">{r.booked} booked · {r.offloaded} offloaded · <b>{r.balance} balance</b></span>
               </span>
               <span className="shrink-0 text-right text-[13px]"><LastDay r={r} />{r.due.length > 1 && <span className="block text-[12px] text-text-muted">{r.due.length} different days</span>}</span>
-            </button>{openId === r.ffId && <div className="px-4 pb-4"><StillOut r={r} onSaved={onSaved} /><Link to={to(r)} className="mt-3 inline-block text-[13px] font-semibold text-link">Open on MNR</Link></div>}</li>
+            </button>{openId === r.ffId && <div className="px-4 pb-4"><StillOut r={r} onSaved={onSaved} /><Link to={to(r)} className="mt-3 inline-block text-[13px] font-semibold text-link">{r.nv ? 'Open the booking' : 'Open on MNR'}</Link></div>}</li>
           ))}
         </ul>
       </>}

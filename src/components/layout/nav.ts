@@ -74,6 +74,8 @@ export const NAV_ITEMS: NavItem[] = [
   // Access plan (Siddharth, 22 Dec): Capt. Khurana's Customer summary, off his Home onto its own page. RKS simple view only (RksSidebar).
   // Siddharth, 23 Dec: the MD's own report on everything in the company; Admins only, second on Capt. Khurana's row
   { label: 'Company report', path: '/company', icon: FileBarChart2, module: 'home', group: 'control', only: 'rks', adminOnly: true },
+  // Siddharth, 24 Dec: the monthly MIS for Capt. Khurana, himself and Seema ma'am
+  { label: 'MIS report', path: '/mis', icon: FileBarChart2, module: 'home', group: 'control', only: 'rks', adminOnly: true },
   { label: 'Customer summary', path: '/customer-summary', icon: FileBarChart2, module: 'home', group: 'main', only: 'rks', adminOnly: true },
   // RKS HR (19 Dec, Ameya: "add a hr tab below the master data"): people, KYC, agreements, attendance and salary. Admins and the box
   // hr.rks.view (Chitra, SQL 2050) see it; the rail and the route check that, and the database enforces it (rks_salary_ok).
@@ -100,11 +102,18 @@ const APPROVALS = '/invoice-approvals'
 export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
 export function simpleNav(items: NavItem[]): NavItem[] {
   const invoicing = simpleInvoicingPath(items)
-  const main = ['/home', '/company', '/freight', '/mnr-tracking', invoicing, '/reports', '/customer-summary']
+  const main = ['/home', '/company', '/mis', '/freight', '/mnr-tracking', invoicing, '/reports', '/customer-summary']
   return items.filter((i) => simplePageOpen(i.path, invoicing)).map((i) => {
     const at = main.indexOf(i.path)
     return at < 0 ? i : { ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: at }
   })
+}
+
+/** The simple view at Kinetic (24 Dec): the same row as at RKS. Home, his reports, the bookings, MNR and his approvals; Finance alone keeps its place. */
+export function simpleKlNav(items: KlNavItem[]): KlNavItem[] {
+  const main = ['/home', '/company', '/mis', '/nvocc', '/freight', '/free-days', APPROVALS, '/reports']
+  return items.filter((i) => simplePageOpen(i.path, APPROVALS) && i.path !== '/fleet').map((i) => (main.includes(i.path) ? { ...i, label: i.path === APPROVALS ? 'Invoicing' : i.label, group: 'main' as const } : i))
+    .sort((a, b) => (main.indexOf(a.path) + 1 || 99) - (main.indexOf(b.path) + 1 || 99))
 }
 
 /** KR2: is a menu item shown for this company? */
@@ -149,17 +158,20 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Home', path: '/home', icon: House, modules: ['home'], group: 'main' },
   // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
   { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'sales', adminOnly: true },
-  { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
+  { label: 'NVOCC', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
   { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'nvocc', also: ['/master/containers'] },
-  { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention', '/fleet/moves'] },
+  { label: 'MNR', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention', '/fleet/moves'] },
   { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
-  { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
+  { label: 'Freight', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
   { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, modules: ['accounts'], group: 'finance', adminOnly: true },
   { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },
+  // Siddharth, 24 Dec: Capt. Khurana's Company report and the monthly MIS, as at RKS; Admins only
+  { label: 'Company report', path: '/company', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
+  { label: 'MIS report', path: '/mis', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, modules: ['reports'], group: 'control' },
   { label: 'Master data', path: '/master', icon: Database, modules: ['master', 'agents', 'agreements'], group: 'control', also: ['/agreements', '/portal/agent', '/agents', '/customers'] },
   { label: 'People and Permissions', path: '/admin/users', icon: ShieldCheck, modules: ['users'], group: 'control', adminOnly: true, also: ['/hr', '/people'] },

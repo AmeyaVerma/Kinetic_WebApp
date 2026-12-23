@@ -7,7 +7,7 @@ import { loadKlCutoffAlerts } from './klCutoffs'
 import { daysInState, lastMoveGroup, lastMoveState, loadFleet } from './klFleet'
 import { daysLeft, loadAgents, loadAgreements } from './klAgency'
 import {
-  expiredCros, fleetByPort, nvIsOpen, nvoccWarnItems,
+  expiredCros, fleetByPort, nvIsOpen, nvoccWarnItems, teuOfType,
   type HomeBox, type HomeCro, type HomeNvBooking, type HomeStep, type NvWarn,
 } from './klHome'
 
@@ -22,12 +22,13 @@ export const todayIst = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia
 type RawBooking = {
   id: string; booking_ref: string | null; direction: string | null; etd: string | null; eta: string | null; created_at: string | null; booking_date: string | null
   cancelled: boolean | null; voided: boolean | null; workflow_status: string | null; hazmat_status: string | null; msds_path: string | null; pod: string | null
+  pol: string | null; booking_party_name: string | null; vessel_name: string | null; voyage_no: string | null; mbl_no: string | null; container_qty: number | null; container_type: string | null
 }
 
 /** NVOCC bookings (never test bookings) with their worked-out status, and the refs of open bookings whose CRO ran out unused. */
 export async function loadNvBookings(company: string | null): Promise<{ bookings: Load<HomeNvBooking[]>; expiredCroRefs: string[] }> {
   const today = todayIst()
-  let q = supabase.from('bookings').select('id, booking_ref, direction, etd, eta, created_at, booking_date, cancelled, voided, workflow_status, hazmat_status, msds_path, pod')
+  let q = supabase.from('bookings').select('id, booking_ref, direction, etd, eta, created_at, booking_date, cancelled, voided, workflow_status, hazmat_status, msds_path, pod, pol, booking_party_name, vessel_name, voyage_no, mbl_no, container_qty, container_type')
     .eq('module', 'nvocc').eq('is_test', false).order('created_at', { ascending: false }).limit(5000)
   if (company) q = q.eq('tenant_id', company)
   const { data, error } = await q
@@ -39,7 +40,8 @@ export async function loadNvBookings(company: string | null): Promise<{ bookings
       id: r.id, ref: r.booking_ref ?? '', direction: r.direction ?? '', status: st.map.get(r.id)?.status ?? r.workflow_status ?? 'Booked',
       // sweep 18 Dec: the booking's own date, so bookings loaded from the old software count in their month
       etd: r.etd, eta: r.eta, created: r.booking_date ?? r.created_at, cancelled: !!r.cancelled || !!r.voided,
-      haz: /^haz/i.test(hz), hasMsds: !!r.msds_path, pod: r.pod,
+      haz: /^haz/i.test(hz), hasMsds: !!r.msds_path, pod: r.pod, pol: r.pol, customer: r.booking_party_name ?? '', vessel: [r.vessel_name, r.voyage_no].filter(Boolean).join(' '), mbl: (r.mbl_no ?? '').trim(),
+      boxes: Number(r.container_qty) || 0, teu: (Number(r.container_qty) || 0) * teuOfType(r.container_type),
     }
   })
   // 007b: CROs past their valid-till date with no box picked up on them

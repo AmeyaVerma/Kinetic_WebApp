@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { readMnrBoxes } from '../../../lib/mnrBoxes'
+import { readAllBoxes, readMnrBoxes } from '../../../lib/mnrBoxes'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import type { MnrBox } from '../../../lib/rksMnr'
@@ -24,12 +24,12 @@ export function MnrReportsTab() {
   const today = todayIst()
   useEffect(() => {
     if (which === 'repairs' || boxes) return
-    void readMnrBoxes().then(({ data, error }) => {
+    void (which === 'empty' ? readAllBoxes() : readMnrBoxes()).then(({ data, error }) => {
       if (error) setErr(error.message)
       else setBoxes((data as MnrBox[]) ?? [])
     })
   }, [which, boxes])
-  const pick = (v: string) => { const n = new URLSearchParams(params); if (v !== 'pendency') n.set('r', v); else n.delete('r'); setParams(n, { replace: true }) }
+  const pick = (v: string) => { const n = new URLSearchParams(params); if (v !== 'pendency') n.set('r', v); else n.delete('r'); setBoxes(null); setParams(n, { replace: true }) }
   const picker = (
     <MnrSelect label="Report" strong value={which} onChange={(e) => pick(e.target.value)}>
       <option value="pendency">Pendency report</option><option value="empty">Empty offloading status</option><option value="repairs">Repairs report</option>

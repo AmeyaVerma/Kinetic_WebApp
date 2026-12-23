@@ -5,7 +5,7 @@
  * A choice of screens only: his Admin rights are unchanged, and switching the simple view off brings every page back.
  * A list of what is kept, so a staff page added later stays off by itself.
  */
-const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/help', '/my-settings', '/my-kyc']
+const KEPT = ['/company', '/mis', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/help', '/my-settings', '/my-kyc']
 /** Inside a kept page: matching bills and bank lines, splitting line bills, chasing certificates, Form 16A entry, quotations and rate cards. */
 const SHUT = ['/finance/zoho-bookings', '/finance/line-freight', '/finance/no-dues', '/finance/taxes', '/freight/quotations', '/freight/rate-cards']
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`)

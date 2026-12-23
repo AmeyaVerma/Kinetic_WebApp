@@ -244,6 +244,8 @@ export interface HomeNvBooking {
   hasMsds: boolean
   /** port of discharge, for the Arriving card (18 Dec) */
   pod?: string | null
+  /** 24 Dec, Home like RKS: who, where from, volume and what is missing */
+  customer?: string; pol?: string | null; vessel?: string; mbl?: string; boxes?: number; teu?: number
 }
 
 const CLOSED_STATUSES = new Set(['Closed', 'Cancelled', 'Void', 'Voided'])
@@ -256,7 +258,7 @@ export const nvIsOpen = (b: HomeNvBooking) => !b.cancelled && !CLOSED_STATUSES.h
 
 /** Sweep item 4: the Home cards open the NVOCC list showing the same bookings they count (?show=open|water|arriving). */
 export type NvHomeView = 'open' | 'water' | 'arriving'
-export const NV_HOME_VIEWS: Record<NvHomeView, string> = { open: 'Open bookings', water: 'On board', arriving: 'Arriving in 7 days' }
+export const NV_HOME_VIEWS: Record<NvHomeView, string> = { open: 'Open bookings', water: 'On board', arriving: 'Arriving, next 15 days' }
 export const isNvHomeView = (v: string | null): v is NvHomeView => v === 'open' || v === 'water' || v === 'arriving'
 export function nvInHomeView(view: NvHomeView, b: { status: string; cancelled: boolean; eta: string | null }, today: string): boolean {
   if (b.cancelled || CLOSED_STATUSES.has(b.status)) return false
@@ -264,16 +266,27 @@ export function nvInHomeView(view: NvHomeView, b: { status: string; cancelled: b
   if (view === 'water') return ON_WATER.has(b.status)
   if (ARRIVED_OR_LATER.has(b.status)) return false
   const e = day(b.eta)
-  return !!e && e >= today && e <= addDaysIso(today, 7)
+  return !!e && e >= today && e <= addDaysIso(today, NV_AHEAD_DAYS)
 }
 
 export interface NvCounts { open: number; madeThisMonth: number; onWater: number; arriving: number; etaMissing: number }
+
+/** Home and the lists look 15 days ahead, as at RKS (Siddharth, 23 Dec; ops/data AHEAD_DAYS). */
+export const NV_AHEAD_DAYS = 15
+/** 40 and 45 foot boxes are 2 TEU, 20 foot 1. */
+export const teuOfType = (t: string | null | undefined): number => (/(^|\D)(40|45)/.test(t ?? '') ? 2 : /(^|\D)20/.test(t ?? '') ? 1 : 0)
+/** Bookings and TEU of one month (YYYY-MM), by the booking's own date. */
+export const nvMonth = (rows: HomeNvBooking[], ym: string) => { const l = rows.filter((b) => !b.cancelled && day(b.created).startsWith(ym)); return { n: l.length, teu: l.reduce((t, b) => t + (b.teu ?? 0), 0) } }
+/** Sailing in the next 15 days: not on the water yet, ETD from today. */
+export const nvSailing = (b: HomeNvBooking, today: string) => nvIsOpen(b) && !ON_WATER.has(b.status) && !ARRIVED_OR_LATER.has(b.status) && day(b.etd) >= today && day(b.etd) <= addDaysIso(today, NV_AHEAD_DAYS)
+/** Every empty is back and the booking is still open: only closing is left. */
+export const nvToClose = (b: HomeNvBooking) => !b.cancelled && b.status === 'Empty returned'
 
 /** The NVOCC cards. Test bookings never reach here (the read leaves them out). */
 export function nvoccCounts(rows: HomeNvBooking[], today: string): NvCounts {
   const open = rows.filter(nvIsOpen)
   const month = today.slice(0, 7)
-  const end = addDaysIso(today, 7)
+  const end = addDaysIso(today, NV_AHEAD_DAYS)
   const before = open.filter((b) => !ARRIVED_OR_LATER.has(b.status))
   return {
     open: open.length,
@@ -285,13 +298,13 @@ export function nvoccCounts(rows: HomeNvBooking[], today: string): NvCounts {
 }
 
 /**
- * 006c / K-F59: the "Arriving in 7 days" card. While bookings have no ETA, "0" would be wrong, so the card says how many have none.
+ * 006c / K-F59: the Arriving card. While bookings have no ETA, "0" would be wrong, so the card says how many have none.
  * `value` null = show the words instead of a number.
  */
 export function arrivingCard(arriving: number, etaMissing: number): { value: number | null; note: string } {
   const none = `ETA not set on ${etaMissing} booking${etaMissing === 1 ? '' : 's'}`
   if (arriving === 0 && etaMissing > 0) return { value: null, note: none }
-  return { value: arriving, note: etaMissing > 0 ? `Port ETA within 7 days · ${none}` : 'Port ETA within 7 days' }
+  return { value: arriving, note: etaMissing > 0 ? `Port ETA within 15 days · ${none}` : 'Port ETA within 15 days' }
 }
 
 /** 007b: hazardous NVOCC bookings with no MSDS attached (Ameya: not blocked, reminded until it is attached). */

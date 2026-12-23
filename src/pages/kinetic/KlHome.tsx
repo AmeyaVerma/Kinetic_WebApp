@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, Skel } from '../../components/ops/ui'
+import { MoreRows } from '../../components/ui/rksCards'
+import { portShown } from '../../lib/portDisplay'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { useAccess } from '../../lib/access'
 import { useKlMoney } from '../../lib/klMoney'
@@ -29,6 +31,7 @@ export function useKlNvoccHome() {
   const company = useAuthStore((s) => s.activeCompanyId)
   const ready = admin || access.loaded
   const nvOk = admin || access.can('kbookings.nvocc_list.view')
+  const nvRead = nvOk || access.can('kb.shipment.view') || access.can('kb.overview.view') // the database's own rule (can_read_nvocc)
   const fleetOk = admin || access.can('kl.fleet.view')
   const dndOk = admin || access.can('kl.dnd.view') || sight.seesAmounts
   const canNew = admin || access.can('kbookings.nvocc_new.use')
@@ -43,8 +46,8 @@ export function useKlNvoccHome() {
   useEffect(() => {
     if (!ready) return
     let live = true
+    if (nvRead) void loadNvBookings(company).then((r) => { if (live) setBookings(r.bookings) }, (e) => { if (live) setBookings({ rows: [], missing: false, error: String(e) }) })
     if (nvOk) {
-      void loadNvBookings(company).then((r) => { if (live) setBookings(r.bookings) }, (e) => { if (live) setBookings({ rows: [], missing: false, error: String(e) }) })
       void loadHomeSteps().then((r) => { if (live) setSteps(r) })
       void loadKlCutoffAlerts(company).then((r) => { if (live) setCutoffs(r) }, (e) => { if (live) setCutoffs({ alerts: [], error: String(e) }) })
     }
@@ -54,7 +57,7 @@ export function useKlNvoccHome() {
     }
     if (dndOk) void loadDndBoard(false).then((r) => { if (live) setDnd(r) })
     return () => { live = false }
-  }, [ready, nvOk, fleetOk, dndOk, company])
+  }, [ready, nvOk, nvRead, fleetOk, dndOk, company])
 
   const today = todayIst()
   const nv = useMemo(() => (bookings ? nvoccCounts(bookings.rows, today) : null), [bookings, today])
@@ -75,7 +78,7 @@ export function useKlNvoccHome() {
   const counts = useMemo(() => stepCounts(openSteps), [openSteps])
   const myDay: MyDayExtraRow[] | null = useMemo(() => (!nvOk ? [] : !steps || (!bookings && !steps.missing) ? null : steps.missing ? [] : nvoccMyDay(openSteps, today)), [nvOk, steps, bookings, openSteps, today])
 
-  return { ready, admin, nvOk, fleetOk, dndOk, canNew, seesAmounts: sight.seesAmounts, today, bookings, nv, arriving, boxes, bc, ports, dnd, running, unbilled, ending, steps, counts, myDay, cutoffs }
+  return { ready, admin, nvOk, nvRead, fleetOk, dndOk, canNew, seesAmounts: sight.seesAmounts, today, bookings, nv, arriving, boxes, bc, ports, dnd, running, unbilled, ending, steps, counts, myDay, cutoffs }
 }
 export type KlNvoccHome = ReturnType<typeof useKlNvoccHome>
 
@@ -84,12 +87,12 @@ export function NvStepsCard({ h }: { h: KlNvoccHome }) {
   const { steps, counts } = h
   const max = Math.max(1, ...counts.map((x) => x.n))
   return (
-    <Card title="NVOCC bookings by step" right={<Link to="/nvocc?show=open" className="ops-link text-[12px]">Open list</Link>}>
+    <Card title="NVOCC steps waiting" right={<Link to="/nvocc?show=open" className="ops-link text-[12px]">Open list</Link>}>
       {steps?.missing ? <div className="p-4"><NotSwitchedOn what="Bookings by step" file="1012" /></div>
         : !steps ? <div className="space-y-3 p-4"><Skel h={20} /><Skel h={20} /><Skel h={20} /></div>
           : (
             <div className="space-y-2.5 px-4 py-3">
-              {counts.map((c) => (
+              {counts.filter((c) => c.n > 0).map((c) => (
                 <div key={c.key} className="flex items-center gap-3">
                   <span className="w-48 shrink-0 truncate text-[13px] text-text-2">{c.label}</span>
                   <span className="ops-bar-track flex-1"><span className="ops-bar-fill block" style={{ width: `${(c.n / max) * 100}%` }} /></span>
@@ -120,7 +123,7 @@ export function FleetByPortCard({ h }: { h: KlNvoccHome }) {
                 <tbody>
                   {ports.map((p) => (
                     <tr key={p.port} className="border-t border-border">
-                      <td className="px-4 py-2 text-text">{p.port}</td>
+                      <td className="px-4 py-2 text-text">{portShown(p.port)}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-text">{p.available}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-text">{p.outOrLoaded}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-text">{p.mnr}</td>
@@ -141,6 +144,7 @@ export function FleetByPortCard({ h }: { h: KlNvoccHome }) {
  * Missed first, then soonest. Each row opens the booking on its Containers tab.
  */
 export function CutoffsCard({ h }: { h: KlNvoccHome }) {
+  const [all, setAll] = useState(false)
   const c = h.cutoffs
   const rows = c ? [...c.alerts].sort((a, b) => (a.stage === 'missed' ? 0 : 1) - (b.stage === 'missed' ? 0 : 1) || Date.parse(a.due) - Date.parse(b.due)) : null
   return (
@@ -149,7 +153,7 @@ export function CutoffsCard({ h }: { h: KlNvoccHome }) {
         : rows.length === 0 ? <p className="ops-muted px-4 py-6 text-center">No cut-off in the next 3 days is waiting on SI, VGM or gate-in.</p>
           : (
             <ul data-testid="kl-home-cutoffs" className="divide-y divide-border">
-              {rows.slice(0, 8).map((a) => (
+              {(all ? rows : rows.slice(0, 5)).map((a) => (
                 <li key={a.key}>
                   <Link to={`/nvocc/${encodeURIComponent(a.ref || a.bookingId)}?tab=container`} className="flex items-start gap-3 px-4 py-2.5 hover:bg-surface-2">
                     <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.stage === 'missed' || a.stage === 'd1' ? 'bg-red-500' : 'bg-amber-500'}`} />
@@ -160,7 +164,7 @@ export function CutoffsCard({ h }: { h: KlNvoccHome }) {
                   </Link>
                 </li>
               ))}
-              {rows.length > 8 && <li className="px-4 py-2 text-[12px] text-text-muted">{rows.length - 8} more in the warnings bell</li>}
+              <li className="px-4 pb-2 empty:hidden"><MoreRows n={rows.length} max={5} all={all} onToggle={() => setAll((v) => !v)} /></li>
             </ul>
           )}
       {c?.error && <p className="ops-err px-4 pb-3">Could not read the cut-offs: {c.error}</p>}

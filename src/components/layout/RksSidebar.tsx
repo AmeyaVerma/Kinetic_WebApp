@@ -4,7 +4,7 @@ import { useDismiss } from '../../lib/useDismiss'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Download, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
-import { NAV_ITEMS, navShownFor, simpleNav, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, type KlNavItem } from './nav'
+import { NAV_ITEMS, navShownFor, simpleKlNav, simpleNav, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, type KlNavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -14,7 +14,6 @@ import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
 import { useSimpleView } from '../../lib/simpleView'
-import { simplePageOpen } from '../../lib/simplePages'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
 const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
@@ -115,7 +114,7 @@ export function useKlNav() {
   const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
   // Access plan (22 Dec): Kinetic simple view (Capt. Khurana): data pages only, as at RKS (lib/simplePages.ts)
   const simple = useSimpleView()
-  const klShown = simple ? klVisible.filter((i) => simplePageOpen(i.path, '/invoice-approvals')) : klVisible
+  const klShown = simple ? simpleKlNav(klVisible) : klVisible
   return { ...nav, isKl, klVisible: klShown }
 }
 

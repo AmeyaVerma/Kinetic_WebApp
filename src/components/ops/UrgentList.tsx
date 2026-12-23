@@ -12,7 +12,9 @@ export function Pill({ tone = 'muted', children }: { tone?: 'ok' | 'warn' | 'dan
   return <span className={`inline-block whitespace-nowrap rounded-badge px-2 py-0.5 text-[12px] font-semibold ${c}`}>{children}</span>
 }
 
-export const Ref = ({ id, r }: { id: string | null; r: string }) => (id && r ? <Link className={link} to={`/freight/${id}`}>{r}</Link> : <span className="text-text-muted">{r || 'Not linked'}</span>)
+/** Freight bookings open by id, Kinetic NVOCC bookings by number. */
+export const bookingPath = (id: string, ref: string) => (/^KLNVO/i.test(ref) ? `/nvocc/${encodeURIComponent(ref)}` : `/freight/${id}`)
+export const Ref = ({ id, r }: { id: string | null; r: string }) => (id && r ? <Link className={link} to={bookingPath(id, r)}>{r}</Link> : <span className="text-text-muted">{r || 'Not linked'}</span>)
 const whenWords = (n: number) => (n < 0 ? `${plural(-n, 'day')} late` : n === 0 ? 'Today' : `In ${plural(n, 'day')}`)
 /** What is due within 5 days or already late, by kind; each opens to its bookings. */
 export function UrgentList({ urgent, open }: { urgent: Urgent[]; open?: boolean }) {

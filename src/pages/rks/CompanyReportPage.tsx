@@ -12,6 +12,7 @@ import { useCompanyReport } from '../../components/ops/useCompanyReport'
 import { fmtDay, plural } from '../../components/ops/format'
 import { useIsAdmin } from '../../components/rks-booking/ui'
 import { companyKindOf } from '../../lib/companyKind'
+import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
@@ -57,7 +58,7 @@ function List<T extends { id: string }>({ rows, cols, empty, max = 10, testId }:
 const Party = ({ s }: { s: Ship }) => <><span className="block font-medium">{s.customer || '—'}</span>{s.shipper && <span className={`block ${muted}`}>Shipper: {s.shipper}</span>}</>
 const stageTone: Record<Stage, 'accent' | 'warn' | 'ok' | 'muted'> = { pipeline: 'muted', ongoing: 'accent', arrived: 'warn', closed: 'ok' }
 const StagePill = ({ s }: { s: Ship }) => <><Pill tone={stageTone[s.stage]}>{STAGE_WORD[s.stage]}</Pill>{s.byDate && <span className="mt-0.5 block text-[12px] text-danger">{s.stage === 'arrived' ? 'By ETA, arrival not entered' : 'By ETD, sailing not entered'}</span>}{s.hold && <span className="mt-0.5 block text-[12px] text-danger">On hold</span>}</>
-const Paid = ({ s }: { s: Ship }) => (s.owed > 0 ? <span className="font-semibold text-danger">{inrShort(s.owed)}</span> : s.invoiced ? <span className="text-ok">Paid</span> : <span className="text-text-muted">Not invoiced</span>)
+const Paid = ({ s }: { s: Ship }) => (s.owed > 0 ? <span className="font-semibold text-danger">{inrShort(s.owed)}</span> : s.payUnknown ? <span className="text-text-muted">Old ERP, not entered</span> : s.invoiced ? <span className="text-ok">Paid</span> : <span className="text-text-muted">Not invoiced</span>)
 
 function Chips<T extends string>({ value, items, onPick, label }: { value: T; items: { v: T; label: string; n?: number }[]; onPick: (v: T) => void; label: string }) {
   return <div role="group" aria-label={label} className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">{items.map((i) => (
@@ -115,9 +116,9 @@ function Overview({ r, ym }: { r: Report; ym: string }) {
         </Card>
         <Card title="Firm and pre-bookings" right={<Link className="ops-link" to="/company?tab=ships&stage=pipeline">Full report</Link>}>
           <Lines rows={[
-            { k: 'f', label: 'Firm', sub: "Line's booking no. received, not sailed", v: pipe.length - pre.length, to: '/company?tab=ships&stage=firm' },
-            { k: 'p', label: 'Pre-bookings', sub: "Line's booking no. not received", v: pre.length, tone: pre.length ? 'danger' : undefined, to: '/company?tab=ships&stage=pre' },
-            ...(gone ? [{ k: 'g', label: 'Sailed or arrived, booking no. still missing', v: gone, tone: 'danger' as const }] : []),
+            { k: 'f', label: 'Firm', sub: r.kl ? 'Vessel or booking no. in, not sailed' : "Line's booking no. received, not sailed", v: pipe.length - pre.length, to: '/company?tab=ships&stage=firm' },
+            { k: 'p', label: 'Pre-bookings', sub: r.kl ? 'No vessel or booking no. yet' : "Line's booking no. not received", v: pre.length, tone: pre.length ? 'danger' : undefined, to: '/company?tab=ships&stage=pre' },
+            ...(gone ? [{ k: 'g', label: r.kl ? 'Sailed or arrived, vessel or booking no. missing' : 'Sailed or arrived, booking no. still missing', v: gone, tone: 'danger' as const }] : []),
           ]} />
         </Card>
       </div>
@@ -139,7 +140,7 @@ function Overview({ r, ym }: { r: Report; ym: string }) {
           { k: 'x', label: 'DO released', v: here.filter((s) => s.doOut).length, tone: 'ok', to: go('bldo') },
         ]} />
       </Card>
-      <Card className="lg:col-span-2" title="Import containers right now" right={more('boxes')}><BoxStrip c={c} /></Card>
+      <Card className="lg:col-span-2" title={r.kl ? 'Containers right now' : 'Import containers right now'} right={more('boxes')}><BoxStrip c={c} /></Card>
     </div>
   )
 }
@@ -165,12 +166,12 @@ function Shipments({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: 
       <List testId="ship-rows" rows={rows} empty="No shipment here." cols={[
         { h: 'Booking', cell: (s) => <><Ref id={s.id} r={s.ref} /><span className={`block ${muted}`}>{s.type}</span></> },
         { h: 'Customer', cell: (s) => <Party s={s} /> },
-        { h: 'Route', cell: (s) => <><span className="block">{s.pol || '—'} to {s.pod_name}</span>{s.type === 'Import' && s.dest !== s.pod_name && <span className={`block ${s.destKind === 'none' ? 'text-[12.5px] text-danger' : muted}`}>{s.dest}</span>}</> },
+        { h: 'Route', cell: (s) => <><span className="block">{s.pol || '—'} to {s.pod_name}</span>{(s.type === 'Import' || s.nv) && s.dest !== s.pod_name && <span className={`block ${s.destKind === 'none' ? 'text-[12.5px] text-danger' : muted}`}>{s.dest}</span>}</> },
         { h: 'Containers', right: true, cell: (s) => <>{s.n}{s.size ? <span className={`block ${muted}`}>{s.size}</span> : null}</> },
-        { h: 'Line', cell: (s) => <><span className="block">{s.line || '—'}</span><span className={`block ${s.firm ? muted : 'text-[12.5px] text-danger'}`}>{s.line_no ?? 'No booking no.'}</span></> },
+        { h: r.kl ? 'Line or vessel' : 'Line', cell: (s) => <>{!s.nv && <span className="block">{s.line || '—'}</span>}<span className={`block ${s.firm ? muted : 'text-[12.5px] text-danger'}`}>{s.nv ? s.vessel ?? 'No vessel yet' : s.line_no ?? 'No booking no.'}</span></> },
         { h: 'ETD', wide: true, cell: (s) => <span className="whitespace-nowrap">{day(s.etd)}</span> },
         { h: 'ETA', cell: (s) => <span className="whitespace-nowrap">{day(s.eta)}</span> },
-        { h: 'Status', side: true, cell: (s) => <StagePill s={s} /> },
+        { h: 'Status', side: true, cell: (s) => <><StagePill s={s} />{s.toClose && <span className="mt-0.5 block text-[12px] text-danger">Empties back, to be closed</span>}</> },
         { h: 'Payment', cell: (s) => <Paid s={s} /> },
       ]} />
     </Card>
@@ -332,7 +333,7 @@ function Containers({ r }: { r: Report }) {
   const [k, setK] = useState<BoxState>('pod')
   const rows = (boxes.find((b) => b.k === k)?.l ?? []).map((x) => ({ ...x, id: x.s.id }))
   return <div className="space-y-3">
-    <Card title="Import containers right now"><BoxStrip c={c} />
+    <Card title={r.kl ? 'Containers right now' : 'Import containers right now'}><BoxStrip c={c} />
       <div className="border-t border-border px-5 pb-2 pt-3"><Chips label="Containers" value={k} onPick={setK} items={boxes.map((b) => ({ v: b.k, label: BOX_WORD[b.k], n: c[b.k] ?? 0 }))} /></div>
       <List key={k} rows={rows} empty="No container is here right now." cols={[
         { h: 'Booking', cell: (x) => <Ref id={x.s.id} r={x.s.ref} /> }, { h: 'Customer', cell: (x) => <Party s={x.s} /> }, { h: 'Line', cell: (x) => x.s.line || '—' }, { h: 'Going to', cell: (x) => x.s.dest }, { h: 'ETA', cell: (x) => day(x.s.eta) },
@@ -344,15 +345,27 @@ function Containers({ r }: { r: Report }) {
   </div>
 }
 
+/** What Kinetic's money figures cannot say yet, in plain words, above them (24 Dec): nothing unknown is shown as owed or as zero. */
+export function KineticNotes({ r, money }: { r: Report; money: boolean }) {
+  if (!r.kl) return null
+  const old = r.old.filter((i) => i.kind === 'Tax Invoice'), close = r.open.filter((s) => s.toClose), noZoho = !r.data.zinv.length && !r.data.zbills.length && !(r.data.bkbills ?? []).length
+  const notes = [
+    ...(money && old.length ? [`${plural(old.length, 'tax invoice')} of ${inrShort(old.reduce((a, i) => a + Number(i.inr ?? i.total), 0))} came from the old ERP without a paid status, so ${old.length === 1 ? 'it is' : 'they are'} not counted as money to receive.`] : []),
+    ...(money && noZoho ? ["Kinetic's Zoho is not connected yet, so line and vendor bills to pay are not here."] : []),
+    ...(!money && close.length ? [`${plural(close.length, 'booking')} ${close.length === 1 ? 'has' : 'have'} every empty back and only need closing.`] : []),
+  ]
+  return notes.length ? <div className="rounded-card border border-border bg-surface px-5 py-3 text-[13px] text-text" data-testid="kl-report-notes">{notes.map((n) => <p key={n}>{n}</p>)}</div> : null
+}
+
 export function CompanyReportPage() {
-  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks'), admin = useIsAdmin() && rks
+  const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? ''), admin = useIsAdmin() && ['rks', 'kinetic'].includes(companyKindOf(company)), logo = useCompanyBrand().logoUrl
   const [sp, setSp] = useSearchParams()
   const r = useCompanyReport(admin), [msg, setMsg] = useState('')
   if (!admin) return <Navigate to="/home" replace />
   const tab = (TABS.some((t) => t.id === sp.get('tab')) ? sp.get('tab') : 'all') as Tab
   const set = (k: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [a, b] of Object.entries(k)) if (b === null) n.delete(a); else n.set(a, b); setSp(n, { replace: true }) }
   const pick = (t: Tab) => setSp(t === 'all' ? {} : { tab: t })
-  const save: Save = (title, cols, rows) => { void downloadXlsx({ title, ...sheetBrand('RKS Global Logistics'), heading: [title, `As on ${r ? fmtDay(r.today) : ''}`], noGroups: true, cols: cols.map((label) => ({ label, group: 'Report' })), rows: rows.map((x) => x.map((v) => (v === null || v === undefined || v === '—' ? '' : String(v)))) }, `RKS ${title} ${r?.today ?? ''}.xlsx`).then(setMsg) }
+  const save: Save = (title, cols, rows) => { void downloadXlsx({ title, ...sheetBrand(company, logo), heading: [title, `As on ${r ? fmtDay(r.today) : ''}`], noGroups: true, cols: cols.map((label) => ({ label, group: 'Report' })), rows: rows.map((x) => x.map((v) => (v === null || v === undefined || v === '—' ? '' : String(v)))) }, `RKS ${title} ${r?.today ?? ''}.xlsx`).then(setMsg) }
   const st = (s: Stage) => r?.ships.filter((x) => x.stage === s) ?? []
   const fig = (s: Stage, note: string) => ({ label: STAGE_WORD[s], value: r ? st(s).length : undefined, note: r ? `${note} · ${plural(boxesOf(st(s)), 'container')}` : undefined, to: `/company?tab=ships&stage=${s}` })
   const ym = /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : r?.today.slice(0, 7) ?? ''
@@ -360,6 +373,7 @@ export function CompanyReportPage() {
     <OpsPage title="Company report" sub={r ? `As on ${fmtDay(r.today)}` : undefined}>
       <InHero><HeroFigures testId="company-stages" items={[fig('pipeline', 'going to sail'), fig('ongoing', 'sailed'), fig('arrived', 'at POD or beyond'), fig('closed', 'DO out, empties back, paid')]} /></InHero>
       <Tabs tabs={TABS} value={tab} onChange={pick} />
+      {r && <KineticNotes r={r} money={['all', 'money', 'funds', 'profit', 'month'].includes(tab)} />}
       {msg && <p role="alert" className="text-[13px] text-danger">{msg}</p>}
       {r === null ? <Card><p className="px-5 py-6 text-[13px] text-text">The report could not be read just now. Reload to try again.</p></Card>
         : r === undefined ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>

@@ -17,15 +17,18 @@ assert.deepEqual(KL_NAV_GROUPS.map((g) => g.key), ['main', 'sales', 'nvocc', 'ff
 assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['main', '/home', 'Home'],
   ['sales', '/enquiries', 'Enquiries'],
-  ['nvocc', '/nvocc', 'NVOCC bookings'],
+  ['nvocc', '/nvocc', 'NVOCC'],
   ['nvocc', '/fleet', 'Fleet'],
-  ['nvocc', '/free-days', 'Free days & M&R'],
+  ['nvocc', '/free-days', 'MNR'],
   ['nvocc', '/documents', 'Documents'],
-  ['ff', '/freight', 'Freight forwarding'],
+  ['ff', '/freight', 'Freight'],
   ['finance', '/finance', 'Finance'],
   ['finance', '/accounts', 'Invoicing'],
+  ['finance', '/invoice-approvals', 'Invoice approvals'],
   ['finance', '/soa', 'SOA & settlement'],
   ['control', '/approvals', 'Approvals'],
+  ['control', '/company', 'Company report'],
+  ['control', '/mis', 'MIS report'],
   ['control', '/reports', 'Reports'],
   ['control', '/master', 'Master data'],
   ['control', '/admin/users', 'People and Permissions'],
@@ -34,7 +37,7 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
 // grouped items are contiguous, in group order, so the rail reads top to bottom as listed
 const order = KL_NAV_GROUPS.map((g) => g.key)
 assert.ok(KL_NAV.every((it, i) => i === 0 || order.indexOf(KL_NAV[i - 1].group) <= order.indexOf(it.group)), 'groups out of order'); ok('items sit in group order')
-assert.ok(KL_NAV.length <= 17, 'too many rail items'); ok(`rail has ${KL_NAV.length} items (no scrolling at 992 px)`)
+assert.ok(KL_NAV.length <= 18, 'too many rail items'); ok(`rail has ${KL_NAV.length} items (no scrolling at 992 px)`)
 assert.equal(new Set(KL_NAV.map((i) => i.path)).size, KL_NAV.length); ok('no duplicate paths')
 assert.equal(KL_NAV_GROUPS.find((g) => g.key === 'ff').title, undefined); ok('one-item Freight forwarding group has no heading repeating its item')
 for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admin/database', '/help', '/requests', '/hr', '/agreements', '/portal/agent', '/dnd', '/mnr', '/mnr-tracking', '/bl', '/do'])
@@ -42,7 +45,7 @@ for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admi
 ok('folded pages and RKS off-rail pages are not rail items')
 
 // ── Admin only (row 003c) ──
-assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/enquiries', '/soa', '/admin/users']); ok('Enquiries, SOA & settlement and People and Permissions are Admin only on the rail')
+assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/enquiries', '/invoice-approvals', '/soa', '/company', '/mis', '/admin/users']); ok('Enquiries, the MD\'s reports, SOA & settlement and People and Permissions are Admin only on the rail')
 for (const p of ['/soa', '/admin/users', '/hr', '/agreements', '/people', '/enquiries']) assert.ok(KL_ADMIN_ONLY_PATHS.includes(p), p)
 ok('SOA, People and Permissions, HR, Agency agreements, person pages and Enquiries are guarded Admin only')
 
@@ -62,6 +65,8 @@ assert.deepEqual(rksRail, [
   ['main', '/home', 'Home', false], ['main', '/freight', 'Bookings', false], ['main', '/mnr-tracking', 'MNR', false],
   ['sales', '/enquiries', 'Enquiries', true],
   ['finance', '/finance', 'Finance', true], ['finance', '/accounts', 'Invoicing', false], ['finance', '/soa', 'SOA', false],
+  ['control', '/company', 'Company report'],
+  ['control', '/mis', 'MIS report'],
   ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/hr', 'HR', false], ['control', '/admin/users', 'Permissions', false], ['control', '/settings', 'Settings', false],
 ]); ok('RKS rail list (12 items in 4 groups, Enquiries under Sales since RKS change 6; HR below Master data and People and Permissions renamed Permissions, 19 Dec)')
 assert.equal(NAV_ITEMS.length, 19); ok('shared NAV_ITEMS list: 19 entries (Enquiries added by RKS change 6, HR for RKS 19 Dec) (the 10 Kinetic-only ones went 18 Dec; Kinetic uses KL_NAV)')

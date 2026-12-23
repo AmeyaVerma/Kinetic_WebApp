@@ -6,6 +6,7 @@ import { containerBreakdown } from './containerLabel'
  * From SQL 1241 a booking with no container rows comes back as one row with container_id null: it shows as "No containers added".
  */
 export interface MnrBox {
+  /** A Kinetic NVOCC booking's box (SQL 3140, kl_mnr_boxes); ff_id is then the NVOCC booking's id. */ nv?: boolean; do_released_on?: string | null
   ff_id: string; ref: string; booking_type: 'Import' | 'Export'; customer: string | null; shipper: string | null; line_name: string | null
   pol: string | null; pod: string | null; cfs_name: string | null
   /** SQL 1241: what the booking itself says was booked (number_of_containers, size_of_container, container_type). Absent before 1241. */
