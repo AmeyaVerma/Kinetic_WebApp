@@ -15,14 +15,18 @@ export interface CrBox { s: D; dis: D; out: D; cin: D; fin: D; fout: D; drop: D;
 export interface CrBooking {
   id: string; ref: string; type: 'Import' | 'Export'; customer: D; shipper: D; consignee: D; line: D; line_no: D; pol: D; pod: D; fpod: D; inland: boolean; cfs: D; cha: D; vessel: D; hbl: D; mbl: D
   etd: D; eta: D; fpod_eta: D; n: number; size: D; hold: boolean; closed: boolean; closed_on: D; created: string; do_valid: D; actual: D; t: Record<string, string>; boxes: CrBox[]
+  /** freight terms on the MBL and HBL, and the rates per container type (ocean freight only; buy, rebate and payable to line serve the agent's SOA) */
+  mbl_t?: D; hbl_t?: D; rates?: { t: D; cur: D; buy: number | null; sell: number | null; line: number | null }[]
 }
 export interface CrInvoice {
   id: string; ff: D; no: string; kind: string; party: D; date: D; due: D; cur: string; total: number; inr: number | null; got: number; got_on: D; paid: boolean; status: D
   zoho: boolean; zbal: number | null; zst: D; bank: boolean; buys: number
+  /** without GST, in INR; its ocean freight part without and with GST */ net?: number | null; fr?: number; frg?: number
 }
 export interface CrZoho { id: string; no: string; ref: D; party: D; date: D; due: D; cur: string; bal: number; inr: number; ff?: D }
-export interface CrBuy { id: string; ff: D; kind: string; vendor: D; no: D; file: D; at: string; sales: number; bill: D; paid: boolean; /** the Zoho bill with this invoice's number, linked or not */ zb: { id: string; no: string; status: string; inr: number } | null }
-export interface CrData { bookings: CrBooking[]; invoices: CrInvoice[]; zinv: CrZoho[]; zbills: CrZoho[]; buys: CrBuy[] }
+export interface CrBuy { id: string; ff: D; kind: string; vendor: D; no: D; file: D; at: string; sales: number; bill: D; paid: boolean; /** the Zoho bill with this invoice's number, linked or not */ zb: CrBill | null }
+export interface CrBill { id: string; ff?: D; no: string; status: string; inr: number; bal?: number; net?: number | null; txt?: D; date?: D }
+export interface CrData { bookings: CrBooking[]; invoices: CrInvoice[]; zinv: CrZoho[]; zbills: CrZoho[]; buys: CrBuy[]; /** Zoho bills already on a booking */ bkbills?: CrBill[]; /** INR per USD, latest */ fx?: number | null }
 
 export type Stage = 'pipeline' | 'ongoing' | 'arrived' | 'closed'
 export const STAGE_WORD: Record<Stage, string> = { pipeline: 'Pipeline', ongoing: 'Ongoing', arrived: 'Arrived', closed: 'Closed' }
@@ -134,7 +138,7 @@ export function buildReport(d: CrData, today: string) {
     return { ...u, rows, sub: [sum ? inrShort(sum) : '', over ? `${over} ${word}` : '', rows.length - over ? `${rows.length - over} in the next 5 days` : ''].filter(Boolean).join(', ') }
   })
 
-  return { today, ships, open, receivable, payable, linePending, gaps, urgent, invoices: live }
+  return { today, data: d, ships, open, receivable, payable, linePending, gaps, urgent, invoices: live }
 }
 export const URGENT_DAYS = 5
 export interface Urgent { key: string; title: string; sub: string; tab: 'money' | 'bldo' | 'ships'; rows: { id: string; ref: string; party: string; days: number; note: string }[] }

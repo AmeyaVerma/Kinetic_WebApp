@@ -1,3 +1,4 @@
+import { LinkSuggestionsCard, useLinkSuggestions } from '../finance/LinkSuggestions'
 import { Siren } from 'lucide-react'
 import { boxesOf, type Report } from '../../lib/companyReport'
 import { UrgentList } from './UrgentList'
@@ -89,6 +90,7 @@ export function RksAdminHome(p: {
   const toMake = useSalesYetToMake()
   // Siddharth, 23 Dec: Capt. Khurana's Home reads his Company report: ongoing (sailed) bookings, and what is due in 5 days or late
   const report = useCompanyReport(simple && !p.kl)
+  const links = useLinkSuggestions(!p.cards.admin && !p.kl)
   const makesSales = useAccess().can('acc.invoice.create.use') // Admins and Accounts; others keep the card in its section below
   const invoiceTodo = freightDue === undefined || toApprove === undefined ? undefined : simpleTodo(toApprove ?? 0, []) // late freight invoices stand in their own card below
   const odexDue = useOdexFiling(show('odex'))
@@ -172,6 +174,8 @@ export function RksAdminHome(p: {
       {mineSent && <MyApprovalsCard rows={awaiting!} />}
       {/* Siddharth, 23 Dec: for Sudarshan, himself, Capt. Khurana and Seema, at the top while a line or vendor invoice has no sales invoice */}
       {makesSales && !!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
+      {/* Siddharth, 24 Dec: bank payments and Zoho bills to link, on Sudarshan's Home; the database gives it only to people who may link */}
+      {links.rows !== null && <LinkSuggestionsCard rows={links.rows} reload={links.load} />}
       {p.kl?.lead}
 
       {(todoOn || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${!show('week') ? '' : todoOn ? 'md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]' : freightTop ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
