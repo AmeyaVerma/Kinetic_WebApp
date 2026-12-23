@@ -1,3 +1,4 @@
+import { withWish } from '../../lib/season'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
@@ -33,7 +34,7 @@ const greeting = () => {
   const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()))
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
-const todayLong = () => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
+const todayLong = () => withWish(new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date()))
 
 /** The freight forwarding half: the RKS Home's own loaders. Staff read the free-days list without any money column (0611). */
 function useFfHome(admin: boolean) {
