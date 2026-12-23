@@ -18,7 +18,7 @@ import { HomeSection } from './HomeSections'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 import { OdexFilingCard, useOdexFiling } from './OdexFiling'
 import { JobOrdersCard, useJobOrders } from './JobOrders'
-import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
+import { EmptyOffloadCard, useEmptyOffload } from './EmptyOffload'
 import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
 import type { HomeCards } from './homeCards'
 import { useSimpleView } from '../../lib/simpleView'
@@ -233,8 +233,9 @@ export function RksAdminHome(p: {
         show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },
         show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'CFS import'), node: <JobOrdersCard data={jobOrders} /> },
       ]} />
-      <EmptyOffloadHome data={offload} to={simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} />
       <HomeSection id="boxes" title="Containers" parts={[
+        offload !== null && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null,
+          node: <EmptyOffloadCard data={offload} to={simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} /> },
         show('containers') && { key: 'containers', node: <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
           <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} out with no free days set.` : undefined} />
         </Card> },

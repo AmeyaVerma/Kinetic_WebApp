@@ -6,7 +6,7 @@ import { Check, ChevronDown } from 'lucide-react'
  * Home cards by job (Siddharth, 22 Dec: "the cards are very messed up", for everyone): each block has a heading and only its own cards, in the
  * same order for every login. A card with nothing pending is one short line at the foot of its block (`done`); a block with nothing is not drawn.
  */
-export interface HomePart { key: string; node: ReactNode; /** how many are pending: shown on the folded heading on a phone */ n?: number; /** set when nothing is pending: the line shown in place of the card */ done?: { text: string; note?: string; to?: string } | null }
+export interface HomePart { key: string; node: ReactNode; /** a table that needs the whole row */ wide?: boolean; /** how many are pending: shown on the folded heading on a phone */ n?: number; /** set when nothing is pending: the line shown in place of the card */ done?: { text: string; note?: string; to?: string } | null }
 
 const FOLD_KEY = 'kl-home-open'
 const readOpen = (): string[] => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]') as string[] } catch { return [] } }
@@ -49,7 +49,8 @@ export function HomeSection({ id, title, note, parts }: { id: string; title: str
   if (!all.length) return null
   const open = all.filter((p) => !p.done)
   const done = all.filter((p) => p.done)
-  const cols = open.length <= 1 ? 'grid-cols-1' : open.length === 2 || open.length === 4 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+  const narrow = open.filter((p) => !p.wide).length
+  const cols = narrow <= 1 ? 'grid-cols-1' : narrow === 2 || narrow === 4 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
   return (
     <section aria-labelledby={`home-sec-${id}`} data-testid={`home-sec-${id}`} className="min-w-0">
       <FoldHead id={id} title={title} n={open.reduce((t, p) => t + (p.n ?? 0), 0)} open={shown} toggle={toggle} />
@@ -58,7 +59,7 @@ export function HomeSection({ id, title, note, parts }: { id: string; title: str
         {note && <span className="text-[12.5px] text-text-muted">{note}</span>}
       </div>
       <div id={`home-body-${id}`} className={shown ? 'max-md:pt-3' : 'max-md:hidden'}>
-      {open.length > 0 && <div className={`m-stagger grid gap-3 ${cols}`}>{open.map((p) => <div key={p.key} className="flex min-w-0 flex-col gap-3">{p.node}</div>)}</div>}
+      {open.length > 0 && <div className={`m-stagger grid gap-3 ${cols}`}>{open.map((p) => <div key={p.key} className={`flex min-w-0 flex-col gap-3 ${p.wide ? 'col-span-full' : ''}`}>{p.node}</div>)}</div>}
       {done.length > 0 && (
         <ul className={`flex flex-wrap gap-x-5 gap-y-1 px-1 text-[13px] text-text-muted ${open.length ? 'mt-2.5' : ''}`}>
           {done.map((p) => (

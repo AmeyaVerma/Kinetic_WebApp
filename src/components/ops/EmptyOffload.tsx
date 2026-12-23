@@ -10,7 +10,7 @@ import { fmtDay, plural, todayIso } from './format'
 import { MnrButton, MnrEmpty, MnrPanel, MnrToolbar } from '../rks-booking/mnrUi'
 import { PhoneFold } from './HomeSections'
 
-/** Empty offloading status (Siddharth, 23 Dec): on every RKS Home, on Capt. Khurana's MNR page and in Reports > MNR. Rules in lib/emptyOffload.ts. */
+/** Empty offloading status (Siddharth, 23 Dec): in the Containers section of every RKS Home, on the MNR page (Capt. Khurana's too) and in Reports > MNR. Rules in lib/emptyOffload.ts. */
 export function useEmptyOffload(enabled = true): Offload | null | undefined {
   const [data, setData] = useState<Offload | null | undefined>(undefined)
   useEffect(() => {
@@ -74,14 +74,21 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
   )
 }
 
-/** Home: the whole table, folded under its name on a phone. Hidden where this person cannot read the containers. */
+/** The table as a card: Home > Containers and the MNR page. */
+export function EmptyOffloadCard({ data, to }: { data: Offload | undefined; to?: string }) {
+  return (
+    <Card title="Empty offloading status" right={to ? <Link className="ops-link" to={to}>Report</Link> : undefined}>
+      {data ? <EmptyOffloadTable data={data} /> : <div className="p-4" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>}
+    </Card>
+  )
+}
+
+/** The staff Home and the MNR page: folded under its name on a phone. Hidden where this person cannot read the containers. */
 export function EmptyOffloadHome({ data, to }: { data: Offload | null | undefined; to?: string }) {
   if (data === null) return null
   return (
     <PhoneFold id="offload" title="Empty offloading status" n={data?.rows.length}>
-      <Card title="Empty offloading status" right={to ? <Link className="ops-link" to={to}>Report</Link> : undefined}>
-        {data ? <EmptyOffloadTable data={data} /> : <div className="p-4" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>}
-      </Card>
+      <EmptyOffloadCard data={data} to={to} />
     </PhoneFold>
   )
 }
