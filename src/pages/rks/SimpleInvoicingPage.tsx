@@ -17,6 +17,7 @@ import { Loading } from '../../components/ui/Loading'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { InvoicePdfView } from '../../components/invoicing/InvoicePdfView'
+import { useWideReview } from './useWideReview'
 import { ApprovalRow, InvoiceApprovalsPage } from './InvoiceApprovalsPage'
 
 /**
@@ -118,13 +119,14 @@ export function SimpleInvoicingPage() {
 
   // a laptop has the invoice beside the lists: the one picked, else the first that waits for him
   const besideAsk = ask ?? (pdf ? null : mine[0] ?? null)
+  const { wide, onWide, panel } = useWideReview(besideAsk?.id)
   const toggle = (k: string) => setOpenCust((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
   return (
     <div className="space-y-4">
       <PageHeader title="Invoicing" />
       {said && <p role="status" data-testid="approval-said" className="m-drop flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-fs-body font-medium text-text shadow-card"><CheckCircle2 size={18} className="mt-px shrink-0 text-ok" aria-hidden="true" />{said}</p>}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)] lg:items-start">
-        <div className="min-w-0 space-y-4">
+      <div className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)]'}`}>
+        <div className={`min-w-0 space-y-4 ${wide ? 'lg:hidden' : ''}`}>
           {/* until the approvals are switched on in the database this card is not there at all */}
           {!notOn(askErr) && (
             <Card className="overflow-hidden" data-testid="md-approvals">
@@ -163,8 +165,8 @@ export function SimpleInvoicingPage() {
           </Card>
         </div>
         {!phone && (
-          <div className="sticky top-4 h-[calc(100vh-11rem)] min-h-[560px]">
-            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} full={false} onClose={close} onDone={(l) => void done(l)} />
+          <div ref={panel} className={`sticky top-4 scroll-mt-2 min-h-[560px] ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-11rem)]'}`}>
+            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(l) => void done(l)} />
               : pdf ? <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full={false} onClose={close} />
                 : <Card className="flex h-full items-center justify-center"><EmptyState title="Pick an invoice to see its PDF" hint="Open a customer on the left, then an invoice." /></Card>}
           </div>

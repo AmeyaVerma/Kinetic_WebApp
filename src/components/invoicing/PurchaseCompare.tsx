@@ -12,7 +12,7 @@ import { Loading } from '../ui/Loading'
 interface Doc { id: string; file_name: string; path: string; vendor: string | null; vendor_invoice_no: string | null; by: string; kind?: PurchaseKind }
 
 type Sales = (lead?: ReactNode) => ReactNode
-export function PurchaseCompare({ invoiceId, sales, phone, word = 'Sales invoice' }: { invoiceId: string; /** draws the invoice, with these tabs in its bar */ sales: Sales; phone: boolean; word?: string }) {
+export function PurchaseCompare({ invoiceId, sales, phone, word = 'Sales invoice', onSide }: { invoiceId: string; /** told when the two stand side by side, so the page can make room */ onSide?: (on: boolean) => void; /** draws the invoice, with these tabs in its bar */ sales: Sales; phone: boolean; word?: string }) {
   const [docs, setDocs] = useState<Doc[]>([])
   const [failed, setFailed] = useState(false)
   const [at, setAt] = useState('sales')
@@ -32,7 +32,7 @@ export function PurchaseCompare({ invoiceId, sales, phone, word = 'Sales invoice
   const whoOf = (d: Doc) => [d.vendor, d.file_name, d.vendor_invoice_no && `no. ${d.vendor_invoice_no}`, `uploaded by ${d.by}`].filter(Boolean).join(' · ')
   const bar = (inside: ReactNode, end?: ReactNode) => <div className="flex min-w-0 flex-1 items-center gap-1"><div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">{inside}</div>{end}</div>
   const purchases = docs.map((d, i) => tab(d.id, nameOf(d, i), doc?.id === d.id, whoOf(d)))
-  const flip = !phone && docs.length > 0 && <button type="button" className="min-h-9 shrink-0 px-2 text-fs-table font-semibold text-accent hover:underline" onClick={() => { setBoth(!both); setAt('sales') }}>{side ? 'One at a time' : 'Side by side'}</button>
+  const flip = !phone && docs.length > 0 && <button type="button" className="min-h-9 shrink-0 px-2 text-fs-table font-semibold text-accent hover:underline" onClick={() => { setBoth(!both); setAt('sales'); onSide?.(!both) }}>{side ? 'One at a time' : 'Side by side'}</button>
   const one = docs.length ? bar(<>{tab('sales', word, !doc)}{purchases}</>, flip) : undefined
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="purchase-compare">

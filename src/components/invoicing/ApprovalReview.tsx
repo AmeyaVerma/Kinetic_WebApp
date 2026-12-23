@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, ChevronDown, MessageSquare } from 'lucide-react'
+import { ArrowLeft, ChevronDown, MessageSquare, PanelLeftOpen } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { PdfPages } from '../ui/PdfPages'
 import { PurchaseCompare } from './PurchaseCompare'
@@ -14,7 +14,7 @@ import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, s
  * One invoice to approve (Siddharth, 22 Dec: "he should get a request which should open the invoice pdf when he clicks, then presses on
  * approve/reject and has the option to put a comment too"). The PDF fills the screen; Approve, Reject and the comment stay at the bottom.
  */
-export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalRequest; onClose: () => void; onDone: (line: string) => void; /** fills the phone screen */ full: boolean }) {
+export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide }: { r: ApprovalRequest; onClose: () => void; onDone: (line: string) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
   const nav = useNavigate()
   const [blob, setBlob] = useState<Blob | null>(null)
   const [name, setName] = useState('invoice')
@@ -88,7 +88,16 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
         </header>
       )}
 
-      <PurchaseCompare invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
+      {/* Siddharth, 23 Dec: "minimise the side tab showing lists of invoices when i use side by side" */}
+      {wide && !full && (
+        <div className="flex items-center gap-4 border-b border-border px-3 py-1.5" data-testid="approval-wide">
+          <button type="button" onClick={() => onWide?.(false)} className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-btn border border-border px-3 text-fs-table font-semibold text-text hover:bg-accent-tint"><PanelLeftOpen size={16} aria-hidden="true" />Show list</button>
+          <p className="min-w-0 truncate text-fs-table text-text-muted"><b className="font-semibold text-text">{r.party ?? 'Customer'}</b> · {r.ref}{r.booking ? ` · ${r.booking}` : ''}</p>
+          <ApprovalSteps r={r} className="ml-auto shrink-0 max-xl:hidden" />
+          <p className="shrink-0 font-bold tabular-nums text-text max-xl:ml-auto"><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
+        </div>
+      )}
+      <PurchaseCompare onSide={onWide} invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
         ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div></>
         : <PdfPages blob={blob} name={name} className="flex-1" lead={lead} />} />
 

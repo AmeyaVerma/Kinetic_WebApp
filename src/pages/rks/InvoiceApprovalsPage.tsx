@@ -10,6 +10,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { ApprovalNotes, ApprovalSteps } from '../../components/invoicing/ApprovalSteps'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { KycRequestsCard } from '../../components/kyc/KycBlock'
+import { useWideReview } from './useWideReview'
 import { useBackState } from '../../lib/backState'
 import { fmtDayTime } from '../../components/ui/format'
 import { approvalList, canPreApprove, requestTotal, stateLine, toRedo, useApprovalSetup, type ApprovalRequest } from '../../lib/invoiceApprovals'
@@ -61,6 +62,8 @@ export function InvoiceApprovalsPage() {
   // a laptop always has one invoice open beside the list: the one picked, else the first that needs this person
   const beside = phone ? null : open ?? by[tab][0] ?? null
 
+  const { wide, onWide, panel } = useWideReview(beside?.id)
+
   // the open invoice is a step in the browser's history, so Back on a phone closes it and stays on the list
   const nav = useNavigate()
   const stepped = useRef(false)
@@ -92,15 +95,15 @@ export function InvoiceApprovalsPage() {
       {rows === null ? <div className="py-16"><Loading /></div>
         : err ? <Card className="p-5"><p role="alert" className="text-fs-body text-danger">{/could not find|does not exist|schema cache/i.test(err) ? 'Invoice approvals are not switched on yet.' : err}</p></Card>
           : (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-start">
-              <Card className="overflow-hidden">
+            <div className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
+              <Card className={`overflow-hidden ${wide ? 'lg:hidden' : ''}`}>
                 {list.length === 0 ? <EmptyState title={empty[tab][0]} hint={empty[tab][1]} /> : (
                   <ul className="divide-y divide-[color:var(--row-line)] lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto" data-testid="approval-list">
                     {list.map((r) => <ApprovalRow key={r.id} r={r} on={!phone && beside?.id === r.id} onOpen={() => show(r)} />)}
                   </ul>
                 )}
               </Card>
-              {beside && <div className="sticky top-4 hidden h-[calc(100vh-7rem)] min-h-[520px] lg:block"><ApprovalReview key={beside.id} r={beside} full={false} onClose={close} onDone={(l) => void done(l)} /></div>}
+              {beside && <div ref={panel} className={`sticky top-4 hidden min-h-[520px] scroll-mt-2 lg:block ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-7rem)]'}`}><ApprovalReview key={beside.id} r={beside} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(l) => void done(l)} /></div>}
             </div>
           )}
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}

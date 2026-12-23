@@ -3,7 +3,7 @@ import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
 import { ActionList, CountList, HeroFigures, Meters, MoreRows, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
-import { AwaitingApprovalCard, useAwaitingApprovals } from './AwaitingApprovalCard'
+import { AwaitingApprovalCard, MyApprovalsCard, useAwaitingApprovals } from './AwaitingApprovalCard'
 import { addDays, arrivalWords, inr, isoDay, plural, todayIso, usd } from './format'
 import { AHEAD_DAYS, arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, type FreeRow, type OpsBooking } from './data'
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
@@ -75,8 +75,10 @@ export function RksAdminHome(p: {
   const freightDue = useFreightNotRaised(show('freight'))
   // on the simple view "Needs you today" holds only invoices (lib/simpleTodo.ts)
   const toApprove = useInvoicesToApprove(simple)
-  // Siddharth, 22 Dec: invoices sent for approval that still wait on someone else (RKS, not the MD's simple view); null hides the card
-  const awaiting = useAwaitingApprovals(!simple && !p.kl)
+  // Siddharth, 22 Dec: invoices sent for approval that still wait on someone else (not the MD's simple view); null hides the card.
+  // 23 Dec: the maker (Sudarshan) has them at the top, not under Money at the bottom of the page
+  const awaiting = useAwaitingApprovals(!simple)
+  const mineSent = !p.cards.admin && !!awaiting?.some((r) => r.sent_by_me)
   // Siddharth, 23 Dec: line and vendor invoices uploaded with no sales invoice yet; the database gives it only to people who may see purchases
   const toMake = useSalesYetToMake()
   const invoiceTodo = freightDue === undefined || toApprove === undefined ? undefined : simpleTodo(toApprove ?? 0, []) // late freight invoices stand in their own card below
@@ -158,6 +160,7 @@ export function RksAdminHome(p: {
       <InHero>
         {p.kl ? p.kl.hero : <RksHeroStrip all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
+      {mineSent && <MyApprovalsCard rows={awaiting!} />}
       {p.kl?.lead}
 
       {(todoOn || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${!show('week') ? '' : todoOn ? 'md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]' : freightTop ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
@@ -242,7 +245,7 @@ export function RksAdminHome(p: {
       ]} />
       <HomeSection id="money" title="Money" parts={[
         toMake !== null && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
-        awaiting !== null && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
+        awaiting !== null && !mineSent && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
         show('money') && { key: 'money', node: <Card title={<span className="inline-flex items-center gap-2">Customers owe us {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/finance/invoice-payments?iview=outstanding'}>Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>

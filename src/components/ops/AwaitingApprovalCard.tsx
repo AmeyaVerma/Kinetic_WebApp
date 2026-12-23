@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Chip } from '../rks-booking/ui'
+import { fmtDayTime } from '../ui/format'
+import { ApprovalSteps } from '../invoicing/ApprovalSteps'
 import { APPROVALS_PATH, approvalList, requestTotal, stateLine, toRedo, waitingLine, type ApprovalRequest } from '../../lib/invoiceApprovals'
 import { useOpsRole } from './role'
 import { Card } from './ui'
@@ -10,7 +13,11 @@ import { plural } from './format'
  * know, make a card and put it in his home screen"). The invoices that were sent for approval and are still Waiting on someone else, oldest first,
  * with who each one waits for. Reading only; the invoice itself opens on Invoicing > Invoice approvals. A login that may not open the approvals
  * (the database refuses) or a company without them gets no card at all.
+ * Siddharth, 23 Dec: "when it is rejected, approved or commented on, show it": the maker's card also keeps what was approved in the last 7 days and
+ * what came back, with each checker's decision and the comments.
  */
+const approvedLately = (x: ApprovalRequest) => x.status === 'Approved' && !!x.closed_at && Date.now() - new Date(x.closed_at).getTime() < 7 * 86400000
+
 export function useAwaitingApprovals(on: boolean): ApprovalRequest[] | null | undefined {
   // staff also keep their own invoices that came back (rejected or changed) until they send them again
   const staff = !useOpsRole().admin
@@ -20,7 +27,7 @@ export function useAwaitingApprovals(on: boolean): ApprovalRequest[] | null | un
     let live = true
     const read = () => {
       if (document.visibilityState !== 'visible') return
-      void approvalList().then((r) => { if (live) setRows(r.error ? null : r.rows.filter((x) => (x.status === 'Waiting' || (staff && x.sent_by_me && toRedo(x))) && x.latest && !x.for_me)) }, () => { if (live) setRows(null) })
+      void approvalList().then((r) => { if (live) setRows((was) => (r.error ? (/cannot open|does not exist|schema cache|could not find/i.test(r.error) ? null : was) : r.rows.filter((x) => (x.status === 'Waiting' || (staff && x.sent_by_me && (toRedo(x) || approvedLately(x)))) && x.latest && !x.for_me))) }, () => undefined)
     }
     read()
     const t = setInterval(read, 60_000)
@@ -50,6 +57,40 @@ export function AwaitingApprovalCard({ rows, className = '' }: { rows: ApprovalR
         </ul>}
         {rows && rows.length > shown.length && <p className="pt-2 text-[12.5px] text-text-muted">and {plural(rows.length - shown.length, 'more invoice')}</p>}
       </div>
+    </Card>
+  )
+}
+
+/** The maker's own card, at the top of their Home: every invoice they sent, what each checker decided and every comment. */
+export function MyApprovalsCard({ rows }: { rows: ApprovalRequest[] }) {
+  const back = rows.filter((r) => r.status !== 'Waiting' && r.status !== 'Approved'), waiting = rows.filter((r) => r.status === 'Waiting'), ok = rows.filter((r) => r.status === 'Approved')
+  const list = [...back, ...waiting, ...ok]
+  const [all, setAll] = useState(false)
+  const count = [back.length && `${back.length} came back`, waiting.length && `${waiting.length} pending`, ok.length && `${ok.length} approved this week`].filter(Boolean).join(' · ')
+  const open = (r: ApprovalRequest) => (r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
+  return (
+    <Card title="Invoices pending for approval" right={<span className="text-[12.5px] text-text-muted">{count}</span>}>
+      <ul className="divide-y divide-border" data-testid="home-my-approvals">
+        {(all ? list : list.slice(0, 5)).map((r) => {
+          const state = r.status === 'Waiting' ? 'Pending' : r.status === 'Approved' ? 'Approved' : r.status === 'Changed' ? 'Changed, send again' : 'Rejected, send again'
+          const said = [...r.people.filter((p) => p.comment).map((p) => ({ name: p.name, what: p.decision === 'Rejected' ? 'rejected' : 'approved', comment: p.comment!, at: p.at ?? '' })),
+            ...(r.comments ?? []).map((c) => ({ ...c, what: 'commented' }))].sort((a, b) => a.at.localeCompare(b.at))
+          return (
+            <li key={r.id}>
+              <Link to={open(r)} className="block px-4 py-2.5 text-[13px] text-inherit no-underline hover:bg-accent-tint">
+                <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <span className="min-w-0"><b className="text-text">{r.ref || r.doc_kind}</b> <span className="text-text-muted">{[r.party || 'No customer', r.booking].filter(Boolean).join(' · ')}</span></span>
+                  <span className="flex shrink-0 items-center gap-2.5"><span className="tabular-nums text-text"><span className="text-text-muted">{r.currency}</span> {requestTotal(r)}</span>
+                    <Chip kind={r.status === 'Approved' ? 'delivered' : r.status === 'Waiting' ? 'customs' : 'hold'}>{state}</Chip></span>
+                </span>
+                <span className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><ApprovalSteps r={r} /><span className="text-[12px] text-text-muted">{r.closed_at && r.status !== 'Waiting' ? fmtDayTime(r.closed_at) : `sent ${fmtDayTime(r.sent_at)}`}</span></span>
+                {said.map((c, i) => <span key={i} className="mt-1 block text-text-2"><b className={`font-semibold ${c.what === 'rejected' ? 'text-danger' : 'text-text'}`}>{c.name} {c.what}:</b> “{c.comment}”</span>)}
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+      {list.length > 5 && <button type="button" onClick={() => setAll((v) => !v)} className="min-h-10 px-4 text-[13px] font-semibold text-link hover:underline">{all ? 'Show fewer' : `Show all ${list.length}`}</button>}
     </Card>
   )
 }
