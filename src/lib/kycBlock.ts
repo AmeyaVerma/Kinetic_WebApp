@@ -143,3 +143,40 @@ export function useOverrides(enabled: boolean): { rows: KycOverride[] | null; re
   }, [enabled, tick, own])
   return { rows, reload: () => setOwn((n) => n + 1) }
 }
+
+/** SQL 2890 (Siddharth, 23 Dec): the block stays unless an Admin approves; staff send the request, and can send it again. */
+export interface KycRequest { id: string; status: 'Pending' | 'Approved' | 'Rejected'; reason: string; by: string; at: string; decided_by: string | null; decided_at: string | null; note: string | null }
+export interface KycRequestWaiting { id: string; party_id: string; party: string | null; status: string; missing: string[] | null; reason: string; by: string; at: string; times: number }
+
+export function useKycRequest(partyId: string, enabled: boolean): KycRequest | null | undefined {
+  const [r, setR] = useState<KycRequest | null>()
+  const tick = useTick()
+  useEffect(() => {
+    if (!enabled || !isUuid(partyId)) return
+    let live = true
+    void supabase.rpc('kyc_override_request_for', { p_party: partyId }).then(({ data }) => { if (live) setR((data as KycRequest | null) ?? null) }, () => undefined)
+    return () => { live = false }
+  }, [partyId, enabled, tick])
+  return r
+}
+export function useKycRequestsWaiting(enabled: boolean): KycRequestWaiting[] {
+  const [rows, setRows] = useState<KycRequestWaiting[]>([])
+  const tick = useTick()
+  useEffect(() => {
+    if (!enabled) { setRows([]); return }
+    let live = true
+    void supabase.rpc('kyc_override_requests_waiting').then(({ data }) => { if (live) setRows(Array.isArray(data) ? (data as KycRequestWaiting[]) : []) }, () => undefined)
+    return () => { live = false }
+  }, [enabled, tick])
+  return rows
+}
+export async function askOverride(partyId: string, reason: string | null): Promise<{ ok: boolean; text: string }> {
+  const { data, error } = await supabase.rpc('kyc_override_ask', { p_party: partyId, p_reason: reason })
+  if (!error) kycBlockChanged()
+  return { ok: !error, text: error?.message ?? String(data) }
+}
+export async function decideOverride(id: string, ok: boolean, note: string | null): Promise<{ ok: boolean; text: string }> {
+  const { data, error } = await supabase.rpc('kyc_override_decide', { p_id: id, p_ok: ok, p_note: note })
+  if (!error) kycBlockChanged()
+  return { ok: !error, text: error?.message ?? String(data) }
+}

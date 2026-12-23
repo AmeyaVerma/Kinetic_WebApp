@@ -4,7 +4,7 @@ import { ShieldAlert, ShieldOff } from 'lucide-react'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { useFfKind } from '../../lib/company'
-import { blockReason, endOverride, grantOverride, setKycBlock, useFfGate, useKlBookingGate, useKycBlockSettings, useOverrides, usePartyGate, type FfGate } from '../../lib/kycBlock'
+import { askOverride, blockReason, decideOverride, endOverride, grantOverride, setKycBlock, useFfGate, useKlBookingGate, useKycRequest, useKycRequestsWaiting, type KycRequestWaiting, useKycBlockSettings, useOverrides, usePartyGate, type FfGate } from '../../lib/kycBlock'
 
 /** Same place as the KYC badge's link: RKS customer page "Documents and KYC" tab, else the party master's Documents tab. */
 function useChecklistLink(): (id: string) => string {
@@ -14,7 +14,7 @@ function useChecklistLink(): (id: string) => string {
 
 /**
  * 1510 (change 5): an Admin allows one party past the KYC block for 30 days, with a reason. Shown beside every block and on
- * the party's KYC card. Staff never see it.
+ * the party's KYC card. Staff get "Ask an Admin" in its place (SQL 2890).
  */
 export function KycOverrideForm({ partyId, compact }: { partyId: string; compact?: boolean }) {
   const admin = useIsAdmin()
@@ -22,7 +22,7 @@ export function KycOverrideForm({ partyId, compact }: { partyId: string; compact
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  if (!admin) return null
+  if (!admin) return <KycAsk partyId={partyId} compact={compact} />
   if (!open) return <button type="button" data-testid="kyc-allow-open" className={`font-semibold underline ${compact ? 'text-xs' : 'text-sm'}`} onClick={() => setOpen(true)}>Allow 30 days</button>
   const save = async () => {
     setBusy(true); setErr('')
@@ -44,6 +44,80 @@ export function KycOverrideForm({ partyId, compact }: { partyId: string; compact
       <button type="button" className="text-xs text-muted hover:underline" onClick={() => { setOpen(false); setErr('') }}>Cancel</button>
       {err && <span role="alert" className="w-full text-xs text-er">{err}</span>}
     </span>
+  )
+}
+
+/** Staff: ask the Admins to let this party past the block, see the answer, and send it again while nobody has answered. */
+function KycAsk({ partyId, compact }: { partyId: string; compact?: boolean }) {
+  const r = useKycRequest(partyId, true)
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
+  if (r === undefined) return null
+  const send = async (why: string | null) => {
+    setBusy(true); setSaid(null)
+    const a = await askOverride(partyId, why)
+    setBusy(false); setSaid(a)
+    if (a.ok) { setOpen(false); setReason('') }
+  }
+  const btn = `font-semibold underline disabled:opacity-50 ${compact ? 'text-xs' : 'text-sm'}`
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="kyc-ask">
+      {r?.status === 'Pending' ? <>
+        <span className="text-xs font-normal">Sent to the admins on {fmtDate(r.at)}, waiting for approval.</span>
+        <button type="button" className={btn} disabled={busy} data-testid="kyc-ask-again" onClick={() => void send(null)}>{busy ? 'Sending' : 'Send again'}</button>
+      </> : <>
+        {r?.status === 'Rejected' && <span className="text-xs font-normal">Rejected by {r.decided_by ?? 'an admin'}{r.note ? `: ${r.note}` : ''}.</span>}
+        {!open && <button type="button" className={btn} data-testid="kyc-ask-open" onClick={() => setOpen(true)}>Ask an admin to approve</button>}
+      </>}
+      {open && r?.status !== 'Pending' && <span className="flex w-full flex-wrap items-center gap-2">
+        <input aria-label="Why this should be approved without full KYC" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. papers promised by Monday" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-[16px] text-heading md:text-xs" />
+        <button type="button" disabled={busy || reason.trim().length < 3} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" data-testid="kyc-ask-send" onClick={() => void send(reason)}>{busy ? 'Sending' : 'Send to admins'}</button>
+        <button type="button" className="text-xs text-muted hover:underline" onClick={() => setOpen(false)}>Cancel</button>
+      </span>}
+      {said && <span role={said.ok ? 'status' : 'alert'} className={`text-xs ${said.ok ? 'text-ok' : 'text-er'}`}>{said.text}</span>}
+    </span>
+  )
+}
+
+/** Invoice approvals: customers staff asked to let past the KYC block. Any Admin decides; approving lasts 30 days. */
+export function KycRequestsCard() {
+  const rows = useKycRequestsWaiting(useIsAdmin())
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
+  if (!rows.length && !said) return null
+  return (
+    <section data-testid="kyc-requests" className="rounded-card border border-line bg-surface p-4 shadow-card">
+      <h3 className="text-sm font-semibold text-heading">KYC approvals{rows.length ? ` (${rows.length})` : ''}</h3>
+      <p className="text-xs text-muted">Customers without full KYC. Approving lets them through for 30 days.</p>
+      <ul className="mt-1 divide-y divide-line">{rows.map((r) => <KycRequestRow key={r.id} r={r} onSaid={setSaid} />)}</ul>
+      {said && <p role={said.ok ? 'status' : 'alert'} className={`mt-1 text-[13px] ${said.ok ? 'text-ok' : 'text-er'}`}>{said.text}</p>}
+    </section>
+  )
+}
+function KycRequestRow({ r, onSaid }: { r: KycRequestWaiting; onSaid: (s: { ok: boolean; text: string }) => void }) {
+  const partyLink = useChecklistLink()
+  const [no, setNo] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const decide = async (ok: boolean) => { setBusy(true); const a = await decideOverride(r.id, ok, note || null); setBusy(false); onSaid(a.ok ? { ok: true, text: `${r.party ?? 'Customer'}: ${a.text}` } : a) }
+  const b = 'min-h-9 rounded-btn px-3 text-[13px] font-semibold disabled:opacity-50'
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+      <span className="min-w-0 flex-1 basis-64">
+        <Link to={partyLink(r.party_id)} className="font-semibold text-link hover:underline">{r.party ?? 'Customer'}</Link>
+        <span className="block text-body">{r.reason}</span>
+        <span className="block text-xs text-muted">Asked by {r.by}, {fmtDate(r.at)}{r.times > 1 ? ` · sent ${r.times} times` : ''} · KYC {r.status}, missing: {(r.missing ?? []).join(', ') || 'papers'}</span>
+      </span>
+      {no ? <span className="flex flex-wrap items-center gap-2">
+        <input autoFocus aria-label="Reason for rejecting" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason (optional)" className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-[16px] text-heading md:text-[13px]" />
+        <button type="button" disabled={busy} className={`${b} bg-er text-white`} onClick={() => void decide(false)}>Reject</button>
+        <button type="button" className="text-xs text-muted hover:underline" onClick={() => setNo(false)}>Back</button>
+      </span> : <span className="flex gap-2">
+        <button type="button" disabled={busy} className={`${b} bg-primary text-white`} data-testid="kyc-request-approve" onClick={() => void decide(true)}>Approve 30 days</button>
+        <button type="button" disabled={busy} className={`${b} border border-line text-heading`} onClick={() => setNo(true)}>Reject</button>
+      </span>}
+    </li>
   )
 }
 
