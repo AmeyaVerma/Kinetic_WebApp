@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { firstName } from '../../lib/firstName'
@@ -7,7 +7,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { Card, OpsPage, Skel, Stat } from '../ops/ui'
 import { useOpsRole } from '../ops/role'
-import { freeEnding, loadAdminMoney, loadBase, MyDay, RateTile, useFx, type AdminMoney, type Base } from '../ops/OpsHome'
+import { freeEnding, loadAdminMoney, loadBase, MyDay, type AdminMoney, type Base } from '../ops/OpsHome'
 import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
 import { addDays, arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/format'
 import { CutoffsCard, FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
@@ -23,7 +23,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 
 /**
  * Kinetic Home (18 Dec, RKS-style). Kinetic only: RKS keeps OpsHome as it is. Built from the RKS Home's own pieces (Stat, Card,
- * ByStage, MyDay, RateTile, the money loader) and laid out like it: one row of tiles for the bookings, one for the boxes, the
+ * ByStage, MyDay, the money loader) and laid out like it: one row of tiles for the bookings, one for the boxes, the
  * Admin-only money row, then a few cards. Tiles cover NVOCC and freight forwarding together; each opens its own list.
  * The NVOCC warnings (boxes out too long, free days ending, expired CROs, MSDS, M&R estimates, short ports, agreements ending) are
  * in the warnings bell in the top bar. Staff get one "My day" list (the RKS My day items and the NVOCC steps) and never a money
@@ -79,10 +79,7 @@ export function KlHomePage() {
   const nv = useKlNvoccHome()
   const cards = useHomeCards()
   const ff = useFfHome(admin)
-  const [fxTick, setFxTick] = useState(0)
-  const fx = useFx(fxTick)
   const first = firstName(user?.name)
-  const rate = <RateTile fx={fx} rks onSaved={() => setFxTick((n) => n + 1)} />
   const actions = (nv.canNew || ff.ffNew) ? (
     <div className="flex flex-wrap gap-2">
       {nv.canNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
@@ -99,7 +96,7 @@ export function KlHomePage() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()} actions={actions}>
       {ff.err && <p className="ops-err">{ff.err}</p>}
       {nv.bookings?.error && <p className="ops-err">Could not read the NVOCC bookings: {nv.bookings.error}</p>}
-      <StaffHome nv={nv} ff={ff} rate={rate} />
+      <StaffHome nv={nv} ff={ff} />
     </OpsPage>
   )
 }
@@ -272,7 +269,7 @@ function BoxTiles({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
 
 /* ── Staff ──────────────────────────────────────────────────── */
 
-function StaffHome({ nv, ff, rate }: { nv: KlNvoccHome; ff: FfHome; rate: ReactNode }) {
+function StaffHome({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   const user = useCurrentUser()
   const approvals = useDataStore((s) => s.approvals)
   const fetchApprovals = useDataStore((s) => s.fetchApprovals)
@@ -295,7 +292,6 @@ function StaffHome({ nv, ff, rate }: { nv: KlNvoccHome; ff: FfHome; rate: ReactN
         <div className="space-y-3">
           <Arriving nv={nv} ff={ff} />
           {/* Access plan 22 Dec: "Recently opened" removed from Kinetic Home */}
-          {rate}
         </div>
       </div>
     </>

@@ -22,11 +22,11 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
   const [pdfErr, setPdfErr] = useState('')
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState<'yes' | 'no' | 'back' | 'say' | 'pre' | null>(null)
-  // what was written along the way: shown at once on a laptop, one tap away (with the count) on a phone, where the invoice needs the room
+  // what was written along the way: under the row in the list on a laptop, one tap away (with the count) on a phone, where the invoice needs the room
   const said = r.people.filter((p) => p.comment).length + (r.comments?.length ?? 0) + (r.sent_note ? 1 : 0)
-  const [more, setMore] = useState(!full && said > 0)
+  const [more, setMore] = useState(false)
   const [again, setAgain] = useState(0)
-  const top = useRef<HTMLHeadingElement>(null)
+  const top = useRef<HTMLElement>(null)
 
   useEffect(() => {
     let live = true
@@ -63,35 +63,34 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
   }
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
   const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
-  const total = <p data-testid="approval-total" className={`font-bold tabular-nums text-text ${full ? 'mt-0.5 text-[18px]' : 'shrink-0 pt-0.5 text-right text-[20px]'}`}><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
   const big = 'min-h-12 flex-1 justify-center !text-[15px] font-semibold'
   return (
-    <section aria-label={`${r.doc_kind} ${r.ref ?? ''}`} data-testid="approval-review" className={full
+    <section ref={top} tabIndex={-1} style={{ outline: 'none' }} aria-label={`${r.doc_kind} ${r.ref ?? ''}, ${r.party ?? 'Customer'}`} data-testid="approval-review" className={full
       ? 'fixed inset-0 z-[110] flex flex-col bg-bg pt-[env(safe-area-inset-top)]'
       : 'flex h-full min-h-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card'}>
-      <header className="border-b border-border px-3 py-2.5 md:px-5 md:py-4">
-        <div className="flex items-start gap-2">
-          {full && <button type="button" onClick={onClose} aria-label="Back to the list" className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-btn text-text hover:bg-accent-tint"><ArrowLeft size={20} /></button>}
-          <div className="min-w-0 flex-1">
-            {/* takes the focus for screen readers when an invoice opens; the app's focus ring is for things you can press, so none here */}
-            <h2 ref={top} tabIndex={-1} style={{ outline: 'none', boxShadow: 'none' }} className="truncate text-fs-section font-semibold text-text md:text-[18px]">{r.party ?? 'Customer'}</h2>
-            <p className="truncate text-fs-table text-text-muted">{r.doc_kind} {r.ref}{r.booking ? ` · ${r.booking}` : ''}{r.invoice_date ? ` · ${fmtDate(r.invoice_date)}` : ''}</p>
-            {/* on a phone the total has a line of its own, so a long customer name can never push it off the screen */}
-            {full && total}
+      {/* on a laptop the list beside it says whose invoice this is, so nothing is repeated here; a phone shows one invoice at a time and needs it once */}
+      {full && (
+        <header className="border-b border-border py-1.5 pl-2 pr-3">
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={onClose} aria-label="Back to the list" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-btn text-text hover:bg-accent-tint"><ArrowLeft size={20} /></button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold text-text">{r.party ?? 'Customer'}</p>
+              <p className="truncate text-fs-caption text-text-muted">{r.ref}{r.booking ? ` · ${r.booking}` : ''}</p>
+            </div>
+            <p data-testid="approval-total" className="shrink-0 text-[16px] font-bold tabular-nums text-text"><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
           </div>
-          {!full && total}
-        </div>
-        <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-1 flex min-h-9 w-full items-center justify-between gap-2 text-left md:mt-2">
-          <ApprovalSteps r={r} />
-          <span className="flex shrink-0 items-center gap-1 text-fs-caption font-semibold text-accent">{said > 0 && !more && <><MessageSquare size={14} aria-hidden="true" />{said}<span className="sr-only"> comment{said === 1 ? '' : 's'}</span></>}<ChevronDown size={16} className={`text-text-muted transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" /></span>
-          <span className="sr-only">{more ? 'Hide' : 'Show'} who said what</span>
-        </button>
-        {more && <div className="max-h-[30vh] overflow-y-auto pb-1 pt-2 lg:max-h-[20vh]"><ApprovalNotes r={r} /></div>}
-      </header>
+          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="flex min-h-9 w-full items-center justify-between gap-2 pl-2 text-left">
+            <ApprovalSteps r={r} />
+            <span className="flex shrink-0 items-center gap-1 text-fs-caption font-semibold text-accent">{said > 0 && !more && <><MessageSquare size={14} aria-hidden="true" />{said}<span className="sr-only"> comment{said === 1 ? '' : 's'}</span></>}<ChevronDown size={16} className={`text-text-muted transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" /></span>
+            <span className="sr-only">{more ? 'Hide' : 'Show'} who said what</span>
+          </button>
+          {more && <div className="max-h-[30vh] overflow-y-auto pb-1 pl-2 pt-2"><ApprovalNotes r={r} /></div>}
+        </header>
+      )}
 
-      <PurchaseCompare invoiceId={r.invoice_id} phone={full} sales={pdfErr
-        ? <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div>
-        : <PdfPages blob={blob} name={name} className="flex-1" />} />
+      <PurchaseCompare invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
+        ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div></>
+        : <PdfPages blob={blob} name={name} className="flex-1" lead={lead} />} />
 
       <footer className="space-y-2 border-t border-border bg-surface px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 md:px-5 md:pb-4">
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}

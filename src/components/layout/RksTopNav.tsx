@@ -185,7 +185,8 @@ export function RksTopNav() {
       <div className={`rks-search order-last flex ${ownSearch ? 'max-md:!hidden' : ''} w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0`}><div className="min-w-0 flex-1"><GlobalSearch /></div>{/* on a phone the icons above have no room for one more */}<span className="rks-topnav-tools ml-1 shrink-0 sm:hidden"><FxButton /></span></div>
       {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}
       <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <span className="hidden sm:contents"><FxButton /><ThemeMoonButton /></span>
+        <FxButton className="hidden sm:block" />
+        <span className="hidden sm:contents"><ThemeMoonButton /></span>
         {!simple && <RksWarnings />}
         {!simple && <MyTodos />}
         <RksNotifications />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink, Minus, Plus } from 'lucide-react'
 import { Loading } from './Loading'
 
@@ -20,7 +20,7 @@ async function open(blob: Blob): Promise<Doc> {
 
 const STEPS = [1, 1.5, 2, 3]
 
-export function PdfPages({ blob, name, className = '' }: { blob: Blob | null; name: string; className?: string }) {
+export function PdfPages({ blob, name, className = '', lead }: { blob: Blob | null; name: string; className?: string; /** What stands on the left of the bar in place of the page count, e.g. tabs. */ lead?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const [doc, setDoc] = useState<Doc | null>(null)
   const [failed, setFailed] = useState(false)
@@ -56,8 +56,8 @@ export function PdfPages({ blob, name, className = '' }: { blob: Blob | null; na
   return (
     <div className={`flex min-h-0 flex-col ${className}`}>
       <div className="flex items-center justify-between gap-2 border-b border-border px-2">
-        <p className="min-w-0 truncate pl-2 text-fs-caption text-text-muted">{doc ? `${doc.numPages} page${doc.numPages === 1 ? '' : 's'}` : ''}</p>
-        <div className="flex items-center">
+        {lead ?? <p className="min-w-0 truncate pl-2 text-fs-caption text-text-muted">{doc ? `${doc.numPages} page${doc.numPages === 1 ? '' : 's'}` : ''}</p>}
+        <div className="flex shrink-0 items-center">
           <button type="button" className={tool} aria-label="Smaller" disabled={!doc || zoom === 0} onClick={() => setZoom((z) => z - 1)}><Minus size={17} /></button>
           <button type="button" className={tool} aria-label="Bigger" disabled={!doc || zoom === STEPS.length - 1} onClick={() => setZoom((z) => z + 1)}><Plus size={17} /></button>
           {url && <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${name} in the PDF viewer`} title="Open in the PDF viewer" className={tool}><ExternalLink size={16} /></a>}

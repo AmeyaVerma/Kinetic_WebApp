@@ -6,7 +6,7 @@ import { useOpsRole } from './role'
  * A staff login holding any of these ticks gets the Admin Home with only its ticked cards; every other staff login keeps the staff Home.
  * The ticks are the usual access ticks, so an Admin can change a person's cards in the access screen without new code.
  */
-export const HOME_CARDS = ['todo', 'week', 'freight', 'odex', 'joborders', 'containers', 'pendency', 'money', 'zoho', 'fx', 'missing'] as const
+export const HOME_CARDS = ['todo', 'week', 'freight', 'odex', 'joborders', 'containers', 'pendency', 'money', 'zoho', 'missing'] as const
 export type HomeCard = (typeof HOME_CARDS)[number]
 export const homeCardKey = (c: HomeCard) => `home.card.${c}.view`
 

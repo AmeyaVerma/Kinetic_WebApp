@@ -11,9 +11,8 @@ import { exportBlReleaseCounts, loadExportBlRelease } from '../../lib/exportBlRe
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
 import { MnrChip } from '../rks-booking/mnrUi'
-import { type AttentionRow, type Base, type Fx } from './OpsHome'
+import { type AttentionRow, type Base } from './OpsHome'
 import { useMonthFigures } from './monthFigures'
-import { FxRateCard } from './FxRateCard'
 import { HomeSection } from './HomeSections'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 import { OdexFilingCard, useOdexFiling } from './OdexFiling'
@@ -48,7 +47,7 @@ export function RksAdminHome(p: {
   first: string; nav: NavigateFunction; err: string; ready: boolean; live: OpsBooking[] | undefined; base: Base | undefined
   free: FreeRow[] | undefined; ending: FreeRow[] | undefined; endingBookings: number; underDetention: number | undefined; approvals: number | undefined
   bl: { n: number; red: number } | null | undefined; owed: Owed; collected: Collected; unbilled: number | undefined
-  attention: AttentionRow[] | undefined; fxMissing: boolean; fx: Fx | null | undefined; onFxSaved: () => void
+  attention: AttentionRow[] | undefined;
   /** Ameya, 21 Dec (SQL 2430): which cards this login sees; an Admin sees all. */
   cards: HomeCards; canBook: boolean
   /** Kinetic (Siddharth, 21 Dec: "make Kinetic match RKS in full"): its own hero figures, buttons and NVOCC cards on the same Home.
@@ -57,9 +56,7 @@ export function RksAdminHome(p: {
 }) {
   // 22 Dec (Siddharth): on the simple view the staff-work cards are off (ODeX filing, job orders, Zoho, missing details); figures stay
   const simple = useSimpleView()
-  // Siddharth, 22 Dec: "Sudarshan sir cannot see the ex rate card on his home". Every RKS staff login sees the exchange rate card and can enter the
-  // rate (SQL 1101: "everyone can use it, not just Admin"), so it no longer waits for a Home card tick; the other cards still follow the ticks.
-  const show = (c: Parameters<HomeCards['has']>[0]) => (c === 'fx' || p.cards.has(c)) && !(simple && ['odex', 'joborders', 'zoho', 'missing'].includes(c))
+  const show = (c: Parameters<HomeCards['has']>[0]) => p.cards.has(c) && !(simple && ['odex', 'joborders', 'zoho', 'missing'].includes(c))
   const { ready, live } = p
   const [rel, setRel] = useState<{ n: number; hold: number } | null | undefined>(undefined)
   useEffect(() => {
@@ -117,7 +114,7 @@ export function RksAdminHome(p: {
     ...(p.base && p.base.docsIncomplete.size ? [{ key: 'docs', title: 'Documents pending', sub: 'Mandatory documents not all uploaded', count: p.base.docsIncomplete.size, tone: 'warn' as const, to: '/freight?view=docs', button: 'Open' }] : []),
     // free days ending is not a line here: the Containers card counts it ("Ending in 3 days") on every login that would get the line
     ...(p.approvals ? [{ key: 'close', title: 'Close requests', sub: 'Waiting for your decision', count: p.approvals, tone: 'accent' as const, onClick: () => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS)), button: 'Decide' }] : []),
-    ...(p.attention ?? []).filter((a) => a.key !== 'free' && a.key !== 'fx').map((a) => ({ key: a.key, title: a.title, sub: a.line, tone: a.tone, to: a.to, button: 'Open' })),
+    ...(p.attention ?? []).filter((a) => a.key !== 'free').map((a) => ({ key: a.key, title: a.title, sub: a.line, tone: a.tone, to: a.to, button: 'Open' })),
   ]
   const todo = todoAll === undefined ? undefined : [
     ...todoAll.filter((r) => admin || (r.key !== 'close' && lane.docs)),
@@ -169,7 +166,6 @@ export function RksAdminHome(p: {
           <div data-testid="home-todo">{simple
             ? <CountList rows={invoiceTodo} empty={toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice waits for you.'} />
             : <CountList rows={todo} empty="Nothing needs you today." />}</div>
-          {/* Siddharth, 22 Dec: the USD rate no longer sits in Needs you today; it has its own exchange rate card (FxRateCard) */}
         </Card>
         {/* Siddharth, 22 Dec: "add a card after needs you today showing no. of bookings in which line booking no. is pending".
             Same rule as Bookings > Booking pending (lineBookingPending), so the number and the list it opens always match.
@@ -258,11 +254,8 @@ export function RksAdminHome(p: {
             ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}`, count: inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
           ]} empty="Nothing open." />
         </Card> },
-        // Ameya (21 Dec): the exchange rate card sits under the Zoho card in the same column; it opens Accounts > Exchange rates
-        ((show('zoho') && zoho !== null) || show('fx')) && { key: 'zohofx', node: <>
-          {show('zoho') && zoho !== null && <ZohoNotBookedCard rows={zoho} compact />}
-          {show('fx') && <FxRateCard fx={p.fx} readOnly={simple} />}
-        </> },
+        // Siddharth, 23 Dec: no exchange rate card on any Home; the $ button in the top bar has it (layout/FxButton)
+        show('zoho') && zoho !== null && { key: 'zoho', node: <ZohoNotBookedCard rows={zoho} compact /> },
       ]} />
       <HomeSection id="data" title="Fix the data" parts={[
         show('missing') && { key: 'missing', done: meters && meters.every((m) => !m.n) ? { text: 'Open bookings: nothing missing' } : null, node: <Card title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>

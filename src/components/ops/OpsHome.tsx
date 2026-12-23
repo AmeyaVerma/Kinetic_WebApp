@@ -19,7 +19,6 @@ import { loadBlPending } from '../../lib/blPending'
 import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/releaseHold'
 import { exportBlReleaseCounts, exportBlReleaseNote, loadExportBlRelease } from '../../lib/exportBlRelease'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
-import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
 import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
 import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
@@ -152,33 +151,6 @@ function useWarnings(): number | undefined {
   return useWarningsCount()
 }
 
-export interface Fx { today: string; usd_updated: boolean; items: { currency: string; rate: number; rate_date: string }[] }
-/** The USD rate tile: the last rate with its date, in amber when it is not today's (section 10). The database answers only to people allowed to see it. */
-export function useFx(again = 0): Fx | null | undefined {
-  const [fx, setFx] = useState<Fx | null | undefined>(undefined)
-  useEffect(() => { void Promise.resolve(supabase.rpc('home_fx_rate')).then(({ data, error }) => setFx(error ? null : (data as Fx | null)), () => setFx(null)) }, [again])
-  return fx
-}
-export function RateTile({ fx, rks, onSaved }: { fx: Fx | null | undefined; rks?: boolean; onSaved?: () => void }) {
-  if (fx === null) return null
-  const u = fx?.items.find((i) => i.currency === 'USD')
-  const fresh = !!u && u.rate_date === fx?.today
-  // Final decisions (Home): when today's USD rate is missing the tile offers "Enter rate", to everyone, not only Admin (SQL 1101)
-  if (rks && fx && !fresh) return (
-    <div className="ops-card ops-stat" data-testid="rate-tile">
-      {/* RKS motion 31: a small red dot with a soft pulse while today's rate is missing (the only looping animation) */}
-      <div className="ops-stat-label flex items-center gap-1.5"><span className="m-pulse inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: 'var(--danger, var(--er))' }} aria-hidden="true" />USD rate</div>
-      <div className="ops-stat-num ops-warn"><CountUp value={u ? `₹${Number(u.rate).toFixed(2)}` : 'Not entered'} /></div>
-      <div className="ops-cap mt-1">{u ? `Last rate, ${fmtDay(u.rate_date)}. Today's is missing.` : 'No rate entered yet'}</div>
-      <div className="mt-2"><EnterRateButton onSaved={onSaved} /></div>
-    </div>
-  )
-  return (
-    <Stat label="USD rate" tone={fx && !fresh ? 'warn' : undefined} to={rks ? '/accounts?tab=fx' : '/accounts'}
-      value={fx === undefined ? undefined : u ? `₹${Number(u.rate).toFixed(2)}` : 'Not entered'}
-      note={fx === undefined ? '' : u ? (fresh ? `Today, ${fmtDay(u.rate_date)}` : `Last rate, ${fmtDay(u.rate_date)}. Today's is not entered yet.`) : 'No rate entered yet'} />
-  )
-}
 
 export function TeuRing({ teu, one }: { teu: Base['teu'] | undefined; one?: boolean }) {
   // Final decisions (Home): TEU this month stays one figure for RKS, with no split line
@@ -375,7 +347,6 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const access = useAccess()
   const moneyCard = cards.has('money')
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
-  const [fxTick, setFxTick] = useState(0)
   const user = useCurrentUser()
   const [base, setBase] = useState<Base | undefined>(undefined)
   const [free, setFree] = useState<FreeRow[] | undefined>(undefined)
@@ -385,7 +356,6 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const [attention, setAttention] = useState<AttentionRow[] | undefined>(undefined)
   const [err, setErr] = useState('')
   const warnings = useWarnings()
-  const fx = useFx(fxTick)
   // RKS change 11 (19 Dec, SQL 1590): BL pending count card, RKS only (Kinetic builds its own)
   const rksCo = useCompanyKind() === 'rks' || !!kl // Kinetic (21 Dec): the same BL, money and collected loaders; a refused read hides its card
   const [bl, setBl] = useState<{ n: number; red: number } | null | undefined>(undefined)
@@ -407,7 +377,6 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   }, [rksCo, moneyCard])
 
   useEffect(() => {
-    if (fx === undefined) return // wait for the rate first, so the page loads once
     let live = true
     void (async () => {
       try {
@@ -431,13 +400,12 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
         if (ending.length) rows.push({ key: 'free', title: 'Free days ending', line: `${plural(ending.length, 'container')} within 3 days`, tone: 'warn', to: '/detention?max=3' })
         if (moved.length) rows.push({ key: 'eta', title: 'ETA moved', line: `${plural(moved.length, 'booking')}: vessel delayed or rolled`, tone: 'warn', to: '/freight?view=risk' })
         if (si.length) rows.push({ key: 'si', title: 'No SI before cut-off', line: `${si.slice(0, 4).map((x) => x.ref).join(', ')}${si.length > 4 ? ` and ${si.length - 4} more` : ''}`, tone: 'danger', to: '/freight?view=risk' })
-        if (fx && !fx.usd_updated) rows.push({ key: 'fx', title: 'USD rate not entered', line: "Today's exchange rate is missing", tone: 'warn', to: '/accounts' })
         // all numbers arrive together, then draw once
         setBase(b); setFree(f.rows); setTransit(t); setApprovals(a); setMoney(m); setAttention(rows)
       } catch (e) { if (live) setErr(e instanceof Error ? e.message : String(e)) }
     })()
     return () => { live = false }
-  }, [fx === undefined]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const ready = !!base && !!money
   const liveB = base?.bookings.filter(isLive)
@@ -450,13 +418,11 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
     // Home redesign (Ameya 21 Dec, "RKS fixes mockups"): no route card here; the hero holds plain figures and the page mixes card kinds:
     // a to-do list, the week's arrivals, a split bar of containers, money (Admin), invoices not in Zoho yet and what is missing on bookings.
     // Every row and figure opens the list behind it.
-    const fxU = fx?.items.find((i) => i.currency === 'USD')
-    const fxMissing = !!fx && !(fxU && fxU.rate_date === fx.today)
     const endingBookings = ending ? new Set(ending.map((r) => r.ffId)).size : 0
     return <RksAdminHome
       first={first} nav={nav} err={err} ready={ready} live={liveB} base={base} free={free} ending={ending} endingBookings={endingBookings}
       underDetention={underDetention} approvals={approvals} bl={bl} owed={owed} collected={collected} unbilled={money?.unbilled}
-      attention={attention} fxMissing={fxMissing} fx={fx} onFxSaved={() => setFxTick((n) => n + 1)}
+      attention={attention}
       cards={cards} kl={kl} canBook={!simple && (!staff || access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view'))} />
   }
 
@@ -508,7 +474,6 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
         )}
         {rksCo && <ReleaseHoldTile />}
         {rksCo && <ExportReleaseTile />}
-        <RateTile fx={ready ? fx : undefined} rks onSaved={() => setFxTick((n) => n + 1)} />
         <TeuRing teu={ready ? base!.teu : undefined} one />
       </div>
     </OpsPage>
@@ -557,7 +522,6 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         <WarningsTile n={ready ? warnings : undefined} />
-        <RateTile fx={ready ? fx : undefined} />
         <TeuRing teu={ready ? base!.teu : undefined} />
       </div>
     </OpsPage>
@@ -680,8 +644,6 @@ function StaffHome() {
   const nav = useNavigate()
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
   const rksCo = useCompanyKind() === 'rks' // SQL 2130: the Release BL / on hold card is RKS only
-  const [fxTick, setFxTick] = useState(0)
-  const fx = useFx(fxTick)
   const user = useCurrentUser()
   const access = useAccess()
   const [base, setBase] = useState<Base | undefined>(undefined)
@@ -769,7 +731,6 @@ function StaffHome() {
           <Stat label="BL pending" value={bl === undefined ? undefined : bl.n} tone={bl && bl.red ? 'danger' : bl && bl.n ? 'warn' : undefined}
             note={bl ? (bl.red ? `${bl.red} red · not surrendered, released or handed in` : 'Not surrendered, released or handed in') : ''} to={'/freight?view=bl'} />
         )}
-        {(() => { const u = fx?.items.find((x) => x.currency === 'USD'); return fx && !(u && u.rate_date === fx.today) ? <RateTile fx={fx} rks onSaved={() => setFxTick((n) => n + 1)} /> : null })()}
       </div>
     </OpsPage>
   )

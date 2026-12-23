@@ -7,7 +7,7 @@ import { Card } from '../../components/ui/Card'
 import { Tabs } from '../../components/ui/Tabs'
 import { Loading } from '../../components/ui/Loading'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { ApprovalSteps } from '../../components/invoicing/ApprovalSteps'
+import { ApprovalNotes, ApprovalSteps } from '../../components/invoicing/ApprovalSteps'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { KycRequestsCard } from '../../components/kyc/KycBlock'
 import { useBackState } from '../../lib/backState'
@@ -100,7 +100,7 @@ export function InvoiceApprovalsPage() {
                   </ul>
                 )}
               </Card>
-              {beside && <div className="hidden h-[calc(100vh-13rem)] min-h-[560px] lg:block"><ApprovalReview key={beside.id} r={beside} full={false} onClose={close} onDone={(l) => void done(l)} /></div>}
+              {beside && <div className="sticky top-4 hidden h-[calc(100vh-7rem)] min-h-[520px] lg:block"><ApprovalReview key={beside.id} r={beside} full={false} onClose={close} onDone={(l) => void done(l)} /></div>}
             </div>
           )}
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}
@@ -109,12 +109,13 @@ export function InvoiceApprovalsPage() {
   )
 }
 
-/** Also the list of Capt. Khurana's Invoicing (SimpleInvoicingPage). */
+/** The one place that says whose invoice it is, how much, who has checked it and what was said; the open row shows all of it (Siddharth, 23 Dec: "you
+    dont have to mention details twice"). Also the list of Capt. Khurana's Invoicing (SimpleInvoicingPage). */
 export function ApprovalRow({ r, on, onOpen }: { r: ApprovalRequest; on: boolean; onOpen: () => void }) {
   const bad = r.status === 'Rejected' || (r.status === 'Changed' && r.latest) || !!r.final_error
   return (
-    <li>
-      <button type="button" onClick={onOpen} aria-current={on ? 'true' : undefined} data-testid="approval-row" className={`block w-full px-4 py-3.5 text-left transition-colors ${on ? 'bg-accent-tint' : 'hover:bg-surface-head'}`}>
+    <li className={on ? 'bg-accent-tint shadow-[inset_3px_0_0_var(--accent)]' : ''}>
+      <button type="button" onClick={onOpen} aria-current={on ? 'true' : undefined} data-testid="approval-row" className={`block w-full px-4 py-3.5 text-left transition-colors ${on ? 'pb-2.5' : 'hover:bg-surface-head'}`}>
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[15px] font-semibold text-text">{r.party ?? 'Customer'}</span>
           <span className="shrink-0 text-[15px] font-semibold tabular-nums text-text"><span className="text-fs-caption text-text-muted">{r.currency}</span> {requestTotal(r)}</span>
@@ -122,9 +123,10 @@ export function ApprovalRow({ r, on, onOpen }: { r: ApprovalRequest; on: boolean
         <span className="mt-0.5 block truncate text-fs-table text-text-muted">{r.doc_kind} {r.ref}{r.booking ? ` · ${r.booking}` : ''}</span>
         <span className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <ApprovalSteps r={r} />
-          <span className={`text-fs-caption font-semibold ${bad ? 'text-danger' : r.status === 'Approved' ? 'text-ok' : 'text-text-muted'}`}>{r.status === 'Waiting' ? fmtDayTime(r.sent_at) : stateLine(r)}</span>
+          <span className={`text-fs-caption font-semibold ${bad ? 'text-danger' : r.status === 'Approved' ? 'text-ok' : 'text-text-muted'}`}>{r.status !== 'Waiting' ? stateLine(r) : on ? '' : fmtDayTime(r.sent_at)}</span>
         </span>
       </button>
+      {on && <div className="max-h-[30vh] overflow-y-auto px-4 pb-3.5" data-testid="approval-row-notes"><ApprovalNotes r={r} /></div>}
     </li>
   )
 }
