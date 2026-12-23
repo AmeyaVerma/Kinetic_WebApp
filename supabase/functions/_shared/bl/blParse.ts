@@ -142,8 +142,9 @@ export function cleanRead<T extends BlRead | null | undefined>(r: T): T {
   }
   for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent'] as const) {
     const v = out[f]
-    if (v && !keep(f) && termsWord(v)) out[f] = null
+    if (v && !keep(f) && (termsWord(v) || /\bINSERT NAME\b/i.test(v))) out[f] = null
   }
+  if (out.vessel && !keep('vessel') && junk(out.vessel)) out.vessel = null
   const blockOf = { consignee_block: 'consignee', delivery_agent_block: 'delivery_agent', shipper_block: 'shipper', notify_block: 'notify_party' } as const
   for (const [f, owner] of Object.entries(blockOf) as [keyof typeof blockOf, string][]) {
     const v = out[f]
@@ -166,6 +167,9 @@ export function junk(v: string | null | undefined): boolean {
     || headingWords(t)
     || /^NO\.?\s*(&|AND)\s*KIND|KIND OF PACKAGES|DESCRIPTION OF (PACKAGES|GOODS)/i.test(t)
     // terms text run together without spaces (a Turkish heading read as one word), or "OR ORDER" left from "CONSIGNEE OR ORDER"
+    // 24 Dec: the heading's own small print taken as the port (0033 MBL: "PLACE OF DELIVERY (if other than the Port of Discharge.)", 0057 HBL:
+    // "PLACE OF FINAL DELIVERY BY ON CARRIERS (*)", "Combined Trans. only)"), and an unfilled form's prompt taken as a party (0018 MBL)
+    || /\bOTHER THAN\b|\bPLACE OF (FINAL )?(DELIVERY|RECEIPT)\b|\bPORT OF (LOADING|DISCHARGE)\b|\bCOMBINED TRANS|\bON[- ]CARRIERS?\b|\bINSERT NAME\b|^&?\s*VOY(AGE)?\.?\s*NO\b/i.test(t)
     || /[A-Z]{32,}/i.test(t)
     || /^(OR )?(TO )?ORDER( OF)?:?$/i.test(t)
     // a heading or a clause, not a box's value ("(1) SHIPPER/EXPORTER" leaving "EXPORTER"; "SHIPPER'S LOAD STOW AND COUNT SAID TO CONTAIN")

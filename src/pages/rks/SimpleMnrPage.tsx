@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { supabase } from '../../lib/supabaseClient'
+import { readMnrBoxes } from '../../lib/mnrBoxes'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import type { MnrBox } from '../../lib/rksMnr'
@@ -51,7 +51,7 @@ export function SimpleMnrPage() {
   const today = todayIst()
   useEffect(() => {
     let live = true
-    void Promise.resolve(supabase.rpc('rks_mnr_boxes')).then(({ data, error }) => {
+    void readMnrBoxes().then(({ data, error }) => {
       if (!live) return
       if (error) setErr(error.message)
       else setBoxes((data as MnrBox[] | null) ?? [])

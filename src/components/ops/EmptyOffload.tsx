@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Download } from 'lucide-react'
-import { supabase } from '../../lib/supabaseClient'
+import { readMnrBoxes } from '../../lib/mnrBoxes'
 import type { MnrBox } from '../../lib/rksMnr'
 import { emptyOffload, leftWords, type Offload, type OffloadRow } from '../../lib/emptyOffload'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
@@ -16,7 +16,7 @@ export function useEmptyOffload(enabled = true): Offload | null | undefined {
   useEffect(() => {
     if (!enabled) { setData(null); return }
     let live = true
-    void Promise.resolve(supabase.rpc('rks_mnr_boxes')).then(({ data: b, error }) => { if (live) setData(error ? null : emptyOffload((b as MnrBox[] | null) ?? [], todayIso())) }, () => { if (live) setData(null) })
+    void readMnrBoxes().then(({ data: b, error }) => { if (live) setData(error ? null : emptyOffload((b as MnrBox[] | null) ?? [], todayIso())) }, () => { if (live) setData(null) })
     return () => { live = false }
   }, [enabled])
   return enabled ? data : null

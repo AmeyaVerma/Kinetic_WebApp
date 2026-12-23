@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../../lib/supabaseClient'
+import { readMnrBoxes } from '../../lib/mnrBoxes'
 import type { MnrBox } from '../../lib/rksMnr'
 import { icdPendencyOf, type IcdPendency } from '../../lib/icdPendency'
 import { ActionList } from '../ui/rksCards'
@@ -17,7 +17,7 @@ export function useIcdPendency(enabled = true): IcdPendency | null | undefined {
   useEffect(() => {
     if (!enabled) { setData(null); return }
     let live = true
-    void Promise.resolve(supabase.rpc('rks_mnr_boxes')).then(({ data: boxes, error }) => {
+    void readMnrBoxes().then(({ data: boxes, error }) => {
       if (!live) return
       if (error) { setData(null); return }
       setData(icdPendencyOf((boxes as MnrBox[] | null) ?? [], todayIso()))

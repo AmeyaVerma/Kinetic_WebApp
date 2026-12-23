@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { supabase } from '../../../lib/supabaseClient'
+import { readMnrBoxes } from '../../../lib/mnrBoxes'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import type { MnrBox } from '../../../lib/rksMnr'
@@ -24,7 +24,7 @@ export function MnrReportsTab() {
   const today = todayIst()
   useEffect(() => {
     if (which === 'repairs' || boxes) return
-    void Promise.resolve(supabase.rpc('rks_mnr_boxes')).then(({ data, error }) => {
+    void readMnrBoxes().then(({ data, error }) => {
       if (error) setErr(error.message)
       else setBoxes((data as MnrBox[]) ?? [])
     })

@@ -70,5 +70,13 @@ eq(taught.fpod, 'ICD Service Station', 'a value a person showed is kept')
 const p10 = planBlSync(old10, { ...mblOk, pod: 'Nhava Sheva', voyage: 'IS645R' }, { bookingType: 'Export', pod: 'Nhava Sheva', fpod: 'ICD TUMB', voyage: 'IS645R', containers: [] }, {}, RKS_DETAILS)
 eq(p10.issues.filter((i) => /POD|FPOD|Voyage/.test(i.text)).map((i) => i.text), [], 'old 0010 read: no POD/FPOD/voyage false alarms')
 
+// 24 Dec: headings the reader had taken as values on real BLs (0033, 0057, 0018, 0001); real ports and names stay
+for (const v of ['other than the Port of Discharge.', 'PLACE OF FINAL DELIVERY BY ON CARRIERS (*)', 'Combined Trans. only)', 'Combined Transport ONLY-see Clause 1 & 5.2)', 'XXXXXXXXXXXXXXXX']) eq(cleanRead({ containers: [], fpod: v, pod: v }), { containers: [], fpod: null, pod: null }, `heading is not a port: ${v}`)
+for (const v of ['Hazira Port/Surat, INDIA', 'Tumb, INDIA - Ramp', 'ICD TUMB', 'BMCT NHAVA SHEVA', 'Port Klang (Pelabuhan Klang)', 'PORTKLANG', 'MERSIN PORT']) eq(cleanRead({ containers: [], fpod: v }).fpod, v, `real port kept: ${v}`)
+const c18 = cleanRead({ containers: [], consignee: 'Insert Name Address and Phone/Fax', notify_party: 'Insert Name Address and Phone/Fax', shipper: 'SANTA MERMER', vessel: '& VOYNO' })
+eq([c18.consignee, c18.notify_party, c18.shipper, c18.vessel], [null, null, 'SANTA MERMER', null], 'form prompt is not a party')
+const p33 = planBlSync({ containers: [], pod: 'HAZIRA - INDIA', _text: 'x' }, { ...mblOk, pod: 'Hazira Port/Surat, INDIA', fpod: 'other than the Port of Discharge.' }, { bookingType: 'Import', pod: 'Hazira Port/Surat', containers: [] }, {}, RKS_DETAILS)
+eq(p33.patch?.fpod ?? null, null, '0033: the heading is never filled as the FPOD')
+
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('bl-self-run ok')
