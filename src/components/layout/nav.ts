@@ -75,7 +75,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Siddharth, 23 Dec: the MD's own report on everything in the company; Admins only, second on Capt. Khurana's row
   { label: 'Company report', path: '/company', icon: FileBarChart2, module: 'home', group: 'control', only: 'rks', adminOnly: true },
   // Siddharth, 24 Dec: the monthly MIS for Capt. Khurana, himself and Seema ma'am
-  { label: 'MIS report', path: '/mis', icon: FileBarChart2, module: 'home', group: 'control', only: 'rks', adminOnly: true },
+  { label: 'MIS', path: '/mis', icon: FileBarChart2, module: 'home', group: 'control', only: 'rks', adminOnly: true },
   { label: 'Customer summary', path: '/customer-summary', icon: FileBarChart2, module: 'home', group: 'main', only: 'rks', adminOnly: true },
   // RKS HR (19 Dec, Ameya: "add a hr tab below the master data"): people, KYC, agreements, attendance and salary. Admins and the box
   // hr.rks.view (Chitra, SQL 2050) see it; the rail and the route check that, and the database enforces it (rks_salary_ok).
@@ -171,7 +171,7 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },
   // Siddharth, 24 Dec: Capt. Khurana's Company report and the monthly MIS, as at RKS; Admins only
   { label: 'Company report', path: '/company', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
-  { label: 'MIS report', path: '/mis', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
+  { label: 'MIS', path: '/mis', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, modules: ['reports'], group: 'control' },
   { label: 'Master data', path: '/master', icon: Database, modules: ['master', 'agents', 'agreements'], group: 'control', also: ['/agreements', '/portal/agent', '/agents', '/customers'] },
   { label: 'People and Permissions', path: '/admin/users', icon: ShieldCheck, modules: ['users'], group: 'control', adminOnly: true, also: ['/hr', '/people'] },

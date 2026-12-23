@@ -57,8 +57,8 @@ export function KlInvoiceChain({ bookingId, listOnly }: { bookingId: string; lis
     <div className="space-y-4">
       {err && <p className="text-fs-caption text-chip-hold-fg">{err}</p>}
 
-      {/* Chain stepper */}
-      <div className="overflow-x-auto">
+      {/* the Zoho chain and its card show once Kinetic's Zoho is connected; before that there is nothing to follow (24 Dec) */}
+      {zoho?.connected && <div className="overflow-x-auto">
         <ol className="flex min-w-[36rem] items-start">
           {STEPS.map((s, i) => (
             <li key={s} className="flex flex-1 flex-col items-start">
@@ -70,7 +70,7 @@ export function KlInvoiceChain({ bookingId, listOnly }: { bookingId: string; lis
             </li>
           ))}
         </ol>
-      </div>
+      </div>}
 
       {listOnly && (
         <Card>
@@ -106,16 +106,11 @@ export function KlInvoiceChain({ bookingId, listOnly }: { bookingId: string; lis
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {zoho?.connected && <div>
         <Card>
           <CardHeader title="Zoho sync" />
           <div className="px-5 pb-4">
             <p className="mb-3 text-fs-caption text-text-muted">Zoho is the GST master. The ERP pushes once and only reads after that.</p>
-            {zoho && !zoho.connected ? (
-              <p className="rounded-btn border border-border bg-surface-head px-3 py-2 text-fs-body text-text-2">
-                Zoho for Kinetic is not connected yet. Invoices are made and locked here; nothing is sent to Zoho until an Admin connects Kinetic's Zoho in Settings.
-              </p>
-            ) : (
               <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-fs-body">
                 <dt className="text-text-muted">Pushed</dt>
                 <dd className="text-text">{latest ? (latest.zoho_stage === 'Not pushed' ? 'Not yet' : latest.zoho_stage) : 'No tax invoice yet'}</dd>
@@ -126,20 +121,9 @@ export function KlInvoiceChain({ bookingId, listOnly }: { bookingId: string; lis
                 <dt className="text-text-muted">Changes</dt>
                 <dd className="text-text">Only by credit or debit note</dd>
               </dl>
-            )}
           </div>
         </Card>
-        <Card>
-          <CardHeader title="Rules on this tab" />
-          <ul className="list-disc space-y-2 px-8 pb-4 text-fs-body text-text-2">
-            <li>INR or USD only. USD lines carry no GST.</li>
-            <li>FX is typed on each invoice, not pulled from a feed.</li>
-            <li>A locked invoice can't be edited. Raise KLCN or KLDN.</li>
-            <li>Detention lines come from Free days &amp; D&amp;D, not typed by hand.</li>
-            <li>Accounts see this tab without profit. Operations see status only.</li>
-          </ul>
-        </Card>
-      </div>
+      </div>}
     </div>
   )
 }

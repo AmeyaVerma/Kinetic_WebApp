@@ -13,6 +13,7 @@ import { Card } from './ui'
 import { fmtDay, plural, todayIso } from './format'
 import { MnrButton, MnrEmpty, MnrPanel, MnrToolbar } from '../rks-booking/mnrUi'
 import { PhoneFold } from './HomeSections'
+import { MoreRows } from '../ui/rksCards'
 
 /** Empty offloading status (Siddharth, 23 Dec): in the Containers section of every RKS Home, on the MNR page (Capt. Khurana's too) and in Reports > MNR. Rules in lib/emptyOffload.ts. */
 export function useEmptyOffload(enabled = true): Offload | null | undefined {
@@ -62,8 +63,10 @@ function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
 const toneOf = (r: { left: number | null }) => (r.left === null ? 'text-text-muted' : r.left < 0 ? 'text-danger' : r.left <= 3 ? 'text-warning' : 'text-text-muted')
 const LastDay = ({ r }: { r: OffloadRow }) => <><span className="whitespace-nowrap font-semibold tabular-nums text-text">{r.lastDay ? fmtDay(r.lastDay) : '—'}</span><span className={`block text-[12px] font-medium ${toneOf(r)}`}>{leftWords(r.left)}</span></>
 
-export function EmptyOffloadTable({ data }: { data: Offload }) {
-  const { rows, noDates } = data
+export function EmptyOffloadTable({ data, max }: { data: Offload; /** Home shows the first few; the rest with a press */ max?: number }) {
+  const { rows: allRows, noDates } = data
+  const [all, setAll] = useState(false)
+  const rows = max && !all ? allRows.slice(0, max) : allRows
   const [openId, setOpenId] = useState('')
   const onSaved = () => window.dispatchEvent(new Event(CHANGED))
   return (
@@ -106,6 +109,7 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
           ))}
         </ul>
       </>}
+      {!!max && allRows.length > max && <div className="px-4 pb-3"><MoreRows n={allRows.length} max={max} all={all} onToggle={() => setAll((v) => !v)} /></div>}
       {noDates.length > 0 && <p className="border-t border-border px-4 py-2.5 text-[12px] text-text-muted" data-testid="offload-no-dates">
         {plural(noDates.length, 'booking')} past ETA with no dates on MNR yet, so not counted: {noDates.map((b, i) => <span key={b.ffId}>{i > 0 && ', '}<Link to={to(b)} className="text-link hover:underline">{b.ref}</Link></span>)}
       </p>}
@@ -114,10 +118,10 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
 }
 
 /** The table as a card: Home > Containers and the MNR page. */
-export function EmptyOffloadCard({ data, to }: { data: Offload | undefined; to?: string }) {
+export function EmptyOffloadCard({ data, to, max }: { data: Offload | undefined; to?: string; max?: number }) {
   return (
     <Card title="Empty offloading status" right={to ? <Link className="ops-link" to={to}>Report</Link> : undefined}>
-      {data ? <EmptyOffloadTable data={data} /> : <div className="p-4" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>}
+      {data ? <EmptyOffloadTable data={data} max={max} /> : <div className="p-4" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>}
     </Card>
   )
 }

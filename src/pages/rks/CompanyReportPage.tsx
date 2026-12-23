@@ -11,6 +11,7 @@ import { Pill, Ref, UrgentList } from '../../components/ops/UrgentList'
 import { useCompanyReport } from '../../components/ops/useCompanyReport'
 import { fmtDay, plural } from '../../components/ops/format'
 import { useIsAdmin } from '../../components/rks-booking/ui'
+import { portShown } from '../../lib/portDisplay'
 import { companyKindOf } from '../../lib/companyKind'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -125,8 +126,8 @@ function Overview({ r, ym }: { r: Report; ym: string }) {
       <Card title="Money" right={more('money')}>
         <Lines rows={[
           { k: 'in', label: 'To receive from customers', sub: plural(r.receivable.length, 'invoice'), v: inrShort(inAll) },
-          { k: 'out', label: 'To pay lines and vendors', sub: `${plural(r.payable.length, 'open bill')}`, v: inrShort(out), tone: 'danger' },
-          { k: 'n', label: 'Money needed, next 30 days', sub: `${inrShort(f.next30.come)} expected in`, v: inrShort(f.next30.need), tone: f.next30.need > f.next30.come ? 'danger' : undefined, to: go('funds') },
+          { k: 'out', label: 'To pay lines and vendors', sub: r.noBills ? 'No bill is in the ERP' : plural(r.payable.length, 'open bill'), v: r.noBills ? 'Not entered' : inrShort(out), tone: out ? 'danger' : undefined },
+          { k: 'n', label: 'Money needed, next 30 days', sub: `${inrShort(f.next30.come)} expected in`, v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: f.next30.need > f.next30.come ? 'danger' : undefined, to: go('funds') },
           { k: 'g', label: 'Sales invoices with no purchase linked', v: r.gaps.saleNoBuy.length, to: '/company?tab=money&show=saleNoBuy' },
           { k: 'h', label: 'Purchases with no sales invoice', v: r.gaps.buyNoSale.length, tone: r.gaps.buyNoSale.length ? 'danger' : 'ok', to: '/company?tab=money&show=buyNoSale' },
           { k: 'z', label: 'Not linked to Zoho', v: r.gaps.noZoho.length, to: '/company?tab=money&show=noZoho' },
@@ -135,8 +136,10 @@ function Overview({ r, ym }: { r: Report; ym: string }) {
       <Card title="BL and DO, arrived imports" right={more('bldo')}>
         <Lines rows={[
           { k: 'b', label: 'Release BL not received', v: here.filter((s) => !s.blOk).length, tone: 'danger', to: go('bldo') },
-          { k: 'd', label: 'DO not received from the line', v: here.filter((s) => !s.doIn && !s.doOut).length, to: go('bldo') },
-          { k: 'o', label: 'DO received, not released to the customer', v: here.filter((s) => s.doIn && !s.doOut).length, to: go('bldo') },
+          // Kinetic is the line on its NVOCC bookings, so there is no DO to receive: it is released or not
+          ...(r.kl ? [{ k: 'n', label: 'DO not released', v: here.filter((s) => !s.doOut).length, to: go('bldo') }] : [
+            { k: 'd', label: 'DO not received from the line', v: here.filter((s) => !s.doIn && !s.doOut).length, to: go('bldo') },
+            { k: 'o', label: 'DO received, not released to the customer', v: here.filter((s) => s.doIn && !s.doOut).length, to: go('bldo') }]),
           { k: 'x', label: 'DO released', v: here.filter((s) => s.doOut).length, tone: 'ok', to: go('bldo') },
         ]} />
       </Card>
@@ -166,7 +169,7 @@ function Shipments({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: 
       <List testId="ship-rows" rows={rows} empty="No shipment here." cols={[
         { h: 'Booking', cell: (s) => <><Ref id={s.id} r={s.ref} /><span className={`block ${muted}`}>{s.type}</span></> },
         { h: 'Customer', cell: (s) => <Party s={s} /> },
-        { h: 'Route', cell: (s) => <><span className="block">{s.pol || '—'} to {s.pod_name}</span>{(s.type === 'Import' || s.nv) && s.dest !== s.pod_name && <span className={`block ${s.destKind === 'none' ? 'text-[12.5px] text-danger' : muted}`}>{s.dest}</span>}</> },
+        { h: 'Route', cell: (s) => <><span className="block">{portShown(s.pol) || '—'} to {s.pod_name}</span>{(s.type === 'Import' || s.nv) && s.dest !== s.pod_name && <span className={`block ${s.destKind === 'none' ? 'text-[12.5px] text-danger' : muted}`}>{s.dest}</span>}</> },
         { h: 'Containers', right: true, cell: (s) => <>{s.n}{s.size ? <span className={`block ${muted}`}>{s.size}</span> : null}</> },
         { h: r.kl ? 'Line or vessel' : 'Line', cell: (s) => <>{!s.nv && <span className="block">{s.line || '—'}</span>}<span className={`block ${s.firm ? muted : 'text-[12.5px] text-danger'}`}>{s.nv ? s.vessel ?? 'No vessel yet' : s.line_no ?? 'No booking no.'}</span></> },
         { h: 'ETD', wide: true, cell: (s) => <span className="whitespace-nowrap">{day(s.etd)}</span> },
@@ -232,7 +235,7 @@ function Funds({ r, save }: { r: Report; save: Save }) {
   return <div className="space-y-3">
     <Card title="Next 30 days">
       <Lines rows={[
-        { k: 'n', label: 'Money needed', sub: 'Open bills, freight to lines on Collect shipments, and line locals', v: inrShort(f.next30.need), tone: 'danger' },
+        { k: 'n', label: 'Money needed', sub: 'Open bills, freight to lines on Collect shipments, and line locals', v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: 'danger' },
         { k: 'c', label: 'Money coming', sub: 'Unpaid customer invoices, and what is still to be invoiced', v: inrShort(f.next30.come) },
         { k: 's', label: short > 0 ? 'Short by' : 'Left over', sub: 'Bank balance is not counted', v: inrShort(Math.abs(short)), tone: short > 0 ? 'danger' : 'ok' },
       ]} />
@@ -275,7 +278,7 @@ function Profit({ r, save }: { r: Report; save: Save }) {
 
 function BlDo({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: Record<string, string | null>) => void; save: Save }) {
   const base = r.ships.filter((s) => s.stage === 'arrived' && s.type === 'Import'), exp = r.open.filter((s) => s.type === 'Export' && s.stage !== 'pipeline')
-  const lists = { bl: base.filter((s) => !s.blOk), do: base.filter((s) => !s.doIn && !s.doOut), out: base.filter((s) => s.doIn && !s.doOut), done: base.filter((s) => s.doOut), all: base, exp }
+  const lists = { bl: base.filter((s) => !s.blOk), do: base.filter((s) => !s.nv && !s.doIn && !s.doOut), out: base.filter((s) => (s.doIn || s.nv) && !s.doOut), done: base.filter((s) => s.doOut), all: base, exp }
   const v = (sp.get('bl') ?? 'all') as keyof typeof lists, rows = [...(lists[v] ?? base)].sort((a, b) => (a.arrivedOn ?? '').localeCompare(b.arrivedOn ?? ''))
   const yes = (d: string | null, ok = false) => (d ? <><Pill tone="ok">Yes</Pill><span className={`block ${muted}`}>{day(d)}</span></> : ok ? <Pill tone="ok">Yes</Pill> : <Pill tone="danger">No</Pill>)
   const excel = () => save('BL and DO', ['Booking', 'Customer', 'Shipper', 'Containers', 'Arrived', 'Release BL', 'DO received', 'DO released', 'DO valid till', 'Pending payment'], rows.map((s) => [s.ref, s.customer, s.shipper, s.n, day(s.arrivedOn), s.bl ? day(s.bl) : s.blOk ? 'Yes' : 'No', day(s.doIn), day(s.doOut), day(s.do_valid), s.owed || '']))
@@ -285,7 +288,7 @@ function BlDo({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: R
       { h: 'Booking', cell: (s) => <><Ref id={s.id} r={s.ref} /><span className={`block ${muted}`}>{plural(s.n, 'container')}</span></> }, { h: 'Customer', cell: (s) => <Party s={s} /> },
       { h: v === 'exp' ? 'ETA' : 'Arrived', cell: (s) => <span className="whitespace-nowrap">{day(v === 'exp' ? s.eta : s.arrivedOn)}{s.byDate && <span className="block text-[12px] text-danger">By {s.stage === 'arrived' ? 'ETA' : 'ETD'}, not entered</span>}</span> },
       { h: v === 'exp' ? 'BL released' : 'Release BL', cell: (s) => <>{yes(s.bl, s.type === 'Import' && s.blOk)}{s.agentHold && !s.blOk && <span className="block text-[12px] text-danger">On hold by agent</span>}</> },
-      ...(v === 'exp' ? [] : [{ h: 'DO received', cell: (s: Ship) => yes(s.doIn, !!s.doOut) }, { h: 'DO released', cell: (s: Ship) => yes(s.doOut) }]),
+      ...(v === 'exp' ? [] : [{ h: 'DO received', cell: (s: Ship) => (s.nv ? <span className="text-text-muted">Own DO</span> : yes(s.doIn, !!s.doOut)) }, { h: 'DO released', cell: (s: Ship) => yes(s.doOut) }]),
       { h: 'Payment', right: true, side: true, cell: (s) => <Paid s={s} /> },
     ]} />
   </Card>

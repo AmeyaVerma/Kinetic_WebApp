@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
+import { portShown } from '../../lib/portDisplay'
 import type { Booking } from '../../lib/types'
 import { bookingTypeLabel } from '../../lib/bookingType'
 import { Button } from '../ui/Button'
@@ -51,7 +52,7 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
   ]
   const type = bookingTypeLabel(booking)
   const shown = booking.cancelled ? (booking.voided ? 'Voided' : 'Cancelled') : onHold ? 'Hold' : status
-  const lane = `${booking.pol || 'POL not set'} to ${booking.finalPlaceOfDischarge || booking.pod || 'POD not set'}`
+  const lane = `${portShown(booking.pol) || 'POL not set'} to ${portShown(booking.finalPlaceOfDischarge || booking.pod) || 'POD not set'}`
   const vessel = [booking.vesselName, booking.voyageNo].filter((x) => x && x.trim()).join(' / ')
 
   return (

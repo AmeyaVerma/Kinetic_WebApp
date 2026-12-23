@@ -10,6 +10,7 @@
  * Sailed and arrived come from what the team entered. Where nothing is entered but the ETD or ETA has passed, the booking moves on as well and
  * is marked, so a missed entry shows as "not entered" and never as a wrong stage without a warning.
  */
+import { portShown } from './portDisplay'
 type D = string | null
 export interface CrBox { /** Kinetic: the box is back though no return date was entered (bookings brought over from the old ERP) */ back?: boolean; s: D; dis: D; out: D; cin: D; fin: D; fout: D; drop: D; sail: D }
 export interface CrBooking {
@@ -46,7 +47,7 @@ export interface Payable { id: string; no: string; party: string; date: D; due: 
 const num = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z') / 86_400_000
 export const daysBetween = (from: string, to: string) => Math.round(num(to) - num(from))
 const isNS = (p: D) => /nhava|jawaharlal|jnpt|innsa/i.test(p ?? '')
-const tidy = (p: D) => (isNS(p) ? 'Nhava Sheva' : (p ?? '').trim())
+const tidy = (p: D) => (isNS(p) ? 'Nhava Sheva' : portShown(p))
 const caps = (p: string) => p.replace(/^icd\s+(.)(.*)$/i, (_, a: string, b: string) => `ICD ${a.toUpperCase()}${b.toLowerCase()}`)
 const teuOf = (t: D) => (/(^|\D)(40|45)/.test(t ?? '') ? 2 : /(^|\D)20/.test(t ?? '') ? 1 : 0)
 const isSister = (p: D) => /^(kinetic|rks|fedrex)\b/i.test((p ?? '').trim())
@@ -143,7 +144,9 @@ export function buildReport(d: CrData, today: string) {
     return { ...u, rows, sub: [sum ? inrShort(sum) : '', over ? `${over} ${word}` : '', rows.length - over ? `${rows.length - over} in the next 5 days` : ''].filter(Boolean).join(', ') }
   })
 
-  return { today, data: d, /** Kinetic: NVOCC bookings are in here */ kl: ships.some((s) => s.nv), old, ships, open, receivable, payable, linePending, gaps, urgent, invoices: live }
+  /** no bill of any kind is in the ERP: what is owed to lines is not known, which is not the same as nothing */
+  const noBills = !d.zbills.length && !(d.bkbills ?? []).length && !d.buys.length
+  return { today, data: d, noBills, /** Kinetic: NVOCC bookings are in here */ kl: ships.some((s) => s.nv), old, ships, open, receivable, payable, linePending, gaps, urgent, invoices: live }
 }
 export const URGENT_DAYS = 5
 export interface Urgent { key: string; title: string; sub: string; tab: 'money' | 'bldo' | 'ships'; rows: { id: string; ref: string; party: string; days: number; note: string }[] }

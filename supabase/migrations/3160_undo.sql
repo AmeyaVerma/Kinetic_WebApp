@@ -1,0 +1,1 @@
+-- Undo 3160: run kl_booking_status from 1004 again; _kl_box_place can stay.

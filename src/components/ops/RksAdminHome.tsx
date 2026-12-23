@@ -260,7 +260,7 @@ export function RksAdminHome(p: {
       ]} />
       <HomeSection id="boxes" title="Containers" parts={[
         offload !== null && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null,
-          node: <EmptyOffloadCard data={offload} to={p.kl ? '/free-days' : simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} /> },
+          node: <EmptyOffloadCard data={offload} max={5} to={p.kl ? '/free-days' : simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} /> },
         show('containers') && { key: 'containers', node: <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
           <SplitBar parts={p.kl && p.kl.boxes === undefined ? undefined : parts?.map((x) => (p.kl?.boxes ? { ...x, to: '/free-days', value: x.value + { in: p.kl.boxes.inside, soon: p.kl.boxes.soon, over: p.kl.boxes.over, back: p.kl.boxes.back }[x.key as 'in']! } : x))} note={noFree ? `${plural(noFree, 'container')} out with no free days set.` : undefined} />
         </Card> },
@@ -274,6 +274,7 @@ export function RksAdminHome(p: {
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
             <p className="text-[12.5px] text-text-muted">{owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''}</p>
+            {!!p.kl?.oldInvoices && owed && <p className="text-[12.5px] text-text-muted">Not counted: {plural(p.kl.oldInvoices, 'invoice')} from the old ERP with no paid status</p>}
           </div>
           <ActionList rows={owed === undefined || p.collected === undefined || p.unbilled === undefined ? undefined : [
             ...(owed && owed.pf.n && !simple ? [{ key: 'pf', title: 'Proformas not invoiced', sub: inr(owed.pf.inr), count: owed.pf.n, tone: 'warn' as const, to: '/accounts?type=Proforma', button: 'Open' }] : []),

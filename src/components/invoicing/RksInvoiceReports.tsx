@@ -259,7 +259,7 @@ export function RksInvoiceReports() {
     let m = ''
     if (view === 'status') {
       m = await sheet('Invoice status', ['Invoice no.', 'Type', 'Date', 'Due', 'Customer', 'Booking', 'Line', 'Shipper', 'Consignee', 'POL', 'POD', 'Containers', 'HBL', 'Currency', 'Total', 'Received', 'TDS', 'Balance', 'Status', 'Days overdue', 'Last paid', 'UTR'],
-        shown.map((r) => [r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.party_name ?? '', r.booking_ref ?? '', lineOf(r.ff_shipment_id), r.shipper ?? '', r.consignee ?? '', r.pol ?? '', r.pod ?? '', r.container_nos ?? '', r.hbl_no ?? '', r.currency,
+        shown.map((r) => [r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.party_name ?? '', r.booking_ref ?? '', lineOf(r.ff_shipment_id) || (r.booking_ref && !r.ff_shipment_id ? 'Kinetic Line' : ''), r.shipper ?? '', r.consignee ?? '', r.pol ?? '', r.pod ?? '', r.container_nos ?? '', r.hbl_no ?? '', r.currency,
           money(r.total), money(r.cash), money(r.tds), money(r.balance), r.pay_status, r.days_past_due ? String(r.days_past_due) : '', r.last_paid_on ? fmtDate(r.last_paid_on) : '', r.utrs ?? '']), 'invoice-status')
     } else if (view === 'outstanding') {
       // Ameya (20 Dec): each customer, their unpaid invoices under them, a customer total, then the total outstanding
@@ -267,7 +267,7 @@ export function RksInvoiceReports() {
       for (const o of outstanding) {
         data.push([`${o.party} · ${o.currency} · ${o.docs} unpaid invoice${o.docs === 1 ? '' : 's'} · last payment ${o.last ? fmtDate(o.last) : 'none'}`]); kinds.push('band')
         for (const r of o.invs) {
-          data.push([r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.booking_ref ?? '', lineOf(r.ff_shipment_id), r.shipper ?? '', r.pol ?? '', r.pod ?? '', String(ctrCount(r.container_nos) || ''), r.currency, money(r.balance), r.days_past_due ? String(r.days_past_due) : '', r.pay_status])
+          data.push([r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.booking_ref ?? '', lineOf(r.ff_shipment_id) || (r.booking_ref && !r.ff_shipment_id ? 'Kinetic Line' : ''), r.shipper ?? '', r.pol ?? '', r.pod ?? '', String(ctrCount(r.container_nos) || ''), r.currency, money(r.balance), r.days_past_due ? String(r.days_past_due) : '', r.pay_status])
           kinds.push('row')
         }
         data.push([`${o.party} total (${o.docs} invoice${o.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', '', '', String(o.containers || ''), o.currency, money(o.due), o.oldest ? String(o.oldest) : '', '']); kinds.push('total')
@@ -302,11 +302,11 @@ export function RksInvoiceReports() {
   const datesF = <><label className={lbl}>From<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label><label className={lbl}>To<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></>
   const searchF = (ph: string) => <label className={`${lbl} min-w-[12rem] flex-1`}>Search<TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={ph} /></label>
   const docF = <label className={lbl}>Type<Select value={doc} onChange={(e) => setDoc(e.target.value)}><option>All</option><option>Proforma</option><option>Tax Invoice</option></Select></label>
-  const bookingCell = (ff: string | null, ref: string | null) => (ff ? <Link className="text-link hover:underline" to={`/freight/${ff}`}>{ref ?? 'Booking'}</Link> : '—')
+  const bookingCell = (ff: string | null, ref: string | null) => (ff ? <Link className="text-link hover:underline" to={`/freight/${ff}`}>{ref ?? 'Booking'}</Link> : ref ? <Link className="text-link hover:underline" to={`/nvocc/${encodeURIComponent(ref)}`}>{ref}</Link> : '—') // an NVOCC booking opens by its number
   // Ameya (20 Dec): the invoice number opens that invoice (draft or Tax Invoice) on its booking, where View PDF is
   const invoiceCell = (r: Row) => (r.ff_shipment_id
     ? <Link className="text-link hover:underline" to={`/freight/${r.ff_shipment_id}?tab=invoicing&invoice=${r.invoice_id}`}>{r.invoice_ref ?? 'Proforma'}</Link>
-    : (r.invoice_ref ?? '—'))
+    : r.booking_ref ? <Link className="text-link hover:underline" to={`/nvocc/${encodeURIComponent(r.booking_ref)}?tab=invoicing&invoice=${r.invoice_id}`}>{r.invoice_ref ?? 'Proforma'}</Link> : (r.invoice_ref ?? '—'))
 
   return (
     <Card className="space-y-4 p-5" data-testid="rks-invoice-reports">
@@ -345,7 +345,7 @@ export function RksInvoiceReports() {
                     <td className={`${td} whitespace-nowrap`}>{r.due_date ? fmtDate(r.due_date) : '—'}</td>
                     <td className={td}>{r.party_name ?? '—'}</td>
                     <td className={`${td} whitespace-nowrap font-mono`}>{bookingCell(r.ff_shipment_id, r.booking_ref)}</td>
-                    <td className={td}>{lineOf(r.ff_shipment_id) || '—'}</td>
+                    <td className={td}>{lineOf(r.ff_shipment_id) || (r.booking_ref && !r.ff_shipment_id ? 'Kinetic Line' : '—')}</td>
                     <td className={td}>{r.shipper ?? '—'}</td>
                     <td className={td}>{r.consignee ?? '—'}</td>
                     <td className={td}>{r.pol ?? '—'}</td>
@@ -413,7 +413,7 @@ export function RksInvoiceReports() {
                                       <td className={`${td} whitespace-nowrap`}>{fmtDate(r.invoice_date)}</td>
                                       <td className={`${td} whitespace-nowrap`}>{r.due_date ? fmtDate(r.due_date) : '—'}</td>
                                       <td className={`${td} whitespace-nowrap font-mono`}>{bookingCell(r.ff_shipment_id, r.booking_ref)}</td>
-                                      <td className={td}>{lineOf(r.ff_shipment_id) || '—'}</td>
+                                      <td className={td}>{lineOf(r.ff_shipment_id) || (r.booking_ref && !r.ff_shipment_id ? 'Kinetic Line' : '—')}</td>
                                       <td className={td}>{r.shipper ?? '—'}</td>
                                       <td className={td}>{r.pol ?? '—'}</td>
                                       <td className={td}>{r.pod ?? '—'}</td>

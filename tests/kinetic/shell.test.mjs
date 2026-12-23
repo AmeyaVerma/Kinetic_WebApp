@@ -28,7 +28,7 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['finance', '/soa', 'SOA & settlement'],
   ['control', '/approvals', 'Approvals'],
   ['control', '/company', 'Company report'],
-  ['control', '/mis', 'MIS report'],
+  ['control', '/mis', 'MIS'],
   ['control', '/reports', 'Reports'],
   ['control', '/master', 'Master data'],
   ['control', '/admin/users', 'People and Permissions'],
@@ -66,7 +66,7 @@ assert.deepEqual(rksRail, [
   ['sales', '/enquiries', 'Enquiries', true],
   ['finance', '/finance', 'Finance', true], ['finance', '/accounts', 'Invoicing', false], ['finance', '/soa', 'SOA', false],
   ['control', '/company', 'Company report'],
-  ['control', '/mis', 'MIS report'],
+  ['control', '/mis', 'MIS'],
   ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/hr', 'HR', false], ['control', '/admin/users', 'Permissions', false], ['control', '/settings', 'Settings', false],
 ]); ok('RKS rail list (12 items in 4 groups, Enquiries under Sales since RKS change 6; HR below Master data and People and Permissions renamed Permissions, 19 Dec)')
 assert.equal(NAV_ITEMS.length, 19); ok('shared NAV_ITEMS list: 19 entries (Enquiries added by RKS change 6, HR for RKS 19 Dec) (the 10 Kinetic-only ones went 18 Dec; Kinetic uses KL_NAV)')

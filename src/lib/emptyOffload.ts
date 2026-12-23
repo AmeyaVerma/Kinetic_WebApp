@@ -1,5 +1,6 @@
 import type { MnrBox } from './rksMnr'
 import { samePlace } from './rksPendency'
+import { portShown } from './portDisplay'
 
 /**
  * "Empty offloading status" (Siddharth, 23 Dec, from his sheet): one line per import booking whose containers are here and not all handed back
@@ -27,7 +28,7 @@ export function countText(boxes: MnrBox[]): string {
   for (const b of boxes) m.set(feet(b), (m.get(feet(b)) ?? 0) + 1)
   return [...m].sort(([a], [b]) => a.localeCompare(b)).map(([f, n]) => (f ? `${n}X${f}` : String(n))).join(' + ') || '0'
 }
-const place = (v: string | null | undefined) => { const s = (v ?? '').trim(); return /nhava\s*sheva|jawaharlal nehru|^innsa/i.test(s) ? 'NSA' : s }
+const place = (v: string | null | undefined) => { const s = (v ?? '').trim(); return /nhava\s*sheva|jawaharlal nehru|^innsa/i.test(s) ? 'NSA' : portShown(s) }
 const hasDate = (b: MnrBox) => !!(b.port_in_on || b.port_out_on || b.fpod_in_on || b.fpod_out_on || b.cfs_in_on || b.cfs_out_on || b.empty_return_on)
 
 export function emptyOffload(boxes: MnrBox[], today: string): Offload {
@@ -37,7 +38,7 @@ export function emptyOffload(boxes: MnrBox[], today: string): Offload {
   for (const list of by.values()) {
     const f = list[0]
     if (!list.some(hasDate)) {
-      if (f.eta && f.eta.slice(0, 10) < today) noDates.push({ ffId: f.ff_id, ref: f.ref, nv: f.nv })
+      if (f.eta && f.eta.slice(0, 10) < today) noDates.push({ ffId: f.ff_id, ref: f.ref, ...(f.nv && { nv: true }) })
       continue
     }
     const back = list.filter((b) => b.empty_return_on), out = list.filter((b) => !b.empty_return_on)
@@ -45,7 +46,7 @@ export function emptyOffload(boxes: MnrBox[], today: string): Offload {
     const lastDay = out.map((b) => b.free_ends_on?.slice(0, 10)).filter((d): d is string => !!d).sort()[0] ?? null
     const days = [...new Set(out.map((b) => b.free_ends_on?.slice(0, 10) ?? null))].sort((a, b) => (a ?? '9999').localeCompare(b ?? '9999'))
     rows.push({
-      ffId: f.ff_id, nv: f.nv, ref: f.ref, customer: f.customer ?? '', line: f.line_name ?? '',
+      ffId: f.ff_id, ...(f.nv && { nv: true }), ref: f.ref, customer: f.customer ?? '', line: f.line_name ?? '',
       loc: samePlace(f.pod, f.fpod, f.pod_port_id, f.fpod_port_id) ? place(f.pod) : place(f.fpod),
       booked: countText(list), offloaded: back.length ? countText(back) : '0', balance: countText(out), nBooked: list.length, nOffloaded: back.length, nBalance: out.length,
       lastDay, left: lastDay ? dayNum(lastDay) - dayNum(today) : null,

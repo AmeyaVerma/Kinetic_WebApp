@@ -218,7 +218,7 @@ export function boxesOutTooLong(boxes: HomeBox[], dnd: HomeDndRow[]): string[] {
   const out = new Set<string>()
   for (const r of dnd) if (!r.clockEnd && r.over > 0) out.add(r.containerNo)
   for (const b of boxes) {
-    if ((b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && b.daysInState !== null && b.freeDays > 0 && b.daysInState > b.freeDays) out.add(b.containerNo)
+    if ((b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && b.daysInState !== null && b.freeDays > 0 && b.daysInState + 1 > b.freeDays) out.add(b.containerNo)
   }
   return [...out].sort()
 }
@@ -278,7 +278,7 @@ export const teuOfType = (t: string | null | undefined): number => (/(^|\D)(40|4
 /** Bookings and TEU of one month (YYYY-MM), by the booking's own date. */
 export const nvMonth = (rows: HomeNvBooking[], ym: string) => { const l = rows.filter((b) => !b.cancelled && day(b.created).startsWith(ym)); return { n: l.length, teu: l.reduce((t, b) => t + (b.teu ?? 0), 0) } }
 /** Sailing in the next 15 days: not on the water yet, ETD from today. */
-export const nvSailing = (b: HomeNvBooking, today: string) => nvIsOpen(b) && !ON_WATER.has(b.status) && !ARRIVED_OR_LATER.has(b.status) && day(b.etd) >= today && day(b.etd) <= addDaysIso(today, NV_AHEAD_DAYS)
+export const nvSailing = (b: Pick<HomeNvBooking, 'cancelled' | 'status' | 'etd'>, today: string) => !b.cancelled && !CLOSED_STATUSES.has(b.status) && !ON_WATER.has(b.status) && !ARRIVED_OR_LATER.has(b.status) && day(b.etd) >= today && day(b.etd) <= addDaysIso(today, NV_AHEAD_DAYS)
 /** Every empty is back and the booking is still open: only closing is left. */
 export const nvToClose = (b: HomeNvBooking) => !b.cancelled && b.status === 'Empty returned'
 
@@ -338,8 +338,8 @@ export function boxesOutTooLongDays(boxes: HomeBox[], dnd: HomeDndRow[]): { cont
   const over = new Map<string, number>()
   for (const r of dnd) if (!r.clockEnd && r.over > 0) over.set(r.containerNo, Math.max(over.get(r.containerNo) ?? 0, r.over))
   for (const b of boxes) {
-    if ((b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && b.daysInState !== null && b.freeDays > 0 && b.daysInState > b.freeDays && !over.has(b.containerNo)) {
-      over.set(b.containerNo, b.daysInState - b.freeDays)
+    if ((b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && b.daysInState !== null && b.freeDays > 0 && b.daysInState + 1 > b.freeDays && !over.has(b.containerNo)) {
+      over.set(b.containerNo, b.daysInState + 1 - b.freeDays)
     }
   }
   return [...over.entries()].map(([containerNo, n]) => ({ containerNo, over: n })).sort((a, b) => b.over - a.over || a.containerNo.localeCompare(b.containerNo))

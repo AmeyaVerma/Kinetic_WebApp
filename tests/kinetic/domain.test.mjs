@@ -105,13 +105,13 @@ assert.equal(blockOf('portal_waiver'), 'money'); assert.ok(isMoneyType('portal_s
 // P11 NVOCC reports
 {
   const rows = [
-    { date: '2026-11-03', direction: 'Export', lane: 'Mundra to Jebel Ali', customer: 'Acme', agent: 'Gulf Agency', boxes: 2 },
-    { date: '05/12/2026', direction: 'Export', lane: 'Mundra to Jebel Ali', customer: 'Acme', agent: '', boxes: 3 },
+    { date: '2026-11-03', direction: 'Export', lane: 'Mundra to Jebel Ali', customer: 'Acme', agent: 'Gulf Agency', boxes: 2, teu: 4 },
+    { date: '05/12/2026', direction: 'Export', lane: 'Mundra to Jebel Ali', customer: 'Acme', agent: '', boxes: 3, teu: 3 },
     { date: '2026-12-09', direction: 'Import', lane: 'Hamad to Nhava Sheva', customer: 'Bolt', agent: 'Gulf Agency', boxes: 1 },
   ];
   assert.equal(monthKey('05/12/2026'), '2026-12');
   assert.deepEqual(volumeBy(rows, 'month').map((r) => [r.name, r.bookings, r.boxes]), [['Nov 2026', 1, 2], ['Dec 2026', 2, 4]]);
-  assert.deepEqual(volumeBy(rows, 'lane')[0], { name: 'Mundra to Jebel Ali', bookings: 2, boxes: 5 });
+  assert.deepEqual(volumeBy(rows, 'lane')[0], { name: 'Mundra to Jebel Ali', bookings: 2, boxes: 5, teu: 7 });
   assert.deepEqual(volumeBy(rows, 'agent').map((r) => r.name), ['Gulf Agency', 'No agent']);
   assert.deepEqual(stageCounts(['closed', 'in_repair', 'estimate_received', 'in_repair']).map((x) => x.stage), ['estimate_received', 'in_repair', 'closed']);
   ok('Reports: NVOCC volume by month, lane and agent; M&R stages in work order');

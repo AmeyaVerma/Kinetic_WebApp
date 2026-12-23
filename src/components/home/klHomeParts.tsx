@@ -31,13 +31,13 @@ export interface KlHomeParts {
   /** undefined while loading */ todo: TodoRow[] | undefined
   week: { arriving: WeekItem[]; sailing: WeekItem[]; noEta: number } | undefined
   /** NVOCC boxes at destination, added to the freight ones */ boxes: { inside: number; soon: number; over: number; back: number } | null | undefined
-  due: (HomePart | false)[]; containers: (HomePart | false)[]; data: (HomePart | false)[]; nvList: boolean
+  due: (HomePart | false)[]; /** invoices from the old ERP with no paid status: the money card says they are not in its total */ oldInvoices: number; containers: (HomePart | false)[]; data: (HomePart | false)[]; nvList: boolean
 }
 const nvPath = (b: { ref: string; id: string }, tab = '') => `/nvocc/${encodeURIComponent(b.ref || b.id)}${tab ? `?tab=${tab}` : ''}`
 
 /** NVOCC bookings that have sailed with no invoice made, longest first. An invoice brought over from the old ERP counts as made. */
 function useNvNotRaised(on: boolean, rows: HomeNvBooking[] | undefined, today: string) {
-  const [has, setHas] = useState<{ made: Set<string>; unpaid: number } | null | undefined>(undefined)
+  const [has, setHas] = useState<{ made: Set<string>; unpaid: number; old: number } | null | undefined>(undefined)
   useEffect(() => {
     if (!on) { setHas(null); return }
     let live = true
@@ -45,12 +45,12 @@ function useNvNotRaised(on: boolean, rows: HomeNvBooking[] | undefined, today: s
       if (!live) return
       const l = ((data ?? []) as { booking_id: string; status: string | null; paid_at: string | null; due_date: string | null; made_in_erp: boolean | null }[]).filter((i) => !['Cancelled', 'Void'].includes(i.status ?? ''))
       const issued = l.filter((i) => i.status !== 'Draft')
-      setHas(error ? null : { made: new Set([...issued, ...l.filter((i) => !i.made_in_erp)].map((i) => i.booking_id)), unpaid: issued.filter((i) => !i.paid_at && i.status !== 'Paid' && !!i.due_date && i.due_date.slice(0, 10) < today).length })
+      setHas(error ? null : { made: new Set([...issued, ...l.filter((i) => !i.made_in_erp)].map((i) => i.booking_id)), unpaid: issued.filter((i) => !i.paid_at && i.status !== 'Paid' && !!i.due_date && i.due_date.slice(0, 10) < today).length, old: l.filter((i) => !i.made_in_erp && i.status === 'Draft').length })
     }, () => { if (live) setHas(null) })
     return () => { live = false }
   }, [on, today])
   return useMemo(() => (has === null ? null : !has || !rows ? undefined
-    : { unpaid: has.unpaid, rows: rows.filter((b) => nvIsOpen(b) && !!isoDay(b.etd) && isoDay(b.etd)! <= today && !has.made.has(b.id)).sort((a, b) => (isoDay(a.etd) ?? '').localeCompare(isoDay(b.etd) ?? '')) }), [has, rows, today])
+    : { unpaid: has.unpaid, old: has.old, rows: rows.filter((b) => nvIsOpen(b) && !!isoDay(b.etd) && isoDay(b.etd)! <= today && !has.made.has(b.id)).sort((a, b) => (isoDay(a.etd) ?? '').localeCompare(isoDay(b.etd) ?? '')) }), [has, rows, today])
 }
 
 function NvNotRaisedCard({ rows, today }: { rows: HomeNvBooking[] | undefined; today: string }) {
@@ -133,7 +133,7 @@ export function useKlHomeParts(nv: KlNvoccHome, ff: { ffOk: boolean; loaded: boo
     { key: 'vessel', label: 'No vessel or voyage', n: alive.filter((b) => !b.vessel).length, of: alive.length },
   ]
   return {
-    hero, actions, todo, week, boxes, nvList: nv.nvOk, error: nv.bookings?.error ? `Could not read the NVOCC bookings: ${nv.bookings.error}` : '',
+    hero, actions, todo, week, oldInvoices: notRaised?.old ?? 0, boxes, nvList: nv.nvOk, error: nv.bookings?.error ? `Could not read the NVOCC bookings: ${nv.bookings.error}` : '',
     due: [
       nv.nvRead && lane.money && notRaised !== null && { key: 'nvinv', n: notRaised?.rows.length, done: notRaised && !notRaised.rows.length ? { text: 'NVOCC invoices: all raised' } : null, node: <NvNotRaisedCard rows={notRaised?.rows} today={today} /> },
       nv.nvOk && lane.docs && !simple && { key: 'nvcut', n: cut, done: nv.cutoffs && !nv.cutoffs.error && !cut ? { text: 'SI, VGM and gate cut-offs: none in the next 3 days' } : null, node: <CutoffsCard h={nv} /> },

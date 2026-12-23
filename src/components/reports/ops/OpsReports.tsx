@@ -69,7 +69,8 @@ export function OpsReports() {
     // RKS 19 Dec: transit time per shipping line, POL ETD to POD ETA, actual dates where filled in; RKS only
     ...(!kineticCo ? [{ key: 'transit' as View, label: 'Transit time' }] : []),
     // 20 Dec (page plan, Ameya "Build it"): MNR Pendency and Repairs reports moved here from the MNR page; RKS only
-    ...(rksOnly ? [{ key: 'mnr' as View, label: 'MNR' }] : []),
+    // 24 Dec: Kinetic too (Empty offloading status, pendency and repairs)
+    { key: 'mnr' as View, label: 'MNR' },
     { key: 'builder', label: 'Report builder' },
     // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only (Kinetic too since 19 Dec)
     ...(admin ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
@@ -167,7 +168,7 @@ export function OpsReports() {
       <div key={view} className="m-fade space-y-4">
       {view === 'nvocc' && kineticCo && <NvoccReports />}
       {view === 'group' && admin && <GroupVolumes fy={scope.fy} />}
-      {view === 'mnr' && rksOnly && <MnrReportsTab />}
+      {view === 'mnr' && <MnrReportsTab />}
       {!['group', 'nvocc', 'mnr'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>

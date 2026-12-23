@@ -21,7 +21,7 @@ const isSister = (p: string | null | undefined) => /^(kinetic|rks|fedrex)\b/i.te
 const key = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 const name = (s: string | null | undefined) => (s ?? '').trim().replace(/\s+/g, ' ')
 export const ymAdd = (ym: string, n: number) => { const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1)); return d.toISOString().slice(0, 7) }
-export const ymWord = (ym: string, long = true) => new Intl.DateTimeFormat('en-GB', { month: long ? 'long' : 'short', year: long ? 'numeric' : '2-digit', timeZone: 'UTC' }).format(new Date(`${ym}-01T00:00:00Z`))
+export const ymWord = (ym: string, long = true) => long ? new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${ym}-01T00:00:00Z`)) : `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`
 
 export interface MisSale { id: string; no: string; party: string; date: string; net: number; ff: string | null; old: boolean }
 export interface MisBuy { id: string; no: string; party: string; date: string; net: number; ff: string | null }

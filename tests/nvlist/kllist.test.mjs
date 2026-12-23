@@ -20,11 +20,13 @@ assert.ok(nvChip('Sailed').variant === 'transit' && nvChip('Arrived').variant ==
 assert.equal(nvStatusLabel('Hold'), 'On hold'); ok('Hold reads On hold');
 const NOW = Date.parse('2026-12-18T06:00:00Z');
 const lr = (o) => ({ direction: 'Export', status: 'Booked', cancelled: false, eta: null, cutoff: null, ...o });
-assert.ok(nvInScope(lr({}), 'open', NOW) && !nvInScope(lr({ status: 'Empty returned' }), 'open', NOW)); ok('All open leaves empty returned out');
+assert.ok(nvInScope(lr({}), 'open', NOW) && nvInScope(lr({ status: 'Empty returned' }), 'open', NOW) && !nvInScope(lr({ status: 'Closed' }), 'open', NOW)); ok('Open runs until the booking is closed, so the list and Home count the same');
+assert.ok(nvInScope(lr({ status: 'Empty returned' }), 'toclose', NOW) && !nvInScope(lr({ status: 'Arrived' }), 'toclose', NOW)); ok('to be closed: every empty is back');
+assert.ok(nvInScope(lr({ status: 'Sailed', eta: null }), 'noeta', NOW) && !nvInScope(lr({ status: 'Empty returned', eta: null }), 'noeta', NOW) && nvInScope(lr({ mbl: '' }), 'nombl', NOW) && !nvInScope(lr({ mbl: 'M1' }), 'nombl', NOW)); ok('no ETA and no MBL: open bookings whose cargo is not finished');
 assert.ok(nvInScope(lr({ status: 'Closed' }), 'closed', NOW) && nvInScope(lr({ cancelled: true }), 'closed', NOW)); ok('Closed scope holds closed and cancelled');
 assert.ok(nvInScope(lr({ cutoff: '2026-12-20' }), 'cutoff', NOW) && !nvInScope(lr({ cutoff: '2026-12-30' }), 'cutoff', NOW) && !nvInScope(lr({ direction: 'Import', cutoff: '2026-12-20' }), 'cutoff', NOW)); ok('cut-off in 7 days, exports only');
-assert.ok(nvArriving(lr({ status: 'Sailed', eta: '2026-12-20' }), '2026-12-18') && !nvArriving(lr({ status: 'Arrived', eta: '2026-12-20' }), '2026-12-18')); ok('arriving: not yet arrived, ETA in 7 days (same as Home)');
-assert.ok(!nvArriving(lr({ status: 'Sailed', eta: '2026-12-27' }), '2026-12-18')); ok('arriving: ETA 9 days out is not this week');
+assert.ok(nvArriving(lr({ status: 'Sailed', eta: '2026-12-20' }), '2026-12-18') && !nvArriving(lr({ status: 'Arrived', eta: '2026-12-20' }), '2026-12-18')); ok('arriving: not yet arrived, ETA in 15 days (same as Home)');
+assert.ok(!nvArriving(lr({ status: 'Sailed', eta: '2027-01-03' }), '2026-12-18') && nvArriving(lr({ status: 'Sailed', eta: '2027-01-02' }), '2026-12-18')); ok('arriving: 15 days ahead, not 16');
 assert.deepEqual(nvFromHome('arriving'), { view: 'arriving' }); ok('?show=arriving opens the Arriving tab');
 assert.deepEqual(nvFromHome('open'), { view: 'all', scope: 'open' }); ok('?show=open opens All open');
 assert.deepEqual(nvFromHome(null), {}); ok('no Home link: nothing forced');

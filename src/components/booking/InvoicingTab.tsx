@@ -121,7 +121,7 @@ export function InvoicingTab({
       {/* Rates / charge sheet (doc §8 "Rates tab") */}
       <div>
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Charge sheet — select lines, then prefill an invoice</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Charge sheet: pick lines, then prefill an invoice</p>
           <Button size="sm" variant="secondary" onClick={() => setAdding((v) => !v)}>
             <Plus size={13} /> Add line
           </Button>

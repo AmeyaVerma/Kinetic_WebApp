@@ -1,3 +1,5 @@
+import { portShown } from '../../../lib/portDisplay'
+import { teuOfType } from '../klHome'
 import { useEffect, useMemo, useState } from 'react'
 import { Card, CardHeader } from '../../../components/ui/Card'
 import { CsvButton } from '../../../components/ui/CsvButton'
@@ -101,8 +103,9 @@ function Volume() {
     return bookings.filter((b) => b.module === 'nvocc' && !b.demo && !b.isTest && (!dir || b.direction === dir)).map((b) => {
       const agentId = b.direction === 'Import' ? b.originAgentId : b.destinationAgentId
       return {
-        date: b.bookingDate || b.etd || null, direction: b.direction, lane: [b.pol, b.pod].filter(Boolean).join(' to '),
+        date: b.bookingDate || b.etd || null, direction: b.direction, lane: [portShown(b.pol), portShown(b.pod)].filter(Boolean).join(' to '),
         customer: b.bookingPartyName, agent: (agentId && name.get(agentId)) || '', boxes: boxTotal(boxLinesOf(b)) || Number(b.containerQty) || 0,
+        teu: boxLinesOf(b).reduce((t, l) => t + l.count * teuOfType(l.type), 0) || (Number(b.containerQty) || 0) * teuOfType(b.containerType),
       }
     })
   }, [bookings, parties, dir])
@@ -111,7 +114,7 @@ function Volume() {
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-fs-caption text-text'
   return (
     <Card>
-      <CardHeader title={`NVOCC volume by ${title.toLowerCase()}`} action={<CsvButton filename={`nvocc-volume-by-${by}`} rows={rows.map((r) => ({ [title]: r.name, Bookings: r.bookings, Boxes: r.boxes }))} label="CSV" />} />
+      <CardHeader title={`NVOCC volume by ${title.toLowerCase()}`} action={<CsvButton filename={`nvocc-volume-by-${by}`} rows={rows.map((r) => ({ [title]: r.name, Bookings: r.bookings, Boxes: r.boxes, TEU: r.teu }))} label="CSV" />} />
       <div className="flex flex-wrap gap-2 px-5 pb-3">
         <select aria-label="Group by" value={by} onChange={(e) => setBy(e.target.value as typeof by)} className={sel}>
           <option value="month">By month</option><option value="lane">By lane</option><option value="customer">By customer</option><option value="agent">By agent</option>
@@ -122,7 +125,7 @@ function Volume() {
         <span className="self-center text-fs-caption text-text-muted">Counts only. Test bookings are left out.</span>
       </div>
       {!loaded ? <p className="px-5 pb-5 text-fs-body text-text-muted">Reading…</p>
-        : <Table head={[title, 'Bookings', 'Boxes']} rows={rows.map((r) => [r.name, r.bookings, r.boxes])} right={[1, 2]} />}
+        : <Table head={[title, 'Bookings', 'Boxes', 'TEU']} rows={rows.map((r) => [r.name, r.bookings, r.boxes, r.teu])} right={[1, 2, 3]} />}
     </Card>
   )
 }

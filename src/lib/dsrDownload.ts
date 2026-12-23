@@ -207,8 +207,12 @@ export async function downloadXlsx(spec0: SheetSpec, filename: string): Promise<
   return ''
 }
 
+/** The PDF's built-in font has no rupee sign: it printed as a small 1, so ₹35.4 L read like 135.4 L (found 24 Dec). */
+const rs = (v: string) => (v ? v.replace(/₹\s?/g, 'Rs ') : v)
+
 export async function downloadPdf(spec0: SheetSpec, filename: string): Promise<string> {
-  const spec = await cutMoney(spec0)
+  const cut = await cutMoney(spec0)
+  const spec: SheetSpec = { ...cut, rows: cut.rows.map((r) => r.map(rs)), cols: cut.cols.map((c) => ({ ...c, label: rs(c.label) })), heading: cut.heading?.map(rs), subtitle: cut.subtitle?.map(rs) }
   if (!spec.cols.length) return 'Every column in this sheet holds money, which you may not export.'
   const [{ pdf, Document, Page, View, Text, Image }, { createElement: h }] = await Promise.all([import('@react-pdf/renderer'), import('react')])
   const logo = await prepareLogo(spec.logoUrl)

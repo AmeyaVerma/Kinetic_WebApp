@@ -63,7 +63,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide 
     if (error) setErr(error); else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`)
   }
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
-  const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
+  const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : r.booking ? `/nvocc/${encodeURIComponent(r.booking)}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
   const big = 'min-h-12 flex-1 justify-center !text-[15px] font-semibold'
   return (
     <section ref={top} tabIndex={-1} style={{ outline: 'none' }} aria-label={`${r.doc_kind} ${r.ref ?? ''}, ${r.party ?? 'Customer'}`} data-testid="approval-review" className={full
@@ -141,7 +141,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide 
             <div className="flex gap-2">
               {r.sent_by_me && r.status === 'Waiting' && <Button variant="secondary" disabled={!!busy} onClick={async () => { setBusy('back'); const e = await takeBack(r.id); setBusy(null); if (e) setErr(e); else onDone(`${r.doc_kind} ${r.ref ?? ''} is taken back.`) }}>Take back</Button>}
               {/* the approvers read the PDF here; only the person who made it goes on to the booking to correct it */}
-              {(r.ff_id || !r.booking) && r.sent_by_me && <Button variant={toRedo(r) ? 'primary' : 'secondary'} onClick={openInvoice}>Open invoice</Button>}
+              {r.sent_by_me && <Button variant={toRedo(r) ? 'primary' : 'secondary'} onClick={openInvoice}>Open invoice</Button>}
             </div>
           </div>
         )}

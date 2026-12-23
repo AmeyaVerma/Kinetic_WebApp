@@ -85,12 +85,12 @@ const box = (containerNo, group, fleetStatus, port, extra = {}) => ({ containerN
     b('07', 'Closed', '2026-12-19', { created: '2026-11-02' }),
   ];
   const c = nvoccCounts(rows, today);
-  assert.deepEqual(c, { open: 5, madeThisMonth: 5, onWater: 1, arriving: 1, etaMissing: 2 });
-  ok('NVOCC counts: cancelled and closed out of open; arriving within 7 days; ETA missing counted only before arrival');
+  assert.deepEqual(c, { open: 5, madeThisMonth: 5, onWater: 1, arriving: 2, etaMissing: 2 });
+  ok('NVOCC counts: cancelled and closed out of open; arriving within 15 days (Siddharth, 23 Dec); ETA missing counted only before arrival');
   assert.deepEqual(hazNoMsds(rows).map((r) => r.id), ['02']); ok('hazardous bookings without MSDS');
   assert.deepEqual(arrivingCard(0, 5), { value: null, note: 'ETA not set on 5 bookings' });
-  assert.deepEqual(arrivingCard(0, 0), { value: 0, note: 'Port ETA within 7 days' });
-  assert.deepEqual(arrivingCard(2, 1), { value: 2, note: 'Port ETA within 7 days · ETA not set on 1 booking' });
+  assert.deepEqual(arrivingCard(0, 0), { value: 0, note: 'Port ETA within 15 days' });
+  assert.deepEqual(arrivingCard(2, 1), { value: 2, note: 'Port ETA within 15 days · ETA not set on 1 booking' });
   ok('arriving card says "ETA not set on N" instead of 0 (K-F59)');
   const cros = [
     { id: 'c1', bookingId: '01', status: 'Issued', validUntil: '2026-12-10', voided: false },
@@ -122,7 +122,7 @@ assert.equal(refList(['a', 'b', 'c', 'd', 'e']), 'a, b, c and 2 more'); ok('refe
     { containerNo: 'KLMU6', clockEnd: null, freeLeft: 5, over: 0, bookingRef: 'KLNVO3' },
     { containerNo: 'KLMU7', clockEnd: '2026-12-10', freeLeft: 0, over: 2, bookingRef: 'KLNVO4' },
   ];
-  assert.deepEqual(boxesOutTooLongDays(boxes, dnd), [{ containerNo: 'KLMU3', over: 5 }, { containerNo: 'KLMU1', over: 4 }]);
+  assert.deepEqual(boxesOutTooLongDays(boxes, dnd), [{ containerNo: 'KLMU1', over: 5 }, { containerNo: 'KLMU3', over: 5 }]);
   ok('boxes out too long carry their days over: the board first, the Fleet rule for a box the board lacks');
   const bookings = [
     { id: 'b1', ref: 'KLNVO9', direction: 'Export', status: 'Booked', etd: null, eta: null, created: null, cancelled: false, haz: true, hasMsds: false },
@@ -139,7 +139,7 @@ assert.equal(refList(['a', 'b', 'c', 'd', 'e']), 'a, b, c and 2 more'); ok('refe
     may: { dnd: true, fleet: true, admin: false },
   });
   const by = (t) => items.filter((i) => i.type === t);
-  assert.deepEqual(by('kl_box_out').map((i) => [i.ref, i.sev, i.link]), [['KLMU3', 0, '/free-days?tab=dnd'], ['KLMU1', 0, '/free-days?tab=dnd']]);
+  assert.deepEqual(by('kl_box_out').map((i) => [i.ref, i.sev, i.link]), [['KLMU1', 0, '/free-days?tab=dnd'], ['KLMU3', 0, '/free-days?tab=dnd']]);
   assert.deepEqual(by('kl_free_ending').map((i) => [i.ref, i.sev]), [['KLMU4', 0], ['KLMU5', 1]]);
   assert.equal(by('kl_free_ending')[0].message, 'Free days end in 1 day · KLNVO2');
   assert.deepEqual(by('kl_cro_expired').map((i) => i.link), ['/nvocc/KLNVO7?tab=container']);

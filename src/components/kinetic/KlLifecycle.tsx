@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { create } from 'zustand'
 import { CalendarDays, Check } from 'lucide-react'
+import { portShown } from '../../lib/portDisplay'
 import type { Booking } from '../../lib/types'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -58,7 +59,7 @@ export function KlHeaderShip({ booking, allocated, onHold }: { booking: Booking;
     <Bk className="mt-4">
       <LifecycleVesselLine
         stepsDone={p.done} totalSteps={p.total} mode="sea" status={status}
-        originLabel={booking.pol} destinationLabel={booking.finalPlaceOfDischarge || booking.pod}
+        originLabel={portShown(booking.pol)} destinationLabel={portShown(booking.finalPlaceOfDischarge || booking.pod)}
         currentStepName={p.lastStep} nextStepName={p.nextName} lastDate={p.lastDate}
         cancelledReason={booking.cancelReason ?? null} overdueDays={overdueDays} nameLateStep
       />

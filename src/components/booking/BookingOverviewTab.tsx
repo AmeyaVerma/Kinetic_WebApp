@@ -5,7 +5,7 @@ import { Badge, type BadgeTone } from '../ui/Badge'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { docStatusOf } from '../../lib/docStatus'
-import { milestoneDefs } from '../../lib/milestones'
+import { portShown } from '../../lib/portDisplay'
 import type { Booking } from '../../lib/types'
 import { BookingMessages } from './BookingMessages'
 import { CustomerUploadsPanel } from './CustomerUploadsPanel'
@@ -40,11 +40,12 @@ interface InvoiceLine {
  * tabs, on every tab.
  */
 export function BookingOverviewTab({ booking }: { booking: Booking }) {
-  const { blStates, charges, milestones } = useDataStore()
+  const { blStates, charges } = useDataStore()
   // sweep 26: the cost (buy) side is Admin only, for every company; on Kinetic the Money block needs the invoices tick too
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = (viewAsRole ?? user?.role) === 'admin'
+  const previewAs = useAuthStore((s) => s.previewAs)
+  const isAdmin = (viewAsRole ?? user?.role) === 'admin' && !previewAs // a preview shows the person's own view: no cost
   const access = useAccess()
   const kinetic = useCompanyKind() === 'kinetic'
   const showMoney = isAdmin || !kinetic || access.can('acc.invoices.view')
@@ -88,16 +89,6 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
     }
   }, [charges, booking.id])
 
-  /** The first milestone on this direction's ladder that nobody has marked. */
-  const nextStep = useMemo(() => {
-    const done = new Set(
-      milestones
-        .filter((m) => m.bookingId === booking.id && m.completedAt)
-        .map((m) => m.key),
-    )
-    return milestoneDefs(booking.direction).find((d) => !done.has(d.key)) ?? null
-  }, [milestones, booking.direction, booking.id])
-
   const blTone: BadgeTone =
     blStatus === 'Released' ? 'done' : blStatus === 'Approved' ? 'success' : 'warn'
 
@@ -105,8 +96,8 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
     <div className="space-y-5">
       <Section icon={<Ship size={15} />} title="Shipment">
         <FieldPill label="Direction" value={bookingTypeLabel(booking)} />
-        <FieldPill label="Port of loading" value={booking.pol} />
-        <FieldPill label="Port of discharge" value={booking.pod} />
+        <FieldPill label="Port of loading" value={portShown(booking.pol)} />
+        <FieldPill label="Port of discharge" value={portShown(booking.pod)} />
         <FieldPill label="Vessel / voyage" value={[booking.vesselName, booking.voyageNo].filter(Boolean).join(' / ')} />
         <FieldPill label="ETD" value={day(booking.etd)} />
         <FieldPill label="ETA" value={day(booking.eta)} />
@@ -139,7 +130,6 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
           </div>
         </div>
         <FieldPill label="MBL number" value={booking.mblNo ?? ''} />
-        <FieldPill label="Next milestone" value={nextStep ? nextStep.label : 'All marked'} />
       </Section>
 
       {showMoney && <Section icon={<Receipt size={15} />} title="Money">

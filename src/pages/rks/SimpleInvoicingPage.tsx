@@ -1,3 +1,4 @@
+import { portShown } from '../../lib/portDisplay'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -93,6 +94,12 @@ export function SimpleInvoicingPage() {
   // SQL 2930 (Siddharth, 23 Dec): everything waiting on him is above, the checkers done or not; here is what he approved ahead, until they do
   const early = useMemo(() => (asks ?? []).filter((r) => r.can_comment && r.pre_at), [asks])
   const out = useMemo(() => (owed ? outstandingByCustomer(owed) : null), [owed])
+  // Kinetic: an NVOCC booking is not in the freight list; its lane, shipper and boxes come with the invoice (SQL 3120)
+  const lanes = useMemo(() => {
+    const m = new Map<string, LaneInfo>(books)
+    for (const o of owed ?? []) if (o.booking_ref && !o.ff_shipment_id && !m.has(o.booking_ref)) m.set(o.booking_ref, { line: 'Kinetic Line', pol: portShown(o.pol), pod: portShown(o.pod), shipper: o.shipper ?? '', containerNos: (o.container_nos ?? '').split(', ').filter(Boolean) })
+    return m
+  }, [books, owed])
   const openId = sp.get('open'); const pdfId = sp.get('pdf')
   // a notice can point at a request he has decided since, so an open request is looked for among all of them
   const ask = useMemo(() => (asks ?? []).find((r) => r.id === openId) ?? null, [asks, openId])
@@ -161,7 +168,7 @@ export function SimpleInvoicingPage() {
             </div>
             {!out ? (owedErr ? <Problem text="The outstanding invoices could not be read." onAgain={load} /> : <div className="py-10"><Loading /></div>)
               : out.customers.length === 0 ? <EmptyState title="Nothing is outstanding" hint="Every invoice is paid in full." />
-                : <ul className="divide-y divide-[color:var(--row-line)]">{out.customers.map((c) => <Customer key={c.key} c={c} books={books} open={openCust.includes(c.key)} on={phone ? null : pdfId} onToggle={() => toggle(c.key)} onPdf={(i) => show({ pdf: i.id })} />)}</ul>}
+                : <ul className="divide-y divide-[color:var(--row-line)]">{out.customers.map((c) => <Customer key={c.key} c={c} books={lanes} open={openCust.includes(c.key)} on={phone ? null : pdfId} onToggle={() => toggle(c.key)} onPdf={(i) => show({ pdf: i.id })} />)}</ul>}
           </Card>
         </div>
         {!phone && (
@@ -180,7 +187,8 @@ export function SimpleInvoicingPage() {
 }
 
 /** Line, POL to POD, shipper and container numbers of the invoice's booking (22 Dec): two lines, nothing when the booking is not known. */
-function Lane({ b }: { b: OpsBooking | undefined }) {
+type LaneInfo = Pick<OpsBooking, 'line' | 'pol' | 'pod' | 'shipper' | 'containerNos'>
+function Lane({ b }: { b: LaneInfo | undefined }) {
   if (!b) return null
   const boxes = b.containerNos.length > 2 ? `${b.containerNos.slice(0, 2).join(', ')} +${b.containerNos.length - 2} more` : b.containerNos.join(', ')
   return <span data-testid="owed-lane">
@@ -196,7 +204,7 @@ function Problem({ text, onAgain }: { text: string; onAgain: () => Promise<void>
   return <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4"><p role="alert" className="text-fs-body text-danger">{text}</p><Button variant="secondary" size="sm" onClick={() => void onAgain()}>Try again</Button></div>
 }
 
-function Customer({ c, books, open, on, onToggle, onPdf }: { c: OwedCustomer; books: Map<string, OpsBooking>; open: boolean; on: string | null; onToggle: () => void; onPdf: (i: OwedInvoice) => void }) {
+function Customer({ c, books, open, on, onToggle, onPdf }: { c: OwedCustomer; books: Map<string, LaneInfo>; open: boolean; on: string | null; onToggle: () => void; onPdf: (i: OwedInvoice) => void }) {
   const n = c.invoices.length
   return (
     <li>

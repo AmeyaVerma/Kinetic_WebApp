@@ -8,7 +8,7 @@ const r = emptyOffload([...mk('c', 12, 0), ...mk('a', 15, 14, { fpod: 'ICD TUMB'
   ...mk('done', 4, 4), ...mk('x', 5, 0, { port_in_on: null }), ...mk('sea', 5, 0, { port_in_on: null, eta: '2027-01-05' }), ...mk('exp', 2, 0, { booking_type: 'Export' }), ...mk('nofree', 1, 0, { free_ends_on: null, size_type: '40HC' }),
   ...mk('none', 1, 0, { container_id: null })], today)
 assert.deepEqual(r.rows.map((x) => [x.ref, x.booked, x.offloaded, x.balance, x.line, x.loc, x.lastDay, x.left]), [
-  ['a', '15X20', '14X20', '1X20', 'MSC', 'ICD TUMB', '2026-12-23', 0], ['b', '13X20', '3X20', '10X20', 'TNS', 'NSA', '2026-12-25', 2],
+  ['a', '15X20', '14X20', '1X20', 'MSC', 'ICD Tumb', '2026-12-23', 0], ['b', '13X20', '3X20', '10X20', 'TNS', 'NSA', '2026-12-25', 2],
   ['c', '12X20', '0', '12X20', 'MSC', 'NSA', '2026-12-29', 6], ['nofree', '1X40', '0', '1X40', 'MSC', 'NSA', null, null]])
 assert.deepEqual(r.noDates.map((x) => x.ref), ['x'])
 // containers still out with different last days: the earliest; a returned container's day does not count
@@ -17,3 +17,10 @@ assert.deepEqual(m.due.map((d) => [d.day, d.left, d.nos.length, d.size]), [['202
 assert.deepEqual([m.booked, m.balance, m.lastDay], ['2X20 + 1X40', '1X20 + 1X40', '2026-12-22'])
 assert.deepEqual([-1, -3, 0, 1, 6, null].map(leftWords), ['1 day over', '3 days over', 'Today', '1 day left', '6 days left', 'Free days not set'])
 console.log('emptyOffload: ok')
+{ // Kinetic NVOCC (24 Dec): its own empties, exports too once discharged; the link opens the booking
+  const b = (o) => ({ nv: true, ff_id: 'n', ref: 'KLNVO1', booking_type: 'Export', customer: 'Acme', line_name: 'V 1', pol: 'NHAVA SHEVA', pod: 'SOHAR', fpod: 'SOHAR', container_id: o.container_no, size_type: '20GP', eta: '2026-12-01', port_in_on: '2026-12-02', empty_return_on: null, free_ends_on: '2026-12-15', ...o })
+  const r = emptyOffload([b({ container_no: 'A' }), b({ container_no: 'B', empty_return_on: '2026-12-10' })], '2026-12-24')
+  if (r.rows.length !== 1 || !r.rows[0].nv || r.rows[0].loc !== 'Sohar' || r.rows[0].balance !== '1X20' || r.rows[0].left !== -9) throw new Error('nv offload ' + JSON.stringify(r))
+  if (emptyOffload([b({ container_no: 'A', nv: undefined })], '2026-12-24').rows.length) throw new Error('a freight export has no empty to offload')
+  console.log('ok  NVOCC exports are in Empty offloading once discharged; freight exports are not')
+}

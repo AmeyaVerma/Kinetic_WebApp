@@ -1,0 +1,1 @@
+-- Undo 3150: run md_company_report from 3050 again; revoke execute on function public.mis_report_data() from authenticated;

@@ -1,4 +1,5 @@
 import { containerBreakdown } from './containerLabel'
+import { portShown } from './portDisplay'
 
 /**
  * MNR page (M3, 16 Dec): everything the screen works out from rks_mnr_boxes() (SQL 1221, every open booking from SQL 1241). Nothing here is stored.
@@ -108,7 +109,7 @@ export function groupBookings(boxes: MnrBox[], today: string): MnrBooking[] {
     // no container rows yet: say what the booking itself was booked with ("3 × 20'GP"), or plainly that none are added
     const sizes = noBoxes ? containerBreakdown({ count: f.booking_containers, size: f.booking_size, type: f.booking_ctype }) : sizesText(list)
     const base = { ff_id: f.ff_id, ref: f.ref, customer: (f.booking_type === 'Export' ? f.shipper : f.customer) ?? f.customer ?? '', line: f.line_name ?? '', type: f.booking_type, head: f, boxes: list, noBoxes, sizes,
-      route: `${f.pol ?? '?'} → ${f.pod ?? '?'}`, etaText: f.eta ?? '', etdText: f.etd ?? '' }
+      route: `${portShown(f.pol) || '?'} → ${portShown(f.pod) || '?'}`, etaText: f.eta ?? '', etdText: f.etd ?? '' }
     const nPickup = list.filter((b) => b.empty_pickup_on).length, nStuffed = list.filter((b) => b.stuffed_on).length
     const nGated = list.filter((b) => b.gate_in_on).length, nLoaded = list.filter((b) => b.loaded_on).length
     // stage text: "Out of CFS · 2 of 2" when every box agrees, otherwise the mix by count

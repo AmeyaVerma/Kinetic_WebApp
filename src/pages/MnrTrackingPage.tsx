@@ -166,6 +166,7 @@ export function MnrTrackingPage({ nv = false }: { nv?: boolean }) {
     return (
       <Bk className="space-y-5 p-1">
         <div className="space-y-5" data-testid="mnr-page">
+          {/* the title row goes in the hero; inside another page's tab that page has the title, so only the containers' route goes there */}
           <HeroOrHere inTab={inTab}>
           <header className="page-header flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0 max-w-3xl">
@@ -179,8 +180,10 @@ export function MnrTrackingPage({ nv = false }: { nv?: boolean }) {
               <Link to="/reports?view=mnr" className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold text-link hover:underline" data-testid="mnr-reports-link">Reports <ChevronRight size={14} aria-hidden="true" /></Link>
             </div>
           </header>
+          </HeroOrHere>
+          <InHero>
           {(tab === 'All' || tab === 'Import') && (
-            <HeroRoute title="Import containers, where they are" note="Bookings at each stop; click to filter" testId="mnr-route"
+            <HeroRoute title={nv ? 'NVOCC import boxes, where they are' : 'Import containers, where they are'} note="Bookings at each stop; click to filter" testId="mnr-route"
               aside={jobOrders === null ? undefined : <JobOrdersHero data={jobOrders} />}
               counts={{ title: 'Needs a hand', rows: [
                 { key: 'over', label: 'Over free days', n: boxes === null ? undefined : impChip.over, onClick: () => pickImport({ filter: 'over' }) },
@@ -196,7 +199,7 @@ export function MnrTrackingPage({ nv = false }: { nv?: boolean }) {
                 stop('cfsout', 'Out of CFS', 'Customer', 'empty not back'),
               ]} />
           )}
-          </HeroOrHere>
+          </InHero>
 
           {/* Siddharth, 23 Dec: the empty offloading table on the MNR page itself, from the same rows as the list below */}
           {(tab === 'All' || tab === 'Import') && <EmptyOffloadHome data={offload} to="/reports?view=mnr&r=empty" />}

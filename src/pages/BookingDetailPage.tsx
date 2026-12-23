@@ -142,6 +142,7 @@ export function BookingDetailPage() {
   const kinetic = useCompanyKind() === 'kinetic'
   const [boxCount, setBoxCount] = useState<number | undefined>(undefined)
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
+  const previewAs = useAuthStore((st) => st.previewAs)
   const currentUser = useCurrentUser()
   const {
     bookings,
@@ -165,7 +166,7 @@ export function BookingDetailPage() {
     fetchBlStates()
   }, [fetchBookings, fetchContainerActivities, fetchContainerActivityMarks, fetchBlStates])
 
-  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
+  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin' && !previewAs // Preview as user: no Rates tab, no cost
   // sweep items 1, 2 and 25: a link may carry the booking number or the database id; until the first read comes back the page says so
   const booking = bookings.find((b) => b.id === id) ?? bookings.find((b) => !!b.dbId && b.dbId === id)
   const bookingsLoaded = useDataStore((s) => s.bookingsLoaded)

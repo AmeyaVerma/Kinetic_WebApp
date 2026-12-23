@@ -7,6 +7,7 @@ import { Card, OpsPage } from '../../components/ops/ui'
 import { fmtDay, plural } from '../../components/ops/format'
 import { useMis } from '../../components/ops/useMis'
 import { useIsAdmin } from '../../components/rks-booking/ui'
+import { portShown } from '../../lib/portDisplay'
 import { companyKindOf } from '../../lib/companyKind'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -24,19 +25,19 @@ import { KineticNotes } from './CompanyReportPage'
 const muted = 'text-[12.5px] text-text-muted'
 const num = (v: number) => v.toLocaleString('en-IN')
 type Row = { k: string; label: string; sub?: string; now: string; last?: string; diff?: string; tone?: 'danger' | 'ok' }
-type Section = { title: string; rows: Row[]; note?: string }
+type Section = { title: string; rows: Row[]; note?: string; /** the whole width */ wide?: boolean }
 
 /** Label, this month, last month, change. */
 function Compare({ s, ym }: { s: Section; ym: string }) {
   const two = s.rows.some((r) => r.last !== undefined)
   return (
-    <Card title={s.title}>
+    <Card title={s.title} className={s.wide ? 'lg:col-span-2' : ''}>
       <table className="w-full text-[13px]">
         {two && <thead><tr className="border-b border-border text-[12px] text-text-muted"><th className="px-5 py-2 text-left font-medium"><span className="sr-only">Figure</span></th><th className="px-2 py-2 text-right font-medium">{ymWord(ym, false)}</th><th className="px-2 py-2 text-right font-medium">{ymWord(ymAdd(ym, -1), false)}</th><th className="w-[72px] py-2 pl-2 pr-5 text-right font-medium">Change</th></tr></thead>}
         <tbody>{s.rows.map((r) => (
           <tr key={r.k} className="border-b border-border last:border-0">
             <td className="px-5 py-2.5"><span className="block text-text">{r.label}</span>{r.sub && <span className={`block ${muted}`}>{r.sub}</span>}</td>
-            <td className={`px-2 py-2.5 text-right text-[15px] font-bold tabular-nums ${two ? '' : 'pr-5'} ${r.tone === 'danger' ? 'text-danger' : r.tone === 'ok' ? 'text-ok' : 'text-text'}`}>{r.now}</td>
+            <td className={`px-2 py-2.5 whitespace-nowrap text-right text-[15px] font-bold tabular-nums ${two ? '' : 'pr-5'} ${r.tone === 'danger' ? 'text-danger' : r.tone === 'ok' ? 'text-ok' : 'text-text'}`}>{r.now}</td>
             {two && <><td className="px-2 py-2.5 text-right tabular-nums text-text-muted">{r.last ?? ''}</td><td className="py-2.5 pl-2 pr-5 text-right tabular-nums text-text-muted">{r.diff ?? ''}</td></>}
           </tr>))}</tbody>
       </table>
@@ -62,7 +63,7 @@ function Rank<T extends { name: string }>({ title, rows, cols, empty }: { title:
 }
 
 const inr = (v: number) => (v ? inrShort(v) : '₹0')
-const ports = (s: Ship) => `${s.pol || 'POL not set'} to ${s.pod_name}`
+const ports = (s: Ship) => `${portShown(s.pol) || 'POL not set'} to ${s.pod_name}`
 
 function sectionsOf(r: Report, mis: Mis, ym: string): Section[] {
   const a = mis.month(ym), b = mis.month(ymAdd(ym, -1)), pa = mis.pace(ym), pb = mis.pace(ymAdd(ym, -1)), f = fundsOf(r)
@@ -81,16 +82,18 @@ function sectionsOf(r: Report, mis: Mis, ym: string): Section[] {
     { title: 'Work done', rows: [
       n('do', 'DOs released', a.doOut.length, b.doOut.length), n('em', 'Empties returned', a.empties, b.empties), n('cl', 'Bookings closed', a.closed.length, b.closed.length), ...paceRows,
     ] },
-    { title: 'Money in the month', note: 'Sales and purchases are without GST. Sister companies are left out.', rows: [
-      m('sa', 'Sales', a.sales, b.sales, `${plural(a.salesN, 'invoice')}${a.oldN ? `, ${a.oldN} from the old ERP` : ''}`), m('pu', 'Purchases', a.buys, b.buys, plural(a.buysN, 'bill')),
+    { title: 'Money in the month', wide: true, note: 'Sales and purchases are without GST. Sister companies are left out.', rows: [
+      m('sa', 'Sales', a.sales, b.sales, `${plural(a.salesN, 'invoice')}${a.oldN ? `, ${a.oldN} from the old ERP` : ''}`), r.noBills ? { k: 'pu', label: 'Purchases', sub: 'No line or vendor bill is in the ERP', now: 'Not entered' } : m('pu', 'Purchases', a.buys, b.buys, plural(a.buysN, 'bill')),
       ...(a.margin === null ? [] : [{ k: 'ma', label: 'Sales less purchases', sub: 'By invoice date, so a bill may belong to another month', now: inr(a.margin), last: b.margin === null ? '' : inr(b.margin), diff: '', tone: a.margin < 0 ? 'danger' as const : 'ok' as const }]),
       m('re', 'Received from customers', a.received, b.received, a.tds ? `and ${inr(a.tds)} TDS cut by them` : undefined),
       ...(done.length ? [{ k: 'pr', label: 'Profit on bookings with every invoice in', sub: plural(done.length, 'booking'), now: inr(done.reduce((x, p) => x + p.profit, 0)) }] : []),
     ] },
-    { title: `Open today, ${fmtDay(r.today)}`, rows: [
-      { k: 'in', label: 'To receive from customers', sub: plural(r.receivable.length, 'invoice'), now: inr(sumInr(r.receivable)) },
+    { title: `To receive, as on ${fmtDay(r.today)}`, rows: [
+      { k: 'in', label: 'Total', sub: plural(r.receivable.length, 'invoice'), now: inr(sumInr(r.receivable)) },
       ...mis.owedAge.filter((x) => x.n).map((x, i) => ({ k: `i${x.label}`, label: x.label, sub: plural(x.n, 'invoice'), now: inr(x.inr), tone: i && x.label !== 'Not due yet' ? 'danger' as const : undefined })),
-      { k: 'out', label: 'To pay lines and vendors', sub: plural(r.payable.length, 'bill'), now: inr(sumInr(r.payable)) },
+    ] },
+    { title: `To pay lines and vendors, as on ${fmtDay(r.today)}`, rows: [
+      { k: 'out', label: 'Total', sub: r.noBills ? 'No line or vendor bill is in the ERP' : plural(r.payable.length, 'bill'), now: r.noBills ? 'Not entered' : inr(sumInr(r.payable)) },
       ...mis.payAge.filter((x) => x.n).map((x) => ({ k: `o${x.label}`, label: x.label, sub: plural(x.n, 'bill'), now: inr(x.inr), tone: x.label !== 'Not due yet' ? 'danger' as const : undefined })),
     ] },
   ]
@@ -111,7 +114,7 @@ export function MisReportPage() {
   const lanes = mis.group(a.booked, ports), lines = mis.group(a.booked, (s) => (s.nv ? s.vessel ?? '' : s.line ?? ''))
   const trend: { label: string; v: (m: (typeof mis.trend)[number]) => string }[] = [
     { label: 'New bookings', v: (m) => num(m.booked.length) }, { label: 'TEU booked', v: (m) => num(m.teu) }, { label: 'Containers arrived', v: (m) => num(boxesOf(m.arrived)) },
-    { label: 'Sales', v: (m) => inr(m.sales) }, { label: 'Purchases', v: (m) => inr(m.buys) }, { label: 'Received', v: (m) => inr(m.received) },
+    { label: 'Sales', v: (m) => inr(m.sales) }, ...(r.noBills ? [] : [{ label: 'Purchases', v: (m: (typeof mis.trend)[number]) => inr(m.buys) }]), { label: 'Received', v: (m) => inr(m.received) },
   ]
   const spec = (): SheetSpec => {
     const rows: string[][] = [], kinds: NonNullable<SheetSpec['rowKinds']> = []
@@ -145,7 +148,7 @@ export function MisReportPage() {
         <Rank title="Lanes" rows={lanes} empty="No new booking in this month." cols={[{ h: 'Containers', v: (l) => num(l.boxes) }, { h: 'TEU', v: (l) => num(l.teu) }]} />
         <Rank title={r.kl ? 'Vessels and lines' : 'Shipping lines'} rows={lines} empty="No new booking in this month." cols={[{ h: 'Containers', v: (l) => num(l.boxes) }, { h: 'TEU', v: (l) => num(l.teu) }]} />
       </div>
-      <Rank title="Purchases by line and vendor" rows={vend} empty="No bill is entered for this month." cols={[{ h: 'Bills', v: (v) => num(v.n) }, { h: 'Amount', v: (v) => inr(v.net) }]} />
+      {!r.noBills && <Rank title="Purchases by line and vendor" rows={vend} empty="No bill is entered for this month." cols={[{ h: 'Bills', v: (v) => num(v.n) }, { h: 'Amount', v: (v) => inr(v.net) }]} />}
     </OpsPage>
   )
 }
