@@ -40,14 +40,29 @@ export function usePurchaseDocs(where: { ffId?: string | null; bookingId?: strin
   return lists
 }
 
+type Run = (p: PromiseLike<{ data?: unknown; error: { message: string } | null }>, ok: string) => Promise<boolean>
+type Said = { ok: boolean; text: string } | null
+/** Runs a change on a purchase file, says how it went, and tells every open list to read again. */
+export function usePurchaseRun() {
+  const [said, setSaid] = useState<Said>(null)
+  const run: Run = async (p, ok) => {
+    const { data, error } = await p
+    setSaid(error ? { ok: false, text: error.message } : { ok: true, text: typeof data === 'string' && data ? data : ok })
+    if (!error) window.dispatchEvent(new Event(CHANGED))
+    return !error
+  }
+  return { said, setSaid, run }
+}
+
 /** invoiceId: the sales invoice this sits on (its own files only); without it every file of the booking. */
-export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, saveFirst, pending }: { /** on a draft that is not saved yet: saves it and gives its id */ saveFirst?: () => Promise<string | null>; /** set while a file is chosen but not uploaded, so sending for approval uploads it too */ pending?: RefObject<((invoiceId: string) => Promise<boolean>) | null>; ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
+export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, saveFirst, pending, forInvoices, onClose }: { /** the booking's + Add > Purchase: upload only, for one of these sales invoices or none */ forInvoices?: { id: string; label: string }[]; onClose?: () => void; /** on a draft that is not saved yet: saves it and gives its id */ saveFirst?: () => Promise<string | null>; /** set while a file is chosen but not uploaded, so sending for approval uploads it too */ pending?: RefObject<((invoiceId: string) => Promise<boolean>) | null>; ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
   const lists = usePurchaseDocs({ ffId, bookingId })
   const [file, setFile] = useState<File | null>(null)
   const [vendor, setVendor] = useState('')
   const [no, setNo] = useState('')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const { said: msg, setSaid: setMsg, run } = usePurchaseRun()
+  const [target, setTarget] = useState(forInvoices?.length === 1 ? forInvoices[0].id : '')
   const pick = useRef<HTMLInputElement>(null)
   const uploadRef = useRef<(id?: string) => Promise<boolean>>(async () => true)
   useEffect(() => {
@@ -55,9 +70,7 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, 
     return () => { if (pending) pending.current = null }
   }, [pending, file])
   if (!lists || (!lists.may_add && !lists.docs.length)) return null
-  // the booking's purchases hold only what is approved; a file waiting with its proforma shows on that proforma
-  const docs = onlyInvoice ? lists.docs.filter((d) => d.invoice_id === invoiceId) : lists.docs.filter((d) => d.confirmed)
-  const toLink = docs.filter((d) => d.confirmed && !d.paid).length
+  const docs = onlyInvoice ? lists.docs.filter((d) => d.invoice_id === invoiceId) : []
   const changed = () => window.dispatchEvent(new Event(CHANGED))
   const drop = () => { setFile(null); setVendor(''); setNo(''); if (pick.current) pick.current.value = '' }
 
@@ -70,45 +83,39 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, 
   const upload = async (given?: string): Promise<boolean> => {
     if (!file) return true
     setBusy(true); setMsg(null)
-    const forInvoice = onlyInvoice ? given ?? invoiceId ?? (await saveFirst?.()) ?? null : null
+    const forInvoice = onlyInvoice ? given ?? invoiceId ?? (await saveFirst?.()) ?? null : target || null
     if (onlyInvoice && !forInvoice) { setBusy(false); setMsg({ ok: false, text: 'The draft could not be saved, so the file is not uploaded. See the message at the top.' }); return false }
     const path = `${useAuthStore.getState().activeCompanyId}/purchase-bills/${ffId ?? bookingId}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120)}`
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
     const error = up.error ?? (await supabase.rpc('purchase_doc_add', { p_invoice: forInvoice, p_ff: ffId ?? null, p_booking: ffId ? null : bookingId ?? null, p_path: path, p_file_name: file.name, p_vendor: vendor || null, p_vendor_no: no || null })).error
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return false }
-    drop(); setMsg({ ok: true, text: onlyInvoice ? 'Uploaded. The approvers see it beside the proforma. Once approved, it joins this booking’s purchases.' : 'Uploaded. It is under this booking’s purchases.' }); changed()
+    drop(); setMsg({ ok: true, text: onlyInvoice ? 'Uploaded. The approvers see it beside the proforma. Once approved, it joins this booking’s purchases.' : target ? 'Uploaded. It joins the list below that sales invoice, once its proforma is approved.' : 'Uploaded. It is in the list below.' }); changed()
     return true
   }
   uploadRef.current = upload
-  const run = async (p: PromiseLike<{ data?: unknown; error: { message: string } | null }>, ok: string) => {
-    const { data, error } = await p
-    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: typeof data === 'string' && data ? data : ok })
-    if (!error) changed()
-    return !error
-  }
-
   return (
     <section className="space-y-3 rounded-card border border-line bg-surface p-4" aria-label="Purchase invoices" data-testid="purchase-docs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-heading">Purchase invoices{docs.length ? ` (${docs.length})` : ''}{!onlyInvoice && toLink > 0 && <span className="ml-2 text-[13px] font-semibold text-er" data-testid="purchase-to-link">{toLink} payment{toLink === 1 ? '' : 's'} to link</span>}</h3>
-        {lists.may_add && !file && (onlyInvoice && !invoiceId && !saveFirst
+        <h3 className="text-sm font-semibold text-heading">{forInvoices ? 'Add a purchase invoice' : 'Purchase invoice with this sales invoice'}</h3>
+        <span className="flex items-center gap-2">{lists.may_add && !file && (onlyInvoice && !invoiceId && !saveFirst
           ? <span className="text-xs text-muted">Save the draft first, then upload the purchase invoice.</span>
-          : <Button size="sm" variant="secondary" data-testid="purchase-doc-upload" onClick={() => pick.current?.click()}>Upload purchase invoice</Button>)}
+          : <Button size="sm" variant="secondary" data-testid="purchase-doc-upload" onClick={() => pick.current?.click()}>Upload purchase invoice</Button>)}{onClose && <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>}</span>
         <input ref={pick} type="file" accept={TYPES.join(',')} className="hidden" aria-label="Purchase invoice file" onChange={(e) => choose(e.target.files?.[0] ?? null)} />
       </div>
       {file && (
         <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 p-3">
           <span className="flex min-w-0 max-w-full items-center gap-1.5 text-[13px] font-medium text-heading"><Paperclip size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{file.name}</span></span>
+          {forInvoices && <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="For which sales invoice" className={box}><option value="">Not for one sales invoice</option>{forInvoices.map((i) => <option key={i.id} value={i.id}>For {i.label}</option>)}</select>}
           <input value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Vendor (optional)" aria-label="Vendor" className={box} />
           <input value={no} onChange={(e) => setNo(e.target.value)} placeholder="Their invoice no. (optional)" aria-label="Vendor invoice number" className={box} />
           <Button size="sm" disabled={busy} data-testid="purchase-doc-save" onClick={() => void upload()}>{busy ? 'Uploading…' : 'Upload'}</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={drop}>Cancel</Button>
         </div>
       )}
-      {docs.length === 0 ? <p className="text-[13px] text-muted">{onlyInvoice ? 'No purchase invoice with this sales invoice yet.' : 'No purchase invoice uploaded on this booking yet.'}</p> : (
+      {forInvoices ? null : docs.length === 0 ? <p className="text-[13px] text-muted">None yet. It is optional; the approvers see it beside the proforma.</p> : (
         <ul className="divide-y divide-line">
-          {docs.map((d) => <Row key={d.id} d={d} mayLink={lists.may_link} mayPay={lists.may_pay} showInvoice={!onlyInvoice} run={run} onError={(text) => setMsg({ ok: false, text })} />)}
+          {docs.map((d) => <PurchaseRow key={d.id} d={d} mayLink={lists.may_link} mayPay={lists.may_pay} run={run} onError={(text) => setMsg({ ok: false, text })} />)}
         </ul>
       )}
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-[13px] ${msg.ok ? 'text-ok' : 'text-er'}`}>{msg.text}</p>}
@@ -116,7 +123,8 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, 
   )
 }
 
-function Row({ d, mayLink, mayPay, showInvoice, run, onError }: { d: PurchaseDoc; mayLink: boolean; mayPay: boolean; showInvoice: boolean; run: (p: PromiseLike<{ data?: unknown; error: { message: string } | null }>, ok: string) => Promise<boolean>; onError: (t: string) => void }) {
+/** One purchase file. `table`: as a row of the booking's invoice list, connected to its sales invoice; else a line on the sales invoice. */
+export function PurchaseRow({ d, mayLink, mayPay, run, onError, table }: { d: PurchaseDoc; mayLink: boolean; mayPay: boolean; run: Run; onError: (t: string) => void; table?: { docsCol: boolean; under: boolean; onSales?: () => void } }) {
   const [q, setQ] = useState<string | null>(null)
   const [bills, setBills] = useState<ZohoBill[] | null>(null)
   const [sure, setSure] = useState(false)
@@ -139,17 +147,11 @@ function Row({ d, mayLink, mayPay, showInvoice, run, onError }: { d: PurchaseDoc
     if (w) { w.opener = null; w.location.href = data.signedUrl } else window.location.href = data.signedUrl
   }
   const link = 'font-semibold text-link hover:underline'
-  return (
-    <li className="py-2.5 text-[13px]">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 font-medium text-heading"><Paperclip size={14} className="shrink-0" aria-hidden="true" />{d.path ? <button type="button" className={`min-w-0 truncate ${link}`} onClick={() => void open()}>{d.file_name}</button> : <span>{d.file_name}</span>}</p>
-          <p className="text-xs text-muted">{[d.vendor, d.vendor_invoice_no && `no. ${d.vendor_invoice_no}`, showInvoice && d.invoice_ref && `with ${d.invoice_ref}`, `${d.by}, ${fmtDate(d.at)}`].filter(Boolean).join(' · ')}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {!d.confirmed ? <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[12px] text-muted">Joins purchases once approved</span>
-            : d.paid ? <span className="rounded-badge bg-oks px-2 py-0.5 text-[12px] font-semibold text-ok">Payment linked</span>
-              : <span className="rounded-badge bg-ers px-2 py-0.5 text-[12px] font-semibold text-er">Payment to be linked</span>}
+  const file = d.path ? <button type="button" className={`min-w-0 truncate text-left ${link}`} title="Open the purchase invoice" onClick={() => void open()}>{d.vendor_invoice_no || d.file_name}</button> : <span>{d.file_name}</span>
+  const status = !d.confirmed ? <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[12px] text-muted">Joins purchases once approved</span>
+    : d.paid ? <span className="rounded-badge bg-oks px-2 py-0.5 text-[12px] font-semibold text-ok">Payment linked</span>
+      : <span className="rounded-badge bg-ers whitespace-nowrap px-2 py-0.5 text-[12px] font-semibold text-er">Payment to be linked</span>
+  const actions = <>
           {mayPay && d.confirmed && <button type="button" className={link} data-testid="purchase-pay-link" aria-expanded={paying} onClick={() => { setPaying(!paying); setQ(null) }}>{paying ? 'Close' : d.paid ? 'Link another payment' : 'Link Zoho payment'}</button>}
           {d.zoho && <span className="rounded-badge bg-oks px-2 py-0.5 text-[12px] font-semibold text-ok">Zoho bill {d.zoho.number ?? 'linked'}{amount(d.zoho) ? ` · ${amount(d.zoho)}` : ''}</span>}
           {mayLink && d.confirmed && (d.zoho ? <button type="button" className={link} onClick={() => void run(supabase.rpc('purchase_doc_link', { p_doc: d.id, p_zoho_id: null }), 'Unlinked.')}>Unlink bill</button>
@@ -157,8 +159,8 @@ function Row({ d, mayLink, mayPay, showInvoice, run, onError }: { d: PurchaseDoc
           {d.may_remove && (sure
             ? <span className="flex items-center gap-2"><button type="button" className="font-semibold text-er hover:underline" onClick={() => void run(supabase.rpc('purchase_doc_remove', { p_doc: d.id }), 'Removed.')}>Remove it</button><button type="button" className="text-muted hover:underline" onClick={() => setSure(false)}>Keep</button></span>
             : <button type="button" className="text-muted hover:text-er hover:underline" onClick={() => setSure(true)}>Remove</button>)}
-        </div>
-      </div>
+  </>
+  const details = d.payments.length > 0 || paying || (q !== null && !d.zoho) ? <>
       {d.payments.length > 0 && (
         <ul className="mt-1.5 space-y-1 pl-5 text-xs text-muted">
           {d.payments.map((p) => <li key={p.id}>Paid <b className="font-semibold tabular-nums text-heading">{inr(p.amount)}</b> on {fmtDate(p.date)}{p.payee ? ` to ${p.payee}` : ''}{p.reference ? ` · ${p.reference}` : ''}{mayPay && <button type="button" className="ml-2 font-semibold text-link hover:underline" onClick={() => void run(supabase.rpc('bank_unlink', { p_link: p.id, p_reason: 'Unlinked from the purchase invoice' }).then(({ error }) => ({ error })), 'Payment unlinked.')}>Unlink</button>}</li>)}
@@ -180,12 +182,43 @@ function Row({ d, mayLink, mayPay, showInvoice, run, onError }: { d: PurchaseDoc
           )}
         </div>
       )}
+  </> : null
+  if (table) {
+    const cell = 'px-3 py-2.5 text-[13px]'
+    const total = d.zoho?.total != null ? amount(d.zoho).replace(/^INR /, '') : '—'
+    return (
+      <>
+        <tr className={details ? '' : 'border-b border-line'} data-testid="purchase-row">
+          <td className="px-3 py-2.5"><span className="whitespace-nowrap rounded-badge bg-ins px-2 py-0.5 text-[10px] font-bold text-in">{table.under && <span aria-hidden="true">↳ </span>}PURCHASE</span></td>
+          <td className={cell}>{file}{d.invoice_ref && <span className="block text-xs text-muted">for {table.onSales ? <button type="button" className={link} title="Open the sales invoice" onClick={table.onSales}>{d.invoice_ref}</button> : d.invoice_ref}</span>}</td>
+          <td className={cell}>{fmtDate(d.at)}</td>
+          <td className={cell}>{d.vendor ?? d.zoho?.party ?? '—'}</td>
+          <td className={`${cell} text-right`}>—</td><td className={`${cell} text-right`}>—</td>
+          <td className={`${cell} text-right font-mono`} title={d.zoho?.total != null ? 'From the linked Zoho bill' : 'Shows once a Zoho bill is linked'}>{total}</td>
+          <td className={cell}>{status}</td>
+          {table.docsCol && <td className={cell}><span className="text-muted">—</span></td>}
+          <td className={cell}><span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">{actions}</span></td>
+        </tr>
+        {details && <tr className="border-b border-line"><td colSpan={table.docsCol ? 10 : 9} className="px-3 pb-3 text-[13px]">{details}</td></tr>}
+      </>
+    )
+  }
+  return (
+    <li className="py-2.5 text-[13px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 font-medium text-heading"><Paperclip size={14} className="shrink-0" aria-hidden="true" />{file}</p>
+          <p className="text-xs text-muted">{[d.vendor, d.vendor_invoice_no && d.path && d.file_name, `${d.by}, ${fmtDate(d.at)}`].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">{status}{actions}</div>
+      </div>
+      {details}
     </li>
   )
 }
 
 /** Outgoing payments of the Zoho bank feed with something left to match; the amount can be part of a payment that covers several bills. */
-function PayPicker({ d, run, onError, onDone }: { d: PurchaseDoc; run: (p: PromiseLike<{ data?: unknown; error: { message: string } | null }>, ok: string) => Promise<boolean>; onError: (t: string) => void; onDone: () => void }) {
+function PayPicker({ d, run, onError, onDone }: { d: PurchaseDoc; run: Run; onError: (t: string) => void; onDone: () => void }) {
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<Payment[] | null>(null)
   const [pick, setPick] = useState<Payment | null>(null)

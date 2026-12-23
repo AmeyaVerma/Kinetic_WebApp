@@ -1,6 +1,6 @@
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
@@ -10,7 +10,7 @@ import { InvoicePdfButton } from './InvoicePdfButton'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { VendorBillsPanel } from '../ff/VendorBillsPanel'
 import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
-import { PurchaseDocs, usePurchaseDocs } from './PurchaseDocs'
+import { PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
@@ -121,8 +121,13 @@ export function InvoicingPanel({
     return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting', why: mayPush ? undefined : 'an Admin links it to Zoho' }
   }
   const [rows, setRows] = useState<InvoiceRow[]>([])
-  // SQL 2850: purchase invoices uploaded with the sales invoices; they count under Purchase
-  const purchaseDocs = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })?.docs.filter((d) => d.confirmed).length ?? 0
+  // Siddharth, 23 Dec: purchase invoices are rows of this list, each under the sales invoice it came with; Purchase shows them alone. A file on a
+  // proforma that is not approved yet is only named on that sales row (SQL 2870)
+  const buys = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })
+  const purchases = useMemo(() => buys?.docs.filter((d) => d.confirmed) ?? [], [buys])
+  const purchaseDocs = purchases.length
+  const toLink = purchases.filter((d) => !d.paid).length
+  const { said: buySaid, setSaid: setBuySaid, run: runBuy } = usePurchaseRun()
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
   // Siddharth 11 Dec: once the rates are approved, Accounts starts the customer invoice from the approved sell lines (server: 0672)
@@ -268,6 +273,11 @@ export function InvoicingPanel({
     setEditor({ id: null, docType: k })
   }
 
+  const buyRow = (d: PurchaseDoc, under: boolean) => {
+    const s = d.invoice_id ? byId.get(d.invoice_id) : undefined
+    return <PurchaseRow key={d.id} d={d} mayLink={!!buys?.may_link} mayPay={!!buys?.may_pay} run={runBuy} onError={(text) => setBuySaid({ ok: false, text })}
+      table={{ docsCol, under, onSales: s?.made_in_erp ? () => setEditor({ id: s.id, docType: kindOf(s) === 'debit_note' ? 'debit_note' : 'sales' }) : undefined }} />
+  }
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -314,7 +324,10 @@ export function InvoicingPanel({
       )}
       {showPurchase && (
         <div className="space-y-2">
-          {ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null}
+          <PurchaseDocs ffId={ff?.id} bookingId={booking?.id} onClose={() => setShowPurchase(false)}
+            forInvoices={rows.filter((r) => r.type === 'AR' && r.doc_kind !== 'Credit Note' && r.made_in_erp && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => ({ id: r.id, label: reference(r) }))} />
+          {/* the older form with items and amounts: nothing was ever entered in it at RKS, so it stays only for those who hold its tick */}
+          {(!isRksPanel && access.can('rb.vendor_bills.use')) && (ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null)}
           {/* 15 Dec: staff never see buy, rebate or what is paid to the line, so the buy-based vendor lines are Admin only on RKS */}
           {ff && (!isRksPanel || sellAdmin) ? <VendorBillsPanel shipmentDbId={ff.id} /> : null}
         </div>
@@ -327,6 +340,8 @@ export function InvoicingPanel({
         ))}
       </div>}
 
+      {toLink > 0 && <p className="text-[13px] font-semibold text-er" data-testid="purchase-to-link">{toLink} purchase payment{toLink === 1 ? '' : 's'} to link</p>}
+      {buySaid && <p role={buySaid.ok ? 'status' : 'alert'} className={`text-[13px] ${buySaid.ok ? 'text-ok' : 'text-er'}`}>{buySaid.text}</p>}
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
         {deleteFor && <AdminDeleteInvoiceDialog invoiceId={deleteFor} onClose={() => setDeleteFor(null)} onDeleted={() => { setDeleteFor(null); void load() }} />}
@@ -338,16 +353,19 @@ export function InvoicingPanel({
             </tr>
           </thead>
           <tbody>
+            {/* purchases with no sales invoice in this list come after it */}
             {shown.map((i) => {
               const k = kindOf(i)
               const [st, cls] = status(i)
               return (
-                <tr key={i.id} className="border-b border-line">
+                <Fragment key={i.id}>
+                <tr className="border-b border-line">
                   <td className="px-3 py-2.5"><span className={`rounded-badge px-2 py-0.5 text-[10px] font-bold ${CHIP[k].cls}`}>{CHIP[k].text}</span></td>
                   <td className="px-3 py-2.5 text-[13px] text-heading">
                     {i.made_in_erp
                       ? <button type="button" className="font-medium text-link hover:underline" title="Open this invoice" data-testid="invoice-ref-open" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>{reference(i)}</button>
                       : reference(i)}
+                    {(buys?.docs ?? []).filter((d) => d.invoice_id === i.id && (tab === 'sales' || !d.confirmed)).map((d) => <span key={d.id} className="block text-xs text-muted" data-testid="sales-purchase">Purchase: {d.vendor_invoice_no || d.file_name}{d.confirmed ? '' : ' · joins once approved'}</span>)}
                   </td>
                   <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
@@ -385,13 +403,15 @@ export function InvoicingPanel({
                     ) : <span className="text-xs text-muted">{i.zoho_invoice_id ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="hover:underline">Zoho ↗</a> : '—'}</span>}
                   </td>
                 </tr>
+                {tab === 'all' && purchases.filter((d) => d.invoice_id === i.id).map((d) => buyRow(d, true))}
+                </Fragment>
               )
             })}
+            {(tab === 'all' || tab === 'purchase') && purchases.filter((d) => tab === 'purchase' || !shown.some((r) => r.id === d.invoice_id)).map((d) => buyRow(d, false))}
             {shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>
-      {(tab === 'all' || tab === 'purchase') && <PurchaseDocs ffId={ff?.id} bookingId={booking?.id} />}
     </Card>
   )
 }
