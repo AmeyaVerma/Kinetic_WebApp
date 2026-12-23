@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { gateRead } from '../../lib/gateReads'
+import { useAuthStore } from '../../store/useAuthStore'
 import { deviceKey, deviceLabel, registerThisDevice, setStayIn, stayIn } from '../../lib/device'
 import { AuthShell, authButton, authInput, authLabel } from '../ui/AuthShell'
 import { Loading } from '../ui/Loading'
@@ -28,10 +30,11 @@ export function OtpGate({ children, onSignOut }: { children: ReactNode; onSignOu
 
   useEffect(() => {
     let live = true
-    void Promise.resolve(supabase.rpc('otp_needed', { p_device: deviceKey() })).then(async ({ data, error }) => {
+    void gateRead('otp_needed', useAuthStore.getState().session?.user.id).then(({ data, error }) => {
       if (!live) return
       const need = !error && data === true
-      if (!need) await registerThisDevice()
+      // recorded beside the opening, not before it: nothing the app shows waits for this write
+      if (!need) void registerThisDevice()
       setNeeded(need)
     }, () => { if (live) setNeeded(false) })
     return () => { live = false }

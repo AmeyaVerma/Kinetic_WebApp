@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { DATA_USE_VERSION, gateRead } from '../../lib/gateReads'
+import { useAuthStore } from '../../store/useAuthStore'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Loading } from '../ui/Loading'
@@ -9,7 +11,7 @@ import { VeilWhileOpening } from '../ui/CompanyVeil'
  * The data-use rule (spec D6.9): RKS staff accept it at first login, before anything else opens. The acceptance (who, when, device, version) is written by the
  * database and cannot be edited. If the check itself cannot run, the person is not locked out (the database is the control for data; this is the notice).
  */
-const VERSION = 'v1'
+const VERSION = DATA_USE_VERSION
 const RULES = [
   'Company and customer data in this ERP is for RKS work only. Do not copy, forward or share it outside the company.',
   'Use only your own login. Never share your password or let someone else use your account.',
@@ -24,7 +26,7 @@ export function DataUseGate({ children, onSignOut }: { children: ReactNode; onSi
   const [msg, setMsg] = useState('')
   useEffect(() => {
     let live = true
-    void Promise.resolve(supabase.rpc('data_use_needed', { p_version: VERSION })).then(({ data, error }) => { if (live) setNeeded(error ? false : data === true) }, () => { if (live) setNeeded(false) })
+    void gateRead('data_use_needed', useAuthStore.getState().session?.user.id).then(({ data, error }) => { if (live) setNeeded(error ? false : data === true) }, () => { if (live) setNeeded(false) })
     return () => { live = false }
   }, [])
   const accept = async () => {

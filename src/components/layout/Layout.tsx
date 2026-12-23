@@ -35,6 +35,7 @@ import { BlAutoSync } from './BlAutoSync'
 import { NoDuesBanner } from './NoDuesBanner'
 import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
 import { BackToTop, TopBanners, useStickyHeadShadow } from './MotionExtras'
+import { installPageWarming } from '../../lib/warmPages'
 import { fullWidthShell } from './shellPrefs'
 import { RksHeroArt } from '../rks/RksHeroArt'
 import { FedrexHeroArt } from './FedrexHeroArt'
@@ -43,6 +44,7 @@ import { KineticHeroArt, KineticPageFlow } from '../kinetic/KineticHeroArt'
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
 export function Layout() {
+  useEffect(() => installPageWarming(), []) // the menu's pages are fetched ahead, so a tap opens them at once
   const user = useCurrentUser()
   const { pathname, state, search, key } = useLocation()
   noteLocation(pathname)

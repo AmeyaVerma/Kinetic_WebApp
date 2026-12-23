@@ -19,6 +19,7 @@ import { companyKindOf, type CompanyKind } from '../lib/companyKind'
 import { startHandoff, withHandoffParam } from '../lib/companyHandoff'
 import { cookieStorage } from '../lib/sharedSession'
 import { disablePush } from '../lib/push'
+import { startGateReads } from '../lib/gateReads'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import { AUTH_STORAGE_KEY, SHARED_SESSION, supabase } from '../lib/supabaseClient'
@@ -247,7 +248,19 @@ function logAudit(list: AuditEntry[], actor: string, action: string): AuditEntry
   return [{ id: uid(), at: now(), actor, action }, ...list]
 }
 
-async function fetchProfileRow(userId: string): Promise<ProfileRow | null> {
+/** Start-up asks for the profile and the companies twice at the same moment (the saved session, then Supabase's own event); the second asker gets the
+    first one's answer while it is still on its way. A later read is always a new one. */
+const underWay = new Map<string, Promise<unknown>>()
+function shareWhileLoading<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const hit = underWay.get(key) as Promise<T> | undefined
+  if (hit) return hit
+  const p = run().finally(() => underWay.delete(key))
+  underWay.set(key, p)
+  return p
+}
+const fetchProfileRow = (userId: string) => shareWhileLoading(`profile:${userId}`, () => readProfileRow(userId))
+
+async function readProfileRow(userId: string): Promise<ProfileRow | null> {
   // Stability check 20 Dec: a dropped connection here used to show "Awaiting Admin approval" to an approved user.
   // A network or server error is tried twice more; only "no profile row" (PGRST116) or a third failure gives null.
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -526,7 +539,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await get().fetchUsers()
   },
 
-  loadCompanies: async () => {
+  loadCompanies: () => shareWhileLoading(`companies:${get().session?.user.id ?? ''}`, async () => {
     // 18 Dec (shared): a list that failed to load says so with a Retry (App.tsx), never "No company access"
     // a quiet re-read (tab shown again) that fails keeps the list already loaded
     const failed = (msg: string) => get().companies.length
@@ -542,6 +555,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
       const isEnded = (e: { status?: number; message?: string; code?: string } | null | undefined) =>
         !!e && (e.status === 401 || e.status === 403 || e.code === 'PGRST301' || /jwt|session (missing|not found|expired)|auth session missing/i.test(e.message ?? ''))
+      // Speed (23 Dec): the check that the session is still good and the three lists it guards are asked together. The lists are only used once the
+      // check has answered, and only when it names the same person; otherwise they are asked again for that person.
+      const readLists = (id: string) => Promise.all([
+        supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', id),
+        // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
+        // SQL 2650: the simple view switch is read the same way (before 2650 the read fails and everyone keeps the usual screens).
+        supabase.from('tenants').select('id, ticks_on'),
+        supabase.from('memberships').select('tenant_id, simple_view').eq('user_id', id),
+      ])
+      const guess = get().session?.user.id
+      if (guess && !get().companies.length) startGateReads(guess, !!tabCompanyKind()) // opening the app, not a tab shown again
+      const early = guess ? readLists(guess) : null
+      early?.catch(() => undefined)
       const { data: auth, error: authErr } = await supabase.auth.getUser()
       const uid = auth.user?.id
       if (!uid) {
@@ -550,7 +576,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({ companies: [], activeCompanyId: null, companiesLoading: false, companiesError: null })
         return
       }
-      const memberships = await supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', uid)
+      const [memberships, tk, sv] = await (early && guess === uid ? early : readLists(uid))
       if (isEnded(memberships.error)) { await sessionEnded(); return }
       if (memberships.error) { failed(memberships.error.message); return }
       const rows = (memberships.data ?? []) as unknown as {
@@ -563,12 +589,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         .filter((r) => r.tenants)
         .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver, ffRules: !!r.tenants!.ff_rks_rules, kind: companyKindOf(r.tenants!.name) }))
         .sort((a, b) => a.name.localeCompare(b.name))
-      // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
-      // SQL 2650: the simple view switch is read the same way (before 2650 the read fails and everyone keeps the usual screens).
-      const [tk, sv] = await Promise.all([
-        supabase.from('tenants').select('id, ticks_on'),
-        supabase.from('memberships').select('tenant_id, simple_view').eq('user_id', uid),
-      ])
       if (!tk.error) {
         const on = new Set(((tk.data as { id: string; ticks_on: boolean }[]) ?? []).filter((t) => t.ticks_on).map((t) => t.id))
         companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
@@ -608,14 +628,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // The database decides what the rules return (auth_tenant_id reads profiles.active_tenant_id), and that
       // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
       // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).
-      if (active) await realignTenant(uid, active)
+      // On a company's own address every call already names its company (x-sd-company, S2), so the app does not wait for this there.
+      if (active && addrKind && tabCompanyKind()) void realignTenant(uid, active).catch(() => undefined)
+      else if (active) await realignTenant(uid, active)
       // Same list as before (a quiet re-read when the tab is shown again): keep the same array so nothing re-renders.
       const cur = get().companies
       set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, wrongAddress, continueAt: null, companiesLoading: false, companiesError: null })
     } catch (e) {
       failed(e instanceof Error ? e.message : '')
     }
-  },
+  }),
 
   setActiveCompany: async (companyId) => {
     const { data: auth } = await supabase.auth.getUser()

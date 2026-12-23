@@ -9,7 +9,7 @@ import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import {
-  arrivingThisWeek, sailingThisWeek, weekOf, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
+  arrivingNextDays, arrivingThisWeek, sailingThisWeek, weekOf, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
   type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps, portCode, vesselVoyage,
 } from './data'
 import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
@@ -45,7 +45,8 @@ const DEFAULT_SCOPE: Scope = 'all'
 // RKS change 11 (19 Dec): 'bl' is the BL pending list (RKS only)
 // 19 Dec (Ameya): 'line' is Booking pending, live sea bookings with no line booking number yet (RKS only)
 // SQL 2130 (19 Dec): 'release' is Release BL / on hold, arrived imports still waiting on their release BL (RKS only)
-type View = 'all' | 'arriving' | 'sailing' | 'dsr' | 'bl' | 'release' | 'exprelease' | 'line' | 'odex'
+// 23 Dec (Siddharth): 'arriving30' is Arriving with a 30 day window
+type View = 'all' | 'arriving' | 'arriving30' | 'sailing' | 'dsr' | 'bl' | 'release' | 'exprelease' | 'line' | 'odex'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 // 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. The booking party and the customer are one field on the
 // booking, so they are one filter, "Booking party / Customer", listing the parties by their Parties name. Views saved before carry
@@ -57,9 +58,9 @@ interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: 
 const SCOPES: Scope[] = ['open', 'risk', 'hold', 'stale', 'closed']
 
 // 12 Dec (Siddharth 4 + 11): Mine, At risk, On hold and Closed are filters on All, not tabs.
-const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving, next 11 days' }, { id: 'sailing', label: 'Sailing, next 11 days' }, { id: 'dsr', label: 'DSR view' }, { id: 'bl', label: 'BL pending' }, { id: 'release', label: 'Release BL / on hold' }, { id: 'exprelease', label: 'Export BL: awaiting customer release' }, { id: 'line', label: 'Booking pending' }, { id: 'odex', label: 'To be filed on Odex' }]
+const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving, next 11 days' }, { id: 'arriving30', label: 'Arriving, next 30 days' }, { id: 'sailing', label: 'Sailing, next 11 days' }, { id: 'dsr', label: 'DSR view' }, { id: 'bl', label: 'BL pending' }, { id: 'release', label: 'Release BL / on hold' }, { id: 'exprelease', label: 'Export BL: awaiting customer release' }, { id: 'line', label: 'Booking pending' }, { id: 'odex', label: 'To be filed on Odex' }]
 /** Tabs only RKS has (Kinetic builds its own BL pending; Booking pending reads RKS's Line booking no. field). */
-const RKS_ONLY: View[] = ['bl', 'release', 'exprelease', 'line', 'odex', 'sailing']
+const RKS_ONLY: View[] = ['bl', 'release', 'exprelease', 'line', 'odex', 'sailing', 'arriving30']
 const SCOPE_LABEL: Record<Scope, string> = { all: 'All', open: 'All open', risk: 'At risk', hold: 'On hold', stale: 'Not updated in 7 days', closed: 'Closed' }
 const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'On board' }, { id: 'arrived', label: 'Arrived' },
@@ -162,7 +163,7 @@ export function OpsBookings() {
   const fromUrl = params.get('view') as View | Scope | 'docs' | 'mine' | null
   // what this history step last showed (Back, Forward or a reload): it wins over the link and the saved view
   const [remembered] = useState<(SavedView & { docsOnly?: boolean }) | null>(() => (isReturning() ? entryGet<SavedView & { docsOnly?: boolean }>(SESSION_KEY) ?? null : null))
-  const [view, setView] = useState<View>(remembered && isViewId(remembered.view, rksCo) ? remembered.view as View : fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'exprelease' || fromUrl === 'line' || fromUrl === 'odex' || fromUrl === 'sailing') && rksCo) ? fromUrl : 'all')
+  const [view, setView] = useState<View>(remembered && isViewId(remembered.view, rksCo) ? remembered.view as View : fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'exprelease' || fromUrl === 'line' || fromUrl === 'odex' || fromUrl === 'sailing' || fromUrl === 'arriving30') && rksCo) ? fromUrl : 'all')
   // RKS change 11: the BL pending count on its tab (the list itself loads in OpsBlPending)
   // 20 Dec (Bookings count cards): the rows are kept, not just the count, so the hero's cards can say how many have arrived or are late
   const [blRows, setBlRows] = useState<BlPendingRow[] | undefined>(undefined)
@@ -192,7 +193,7 @@ export function OpsBookings() {
       const v = data?.config as SavedView | undefined
       if (!v) return
       if (!fromUrl) {
-        const asScope = v.view === 'arriving' || v.view === 'sailing' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'exprelease' || v.view === 'line' || v.view === 'odex' ? null : toScope(v.view)
+        const asScope = v.view === 'arriving' || v.view === 'arriving30' || v.view === 'sailing' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'exprelease' || v.view === 'line' || v.view === 'odex' ? null : toScope(v.view)
         if (asScope && v.view !== 'all') { setView('all'); setScope(asScope) }
         else if (v.view && (!RKS_ONLY.includes(v.view as View) || rksCo)) { setView(v.view as View); const sc = toScope(v.scope); if (sc) setScope(sc) }
       }
@@ -256,6 +257,7 @@ export function OpsBookings() {
       case 'all': return true
       case 'open': return !b.closed
       case 'arriving': return arrivingThisWeek(b)
+      case 'arriving30': return arrivingNextDays(b, todayIso(), 30)
       case 'sailing': return sailingThisWeek(b)
       case 'line': return lineBookingPending(b)
       case 'odex': return odexBy.has(b.id)
@@ -268,7 +270,7 @@ export function OpsBookings() {
   }
   const counts = useMemo(() => {
     const m = new Map<View | Scope, number>()
-    for (const v of ['all', 'open', 'arriving', 'sailing', 'hold', 'line'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
+    for (const v of ['all', 'open', 'arriving', 'arriving30', 'sailing', 'hold', 'line'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
     return m
   }, [rows, risk]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -413,6 +415,7 @@ export function OpsBookings() {
         {/* Ameya's UI fixes (glass design, 20 Dec): one View picker at RKS; Arriving this week and DSR view moved here from the tab row */}
         {rksCo && <optgroup label="Lists">
           <option value="arriving">Arriving, next 11 days{rows ? ` (${counts.get('arriving') ?? 0})` : ''}</option>
+          <option value="arriving30">Arriving, next 30 days{rows ? ` (${counts.get('arriving30') ?? 0})` : ''}</option>
           <option value="sailing">Sailing, next 11 days{rows ? ` (${counts.get('sailing') ?? 0})` : ''}</option>
           <option value="dsr">DSR view</option>
         </optgroup>}
@@ -450,7 +453,7 @@ export function OpsBookings() {
       {view === 'odex' && <p className="ops-cap" data-testid="odex-rule">{odexDue === null ? 'The Odex list could not be read just now.' : `Sea imports due for Odex filing, ${ODEX_LEAD_DAYS} days before the ETA at POD. A booking leaves this list once Filed on Odex is ticked in its Lifecycle; a row opens there.${odexDue?.noEta ? ` ${plural(odexDue.noEta, 'import')} with no ETA cannot be checked yet.` : ''}`}</p>}
       {view === 'line' && <p className="ops-cap" data-testid="line-pending-rule">Open sea bookings with no line booking number yet. Closed and cancelled bookings are left out. A booking leaves this list once its Line booking no. is saved in Shipment details.</p>}
       {view === 'sailing' && <p className="ops-cap" data-testid="sailing-rule">Imports not yet arrived whose vessel leaves the origin port (POL ETD) within the next 11 days, from {fmtDay(weekOf().from)} (earlier ones not yet moved on stay) to {fmtDay(addDays(todayIso(), 11))}.</p>}
-      {view === 'arriving' && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is within the next 11 days, from {fmtDay(weekOf().from)} (earlier ones not yet arrived stay) to {fmtDay(addDays(todayIso(), 11))}.</p>}
+      {(view === 'arriving' || view === 'arriving30') && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is within the next {view === 'arriving30' ? 30 : 11} days, from {fmtDay(weekOf().from)} (earlier ones not yet arrived stay) to {fmtDay(addDays(todayIso(), view === 'arriving30' ? 30 : 11))}.</p>}
       {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
       {err && <p className="ops-err">{err}</p>}
 
@@ -489,7 +492,7 @@ export function OpsBookings() {
             // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, Shipper, POL, POD, Line, Agent, Status and ETA in the
             // middle (the Filters button hides these); Columns and Clear all on the right.
             toolbar={<>
-              {(view === 'all' || view === 'line' || view === 'odex' || (rksCo && (view === 'arriving' || view === 'sailing'))) && showPick}
+              {(view === 'all' || view === 'line' || view === 'odex' || (rksCo && (view === 'arriving' || view === 'arriving30' || view === 'sailing'))) && showPick}
               <label className="ops-cap flex items-center gap-2">Sort
                 <select className="ops-input" value={normSort(sort)} onChange={(e) => changeSort(e.target.value as Sort)}>
                   {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}

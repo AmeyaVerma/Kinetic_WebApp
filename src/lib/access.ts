@@ -22,7 +22,9 @@ const sharedAccess = new Map<string, { at: number; p: PromiseLike<{ data: unknow
 function myAccessShared(id: string) {
   const hit = sharedAccess.get(id)
   if (hit && Date.now() - hit.at < ACCESS_TTL_MS) return hit.p
-  const p = supabase.rpc('my_access') as unknown as PromiseLike<{ data: unknown; error: unknown }>
+  // One real promise. The query object itself asks the server again each time it is awaited, so sharing it shared nothing: every screen that
+  // reads the keys sent its own request (about 14 a page; Siddharth, 23 Dec, speed).
+  const p: Promise<{ data: unknown; error: unknown }> = supabase.rpc('my_access').then(({ data, error }) => ({ data: data as unknown, error: error as unknown })) as Promise<{ data: unknown; error: unknown }>
   sharedAccess.set(id, { at: Date.now(), p })
   void Promise.resolve(p).then((r) => { if (r.error) sharedAccess.delete(id) }, () => sharedAccess.delete(id))
   return p

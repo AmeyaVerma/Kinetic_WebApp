@@ -51,6 +51,8 @@ interface Form {
   voyageId?: string | null
   polEtd: string
   podEta: string
+  /** Siddharth, 23 Dec: which of the two dates were typed here over the picked voyage's own; only those are saved to the voyage on Confirm. */
+  datesTyped?: { polEtd?: boolean; podEta?: boolean }
   /** Ameya 20 Dec: the gate-in cut-off, exports only, entered with the vessel. Optional so an older draft still opens. */
   cutoff?: string
   commodity: string
@@ -65,7 +67,7 @@ interface Form {
 }
 const empty = (): Form => ({
   bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), customerRef: '', notes: '',
-  loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', voyageId: null, polEtd: '', podEta: '',
+  loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', voyageId: null, polEtd: '', podEta: '', datesTyped: {},
   commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '',
 })
 /** A draft saved by the older form keeps working: its keys are read where they match. */
@@ -138,9 +140,27 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const [voyageModal, setVoyageModal] = useState<{ id: string; name: string } | null>(null)
   const pickVoyage = (v: VoyageRow | null) => {
     dirty.current = true
-    setForm((f) => ({ ...f, voyageId: v?.id ?? null, voyage: v?.voyage ?? '', ...(v ? { polEtd: String(v.pol_etd ?? '').slice(0, 10), podEta: String(v.pod_eta ?? '').slice(0, 10) } : {}) }))
+    setForm((f) => ({ ...f, voyageId: v?.id ?? null, voyage: v?.voyage ?? '', datesTyped: {}, ...(v ? { polEtd: String(v.pol_etd ?? '').slice(0, 10), podEta: String(v.pod_eta ?? '').slice(0, 10) } : {}) }))
   }
   const pickedVoyage = voyages.find((v) => v.id === form.voyageId)
+  // Siddharth, 23 Dec (Chitra could not enter ETD and ETA once a voyage was picked): the dates can be typed here too. A date not typed here
+  // always shows the voyage's own, so a draft opened later never carries an old date; a typed one goes to the voyage on Confirm.
+  const voyEtd = String(pickedVoyage?.pol_etd ?? '').slice(0, 10), voyEta = String(pickedVoyage?.pod_eta ?? '').slice(0, 10)
+  useEffect(() => {
+    if (!pickedVoyage) return
+    setForm((f) => {
+      if (f.voyageId !== pickedVoyage.id) return f
+      const polEtd = f.datesTyped?.polEtd ? f.polEtd : voyEtd, podEta = f.datesTyped?.podEta ? f.podEta : voyEta
+      return polEtd === f.polEtd && podEta === f.podEta ? f : { ...f, polEtd, podEta }
+    })
+  }, [pickedVoyage, voyEtd, voyEta])
+  const typeDate = (k: 'polEtd' | 'podEta', v: string) => {
+    dirty.current = true
+    // cleared or typed back to the voyage's own date: the voyage's date stands
+    const own = k === 'polEtd' ? voyEtd : voyEta
+    setForm((f) => (f.voyageId && (!v || v === own) ? { ...f, [k]: own, datesTyped: { ...f.datesTyped, [k]: false } } : { ...f, [k]: v, datesTyped: { ...f.datesTyped, [k]: !!f.voyageId } }))
+  }
+  const datesChanged = !!form.voyageId && !!(form.datesTyped?.polEtd || form.datesTyped?.podEta)
   // 1510 (change 5): a customer with Partial or No KYC cannot get a new booking while the company's KYC block is on
   const kycGate = usePartyGate(form.customer.id)
 
@@ -171,7 +191,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const need = (s: string): string[] => {
     const m: string[] = []
     if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer'); else if (kycGate?.blocked) m.push(`full KYC for ${form.customer.name} (KYC ${kycGate.status})`) }
-    if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL') }
+    if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL'); if (datesChanged && form.polEtd && form.podEta && form.podEta < form.polEtd) m.push('an ETA that is not before the ETD') }
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
       // 41 / 73 / 80: an FCL booking needs its containers with a size and type (Quick add: Qty × type)
@@ -202,6 +222,15 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     setBusy(true); setError('')
     // 153: no spaces at the start or end of any text that is saved (names picked or typed, numbers, notes)
     const form = trimForm(typed)
+    // dates typed over a picked voyage are saved on the voyage first: the database fills every booking's dates from its voyage
+    if (form.mode.startsWith('Sea') && form.voyageId && (form.datesTyped?.polEtd || form.datesTyped?.podEta)) {
+      const now = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', form.voyageId).maybeSingle()
+      const at = now.data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
+      const res = now.error || !at ? { error: now.error ?? { message: 'the voyage could not be read' } } : await supabase.rpc('set_voyage_dates', {
+        p_voyage: form.voyageId, p_pol_eta: at.pol_eta, p_pol_etd: form.datesTyped.polEtd ? form.polEtd : at.pol_etd, p_pod_eta: form.datesTyped.podEta ? form.podEta : at.pod_eta,
+      })
+      if (res.error) { setBusy(false); setError(`The booking is not made yet: the ETD and ETA could not be saved on voyage ${form.voyage}. ${res.error.message}`); return }
+    }
     const ref = createFfShipment({
       mode: form.mode as FfMode, bookingType: form.bookingType,
       customerId: form.customer.id ?? undefined, customerName: form.customer.name, bookingPartyId: form.customer.id,
@@ -373,11 +402,13 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                         route={{ pol: form.loading.name, polId: form.loading.id, pod: form.destination.name, podId: form.destination.id }}
                         onPick={pickVoyage} onAdd={() => { if (form.vessel.id) setVoyageModal({ id: form.vessel.id, name: form.vessel.name }) }} />
                     </Field>
-                    <Field label="ETD at POL"><DateInput value={form.polEtd} readOnly={!!form.voyageId} onChange={(v) => set('polEtd', v)} aria-label="ETD at POL" /></Field>
-                    <Field label="ETA at POD" error={form.polEtd && form.podEta && form.podEta < form.polEtd ? 'ETA is before ETD.' : undefined}><DateInput value={form.podEta} readOnly={!!form.voyageId} onChange={(v) => set('podEta', v)} aria-label="ETA at POD" /></Field>
+                    <Field label="ETD at POL"><DateInput value={form.polEtd} onChange={(v) => typeDate('polEtd', v)} aria-label="ETD at POL" /></Field>
+                    <Field label="ETA at POD" error={form.polEtd && form.podEta && form.podEta < form.polEtd ? 'ETA is before ETD.' : undefined}><DateInput value={form.podEta} onChange={(v) => typeDate('podEta', v)} aria-label="ETA at POD" /></Field>
                     {form.voyageId && (
                       <p className="bk-caption sm:col-span-2">
-                        ETD and ETA come from voyage {form.voyage} in master data{pickedVoyage?.bookings ? `, the same as the other ${pickedVoyage.bookings} booking${pickedVoyage.bookings === 1 ? '' : 's'} on it` : ''}. To change them, open the booking after it is made, or the vessel in Master data.
+                        {datesChanged
+                          ? `When you confirm, voyage ${form.voyage} gets these dates too${pickedVoyage?.bookings ? `, and so ${pickedVoyage.bookings === 1 ? 'does the other booking' : `do the other ${pickedVoyage.bookings} bookings`} on it` : ''}.`
+                          : `ETD and ETA come from voyage ${form.voyage}${pickedVoyage?.bookings ? `, the same as the other ${pickedVoyage.bookings === 1 ? 'booking' : `${pickedVoyage.bookings} bookings`} on it` : ''}. Type here to add or change them.`}
                       </p>
                     )}
                     {form.bookingType === 'Export' && (

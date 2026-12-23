@@ -1,5 +1,8 @@
 // Fake Supabase client for the tab-return test.
 export const calls: string[] = []
+// the shared sign-in names the store reads (added to supabaseClient for the subdomains; the fake was missing them and the test could not run)
+export const AUTH_STORAGE_KEY = 'sb-x-auth-token'
+export const SHARED_SESSION = false
 let cb: ((e: string, s: unknown) => void) | null = null
 export const db = { active: 'T1' }
 const profileRow = { id: 'U1', name: 'Siddharth', email: 'x@y', role: 'admin', status: 'Active', mfa_enabled: false, active_tenant_id: 'T1', tenant_id: 'T1' }

@@ -5,7 +5,7 @@ import { Card, OpsPage, Skel } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import { Modal } from '../ui/Modal'
 import { AgentRatesSection } from '../ff/AgentRatesSection'
-import { arrivingThisWeek, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, notUpdated7, sailingThisWeek, type OpsBooking } from './data'
+import { arrivingNextDays, arrivingThisWeek, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, notUpdated7, sailingThisWeek, type OpsBooking } from './data'
 import { fmtDay, isoDay, plural } from './format'
 import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
 import { NO_FILTERS, SIMPLE_SORTS, bookingDate, countFilters, countsForTeu, filterBookings, findsBooking, monthName, sortBookings, type SimpleFilters, type SimpleSort } from '../../lib/simpleBookings'
@@ -31,7 +31,7 @@ import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
 type Row = OpsBooking & { bookedOn: string }
 
 const VIEW_LABEL: Record<string, string> = {
-  open: 'Open bookings', arriving: 'Arriving, next 11 days', sailing: 'Sailing, next 11 days', line: 'Line booking no. missing', hold: 'On hold', closed: 'Closed', stale: 'Not updated in 7 days',
+  open: 'Open bookings', arriving: 'Arriving, next 11 days', arriving30: 'Arriving, next 30 days', sailing: 'Sailing, next 11 days', line: 'Line booking no. missing', hold: 'On hold', closed: 'Closed', stale: 'Not updated in 7 days',
   risk: 'At risk', docs: 'Documents pending', bl: 'BL pending', release: 'Release BL not received', exprelease: 'Export BL: awaiting customer release',
   freightdue: 'Freight invoices not sent',
 }
@@ -42,6 +42,7 @@ async function idsFor(view: string, rows: OpsBooking[]): Promise<Set<string> | n
   switch (view) {
     case 'open': return pick(isLive)
     case 'arriving': return pick((b) => arrivingThisWeek(b))
+    case 'arriving30': return pick((b) => arrivingNextDays(b, undefined, 30))
     case 'sailing': return pick((b) => sailingThisWeek(b))
     case 'line': return pick(lineBookingPending)
     case 'hold': return pick((b) => b.onHold && !b.closed)

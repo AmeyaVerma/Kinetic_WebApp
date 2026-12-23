@@ -39,6 +39,7 @@ import { supabase } from './lib/supabaseClient'
 import { installErrorTracking } from './lib/errorTracking'
 import { initSentry } from './lib/sentry'
 import { installDateFormat } from './lib/dates'
+import { warmPage } from './lib/warmPages'
 import { registerServiceWorker } from './lib/push'
 import { installVersionWatch } from './lib/appVersion'
 import { installSaveFeedback } from './lib/saveFeedback'
@@ -53,6 +54,8 @@ installErrorTracking(supabase)
 void initSentry()
 installDateFormat()
 registerServiceWorker()
+// Signed in already: the page being opened downloads beside the sign-in checks, not after them (code only; what it shows still waits for them).
+void supabase.auth.getSession().then(({ data }) => { if (data.session) void warmPage(window.location.pathname === '/' ? '/home' : window.location.pathname) }, () => undefined)
 installVersionWatch()
 // Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17). RKS only: the open RKS company, or the RKS portal tab.
 installMotion()

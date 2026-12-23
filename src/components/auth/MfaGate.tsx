@@ -6,6 +6,8 @@ import { TwoFactorSection } from '../settings/TwoFactorSection'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import type { Role } from '../../lib/types'
+import { gateRead } from '../../lib/gateReads'
+import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
 import { VeilWhileOpening } from '../ui/CompanyVeil'
 
@@ -28,7 +30,9 @@ export function MfaGate({ role, onSignOut, children }: { role: Role; onSignOut: 
 
   const check = useCallback(async () => {
     // Sign-in code by email (off until security_settings.login_email_otp is on). With no mail sender connected the step is skipped, so nobody is locked out.
-    const need = await loginCodeNeeded()
+    const mayNeedSettings = roleRequiresMfa(role) || (kind === 'kinetic' && role === 'admin')
+    const settings = mayNeedSettings ? gateRead('security_settings', useAuthStore.getState().session?.user.id) : null
+    const need = await loginCodeNeeded(useAuthStore.getState().session?.user.id)
     if (need !== 'none') {
       const { data: aal0 } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
       const { data: f0 } = await supabase.auth.mfa.listFactors()
@@ -45,7 +49,7 @@ export function MfaGate({ role, onSignOut, children }: { role: Role; onSignOut: 
     // security_settings.mfa_enforced_kinetic_admins. The older company-wide switch (mfa_enforced, off) still works as before.
     const kineticAdmin = kind === 'kinetic' && role === 'admin'
     if (!roleRequiresMfa(role) && !kineticAdmin) return setState('ok')
-    const { data: rows } = await supabase.from('security_settings').select('key, value').in('key', ['mfa_enforced', 'mfa_enforced_kinetic_admins'])
+    const rows = (await settings!).data as { key: string; value: unknown }[] | null
     const on = (k: string) => (rows ?? []).find((r) => r.key === k)?.value === true
     if (!((roleRequiresMfa(role) && on('mfa_enforced')) || (kineticAdmin && on('mfa_enforced_kinetic_admins')))) return setState('ok')
     const { data: factors } = await supabase.auth.mfa.listFactors()
