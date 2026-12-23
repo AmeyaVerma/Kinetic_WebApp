@@ -23,6 +23,11 @@ export interface MnrBox {
   fpod?: string | null; pod_port_id?: string | null; fpod_port_id?: string | null; fpod_in_on?: string | null; fpod_out_on?: string | null
 }
 
+/** The DO of an import booking (SQL 2940), from its Lifecycle steps "DO received" and "DO release to CHA". */
+export interface MnrDo { ff_id: string; do_received_on: string | null; do_released_on: string | null }
+/** "DO released to customer or not" (Siddharth, 23 Dec), in words. */
+export const doText = (d: MnrDo): string => (d.do_released_on ? 'Released' : d.do_received_on ? 'Not released, DO is with us' : 'Not released')
+
 /** 18 Dec (Siddharth): the MNR search finds a booking by its number, a container number, the HBL number or the MBL number. Spaces and case are ignored. */
 export function mnrMatches(b: Pick<MnrBooking, 'ref' | 'boxes' | 'head'>, query: string): boolean {
   const norm = (v: string | null | undefined) => (v ?? '').toLowerCase().replace(/\s+/g, '')

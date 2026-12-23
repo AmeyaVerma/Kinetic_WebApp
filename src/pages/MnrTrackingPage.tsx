@@ -7,9 +7,10 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
+import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
 import { Bk, BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../components/rks-booking/mnrUi'
+import { DoCell, useMnrDo } from '../components/rks-booking/mnrDo'
 import { Modal } from '../components/ui/Modal'
 import { shownNo } from '../lib/containerSlots'
 import { useInTab } from '../components/ui/inTab'
@@ -86,6 +87,7 @@ export function MnrTrackingPage() {
     else setBoxes((data as MnrBox[]) ?? [])
   }, [])
   useEffect(() => { void load() }, [load])
+  const dos = useMnrDo()
   const [firstTab, setFirstTab] = useState(true)
   // the route card picks Imports and a stage or chip at once: kept here so the tab change below does not clear it
   const pending = useRef<{ where?: string; filter?: string } | null>(null)
@@ -226,14 +228,14 @@ export function MnrTrackingPage() {
                 <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last{notYet && <span className="block" data-testid="mnr-not-yet">Not shown yet: {notYet}</span>}</span>
               </div>}>
               {boxes === null ? <MnrLoading /> : !rows.length ? (anyFilter || filter !== 'all' || tab !== 'All' ? <MnrEmpty title="No bookings match" hint="Try another quick filter, or clear the filters and search." /> : <MnrEmpty title="No open bookings on MNR" hint={`Bookings show here from 5 days before sailing until they are closed.${notYet ? ` Not shown yet: ${notYet}.` : ''}`} />) : (
-                <MnrTable minWidth={tab === 'Export' ? '68rem' : '60rem'}>
+                <MnrTable minWidth={'68rem'}>
                   <thead>{tab === 'All'
-                    ? <tr><th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>Free days end · cut-off</th><th>Left</th></tr>
+                    ? <tr><th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>DO to customer</th><th>Free days end · cut-off</th><th>Left</th></tr>
                     : tab === 'Import'
-                    ? <tr><th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>Free days end</th><th>Left</th></tr>
+                    ? <tr><th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>DO to customer</th><th>Free days end</th><th>Left</th></tr>
                     : <tr><th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
                   <tbody>
-                    {rows.map((b) => <BookingRow key={b.ff_id} b={b} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} arrow={false} />)}
+                    {rows.map((b) => <BookingRow key={b.ff_id} b={b} dos={dos} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} arrow={false} />)}
                   </tbody>
                 </MnrTable>
               )}
@@ -294,12 +296,12 @@ export function MnrTrackingPage() {
           <div className="mt-3 overflow-x-auto">
             <table className="bk-table min-w-[56rem]">
               <thead>{tab === 'All'
-                ? <tr>{!isRks && <th />}<th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>Free days end · cut-off</th><th>Left</th></tr>
+                ? <tr>{!isRks && <th />}<th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>DO to customer</th><th>Free days end · cut-off</th><th>Left</th></tr>
                 : tab === 'Import'
-                ? <tr>{!isRks && <th />}<th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>Free days end</th><th>Left</th></tr>
+                ? <tr>{!isRks && <th />}<th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>DO to customer</th><th>Free days end</th><th>Left</th></tr>
                 : <tr>{!isRks && <th />}<th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
               <tbody>
-                {rows.map((b) => <BookingRow key={b.ff_id} b={b} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} arrow={!isRks} />)}
+                {rows.map((b) => <BookingRow key={b.ff_id} b={b} dos={dos} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} arrow={!isRks} />)}
               </tbody>
             </table>
           </div>
@@ -343,7 +345,7 @@ function DailyModal({ bookings, today, companyName, logo, onClose }: { bookings:
 const D = (v: string | null) => (v ? bkDate(v, true) : '–')
 
 /** RKS (Ameya 19 Dec, "remove the arrows from the Mnr tab"): no arrow column; the whole row still opens the booking. Kinetic keeps its arrow. */
-function BookingRow({ b, mixed, onOpen, today, q, arrow }: { b: MnrBooking; mixed: boolean; onOpen: () => void; today: string; q: string; arrow: boolean }) {
+function BookingRow({ b, dos, mixed, onOpen, today, q, arrow }: { b: MnrBooking; dos: Map<string, MnrDo> | null | undefined; mixed: boolean; onOpen: () => void; today: string; q: string; arrow: boolean }) {
   const imp = b.type === 'Import'
   const w = b.worst
   const rks = !arrow // Kinetic keeps its arrow and its look; RKS gets the 19 Dec styling
@@ -375,10 +377,12 @@ function BookingRow({ b, mixed, onOpen, today, q, arrow }: { b: MnrBooking; mixe
           <td>{b.noBoxes ? noBox : <><div className={b.notStarted ? 'font-semibold' : ''}>{b.stageText}</div>
             {b.datesMissing.length > 0 && <div className={`bk-caption text-amber-700${rks ? ' dark:text-amber-300' : ''}`}>⚠ {b.datesMissing.length} date{b.datesMissing.length > 1 ? 's' : ''} missing</div>}
             {b.notStarted && <div className="bk-caption">{b.stage === 'Sailed' ? `sailed ${D(b.head.sailed_on)}` : `ETD ${D(b.head.etd)}`}</div>}</>}</td>
+          <td><DoCell d={dos?.get(b.ff_id)} failed={dos === null} /></td>
           <td>{w ? <><div>{D(w.free_ends_on)}</div><div className="bk-caption">from port in {D(w.clock_from)}</div></> : <span className="bk-muted">{b.notStarted ? <>Starts at port in<div className="bk-caption">ETA {D(b.head.eta)}</div></> : '–'}</span>}</td>
           <td className={`font-semibold ${TONES[b.tone]}`}>{w ? left(leftText(w)) : '–'}</td>
         </>) : mixed ? (<>
           <td>{b.noBoxes ? noBox : <><div className={b.nLoaded === b.boxes.length ? 'font-semibold' : ''}>{b.exportText}</div><div className="bk-caption">ETD {D(b.head.etd)}</div></>}</td>
+          <td><span className="bk-muted">–</span></td>
           <td>{cutoff ? <><div className="bk-caption">Gate-in cut-off</div>{cutoffCell}</> : <span className="bk-muted">–</span>}</td>
           <td className={`font-semibold ${TONES[b.tone]}`}>{b.polLeft !== null || b.polStopped ? <>{polCell}<div className="bk-caption font-normal">POL free days</div></> : <span className="bk-muted font-normal">–</span>}</td>
         </>) : b.noBoxes ? (<>

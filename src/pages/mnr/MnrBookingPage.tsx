@@ -6,6 +6,7 @@ import { daysBetween, groupBookings, leftText, type MnrBox, type Tone } from '..
 import { Bk, BkCard, Chip, Fact, Skel, bkDate, todayIst, type ChipKind } from '../../components/rks-booking/ui'
 import { MnrContainerEdit } from '../../components/rks-booking/MnrContainerEdit'
 import { MnrContainerDates } from '../../components/rks-booking/MnrContainerDates'
+import { DoChip, useMnrDo } from '../../components/rks-booking/mnrDo'
 import { samePlace } from '../../lib/rksPendency'
 import { MnrRepairs } from '../../components/rks-booking/MnrRepairs'
 import { useCompanyKind } from '../../lib/company'
@@ -57,6 +58,7 @@ export function MnrBookingPage() {
     if (id) void supabase.from('ff_shipments').select('line_booking_no').eq('id', id).maybeSingle().then(({ data }) => { if (live) setLineNo(((data as { line_booking_no: string | null } | null)?.line_booking_no ?? '').trim()) })
     return () => { live = false }
   }, [id])
+  const dos = useMnrDo()
   const b = useMemo(() => (boxes?.length ? groupBookings(boxes, today)[0] : null), [boxes, today])
 
   const back = (
@@ -102,6 +104,7 @@ export function MnrBookingPage() {
                 <Chip kind={imp ? 'transit' : 'arrived'}>{b.type}</Chip>
                 <StatusChip status={status} />
                 {leftChip && <Chip kind={TONE_CHIP[b.tone]}>{leftChip}</Chip>}
+                {imp && <DoChip d={dos?.get(b.ff_id)} />}
               </div>
               <p className="bk-text-2 mt-1 text-[13px]">{[b.customer, b.route.replace(' → ', ' to '), b.sizes].filter(Boolean).join(' · ')}</p>
             </div>
