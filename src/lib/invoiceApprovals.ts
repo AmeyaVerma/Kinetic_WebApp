@@ -7,8 +7,8 @@ export { approvalStates } from './invoiceApprovalStates'
 export type { ApprovalKind, ApprovalPerson, ApprovalRequest, ApprovalState } from './invoiceApprovalStates'
 
 /**
- * RKS invoice approvals (Siddharth, 22 Dec 2026, SQL 2660): Sudarshan makes the invoice; Seema, Siddharth and
- * Capt. Khurana each approve it, in any order (SQL 2830); only then is it final. The block and the record are kept by the database; this file only reads and asks.
+ * RKS invoice approvals (Siddharth, 22 Dec 2026, SQL 2660): only a proforma needs them (SQL 2840). Sudarshan makes it,
+ * Seema and Siddharth check it in any order, and Capt. Khurana decides last. The block and the record are kept by the database; this file only reads and asks.
  * Before SQL 2660 is on the database every reader here answers "nothing", so the invoice screens look and work as they did.
  */
 export const APPROVALS_PATH = '/invoice-approvals'
@@ -17,20 +17,21 @@ export type ApprovalSetup = Record<ApprovalKind, boolean> & { people: string[] }
 
 /** "Seema", "Siddharth", "Capt. Khurana": how the three are named on a small line. */
 export const shortName = (n: string): string => {
-  // SQL 2770: a person who is not an Admin gets "Step 1", "Step 2", "Step 3" in place of the approvers' names
+  // SQL 2840: a person who is not an Admin gets "Checker 1", "Checker 2", "Final Checker" in place of the approvers' names
   if (isStepLabel(n)) return n.trim()
   const w = n.trim().split(/\s+/)
   return /^capt\.?$/i.test(w[0] ?? '') && w.length > 1 ? `Capt. ${w[w.length - 1]}` : w[0] ?? ''
 }
-export const isStepLabel = (n: string | null | undefined): boolean => /^step \d+$/i.test(String(n ?? '').trim())
-/** SQL 2830: the three approve in any order, so a request waits on everyone who has not decided yet. */
-const stillOpen = (r: ApprovalRequest) => r.people.filter((p) => !p.decision)
-/** "waiting for Seema and Capt. Khurana"; for staff, who see no names, "1 of 3 steps approved". */
-export function waitingLine(r: ApprovalRequest): string {
-  const open = stillOpen(r)
-  if (open.some((p) => isStepLabel(p.name))) return `${r.people.length - open.length} of ${r.people.length} steps approved`
-  return `waiting for ${open.map((p) => shortName(p.name)).join(' and ') || 'the approver'}`
+export const isStepLabel = (n: string | null | undefined): boolean => /^(step \d+|checker \d+|final checker)$/i.test(String(n ?? '').trim())
+/** SQL 2840: Checker 1 and Checker 2 decide in any order, then the Final Checker. Who can decide now. */
+export const turnOf = (r: ApprovalRequest) => {
+  const open = r.people.filter((p) => !p.decision), checkers = open.filter((p) => p.step < 3)
+  return checkers.length ? checkers : open
 }
+/** "waiting for Seema and Siddharth"; staff, who see no names, read "waiting for Checker 1 and Checker 2". */
+export const waitingLine = (r: ApprovalRequest): string => `waiting for ${turnOf(r).map((p) => shortName(p.name)).join(' and ') || 'the approver'}`
+/** Staff see roles in place of names; the person who sent it is then the Maker. */
+export const staffView = (r: ApprovalRequest): boolean => r.people.some((p) => isStepLabel(p.name))
 
 /** The total as the invoice PDF prints it: 3,09,938.00 in rupees, 309,938.00 in any other currency. */
 export const requestTotal = (r: Pick<ApprovalRequest, 'total' | 'currency'>): string =>
@@ -41,7 +42,7 @@ export function stateLine(r: ApprovalRequest): string {
   if (r.status === 'Waiting') return r.for_me ? 'Waiting for you' : waitingLine(r).replace(/^w/, 'W')
   if (r.status === 'Rejected') {
     const who = r.people.find((p) => p.decision === 'Rejected')?.name ?? 'an approver'
-    return isStepLabel(who) ? `Rejected at ${who}` : `Rejected by ${shortName(who)}`
+    return `Rejected by ${/^final/i.test(who) ? 'the ' : ''}${shortName(who)}`
   }
   if (r.status === 'Changed') return 'Changed after it was sent'
   if (r.status === 'Withdrawn') return 'Taken back'
@@ -73,6 +74,13 @@ export async function decide(r: ApprovalRequest, approve: boolean, comment: stri
 }
 export async function takeBack(id: string): Promise<string | null> {
   const { error } = await supabase.rpc('rks_invoice_approval_take_back', { p_approval: id })
+  if (!error) approvalsChanged()
+  return error?.message ?? null
+}
+
+/** The Final Checker's comment while the checkers are still at it (SQL 2840). */
+export async function commentOn(id: string, comment: string): Promise<string | null> {
+  const { error } = await supabase.rpc('rks_invoice_approval_comment', { p_approval: id, p_comment: comment })
   if (!error) approvalsChanged()
   return error?.message ?? null
 }

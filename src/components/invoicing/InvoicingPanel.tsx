@@ -10,6 +10,7 @@ import { InvoicePdfButton } from './InvoicePdfButton'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { VendorBillsPanel } from '../ff/VendorBillsPanel'
 import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
+import { PurchaseDocs, usePurchaseDocs } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
@@ -120,6 +121,8 @@ export function InvoicingPanel({
     return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting', why: mayPush ? undefined : 'an Admin links it to Zoho' }
   }
   const [rows, setRows] = useState<InvoiceRow[]>([])
+  // SQL 2850: purchase invoices uploaded with the sales invoices; they count under Purchase
+  const purchaseDocs = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })?.docs.length ?? 0
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
   // Siddharth 11 Dec: once the rates are approved, Accounts starts the customer invoice from the approved sell lines (server: 0672)
@@ -210,8 +213,9 @@ export function InvoicingPanel({
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { all: rows.length, sales: 0, purchase: 0, debit_note: 0, credit_note: 0 }
     for (const r of rows) c[kindOf(r)]++
+    c.purchase += purchaseDocs; c.all += purchaseDocs
     return c
-  }, [rows])
+  }, [rows, purchaseDocs])
   const shown = rows.filter((r) => tab === 'all' || kindOf(r) === tab)
   const byId = new Map(rows.map((r) => [r.id, r]))
   const taxInvoices = rows.filter((r) => r.doc_kind === 'Tax Invoice' && r.locked_at)
@@ -317,7 +321,7 @@ export function InvoicingPanel({
       )}
 
       {/* 15 Dec: the type filters show only once the booking has an invoice */}
-      {rows.length > 0 && <div className="flex flex-wrap gap-2">
+      {(rows.length > 0 || purchaseDocs > 0) && <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t.key ? 'bg-heading text-white dark:text-surface' : 'bg-surface-2 text-body hover:bg-line'}`}>{t.label} ({counts[t.key]})</button>
         ))}
@@ -383,10 +387,11 @@ export function InvoicingPanel({
                 </tr>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
+            {shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>
+      {(tab === 'all' || tab === 'purchase') && <PurchaseDocs ffId={ff?.id} bookingId={booking?.id} />}
     </Card>
   )
 }

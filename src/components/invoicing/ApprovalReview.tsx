@@ -7,7 +7,7 @@ import { buildInvoicePdf } from './InvoicePdfButton'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
 import { fmtDate } from '../../lib/dates'
 import { playMoment } from '../../lib/moments'
-import { decide, decisionLine, requestTotal, shortName, stateLine, takeBack, toRedo, type ApprovalRequest } from '../../lib/invoiceApprovals'
+import { commentOn, decide, decisionLine, requestTotal, shortName, stateLine, takeBack, toRedo, turnOf, type ApprovalRequest } from '../../lib/invoiceApprovals'
 
 /**
  * One invoice to approve (Siddharth, 22 Dec: "he should get a request which should open the invoice pdf when he clicks, then presses on
@@ -20,9 +20,9 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
   const [err, setErr] = useState('')
   const [pdfErr, setPdfErr] = useState('')
   const [comment, setComment] = useState('')
-  const [busy, setBusy] = useState<'yes' | 'no' | 'back' | null>(null)
+  const [busy, setBusy] = useState<'yes' | 'no' | 'back' | 'say' | null>(null)
   // what was written along the way: shown at once on a laptop, one tap away (with the count) on a phone, where the invoice needs the room
-  const said = r.people.filter((p) => p.comment).length + (r.sent_note ? 1 : 0)
+  const said = r.people.filter((p) => p.comment).length + (r.comments?.length ?? 0) + (r.sent_note ? 1 : 0)
   const [more, setMore] = useState(!full && said > 0)
   const [again, setAgain] = useState(0)
   const top = useRef<HTMLHeadingElement>(null)
@@ -45,6 +45,13 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
     if (error || !done) { setErr(error ?? 'That did not go through. Try again.'); return }
     if (yes && (done.result === 'next' || done.result === 'approved')) playMoment('approved', done.result === 'approved' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())
     onDone(decisionLine(r, done))
+  }
+  // SQL 2840: the Final Checker reads and comments until both checkers have approved
+  const say = async () => {
+    setBusy('say'); setErr('')
+    const e = await commentOn(r.id, comment)
+    setBusy(null)
+    if (e) setErr(e); else { setComment(''); onDone('Your comment is added. You can approve or reject once the checkers have approved.') }
   }
   const openInvoice = () => nav(`/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}`)
   const total = <p data-testid="approval-total" className={`font-bold tabular-nums text-text ${full ? 'mt-0.5 text-[18px]' : 'shrink-0 pt-0.5 text-right text-[20px]'}`}><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
@@ -87,6 +94,15 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
             <div className="flex gap-2.5 lg:w-[300px] lg:shrink-0">
               <Button variant="secondary" className={`${big} !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={() => void act(false)} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
               <Button className={big} disabled={!!busy || (!blob && !pdfErr) || !!pdfErr} why={pdfErr ? 'Open the invoice first' : 'The invoice is still opening'} onClick={() => void act(true)} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
+            </div>
+          </div>
+        ) : r.can_comment ? (
+          <div className="space-y-2" data-testid="approval-comment-only">
+            <p className="text-fs-table text-text-muted">You can approve or reject once {turnOf(r).map((p) => shortName(p.name)).join(' and ')} {turnOf(r).length > 1 ? 'have' : 'has'} approved. Until then you can comment.</p>
+            <div className="flex gap-2.5">
+              <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={1} maxLength={1000} aria-label="Comment" placeholder="Write a comment"
+                className="block w-full min-w-0 flex-1 resize-none rounded-input border border-border bg-surface px-3 py-2.5 text-[16px] leading-snug text-text focus:border-accent focus:outline-none" />
+              <Button className="min-h-12 shrink-0 justify-center" disabled={!!busy || !comment.trim()} why="Write a comment first" onClick={() => void say()} data-testid="approval-say">{busy === 'say' ? 'Adding…' : 'Comment'}</Button>
             </div>
           </div>
         ) : (

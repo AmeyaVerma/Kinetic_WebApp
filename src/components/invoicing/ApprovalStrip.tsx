@@ -24,7 +24,7 @@ export function ApprovalStrip({ state, onChanged }: { state: ApprovalState | nul
         </span>
       </div>
       {r.final_error && <p className="text-[13px] text-danger">{r.final_error}</p>}
-      {(redo || r.sent_note || r.people.some((p) => p.comment)) && <ApprovalNotes r={r} />}
+      {(redo || r.sent_note || r.people.some((p) => p.comment) || !!r.comments?.length) && <ApprovalNotes r={r} />}
       {err && <p role="alert" className="text-[13px] text-danger">{err}</p>}
     </div>
   )

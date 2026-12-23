@@ -89,6 +89,8 @@ export function SimpleInvoicingPage() {
   }, [load])
 
   const mine = useMemo(() => (asks ?? []).filter((r) => r.for_me), [asks])
+  // SQL 2840: with the two checkers; he may read and comment, and it moves up once both have approved
+  const early = useMemo(() => (asks ?? []).filter((r) => r.can_comment), [asks])
   const out = useMemo(() => (owed ? outstandingByCustomer(owed) : null), [owed])
   const openId = sp.get('open'); const pdfId = sp.get('pdf')
   // a notice can point at a request he has decided since, so an open request is looked for among all of them
@@ -133,6 +135,12 @@ export function SimpleInvoicingPage() {
                 : askErr ? <Problem text="The invoices waiting for you could not be read." onAgain={load} />
                   : mine.length === 0 ? <p className="px-4 py-5 text-fs-body text-text-muted">No invoice is waiting for you.</p>
                     : <ul className="divide-y divide-[color:var(--row-line)]" data-testid="approval-list">{mine.map((r) => <ApprovalRow key={r.id} r={r} on={!phone && besideAsk?.id === r.id} onOpen={() => show({ open: r.id })} />)}</ul>}
+            </Card>
+          )}
+          {early.length > 0 && (
+            <Card className="overflow-hidden" data-testid="md-with-checkers">
+              <h2 className="border-b border-border px-4 py-3 text-fs-section font-semibold text-text">With the checkers <span className="text-fs-table font-normal text-text-muted">view and comment</span></h2>
+              <ul className="divide-y divide-[color:var(--row-line)]">{early.map((r) => <ApprovalRow key={r.id} r={r} on={!phone && besideAsk?.id === r.id} onOpen={() => show({ open: r.id })} />)}</ul>
             </Card>
           )}
           <Card className="overflow-hidden" data-testid="md-outstanding">

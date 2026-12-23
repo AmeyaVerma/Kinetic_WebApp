@@ -84,7 +84,7 @@ export function InvoiceApprovalsPage() {
   }
   return (
     <div className="space-y-4">
-      <PageHeader title="Invoice approvals" subtitle={setup ? `${setup.people.join(', ')}, in any order. An invoice is final once all of them have approved.` : 'An invoice is final after the last approval.'} />
+      <PageHeader title="Invoice approvals" subtitle={setup ? `Proformas only. ${setup.people.slice(0, -1).join(' and ')} check in any order, then ${setup.people[setup.people.length - 1]} decides.` : 'Proformas only.'} />
       {said && <p role="status" data-testid="approval-said" className="m-drop flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-fs-body font-medium text-text shadow-card"><CheckCircle2 size={18} className="mt-px shrink-0 text-ok" aria-hidden="true" />{said}</p>}
       <Tabs tabs={[{ key: 'you', label: 'Needs you', badge: by.you.length }, { key: 'waiting', label: 'With others', badge: by.waiting.length }, { key: 'done', label: 'Done' }]} active={tab} onChange={(k) => { setTab(k as Tab); if (openId) close() }} />
       {rows === null ? <div className="py-16"><Loading /></div>
