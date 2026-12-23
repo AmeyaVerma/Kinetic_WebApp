@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Download, Trash2, Upload } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
-import { deleteFile, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
+import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const STEP_KEY = '__step__'
@@ -51,13 +51,14 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
     onChanged()
   }
   const stepFiles = stepCode ? files.filter((f) => f.slot === 'STEP_FILE' && f.status !== 'Superseded' && (f.payload as { step_code?: string } | null)?.step_code === stepCode) : []
+  // each file on its own line, by the name it was uploaded with (Siddharth, 23 Dec: every file must be visible)
   const row = (key: string, label: string, live: DocFile[], empty: string) => (
-    <div key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
-      <span className="font-medium text-body">{label}:</span>
+    <div key={key} className={`flex gap-x-2 gap-y-1 text-[11px] text-muted ${live.length > 1 ? 'flex-col items-start' : 'flex-wrap items-center'}`}>
+      <span className="font-medium text-body">{label}{live.length > 1 ? ` (${live.length} files)` : ''}:</span>
       {live.length === 0 && <span className={key === STEP_KEY ? '' : 'text-wa'}>{empty}</span>}
       {live.map((f) => (
         <span key={f.id} className="inline-flex flex-wrap items-center gap-1">
-          <button type="button" className="text-link hover:underline" onClick={() => void open(f)}>{f.file_name}</button>
+          <button type="button" className="text-link hover:underline" title={f.file_name} onClick={() => void open(f)}>{fileTitle(f)}</button>
           <span>({f.uploaded_by_name ?? '—'} · {fmtDateTime(f.uploaded_at)})</span>
           {canRemove && (
             <>

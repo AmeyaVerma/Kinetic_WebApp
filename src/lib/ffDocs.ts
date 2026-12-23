@@ -107,6 +107,17 @@ export async function signedUrl(path: string, download?: string): Promise<string
   return data?.signedUrl ?? null
 }
 
+/**
+ * Siddharth, 23 Dec: a document can hold several files and each is listed, so each shows the name it was uploaded with (the stored path keeps it),
+ * not only "RKSF..._DO_v2.pdf". An issued document keeps its own name.
+ */
+export function fileTitle(f: Pick<DocFile, 'kind' | 'file_name' | 'storage_path' | 'payload'>): string {
+  if (f.kind === 'issued') return f.file_name
+  const original = (f.payload as { original_name?: string } | null)?.original_name
+  const stored = /\/\d{10,}-([^/]+)$/.exec(f.storage_path ?? '')?.[1]
+  return original || stored || f.file_name
+}
+
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 
 /** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null. */

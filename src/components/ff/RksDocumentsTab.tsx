@@ -10,7 +10,7 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
 import { fmtDateTime } from '../../lib/dates'
-import { SLOTS, slotLabel, deleteFile, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
+import { SLOTS, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
@@ -43,10 +43,10 @@ export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | un
 const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Approved: 'ok' }
 
 /**
- * RKS booking documents (Phase 7). A checklist for this kind of booking, each tied to the lifecycle step that needs it. Every upload is a new
- * version; a re-issue marks the older version SUPERSEDED, and it stays viewable.
+ * RKS booking documents (Phase 7). A checklist for this kind of booking, each tied to the lifecycle step that needs it. Every upload is
+ * kept and listed (23 Dec: a document can hold several files); a re-issue marks the older version SUPERSEDED, and it stays viewable.
  * Final decisions (15 Dec): only "Mandatory X/Y · All X/Y" on top; the mandatory documents first, the rest folded under "Other documents";
- * "New version" on a row that has a file; anyone who uploads can remove an uploaded file (SQL 1141; an issued, numbered document stays
+ * "Add files" on a row that has a file; anyone who uploads can remove an uploaded file (SQL 1141; an issued, numbered document stays
  * Admin only); several files dropped at once, each given its type; no approval for any document (Compare stays, without Approve).
  * The BL reader's results moved to the "BL check" card beside the Arrival notice (BlCheckCard).
  */
@@ -60,7 +60,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const isAdmin = access.can('rb.documents.remove.use')
   const [files, setFiles] = useState<DocFile[]>([])
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [open, setOpen] = useState<string | null>(null)
+  // a document with several files is open by itself, so every file shows; the arrow folds it
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   const [issuing, setIssuing] = useState<DocKind | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [reason, setReason] = useState('')
@@ -320,14 +321,16 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           const mine = files.filter((x) => x.slot === slot.key)
           const live = mine.filter((x) => x.status !== 'Superseded')
           const latest = live[0]
-          const expanded = open === slot.key
+          const many = live.length > 1
+          const expanded = open[slot.key] ?? many
+          const usedForChecks = many && ['HBL', 'MBL', 'SI', 'HBL_DRAFT', 'MBL_DRAFT'].includes(slot.key)
           const state = stateOf(slot.key, files)
           const issued = live.find((x) => x.kind === 'issued')
           const draftAt = drafts[slot.key]
           return (
             <li key={slot.key} className="px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => setOpen(expanded ? null : slot.key)} className="text-muted" aria-label="Show versions">{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
+                <button type="button" onClick={() => setOpen((o) => ({ ...o, [slot.key]: !expanded }))} className="text-muted" aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Show'} the files of ${slot.label}`}>{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
                 <FileText size={15} className="text-muted" />
                 <div className="min-w-[10rem]">
                   <p className="text-sm font-medium text-heading">{slot.label}</p>
@@ -337,22 +340,22 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 {/* 12 Dec: "Missing" only on the documents that are mandatory to close (or block a step); the others show nothing until a file is in */}
                 {(state !== 'Missing' || item?.mandatory || item?.blocks) && <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>}
                 {item?.mandatory && <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er" title={item.either ? `Mandatory before closing: ${slotLabel(item.slot)} or ${slotLabel(item.either)}` : 'Mandatory before closing'}>{item.either ? 'Mandatory (either)' : 'Mandatory'}</span>}
-                {latest && <span key={latest.id} className={`inline-block text-[11px] text-muted ${freshFiles.has(latest.id) ? 'm-popin' : ''}`}>{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
+                {latest && <span key={latest.id} className={`inline-block text-[11px] text-muted ${freshFiles.has(latest.id) ? 'm-popin' : ''}`}>{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : many ? '' : fileTitle(latest)}{many ? `${latest.kind === 'issued' ? ' · ' : ''}${live.length} files` : ''}</span>}
                 {(slot.key === 'HBL' || slot.key === 'MBL') && latest && bl?.plan && (() => { const n = bl.plan.issues.filter((x) => x.slot === slot.key || x.slot === 'both').length; return n ? <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">{n} discrepanc{n === 1 ? 'y' : 'ies'}</span> : null })()}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}
                 {draftAt && <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
                 {slot.internal && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[10px] text-muted">Internal</span>}
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                  {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
-                  {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
+                  {latest && !many && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
+                  {latest && !many && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
                   {canUpload && !isOld && (
                     <>
                       <input ref={(el) => { inputs.current[slot.key] = el }} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => { void upload(slot, Array.from(e.target.files ?? [])); e.target.value = '' }} />
-                      <Button size="sm" variant="secondary" disabled={busy === slot.key} onClick={() => inputs.current[slot.key]?.click()}><Upload size={13} /> {busy === slot.key ? 'Uploading…' : latest ? 'New version' : 'Upload'}</Button>
+                      <Button size="sm" variant="secondary" disabled={busy === slot.key} onClick={() => inputs.current[slot.key]?.click()}><Upload size={13} /> {busy === slot.key ? 'Uploading…' : latest ? 'Add files' : 'Upload'}</Button>
                     </>
                   )}
                   {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL again and compare it with the booking (results in the BL check card)">{busy === `check-${slot.key}` ? 'Reading…' : 'Read BL'}</Button>}
-                  {latest && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen(slot.key); setDeleting(latest.id); setReason('') }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
+                  {latest && !many && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen((o) => ({ ...o, [slot.key]: true })); setDeleting(latest.id); setReason('') }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
                   {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!!kyc?.blocked || (!issued && !draftAt && !!generateHint(slot.generate))} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : !issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
@@ -364,12 +367,13 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                   {mine.length === 0 && <p className="text-xs text-muted">Nothing here yet.</p>}
                   {mine.map((v) => (
                     <div key={v.id} className={`flex flex-wrap items-center gap-2 text-[12px] ${v.status === 'Superseded' ? 'opacity-70' : ''} ${freshFiles.has(v.id) ? 'm-popin' : ''}`}>
-                      <span className="w-8 font-mono text-muted">v{v.kind === 'issued' ? (v.revision ?? 0) + 1 : v.version}</span>
-                      <span className="min-w-0 flex-1 truncate text-body">
-                        {v.kind === 'issued' ? <><Lock size={11} className="mr-1 inline text-muted" />{v.doc_number} · {revisionLabel(v.revision ?? 0)} · </> : null}{v.file_name}
+                      <span className="w-8 font-mono text-muted">{v.kind === 'issued' ? `v${(v.revision ?? 0) + 1}` : `${v.version}.`}</span>
+                      <span className="min-w-0 flex-1 truncate text-body max-md:basis-[calc(100%-3rem)] max-md:whitespace-normal max-md:break-words">
+                        {v.kind === 'issued' ? <><Lock size={11} className="mr-1 inline text-muted" />{v.doc_number} · {revisionLabel(v.revision ?? 0)} · </> : null}<span title={v.file_name}>{fileTitle(v)}</span>
                         <span className="text-muted"> · {size(v.size_bytes)} · {v.uploaded_by_name ?? '—'} · {fmtDateTime(v.uploaded_at)}</span>
                       </span>
                       {shipment.reusedAt && v.uploaded_at < shipment.reusedAt && <span className="rounded-badge bg-was px-1.5 py-px text-[10px] font-semibold text-wa">OLD SHIPMENT</span>}
+                      {usedForChecks && v.id === latest?.id && <span className="rounded-badge bg-ins px-1.5 py-px text-[10px] font-semibold text-in" title="The checks on this document read the newest file">Newest, used for checks</span>}
                       {v.status === 'Superseded' && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] font-semibold text-muted">SUPERSEDED</span>}
                       {v.approved_at && <span className="text-[10px] text-ok" title={`${v.approved_by_name ?? ''} ${fmtDateTime(v.approved_at)}`}>Approved</span>}
                       {v.visible_to_portal && <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> On portal</span>}
