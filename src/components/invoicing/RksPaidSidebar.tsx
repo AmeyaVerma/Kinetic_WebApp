@@ -10,6 +10,7 @@ import { fmtDate } from '../../lib/dates'
 import { signedUrl } from '../../lib/ffDocs'
 import { openInTab } from '../../lib/openFile'
 import { Button } from '../ui/Button'
+import { UploadButton } from '../ui/UploadButton'
 import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { useTdsLetter } from './TdsLetterStrip'
@@ -18,9 +19,9 @@ import type { ReceiptInvoice } from './ReceiptsDialog'
 /**
  * RKS "Paid" sidebar (SQL 1611, Ameya 19 Dec 2026, mockup v2 approved). Opens from Paid on the invoice, on the booking's invoice list,
  * on the Invoicing list and in the reports. Two ways to be paid:
- *  - Paid without TDS (red): the customer cut 2% TDS on the taxable amount. Their TDS declaration must be on the booking before the draft
+ *  - Paid after TDS deduction (red; called "Paid without TDS" until 23 Dec): the customer cut 2% TDS on the taxable amount. Their TDS declaration must be on the booking before the draft
  *    counts as paid and before a Tax Invoice can be made.
- *  - Paid with TDS (green): the customer paid the whole amount, TDS included.
+ *  - Paid in full, no TDS deducted (green; called "Paid with TDS" until 23 Dec): the customer paid the whole amount.
  * Either way the payment needs the UTR (cash: the cash receipt no.), the payment advice (paste a screenshot with Ctrl+V or pick a file) and a
  * confirmation that the money came in (pick the matching bank line, or tick it by hand). Paid records it; Pending saves what is there and
  * leaves the job on the pending lists. The database (1611) refuses a receipt with no UTR or no payment advice, and refuses the Tax Invoice
@@ -35,7 +36,7 @@ interface Receipt extends ReceiptLike {
   proof_path: string | null; proof_name: string | null; note: string | null; created_by_name: string | null; void_reason: string | null
   tds_auto?: boolean | null
 }
-interface InvRow { id: string; subtotal: number | null; currency: string | null; doc_kind: string | null; ff_shipment_id: string | null; locked_at: string | null }
+interface InvRow { id: string; subtotal: number | null; currency: string | null; doc_kind: string | null; ff_shipment_id: string | null; booking_id: string | null; tds_letter: { path: string; at: string } | null; locked_at: string | null }
 interface Check { missing: string[]; docs: string[]; balance: number; tds_cut: boolean; letter_in: boolean; override: { at: string; by: string | null; reason: string | null } | null }
 interface BankLine { txn_id: string; date: string; amount: number; left: number; reference: string; payee: string; description: string; score: number; confidence: string | null; reasons: string | null }
 
@@ -67,6 +68,9 @@ export function useRksTaxCheck(invoiceId?: string | null, enabled = true) {
 }
 
 /** 19 Dec (Ameya): "the paid button should be green". Solid green with white text, used by the invoice's Paid button and the sidebar's own. */
+/** The two ways a payment comes in, in Siddharth's words (23 Dec); the reports use the same. */
+export const TDS_CUT = 'Paid after TDS deduction', TDS_NONE = 'Paid in full (No TDS deducted)'
+
 export const PAID_GREEN = '!border-green-600 !bg-green-600 !text-white hover:!bg-green-700 hover:!border-green-700 font-semibold'
 
 export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
@@ -77,7 +81,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [inv, setInv] = useState<InvRow | null>(null)
   const [rows, setRows] = useState<Receipt[] | null>(null)
   const { check, reload: reloadCheck } = useRksTaxCheck(invoice.id)
-  const { state: letter, reload: reloadLetter } = useTdsLetter(inv?.ff_shipment_id ?? null, null)
+  const { state: letter, reload: reloadLetter } = useTdsLetter(inv?.ff_shipment_id ?? null, inv?.ff_shipment_id ? null : inv?.booking_id ?? null)
 
   const [how, setHow] = useState<'without' | 'with' | null>(null)
   const [rate, setRate] = useState('2')
@@ -102,7 +106,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
   const load = useCallback(async () => {
     const [{ data: i }, { data: r }] = await Promise.all([
-      supabase.from('invoices').select('id, subtotal, currency, doc_kind, ff_shipment_id, locked_at').eq('id', invoice.id).maybeSingle(),
+      supabase.from('invoices').select('id, subtotal, currency, doc_kind, ff_shipment_id, booking_id, tds_letter, locked_at').eq('id', invoice.id).maybeSingle(),
       supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, tds_auto, currency, mode, reference, proof_path, proof_name, note, created_by_name, voided_at, void_reason').eq('invoice_id', invoice.id).order('received_on').order('created_at'),
     ])
     setInv((i as InvRow | null) ?? null)
@@ -134,6 +138,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const cash = Number(amount || 0)
   const full = Math.abs(cash + tdsNow - balance) < 0.01
   const letterIn = letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
+  const letterFile = letter?.letter ?? inv?.tds_letter ?? null
   const needLetter = how === 'without' && tdsNow > 0
   const fromBank = confirmedBy !== '' && confirmedBy !== 'hand'
   // a payment matched to a live bank line needs no payment advice file (SQL 2010)
@@ -186,20 +191,22 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   }
 
   const uploadLetter = async (f: File | null) => {
-    if (!f || !inv?.ff_shipment_id) return
+    if (!f || !inv) return
     setMsg(null)
     const p = uploadProblem(f); if (p) { setMsg({ ok: false, text: p }); return }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(f.type)) { setMsg({ ok: false, text: 'Only PDF, JPG or PNG files can be uploaded.' }); return }
     setLetterBusy(true)
     const tenant = useAuthStore.getState().activeCompanyId
-    const path = `${tenant}/receipts/tds-letters/${inv.ff_shipment_id}/${Date.now()}-${safeName(f.name)}`
+    const path = `${tenant}/receipts/tds-letters/${inv.ff_shipment_id ?? inv.id}/${Date.now()}-${safeName(f.name)}`
     const up = await supabase.storage.from('ff-doc-files').upload(path, f, { contentType: f.type, upsert: false })
     if (up.error) { setLetterBusy(false); setMsg({ ok: false, text: up.error.message }); return }
-    const { error } = await supabase.rpc('add_tds_letter', { p_ff: inv.ff_shipment_id, p_path: path, p_name: f.name, p_size: f.size, p_type: f.type })
+    // a freight booking keeps it on the booking; a Kinetic NVOCC invoice and one with no booking on the invoice (SQL 2910)
+    const file = { p_path: path, p_name: f.name, p_size: f.size, p_type: f.type }
+    const { error } = inv.ff_shipment_id ? await supabase.rpc('add_tds_letter', { p_ff: inv.ff_shipment_id, ...file }) : await supabase.rpc('add_invoice_tds_letter', { p_invoice: inv.id, ...file })
     setLetterBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setMsg({ ok: true, text: 'TDS declaration uploaded.' })
-    await Promise.all([reloadLetter(), reloadCheck()])
+    await Promise.all([load(), reloadLetter(), reloadCheck()])
     onChanged()
   }
 
@@ -219,9 +226,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       if (up.error) { setBusy(false); setMsg({ ok: false, text: up.error.message }); return }
     }
     const line = lines.find((l) => l.txn_id === confirmedBy)
-    const note = confirmedBy === 'hand' ? `${how === 'without' ? 'Paid without TDS' : 'Paid with TDS'}. Confirmed by hand.`
-      : line ? `${how === 'without' ? 'Paid without TDS' : 'Paid with TDS'}. Matched to bank line ${fmtDate(line.date)} ${money(line.amount)}.`
-      : `${how === 'without' ? 'Paid without TDS' : 'Paid with TDS'}.`
+    const note = confirmedBy === 'hand' ? `${how === 'without' ? TDS_CUT : TDS_NONE}. Confirmed by hand.`
+      : line ? `${how === 'without' ? TDS_CUT : TDS_NONE}. Matched to bank line ${fmtDate(line.date)} ${money(line.amount)}.`
+      : `${how === 'without' ? TDS_CUT : TDS_NONE}.`
     const args = {
       p_invoice: invoice.id, p_on: on, p_amount: cash, p_mode: mode, p_reference: utr.trim(), p_tds: r2(tdsNow),
       p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note.slice(0, 120),
@@ -304,26 +311,26 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                   <div className="grid grid-cols-2 gap-3">
                     <button type="button" onClick={() => { setHow('without'); setAmountTouched(false) }} data-testid="paid-without-tds"
                       className={`rounded-btn border-2 p-4 text-left outline-none focus-visible:outline-none focus-visible:border-heading ${how === 'without' ? 'border-red-500 bg-red-50 dark:bg-surface-2' : 'border-line hover:border-red-300'}`}>
-                      <p className="text-[14px] font-semibold text-red-700 dark:text-red-300">Paid without TDS</p>
-                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer cut TDS. Needs their TDS declaration.</p>
+                      <p className="text-[14px] font-semibold text-red-700 dark:text-red-300">{TDS_CUT}</p>
+                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer deducted TDS. Needs Form 16A / TDS certificate.</p>
                     </button>
                     <button type="button" onClick={() => { setHow('with'); setAmountTouched(false) }} data-testid="paid-with-tds"
                       className={`rounded-btn border-2 p-4 text-left outline-none focus-visible:outline-none focus-visible:border-heading ${how === 'with' ? 'border-green-600 bg-green-50 dark:bg-surface-2' : 'border-line hover:border-green-300'}`}>
-                      <p className="text-[14px] font-semibold text-green-700 dark:text-green-300">Paid with TDS</p>
-                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer paid the full amount.</p>
+                      <p className="text-[14px] font-semibold text-green-700 dark:text-green-300">{TDS_NONE}</p>
+                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer paid the full invoice amount.</p>
                     </button>
                   </div>
                 </div>
 
                 {how && (
                   <div className={`rounded-btn border px-4 py-3.5 text-[13px] ${how === 'without' ? 'border-red-300 bg-red-50 text-red-900 dark:bg-surface-2 dark:text-red-200' : 'border-green-300 bg-green-50 text-green-900 dark:bg-surface-2 dark:text-green-200'}`}>
-                    <div className="flex items-center justify-between gap-2">
+                    {how === 'without' && <div className="flex items-center justify-between gap-2">
                       <span>TDS at <input type="number" min="0" max="10" step="0.1" value={rate} onChange={(e) => { setRate(e.target.value); setAmountTouched(false) }} className="w-12 rounded border border-line bg-surface px-1 text-right font-mono text-body" aria-label="TDS rate" />% of taxable {cur} {money(taxable)}</span>
                       <b className="font-mono">{cur} {money(tdsFull)}</b>
-                    </div>
+                    </div>}
                     <p className="mt-1">{how === 'without'
-                      ? (tdsBefore > 0 ? `TDS already recorded ${cur} ${money(tdsBefore)}; cut now ${cur} ${money(tdsNow)}. ` : 'Cut by the customer. ') + 'A TDS certificate (declaration) is needed.'
-                      : 'Included in the payment. No TDS declaration needed.'}</p>
+                      ? (tdsBefore > 0 ? `TDS already recorded ${cur} ${money(tdsBefore)}; cut now ${cur} ${money(tdsNow)}. ` : 'Deducted by the customer. ') + 'Their Form 16A / TDS certificate is needed.'
+                      : 'No TDS deducted, so no TDS certificate is needed.'}</p>
                     <div className="mt-2 flex items-center justify-between border-t border-current/20 pt-2 text-[13px]"><span className="font-semibold">Amount to be received</span><b className="font-mono" data-testid="paid-to-receive">{cur} {money(toReceive)}</b></div>
                   </div>
                 )}
@@ -332,14 +339,13 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                   <div>
                     {step(2, letterIn, 'TDS declaration')}
                     {letterIn ? (
-                      <p className="text-xs text-primary">On file{letter?.letter?.at ? ` since ${fmtDate(letter.letter.at)}` : ''}.{letter?.letter?.path && <button className="ml-2 text-link hover:underline" onClick={() => void openFile(letter.letter?.path as string)}>View</button>}</p>
-                    ) : inv.ff_shipment_id ? (
-                      <label className="inline-flex items-center gap-2 text-xs">
-                        <Button size="sm" variant="secondary" disabled={letterBusy} className="pointer-events-none disabled:opacity-50">{letterBusy ? 'Uploading…' : 'Upload TDS declaration'}</Button>
-                        <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" disabled={letterBusy} onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; void uploadLetter(f) }} data-testid="paid-tds-letter" />
-                        <span className="text-muted">Or press Pending and add it later.</span>
-                      </label>
-                    ) : <p className="text-xs text-muted">This invoice is not on a booking, so the declaration cannot be filed here.</p>}
+                      <p className="text-xs text-primary">On file{letterFile?.at ? ` since ${fmtDate(letterFile.at)}` : ''}.{letterFile?.path && <button className="ml-2 text-link hover:underline" onClick={() => void openFile(letterFile.path)}>View</button>}</p>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter">Upload TDS declaration</UploadButton>
+                        <span className="text-muted">Form 16A or TDS certificate: PDF, JPG or PNG. Or press Pending and add it later.</span>
+                      </div>
+                    )}
                   </div>
                 )}
 

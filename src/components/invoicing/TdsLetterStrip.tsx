@@ -7,7 +7,7 @@ import { signedUrl } from '../../lib/ffDocs'
 import { openInTab } from '../../lib/openFile'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
-import { Button } from '../ui/Button'
+import { UploadButton } from '../ui/UploadButton'
 import { docsMissingChanged } from '../../lib/docsMissing'
 
 /**
@@ -102,7 +102,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
       <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 px-3 py-2 text-xs" data-testid="tds-letter-in">
         <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-bold text-ok">TDS LETTER IN</span>
         <span className="text-body">TDS deducted{amount ? ` (${amount})` : ''}. Letter uploaded{state.letter?.at ? ` on ${fmtDate(state.letter.at)}` : ''}{state.letter?.by ? ` by ${state.letter.by}` : ''}.</span>
-        {state.letter?.path && !noView && <button className="font-semibold text-link hover:underline" onClick={async () => { if (!(await openInTab(() => (nvBooking ? nvSignedUrl(state.letter?.path as string) : signedUrl(state.letter?.path as string))))) setMsg('You cannot open this file.') }}>View letter</button>}
+        {state.letter?.path && !noView && <button className="font-semibold text-link hover:underline" onClick={async () => { if (!(await openInTab(() => (nvBooking && !state.letter?.path.includes('/receipts/') ? nvSignedUrl(state.letter?.path as string) : signedUrl(state.letter?.path as string))))) setMsg('You cannot open this file.') }}>View letter</button>}
         {msg && <span className="text-primary">{msg}</span>}
       </div>
     )
@@ -117,11 +117,10 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
         The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.
       </p>
       {(ff?.id && (finance || docs)) || (nvBooking && nvDocs) ? (
-        <label className="inline-flex items-center gap-2">
-          <Button size="sm" disabled={busy} className="pointer-events-none disabled:opacity-50">{busy ? 'Uploading…' : 'Upload TDS letter'}</Button>
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; void upload(f) }} data-testid="tds-letter-file" />
+        <div className="flex flex-wrap items-center gap-2">
+          <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload TDS letter</UploadButton>
           <span className="text-muted">PDF, JPG or PNG, up to 15 MB</span>
-        </label>
+        </div>
       ) : (
         <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
       )}

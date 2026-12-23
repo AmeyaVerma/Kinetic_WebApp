@@ -1,3 +1,4 @@
+import { TDS_CUT, TDS_NONE } from './RksPaidSidebar'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronRight } from 'lucide-react'
@@ -27,7 +28,7 @@ import { loadBookings } from '../ops/data'
  *    their unpaid invoices under their row, oldest overdue first, with a customer total; the Excel lists every customer that way (Ameya 20 Dec 2026).
  *  - Payments received: every payment with UTR, payment advice, TDS, booking, POL and POD; filters for customer, POL, POD, dates, mode, TDS.
  *  - TDS declaration pending: payments where the customer cut TDS and their TDS declaration is not in, with how many customers and bookings.
- *  - With / without TDS: per customer, how many payments came in full (Paid with TDS) and how many with TDS cut (Paid without TDS).
+ *  - Paid in full or after TDS: per customer, how many payments came in full and how many after TDS was deducted.
  *  - No payment received: drafts and Tax Invoices with payment, payment advice or UTR still pending, including Tax Invoices an Admin
  *    allowed without them.
  * All rows are read only (rks_invoice_report, rks_receipts_report, rks_pay_gaps). Paid opens the same Paid sidebar as on the booking.
@@ -49,7 +50,7 @@ interface Gap {
 type View = 'status' | 'outstanding' | 'received' | 'tds' | 'mix' | 'nopay'
 const VIEWS: { v: View; label: string }[] = [
   { v: 'status', label: 'Invoice status' }, { v: 'outstanding', label: 'Outstanding payments' }, { v: 'received', label: 'Payments received' },
-  { v: 'tds', label: 'TDS declaration pending' }, { v: 'mix', label: 'With / without TDS' }, { v: 'nopay', label: 'No payment received' },
+  { v: 'tds', label: 'TDS declaration pending' }, { v: 'mix', label: 'Paid in full or after TDS' }, { v: 'nopay', label: 'No payment received' },
 ]
 const STATUSES = ['All', 'Unpaid', 'Pending', 'Overdue', 'Part paid', 'TDS declaration pending', 'Paid'] as const
 const TONE: Record<string, string> = { Paid: 'bg-emerald-100 text-emerald-800', Overdue: 'bg-red-100 text-red-800', 'TDS declaration pending': 'bg-red-100 text-red-800', 'Part paid': 'bg-amber-100 text-amber-800', Pending: 'bg-surface-head text-text-2' }
@@ -220,7 +221,7 @@ export function RksInvoiceReports() {
       const k = r.party_id ?? r.party_name ?? '—'
       const o = m.get(k) ?? { party_id: r.party_id, party: r.party_name ?? '—', full: 0, cut: 0, tds: [], last: null, lastHow: '' }
       if (r.tds > 0.005) { o.cut += 1; o.tds.push({ currency: r.currency, v: r.tds }) } else o.full += 1
-      if (!o.last || r.received_on > o.last) { o.last = r.received_on; o.lastHow = r.tds > 0.005 ? 'without TDS' : 'with TDS' }
+      if (!o.last || r.received_on > o.last) { o.last = r.received_on; o.lastHow = r.tds > 0.005 ? 'after TDS deduction' : 'in full' }
       m.set(k, o)
     }
     return [...m.values()].sort((a, b) => b.cut - a.cut || a.party.localeCompare(b.party))
@@ -240,7 +241,7 @@ export function RksInvoiceReports() {
   const filterLine = () => [party && `Customer: ${customers.find((c) => c[0] === party)?.[1] ?? ''}`, pol && `POL: ${pol}`, pod && `POD: ${pod}`,
     view === 'status' && status !== 'All' && `Status: ${status}`, (view === 'status' || view === 'nopay') && doc !== 'All' && `Type: ${doc}`,
     (view === 'status' || view === 'outstanding' || view === 'received') && cur !== 'All' && `Currency: ${cur}`,
-    view === 'received' && mode !== 'All' && `Mode: ${mode}`, view === 'received' && tdsF !== 'All' && (tdsF === 'cut' ? 'Paid without TDS (TDS cut)' : 'Paid with TDS (full amount)'),
+    view === 'received' && mode !== 'All' && `Mode: ${mode}`, view === 'received' && tdsF !== 'All' && (tdsF === 'cut' ? TDS_CUT : TDS_NONE),
     view !== 'outstanding' && view !== 'tds' && (from || to) && `Dates: ${from ? fmtDate(from) : '…'} to ${to ? fmtDate(to) : '…'}`, q && `Search: ${q}`].filter(Boolean).join(' · ')
 
   const laneOf = (ff: string | null) => (ff ? lane.get(ff) : undefined)
@@ -276,12 +277,12 @@ export function RksInvoiceReports() {
     } else if (view === 'received') {
       m = await sheet('Payments received', ['Date', 'Customer', 'Invoice', 'Type', 'Booking', 'POL', 'POD', 'Mode', 'UTR / reference', 'Currency', 'Amount', 'TDS', 'How paid', 'Payment advice', 'TDS declaration', 'Recorded by'],
         received.map((r) => [fmtDate(r.received_on), r.party_name ?? '', r.invoice_ref ?? '', r.doc, r.booking_ref ?? '', r.pol ?? '', r.pod ?? '', r.mode ?? '', r.reference ?? '', r.currency, money(r.amount), money(r.tds),
-          r.tds > 0.005 ? 'Without TDS (TDS cut)' : 'With TDS (full amount)', r.has_advice ? 'Yes' : 'No', r.tds > 0.005 ? (r.tds_letter_in ? 'In' : 'Pending') : '', r.recorded_by ?? '']), 'payments-received')
+          r.tds > 0.005 ? TDS_CUT : TDS_NONE, r.has_advice ? 'Yes' : 'No', r.tds > 0.005 ? (r.tds_letter_in ? 'In' : 'Pending') : '', r.recorded_by ?? '']), 'payments-received')
     } else if (view === 'tds') {
       m = await sheet('TDS declaration pending', ['Customer', 'Booking', 'POL', 'POD', 'Invoice', 'Type', 'Currency', 'TDS cut', 'Last paid', 'Allowed by Admin'],
         tdsRows.map((g) => [g.party_name ?? '', g.booking_ref ?? '', laneOf(g.ff_shipment_id)?.pol ?? '', laneOf(g.ff_shipment_id)?.pod ?? '', g.invoice_ref ?? '', g.doc, g.currency, money(g.tds), g.last_paid_on ? fmtDate(g.last_paid_on) : '', allowedBy(g)]), 'tds-declaration-pending')
     } else if (view === 'mix') {
-      m = await sheet('Paid with / without TDS', ['Customer', 'Paid with TDS (full amount)', 'Paid without TDS (TDS cut)', 'TDS cut', 'Last payment', 'Last paid'],
+      m = await sheet('Paid in full or after TDS', ['Customer', TDS_NONE, TDS_CUT, 'TDS cut', 'Last payment', 'Last paid'],
         mix.map((o) => [o.party, String(o.full), String(o.cut), sumByCur(o.tds), o.last ? fmtDate(o.last) : '', o.lastHow]), 'paid-with-without-tds')
     } else {
       m = await sheet('No payment received', ['Invoice', 'Type', 'Date', 'Customer', 'Booking', 'POL', 'POD', 'Currency', 'Total', 'Balance', 'Pending', 'Allowed by Admin'],
@@ -465,7 +466,7 @@ export function RksInvoiceReports() {
           <div className="flex flex-wrap items-end gap-2 text-[13px]">
             {customerF}{polF}{podF}{curF}
             <label className={lbl}>Mode<Select value={mode} onChange={(e) => setMode(e.target.value)}><option>All</option>{modes.map((m) => <option key={m}>{m}</option>)}</Select></label>
-            <label className={lbl}>TDS<Select value={tdsF} onChange={(e) => setTdsF(e.target.value as 'All' | 'cut' | 'full')}><option value="All">All</option><option value="full">Paid with TDS (full amount)</option><option value="cut">Paid without TDS (TDS cut)</option></Select></label>
+            <label className={lbl}>TDS<Select value={tdsF} onChange={(e) => setTdsF(e.target.value as 'All' | 'cut' | 'full')}><option value="All">All</option><option value="full">{TDS_NONE}</option><option value="cut">{TDS_CUT}</option></Select></label>
             {datesF}{searchF('Invoice, booking, UTR…')}
           </div>
           <p className="text-[12px] text-text-muted">{received.length} payment{received.length === 1 ? '' : 's'}{received.length ? ` · received ${sumByCur(received.map((r) => ({ currency: r.currency, v: r.amount })))}` : ''}{received.some((r) => r.tds > 0.005) ? ` · TDS cut ${sumByCur(received.map((r) => ({ currency: r.currency, v: r.tds })))}` : ''}</p>
@@ -489,7 +490,7 @@ export function RksInvoiceReports() {
                     <td className={`${td} font-mono`}>{r.reference ?? '—'}</td>
                     <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.currency} {money(r.amount)}</td>
                     <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.tds > 0.005 ? money(r.tds) : '—'}</td>
-                    <td className={`${td} whitespace-nowrap`}>{r.tds > 0.005 ? <span className="font-semibold text-red-700">Without TDS</span> : <span className="font-semibold text-emerald-700">With TDS</span>}</td>
+                    <td className={`${td} whitespace-nowrap`}>{r.tds > 0.005 ? <span className="font-semibold text-red-700">After TDS</span> : <span className="font-semibold text-emerald-700">In full</span>}</td>
                     <td className={td}>{r.has_advice ? 'Yes' : <span className="text-red-700">No</span>}</td>
                     <td className={td}>{r.tds > 0.005 ? (r.tds_letter_in ? 'In' : <span className="text-red-700">Pending</span>) : '—'}</td>
                   </tr>
@@ -508,7 +509,7 @@ export function RksInvoiceReports() {
             <div className="rounded-btn border border-line p-3"><p className="text-[11px] uppercase text-text-muted">Customers</p><p className="font-mono text-lg font-bold text-red-700" data-testid="tds-pending-customers">{tdsCustomers}</p></div>
             <div className="rounded-btn border border-line p-3"><p className="text-[11px] uppercase text-text-muted">Bookings</p><p className="font-mono text-lg font-bold text-red-700" data-testid="tds-pending-bookings">{tdsBookings}</p></div>
           </div>
-          <p className="text-[12px] text-text-muted">Customers who paid without TDS (they cut TDS) and whose TDS declaration is not in yet. Press Paid to upload it.</p>
+          <p className="text-[12px] text-text-muted">Customers who paid after TDS deduction and whose TDS declaration is not in yet. Press Paid to upload it.</p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-[12px]">
               <thead><tr className="border-b-2 border-border">
@@ -539,11 +540,11 @@ export function RksInvoiceReports() {
       {view === 'mix' && !blocked && (
         <>
           <div className="flex flex-wrap items-end gap-2 text-[13px]">{customerF}{polF}{podF}{datesF}</div>
-          <p className="text-[12px] text-text-muted">Per customer: payments that came in full (Paid with TDS) and payments where the customer cut TDS (Paid without TDS).</p>
+          <p className="text-[12px] text-text-muted">Per customer: payments that came in full, and payments that came in after TDS was deducted.</p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[800px] text-[12px]">
               <thead><tr className="border-b-2 border-border">
-                <th className={th}>Customer</th><th className={`${th} text-right`}>Paid with TDS (full)</th><th className={`${th} text-right`}>Paid without TDS (TDS cut)</th>
+                <th className={th}>Customer</th><th className={`${th} text-right`}>{TDS_NONE}</th><th className={`${th} text-right`}>{TDS_CUT}</th>
                 <th className={`${th} text-right`}>TDS cut</th><th className={th}>Usually pays</th><th className={th}>Last payment</th>
               </tr></thead>
               <tbody>
@@ -553,7 +554,7 @@ export function RksInvoiceReports() {
                     <td className={`${td} text-right font-mono text-emerald-700`}>{o.full}</td>
                     <td className={`${td} text-right font-mono text-red-700`}>{o.cut}</td>
                     <td className={`${td} text-right font-mono`}>{sumByCur(o.tds) || '—'}</td>
-                    <td className={td}>{o.cut === 0 ? 'With TDS' : o.full === 0 ? 'Without TDS' : 'Both ways'}</td>
+                    <td className={td}>{o.cut === 0 ? 'In full' : o.full === 0 ? 'After TDS' : 'Both ways'}</td>
                     <td className={td}>{o.last ? `${fmtDate(o.last)}, ${o.lastHow}` : '—'}</td>
                   </tr>
                 ))}

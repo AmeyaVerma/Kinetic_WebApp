@@ -49,6 +49,14 @@ export function MnrBookingPage() {
     else setBoxes(((data as MnrBox[]) ?? []).filter((r) => r.ff_id === id))
   }, [id])
   useEffect(() => { void load() }, [load])
+  // Siddharth, 23 Dec: the line's booking number beside the line (read from the booking; rks_mnr_boxes does not carry it)
+  const [lineNo, setLineNo] = useState('')
+  useEffect(() => {
+    let live = true
+    setLineNo('')
+    if (id) void supabase.from('ff_shipments').select('line_booking_no').eq('id', id).maybeSingle().then(({ data }) => { if (live) setLineNo(((data as { line_booking_no: string | null } | null)?.line_booking_no ?? '').trim()) })
+    return () => { live = false }
+  }, [id])
   const b = useMemo(() => (boxes?.length ? groupBookings(boxes, today)[0] : null), [boxes, today])
 
   const back = (
@@ -106,6 +114,7 @@ export function MnrBookingPage() {
             <Fact label="HBL no." value={h.hbl_no} mono />
             <Fact label="MBL no." value={h.mbl_no} mono />
             <Fact label="Line" value={b.line} />
+            <Fact label="Line booking no." value={lineNo} mono />
             <Fact label="Vessel · voyage" value={[h.vessel_name, h.voyage_no].filter(Boolean).join(' · ')} />
             <Fact label={imp ? 'Customer' : 'Shipper'} value={b.customer} wrap />
             <Fact label="ETD" value={D(h.etd)} />
