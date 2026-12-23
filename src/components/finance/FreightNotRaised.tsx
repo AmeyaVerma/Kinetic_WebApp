@@ -5,12 +5,12 @@ import { readAll } from '../../lib/readAll'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { Card } from '../ops/ui'
-import { fmtDay, isoDay, plural, todayIso } from '../ops/format'
+import { arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/format'
 import { FREIGHT_LEAD_DAYS, FREIGHT_STEP_CODES, freightNotRaised, lateWords, type FreightDueRow, type FreightShip } from '../../lib/freightDue'
 
 /**
  * "Freight invoices not raised" (Ameya, 21 Dec: on Invoicing and Home). Live bookings whose freight invoice was due to the customer
- * 11 days before the ETA at POD and has not been ticked as raised in Lifecycle yet, most overdue first; each row opens the booking's Invoicing tab.
+ * 15 days before the ETA at POD and has not been ticked as raised in Lifecycle yet, most overdue first; each row opens the booking's Invoicing tab.
  * The rules are in lib/freightDue.ts. Reads only ids, names, dates and Lifecycle ticks, never an amount.
  */
 export type FreightDue = { rows: FreightDueRow[]; noEta: number }
@@ -71,7 +71,7 @@ export function useFreightNotRaised(enabled = true): FreightDue | null | undefin
 }
 
 /** The card. compact (Home): the five most overdue and a link to the rest on Invoicing. */
-export function FreightNotRaisedCard({ data, compact = false, className = '', allTo, headed = false }: { /** Under a heading that already says when it is due (Home). */ headed?: boolean; data: FreightDue | null | undefined; compact?: boolean; className?: string; /** Where the rest are listed, when it is not Invoicing (the simple view's Bookings). */ allTo?: string }) {
+export function FreightNotRaisedCard({ data, compact = false, className = '', allTo }: { data: FreightDue | null | undefined; compact?: boolean; className?: string; /** Where the rest are listed, when it is not Invoicing (the simple view's Bookings). */ allTo?: string }) {
   if (data === null) return null
   const rows = data?.rows
   const shown = compact ? rows?.slice(0, 5) : rows
@@ -80,7 +80,7 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
   return (
     <Card className={className}
       title={<span className="inline-flex items-center gap-2">Freight invoices not raised{rows && rows.length > 0 && <span className={`rkc-pill rkc-pill-${overdue ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={headed ? undefined : <span className="text-xs text-text-muted">Due {FREIGHT_LEAD_DAYS} days before ETA at POD</span>}>
+      right={<span className="text-xs text-text-muted">Due {FREIGHT_LEAD_DAYS} days before ETA at POD</span>}>
       <div className="rkc-pad" data-testid="freight-not-raised">
         {!shown ? (
           <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
@@ -96,10 +96,10 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
                   <span className="min-w-0">
                     <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
                     <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', r.toEta < 0 ? 'ETA passed' : r.toEta === 0 ? 'arrives today' : ''].filter(Boolean).join(' · ')}
+                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set'].join(' · ')}
                     </span>
                   </span>
-                  <span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{lateWords(r.late)}</span>
+                  <span className="flex flex-col items-end gap-1"><span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{lateWords(r.late)}</span><span className="whitespace-nowrap text-[12px] text-text-muted">{arrivalWords(r.eta)}</span></span>
                 </Link>
               </li>
             ))}

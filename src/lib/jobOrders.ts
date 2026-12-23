@@ -5,12 +5,12 @@
  *
  *  - Checked: live RKS sea imports (not test, deleted, a child HBL, cancelled, closed or on hold), as on the Odex card,
  *    and only those where a CFS is involved (see JOB_ORDER_ROUTE).
- *  - Due 11 days before the ETA at POD (the booking's POD ETA, else its ETA), in India time. It shows from that day on, overdue after it.
+ *  - Due 15 days before (Siddharth, 23 Dec; was 11) the ETA at POD (the booking's POD ETA, else its ETA), in India time. It shows from that day on, overdue after it.
  *  - Sent once the Lifecycle step "Job order sent to CFS" (imp_job_order) is ticked or skipped.
  */
 import { samePlace } from './rksPendency.ts'
 
-export const JOB_ORDER_LEAD_DAYS = 11
+export const JOB_ORDER_LEAD_DAYS = 15
 
 /** The Lifecycle step the card waits on. */
 export const JOB_ORDER_STEP_CODE = 'imp_job_order'
@@ -42,7 +42,7 @@ export interface JobOrderShip {
 
 export interface JobOrderDueRow extends JobOrderShip {
   eta: string
-  /** the day the job order should go by (ETA minus 11 days) */
+  /** the day the job order should go by (ETA minus 15 days) */
   dueOn: string
   /** days past the due day: 0 = due today */
   late: number

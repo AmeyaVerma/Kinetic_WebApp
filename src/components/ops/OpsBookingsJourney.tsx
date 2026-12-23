@@ -54,7 +54,7 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
 }) {
   const rows: { k: 'open' | 'arriving' | 'hold' | 'odex'; n?: number; label: string }[] = [
     { k: 'open', n: open, label: 'Open bookings' },
-    { k: 'arriving', n: arriving, label: 'Arriving this week' },
+    { k: 'arriving', n: arriving, label: 'Arriving, next 15 days' },
     odex === null ? { k: 'hold', n: hold, label: 'On hold' } : { k: 'odex', n: odex?.rows.length, label: 'To be filed on Odex' },
   ]
   const odexLate = odex?.rows.filter((x) => x.late > 0).length ?? 0

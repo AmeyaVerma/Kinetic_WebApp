@@ -62,7 +62,7 @@ assert.deepEqual(simpleTodo(0, []), [])
 assert.deepEqual(simpleTodo(2, []).map((r) => [r.key, r.count, r.to]), [['invapproval', 2, '/invoice-approvals']])
 const fr = simpleTodo(1, [{ late: 4 }, { late: 0 }, { late: 1 }])
 assert.deepEqual(fr.map((r) => [r.key, r.count, r.tone]), [['invapproval', 1, 'accent'], ['freightdue', 3, 'danger']])
-assert.equal(fr[1].sub, 'Due 11 days before ETA at POD · 2 overdue · 1 due today'); assert.equal(simpleTodo(0, [{ late: 0 }])[0].tone, 'warn')
+assert.equal(fr[1].sub, 'Due 15 days before ETA at POD · 2 overdue · 1 due today'); assert.equal(simpleTodo(0, [{ late: 0 }])[0].tone, 'warn')
 // filters: together, several choices each, counts follow the other filters, a ticked choice stays listed
 const fb = (o) => ({ type: 'Import', partyId: null, partyName: '', customer: 'A Co', customerKey: 'a co', shipper: 'S One', pol: 'Izmir', pod: 'Nhava Sheva', eta: null, ...o })
 const fl = [fb({ eta: '2026-12-30' }), fb({ shipper: 's  one', pol: 'Mersin', eta: '2026-12-20' }), fb({ type: 'Export', customer: 'B Co', customerKey: 'b co', partyId: 'p1', partyName: 'B Company', shipper: 'S Two' })]

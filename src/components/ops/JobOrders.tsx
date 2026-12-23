@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { readAll } from '../../lib/readAll'
 import { Card } from './ui'
-import { fmtDay, isoDay, plural, todayIso } from './format'
+import { arrivalWords, fmtDay, isoDay, plural, todayIso } from './format'
 import { JOB_ORDER_LEAD_DAYS, JOB_ORDER_STEP_CODE, jobOrderChecked, jobOrderLateWords, jobOrdersToSend, type JobOrderDueRow, type JobOrderShip } from '../../lib/jobOrders'
 
 /**
  * "Job orders to be sent" (Ameya, 21 Dec: on Home beside the other due-date cards, and in the MNR header beside the container route).
- * RKS sea imports going to a CFS at the port (FPOD is the POD), from 11 days before the ETA at POD until "Job order sent to CFS" is
+ * RKS sea imports going to a CFS at the port (FPOD is the POD), from 15 days before the ETA at POD until "Job order sent to CFS" is
  * ticked in Lifecycle; each row opens the booking's Lifecycle tab. Rules in lib/jobOrders.ts. Reads only ids, names, dates and step ticks.
  * Same look as the Odex filing card (OdexFiling.tsx); the MNR column reuses its bkj-odex styles.
  */
@@ -59,11 +59,10 @@ export function useJobOrders(enabled = true): JobOrdersDue | null | undefined {
   return enabled ? data : null
 }
 
-const etaWords = (r: JobOrderDueRow) => (r.toEta < 0 ? 'ETA passed' : r.toEta === 0 ? 'arrives today' : `${plural(r.toEta, 'day')} to ETA`)
 const lifecycleLink = (id: string) => `/freight/${id}?tab=lifecycle`
 
 /** Home: a card like the Odex filing card, the five most overdue, the rest in the MNR header card. */
-export function JobOrdersCard({ data, className = '', headed = false }: { /** Under a heading that already says when it is due (Home). */ headed?: boolean; data: JobOrdersDue | null | undefined; className?: string }) {
+export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | null | undefined; className?: string }) {
   if (data === null) return null
   const rows = data?.rows
   const shown = rows?.slice(0, 5)
@@ -72,7 +71,7 @@ export function JobOrdersCard({ data, className = '', headed = false }: { /** Un
   return (
     <Card className={className}
       title={<span className="inline-flex items-center gap-2">Job orders to be sent{rows && rows.length > 0 && <span className={`rkc-pill rkc-pill-${overdue ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={headed ? <span className="text-xs text-text-muted">CFS bookings</span> : <span className="text-xs text-text-muted">Due {JOB_ORDER_LEAD_DAYS} days before ETA at POD · CFS bookings</span>}>
+      right={<span className="text-xs text-text-muted">Due {JOB_ORDER_LEAD_DAYS} days before ETA at POD · CFS bookings</span>}>
       <div className="rkc-pad" data-testid="job-orders">
         {!shown ? (
           <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
@@ -87,10 +86,10 @@ export function JobOrdersCard({ data, className = '', headed = false }: { /** Un
                   <span className="min-w-0">
                     <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
                     <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', etaWords(r)].join(' · ')}
+                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set'].join(' · ')}
                     </span>
                   </span>
-                  <span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{jobOrderLateWords(r.late)}</span>
+                  <span className="flex flex-col items-end gap-1"><span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{jobOrderLateWords(r.late)}</span><span className="whitespace-nowrap text-[12px] text-text-muted">{arrivalWords(r.eta)}</span></span>
                 </Link>
               </li>
             ))}
@@ -126,8 +125,8 @@ export function JobOrdersHero({ data }: { data: JobOrdersDue | null | undefined 
         <ul className="bkj-odex-list">
           {rows.map((r) => (
             <li key={r.id}>
-              <Link to={lifecycleLink(r.id)} className="bkj-odex-row" title={`${r.customer || r.ref} · ETA ${fmtDay(r.eta, true)} · ${etaWords(r)}. Opens Lifecycle to tick Job order sent to CFS`}>
-                <span className="bkj-odex-ref">{r.ref}</span>
+              <Link to={lifecycleLink(r.id)} className="bkj-odex-row" title={`${r.customer || r.ref} · ETA ${fmtDay(r.eta, true)} · ${arrivalWords(r.eta)}. Opens Lifecycle to tick Job order sent to CFS`}>
+                <span className="bkj-odex-ref">{r.ref}<span className="bkj-odex-eta">{arrivalWords(r.eta)}</span></span>
                 <span className={`bkj-odex-late${r.late > 0 ? ' bkj-sub-warn' : ''}`}>{jobOrderLateWords(r.late)}</span>
               </Link>
             </li>

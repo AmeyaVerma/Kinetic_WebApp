@@ -5,11 +5,11 @@
  *  - A booking's freight invoice is raised once it has a live sales invoice (Proforma or Tax Invoice, not deleted, cancelled or void)
  *    with a freight line: a line whose name says "freight" (Ocean freight, Sea freight, Air freight), not the INR "Freight certificate".
  *    That is the same test the DSR's ocean freight invoice date uses.
- *  - It is due 11 days before the ETA at POD (the booking's POD ETA, else its ETA), in India time.
+ *  - It is due 15 days before (Siddharth, 23 Dec; was 11) the ETA at POD (the booking's POD ETA, else its ETA), in India time.
  *  - Checked: live bookings (not test, deleted, a child HBL, cancelled, closed or on hold) with an ETA. An import on Prepaid HBL terms
  *    is left out: its freight is paid at origin, so there is no freight invoice to raise here.
  */
-export const FREIGHT_LEAD_DAYS = 11
+export const FREIGHT_LEAD_DAYS = 15
 
 /** Lifecycle steps that say the freight invoice went to the customer (Ameya, 21 Dec: the booking stays on the card until this step is ticked or skipped; an invoice alone does not count). */
 export const FREIGHT_STEP_CODES = ['imp_cust_freight_inv', 'exp_freight_invoice']
@@ -37,7 +37,7 @@ export interface FreightShip {
 
 export interface FreightDueRow extends FreightShip {
   eta: string
-  /** the day the freight invoice should have gone (ETA minus 11 days) */
+  /** the day the freight invoice should have gone (ETA minus 15 days) */
   dueOn: string
   /** days past the due day: 0 = due today */
   late: number

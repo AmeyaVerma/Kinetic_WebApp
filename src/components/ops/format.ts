@@ -32,6 +32,13 @@ export const moneyIn = (n: number, cur: string | null | undefined): string => fm
 export const todayIso = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 export const addDays = (day: string, n: number): string => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 export const daysBetween = (a: string, b: string): number => Math.round((new Date(b + 'T00:00:00Z').getTime() - new Date(a + 'T00:00:00Z').getTime()) / 86_400_000)
+/** Siddharth, 23 Dec: every arriving or sailing card says how far the arrival is: "12 days to arrival", "Arrives today", "ETA passed 2 days ago". */
+export function arrivalWords(eta: string | null | undefined, today = todayIso()): string {
+  const d = isoDay(eta)
+  if (!d) return 'ETA not set'
+  const n = daysBetween(today, d)
+  return n < 0 ? `ETA passed ${plural(-n, 'day')} ago` : n === 0 ? 'Arrives today' : `${plural(n, 'day')} to arrival`
+}
 export const plural = (n: number, one: string, many = one + 's'): string => `${n} ${n === 1 ? one : many}`
 
 /** Case-blind name key: "ACME TRADERS" and "Acme Traders" are one customer (section 10). */

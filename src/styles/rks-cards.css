@@ -62,7 +62,7 @@ html[data-tenant='rks'] .rkc-btn { display: inline-flex; align-items: center; he
 html[data-tenant='rks'] .rkc-btn:hover { background: var(--accent-tint); }
 
 /* week strip */
-html[data-tenant='rks'] .rkc-week { display: grid; gap: 6px; }
+html[data-tenant='rks'] .rkc-week { display: grid; gap: 6px; grid-template-columns: repeat(var(--rkc-days, 7), minmax(0, 1fr)); }
 html[data-tenant='rks'] .rkc-day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; border-radius: 10px; border: 1px solid var(--row-line, var(--border)); }
 html[data-tenant='rks'] .rkc-day-on { background: var(--accent-tint); border-color: transparent; }
 html[data-tenant='rks'] .rkc-day-dow { font-size: 12px; color: var(--text-muted); }
@@ -111,7 +111,7 @@ html[data-tenant='rks'] .rkc-meter-fill { display: block; height: 100%; border-r
   html[data-tenant='rks'] .rkc-fig:last-child:nth-child(odd) { grid-column: 1 / -1; }
   html[data-tenant='rks'] .rkc-fig-value { font-size: 26px; }
   html[data-tenant='rks'] .rkc-pad, html[data-tenant='rks'] .rkc-actions, html[data-tenant='rks'] .rkc-meters { padding-left: 16px; padding-right: 16px; }
-  html[data-tenant='rks'] .rkc-week { gap: 4px; }
+  html[data-tenant='rks'] .rkc-week { gap: 4px; grid-template-columns: repeat(8, minmax(0, 1fr)); }
   html[data-tenant='rks'] .rkc-week-row { grid-template-columns: 52px minmax(0, 1fr) auto; }
   html[data-tenant='rks'] .rkc-route-head { flex-direction: column; gap: 2px; }
 }

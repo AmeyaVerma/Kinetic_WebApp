@@ -4,8 +4,8 @@ import { InHero } from '../ui/heroSlot'
 import { ActionList, CountList, HeroFigures, Meters, MoreRows, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
 import { AwaitingApprovalCard, useAwaitingApprovals } from './AwaitingApprovalCard'
-import { addDays, inr, isoDay, plural, todayIso, usd } from './format'
-import { arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, type FreeRow, type OpsBooking } from './data'
+import { addDays, arrivalWords, inr, isoDay, plural, todayIso, usd } from './format'
+import { AHEAD_DAYS, arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, type FreeRow, type OpsBooking } from './data'
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
 import { exportBlReleaseCounts, loadExportBlRelease } from '../../lib/exportBlRelease'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
@@ -18,6 +18,7 @@ import { HomeSection } from './HomeSections'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 import { OdexFilingCard, useOdexFiling } from './OdexFiling'
 import { JobOrdersCard, useJobOrders } from './JobOrders'
+import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
 import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
 import type { HomeCards } from './homeCards'
 import { useSimpleView } from '../../lib/simpleView'
@@ -26,10 +27,10 @@ import { simpleTodo } from '../../lib/simpleTodo'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-/** Today and the next 10 days (11 in all) as the strip's days: the same window Bookings > Arriving and Sailing count (Siddharth, 22 Dec). */
+/** Today and the next 15 days as the strip's days: the same window Bookings > Arriving and Sailing count (Siddharth, 22 Dec). */
 function weekDays(): { iso: string; dow: string; day: string }[] {
   const t = todayIso()
-  return Array.from({ length: 11 }, (_, i) => { const iso = addDays(t, i); return { iso, dow: DOW[(new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7], day: String(Number(iso.slice(8, 10))) } })
+  return Array.from({ length: AHEAD_DAYS + 1 }, (_, i) => { const iso = addDays(t, i); return { iso, dow: DOW[(new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7], day: String(Number(iso.slice(8, 10))) } })
 }
 
 /** The one line a due-date card becomes when nothing is due; bookings that could not be checked are still named. */
@@ -82,13 +83,15 @@ export function RksAdminHome(p: {
   const odexDue = useOdexFiling(show('odex'))
   const jobOrders = useJobOrders(show('joborders'))
   const pendency = useIcdPendency(show('pendency'))
+  // Siddharth, 23 Dec: on everyone's RKS Home, Capt. Khurana's too, so no card tick
+  const offload = useEmptyOffload(!p.kl)
   const today = todayIso()
   const days = weekDays()
 
   const arriving = live?.filter((b) => arrivingThisWeek(b, today))
   const sailing = live?.filter((b) => sailingThisWeek(b, today))
-  // Siddharth, 22 Dec: Capt. Khurana's card lists only imports arriving in the next 11 days, nothing about sailing
-  const arriving11 = live?.filter((b) => arrivingNextDays(b, today, 11)).sort((a, b) => (isoDay(a.eta) ?? '').localeCompare(isoDay(b.eta) ?? ''))
+  // Siddharth, 22 Dec: Capt. Khurana's card lists only imports arriving in the next 15 days, nothing about sailing
+  const arrivingSoon = live?.filter((b) => arrivingNextDays(b, today)).sort((a, b) => (isoDay(a.eta) ?? '').localeCompare(isoDay(b.eta) ?? ''))
   // Ameya, 21 Dec ("let me switch between arrival and sailing list in the card itself"): one list at a time. Until he picks,
   // the card opens on Arriving, or on Sailing when nothing arrives this week.
   const [weekPick, setWeekPick] = useState<'arriving' | 'sailing' | null>(null)
@@ -97,7 +100,7 @@ export function RksAdminHome(p: {
 
   // Access plan (Siddharth, 22 Dec): "Needs you today" is split by job. Admin sees every row. Staff see their own lane, read from their
   // Home card ticks: BL and documents (Chitra: the "missing" card), containers (Dhananjay: "containers at destination"), freight invoices
-  // not raised in the 11 days before ETA (Sudarshan: the "freight" card), and job orders not sent 11 days before ETA (the "job orders" card).
+  // not raised in the 15 days before ETA (Sudarshan: the "freight" card), and job orders not sent 15 days before ETA (the "job orders" card).
   const admin = p.cards.admin
   const lane = { docs: admin || p.cards.has('missing'), box: admin || p.cards.has('containers') }
   // Siddharth, 23 Dec: "a small card for needs you today, not details", and freight, Odex and job orders each in a card with details. Those
@@ -141,7 +144,7 @@ export function RksAdminHome(p: {
 
   // the freight card; a login with no to-do list and no other due-date card (Sudarshan) gets it at the top beside the arrivals
   const freightTop = !todoOn && show('week') && show('freight') && !!freightDue && freightDue.rows.length > 0 && !show('odex') && !show('joborders')
-  const freightCard = <FreightNotRaisedCard data={freightDue} compact headed={!freightTop} allTo={simple ? '/freight?view=freightdue' : undefined} />
+  const freightCard = <FreightNotRaisedCard data={freightDue} compact allTo={simple ? '/freight?view=freightdue' : undefined} />
   const [allArriving, setAllArriving] = useState(false)
 
   const owed = p.owed
@@ -177,35 +180,35 @@ export function RksAdminHome(p: {
         </div>}
         {freightTop && freightCard}
         {/* Ameya, 21 Dec: imports arriving (POD ETA) or sailing (POL ETD) this week, with a switch in the card to show one list at a time */}
-        {show('week') && simple && <Card title="Arriving in the next 11 days">
-          <div className="rkc-pad" data-testid="arriving-11">
+        {show('week') && simple && <Card title="Arriving in the next 15 days">
+          <div className="rkc-pad" data-testid="arriving-soon">
             {!ready ? <span className="shimmer block h-10 rounded-chip" aria-busy="true" />
-              : !arriving11!.length ? <p className="rkc-muted m-empty">No import is due in the next 11 days.</p>
-              : <><ul className="rkc-week-list">{(allArriving ? arriving11! : arriving11!.slice(0, 3)).map((b) => {
+              : !arrivingSoon!.length ? <p className="rkc-muted m-empty">No import is due in the next 15 days.</p>
+              : <><ul className="rkc-week-list">{(allArriving ? arrivingSoon! : arrivingSoon!.slice(0, 3)).map((b) => {
                 const iso = isoDay(b.eta) ?? today
                 const d = new Date(iso + 'T00:00:00Z')
                 return <li key={b.id}><Link to={`/freight/${b.id}`} className="rkc-week-row">
                   <span className="rkc-week-when">{`${DOW[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()}`}</span>
                   <span className="min-w-0"><span className="rkc-week-title">{b.ref}</span><span className="rkc-action-sub">{`${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}`}</span></span>
-                  {iso < today ? <span className="rkc-pill rkc-pill-warn">ETA passed</span> : <span className="rkc-pill rkc-pill-ok">Arrives</span>}
+                  <span className={`rkc-pill rkc-pill-${iso < today ? 'warn' : 'ok'}`}>{arrivalWords(iso, today)}</span>
                 </Link></li>
-              })}</ul><MoreRows n={arriving11!.length} max={3} all={allArriving} onToggle={() => setAllArriving((v) => !v)} /></>}
+              })}</ul><MoreRows n={arrivingSoon!.length} max={3} all={allArriving} onToggle={() => setAllArriving((v) => !v)} /></>}
           </div>
         </Card>}
-        {show('week') && !simple && <Card title={`${p.kl ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing, next 11 days' : 'Arriving, next 11 days'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
+        {show('week') && !simple && <Card title={`${p.kl ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing, next 15 days' : 'Arriving, next 15 days'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
           <span className="seg inline-flex gap-1.5" role="group" aria-label="Show arriving or sailing" data-testid="week-switch">
             <MnrChip on={weekList === 'arriving'} onClick={() => setWeekPick('arriving')} label="Arriving" count={ready ? arriving!.length : undefined} />
             <MnrChip on={weekList === 'sailing'} onClick={() => setWeekPick('sailing')} label="Sailing" count={ready ? sailing!.length : undefined} />
           </span>
           <a className="ops-link" href={`/freight?view=${weekList}`}>Open list</a></span>}>
           <div data-testid="arriving-7">
-            <WeekStrip key={weekList} max={todoOn ? 3 : 5} days={days} empty={weekList === 'sailing' ? 'No import sails in the next 11 days.' : 'No import is due in the next 11 days.'} items={!ready ? undefined : (weekList === 'arriving'
+            <WeekStrip key={weekList} max={todoOn ? 3 : 5} days={days} empty={weekList === 'sailing' ? 'No import sails in the next 15 days.' : 'No import is due in the next 15 days.'} items={!ready ? undefined : (weekList === 'arriving'
               ? arriving!.map((b) => ({
                 key: `a-${b.id}`, iso: isoDay(b.eta) ?? today, title: b.ref, sub: `${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}`,
-                chip: (isoDay(b.eta) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETA passed</span> : <span className="rkc-pill rkc-pill-ok">Arrives</span>, to: `/freight/${b.id}`,
+                chip: <span className={`rkc-pill rkc-pill-${(isoDay(b.eta) ?? today) < today ? 'warn' : 'ok'}`}>{arrivalWords(b.eta, today)}</span>, to: `/freight/${b.id}`,
               }))
               : sailing!.map((b) => ({
-                key: `s-${b.id}`, iso: isoDay(b.etd) ?? today, title: b.ref, sub: `${b.customer} · ${b.vessel || 'vessel not set'} sails ${b.pol || 'POL'} to ${b.pod || 'POD'}`,
+                key: `s-${b.id}`, iso: isoDay(b.etd) ?? today, title: b.ref, sub: `${b.customer} · ${b.vessel || 'vessel not set'} sails ${b.pol || 'POL'} to ${b.pod || 'POD'} · ${arrivalWords(b.eta, today)}`,
                 chip: chipOf(b).kind === 'transit' ? <span className="rkc-pill rkc-pill-ok">Sailed</span>
                   : b.onHold ? <span className="rkc-pill rkc-pill-warn">On hold</span>
                   : (isoDay(b.etd) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETD passed</span> : <span className="rkc-pill">Sails</span>,
@@ -219,17 +222,18 @@ export function RksAdminHome(p: {
       {/* Siddharth, 22 Dec: the MD's customer summary (TEUs, lanes, bookings with invoices pending); simple view only */}
       {/* Access plan 22 Dec: the Customer summary moved to its own page (/customer-summary) on Capt. Khurana's menu */}
 
-      {/* Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet; the five most overdue, the rest on Invoicing.
-          Beside it (Ameya, 21 Dec: the freight card "doesnt need so much space"): imports to be filed on Odex, same 11-day rule, until
-          "Filed on Odex" is ticked in Lifecycle. Then (Ameya, 21 Dec) job orders to be sent for CFS imports, same 11-day rule, until
+      {/* Ameya (21 Dec): freight invoices due 15 days before (23 Dec; was 11) ETA at POD and not raised yet; the five most overdue, the rest on Invoicing.
+          Beside it (Ameya, 21 Dec: the freight card "doesnt need so much space"): imports to be filed on Odex, 11 days before, until
+          "Filed on Odex" is ticked in Lifecycle. Then (Ameya, 21 Dec) job orders to be sent for CFS imports, 15 days before, until
           "Job order sent to CFS" is ticked. Hidden cards drop out and the rest share the row. */}
       {/* Siddharth, 22 Dec ("the cards are very messed up", for everyone): the cards sit by job under a heading, the same order on every login.
           What a login may not see drops out, an empty block is not drawn, and a card with nothing pending becomes one line (HomeSections). */}
-      <HomeSection id="due" title="Due before arrival" note="11 days before ETA at POD" parts={[
+      <HomeSection id="due" title="Due before arrival" parts={[
         show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
-        show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} headed /> },
-        show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'CFS import'), node: <JobOrdersCard data={jobOrders} headed /> },
+        show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },
+        show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'CFS import'), node: <JobOrdersCard data={jobOrders} /> },
       ]} />
+      <EmptyOffloadHome data={offload} to={simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} />
       <HomeSection id="boxes" title="Containers" parts={[
         show('containers') && { key: 'containers', node: <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
           <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} out with no free days set.` : undefined} />
@@ -265,8 +269,8 @@ export function RksAdminHome(p: {
 }
 
 /**
- * The Home top strip: open bookings, arriving this week (Monday to Sunday), on hold and over free days. Ameya, 21 Dec ("make sure all staff
- * gets this"): the same strip on every RKS Home, Admin and staff, so "Arriving this week" counts the same week everywhere.
+ * The Home top strip: open bookings, arriving in the next 15 days, on hold and over free days. Ameya, 21 Dec ("make sure all staff
+ * gets this"): the same strip on every RKS Home, Admin and staff, so Arriving counts the same days everywhere.
  */
 export function RksHeroStrip({ live, all, ready, underDetention, below }: { /** every booking, closed ones too, for the month's figures */ all: OpsBooking[] | undefined; live: OpsBooking[] | undefined; ready: boolean; underDetention: number | undefined
   /** Siddharth, 22 Dec: what already stands in a card under the strip on this login; the strip leaves it out, so no figure shows twice. */
@@ -281,7 +285,7 @@ export function RksHeroStrip({ live, all, ready, underDetention, below }: { /** 
   return (
     <HeroFigures testId="home-ops-cards" items={[
       { label: 'Open bookings', value: on ? live!.length : undefined, note: on ? `${imports} imports · ${exports} exports` : undefined, to: '/freight?view=open' },
-      ...(below.arriving ? [] : [{ label: 'Arriving this week', value: on ? arriving : undefined, note: 'Monday to Sunday', to: '/freight?view=arriving' }]),
+      ...(below.arriving ? [] : [{ label: 'Arriving, next 15 days', value: on ? arriving : undefined, note: 'imports, by POD ETA', to: '/freight?view=arriving' }]),
       // Siddharth, 23 Dec: volume and new business this month, each with last month beside it
       ...(month === null ? [] : [
         { label: 'New bookings this month', value: month?.n, note: month ? `${month.lastN} in ${month.lastMonth}` : undefined },

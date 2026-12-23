@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 /**
@@ -143,7 +143,7 @@ export function WeekStrip({ days, items, empty, max }: {
   const has = new Set((items ?? []).map((i) => i.iso))
   return (
     <div className="rkc-pad">
-      <div className="rkc-week" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+      <div className="rkc-week" style={{ '--rkc-days': days.length } as CSSProperties}>
         {days.map((d) => (
           <span key={d.iso} className={`rkc-day${has.has(d.iso) ? ' rkc-day-on' : ''}`}><span className="rkc-day-dow">{d.dow}</span><span className="rkc-day-n">{d.day}</span><span className="rkc-day-dot" /></span>
         ))}

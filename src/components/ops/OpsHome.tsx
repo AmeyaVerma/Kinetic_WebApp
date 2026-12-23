@@ -10,7 +10,7 @@ import { CountUp } from '../ui/motionKit'
 import { motionOn } from '../../lib/motionKit'
 import { KycOverridesCard } from '../kyc/KycBlock'
 import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step, vesselVoyage } from './data'
-import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
+import { addDays, arrivalWords, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
 import { firstName } from '../../lib/firstName'
@@ -22,6 +22,7 @@ import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { EnterRateButton } from './EnterRate'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
 import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
+import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
 import { useHomeCards, type HomeCards } from './homeCards'
 import { useSimpleBookings } from '../../lib/simpleView'
 
@@ -248,6 +249,8 @@ function Attention({ rows }: { rows: AttentionRow[] | undefined }) {
   )
 }
 
+const OffloadOnHome = () => <EmptyOffloadHome data={useEmptyOffload()} />
+
 /** Final decisions (Home): the space of "Needs your attention" shows the bookings arriving in the next 7 days (booking, POD, ETA). */
 function Arriving({ bookings }: { bookings: OpsBooking[] | undefined }) {
   const nav = useNavigate()
@@ -259,12 +262,12 @@ function Arriving({ bookings }: { bookings: OpsBooking[] | undefined }) {
       {!rows ? <div className="space-y-3 p-4"><Skel h={24} /><Skel h={24} /><Skel h={24} /></div>
         : rows.length === 0 ? <p className="ops-muted px-4 py-8 text-center">Nothing arrives in the next 7 days.</p>
           : <div data-testid="arriving-7">
-            <div className="ops-row ops-cap"><span className="w-32 shrink-0">Booking</span><span className="min-w-0 flex-1">POD</span><span className="w-24 text-right">ETA</span></div>
+            <div className="ops-row ops-cap"><span className="w-32 shrink-0">Booking</span><span className="min-w-0 flex-1">POD</span><span className="w-28 text-right">ETA</span></div>
             {rows.slice(0, 12).map((b) => (
               <button key={b.id} type="button" className="ops-row w-full text-left" onClick={() => nav(`/freight/${b.id}`)}>
                 <span className="mono w-32 shrink-0 font-medium">{b.ref}</span>
                 <span className="min-w-0 flex-1 truncate">{b.pod || '—'}</span>
-                <span className="w-24 whitespace-nowrap text-right">{fmtDay(b.eta, true)}</span>
+                <span className="w-28 whitespace-nowrap text-right">{fmtDay(b.eta, true)}<span className="ops-cap block">{arrivalWords(b.eta, today)}</span></span>
               </button>
             ))}
             {rows.length > 12 && <button type="button" className="ops-row ops-link w-full text-left" onClick={() => nav('/freight?view=open')}>{plural(rows.length - 12, 'more booking')}: open the list</button>}
@@ -756,6 +759,7 @@ function StaffHome() {
         </div>
       </div>
 
+      {rksCo && <OffloadOnHome />}
       {/* card review (20 Dec): Documents pending and BL pending; TEU moved to Reports; the USD rate shows only when today's is missing */}
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
@@ -776,7 +780,7 @@ function StaffHome() {
       {err && <p className="ops-err">{err}</p>}
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" to={'/freight?view=mine'} />
-        <Stat label="Arriving, next 11 days" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your imports with POD ETA in the next 11 days" to={'/freight?view=arriving&mine=1'} />
+        <Stat label="Arriving, next 15 days" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your imports with POD ETA in the next 15 days" to={'/freight?view=arriving&mine=1'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
           note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to={'/detention?max=3'} />
         {/* 176: the Approvals page opens only for people allowed to see it; for anyone else the tile is not a link that bounces back to Home */}

@@ -9,6 +9,7 @@ import { SplitBar } from '../../components/ui/rksCards'
 import { Bk, bkDate, todayIst } from '../../components/rks-booking/ui'
 import { MnrLoading, MnrPanel } from '../../components/rks-booking/mnrUi'
 import { CustomerTeuCard } from '../../components/ops/CustomerTeuCard'
+import { EmptyOffloadReport } from '../../components/ops/EmptyOffload'
 import { MnrPendencyReport } from '../../components/rks-booking/MnrPendencyReport'
 
 /**
@@ -67,6 +68,8 @@ export function SimpleMnrPage() {
           <TeuCard title="ICD" g={teu?.icd} icd />
           <CustomerTeuCard className="lg:col-span-2 xl:col-span-1" />
         </div>
+        <h2 className="pt-1 text-[16px] font-semibold text-text">Empty offloading status</h2>
+        {boxes === null ? <MnrPanel><MnrLoading /></MnrPanel> : <EmptyOffloadReport boxes={boxes} today={today} companyName={companyName} logo={logo} />}
         <h2 className="pt-1 text-[16px] font-semibold text-text">ICD pendency report</h2>
         {boxes === null ? <MnrPanel><MnrLoading /></MnrPanel>
           : <MnrPendencyReport icdOnly boxes={boxes} today={today} companyName={companyName} logo={logo} fpodReady={!boxes.length || boxes.some((x) => 'fpod_in_on' in x)} />}

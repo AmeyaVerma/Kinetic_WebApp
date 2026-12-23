@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { readAll } from '../../lib/readAll'
 import { Card } from './ui'
-import { fmtDay, isoDay, plural, todayIso } from './format'
+import { arrivalWords, fmtDay, isoDay, plural, todayIso } from './format'
 import { ODEX_DONE_CODES, ODEX_LEAD_DAYS, odexChecked, odexLateWords, odexToFile, type OdexDueRow, type OdexShip } from '../../lib/odexFiling'
 
 /**
@@ -56,11 +56,10 @@ export function useOdexFiling(enabled = true): OdexDue | null | undefined {
   return enabled ? data : null
 }
 
-const etaWords = (r: OdexDueRow) => (r.toEta < 0 ? 'ETA passed' : r.toEta === 0 ? 'arrives today' : `${plural(r.toEta, 'day')} to ETA`)
 const lifecycleLink = (id: string) => `/freight/${id}?tab=lifecycle`
 
 /** Home: a card like Freight invoices not raised, the five most overdue, the rest in the Bookings header card. */
-export function OdexFilingCard({ data, className = '', headed = false }: { /** Under a heading that already says when it is due (Home). */ headed?: boolean; data: OdexDue | null | undefined; className?: string }) {
+export function OdexFilingCard({ data, className = '' }: { data: OdexDue | null | undefined; className?: string }) {
   if (data === null) return null
   const rows = data?.rows
   const shown = rows?.slice(0, 5)
@@ -69,7 +68,7 @@ export function OdexFilingCard({ data, className = '', headed = false }: { /** U
   return (
     <Card className={className}
       title={<span className="inline-flex items-center gap-2">Shipments to be filed on Odex{rows && rows.length > 0 && <span className={`rkc-pill rkc-pill-${overdue ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={headed ? undefined : <span className="text-xs text-text-muted">Due {ODEX_LEAD_DAYS} days before ETA at POD</span>}>
+      right={<span className="text-xs text-text-muted">Due {ODEX_LEAD_DAYS} days before ETA at POD</span>}>
       <div className="rkc-pad" data-testid="odex-filing">
         {!shown ? (
           <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
@@ -84,10 +83,10 @@ export function OdexFilingCard({ data, className = '', headed = false }: { /** U
                   <span className="min-w-0">
                     <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
                     <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set', etaWords(r)].join(' · ')}
+                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set'].join(' · ')}
                     </span>
                   </span>
-                  <span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{odexLateWords(r.late)}</span>
+                  <span className="flex flex-col items-end gap-1"><span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{odexLateWords(r.late)}</span><span className="whitespace-nowrap text-[12px] text-text-muted">{arrivalWords(r.eta)}</span></span>
                 </Link>
               </li>
             ))}

@@ -4,7 +4,7 @@ import { FREIGHT_LEAD_DAYS } from './freightDue'
  * Home > "Needs you today" on the simple view (Siddharth, 22 Dec: "capt khurana should only get invoicing approvals on needs you today, also if
  * a freight invoice is not made and sent in time(11days before)"). Two rows at most, and nothing else:
  *  1. invoices waiting for this person's approval (SQL 2660);
- *  2. freight invoices not sent in time, by the rule of the "Freight invoices not raised" card (lib/freightDue.ts): due 11 days before the ETA
+ *  2. freight invoices not sent in time, by the rule of the "Freight invoices not raised" card (lib/freightDue.ts): due 15 days before the ETA
  *     at POD, and done only when its Lifecycle step says the invoice went to the customer. Same bookings, same number as that card.
  */
 export interface SimpleTodo { key: string; title: string; sub: string; count: number; tone: 'danger' | 'warn' | 'accent'; to: string; button: string }

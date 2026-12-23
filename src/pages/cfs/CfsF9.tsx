@@ -1,3 +1,4 @@
+import { arrivalWords } from '../../components/ops/format'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { InHero } from '../../components/ui/heroSlot'
@@ -143,7 +144,7 @@ export function CfsHome() {
   const weekItems: WeekItem[] = due.map((r) => {
     const boxes = y.pipeline.filter((x) => x.jo.id === r.jo.id).length
     const d = new Date(`${r.jo.eta}T00:00:00Z`)
-    return { key: r.jo.id, when: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }), title: r.jo.jo_no, sub: [r.jo.customer_name, r.jo.vessel, `${r.jo.partner_code} CFS`].filter(Boolean).join(' · '), to: `/cfs/job-orders/${r.jo.id}`, tag: `${boxes} box${boxes === 1 ? '' : 'es'}` }
+    return { key: r.jo.id, when: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }), title: r.jo.jo_no, sub: [arrivalWords(r.jo.eta, y.today), r.jo.customer_name, r.jo.vessel, `${r.jo.partner_code} CFS`].filter(Boolean).join(' · '), to: `/cfs/job-orders/${r.jo.id}`, tag: `${boxes} box${boxes === 1 ? '' : 'es'}` }
   })
   const plainIn = y.inCfs.filter((r) => !r.c.customs_status).length
   const split: SplitPart[] = [

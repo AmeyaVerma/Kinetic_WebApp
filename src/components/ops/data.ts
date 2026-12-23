@@ -423,6 +423,8 @@ export function weekOf(today = todayIso()): { from: string; to: string } {
   const from = addDays(today, -dow)
   return { from, to: addDays(from, 6) }
 }
+/** Siddharth, 23 Dec: the Arriving and Sailing cards and lists look 15 days ahead (was 11). */
+export const AHEAD_DAYS = 15
 /**
  * Siddharth 47, the Arriving rule: an Import booking that is still open, not yet arrived (or later), whose POD ETA falls in this
  * calendar week, Monday to Sunday. An ETA earlier this week that has not been marked arrived still counts; exports never do.
@@ -432,16 +434,16 @@ export const arrivingThisWeek = (b: OpsBooking, today = todayIso()) => {
   if (!isLive(b) || b.type !== 'Import' || !e) return false
   const k = chipOf(b).kind
   if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
-  return e >= weekOf(today).from && e <= addDays(today, 11)
+  return e >= weekOf(today).from && e <= addDays(today, AHEAD_DAYS)
 }
 /**
- * Siddharth, 22 Dec ("make the arriving/sailing card for everyone for 11 days"): Arriving and Sailing now look 11 days ahead for every role
+ * Siddharth, 22 Dec ("make the arriving/sailing card for everyone for 11 days"; 15 since 23 Dec): Arriving and Sailing look 15 days ahead for every role
  * (was Monday to Sunday). An ETA/ETD earlier this week that has not moved on still counts, so a late ship does not drop off.
  * Older note: ("show only arriving in the next 11 days for capt. khurana"): the same Import rule as Arriving this week, but the window is
- * today up to 11 days ahead (the same 11 days as Freight invoices not sent, lib/freightDue.ts). An ETA earlier this week that has not been
+ * today up to 15 days ahead (the same 15 days as Freight invoices not raised, lib/freightDue.ts). An ETA earlier this week that has not been
  * marked arrived still counts, so a late ship does not drop off his list.
  */
-export const arrivingNextDays = (b: OpsBooking, today = todayIso(), days = 11) => {
+export const arrivingNextDays = (b: OpsBooking, today = todayIso(), days = AHEAD_DAYS) => {
   const e = isoDay(b.eta)
   if (!isLive(b) || b.type !== 'Import' || !e) return false
   const k = chipOf(b).kind
@@ -457,7 +459,7 @@ export const sailingThisWeek = (b: OpsBooking, today = todayIso()) => {
   if (!isLive(b) || b.type !== 'Import' || !d) return false
   const k = chipOf(b).kind
   if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
-  return d >= weekOf(today).from && d <= addDays(today, 11)
+  return d >= weekOf(today).from && d <= addDays(today, AHEAD_DAYS)
 }
 export const notUpdated7 = (b: OpsBooking, today = todayIso()) => isLive(b) && (isoDay(b.lastAt ?? b.created) ?? today) < addDays(today, -7)
 

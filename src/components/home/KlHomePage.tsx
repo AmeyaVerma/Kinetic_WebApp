@@ -9,7 +9,7 @@ import { Card, OpsPage, Skel, Stat } from '../ops/ui'
 import { useOpsRole } from '../ops/role'
 import { freeEnding, loadAdminMoney, loadBase, MyDay, RateTile, useFx, type AdminMoney, type Base } from '../ops/OpsHome'
 import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
-import { addDays, fmtDay, isoDay, plural, todayIso } from '../ops/format'
+import { addDays, arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/format'
 import { CutoffsCard, FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
 import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
@@ -320,13 +320,13 @@ function Arriving({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
     <Card title="Arriving in the next 7 days" right={rows ? <span className="ops-cap">{plural(rows.length, 'booking')}{missing ? ` · ETA not set on ${missing}` : ''}</span> : undefined}>
       {!rows ? <div className="space-y-3 p-4"><Skel h={24} /><Skel h={24} /><Skel h={24} /></div> : (
         <div data-testid="arriving-7">
-          <div className="ops-row ops-cap"><span className="w-36 shrink-0">Booking</span><span className="w-16 shrink-0">Type</span><span className="min-w-0 flex-1 max-sm:hidden">POD</span><span className="w-24 text-right max-sm:ml-auto">ETA</span></div>
+          <div className="ops-row ops-cap"><span className="w-36 shrink-0">Booking</span><span className="w-16 shrink-0">Type</span><span className="min-w-0 flex-1 max-sm:hidden">POD</span><span className="w-28 text-right max-sm:ml-auto">ETA</span></div>
           {rows.slice(0, 12).map((r) => (
             <button key={r.key} type="button" className="ops-row w-full text-left" onClick={() => nav(r.to)}>
               <span className="w-36 shrink-0 font-medium">{r.ref}</span>
               <span className="ops-cap w-16 shrink-0">{r.kind}</span>
               <span className="min-w-0 flex-1 truncate max-sm:hidden">{r.pod || '—'}</span>
-              <span className="w-24 whitespace-nowrap text-right max-sm:ml-auto">{fmtDay(r.eta, true)}</span>
+              <span className="w-28 whitespace-nowrap text-right max-sm:ml-auto">{fmtDay(r.eta, true)}<span className="ops-cap block">{arrivalWords(r.eta)}</span></span>
             </button>
           ))}
           {rows.length > 12 && (
