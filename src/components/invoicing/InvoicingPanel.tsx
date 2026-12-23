@@ -122,7 +122,7 @@ export function InvoicingPanel({
   }
   const [rows, setRows] = useState<InvoiceRow[]>([])
   // SQL 2850: purchase invoices uploaded with the sales invoices; they count under Purchase
-  const purchaseDocs = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })?.docs.length ?? 0
+  const purchaseDocs = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })?.docs.filter((d) => d.confirmed).length ?? 0
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
   // Siddharth 11 Dec: once the rates are approved, Accounts starts the customer invoice from the approved sell lines (server: 0672)
