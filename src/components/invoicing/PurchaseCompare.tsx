@@ -5,7 +5,7 @@ import { Loading } from '../ui/Loading'
 
 /**
  * Approving a proforma (Siddharth, 23 Dec, SQL 2860): when the maker uploaded a purchase invoice with it, the approver sees that PDF too, to
- * compare. A laptop shows the two side by side (or one at a time); a phone switches between them. With none uploaded, nothing changes.
+ * compare. It opens one at a time, the sales invoice first; a laptop can put the two side by side. With none uploaded, nothing changes.
  */
 interface Doc { id: string; file_name: string; path: string; vendor: string | null; vendor_invoice_no: string | null; by: string }
 
@@ -13,7 +13,7 @@ export function PurchaseCompare({ invoiceId, sales, phone }: { invoiceId: string
   const [docs, setDocs] = useState<Doc[]>([])
   const [failed, setFailed] = useState(false)
   const [at, setAt] = useState('sales')
-  const [both, setBoth] = useState(true)
+  const [both, setBoth] = useState(false)
   useEffect(() => {
     let live = true
     setDocs([]); setAt('sales'); setFailed(false)
