@@ -97,6 +97,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [chas, setChas] = useState<string[]>([])
   const [ready, setReady] = useState(false)
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
+  // Siddharth, 23 Dec: why a tick was refused stands on the step itself too; at the top of the page it was off screen and the press looked dead
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   // final decisions 14 Dec: a section whose steps are all ticked folds to one line; tapping it opens it.
   // SQL 2215 (8 phases): a phase not reached yet folds too; what the person opens or folds is kept here
@@ -171,13 +173,14 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     return (s.code ? dates.get(s.code)?.step_date : null) ?? null
   }
   const tick = async (s: BkStep, on: string, note: string | null) => {
-    setBusy(true); setMsg(null)
+    setBusy(true); setMsg(null); setRefused(null)
+    const refuse = (text: string) => { setMsg({ text, bad: true }); setRefused({ id: s.id, text }) }
     // 2160 (Ameya 20 Dec, "DO payment check"): on RKS the DO goes to the CHA only once the booking is paid. Staff are stopped with the
     // invoice numbers still open; an Admin can release anyway with a reason (kept in the tick's note). The database checks it again.
     if (s.code === 'imp_do_release_cha') {
       const { data: block, error: bErr } = await supabase.rpc('rks_do_release_block', { p_ff: f.dbId })
       const why = !bErr && typeof block === 'string' ? block : ''
-      if (why && !admin) { setBusy(false); setMsg({ text: `DO not released. ${why} The DO goes to the CHA once the booking is paid; an Admin can release it with a reason.`, bad: true }); return true }
+      if (why && !admin) { setBusy(false); refuse(`DO not released. ${why} The DO goes to the CHA once the booking is paid; an Admin can release it with a reason.`); return true }
       if (why && admin && !(note ?? '').trim()) {
         setBusy(false)
         const reason = await askText(`${why} Release the DO anyway?`, { label: 'Reason for releasing without full payment (kept in the history)', okLabel: 'Release DO' })
@@ -188,7 +191,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     }
     const { error } = await supabase.rpc('tick_ff_step', { p_ff: f.dbId, p_step: s.id, p_date: on, p_note: note })
     setBusy(false)
-    if (error) { setMsg({ text: error.message, bad: true }); return false }
+    if (error) { refuse(error.message); return false }
     setMsg({ text: `${cleanStepName(s.name)}: done.` })
     setForm(null)
     if (motionOn()) setJustDone(s.id)
@@ -361,6 +364,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           {ROLL_STEPS.has(s.code ?? '') && rolls.length > 0 && <span className="bk-chip bk-chip-hold ml-2">Rolled over{rolls.length > 1 ? ` ${rolls.length}x` : ''}</span>}
                         </p>
                         <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin} />
+                        {refused?.id === s.id && !t && <p role="alert" className="bk-danger mt-1 text-[12px] font-medium" data-testid="step-refused">{refused.text}</p>}
                         {ROLL_STEPS.has(s.code ?? '') && <RollMarkers rows={rolls} />}
                         {ROLL_STEPS.has(s.code ?? '') && canRoll && f.dbId && !rollOpen && (
                           <button type="button" className="bk-link mt-1 text-[12px] font-semibold" disabled={busy} data-testid="rollover-open"
