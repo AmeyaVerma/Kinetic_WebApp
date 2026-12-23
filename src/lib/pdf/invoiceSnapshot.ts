@@ -136,6 +136,13 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
     }
   }
 
+  // 23 Dec (SQL 2880): an ERP invoice with no booking prints on the same format, without the shipment box
+  const noJob = !inv.booking_id && !inv.ff_shipment_id && !!inv.made_in_erp
+  if (noJob) {
+    const { data: c } = await supabase.from('company_settings').select('cin').maybeSingle()
+    rks = { mode: '', hbl: '', shipper: '', consignee: '', vesselVoyage: '', containers: '', pol: '', pod: '', fpod: '', containerNos: '', cin: (c as { cin?: string | null } | null)?.cin || null }
+  }
+
   let against: string | null = null
   if (inv.against_invoice_id) {
     const { data: a } = await supabase.from('invoices').select('zoho_invoice_number, erp_ref, invoice_no').eq('id', inv.against_invoice_id).maybeSingle()
@@ -147,7 +154,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
   const rows = (ls ?? []) as Record<string, unknown>[]
   const editor: EditorLine[] = rows.map((l) => ({ key: String(l.id), itemId: null, name: String(l.particulars), sac: (l.sac_code as string) ?? null, narration: '', qty: Number(l.qty), uom: String(l.uom ?? ''), currency: String(l.currency), exRate: Number(l.ex_rate), rate: Number(l.rate), discount: Number(l.discount), gstRate: Number(l.gst_rate), source: 'typed', validTo: null }))
   // RKS (C8): each line has its own currency and rate. A line from before C8 (no inr_amount) is read as amount x the invoice rate.
-  const perLine = !!inv.ff_shipment_id
+  const perLine = !!inv.ff_shipment_id || noJob
   const fmt2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const inrOf = (l: Record<string, unknown>) => (l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100)
   const exOf = (l: Record<string, unknown>) => (String(l.currency) === 'INR' ? 1 : l.inr_amount == null && String(l.currency) === inv.currency ? Number(inv.fx_rate) || Number(l.ex_rate) : Number(l.ex_rate))
@@ -155,7 +162,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
   for (const l of rows) perCur.set(String(l.currency), Math.round(((perCur.get(String(l.currency)) ?? 0) + Number(l.qty) * Number(l.rate) * (1 - Number(l.discount_pct ?? 0) / 100)) * 100) / 100)
   const byCurrency = perLine && perCur.size > 1 ? [...perCur.entries()].map(([c, a]) => `${c} ${fmt2(a)}`).join(' + ') : null
   // 22 Dec (SQL 2660): an unapproved RKS invoice or note prints as not approved
-  const hold = !inv.locked_at && inv.type === 'AR' && !!inv.ff_shipment_id && (asTax || !!(await approvalStates([invoiceId])).get(invoiceId)?.hold)
+  const hold = !inv.locked_at && inv.type === 'AR' && (!!inv.ff_shipment_id || noJob) && (asTax || !!(await approvalStates([invoiceId])).get(invoiceId)?.hold)
   const preview = asTax && inv.doc_kind === 'Proforma'
   const proforma = inv.doc_kind === 'Proforma' && !preview
   const title = inv.doc_kind === 'Credit Note' ? 'CREDIT NOTE' : inv.doc_kind === 'Debit Note' ? 'DEBIT NOTE' : proforma ? 'PROFORMA INVOICE' : 'TAX INVOICE'

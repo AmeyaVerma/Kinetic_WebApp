@@ -15,6 +15,8 @@ import { Modal } from '../ui/Modal'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BillToAddForm, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from './BillToMaster'
 import { ItemSearch, type InvoiceItem } from './ItemSearch'
+import { InvoicePayments } from './ZohoPayPicker'
+import { BookingPick, type PickedBooking } from './BookingPick'
 import { ZohoPaymentSuggestions } from './ZohoPaymentSuggestions'
 import { ZohoControls } from './ZohoControls'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
@@ -114,7 +116,7 @@ export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine[
 const isNoteDoc = (k?: string | null) => k === 'Credit Note' || k === 'Debit Note'
 
 export function InvoiceEditor({
-  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, onClose,
+  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, pickBooking, onClose,
 }: {
   invoiceId: string | null
   docType: DocType
@@ -125,6 +127,8 @@ export function InvoiceEditor({
   against?: InvoiceRow | null
   /** Mode and lane of the booking or shipment, used to find a matching rate card. */
   lane?: Lane
+  /** Opened from Invoicing (23 Dec): the booking is chosen here, or left empty. Gives the lines to start with, if any. */
+  pickBooking?: (b: PickedBooking | null) => Promise<EditorLine[] | null>
   onClose: () => void
 }) {
   const user = useCurrentUser()
@@ -376,14 +380,14 @@ export function InvoiceEditor({
   const rksEx = (cur: string, ls: EditorLine[]) => (cur === 'INR' ? 1 : ls.find((x) => x.currency === cur && x.exRate > 0)?.exRate ?? 0)
 
   const payload = () => ({
-    id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
+    id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: pickBooking ? ff?.id ?? null : ff?.id ?? row?.ff_shipment_id ?? null,
     party_id: party?.id, invoice_date: date, ...(isRks && creditDays != null ? { due_date: addDays(date, creditDays) } : {}), currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
     lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: isRks && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
 
   // PDF: what the PDF shows is the SAVED invoice, so unsaved edits ask to save first
-  const sigNow = JSON.stringify([lines, currency, date, notes])
+  const sigNow = JSON.stringify([lines, currency, date, notes, ...(pickBooking ? [ff?.id ?? null] : [])])
   const [savedSig, setSavedSig] = useState('')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setSavedSig(sigNow) }, [row?.id, row?.saved_at])
@@ -600,7 +604,10 @@ export function InvoiceEditor({
           )}
         </div>
         {isRks && <div><span className={label}>Due date</span><div className={fieldBox} title={seesTerms && creditDays != null ? `${creditDays} credit days from the customer's terms` : undefined}>{dueDate ? fmtDate(dueDate) : '—'}{seesTerms && <span className="ml-1.5 text-[11px] text-muted">{creditDays != null ? `(${creditDays} credit days)` : '(no credit days on the customer)'}</span>}</div></div>}
-        <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
+        <div><span className={label}>Booking{pickBooking && !locked ? ' (optional)' : ''}</span>{pickBooking && !locked ? <BookingPick value={ff ?? null} className={`${fieldBox} bg-surface`} onChange={(b) => {
+          if (b?.partyId && !party) void loadParty(b.partyId)
+          void pickBooking(b).then((start) => { if (start?.length) setLines((ls) => (ls.length ? ls : start)) })
+        }} /> : <div className={fieldBox}>{booking?.ref ?? ff?.ref ?? (pickBooking ? 'No booking' : '—')}</div>}</div>
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}
@@ -829,6 +836,7 @@ export function InvoiceEditor({
       </Modal>
       {/* 23 Dec (Siddharth, SQL 2850): the vendor's invoice kept with this sales invoice; it also shows under the booking's purchases */}
       {docType === 'sales' && (isRks || klNvocc || !!ff) && (row?.doc_kind ?? 'Proforma') !== 'Credit Note' && <PurchaseDocs onlyInvoice invoiceId={row?.id ?? null} ffId={ff?.id ?? row?.ff_shipment_id ?? null} bookingId={booking?.id ?? row?.booking_id ?? null} saveFirst={save} pending={purchasePending} />}
+      {row && (isRks || klNvocc) && <InvoicePayments invoiceId={row.id} savedAt={`${row.saved_at ?? ''}${row.locked_at ?? ''}`} onChanged={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }); void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
       {row && (isRks || klNvocc) && !appr?.hold && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}

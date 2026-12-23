@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { Button } from '../ui/Button'
+import { cash, ZohoPayPicker } from './ZohoPayPicker'
 
 /**
  * The vendor's invoice kept with a sales invoice (Siddharth, 23 Dec, SQL 2850): uploaded on the sales invoice, listed under the booking's
@@ -12,25 +13,22 @@ import { Button } from '../ui/Button'
  * upload, open and link: staff without payables access see that a file is there, not the file.
  */
 interface ZohoBill { id: string; number?: string | null; party?: string | null; date?: string | null; status?: string | null; currency?: string | null; total?: number | string | null; booking?: string | null }
-export interface PurchaseDoc { id: string; invoice_id: string | null; invoice_ref: string | null; file_name: string; path: string | null; vendor: string | null; vendor_invoice_no: string | null; by: string; at: string; may_remove: boolean; zoho: ZohoBill | null; confirmed: boolean; paid: boolean; payments: { id: string; date: string; amount: number; payee: string | null; reference: string | null }[] }
-interface Payment { id: string; date: string; amount: number; left: number; payee: string | null; reference: string | null; currency: string | null }
+export interface PurchaseDoc { id: string; booking_ref?: string | null; ff_id?: string | null; invoice_id: string | null; invoice_ref: string | null; file_name: string; path: string | null; vendor: string | null; vendor_invoice_no: string | null; by: string; at: string; may_remove: boolean; zoho: ZohoBill | null; confirmed: boolean; paid: boolean; payments: { id: string; date: string; amount: number; payee: string | null; reference: string | null }[] }
 interface Lists { may_add: boolean; may_link: boolean; may_pay: boolean; docs: PurchaseDoc[] }
 
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png']
 const CHANGED = 'purchase-docs-changed'
 const box = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-[16px] text-heading md:text-[13px]'
-const inr = (v: number) => `INR ${Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const amount = (b: ZohoBill) => (b.total == null ? '' : `${b.currency ?? 'INR'} ${Number(b.total).toLocaleString(b.currency === 'USD' ? 'en-US' : 'en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 
-/** The booking's purchase files; null while loading, or where the database has no such list. */
-export function usePurchaseDocs(where: { ffId?: string | null; bookingId?: string | null }) {
-  const { ffId, bookingId } = where
+/** Purchase files of a booking, of one sales invoice, or of the whole company (all); with none of them, only what this person may do. Null while loading. */
+export function usePurchaseDocs(where: { ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; all?: boolean }) {
+  const { ffId, bookingId, invoiceId, all } = where
   const [lists, setLists] = useState<Lists | null>(null)
   const load = useCallback(async () => {
-    if (!ffId && !bookingId) { setLists(null); return }
-    const { data, error } = await supabase.rpc('purchase_docs_list', { p_ff: ffId ?? null, p_booking: ffId ? null : bookingId ?? null })
+    const { data, error } = await supabase.rpc('purchase_docs_list', { p_ff: ffId ?? null, p_booking: ffId ? null : bookingId ?? null, p_invoice: invoiceId ?? null, p_all: !!all })
     setLists(error ? null : (data as Lists))
-  }, [ffId, bookingId])
+  }, [ffId, bookingId, invoiceId, all])
   useEffect(() => {
     void load()
     const again = () => void load()
@@ -56,7 +54,8 @@ export function usePurchaseRun() {
 
 /** invoiceId: the sales invoice this sits on (its own files only); without it every file of the booking. */
 export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, saveFirst, pending, forInvoices, onClose }: { /** the booking's + Add > Purchase: upload only, for one of these sales invoices or none */ forInvoices?: { id: string; label: string }[]; onClose?: () => void; /** on a draft that is not saved yet: saves it and gives its id */ saveFirst?: () => Promise<string | null>; /** set while a file is chosen but not uploaded, so sending for approval uploads it too */ pending?: RefObject<((invoiceId: string) => Promise<boolean>) | null>; ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
-  const lists = usePurchaseDocs({ ffId, bookingId })
+  // with a booking or without one, a sales invoice reads its own files by its id
+  const lists = usePurchaseDocs(onlyInvoice ? { invoiceId } : { ffId, bookingId })
   const [file, setFile] = useState<File | null>(null)
   const [vendor, setVendor] = useState('')
   const [no, setNo] = useState('')
@@ -85,12 +84,12 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, 
     setBusy(true); setMsg(null)
     const forInvoice = onlyInvoice ? given ?? invoiceId ?? (await saveFirst?.()) ?? null : target || null
     if (onlyInvoice && !forInvoice) { setBusy(false); setMsg({ ok: false, text: 'The draft could not be saved, so the file is not uploaded. See the message at the top.' }); return false }
-    const path = `${useAuthStore.getState().activeCompanyId}/purchase-bills/${ffId ?? bookingId}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120)}`
+    const path = `${useAuthStore.getState().activeCompanyId}/purchase-bills/${ffId ?? bookingId ?? 'no-booking'}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120)}`
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
     const error = up.error ?? (await supabase.rpc('purchase_doc_add', { p_invoice: forInvoice, p_ff: ffId ?? null, p_booking: ffId ? null : bookingId ?? null, p_path: path, p_file_name: file.name, p_vendor: vendor || null, p_vendor_no: no || null })).error
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return false }
-    drop(); setMsg({ ok: true, text: onlyInvoice ? 'Uploaded. The approvers see it beside the proforma. Once approved, it joins this booking’s purchases.' : target ? 'Uploaded. It joins the list below that sales invoice, once its proforma is approved.' : 'Uploaded. It is in the list below.' }); changed()
+    drop(); setMsg({ ok: true, text: onlyInvoice ? 'Uploaded. The approvers see it beside the proforma. Once approved, it joins the purchases.' : target ? 'Uploaded. It joins the list below that sales invoice, once its proforma is approved.' : 'Uploaded. It is in the list below.' }); changed()
     return true
   }
   uploadRef.current = upload
@@ -124,11 +123,12 @@ export function PurchaseDocs({ ffId, bookingId, invoiceId, onlyInvoice = false, 
 }
 
 /** One purchase file. `table`: as a row of the booking's invoice list, connected to its sales invoice; else a line on the sales invoice. */
-export function PurchaseRow({ d, mayLink, mayPay, run, onError, table }: { d: PurchaseDoc; mayLink: boolean; mayPay: boolean; run: Run; onError: (t: string) => void; table?: { docsCol: boolean; under: boolean; onSales?: () => void } }) {
+export function PurchaseRow({ d, mayLink, mayPay, run, onError, table }: { d: PurchaseDoc; mayLink: boolean; mayPay: boolean; run: Run; onError: (t: string) => void; table?: { docsCol: boolean; under: boolean; onSales?: () => void; /** Invoicing > Purchases: name the booking, and connect or disconnect the sales invoice */ booking?: boolean; connect?: boolean } }) {
   const [q, setQ] = useState<string | null>(null)
   const [bills, setBills] = useState<ZohoBill[] | null>(null)
   const [sure, setSure] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [joining, setJoining] = useState(false)
   useEffect(() => {
     if (q === null) return
     let live = true
@@ -152,20 +152,23 @@ export function PurchaseRow({ d, mayLink, mayPay, run, onError, table }: { d: Pu
     : d.paid ? <span className="rounded-badge bg-oks px-2 py-0.5 text-[12px] font-semibold text-ok">Payment linked</span>
       : <span className="rounded-badge bg-ers whitespace-nowrap px-2 py-0.5 text-[12px] font-semibold text-er">Payment to be linked</span>
   const actions = <>
-          {mayPay && d.confirmed && <button type="button" className={link} data-testid="purchase-pay-link" aria-expanded={paying} onClick={() => { setPaying(!paying); setQ(null) }}>{paying ? 'Close' : d.paid ? 'Link another payment' : 'Link Zoho payment'}</button>}
+          {mayPay && d.confirmed && <button type="button" className={link} data-testid="purchase-pay-link" aria-expanded={paying} onClick={() => { setPaying(!paying); setQ(null); setJoining(false) }}>{paying ? 'Close' : d.paid ? 'Link another payment' : 'Link Zoho payment'}</button>}
           {d.zoho && <span className="rounded-badge bg-oks px-2 py-0.5 text-[12px] font-semibold text-ok">Zoho bill {d.zoho.number ?? 'linked'}{amount(d.zoho) ? ` · ${amount(d.zoho)}` : ''}</span>}
           {mayLink && d.confirmed && (d.zoho ? <button type="button" className={link} onClick={() => void run(supabase.rpc('purchase_doc_link', { p_doc: d.id, p_zoho_id: null }), 'Unlinked.')}>Unlink bill</button>
-            : <button type="button" className={link} data-testid="purchase-doc-link" aria-expanded={q !== null} onClick={() => { setBills(null); setPaying(false); setQ(q === null ? '' : null) }}>{q === null ? 'Link Zoho bill' : 'Close'}</button>)}
+            : <button type="button" className={link} data-testid="purchase-doc-link" aria-expanded={q !== null} onClick={() => { setBills(null); setPaying(false); setJoining(false); setQ(q === null ? '' : null) }}>{q === null ? 'Link Zoho bill' : 'Close'}</button>)}
+          {table?.connect && d.confirmed && (d.invoice_id ? <button type="button" className="text-muted hover:underline" onClick={() => void run(supabase.rpc('purchase_doc_connect', { p_doc: d.id, p_invoice: null }), 'Disconnected.')}>Disconnect sale</button>
+            : <button type="button" className={link} data-testid="purchase-connect" aria-expanded={joining} onClick={() => { setJoining(!joining); setPaying(false); setQ(null) }}>{joining ? 'Close' : 'Connect sales invoice'}</button>)}
           {d.may_remove && (sure
             ? <span className="flex items-center gap-2"><button type="button" className="font-semibold text-er hover:underline" onClick={() => void run(supabase.rpc('purchase_doc_remove', { p_doc: d.id }), 'Removed.')}>Remove it</button><button type="button" className="text-muted hover:underline" onClick={() => setSure(false)}>Keep</button></span>
             : <button type="button" className="text-muted hover:text-er hover:underline" onClick={() => setSure(true)}>Remove</button>)}
   </>
-  const details = d.payments.length > 0 || paying || (q !== null && !d.zoho) ? <>
+  const details = d.payments.length > 0 || paying || joining || (q !== null && !d.zoho) ? <>
       {d.payments.length > 0 && (
         <ul className="mt-1.5 space-y-1 pl-5 text-xs text-muted">
-          {d.payments.map((p) => <li key={p.id}>Paid <b className="font-semibold tabular-nums text-heading">{inr(p.amount)}</b> on {fmtDate(p.date)}{p.payee ? ` to ${p.payee}` : ''}{p.reference ? ` · ${p.reference}` : ''}{mayPay && <button type="button" className="ml-2 font-semibold text-link hover:underline" onClick={() => void run(supabase.rpc('bank_unlink', { p_link: p.id, p_reason: 'Unlinked from the purchase invoice' }).then(({ error }) => ({ error })), 'Payment unlinked.')}>Unlink</button>}</li>)}
+          {d.payments.map((p) => <li key={p.id}>Paid <b className="font-semibold tabular-nums text-heading">{cash(p.amount)}</b> on {fmtDate(p.date)}{p.payee ? ` to ${p.payee}` : ''}{p.reference ? ` · ${p.reference}` : ''}{mayPay && <button type="button" className="ml-2 font-semibold text-link hover:underline" onClick={() => void run(supabase.rpc('bank_unlink', { p_link: p.id, p_reason: 'Unlinked from the purchase invoice' }).then(({ error }) => ({ error })), 'Payment unlinked.')}>Unlink</button>}</li>)}
         </ul>
       )}
+      {joining && !d.invoice_id && <SalesPicker d={d} run={run} onError={onError} onDone={() => setJoining(false)} />}
       {paying && <PayPicker d={d} run={run} onError={onError} onDone={() => setPaying(false)} />}
       {q !== null && !d.zoho && (
         <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-3">
@@ -190,7 +193,7 @@ export function PurchaseRow({ d, mayLink, mayPay, run, onError, table }: { d: Pu
       <>
         <tr className={details ? '' : 'border-b border-line'} data-testid="purchase-row">
           <td className="px-3 py-2.5"><span className="whitespace-nowrap rounded-badge bg-ins px-2 py-0.5 text-[10px] font-bold text-in">{table.under && <span aria-hidden="true">↳ </span>}PURCHASE</span></td>
-          <td className={cell}>{file}{d.invoice_ref && <span className="block text-xs text-muted">for {table.onSales ? <button type="button" className={link} title="Open the sales invoice" onClick={table.onSales}>{d.invoice_ref}</button> : d.invoice_ref}</span>}</td>
+          <td className={cell}>{file}{d.invoice_ref && <span className="block text-xs text-muted">for {table.onSales ? <button type="button" className={link} title="Open the sales invoice" onClick={table.onSales}>{d.invoice_ref}</button> : d.invoice_ref}</span>}{table.booking && <span className="block text-xs text-muted">{d.booking_ref ?? 'No booking'}</span>}</td>
           <td className={cell}>{fmtDate(d.at)}</td>
           <td className={cell}>{d.vendor ?? d.zoho?.party ?? '—'}</td>
           <td className={`${cell} text-right`}>—</td><td className={`${cell} text-right`}>—</td>
@@ -217,47 +220,35 @@ export function PurchaseRow({ d, mayLink, mayPay, run, onError, table }: { d: Pu
   )
 }
 
-/** Outgoing payments of the Zoho bank feed with something left to match; the amount can be part of a payment that covers several bills. */
+/** The payment we made for a purchase invoice, from the Zoho bank feed. */
 function PayPicker({ d, run, onError, onDone }: { d: PurchaseDoc; run: Run; onError: (t: string) => void; onDone: () => void }) {
+  return <ZohoPayPicker reloadKey={d.id} made forWhat="this purchase invoice" onError={onError} load={(q) => supabase.rpc('purchase_doc_payments', { p_doc: d.id, p_q: q || null })}
+    start={(p) => (d.zoho?.total != null && (d.zoho.currency ?? 'INR') === (p.currency || 'INR') ? Math.min(Number(d.zoho.total), Number(p.left)) : Number(p.left))}
+    save={async (p, amount) => { const ok = await run(supabase.rpc('purchase_doc_pay', { p_doc: d.id, p_txn: p.id, p_amount: amount }), 'Payment linked.'); if (ok) onDone(); return ok }} />
+}
+
+/** The sales invoice a purchase belongs to: of the same booking, or any when the purchase has no booking. */
+function SalesPicker({ d, run, onError, onDone }: { d: PurchaseDoc; run: Run; onError: (t: string) => void; onDone: () => void }) {
   const [q, setQ] = useState('')
-  const [rows, setRows] = useState<Payment[] | null>(null)
-  const [pick, setPick] = useState<Payment | null>(null)
-  const [amt, setAmt] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [rows, setRows] = useState<{ id: string; ref: string; kind: string; party: string | null; date: string | null; booking: string | null }[] | null>(null)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => void Promise.resolve(supabase.rpc('purchase_doc_payments', { p_doc: d.id, p_q: q || null })).then(({ data, error }) => {
+    const t = setTimeout(() => void Promise.resolve(supabase.rpc('purchase_doc_sales', { p_doc: d.id, p_q: q || null })).then(({ data, error }) => {
       if (!live) return
-      if (error) onError(error.message); else setRows((data as Payment[]) ?? [])
+      if (error) onError(error.message); else setRows((data as NonNullable<typeof rows>) ?? [])
     }), q ? 300 : 0)
     return () => { live = false; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, d.id])
-  const n = Number(amt)
-  const bad = !(n > 0) || (!!pick && n > Number(pick.left) + 0.005)
   return (
-    <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-3" data-testid="purchase-pay-picker">
-      {pick ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="min-w-0 flex-1 text-heading"><b className="font-semibold">{pick.payee ?? 'Payment'}</b> · {fmtDate(pick.date)}<span className="block text-xs text-muted">{inr(pick.left)} left to match{pick.reference ? ` · ${pick.reference}` : ''}</span></p>
-          <label className="flex items-center gap-2 text-xs text-muted">Amount for this purchase invoice (INR)<input type="number" min="0" step="any" value={amt} onChange={(e) => setAmt(e.target.value)} className={`w-36 text-right tabular-nums ${box}`} /></label>
-          <Button size="sm" disabled={busy || bad} why={bad ? 'Enter an amount up to what is left' : undefined} data-testid="purchase-pay-save" onClick={async () => { setBusy(true); const ok = await run(supabase.rpc('purchase_doc_pay', { p_doc: d.id, p_txn: pick.id, p_amount: n }), 'Payment linked.'); setBusy(false); if (ok) onDone() }}>{busy ? 'Linking…' : 'Link payment'}</Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPick(null)}>Back</Button>
-        </div>
-      ) : (
-        <>
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search payments made by vendor, reference or amount" aria-label="Search Zoho payments" className={`w-full ${box}`} />
-          {rows === null ? <p className="pt-2 text-muted">Looking…</p> : !rows.length ? <p className="pt-2 text-muted">No unmatched payment found. New payments appear after the next Zoho bank sync.</p> : (
-            <ul className="mt-2 max-h-64 divide-y divide-line overflow-y-auto">
-              {rows.map((p) => (
-                <li key={p.id}><button type="button" className="flex w-full flex-wrap items-baseline justify-between gap-x-3 px-1 py-2 text-left hover:bg-hov" onClick={() => { setPick(p); setAmt(String(d.zoho?.total != null && (d.zoho.currency ?? 'INR') === 'INR' ? Math.min(Number(d.zoho.total), Number(p.left)) : p.left)) }}>
-                  <span className="min-w-0"><b className="font-semibold text-heading">{p.payee ?? 'Payment'}</b><span className="block text-xs text-muted">{[fmtDate(p.date), p.reference].filter(Boolean).join(' · ')}</span></span>
-                  <span className="text-right tabular-nums text-heading">{inr(p.amount)}{Number(p.left) < Number(p.amount) - 0.005 && <span className="block text-xs text-muted">{inr(p.left)} left</span>}</span>
-                </button></li>
-              ))}
-            </ul>
-          )}
-        </>
+    <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-3" data-testid="purchase-sales-picker">
+      <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sales invoices by number, customer or booking" aria-label="Search sales invoices" className={`w-full ${box}`} />
+      {rows === null ? <p className="pt-2 text-muted">Looking…</p> : !rows.length ? <p className="pt-2 text-muted">No sales invoice found{d.booking_ref ? ` on ${d.booking_ref}` : ''}.</p> : (
+        <ul className="mt-2 max-h-64 divide-y divide-line overflow-y-auto">
+          {rows.map((r) => <li key={r.id}><button type="button" className="w-full px-1 py-2 text-left hover:bg-hov" onClick={async () => { if (await run(supabase.rpc('purchase_doc_connect', { p_doc: d.id, p_invoice: r.id }), 'Connected.')) onDone() }}>
+            <b className="font-semibold text-heading">{r.ref}</b> · {r.party ?? 'Customer'}<span className="block text-xs text-muted">{[r.kind, r.date && fmtDate(r.date), r.booking ?? 'no booking'].filter(Boolean).join(' · ')}</span>
+          </button></li>)}
+        </ul>
       )}
     </div>
   )

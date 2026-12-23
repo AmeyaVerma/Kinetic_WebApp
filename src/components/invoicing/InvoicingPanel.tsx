@@ -37,6 +37,25 @@ const CHIP: Record<Tab, { text: string; cls: string }> = {
   debit_note: { text: 'DEBIT NOTE', cls: 'bg-was text-wa' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-ers text-er' },
 }
 
+/** Charges as editor lines, matched to the Invoice Items master. */
+export const linesOf = async (charges: PrefillCharge[]): Promise<EditorLine[]> => {
+    const lines: EditorLine[] = []
+    for (const c of charges) {
+      let item: InvoiceItem | null = null
+      if (c.chargeCodeId && /^[0-9a-f-]{36}$/.test(c.chargeCodeId)) {
+        const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').eq('id', c.chargeCodeId).maybeSingle()
+        item = data as InvoiceItem | null
+      }
+      if (!item) {
+        const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).limit(1)
+        item = ((data as InvoiceItem[]) ?? [])[0] ?? null
+      }
+      if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, qty: c.qty ?? 1, ...(c.unit ? { uom: c.unit } : {}) })
+      else lines.push({ key: newKey(), itemId: null, name: c.name, sac: null, narration: '', qty: c.qty ?? 1, uom: c.unit || 'NOS', currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, discount: 0, gstRate: 18, source: 'booking', validTo: null })
+    }
+    return lines
+}
+
 /**
  * The release rule (documents and the Delivery Order go out only when every invoice is paid in Zoho, unless an Admin
  * overrides it with a reason). It is not part of the Invoicing mockup, so it sits on the Documents tab and shows only
@@ -192,23 +211,6 @@ export function InvoicingPanel({
   }, [wanted, rows, editor, sp, setSp])
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
-  const linesOf = async (charges: PrefillCharge[]): Promise<EditorLine[]> => {
-      const lines: EditorLine[] = []
-      for (const c of charges) {
-        let item: InvoiceItem | null = null
-        if (c.chargeCodeId && /^[0-9a-f-]{36}$/.test(c.chargeCodeId)) {
-          const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').eq('id', c.chargeCodeId).maybeSingle()
-          item = data as InvoiceItem | null
-        }
-        if (!item) {
-          const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).limit(1)
-          item = ((data as InvoiceItem[]) ?? [])[0] ?? null
-        }
-        if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, qty: c.qty ?? 1, ...(c.unit ? { uom: c.unit } : {}) })
-        else lines.push({ key: newKey(), itemId: null, name: c.name, sac: null, narration: '', qty: c.qty ?? 1, uom: c.unit || 'NOS', currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, discount: 0, gstRate: 18, source: 'booking', validTo: null })
-      }
-      return lines
-  }
   useEffect(() => {
     if (!pf || pf.lines.length === 0) return
     void linesOf(pf.lines).then((lines) => setEditor({ id: null, docType: 'sales', lines }))

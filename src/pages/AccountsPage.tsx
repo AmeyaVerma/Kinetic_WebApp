@@ -43,6 +43,7 @@ import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
+import { InvoiceFromInvoicing, NewInvoiceButton, PurchasesTab, type OpenInvoice } from '../components/invoicing/InvoicingNew'
 import { useBackState } from '../lib/backState'
 import { approvalStates, type ApprovalState } from '../lib/invoiceApprovals'
 
@@ -75,6 +76,7 @@ type InvoiceRow = {
   is_test: boolean
   due_date?: string | null
   locked_at?: string | null
+  made_in_erp?: boolean
 }
 
 /** Sum of grand totals in each invoice's own currency. Two currencies are never added together. */
@@ -174,6 +176,13 @@ export function AccountsPage() {
   // Redesign screen 17 (RKS): Invoices, Exchange rates, Zoho sync, Deleted.
   const [sp, setSp] = useSearchParams()
   const hubTab = companyKind === 'rks' ? (sp.get('tab') ?? 'invoices') : 'invoices'
+  // 23 Dec (Siddharth): invoices, purchases and notes start here too, with a booking or without one; ?invoice= opens one that has no booking
+  const [opened, setOpened] = useState<OpenInvoice | null>(null)
+  const [addBuy, setAddBuy] = useState(false)
+  const wanted = sp.get('invoice')
+  const canOpenHere = companyKind === 'rks' && rksInvoicing
+  useEffect(() => { if (canOpenHere && wanted) setOpened({ id: wanted, docType: 'sales' }) }, [wanted, canOpenHere])
+  const openHere = (r: InvoiceRow) => canOpenHere && !!r.made_in_erp && !r.booking_id && !r.ff_shipment_id
   const setHubTab = (t: string) => setSp(t === 'invoices' ? {} : { tab: t }, { replace: true })
   const [deletedCount, setDeletedCount] = useState<number | null>(null) // G6: shown on the button
   useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
@@ -194,7 +203,7 @@ export function AccountsPage() {
     let query = supabase
       .from('invoices')
       .select(
-        'id, invoice_no, erp_ref, type, doc_kind, status, invoice_date, party_name, currency, grand_total, total_inr, tax_treatment, zoho_invoice_id, zoho_status, booking_id, ff_shipment_id, is_test, due_date, locked_at',
+        'id, invoice_no, erp_ref, type, doc_kind, status, invoice_date, party_name, currency, grand_total, total_inr, tax_treatment, zoho_invoice_id, zoho_status, booking_id, ff_shipment_id, is_test, due_date, locked_at, made_in_erp',
       )
       .order('invoice_date', { ascending: false })
       .limit(500)
@@ -214,7 +223,7 @@ export function AccountsPage() {
       const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id)) && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setDm(pf.length ? await docsMissingFor(pf) : new Map())
       // SQL 2807: Kinetic invoices (freight jobs and NVOCC bookings) go through the same approvals as RKS
-      setAppr(rksCoOnly || kineticCo ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id))).map((r) => r.id)) : new Map())
+      setAppr(rksCoOnly || kineticCo ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && (!r.booking_id || !!r.ff_shipment_id || kineticCo)).map((r) => r.id)) : new Map())
     }
     setLoading(false)
   }, [activeCompanyId, companyKind, kineticCo, rksCoOnly])
@@ -364,6 +373,7 @@ export function AccountsPage() {
 
   const title = companyKind === 'rks' ? 'Invoicing' : 'Accounts'
   // 20 Dec (page plan): old links to the moved RKS tabs land on their new pages
+  if (opened) return <InvoiceFromInvoicing key={opened.id ?? opened.docType} open={opened} onClose={() => { setOpened(null); if (wanted) { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } void load(true) }} />
   if (rksCoOnly && hubTab === 'deleted') return <Navigate to="/settings?tab=bin" replace />
   return (
     <div className="space-y-5">
@@ -375,6 +385,7 @@ export function AccountsPage() {
             Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
           </>} />
+        {canOpenHere && <NewInvoiceButton onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
         {companyKind !== 'rks' && (
           <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
             <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
@@ -388,6 +399,7 @@ export function AccountsPage() {
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },
+              ...(canOpenHere ? [{ key: 'purchases', label: 'Purchases' }] : []),
               // #101: Receipts and ageing and Payables are tabs of Invoicing, not separate pages
               ...(access.can('acc.ageing.view') ? [{ key: 'ageing', label: 'Receipts and ageing' }] : []),
               ...(access.can('acc.payables.view') ? [{ key: 'payables', label: 'Payables' }] : []),
@@ -401,6 +413,7 @@ export function AccountsPage() {
             active={hubTab}
             onChange={setHubTab}
           />
+          {hubTab === 'purchases' && canOpenHere && <PurchasesTab adding={addBuy} onAdding={setAddBuy} onSales={(id) => setOpened({ id, docType: 'sales' })} />}
           {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
           {/* Final decisions: the "Bank lines to match" card lives on the Receipts and ageing tab. Ameya (20 Dec): working Zoho tools stay where
               they are; only Zoho reports and cards are kept to Finance */}
@@ -497,7 +510,7 @@ export function AccountsPage() {
             <p className="text-sm text-text">{live.length === 0 ? 'No invoices yet.' : 'No invoice matches these filters.'}</p>
             {live.length === 0 && (
               <p className="mx-auto mt-1 max-w-lg text-xs text-muted">
-                An invoice is raised from a booking or shipment, on its Invoicing tab, so it carries the booking, the party and the charge lines with it.
+                {canOpenHere ? 'Press + New to raise one, or raise it from a booking on its Invoicing tab.' : 'An invoice is raised from a booking or shipment, on its Invoicing tab, so it carries the booking, the party and the charge lines with it.'}
               </p>
             )}
           </div>
@@ -507,7 +520,7 @@ export function AccountsPage() {
             {paging.pageRows.map((r) => { const src = sourceOf(r); return (
               <li key={r.id} className="px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
-                  {src ? <Link to={src.invoicePath} className="font-mono text-[13px] font-semibold text-link">{numberShown(r) || '—'}</Link> : <span className="font-mono text-[13px] font-semibold text-text">{numberShown(r) || '—'}</span>}
+                  {src ? <Link to={src.invoicePath} className="font-mono text-[13px] font-semibold text-link">{numberShown(r) || '—'}</Link> : openHere(r) ? <button type="button" className="font-mono text-[13px] font-semibold text-link" onClick={() => setOpened({ id: r.id, docType: 'sales' })}>{numberShown(r) || '—'}</button> : <span className="font-mono text-[13px] font-semibold text-text">{numberShown(r) || '—'}</span>}
                   <Pill tone={TYPE_TONE[typeOf(r)]}>{typeOf(r)}</Pill>
                 </div>
                 <p className="mt-1 truncate text-sm text-text">{r.party_name ?? '—'}</p>
@@ -542,7 +555,7 @@ export function AccountsPage() {
                   return (
                     <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                       <td className="px-5 py-3 font-mono text-xs font-medium">
-                        {src ? <Link to={src.invoicePath} title="Open this invoice and its PDF" className="text-link hover:underline">{num}</Link> : <span className="text-text">{num}</span>}
+                        {src ? <Link to={src.invoicePath} title="Open this invoice and its PDF" className="text-link hover:underline">{num}</Link> : openHere(r) ? <button type="button" title="Open this invoice and its PDF" className="text-link hover:underline" onClick={() => setOpened({ id: r.id, docType: 'sales' })}>{num}</button> : <span className="text-text">{num}</span>}
                         <Pill tone={TYPE_TONE[typeOf(r)]} className="ml-2 align-middle">{typeOf(r)}</Pill>
                         {r.is_test && <span className="ml-2 rounded-badge bg-surface-head px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">test</span>}
                       </td>

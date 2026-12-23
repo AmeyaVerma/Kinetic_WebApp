@@ -54,7 +54,7 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
     setBusy(null)
     if (e) setErr(e); else { setComment(''); onDone('Your comment is added. You can approve or reject once the checkers have approved.') }
   }
-  const openInvoice = () => nav(`/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}`)
+  const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
   const total = <p data-testid="approval-total" className={`font-bold tabular-nums text-text ${full ? 'mt-0.5 text-[18px]' : 'shrink-0 pt-0.5 text-right text-[20px]'}`}><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
   const big = 'min-h-12 flex-1 justify-center !text-[15px] font-semibold'
   return (
@@ -112,7 +112,7 @@ export function ApprovalReview({ r, onClose, onDone, full }: { r: ApprovalReques
             <div className="flex gap-2">
               {r.sent_by_me && r.status === 'Waiting' && <Button variant="secondary" disabled={!!busy} onClick={async () => { setBusy('back'); const e = await takeBack(r.id); setBusy(null); if (e) setErr(e); else onDone(`${r.doc_kind} ${r.ref ?? ''} is taken back.`) }}>Take back</Button>}
               {/* the approvers read the PDF here; only the person who made it goes on to the booking to correct it */}
-              {r.ff_id && r.sent_by_me && <Button variant={toRedo(r) ? 'primary' : 'secondary'} onClick={openInvoice}>Open invoice</Button>}
+              {(r.ff_id || !r.booking) && r.sent_by_me && <Button variant={toRedo(r) ? 'primary' : 'secondary'} onClick={openInvoice}>Open invoice</Button>}
             </div>
           </div>
         )}

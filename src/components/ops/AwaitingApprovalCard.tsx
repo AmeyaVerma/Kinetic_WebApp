@@ -34,7 +34,7 @@ export function AwaitingApprovalCard({ rows, className = '' }: { rows: ApprovalR
   const shown = (rows ?? []).slice(0, 6)
   // Siddharth, 22 Dec: staff get "Invoices yet to be approved"; each opens the invoice itself, as they have no approvals list
   const { admin } = useOpsRole()
-  const to = (r: ApprovalRequest) => admin || !r.ff_id ? `${APPROVALS_PATH}?open=${r.id}` : `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}`
+  const to = (r: ApprovalRequest) => admin || (!r.ff_id && r.booking) ? `${APPROVALS_PATH}?open=${r.id}` : !r.ff_id ? `/accounts?invoice=${r.invoice_id}` : `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}`
   return (
     <Card title={admin ? 'Invoices awaiting approval' : 'Invoices yet to be approved'} className={className} right={admin ? <Link className="ops-link" to={APPROVALS_PATH}>Open</Link> : undefined}>
       <div className="rkc-pad" data-testid="home-awaiting-approval">
