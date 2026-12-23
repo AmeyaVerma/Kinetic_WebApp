@@ -1,0 +1,38 @@
+// Company report for the MD (Siddharth, 23 Dec): stages, routes, money and the 5-day urgent list.
+import assert from 'node:assert/strict'
+import { boxesOf, buildReport, inrShort, monthOf, routesOf, sumInr } from '../../src/lib/companyReport.ts'
+const box = (o = {}) => ({ s: '20GP', dis: null, out: null, cin: null, fin: null, fout: null, drop: null, sail: null, ...o })
+const bk = (id, o = {}) => ({ id, ref: id, type: 'Import', customer: 'ACME LTD', shipper: null, consignee: null, line: 'MSC', line_no: 'L1', pol: 'Mersin', pod: 'Nhava Sheva', fpod: null, inland: false, cfs: null, cha: null, vessel: null, hbl: null, mbl: null,
+  etd: null, eta: null, fpod_eta: null, n: 2, size: '20GP', hold: false, closed: false, closed_on: null, created: '2026-12-08', do_valid: null, actual: null, t: {}, boxes: [], ...o })
+const inv = (id, ff, o = {}) => ({ id, ff, no: id, kind: 'Tax Invoice', party: 'ACME LTD', date: '2026-12-10', due: '2026-12-20', cur: 'INR', total: 1000, inr: 1000, got: 0, got_on: null, paid: false, status: 'Approved', zoho: true, zbal: 0, zst: null, bank: false, buys: 1, ...o })
+const z = (id, no, inr, o = {}) => ({ id, no, ref: null, party: 'ACME LTD', date: '2026-07-01', due: '2026-07-01', cur: 'INR', bal: inr, inr, ff: null, ...o })
+const back = box({ dis: '2026-12-01', out: '2026-12-02', drop: '2026-12-10' })
+const data = {
+  bookings: [
+    bk('pre', { line_no: null, etd: '2026-12-27', eta: '2027-01-20' }), bk('firm', { etd: '2027-01-05' }), bk('sea', { etd: '2026-12-10', eta: '2027-01-08', t: { imp_on_board: '2026-12-10' }, inland: true, fpod: 'ICD TUMB', cfs: 'FEDREX-MSWC' }),
+    bk('byEtd', { etd: '2026-12-20', eta: '2027-01-15' }), bk('byEta', { etd: '2026-11-01', eta: '2026-12-13', cfs: 'FEDREX-MSWC' }),
+    bk('here', { eta: '2026-12-16', cfs: 'FEDREX-MSWC', t: { imp_discharged: '2026-12-16', imp_do_received: '2026-12-20' }, boxes: [box({ dis: '2026-12-16' }), box({ dis: '2026-12-16', out: '2026-12-18' })] }),
+    bk('done', { eta: '2026-12-01', t: { imp_do_release_cha: '2026-12-05' }, boxes: [back, back] }), bk('unpaid', { eta: '2026-12-01', t: { imp_do_release_cha: '2026-12-05' }, boxes: [back, back] }),
+    bk('oneOut', { eta: '2026-12-01', t: { imp_do_release_cha: '2026-12-05' }, boxes: [back, box({ dis: '2026-12-01' })] }), bk('mundra', { pod: 'Mundra', etd: '2027-01-09' }), bk('future', { etd: '2027-01-01', t: { imp_on_board: '2027-01-01' } }),
+    bk('junk', { etd: '2027-01-01', inland: true, fpod: 'other than the Port of Discharge.', pod: 'Hazira' }),
+  ],
+  invoices: [inv('A1', 'done', { paid: true, zbal: 500 }), inv('A2', 'unpaid', { got: 400, buys: 0 }), inv('A3', 'oneOut', { paid: true }), inv('P1', 'here', { kind: 'Proforma', got: 1000 })],
+  zinv: [z('z1', 'OLD-1', 700), z('z2', 'A-2', 600), z('z3', 'K-1', 900, { party: 'KINETIC INTERNATIONAL' })],
+  zbills: [z('b1', 'INMUMPM260088680', 300, { due: '2026-12-25' }), z('b2', 'X-9', 200)],
+  buys: [{ id: 'd1', ff: 'here', kind: 'local', vendor: 'MSC', no: null, file: '7_INMUMPM260088680_1.PDF', at: '2026-12-20', sales: 0, bill: null, paid: false, zb: { id: 'b1', no: 'INMUMPM260088680', status: 'open', inr: 300 } },
+    { id: 'd2', ff: 'here', kind: 'local', vendor: 'MSC', no: 'Q1', file: 'q.pdf', at: '2026-12-20', sales: 1, bill: null, paid: false, zb: null }],
+}
+const r = buildReport(data, '2026-12-23'), s = Object.fromEntries(r.ships.map((x) => [x.id, x]))
+assert.deepEqual(Object.fromEntries(r.ships.map((x) => [x.id, x.stage + (x.byDate ? '*' : '')])), { pre: 'pipeline', firm: 'pipeline', sea: 'ongoing', byEtd: 'ongoing*', byEta: 'arrived*', here: 'arrived', done: 'closed', unpaid: 'arrived', oneOut: 'arrived', mundra: 'pipeline', future: 'pipeline', junk: 'pipeline' })
+assert.equal(s.sea.dest, 'ICD Tumb') // an ICD wins over the CFS name
+assert.equal(s.byEta.dest, 'MSWC CFS (Fedrex)'); assert.equal(s.firm.destKind, 'none'); assert.equal(s.junk.dest, 'Hazira')
+assert.deepEqual(s.here.states, ['pod', 'out']); assert.deepEqual(s.byEta.states, ['noentry', 'noentry']); assert.equal(s.here.blOk, true)
+const ns = routesOf(r.open)[0]; assert.equal(ns.pod, 'Nhava Sheva'); assert.equal(ns.routes[0].kind, 'mswc'); assert.equal(boxesOf(ns.routes[0].ships), 4)
+// ERP balance 600 and the old Zoho invoices; A-2 is the ERP's own A2, so it is not counted twice
+assert.equal(sumInr(r.receivable), 600 + 700 + 900); assert.equal(sumInr(r.receivable.filter((x) => x.sister)), 900); assert.equal(s.unpaid.owed, 600); assert.equal(s.here.owed, 0)
+assert.deepEqual(r.payable.map((p) => [p.no, p.ref, p.days]), [['X-9', '', 175], ['INMUMPM260088680', 'here', -2]]); assert.deepEqual(r.linePending.map((p) => p.id), ['d2'])
+assert.deepEqual(r.gaps.buyNoSale.map((g) => g.id), ['d1']); assert.deepEqual(r.gaps.saleNoBuy.map((g) => g.id), ['A2']); assert.deepEqual(r.gaps.noZoho.map((g) => g.id), ['A1p', 'd1', 'd2'])
+const u = Object.fromEntries(r.urgent.map((x) => [x.key, x.rows.map((y) => y.id)])); assert.deepEqual(u.line, ['pre']); assert.deepEqual(u.pay, ['unpaid']); assert.deepEqual(u.bl, ['byEta']); assert.deepEqual(u.bills, ['b2', 'b1'])
+const m = monthOf(r, '2026-12'); assert.equal(boxesOf(m.imps), 10); assert.equal(boxesOf(m.toCome), 0); assert.equal(m.weeks.reduce((a, w) => a + w.all, 0), 10); assert.equal(boxesOf(monthOf(r, '2027-01').toCome), 6)
+assert.equal(inrShort(13084505), '₹1.31 Cr'); assert.equal(inrShort(7080), '₹7,080')
+console.log('companyReport: ok')

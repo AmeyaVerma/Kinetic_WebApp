@@ -1,3 +1,7 @@
+import { Siren } from 'lucide-react'
+import { boxesOf, type Report } from '../../lib/companyReport'
+import { UrgentList } from './UrgentList'
+import { useCompanyReport } from './useCompanyReport'
 import { useAccess } from '../../lib/access'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, type NavigateFunction } from 'react-router-dom'
@@ -82,6 +86,8 @@ export function RksAdminHome(p: {
   const mineSent = !p.cards.admin && !!awaiting?.some((r) => r.sent_by_me)
   // Siddharth, 23 Dec: line and vendor invoices uploaded with no sales invoice yet; the database gives it only to people who may see purchases
   const toMake = useSalesYetToMake()
+  // Siddharth, 23 Dec: Capt. Khurana's Home reads his Company report: ongoing (sailed) bookings, and what is due in 5 days or late
+  const report = useCompanyReport(simple && !p.kl)
   const makesSales = useAccess().can('acc.invoice.create.use') // Admins and Accounts; others keep the card in its section below
   const invoiceTodo = freightDue === undefined || toApprove === undefined ? undefined : simpleTodo(toApprove ?? 0, []) // late freight invoices stand in their own card below
   const odexDue = useOdexFiling(show('odex'))
@@ -160,7 +166,7 @@ export function RksAdminHome(p: {
       </>}>
       {p.err && <p className="ops-err">{p.err}</p>}
       <InHero>
-        {p.kl ? p.kl.hero : <RksHeroStrip all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
+        {p.kl ? p.kl.hero : <RksHeroStrip ongoing={simple ? report : null} all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
       {mineSent && <MyApprovalsCard rows={awaiting!} />}
       {/* Siddharth, 23 Dec: for Sudarshan, himself, Capt. Khurana and Seema, at the top while a line or vendor invoice has no sales invoice */}
@@ -173,6 +179,7 @@ export function RksAdminHome(p: {
           <div data-testid="home-todo">{simple
             ? <CountList rows={invoiceTodo} empty={toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice waits for you.'} />
             : <CountList rows={todo} empty="Nothing needs you today." />}</div>
+          {!!report?.urgent.length && <div className="border-t border-border"><p className="flex items-center gap-1.5 bg-ers px-5 py-2 text-[13px] font-bold text-er"><Siren size={16} aria-hidden="true" />Urgent: due in 5 days or late</p><UrgentList urgent={report.urgent} /></div>}
         </Card>
         {/* Siddharth, 22 Dec: "add a card after needs you today showing no. of bookings in which line booking no. is pending".
             Same rule as Bookings > Booking pending (lineBookingPending), so the number and the list it opens always match.
@@ -277,7 +284,7 @@ export function RksAdminHome(p: {
  * The Home top strip: open bookings, arriving in the next 15 days, on hold and over free days. Ameya, 21 Dec ("make sure all staff
  * gets this"): the same strip on every RKS Home, Admin and staff, so Arriving counts the same days everywhere.
  */
-export function RksHeroStrip({ live, all, ready, underDetention, below }: { /** every booking, closed ones too, for the month's figures */ all: OpsBooking[] | undefined; live: OpsBooking[] | undefined; ready: boolean; underDetention: number | undefined
+export function RksHeroStrip({ ongoing = null, live, all, ready, underDetention, below }: { /** the MD's Home: bookings that have sailed, in place of Open bookings ("makes no sense to him") and no last-month count */ ongoing?: Report | null; /** every booking, closed ones too, for the month's figures */ all: OpsBooking[] | undefined; live: OpsBooking[] | undefined; ready: boolean; underDetention: number | undefined
   /** Siddharth, 22 Dec: what already stands in a card under the strip on this login; the strip leaves it out, so no figure shows twice. */
   below: { arriving: boolean; freeDays: boolean } }) {
   const today = todayIso()
@@ -289,11 +296,12 @@ export function RksHeroStrip({ live, all, ready, underDetention, below }: { /** 
   const month = useMonthFigures(all)
   return (
     <HeroFigures testId="home-ops-cards" items={[
-      { label: 'Open bookings', value: on ? live!.length : undefined, note: on ? `${imports} imports · ${exports} exports` : undefined, to: '/freight?view=open' },
+      ongoing !== null ? { label: 'Ongoing, sailed', value: ongoing?.ships.filter((s) => s.stage === 'ongoing').length, note: ongoing ? `${boxesOf(ongoing.ships.filter((s) => s.stage === 'ongoing'))} containers on the way` : undefined, to: '/company?tab=ships&stage=ongoing' }
+        : { label: 'Open bookings', value: on ? live!.length : undefined, note: on ? `${imports} imports · ${exports} exports` : undefined, to: '/freight?view=open' },
       ...(below.arriving ? [] : [{ label: 'Arriving, next 15 days', value: on ? arriving : undefined, note: 'imports, by POD ETA', to: '/freight?view=arriving' }]),
       // Siddharth, 23 Dec: volume and new business this month, each with last month beside it
       ...(month === null ? [] : [
-        { label: 'New bookings this month', value: month?.n, note: month ? `${month.lastN} in ${month.lastMonth}` : undefined },
+        { label: 'New bookings this month', value: month?.n, note: ongoing === null && month ? `${month.lastN} in ${month.lastMonth}` : undefined },
         { label: 'TEU this month', value: month?.teu, note: month ? [month.split, `${month.lastTeu} in ${month.lastMonth}`].filter(Boolean).join(' · ') : undefined },
       ]),
       { label: 'On hold', value: on ? hold : undefined, note: 'paused bookings', to: '/freight?view=hold' },
