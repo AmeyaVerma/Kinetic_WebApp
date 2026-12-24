@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { canSetContainerDates } from '../../lib/rbac'
+import { useContainerRights } from '../../lib/containerRights'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
@@ -76,7 +76,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   // 19 Dec: a closed booking (closed_at, no edit window) takes dates only from an Admin (guard_closed_booking); show it read-only with why
   const grant = useClosedDateGrant() // SQL 1991
   const locked = bookingLockedFor(f, String(user?.role) === 'admin') && !grant
-  const canEdit = canSetContainerDates(user?.role) && !f.lcClosed && !locked // 1212: any staff login, no tick
+  const canEdit = useContainerRights().dates && !f.lcClosed && !locked
   const [rows, setRows] = useState<Row[] | null>(null)
   // SQL 1612 (Ameya 19 Dec): a booking whose FPOD is not its POD (Nhava Sheva, then ICD TUMB) records "<FPOD> in" and "<FPOD> out"
   // in place of CFS in and out. Before 1612 is run the containers have no FPOD columns and the CFS columns stay.
@@ -140,7 +140,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                   <tr>
                     <th>Container</th>
                     {cols.map((c) => <th key={c.field}>{c.label}<span className="bk-caption block font-normal normal-case">{rows.filter((r) => r[c.field]).length} of {rows.length}</span></th>)}
-                    <th>EIR</th>
+                    <th>{isRks ? 'More' : 'EIR'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -169,14 +169,14 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                         </td>
                       ))}
                       <td className="whitespace-nowrap py-1.5 align-top">
-                        <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(rows.indexOf(r))}>{r.eir_file ? 'EIR' : 'Add EIR'}</button>
+                        <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(rows.indexOf(r))}>{isRks ? 'Depot, photos' : r.eir_file ? 'EIR' : 'Add EIR'}</button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills the containers that have none; it asks before it replaces a date. Each container can be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills the containers that have none; it asks before it replaces a date. Each container can be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'You can see the dates here. MNR or an Admin changes them.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}

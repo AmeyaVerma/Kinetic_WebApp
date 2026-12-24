@@ -1,0 +1,5 @@
+-- Undo 3345.
+do $u$ declare r record; begin
+  for r in select body from public._functions_before where migration = 3345 loop execute r.body; end loop;
+end $u$;
+delete from public._functions_before where migration = 3345;

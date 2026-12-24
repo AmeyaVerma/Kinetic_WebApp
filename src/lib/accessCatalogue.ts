@@ -135,6 +135,7 @@ U(RB, 'rb.shipment.key_change_request', 'Ask for a change to a key field (party,
 U(RB, 'rb.shipment.cha', 'Pick the CHA on the booking', { r: `mxF:freight&${BW}&tabE:freight`, k: '-' }, 'rb.shipment.view')
 U(RB, 'rb.shipment.add_master', 'Masters: add (needs approval)', { r: `mxF:freight&${BW}&tabE:freight`, k: '-' }, 'rb.shipment.view')
 E(RB, 'rb.container', 'Container info tab (containers, container dates)', { r: 'mx:freight&roles:admin,documentation,ops,sales,finance,management&tabV:containers', k: '-' }, { r: `mxF:freight&${BW}&tabE:containers`, k: '-' })
+U(RB, 'rb.container.repairs', 'Container repairs (cost, who pays, settled)', { r: `mxF:freight&${BW}&tabE:containers`, k: '-' }, 'rb.container.view') // 3342
 E(RB, 'rb.rates', 'Rates tab: customer rate lines', { r: 'mx:freight&fn:can_read_ff&sens:rates_customer', k: '-' }, { r: `${BW}&sensE:rates_customer`, k: '-' })
 E(RB, 'rb.rates.agent', 'Rates tab: agent sell, buy and rebate', { r: 'sens:rates_agent', k: '-' }, { r: 'sensE:rates_agent', k: '-' })
 E(RB, 'rb.rates.profit', 'Rates tab: profit figures', { r: 'sens:rates_profit', k: '-' }, null)

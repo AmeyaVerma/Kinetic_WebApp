@@ -1,3 +1,4 @@
+import { isStandInNo, shownNo } from './containerText'
 import { supabase } from './supabaseClient'
 
 /**
@@ -30,8 +31,8 @@ export async function fillContainerSlots(ffId: string, items: IncomingContainer[
     const i = t ? blanks.findIndex((b) => (b.size_type ?? '').trim() === t) : -1
     const slot = blanks.splice(i >= 0 ? i : 0, blanks.length ? 1 : 0)[0]
     if (slot) {
-      const { error } = await supabase.from('ff_containers').update({ container_no: no, ...(it.extra ?? {}) }).eq('id', slot.id)
-      if (error) return { filled, added, skipped, error: error.message }
+      const bad = await saveContainer(slot.id, { container_no: no, ...(it.extra ?? {}) })
+      if (bad) return { filled, added, skipped, error: bad }
       filled++
     } else {
       toInsert.push({ ff_shipment_id: ffId, container_no: no, ...(t ? { size_type: t } : {}), ...(it.extra ?? {}) })
@@ -52,10 +53,7 @@ export async function fillContainerSlots(ffId: string, items: IncomingContainer[
  * It passes every container check on the server (format, check digit, not twice on a booking or on two open bookings).
  * 0902 turns every stand-in into a real blank (NULL); from then on the screens save NULL straight away.
  */
-const STAND_IN = /^TBAZ9\d{6}$/
-export const isStandInNo = (no: string | null | undefined): boolean => !!no && STAND_IN.test(no.trim().toUpperCase())
-/** The number to show: blank (null) for no number or a stand-in. */
-export const shownNo = (no: string | null | undefined): string | null => (no && no.trim() && !isStandInNo(no) ? no : null)
+export { isStandInNo, shownNo } from './containerText'
 
 const ISO_VALUES = [10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 37, 38]
 export function isoCheckDigit(first10: string): number {
@@ -97,11 +95,15 @@ export async function insertBlankContainers(ffId: string, types: (string | null)
   return last
 }
 
+export const NOT_SAVED = 'Not saved: you do not have access to change containers. Ask an Admin to tick it for you.'
+/** Change one container. The database answers "no rows" without an error to a person who may not write, so an empty answer is a refusal too. */
+export async function saveContainer(id: string, patch: Record<string, unknown>): Promise<string | null> {
+  const { data, error } = await supabase.from('ff_containers').update(patch).eq('id', id).select('id')
+  return error ? error.message : data?.length ? null : NOT_SAVED
+}
+
 /** Clear a typed number back to blank: NULL when the database allows it, else a fresh stand-in. */
 export async function clearContainerNo(id: string): Promise<string | null> {
-  const r = await supabase.from('ff_containers').update({ container_no: null }).eq('id', id)
-  if (!r.error) return null
-  if (!isMissingNullableContainerNo(r.error.message)) return r.error.message
-  const s = await supabase.from('ff_containers').update({ container_no: makeStandInNo() }).eq('id', id)
-  return s.error?.message ?? null
+  const r = await saveContainer(id, { container_no: null })
+  return isMissingNullableContainerNo(r) ? saveContainer(id, { container_no: makeStandInNo() }) : r
 }

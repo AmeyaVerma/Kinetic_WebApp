@@ -5,19 +5,21 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAuthStore } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
 import { cleanContainerNo, containerNoFormatProblem, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import type { FfShipment } from '../../lib/types'
 import { ContainerDateColumns } from './ContainerDateColumns'
-import { clearContainerNo, insertBlankContainers, shownNo } from '../../lib/containerSlots'
+import { clearContainerNo, insertBlankContainers, NOT_SAVED, saveContainer, shownNo } from '../../lib/containerSlots'
+import { useContainerRights } from '../../lib/containerRights'
+import { useCompanyKind } from '../../lib/company'
 import { ContainerExtras } from './ContainerExtras'
 
-type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string; vgm: string }
-const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '', vgm: '' }
-const toDraft = (c: ContainerRow): Draft => ({ container_no: c.container_no ?? '', type: c.size_type ?? '', seal: c.seal_no ?? '', custom: c.custom_seal_no ?? '', packages: c.packages ?? '', net: c.net_weight_kg?.toString() ?? '', gross: c.gross_weight_kg?.toString() ?? '', vgm: c.vgm_kg?.toString() ?? '' })
+type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string; vgm: string; tare: string }
+const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '', vgm: '', tare: '' }
+const toDraft = (c: ContainerRow): Draft => ({ container_no: c.container_no ?? '', type: c.size_type ?? '', seal: c.seal_no ?? '', custom: c.custom_seal_no ?? '', packages: c.packages ?? '', net: c.net_weight_kg?.toString() ?? '', gross: c.gross_weight_kg?.toString() ?? '', vgm: c.vgm_kg?.toString() ?? '', tare: c.tare_kg?.toString() ?? '' })
 
 /**
  * The containers of a booking (spec A11): "Number of containers", then one row per container with Container no., Packages, Net kg and
@@ -48,8 +50,8 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     const size = types.find((t) => t.name === type)?.size ?? (Number(type.trim().slice(0, 2)) || null)
     return size === 20 ? 2500 : size === 40 ? 4000 : null
   }
-  const user = useCurrentUser()
-  const canEdit = ['admin', 'staff', 'ops', 'sales', 'documentation'].includes(String(user?.role))
+  const { edit: canEdit, remove: canRemove, dates: canDates } = useContainerRights()
+  const rks = useCompanyKind() === 'rks'
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [rows, setRows] = useState<ContainerRow[]>([])
   const [editing, setEditing] = useState<string | null>(null)
@@ -146,8 +148,8 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         if (seen.has(no)) { problems.push(`${no} is pasted twice.`); continue }
         seen.add(no)
         if (row.container_no === no) continue
-        const { error } = await supabase.from('ff_containers').update({ container_no: no }).eq('id', row.id)
-        if (error) problems.push(`${no}: ${error.message}`)
+        const bad = await saveContainer(row.id, { container_no: no })
+        if (bad) problems.push(`${no}: ${bad}`)
         else saved++
       }
     } finally {
@@ -169,8 +171,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   }
 
   const setType = async (c: ContainerRow, type: string) => {
-    const { error } = await supabase.from('ff_containers').update({ size_type: type || null }).eq('id', c.id)
-    setMsg(error ? error.message : '')
+    setMsg(await saveContainer(c.id, { size_type: type || null }) ?? '')
     await load()
     await fetchFfShipments()
   }
@@ -202,15 +203,17 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     if (net != null) { const p = netWeightProblem(net); if (p) { setMsg(p); return } }
     const gross = draft.gross.trim() ? Number(draft.gross) : null
     if (gross != null && (!Number.isFinite(gross) || gross <= 0)) { setMsg('Gross weight must be a number above 0.'); return }
+    const tareKg = draft.tare.trim() ? Number(draft.tare) : null
+    if (tareKg != null && (!Number.isFinite(tareKg) || tareKg <= 0)) { setMsg('Tare weight must be a number above 0.'); return }
     // 7 Dec (Phase 11): VGM is gross + tare for 20' and 40' (the server computes it); any other size is typed.
     const tare = tareFor(draft.type)
     const vgm = tare != null ? (gross != null ? gross + tare : null) : (draft.vgm.trim() ? Number(draft.vgm) : null)
     if (vgm != null && (!Number.isFinite(vgm) || vgm <= 0)) { setMsg('VGM must be a number above 0.'); return }
     const before = rows.find((r) => r.id === editing)
     // a blank number is left as it is stored (blank, or the stand-in until 0902); a number that is cleared goes back to blank below
-    const row = { ...(typedNo ? { container_no: typedNo } : {}), size_type: draft.type.trim() || null, seal_no: draft.seal.trim() || null, custom_seal_no: draft.custom.trim() || null, packages: draft.packages.trim() || null, net_weight_kg: net, gross_weight_kg: gross, vgm_kg: vgm }
-    const { error } = await supabase.from('ff_containers').update(row).eq('id', editing)
-    if (error) { setMsg(error.message); return }
+    const row = { ...(typedNo ? { container_no: typedNo } : {}), size_type: draft.type.trim() || null, seal_no: draft.seal.trim() || null, custom_seal_no: draft.custom.trim() || null, packages: draft.packages.trim() || null, net_weight_kg: net, gross_weight_kg: gross, vgm_kg: vgm, ...(rks ? { tare_kg: tareKg } : {}) }
+    const bad = await saveContainer(editing, row)
+    if (bad) { setMsg(bad); return }
     if (!typedNo && before?.container_no) { const e = await clearContainerNo(editing); if (e) { setMsg(e); return } }
     if (typedNo) await checkElsewhere(typedNo); else setNote('')
     setEditing(null)
@@ -221,7 +224,8 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   // removing a container lowers the number of containers by one, so the two stay equal (the number never drops below 1)
   const remove = async (id: string) => {
     if (motionOn()) { setLeaving(id); await new Promise((r) => window.setTimeout(r, 200)) }
-    const { error } = await supabase.from('ff_containers').delete().eq('id', id)
+    const { data: gone, error: delErr } = await supabase.from('ff_containers').delete().eq('id', id).select('id')
+    const error = delErr ?? (gone?.length ? null : { message: NOT_SAVED })
     if (!error && shipment.dbId && rows.length - 1 >= 1 && limit === rows.length) {
       const r = await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length - 1) }).eq('id', shipment.dbId)
       setMsg(r.error ? r.error.message : '')
@@ -260,10 +264,12 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
       {!imp && <td className="px-2 py-2"><TextInput value={draft.custom} onChange={(e) => setDraft((d) => ({ ...d, custom: e.target.value }))} /></td>}
       <td className="px-2 py-2"><TextInput value={draft.packages} onChange={(e) => setDraft((d) => ({ ...d, packages: e.target.value }))} placeholder="1,515" /></td>
       <td className="px-2 py-2">
-        <TextInput type="number" value={draft.net} onChange={(e) => setDraft((d) => ({ ...d, net: e.target.value }))} />
+        <TextInput type="number" aria-label="Net kg" value={draft.net} onChange={(e) => setDraft((d) => ({ ...d, net: e.target.value }))} />
+        {rks && <label className="mt-1 block text-[11px] text-muted">Tare kg (empty container)<TextInput type="number" value={draft.tare} onChange={(e) => setDraft((d) => ({ ...d, tare: e.target.value }))} /></label>}
         {netWarn && <p className="mt-1 text-[10px] text-wa">{netWarn}</p>}
       </td>
-      <td className="px-2 py-2"><TextInput type="number" value={draft.gross} onChange={(e) => setDraft((d) => ({ ...d, gross: e.target.value }))} /></td>
+      <td className="px-2 py-2"><TextInput type="number" value={draft.gross} onChange={(e) => setDraft((d) => ({ ...d, gross: e.target.value }))} />
+        {rks && Number(draft.net) > 0 && Number(draft.tare) > 0 && Number(draft.gross) !== Number(draft.net) + Number(draft.tare) && <p className="mt-1 text-[11px] text-muted">Net + tare = {(Number(draft.net) + Number(draft.tare)).toLocaleString()} kg</p>}</td>
       {!imp && <td className="px-2 py-2">
         {draftTare != null
           ? <p className="px-1 font-mono text-xs" title={`Gross + ${draftTare.toLocaleString()} kg`}>{draft.gross ? (Number(draft.gross) + draftTare).toLocaleString() : '—'}</p>
@@ -316,7 +322,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
           </div>
         )}
       </div>
-      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type and remove one with its bin. To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</p>}
+      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : '; an Admin removes one'}. To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</p>}
       <div className="overflow-x-auto rounded-card border border-line">
         <table className="w-full min-w-[48rem] text-left text-sm">
           <thead>
@@ -353,8 +359,8 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
                 <td className="px-2 py-2 text-right whitespace-nowrap">
                   {canEdit && editing === null && (
                     <>
-                      <button type="button" onClick={() => startEdit(c)} className="mr-2 text-muted hover:text-heading" title="Edit"><Pencil size={13} /></button>
-                      <button type="button" onClick={() => void remove(c.id)} className="text-muted hover:text-accent-coral" title="Remove"><Trash2 size={13} /></button>
+                      <button type="button" onClick={() => startEdit(c)} className="mr-2 text-muted hover:text-heading" title="Edit" aria-label="Edit container"><Pencil size={13} /></button>
+                      {canRemove && <button type="button" onClick={() => void remove(c.id)} className="text-muted hover:text-accent-coral" title="Remove" aria-label="Remove container"><Trash2 size={13} /></button>}
                     </>
                   )}
                 </td>
@@ -374,8 +380,8 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
       {totalWarn.length > 0 && <p className="text-xs text-wa" role="alert">The container totals don't match the booking: {totalWarn.join('; ')}.</p>}
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
-      {rows.length > 0 && !hideDates && <ContainerDateColumns shipment={shipment} canEdit={canEdit} />}
-      {rows.length > 0 && <ContainerExtras shipment={shipment} rows={rows} canEdit={canEdit} />}
+      {rows.length > 0 && !hideDates && <ContainerDateColumns shipment={shipment} canEdit={canDates} />}
+      {rows.length > 0 && <ContainerExtras shipment={shipment} rows={rows} canEdit={canEdit} special={rks} />}
     </div>
   )
 }

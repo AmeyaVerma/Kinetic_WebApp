@@ -123,3 +123,5 @@ html[data-tenant='rks'] .rkc-meter-fill { display: block; height: 100%; border-r
   html[data-tenant='rks'] .bkj-has-odex.rkc-aside-many .bkj-odex { grid-column: 1 / -1; border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
   html[data-tenant='rks'] .bkj-has-odex.rkc-aside-many .bkj-odex-list { columns: 2; column-gap: 16px; }
 }
+/* MNR (24 Dec): a route with the job orders beside it and no counts of its own */
+html[data-tenant='rks'] .bkj.rkc-route-only.bkj-has-odex.rkc-aside-many.rkc-aside-many { grid-template-columns: minmax(0, 1fr); }

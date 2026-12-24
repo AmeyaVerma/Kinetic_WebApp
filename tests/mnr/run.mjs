@@ -1,7 +1,7 @@
 // rksMnr.ts imports modules without file extensions, so the test is bundled first and the bundle is run.
 import { execSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
-for (const name of ['mnr', 'simpleView']) {
+for (const name of ['mnr', 'dates', 'simpleView']) {
   const out = `tests/mnr/_${name}.bundle.cjs`
   try {
     execSync(`npx rolldown tests/mnr/${name}.test.mjs --format cjs --platform node --file ${out}`, { stdio: 'pipe' })

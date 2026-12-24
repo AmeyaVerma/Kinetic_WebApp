@@ -4,7 +4,7 @@ import { blankStandIns } from '../../lib/containerSlots'
 import { CalendarDays, Check } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
-import { canSetContainerDates } from '../../lib/rbac'
+import { useContainerRights } from '../../lib/containerRights'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useFfKind, useRksLook } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
@@ -58,7 +58,7 @@ interface Tick {
   source?: string | null; source_file?: string | null
 }
 interface Pay { invoices: number; total: number; received: number; balance: number; state: string }
-interface FreeDays { free_days: number; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null; from?: 'POD' | 'FPOD'; ends_on?: string }
+interface FreeDays { free_days: number | null; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null; from?: 'POD' | 'FPOD'; ends_on?: string }
 
 /**
  * 12 Lifecycle (T3). This booking's own list (import 27 / export 25, no stuffing or SI on an import), in three groups, each step with
@@ -71,11 +71,11 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
   const canUntick = access.can('rb.lifecycle.untick.use')
-  // 1212: container dates need no tick, only a staff login (the step itself still ticks by itself once every container has its date)
-  const me = useCurrentUser()
+  // container dates: who may set them is in lib/containerRights (the step itself still ticks by itself once every container has its date)
+  const me = useCurrentUser(), rights = useContainerRights()
   // 19 Dec: a closed booking takes container dates only from an Admin (guard_closed_booking), so the grid is read-only for anyone else
   const dateGrant = useClosedDateGrant() // SQL 1991
-  const canDates = canSetContainerDates(me?.role) && !f.lcClosed && (dateGrant || !bookingLockedFor(f, String(me?.role) === 'admin'))
+  const canDates = rights.dates && !f.lcClosed && (dateGrant || !bookingLockedFor(f, String(me?.role) === 'admin'))
   // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed.
   // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
   const rks = useFfKind() === 'rks'
@@ -287,7 +287,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
       >
         {free?.started && (
           <p className={`mt-2 text-[12px] ${free.over ? 'bk-danger font-semibold' : free.warn ? 'bk-warning font-semibold' : 'bk-muted'}`}>
-            Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}
+            {free.free_days == null ? `Last day to return the empties ${bkDate(free.ends_on)}${free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} ${Math.abs(free.left ?? 0) === 1 ? 'day' : 'days'} over` : `, ${free.left} ${free.left === 1 ? 'day' : 'days'} left`}` : <>Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}</>}
           </p>
         )}
         {/* final decisions 14 Dec: the help line "Each step has a date and a tick..." is gone */}

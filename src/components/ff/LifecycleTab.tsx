@@ -2,7 +2,7 @@ import { useFfKind } from '../../lib/company'
 import { blankStandIns } from '../../lib/containerSlots'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
-import { canSetContainerDates } from '../../lib/rbac'
+import { useContainerRights } from '../../lib/containerRights'
 import { Check, Circle, FileText } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
@@ -52,7 +52,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const access = useAccess()
   const canTick = access.can('rb.lifecycle.use')
   // 1212: container dates need no tick, only a staff login
-  const canDates = canSetContainerDates(user?.role) && !shipment.lcClosed
+  const canDates = useContainerRights().dates && !shipment.lcClosed
   const canUntick = access.can('rb.lifecycle.untick.use')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [steps, setSteps] = useState<Step[]>([])
@@ -224,7 +224,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
               : undefined
           }
         />
-        {free?.started && (
+        {free?.started && free.free_days != null && (
           <p className={`mt-1 text-xs ${free.over ? 'font-semibold text-accent-coral' : free.warn ? 'font-semibold text-wa' : 'text-muted'}`}>
             Free days: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? ` · ${Math.abs(free.left ?? 0)} day(s) over, detention is running` : ` · ${free.left} left`}
           </p>

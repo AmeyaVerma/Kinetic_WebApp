@@ -10,7 +10,7 @@ import { containerFillOps, containersOnBoth, ctypeCode, type BoxRow } from './bl
 
 export { sameCType }
 import type { BlRead } from './blParse'
-import { shownNo } from './containerSlots'
+import { saveContainer, shownNo } from './containerSlots'
 
 export const NEEDS_1140 = 'The BL check rules can be changed once the database update for them (SQL 1140) is applied. Until then the default rules are used.'
 
@@ -50,8 +50,8 @@ export async function fillContainersFromBls(ffId: string, first: BlRead, second:
   for (const op of containerFillOps(rows, on.both)) {
     const isNew = op.kind === 'insert' || !rows.find((r) => r.id === op.id)?.container_no
     if (!dryRun) {
-      const r = op.kind === 'insert' ? await supabase.from('ff_containers').insert({ ff_shipment_id: ffId, ...op.fill }) : await supabase.from('ff_containers').update(op.patch).eq('id', op.id)
-      if (r.error) return { ...out, error: r.error.message }
+      const bad = op.kind === 'insert' ? (await supabase.from('ff_containers').insert({ ff_shipment_id: ffId, ...op.fill })).error?.message : await saveContainer(op.id, op.patch as Record<string, unknown>)
+      if (bad) return { ...out, error: bad }
     }
     ;(isNew ? out.filled : out.updated).push(op.no)
   }

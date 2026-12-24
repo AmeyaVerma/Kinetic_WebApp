@@ -122,11 +122,11 @@ function RouteCard({ f }: { f: FfShipment }) {
   const lineUrl = useLineTracking()(f.lineName, f.mblNo)
   const [free, setFree] = useState<FreeDaysRow | null>(null)
   useEffect(() => {
-    if (!f.dbId || f.freeDays == null) { setFree(null); return }
+    if (!f.dbId || (f.freeDays == null && !f.doValidUpto)) { setFree(null); return }
     let live = true
     void supabase.rpc('ff_free_days', { p_ff: f.dbId }).then(({ data, error }) => { if (live) setFree(error ? null : (data as FreeDaysRow | null)) })
     return () => { live = false }
-  }, [f.dbId, f.freeDays])
+  }, [f.dbId, f.freeDays, f.doValidUpto])
   return (
     <BkCard title="Route and vessel">
       <div className="grid grid-cols-2 gap-3">
@@ -154,7 +154,7 @@ function RouteCard({ f }: { f: FfShipment }) {
   )
 }
 
-interface FreeDaysRow { free_days: number; started: boolean; start?: string; end?: string | null; left?: number; ends_on?: string }
+interface FreeDaysRow { free_days: number | null; started: boolean; start?: string | null; end?: string | null; left?: number; ends_on?: string }
 
 const fpodDiffers = (f: FfShipment) => fpodDiffersFrom(f.fpod, f.destination, f.fpodPortId, f.destinationPortId)
 
@@ -165,7 +165,7 @@ const addDays = (iso: string, n: number) => { const d = new Date(`${iso.slice(0,
  * Once started, the arrival day is day 1 (Siddharth, 23 Dec; SQL 2900); before that it is worked out from POD ETA (or FPOD ETA) and marked planned.
  */
 function freeDaysText(f: FfShipment, free: FreeDaysRow | null): string {
-  if (f.freeDays == null) return ''
+  if (f.freeDays == null) return free?.ends_on ? `Not set. Last day to return ${bkDate(free.ends_on)}, from the DO` : ''
   const n = Number(f.freeDays)
   if (f.bookingType !== 'Import') return String(n)
   if (free?.started && free.start) return `${n}, end on ${bkDate(free.ends_on ?? addDays(free.start, n - 1))}`
