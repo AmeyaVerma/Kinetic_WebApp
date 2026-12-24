@@ -54,6 +54,16 @@ export function containerBreakdown(o: ContainerSource): string {
   return count ? `${count} ${TYPE_NOT_SET}` : ''
 }
 
+/** The short form his invoices list uses (Siddharth, 24 Dec): "15X20", or "2X20 + 1X40" when sizes are mixed. Sizes only, no type; a count with no size is just the count. */
+export function containerShort(o: ContainerSource): string {
+  const feet = (v: unknown) => /(\d{2})/.exec(String(v ?? ''))?.[1] ?? ''
+  const typed = (o.types ?? []).filter((x) => x && x.n > 0 && feet(x.t)), n = typed.reduce((a, x) => a + x.n, 0), count = Math.max(lead(o.count), n)
+  const by = new Map<string, number>()
+  for (const x of typed) by.set(feet(x.t), (by.get(feet(x.t)) ?? 0) + x.n)
+  if (count > n) { const f = feet(o.size) || feet(o.type); by.set(f, (by.get(f) ?? 0) + count - n) }
+  return [...by].sort(([a], [b]) => (a || '99').localeCompare(b || '99')).map(([f, k]) => (f ? `${k}X${f}` : String(k))).join(' + ')
+}
+
 /** Sum of the container counts, for totals that stay plain numbers. */
 export const containerCount = (v: unknown): number => lead(v)
 
