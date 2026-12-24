@@ -6,16 +6,18 @@ import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import { useFinanceFilters } from './financeFilters'
 import { useFinanceAccess } from './financeAccess'
-import { FeedView, FinTable, RuleNote, splitLabel, useFeed, type FinCol } from './ui'
+import { ageColors, FeedView, FinTable, RuleNote, splitLabel, useFeed, type FinCol } from './ui'
 import { BillBookingCell, useBillLinks, type BillLinks } from './BillBookingLink'
-import { ALL_FROM, ALL_TO, staffAp, staffAr, staffReceipts, zohoLate } from './staffFinanceApi'
+import { ALL_FROM, ALL_TO, staffAp, staffAr, staffArWithGroup, staffReceipts, zohoLate } from './staffFinanceApi'
 import { useSimpleView } from '../../../lib/simpleView'
+import { useCompanyKind } from '../../../lib/company'
+import { OWED_WORD } from '../../../lib/companyReport'
 import { ZohoLateCard } from './ZohoLateCard'
 import { ZohoOpenCard } from './ZohoOpenCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { bankToMatch } from './bankToMatch'
 import {
-  AGE_BUCKETS, ageing, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
+  AGE_BUCKETS, ageing, arParts, isGroupCompany, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
   STAFF_REPORTS, type AgeBucket, type Ageing, type ApDoc, type ArDoc, type PartyBalance, type Receipt,
 } from './staffFinanceCalc'
 
@@ -27,7 +29,6 @@ import {
  * (debtors, creditors) are shown to staff. The page is open to Admins and to the staff an Admin ticks (Ameya: him and Sudarshan).
  */
 
-const AGE_COLORS = ['var(--viz-3)', 'var(--viz-1)', 'var(--viz-5)', 'var(--viz-6)', 'var(--viz-8)']
 const splitOf = <T,>(rows: T[], get: (r: T) => { currency: string; amount: number }) =>
   rows.reduce<Record<string, number>>((o, r) => { const g = get(r); o[g.currency] = (o[g.currency] ?? 0) + g.amount; return o }, {})
 
@@ -41,7 +42,7 @@ export function KpiCard({ label, value, sub, color, onOpen, tone, active }: { la
 
 /** Open balances by age as one bar; each part, and each chip under it, filters the list. */
 export function AgeStrip({ data, active, onPick, money = true }: { data: Ageing[]; active?: AgeBucket | 'overdue' | null; onPick?: (b: AgeBucket | 'overdue' | null) => void; money?: boolean }) {
-  const total = data.reduce((s, d) => s + (money ? d.inr : d.count), 0)
+  const total = data.reduce((s, d) => s + (money ? d.inr : d.count), 0), AGE_COLORS = ageColors(useCompanyKind())
   return (
     <div className="space-y-2.5">
       <div className="m-scale-x flex h-3.5 w-full overflow-hidden rounded-full bg-surface-head">
@@ -178,7 +179,7 @@ export function FinanceOverview() {
   // 2100 (Ameya, 19 Dec): invoices and purchases not booked in Zoho within 15 days or the same month
   const late = useFeed(() => (seeSales || seeBuy ? zohoLate() : none), [seeSales, seeBuy])
   const simple = useSimpleView() // 22 Dec: no Zoho or bank matching work on the MD's Overview
-  const seeBank = a.see('fin.bank') && !simple
+  const seeBank = a.see('fin.bank') && !simple, rks = useCompanyKind() === 'rks'
   const [bank, setBank] = useState<{ lines: number; accounts: number } | null | undefined>(undefined)
   useEffect(() => { if (!seeBank) return; let live = true; void bankToMatch(a.full).then((r) => { if (live) setBank(r) }); return () => { live = false } }, [seeBank, a.full])
   const ready = <T,>(x: { state: string; data?: T } | undefined): T | null => (x?.state === 'ready' ? (x as { data: T }).data : null)
@@ -212,7 +213,7 @@ export function FinanceOverview() {
         </div>
         <div className="relative mt-5 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {seeAr && <BandFigure big label="Customers owe us" value={ar ? inrShort(sum(ar.map((r) => r.balance_inr))) : dots}
-            sub={ar ? `${ar.length} open invoices · ${debtors?.length ?? 0} customers` : undefined} onOpen={() => go('/finance/receivables')} />}
+            sub={ar ? `${ar.length} open invoices · ${debtors?.length ?? 0} customers${rks && ar.some((r) => r.doc_kind === 'Proforma') ? ', unpaid proformas included' : ''}` : undefined} onOpen={() => go('/finance/receivables')} />}
           {seeAp && <BandFigure big label="We owe vendors" value={ap ? inrShort(sum(ap.map((r) => r.balance_inr))) : dots}
             sub={ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go('/finance/payables')} />}
           {seeAr && <BandFigure label={`Collected, ${periodWord}`} value={collectedText}
@@ -330,12 +331,15 @@ export function StaffReceivables() {
   const lp = useListParams()
   const open = useOpenDoc()
   const [q, setQ] = useState('')
-  const feed = useFeed(() => staffAr('open', ALL_FROM, ALL_TO), [])
+  const rks = useCompanyKind() === 'rks'
+  const feed = useFeed(() => staffArWithGroup(), [])
   const view = lp.view === 'invoice' ? 'invoice' : 'customer'
   return (
     <div className="space-y-4" data-testid="finance-staff-receivables">
       <FeedView feed={feed}>
-        {(rows) => {
+        {(all) => {
+          // F62: the group companies stand under the parts, never in the total
+          const group = rks ? all.filter((r) => isGroupCompany(r.party)) : [], rows = group.length ? all.filter((r) => !isGroupCompany(r.party)) : all
           const list = rows.filter((r) => (!lp.party || r.party === lp.party) && inAge(daysLate(r.due_date, r.doc_date, f.today), lp.age) && matches(q, r.number, r.party, r.booking_ref))
           const age = ageing(rows.filter((r) => !lp.party || r.party === lp.party), (r) => ({ due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today)
           const parties = byParty(list, (r) => ({ party: r.party, due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today)
@@ -347,6 +351,7 @@ export function StaffReceivables() {
                 <KpiCard label="Overdue" color={VIZ[7]} tone="bad" value={inrShort(age.slice(1).reduce((s, x) => s + x.inr, 0))} sub="Press to show only these" active={lp.age === 'overdue'} onOpen={() => lp.set('age', lp.age === 'overdue' ? null : 'overdue')} />
                 <KpiCard label="Over 90 days" color={VIZ[6]} value={inrShort(age[4].inr)} sub={`${age[4].count} invoices`} active={lp.age === 'Over 90 days'} onOpen={() => lp.set('age', lp.age === 'Over 90 days' ? null : 'Over 90 days')} />
               </div>
+              {rks && <OwedPartsLine rows={list} group={lp.age || lp.party || q ? [] : group} />}
               <Panel title="Ageing" right={<span className="text-[11px] text-text-muted">Click a part to filter</span>}><AgeStrip data={age} active={lp.age} onPick={(b) => lp.set('age', b)} /></Panel>
               <div className="flex flex-wrap items-center gap-2">
                 <Seg value={view} options={[['customer', 'By customer'], ['invoice', 'By invoice']]} onChange={(v) => lp.set('view', v === 'customer' ? null : v)} />
@@ -364,6 +369,19 @@ export function StaffReceivables() {
         }}
       </FeedView>
     </div>
+  )
+}
+
+/** What the open balance is made of, in the words Home and the Company report use. */
+function OwedPartsLine({ rows, group }: { rows: ArDoc[]; group: ArDoc[] }) {
+  const parts = arParts(rows)
+  if (!parts.length && !group.length) return null
+  return (
+    <dl className="grid gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-4 py-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="owed-parts">
+      {[...parts.map((p) => ({ label: OWED_WORD[p.key], n: p.n, inr: p.inr, out: false })), ...(group.length ? [{ label: OWED_WORD.group, n: group.length, inr: group.reduce((a, r) => a + r.balance_inr, 0), out: true }] : [])].map((p) => (
+        <div key={p.label} className={`min-w-0 ${p.out ? 'text-text-muted' : 'text-text'}`}><dt className="text-[12px] text-text-muted">{p.label}</dt><dd className="text-[15px] font-semibold tabular-nums">{inrShort(p.inr)} <span className="text-[12px] font-normal text-text-muted">{p.n} {p.n === 1 ? 'invoice' : 'invoices'}</span></dd></div>
+      ))}
+    </dl>
   )
 }
 

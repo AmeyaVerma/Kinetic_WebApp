@@ -27,6 +27,14 @@ export function useFeed<T>(run: () => Promise<Feed<T>>, deps: unknown[]): Feed<T
   return feed
 }
 
+/** F57: how RKS works out profit, in the words of the Company report; the other companies keep their own note. */
+export const RKS_PROFIT_RULE = 'Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Without GST, proformas included. A booking with something missing shows "Not complete" and is not counted.'
+
+/** F163: how late an amount is, from not due to over 90 days: blue, then warmer with age. Kinetic keeps its colours. */
+const AGE_RKS = ['var(--viz-1)', 'color-mix(in srgb, var(--viz-4) 45%, var(--surface))', 'var(--viz-4)', 'var(--viz-2)', 'var(--viz-8)']
+const AGE_OTHER = ['var(--viz-3)', 'var(--viz-1)', 'var(--viz-5)', 'var(--viz-6)', 'var(--viz-8)']
+export const ageColors = (kind: string): string[] => (kind === 'rks' ? AGE_RKS : AGE_OTHER)
+
 /** What a feed shows when it has no data: the engine or Zoho is not there yet, another company, or an error. */
 export function FeedNote({ feed, compact = false }: { feed: Feed<unknown> | undefined; compact?: boolean }) {
   if (feed?.state === 'ready') return null
@@ -95,12 +103,16 @@ export const fmtUsd = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
 /** An engine amount: the INR (or USD) total, with the USD part beside it and a flag for lines with no rate. */
 export function MoneyText({ m, showIn, profit, count }: { m: Money | null | undefined; showIn: ShowIn; profit?: boolean; /** RKS animation 49: the figure counts up from 0 (header tiles only) */ count?: boolean }) {
   if (!m) return <span className="text-text-muted">—</span>
+  // F57 (RKS): a profit with something missing is never shown as a number
+  if (profit && m.open && !m.on) return <span className="whitespace-nowrap text-[12.5px] font-normal text-text-muted" title={m.missing ? `Missing: ${m.missing}` : undefined}>Not complete{!m.missing && m.open > 1 ? ` (${m.open})` : ''}</span>
+  if (profit && m.on === 0) return <span className="text-text-muted">—</span>
   return (
     <span className="whitespace-nowrap">
       {/* A profit, GP or margin amount: green above 0, red at 0 or below (lib/profitTone). Any other amount: red only below 0. */}
       <span className={profit ? profitTone(showIn === 'USD' ? m.usd : m.inr) : m.inr < 0 ? 'text-danger' : ''}>{count ? <CountUp value={showIn === 'USD' ? fmtUsd(m.usd) : fmtInr(m.inr)} /> : showIn === 'USD' ? fmtUsd(m.usd) : fmtInr(m.inr)}</span>
       {showIn === 'INR' && m.usdPart !== 0 && <span className="ml-1 text-[11px] text-text-muted">incl. {fmtUsd(m.usdPart)}</span>}
       {m.noRate > 0 && <span className="ml-1 rounded bg-surface-head px-1 text-[10px] text-danger" title="Lines left out because that day has no exchange rate">{m.noRate} no rate</span>}
+      {profit && !!m.open && <span className="ml-1.5 text-[11px] font-normal text-text-muted" title="Bookings where a line invoice, a sales invoice or the freight terms are missing">{m.open} not complete</span>}
     </span>
   )
 }

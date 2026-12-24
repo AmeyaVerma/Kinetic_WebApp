@@ -1,6 +1,8 @@
 import { supabase } from '../../../lib/supabaseClient'
 import type { Feed } from './financeApi'
-import type { ApDoc, ArDoc, Receipt } from './staffFinanceCalc'
+import { isGroupCompany, type ApDoc, type ArDoc, type Receipt } from './staffFinanceCalc'
+import { useAuthStore } from '../../../store/useAuthStore'
+import { companyKindOf } from '../../../lib/companyKind'
 
 /**
  * RKS staff Finance reads (SQL 1980). Every list comes from a server function that checks the person's Finance box and leaves out
@@ -52,6 +54,13 @@ const toReceipt = (r: Rec): Receipt => ({
 /** 'period' = sales register for the dates; 'open' = everything customers still owe (dates ignored). */
 export async function staffAr(mode: 'period' | 'open', from: string, to: string): Promise<Feed<ArDoc[]>> {
   const r = await rows('fin_staff_ar', { p_mode: mode, p_from: from, p_to: to })
+  // F62: at RKS what Kinetic and Fedrex owe is never part of what customers owe; Receivables names it apart (staffArWithGroup)
+  return r.error ? fail(r.error) : ok((r.data ?? []).map(toAr).filter((x) => mode === 'period' || !isRks() || !isGroupCompany(x.party)))
+}
+const isRks = () => { const s = useAuthStore.getState(); return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks' }
+/** Everything still owed, the group companies too. */
+export async function staffArWithGroup(): Promise<Feed<ArDoc[]>> {
+  const r = await rows('fin_staff_ar', { p_mode: 'open', p_from: ALL_FROM, p_to: ALL_TO })
   return r.error ? fail(r.error) : ok((r.data ?? []).map(toAr))
 }
 /** 'period' = purchase register (Zoho bills) for the dates; 'open' = what is owed to vendors. */

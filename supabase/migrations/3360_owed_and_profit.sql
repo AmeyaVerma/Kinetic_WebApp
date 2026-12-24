@@ -88,14 +88,14 @@ create function public._purchase_read_bill(d public.sales_purchase_docs) returns
     from (select case coalesce(d.inv_currency, 'INR') when 'INR' then 1 else (select r.rate_inr from public.fx_rates r where r.tenant_id = d.tenant_id and r.currency = d.inv_currency order by r.rate_date desc limit 1) end fx) q
    where q.fx is not null and d.inv_total > 0 $$;
 
--- the same line invoice filed again on the same booking: the copy that is linked, read or older stays, the others are named here
+-- the same line invoice filed again on the same booking (the same number, or the same file name with a number in it): the copy that is linked, read or older stays, the others are named here
 create function public._purchase_copies(p_tenant uuid) returns table(doc_id uuid, same_as uuid) language sql stable security definer set search_path to 'public' as $$
   with d as (
-    select p.id, coalesce(p.ff_shipment_id, p.booking_id) bk, lower(trim(p.file_name)) f, upper(regexp_replace(coalesce(p.file_name, ''), '[^A-Za-z0-9]', '', 'g')) fk, nullif(upper(regexp_replace(coalesce(p.vendor_invoice_no, ''), '[^A-Za-z0-9]', '', 'g')), '') no,
+    select p.id, coalesce(p.ff_shipment_id, p.booking_id) bk, right(upper(regexp_replace(coalesce(p.file_name, ''), '[^A-Za-z0-9]', '', 'g')), 60) fk, nullif(upper(regexp_replace(coalesce(p.vendor_invoice_no, ''), '[^A-Za-z0-9]', '', 'g')), '') no,
            row_number() over (order by (p.zoho_bill_id is not null or exists (select 1 from public.sales_purchase_links l where l.doc_id = p.id) or exists (select 1 from public.bank_txn_links b where b.purchase_doc_id = p.id and b.removed_at is null)) desc,
                                       (p.inv_total is not null) desc, p.created_at, p.id) rn
       from public.sales_purchase_docs p where p.tenant_id = p_tenant and p.removed_at is null and p.confirmed_at is not null and coalesce(p.ff_shipment_id, p.booking_id) is not null)
-  select distinct on (a.id) a.id, b.id from d a join d b on b.bk = a.bk and b.rn < a.rn and (a.no is not null and b.no is not null and a.no = b.no or (a.no is null or b.no is null) and a.f = b.f or a.no is null and length(b.no) >= 8 and strpos(a.fk, b.no) > 0)
+  select distinct on (a.id) a.id, b.id from d a join d b on b.bk = a.bk and b.rn < a.rn and (a.no is not null and b.no is not null and a.no = b.no or (a.no is null or b.no is null) and a.fk = b.fk and a.fk ~ '\d{6}' or a.no is null and length(b.no) >= 8 and strpos(a.fk, b.no) > 0)
    order by a.id, b.rn $$;
 
 create function public._rks_line_bills(p_tenant uuid)
