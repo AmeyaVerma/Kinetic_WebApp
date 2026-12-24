@@ -223,10 +223,15 @@ export async function downloadPdf(spec0: SheetSpec, filename: string): Promise<s
   // widths follow the longest value of each column (so long names wrap in a wide column, short columns stay narrow), then are scaled to 100%
   const raw = spec.cols.map((c, i) => Math.min(26, Math.max(6, c.label.length * 0.7, ...spec.rows.slice(0, 200).map((x, ri) => (kinds[ri] === 'row' ? (x[i] ?? '').length : 0)))))
   const sum = raw.reduce((a, b) => a + b, 0)
-  const wOf = (i: number) => `${(raw[i] / sum) * 100}%`
+  // a booking number cannot wrap, and in a column narrower than itself it printed over the next one (24 Dec): each column first gets the room its longest word needs
+  const longest = (v: string) => Math.max(0, ...v.split(/[\s-]+/).map((w) => w.length))
+  const need = spec.cols.map((c, i) => ((Math.min(26, Math.max(longest(c.label), ...spec.rows.slice(0, 200).map((x, ri) => (kinds[ri] === 'row' ? longest(x[i] ?? '') : 0)))) * 0.62 * fs + 7) / 794) * 100)
+  const needSum = need.reduce((a, b) => a + b, 0), spare = raw.map((r, i) => Math.max(0, (r / sum) * 100 - need[i])), spareSum = spare.reduce((a, b) => a + b, 0)
+  const pct = raw.map((r, i) => (needSum >= 100 ? (need[i] / needSum) * 100 : spareSum ? need[i] + (spare[i] / spareSum) * (100 - needSum) : (r / sum) * 100))
+  const wOf = (i: number) => `${pct[i]}%`
   const cellS = (i: number) => ({ width: wOf(i), padding: 3, fontSize: fs, borderRight: '0.5pt solid #E5E7EB' })
   const groups: { g: string; span: number; w: number }[] = []
-  spec.cols.forEach((c, i) => { const l = groups[groups.length - 1]; if (l && l.g === c.group) { l.span++; l.w += raw[i] / sum * 100 } else groups.push({ g: c.group, span: 1, w: raw[i] / sum * 100 }) })
+  spec.cols.forEach((c, i) => { const l = groups[groups.length - 1]; if (l && l.g === c.group) { l.span++; l.w += pct[i] } else groups.push({ g: c.group, span: 1, w: pct[i] }) })
   let alt = false
   const body = spec.rows.map((r, ri) => {
     const kind = kinds[ri]
