@@ -36,7 +36,7 @@ const STORE = 'rks-customer-sheet-v3'
 const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'eta', dir: 'asc' } }
 
 /** Per booking, read beside the list: the line's own booking number and the customer-facing remark typed on this sheet (SQL 1160). */
-interface Extra { line: string; remark: string; /** RKS: the latest thing that happened, in words with its date (24 Dec) */ latest?: string; latestOn?: string }
+interface Extra { line: string; remark: string; /** the latest thing that happened, in words with its date (24 Dec) */ latest?: string; latestOn?: string }
 type ExtraMap = Map<string, Extra>
 const REMARK_STORE = 'rks-customer-sheet-remarks'
 const localRemarks = (): Record<string, string> => { try { return JSON.parse(window.localStorage.getItem(REMARK_STORE) ?? '{}') as Record<string, string> } catch { return {} } }
@@ -150,6 +150,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
   const [extra, setExtra] = useState<ExtraMap | undefined>(undefined)
   const [remarkDb, setRemarkDb] = useState(true)
   const rksCo = useCompanyKind() === 'rks'
+  const freightCo = useCompanyKind() !== 'fedrex' // RKS, and Kinetic's freight forwarding (Siddharth, 24 Dec), which run on the same steps
   const seesSteps = access.can('rb.lifecycle.view')
   const rowsRef = useRef(rows); rowsRef.current = rows
   const ids = useMemo(() => (rows ?? []).map((b) => b.id).join(','), [rows])
@@ -168,11 +169,11 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
         }
       }
       if (!withRemark) { const loc = localRemarks(); for (const [id, v] of m) v.remark = loc[id] ?? '' }
-      if (rksCo && seesSteps) await readLatest(m, list, rowsRef.current)
+      if (freightCo && seesSteps) await readLatest(m, list, rowsRef.current)
       if (live) { setExtra(m); setRemarkDb(withRemark) }
     })()
     return () => { live = false }
-  }, [ids, rksCo, seesSteps])
+  }, [ids, freightCo, seesSteps])
   const canRemark = access.can('rb.shipment.use')
   const saveRemark = useCallback(async (id: string, text: string): Promise<string> => {
     const next = text.trim()

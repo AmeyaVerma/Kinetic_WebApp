@@ -28,7 +28,7 @@ import { useBackState } from '../../lib/backState'
 const isClosed = (b: OpsBooking) => b.closed && !b.cancelled
 /** Ameya 21 Dec: closed shipments never show in the Status report or the Customer sheet (nor their Excel). Closed = Close booking
  * (closed_at / lc_closed) or the database stage reading Closed; cancelled stays out as before. */
-const dsrOpen = (b: OpsBooking) => isLive(b) && !/^closed$/i.test(b.engine?.status ?? '')
+export const dsrOpen = (b: OpsBooking) => isLive(b) && !/^closed$/i.test(b.engine?.status ?? '')
 /** Ameya 21 Dec: Import / Export filter on the DSR view. '' = both. The Customer sheet always shows one direction and follows this pick. */
 export type DsrKind = '' | 'Import' | 'Export'
 const KIND_STORE = 'rks-dsr-kind'
