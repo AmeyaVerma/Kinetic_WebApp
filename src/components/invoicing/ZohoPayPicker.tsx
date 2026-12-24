@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
-import { uploadProblem } from '../../lib/uploadRules'
 import { Button } from '../ui/Button'
 
 export interface ZohoPayment { id: string; date: string; amount: number; left: number; payee: string | null; reference: string | null; currency: string | null }
@@ -12,17 +10,15 @@ const box = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-[16p
 export const cash = (v: number, cur?: string | null) => `${cur || 'INR'} ${Number(v).toLocaleString(cur === 'USD' ? 'en-US' : 'en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 /** Lines of the Zoho bank feed with something left to match: pick one, set the amount. A payment can be shared over several documents. */
-export function ZohoPayPicker({ load, save, start, forWhat, made, advice, onError, reloadKey }: {
+export function ZohoPayPicker({ load, save, start, forWhat, made, onError, reloadKey }: {
   load: (q: string) => PromiseLike<Out>
   /** true when it was linked */
-  save: (p: ZohoPayment, amount: number, advice: File | null) => Promise<boolean>
+  save: (p: ZohoPayment, amount: number) => Promise<boolean>
   /** the amount offered for a picked line */
   start: (p: ZohoPayment) => number
   forWhat: string
   /** money we paid (else money received) */
   made: boolean
-  /** the payment advice is needed (RKS and Kinetic: no payment is marked without it) */
-  advice?: boolean
   onError: (t: string) => void
   reloadKey: string
 }) {
@@ -30,7 +26,6 @@ export function ZohoPayPicker({ load, save, start, forWhat, made, advice, onErro
   const [rows, setRows] = useState<ZohoPayment[] | null>(null)
   const [pick, setPick] = useState<ZohoPayment | null>(null)
   const [amt, setAmt] = useState('')
-  const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     let live = true
@@ -42,18 +37,14 @@ export function ZohoPayPicker({ load, save, start, forWhat, made, advice, onErro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, reloadKey])
   const n = Number(amt)
-  const why = !(n > 0) || (!!pick && n > Number(pick.left) + 0.005) ? 'Enter an amount up to what is left' : advice && !file ? 'Attach the payment advice' : undefined
+  const why = !(n > 0) || (!!pick && n > Number(pick.left) + 0.005) ? 'Enter an amount up to what is left' : undefined
   return (
     <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-3" data-testid="purchase-pay-picker">
       {pick ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="min-w-0 flex-1 text-heading"><b className="font-semibold">{pick.payee ?? 'Payment'}</b> · {fmtDate(pick.date)}<span className="block text-xs text-muted">{cash(pick.left, pick.currency)} left to match{pick.reference ? ` · ${pick.reference}` : ''}</span></p>
           <label className="flex items-center gap-2 text-xs text-muted">Amount for {forWhat} ({pick.currency || 'INR'})<input type="number" min="0" step="any" value={amt} onChange={(e) => setAmt(e.target.value)} className={`w-36 text-right tabular-nums ${box}`} /></label>
-          {advice && <label className="flex items-center gap-2 text-xs text-muted">Payment advice<input type="file" accept="application/pdf,image/jpeg,image/png" aria-label="Payment advice" className="max-w-[14rem] text-xs" onChange={(e) => {
-            const f = e.target.files?.[0] ?? null; const p = f ? uploadProblem(f) : null
-            if (p) { onError(p); e.target.value = ''; setFile(null) } else setFile(f)
-          }} /></label>}
-          <Button size="sm" disabled={busy || !!why} why={why} data-testid="purchase-pay-save" onClick={async () => { setBusy(true); await save(pick, n, file); setBusy(false) }}>{busy ? 'Linking…' : 'Link payment'}</Button>
+          <Button size="sm" disabled={busy || !!why} why={why} data-testid="purchase-pay-save" onClick={async () => { setBusy(true); await save(pick, n); setBusy(false) }}>{busy ? 'Linking…' : 'Link payment'}</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPick(null)}>Back</Button>
         </div>
       ) : (
@@ -79,7 +70,7 @@ interface PayState { may: boolean; direction?: 'in' | 'out'; open?: number; curr
 
 /**
  * A sales invoice, debit note or credit note and its Zoho payments (Siddharth, 23 Dec, SQL 2880), with or without a booking. Money received is
- * recorded as an ordinary payment, so it needs its payment advice; a credit note takes the refund we paid. Shown only to people who can match the bank.
+ * recorded as an ordinary payment, and the Zoho bank line is its proof, so no payment advice is asked for (24 Dec, SQL 3210); a credit note takes the refund we paid. Shown only to people who can match the bank.
  */
 export function InvoicePayments({ invoiceId, savedAt, onChanged }: { invoiceId: string; savedAt?: string | null; onChanged: () => void }) {
   const [s, setS] = useState<PayState | null>(null)
@@ -92,15 +83,12 @@ export function InvoicePayments({ invoiceId, savedAt, onChanged }: { invoiceId: 
   useEffect(() => { void read() }, [invoiceId, savedAt])
   if (!s || (!s.may && !s.linked.length)) return null
   const out = s.direction === 'out'
-  const save = async (p: ZohoPayment, amount: number, advice: File | null) => {
+  const save = async (p: ZohoPayment, amount: number) => {
     setMsg(null)
     let res: Out
     if (out) res = await supabase.rpc('invoice_payment_link', { p_invoice: invoiceId, p_txn: p.id, p_amount: amount })
     else {
-      const path = `${useAuthStore.getState().activeCompanyId}/receipts/${invoiceId}/${Date.now()}-${(advice?.name ?? 'advice').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)}`
-      const up = advice ? await supabase.storage.from('ff-doc-files').upload(path, advice, { contentType: advice.type, upsert: false }) : null
-      if (up?.error) { setMsg({ ok: false, text: up.error.message }); return false }
-      res = await supabase.rpc('bank_record_receipt', { p_txn: p.id, p_invoice: invoiceId, p_amount: amount, p_on: null, p_mode: null, p_reference: null, p_tds: 0, p_proof_path: advice ? path : null, p_proof_name: advice?.name ?? null, p_note: null })
+      res = await supabase.rpc('bank_record_receipt', { p_txn: p.id, p_invoice: invoiceId, p_amount: amount, p_on: null, p_mode: null, p_reference: null, p_tds: 0, p_proof_path: null, p_proof_name: null, p_note: null })
     }
     if (res.error) { setMsg({ ok: false, text: res.error.message }); return false }
     const tds = Number((res.data as { tds?: number } | null)?.tds ?? 0)
@@ -118,7 +106,7 @@ export function InvoicePayments({ invoiceId, savedAt, onChanged }: { invoiceId: 
         <p key={p.id} className="text-xs text-muted">{out ? 'Refunded' : 'Received'} <b className="font-semibold tabular-nums text-heading">{cash(p.amount, s.currency)}</b> on {fmtDate(p.date)}{p.payee ? ` ${out ? 'to' : 'from'} ${p.payee}` : ''}{p.reference ? ` · ${p.reference}` : ''}
           {(s.admin || p.kind !== 'receipt') && <button type="button" className="ml-2 font-semibold text-link hover:underline" onClick={async () => { const { error } = await supabase.rpc('bank_unlink', { p_link: p.id, p_reason: 'Unlinked from the invoice' }); setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Payment unlinked.' }); await read(); onChanged() }}>Unlink</button>}</p>
       ))}
-      {open && s.may && <ZohoPayPicker reloadKey={invoiceId} made={out} advice={!out} forWhat={out ? 'this credit note' : 'this invoice'} onError={(text) => setMsg({ ok: false, text })}
+      {open && s.may && <ZohoPayPicker reloadKey={invoiceId} made={out} forWhat={out ? 'this credit note' : 'this invoice'} onError={(text) => setMsg({ ok: false, text })}
         load={(q) => supabase.rpc('invoice_payment_lines', { p_invoice: invoiceId, p_q: q || null })} start={(p) => Math.min(Number(s.open ?? p.left), Number(p.left))} save={save} />}
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'text-ok' : 'text-er'}>{msg.text}</p>}
     </section>
