@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, MessageSquare, PanelLeftOpen } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -16,7 +16,7 @@ import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, s
  * One invoice to approve (Siddharth, 22 Dec: "he should get a request which should open the invoice pdf when he clicks, then presses on
  * approve/reject and has the option to put a comment too"). The PDF fills the screen; Approve, Reject and the comment stay at the bottom.
  */
-export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide }: { r: ApprovalRequest; onClose: () => void; onDone: (line: string) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
+export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
   const nav = useNavigate()
   const [blob, setBlob] = useState<Blob | null>(null)
   const [name, setName] = useState('invoice')
@@ -100,6 +100,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide 
         </div>
       )}
       {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
+      {r.status === 'Waiting' && facts}
       {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
       {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}
       {r.status === 'Waiting' && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}

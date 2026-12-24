@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, ChevronDown, FileText } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { useSimpleView } from '../../lib/simpleView'
+import { useMdView, useSimpleView } from '../../lib/simpleView'
 import { useBackState } from '../../lib/backState'
 import { fmtDate } from '../../lib/dates'
 import { approvalList, canPreApprove, type ApprovalRequest } from '../../lib/invoiceApprovals'
@@ -16,6 +16,9 @@ import { Button } from '../../components/ui/Button'
 import { Loading } from '../../components/ui/Loading'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { CreditNotesForDoCard } from '../../components/invoicing/CreditNoteYes'
+import { KycRequestsCard } from '../../components/kyc/KycBlock'
+import { DecideFacts } from '../../components/md/DecideFacts'
+import { useCompanyReport } from '../../components/ops/useCompanyReport'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { InvoicePdfView } from '../../components/invoicing/InvoicePdfView'
 import { useWideReview } from './useWideReview'
@@ -75,6 +78,10 @@ export function SimpleInvoicingPage() {
   const [openCust, setOpenCust] = useBackState<string[]>('md-invoicing.open', [])
   const [sp, setSp] = useSearchParams()
   const phone = usePhone()
+  // the MD view (F160): beside a proforma, what the customer also owes and the booking's freight margin; and KYC requests, which any Admin decides
+  const md = useMdView()
+  const report = useCompanyReport(md)
+  const facts = (r: ApprovalRequest) => (md ? <DecideFacts r={r} out={out} report={report} /> : undefined)
 
   // a list that is already on screen stays there when a later read fails (a phone that lost its signal)
   const load = useCallback(async () => {
@@ -128,6 +135,7 @@ export function SimpleInvoicingPage() {
       {said && <p role="status" data-testid="approval-said" className="m-drop flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-fs-body font-medium text-text shadow-card"><CheckCircle2 size={18} className="mt-px shrink-0 text-ok" aria-hidden="true" />{said}</p>}
       <div className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)]'}`}>
         <div className={`min-w-0 space-y-4 ${wide ? 'lg:hidden' : ''}`}>
+          {md && <KycRequestsCard />}
           <CreditNotesForDoCard />
           {/* until the approvals are switched on in the database this card is not there at all */}
           {!notOn(askErr) && (
@@ -168,14 +176,14 @@ export function SimpleInvoicingPage() {
         </div>
         {!phone && (
           <div ref={panel} className={`sticky top-4 scroll-mt-2 min-h-[560px] ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-11rem)]'}`}>
-            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(l) => void done(l)} />
+            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} facts={facts(besideAsk)} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(l) => void done(l)} />
               : pdf ? <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full={false} onClose={close} />
                 : <Card className="flex h-full items-center justify-center"><EmptyState title="Pick an invoice to see its PDF" hint="Open a customer on the left, then an invoice." /></Card>}
           </div>
         )}
       </div>
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}
-      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} full onClose={close} onDone={(l) => void done(l)} />
+      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} facts={facts(ask)} full onClose={close} onDone={(l) => void done(l)} />
         : pdf && <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full onClose={close} />, document.body)}
     </div>
   )
