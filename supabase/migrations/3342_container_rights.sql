@@ -32,7 +32,7 @@ begin
   end if;
   select string_agg(x ->> 'no', ', ') into v_bad from jsonb_array_elements(p_dates) x where x ->> 'valid' ~ '^\d{4}-\d{2}-\d{2}$' and (x ->> 'valid')::date not between current_date - 400 and current_date + 400;
   if v_bad is not null then raise exception 'The last day is more than a year away for %. Check the date.', v_bad using errcode = 'check_violation'; end if;
-  perform set_config('app.container_dates', '1', true); -- the guard on ff_containers asks for another tick; the right was checked above
+  if public.is_rks_tenant(public.auth_tenant_id()) then perform set_config('app.container_dates', '1', true); end if; -- the guard on ff_containers asks for another tick; on RKS the right was checked above
   update public.ff_containers c set return_by = z.d from (select public._bl_tight(x ->> 'no') no, max((x ->> 'valid')::date) d from jsonb_array_elements(p_dates) x where x ->> 'valid' ~ '^\d{4}-\d{2}-\d{2}$' or (x ->> 'clear')::boolean group by 1) z
    where c.ff_shipment_id = p_ff and public._bl_tight(c.container_no) = z.no and c.return_by is distinct from z.d;
   get diagnostics n = row_count;
@@ -69,13 +69,14 @@ end $b$]
   end loop;
 end $x$;
 
--- only an admin removes a container. Reusing a booking (its own right) and the system's own work go on as before.
+-- only an admin removes a container, also by moving it to another booking. Reusing a booking (its own right) and the system's own work go on as before.
 create or replace function public.guard_container_remove() returns trigger language plpgsql security definer set search_path to 'public' as $function$
 begin
+  if tg_op = 'UPDATE' and new.ff_shipment_id is not distinct from old.ff_shipment_id then return new; end if;
   if auth.uid() is null or pg_trigger_depth() > 1 or coalesce(current_setting('app.key_change', true), '') = '1' or coalesce(current_setting('app.lifecycle_apply', true), '') = '1' or coalesce(current_setting('app.ff_flag', true), '') = '1'
-     or not public.is_rks_tenant(old.tenant_id) or public.is_admin() then return old; end if;
+     or not public.is_rks_tenant(old.tenant_id) or public.is_admin() then return case when tg_op = 'DELETE' then old else new end; end if;
   raise exception 'Only an Admin can remove a container from a booking.' using errcode = 'insufficient_privilege';
 end $function$;
 revoke all on function public.guard_container_remove() from public, anon, authenticated;
 drop trigger if exists a01_guard_container_remove on public.ff_containers;
-create trigger a01_guard_container_remove before delete on public.ff_containers for each row execute function public.guard_container_remove();
+create trigger a01_guard_container_remove before delete or update of ff_shipment_id on public.ff_containers for each row execute function public.guard_container_remove();
