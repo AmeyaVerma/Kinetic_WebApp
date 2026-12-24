@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ShieldAlert, ShieldOff } from 'lucide-react'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { askOverride, blockReason, decideOverride, endOverride, grantOverride, setKycBlock, useFfGate, useKlBookingGate, useKycRequest, useKycRequestsWaiting, type KycRequestWaiting, useKycBlockSettings, useOverrides, usePartyGate, type FfGate } from '../../lib/kycBlock'
 
 /** Same place as the KYC badge's link: RKS customer page "Documents and KYC" tab, else the party master's Documents tab. */
@@ -18,6 +18,7 @@ function useChecklistLink(): (id: string) => string {
  */
 export function KycOverrideForm({ partyId, compact }: { partyId: string; compact?: boolean }) {
   const admin = useIsAdmin()
+  const least = useCompanyKind() === 'rks' ? 10 : 3 // the database asks the same (SQL 3317)
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -40,7 +41,7 @@ export function KycOverrideForm({ partyId, compact }: { partyId: string; compact
         placeholder="Reason (required), e.g. papers promised by Monday"
         className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading"
       />
-      <button type="button" data-testid="kyc-allow-save" disabled={busy || reason.trim().length < 3} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving' : 'Allow for 30 days'}</button>
+      <button type="button" data-testid="kyc-allow-save" disabled={busy || reason.trim().length < least} title={reason.trim().length < least ? `Write the reason in ${least} letters or more` : undefined} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving' : 'Allow for 30 days'}</button>
       <button type="button" className="text-xs text-muted hover:underline" onClick={() => { setOpen(false); setErr('') }}>Cancel</button>
       {err && <span role="alert" className="w-full text-xs text-er">{err}</span>}
     </span>

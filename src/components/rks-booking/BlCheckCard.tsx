@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AlertTriangle, CheckCircle2, HelpCircle, MapPin, Minus, RotateCw, ShieldAlert } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
+import { confirmBlCheck, listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
 import { BL_FIELDS, type BlRead } from '../../lib/blParse'
 import { checkRules, compareHblMbl, compareHblSi, compareWithBooking, type BookingFacts, type BlRule, type CompareRow, type RowStatus } from '../../lib/blCompare'
 import { loadBlRules } from '../../lib/blRules'
@@ -176,7 +176,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
           const c = last[slot]
           if (!c && !hasFile(slot)) return null
           return (
-            <SlotBlock key={slot} slot={slot} check={c} facts={facts} busy={busy === slot} progress={busy === slot ? progress : ''} canRead={hasFile(slot) && !busy} onRead={() => void readAgain(slot)}
+            <SlotBlock key={slot} slot={slot} check={c} facts={facts} busy={busy === slot} progress={busy === slot ? progress : ''} canRead={hasFile(slot) && !busy} onRead={() => void readAgain(slot)} onSeen={rks && canTeach ? load : undefined}
               onShow={canTeach && hasFile(slot) ? startTeach : undefined} />
           )
         })}
@@ -218,7 +218,7 @@ function ShowWhereBtn({ onClick, title }: { onClick: () => void; title?: string 
 
 const icon = (s: RowStatus | 'none') => s === 'match' ? <CheckCircle2 size={13} className="text-ok" /> : s === 'differs' ? <AlertTriangle size={13} className="text-accent-coral" /> : s === 'could not read' ? <HelpCircle size={13} className="text-wa" /> : <Minus size={13} className="text-muted" />
 
-function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow }: { slot: 'HBL' | 'MBL'; check: BlCheck | null; facts: BookingFacts; busy: boolean; progress: string; canRead: boolean; onRead: () => void; onShow?: (list: Unread[], from?: number) => void }) {
+function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow, onSeen }: { /** RKS, with the BL check right: a difference can be marked as seen */ onSeen?: () => Promise<void>; slot: 'HBL' | 'MBL'; check: BlCheck | null; facts: BookingFacts; busy: boolean; progress: string; canRead: boolean; onRead: () => void; onShow?: (list: Unread[], from?: number) => void }) {
   const read: BlRead | null = check?.read ?? null
   const cmp = useMemo(() => (read ? compareWithBooking(slot, cleanRead(read), facts) : []), [read, slot, facts])
   const byKey = new Map(cmp.map((r) => [r.key, r]))
@@ -245,6 +245,7 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow
         {onShow && toShow.length > 0 && !busy && <Button size="sm" variant="ghost" onClick={() => { setOpen(true); onShow(toShow) }} title={`Point to each field that could not be read on the ${slot}, one after the other`} data-testid={`bl-show-where-all-${slot}`}><MapPin size={13} /> Show where ({toShow.length})</Button>}
         <Button size="sm" variant="ghost" disabled={!canRead} onClick={onRead} title={`Read the latest ${slot} file again`}><RotateCw size={13} /> {busy ? (progress || 'Reading…') : check ? 'Read again' : 'Read'}</Button>
       </div>
+      {check && diffs > 0 && <SeenLine check={check} slot={slot} onSeen={onSeen} />}
       {open && read && (
         <div className="overflow-x-auto">
         <table className="w-full border-t border-line text-left text-[12px]">
@@ -270,6 +271,32 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow
         </table>
         </div>
       )}
+    </div>
+  )
+}
+
+/** F145: a difference that is right as it is can be marked as seen, with why. It fills nothing: one difference still stops the fill. A new read asks again. */
+function SeenLine({ check, slot, onSeen }: { check: BlCheck; slot: string; onSeen?: () => Promise<void> }) {
+  const [ask, setAsk] = useState(false)
+  const [note, setNote] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (check.confirmed_at) return <p className="border-t border-line px-3 py-2 text-[12.5px] text-muted" data-testid="bl-seen"><b className="font-semibold text-heading">Seen</b> by {check.confirmed_by ?? 'Staff'}, {bkDateTime(check.confirmed_at)}{check.confirm_note ? `: ${check.confirm_note}` : ''}</p>
+  if (!onSeen) return null
+  const save = async () => {
+    setBusy(true); setErr('')
+    const e = await confirmBlCheck(check.id, note.trim())
+    setBusy(false)
+    if (e) setErr(e); else { setAsk(false); await onSeen() }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-[12.5px]" data-testid="bl-seen">
+      {!ask ? <Button size="sm" variant="ghost" onClick={() => setAsk(true)}>Mark as seen</Button> : <>
+        <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} aria-label={`Why the ${slot} difference is right`} placeholder="Why it is right, e.g. the line changed the vessel" className="min-h-9 min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-2.5 text-[16px] text-heading md:text-[13px]" />
+        <Button size="sm" disabled={busy || note.trim().length < 5} why="Write why first" onClick={() => void save()}>{busy ? 'Saving…' : 'Mark as seen'}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsk(false)}>Cancel</Button>
+      </>}
+      {err && <span role="alert" className="text-accent-coral">{err}</span>}
     </div>
   )
 }

@@ -14,7 +14,7 @@ export function PhoneNotifications() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [devs, setDevs] = useState<Dev[]>([])
-  const [sw, setSw] = useState<{ on: boolean; test_only: boolean } | null>(null)
+  const [sw, setSw] = useState<{ on: boolean; test_only: boolean; approvals_only?: boolean } | null>(null)
   const needsHome = isIos() && !isStandalone()
 
   const load = async () => {
@@ -22,7 +22,7 @@ export function PhoneNotifications() {
     const { data } = await supabase.from('push_subscriptions').select('id, user_id, label, created_at, last_used_at').order('created_at', { ascending: false })
     setDevs(((data as Dev[]) ?? []).filter((d) => d.user_id === me?.id))
     const { data: s } = await supabase.from('security_settings').select('value').eq('key', 'phone_notifications').maybeSingle()
-    setSw((s?.value as { on: boolean; test_only: boolean } | undefined) ?? { on: false, test_only: true })
+    setSw((s?.value as { on: boolean; test_only: boolean; approvals_only?: boolean } | undefined) ?? { on: false, test_only: true })
   }
   useEffect(() => { void load() }, [me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -31,17 +31,17 @@ export function PhoneNotifications() {
     if (on) { const err = await enablePush(); if (err) setMsg(err) } else await disablePush()
     await load(); setBusy(false)
   }
-  const setSwitch = async (on: boolean, testOnly: boolean) => {
+  const setSwitch = async (on: boolean, testOnly: boolean, approvalsOnly?: boolean) => {
     setMsg('')
-    const { error } = await supabase.rpc('set_phone_notifications', { p_on: on, p_test_only: testOnly })
-    if (error) setMsg(error.message); else setSw({ on, test_only: testOnly })
+    const { error } = await supabase.rpc('set_phone_notifications', { p_on: on, p_test_only: testOnly, ...(approvalsOnly === undefined ? {} : { p_approvals_only: approvalsOnly }) })
+    if (error) setMsg(error.message); else setSw({ on, test_only: testOnly, approvals_only: approvalsOnly ?? sw?.approvals_only })
   }
 
   return (
     <div className="mt-4 border-t border-line pt-3">
       <label className="flex items-start gap-2 text-[13px] text-heading">
         <input type="checkbox" className="mt-0.5 accent-primary" checked={here} disabled={busy || !pushSupported() && !needsHome} onChange={(e) => void toggle(e.target.checked)} aria-label="Phone notifications on this device" />
-        <span>Phone notifications on this device<span className="block text-[11px] text-muted">Approvals, mentions, tasks, shipment and money alerts arrive even when the app is closed. The text shows no amounts or customer names.</span></span>
+        <span>Phone notifications on this device<span className="block text-[11px] text-muted">{sw?.approvals_only ? 'One alert only: a proforma is waiting for your approval. It arrives even when the app is closed, and shows no amount or customer name.' : 'Approvals, mentions, tasks, shipment and money alerts arrive even when the app is closed. The text shows no amounts or customer names.'}</span></span>
       </label>
       {needsHome && <p className="mt-1 text-[11px] text-muted">On iPhone: tap Share, then Add to Home Screen, and open the app from there to turn this on.</p>}
       {!pushSupported() && !needsHome && <p className="mt-1 text-[11px] text-muted">This browser cannot show phone notifications.</p>}
@@ -58,6 +58,7 @@ export function PhoneNotifications() {
           <p className="font-semibold">Admin: phone notifications for everyone</p>
           <label className="flex items-center gap-2"><input type="checkbox" className="accent-primary" checked={sw.on} onChange={(e) => void setSwitch(e.target.checked, sw.test_only)} /> Sending is on</label>
           <label className="flex items-center gap-2"><input type="checkbox" className="accent-primary" checked={sw.test_only} disabled={!sw.on} onChange={(e) => void setSwitch(sw.on, e.target.checked)} /> Test users only (until you say go-live)</label>
+          {sw.approvals_only !== undefined && <label className="flex items-center gap-2"><input type="checkbox" className="accent-primary" checked={!!sw.approvals_only} disabled={!sw.on} onChange={(e) => void setSwitch(sw.on, sw.test_only, e.target.checked)} /> Only tell an approver that a proforma is waiting</label>}
         </div>
       )}
     </div>

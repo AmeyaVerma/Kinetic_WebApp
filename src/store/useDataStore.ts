@@ -883,6 +883,7 @@ function rowToFfShipment(row: any): FfShipment {
     mblUploaded: row.mbl_uploaded,
     houseDocStatus: row.house_doc_status,
     houseDocVersion: row.house_doc_version,
+    rowVersion: row.version ?? null,
     houseReleaseType: row.house_release_type,
     brokerAssigned: row.broker_assigned,
     exportHold: row.export_hold,

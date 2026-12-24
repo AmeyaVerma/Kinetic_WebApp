@@ -31,6 +31,8 @@ export interface InvoiceSnapshot {
   rks: RksShipment | null
   /** 22 Dec (SQL 2660): not approved by all three yet. The PDF then says so across the page, so it can never pass for the real one. */
   hold?: boolean
+  /** made in the ERP and issued: its PDF is kept (SQL 3316) */
+  issued?: boolean
 }
 
 /** What the revised RKS formats print in the Shipment box, all from the booking (ff_shipments and its containers). */
@@ -206,7 +208,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
     summary: summaryByRate(editor, inv.currency, taxType),
     totals: { taxable: Number(inv.subtotal), igst: igstSum, cgst: cgstSum, sgst: sgstSum, roundOff: Number(inv.round_off), grand: Number(inv.grand_total ?? inv.total_inr) },
     words: inv.amount_in_words ?? '',
-    rks, hold,
+    rks, hold, issued: !!inv.locked_at && !!inv.made_in_erp && inv.type === 'AR' && !inv.deleted_at,
   }
 }
 

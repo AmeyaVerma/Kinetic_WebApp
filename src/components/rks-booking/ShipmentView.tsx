@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
@@ -34,6 +35,7 @@ function Grid({ children }: { children: ReactNode }) {
  */
 export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const c = useRksEdit()
+  const rksCo = useCompanyKind() === 'rks'
   const kind = laneKindOf(c.val('mode') ?? f.mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const sea = kind === 'sea'
@@ -50,6 +52,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const low = (v: unknown) => String(v ?? '').trim().toLowerCase()
   const pol = low(c.val('portOfLoading')), pod = low(c.val('destination')), origin = low(c.val('origin'))
   const podErr = c.editing && pol && pod && pol === pod ? 'POD cannot be the same as POL.' : undefined
+  const fpodErr = c.editing && pol && low(c.val('fpod')) === pol ? 'FPOD cannot be the same as POL.' : undefined // F145
   const originErr = c.editing && pol && origin && origin !== pol && origin !== low(f.origin) ? 'POL must match the origin (port of receipt).' : undefined
 
   return (
@@ -78,7 +81,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" error={originErr} />
           <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} clearOnChange={sea ? 'terminal' : undefined} />
           {sea && <TerminalF />}
-          <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
+          <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" error={fpodErr} />
           {/* final decisions 14 Dec: FPOD ETA sits next to FPOD on every sea booking (it was on exports only, further down) */}
           {sea && <TextF label="FPOD ETA" k="fpodEta" type="date" />}
           {sea && <SectorPill />}
@@ -169,8 +172,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
 
       <BkCard title="Hazardous, customs and exceptions">
         <div className="space-y-6">
-          <RksHazardous shipment={f} editable={c.editing} />
-          <RksCustoms shipment={f} editable={c.editing} />
+          <RksHazardous shipment={f} editable={c.editing} draft={rksCo ? c : undefined} />
+          <RksCustoms shipment={f} editable={c.editing} draft={rksCo ? c : undefined} />
           <RksExceptions shipment={f} />
         </div>
       </BkCard>

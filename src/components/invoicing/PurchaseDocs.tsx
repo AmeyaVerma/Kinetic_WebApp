@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Paperclip } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 import { fmtDate } from '../../lib/dates'
 import { Button } from '../ui/Button'
 import { cash, ZohoPayPicker } from './ZohoPayPicker'
@@ -70,6 +71,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
   const [files, setFiles] = useState<Picked[]>([])
   const [busy, setBusy] = useState(false)
   const { said: msg, setSaid: setMsg, run } = usePurchaseRun()
+  const rks = useCompanyKind() === 'rks'
   const [target, setTarget] = useState(forInvoices?.length === 1 ? forInvoices[0].id : '')
   const pick = useRef<HTMLInputElement>(null)
   const uploadRef = useRef<(id?: string) => Promise<boolean>>(async () => true)
@@ -96,7 +98,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
         const read = await readInvoiceFile(row.file, row.file.name)
         const warnings = read ? await invoiceWarnings({ ffId, bookingId }, read.no ?? '', read) : []
         if (read) warnings.push(...await rateWarnings({ ffId, bookingId }, read))
-        patch(row.key, (x) => ({ ...x, state: 'done', read, warnings, form: read ? formOf(read) : x.form, kind: !x.set && start !== 'other' && read?.kind === 'freight' && !freightIn ? 'freight' : x.kind }))
+        patch(row.key, (x) => ({ ...x, state: 'done', read, warnings, form: read ? formOf(read) : x.form, kind: x.set ? x.kind : start === 'other' ? (rks && onlyInvoice && read?.vendor && read.kind ? read.kind : x.kind) : read?.kind === 'freight' && !freightIn ? 'freight' : x.kind }))
       }
     })()
   }
@@ -113,6 +115,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
     const forInvoice = onlyInvoice ? given ?? invoiceId ?? (await saveFirst?.()) ?? null : target || null
     if (onlyInvoice && !forInvoice) { setBusy(false); setMsg({ ok: false, text: 'The draft could not be saved, so the file is not uploaded. See the message at the top.' }); return false }
     let notKept = ''
+    const typedHere = !(ffId || bookingId) && onlyInvoice && rks
     for (const [n, { file, kind, form, read, state }] of files.entries()) {
       const line = !!(ffId || bookingId) && kind !== 'other', vendor = form.vendor.trim()
       const path = `${useAuthStore.getState().activeCompanyId}/purchase-bills/${ffId ?? bookingId ?? 'no-booking'}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120)}`
@@ -126,6 +129,8 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
       const error = res.error
       if (error) { setBusy(false); setFiles(files.slice(n)); changed(); setMsg({ ok: false, text: `${n ? `${n} of ${files.length} uploaded. ` : ''}${file.name}: ${error.message}` }); return false }
       if (state === 'done' && res.data) { const d = await saveDetails(String(res.data), form, read, !!form.total.trim()); if (d.error) notKept = ` The details of ${file.name} were not kept: ${d.error.message}` }
+      // F83 (SQL 3312): opened without its booking here, but the sales invoice has one: the file goes onto its Lifecycle step
+      if (typedHere && kind !== 'other' && res.data) { const k = await supabase.rpc('purchase_doc_set_kind', { p_doc: String(res.data), p_kind: kind }); if (k.error) notKept += ` ${file.name} is kept as a plain purchase: ${k.error.message}` }
     }
     const many = files.length > 1, locals = ffId || bookingId ? files.filter((x) => x.kind === 'local').length : 0
     setBusy(false); drop()
@@ -151,7 +156,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
                 <span className="flex min-w-0 max-w-full items-center gap-1.5 font-medium text-heading"><Paperclip size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{x.file.name}</span></span>
                 <span role="status" className="text-xs text-muted">{x.state === 'reading' ? 'Reading the invoice…' : x.read ? 'Filled from the invoice. Check it before you upload.' : 'Nothing could be read. Type the details if you want them here.'}</span>
-                {(ffId || bookingId) && <select value={x.kind} onChange={(e) => patch(x.key, (y) => ({ ...y, kind: e.target.value as PurchaseKind, set: true }))} aria-label={`Type of ${x.file.name}`} data-testid="purchase-kind" className={`${box} md:ml-auto`}>
+                {(ffId || bookingId || (rks && onlyInvoice)) && <select value={x.kind} onChange={(e) => patch(x.key, (y) => ({ ...y, kind: e.target.value as PurchaseKind, set: true }))} aria-label={`Type of ${x.file.name}`} data-testid="purchase-kind" className={`${box} md:ml-auto`}>
                   <option value="local">Line local invoice</option><option value="freight" disabled={freightIn}>Line freight invoice{freightIn ? ' (already in)' : ''}</option><option value="other">Other vendor</option>
                 </select>}
                 {files.length > 1 && <button type="button" className="text-xs text-muted hover:underline" aria-label={`Leave out ${x.file.name}`} onClick={() => setFiles(files.filter((y) => y.key !== x.key))}>Leave out</button>}
