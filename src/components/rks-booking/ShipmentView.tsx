@@ -244,7 +244,7 @@ function LineCutoffF({ field, label }: { field: 'plannedSiCutoff' | 'plannedVgmC
       <p className="bk-label mb-1">{label}</p>
       <div className="flex gap-2">
         <DateInput className="min-w-0 flex-1" aria-label={`${label}, day`} value={day} onChange={(d) => save(d, time)} />
-        <input type="time" aria-label={`${label}, hour`} disabled={!day} className="w-24 rounded-input border border-border bg-surface px-2 py-2 text-[13px] text-text disabled:opacity-50" value={time} onChange={(e) => save(day, e.target.value)} />
+        <input type="time" aria-label={`${label}, hour`} disabled={!day} className="w-[7.5rem] rounded-input border border-border bg-surface px-2 py-2 text-[13px] text-text disabled:opacity-50" value={time} onChange={(e) => save(day, e.target.value)} />
       </div>
       <p className="bk-caption mt-0.5">A reminder comes 48 and 24 hours before.</p>
     </div>
