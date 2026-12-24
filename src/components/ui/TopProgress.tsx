@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { isUnreachableNow, serverReachable, setUnreachable } from '../../lib/maintenance'
 import { MTick, useExit } from './motionKit'
+import { clearLost, connectionWords, useLostAction } from '../../lib/connectionNote'
 
 /**
  * The 3 px emerald-to-blue line at the top (Launch kit A). It shows on every route change and on any request to the server that takes more than 300 ms,
@@ -100,32 +101,50 @@ export function TopProgress() {
  * Motion 73 (RKS): the browser lost its connection. A red banner slides down from the top ("No connection"); when the
  * connection comes back it turns green with a tick for 2 s and slides away. It sits beside the line above and the
  * "We can't reach the ERP" page, which is kept for a server that is down while the browser is online (see confirmDown).
+ * F201: when something the person did was lost, the same bar says so and stays until they have read it. "Try again" only tries the connection:
+ * nothing is sent a second time, or a payment could be saved twice.
  */
 export function ConnectionBanner() {
   const [offline, setOffline] = useState(offlineNow)
   const [back, setBack] = useState(false)
+  const [trying, setTrying] = useState(false)
+  const lost = useLostAction()
+  const lostNow = useRef(lost)
+  lostNow.current = lost
+  const hide = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isBack = () => {
+    setOffline(false); setBack(true)
+    if (hide.current) clearTimeout(hide.current)
+    if (!lostNow.current) hide.current = setTimeout(() => setBack(false), 2000)
+  }
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | null = null
     let was = offlineNow()
-    const off = () => { if (t) clearTimeout(t); was = true; setBack(false); setOffline(true) }
-    const on = () => {
-      if (was) { setBack(true); if (t) clearTimeout(t); t = setTimeout(() => setBack(false), 2000) }
-      was = false
-      setOffline(false)
-    }
+    const off = () => { if (hide.current) clearTimeout(hide.current); was = true; setBack(false); setOffline(true) }
+    const on = () => { if (was || lostNow.current) isBack(); was = false }
     window.addEventListener('offline', off)
     window.addEventListener('online', on)
-    return () => { window.removeEventListener('offline', off); window.removeEventListener('online', on); if (t) clearTimeout(t) }
+    return () => { window.removeEventListener('offline', off); window.removeEventListener('online', on); if (hide.current) clearTimeout(hide.current) }
   }, [])
-  const want = offline || back
+  // a new loss after "Back online" turns the bar red again
+  useEffect(() => { if (lost) { if (hide.current) clearTimeout(hide.current); setBack(false) } }, [lost])
+  const tryAgain = async () => { setTrying(true); const ok = !offlineNow() && (await serverReachable()); setTrying(false); if (ok) isBack() }
+  const close = () => { clearLost(); setBack(false) }
+  const want = offline || back || !!lost
   const bar = useExit(want, 200)
+  const words = connectionWords(offline, lost, back)
+  const last = useRef({ words, back })
+  if (want) last.current = { words, back } // the bar keeps its words while it slides away
   const rks = typeof document !== 'undefined' && ['rks', 'fedrex', 'kinetic'].includes(document.documentElement.getAttribute('data-tenant') ?? '')
   if (!rks || !bar.show) return null
-  const green = !offline
+  const green = last.current.back
+  const btn = 'press min-h-8 shrink-0 rounded-btn bg-white/95 px-3 text-fs-table font-semibold text-slate-900 disabled:opacity-60 max-md:min-h-10'
   return (
-    <div role="status" aria-live="polite" data-testid="connection-banner"
-      className={`${bar.closing ? 'm-x-topbanner' : 'm-topbanner-in'} pointer-events-auto flex items-center gap-2 rounded-card px-4 py-2 text-fs-body font-semibold text-white shadow-[var(--sh)] ${green ? 'bg-ok' : 'bg-danger'}`}>
-      {green ? <><MTick size={15} /> Back online</> : "No connection. Changes will wait until you're back."}
+    <div role={lost ? 'alert' : 'status'} aria-live="polite" data-testid="connection-banner"
+      className={`${bar.closing ? 'm-x-topbanner' : 'm-topbanner-in'} pointer-events-auto flex max-w-full items-center gap-3 rounded-card px-4 py-2 text-fs-body font-semibold text-white shadow-[var(--sh)] ${green ? 'bg-ok' : 'bg-danger'}`}>
+      {green && <MTick size={15} />}
+      <span className="min-w-0">{last.current.words}</span>
+      {!green && <button type="button" className={btn} disabled={trying} onClick={() => void tryAgain()}>{trying ? 'Trying…' : 'Try again'}</button>}
+      {green && lost && <button type="button" className={btn} onClick={close}>OK</button>}
     </div>
   )
 }
