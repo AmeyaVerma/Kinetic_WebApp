@@ -17,21 +17,21 @@ import { entryGet, entrySet, isReturning } from '../../lib/backState'
 /**
  * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
  * (POL country on an import, POD country on an export), each with its own navy header row. Filled from the live bookings, never typed.
- * Sort by any column (click its header, click again to turn it round); the booking number order is the main switch and starts high to low.
+ * It opens by ETA POD, the earliest first. Sort by any column (click its header, click again to turn it round), or by booking number or newest added.
  * Filters: Import or Export, customer, country, line, POL or POD, and a search box. No money column exists here, for anyone.
  */
 
 type Kind = 'Import' | 'Export'
-/** 'added' is no column: it orders by when the booking was added, newest on top (Ameya 17 Dec: the default view is booking-wise). */
+/** 'added' is no column: it orders by when the booking was added, newest on top (one press on its button; the sheet opens by ETA POD, Siddharth 24 Dec). */
 type SortKey = 'added' | 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'payment' | 'remark'
 interface Sort { key: SortKey; dir: 'asc' | 'desc' }
 interface Filters { type: Kind; customer: string; country: string; line: string; port: string; q: string; sort: Sort }
 
 interface SheetCol { key: SortKey; header: string; text: (b: OpsBooking) => string; sort?: (b: OpsBooking) => string | number | null; mono?: boolean; center?: boolean }
 
-// v2: the default order changed to newest-added first, so an order kept from before that change does not stay on
-const STORE = 'rks-customer-sheet-v2'
-const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'added', dir: 'desc' } }
+// v3: the default order is ETA POD, the earliest first (Siddharth, 24 Dec), so an order kept from before that change does not stay on
+const STORE = 'rks-customer-sheet-v3'
+const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'eta', dir: 'asc' } }
 
 /** Per booking, read beside the list: the line's own booking number and the customer-facing remark typed on this sheet (SQL 1160). */
 interface Extra { line: string; remark: string }
