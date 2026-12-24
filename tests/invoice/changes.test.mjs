@@ -34,7 +34,11 @@ for (const [n, x] of Object.entries(RKS_ACCESS_SETS)) {
   assert.ok(x.keys.every((k) => /\.(view|use)$/.test(k) && !/buy|profit|rebate|margin|soa/.test(k)), n)
 }
 assert.ok(!RKS_ACCESS_SETS.MNR.keys.some((k) => /^acc\.|^fin\.|rates|invoic/.test(k)))
-const d = setDifference('MNR', ['home.page.view', 'acc.invoices.view'], new Set(['dsr.sheets.view']))
+// Reset must not undo what was decided for the containers people (SQL 3334, 3342)
+for (const k of ['rb.container.use', 'rb.container.repairs.use', 'rb.lifecycle.container_dates.use', 'bookings.list.view']) assert.ok(RKS_ACCESS_SETS.MNR.keys.includes(k), k)
+for (const n of ['MNR', 'Documentation']) assert.ok(!RKS_ACCESS_SETS[n].keys.includes('rb.lifecycle.skip.use'), n)
+assert.ok(!Object.values(RKS_ACCESS_SETS).some((x) => x.keys.some((k) => /^master\..*\.remove\.use$/.test(k))))
+const d = setDifference('MNR', ['rb.overview.view', 'acc.invoices.view'], new Set(['dsr.sheets.view']))
 assert.ok(!d.add.includes('home.page.view') && !d.add.includes('dsr.sheets.view') && d.add.includes('rb.container.view')); assert.deepEqual(d.remove, ['acc.invoices.view'])
 // F136: a later copy of an issued invoice says what the first one said; only the customer's PO number and the logo's address are from now
 const doc = (o) => ({ company: { legalName: 'RKS', logoUrl: 'new' }, billTo: { address: 'moved' }, details: { number: 'RKS1', customerPo: 'PO9' }, shipment: { origin: 'changed' }, lines: [], ...o })
