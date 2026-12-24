@@ -3,8 +3,9 @@
 Branch only. NOT on main and NO SQL applied until Siddharth says yes ("Send me previews and tell me whats up with the changes you've made before merging").
 
 ## Go-live order
-1. Apply 3120, 3130, 3140, 3150, 3160 in that order (each has an undo file). 3120, 3140 and 3150 were dry-run on the live data and rolled back, for Siddharth, Sudarshan, Chitra and Dhananjay.
+1. Apply 3120, 3130, 3140, 3150, 3160, 3170 in that order (each has an undo file). 3120, 3140 and 3150 were dry-run on the live data and rolled back, for Siddharth, Sudarshan, Chitra and Dhananjay.
    3130 and 3160 were tested on a scratch Postgres only (the live tool asked for a confirmation nobody could give at night): dry-run them on live first.
+   3170 (BL approval for our signature, DO held until every invoice is paid): dry-run on live, rolled back, for Chitra and the Admins, and every refusal tested on a scratch Postgres.
    Two late additions, `booked` and `credits` in mis_report_data (3150) and the shipper or consignee note in invoice_check (3120), also need one live dry run.
 2. Merge, tsc, vite build, tests (home, kinetic, nvlist, soa, bl, cutoff, mnr), push, check each staff login.
 

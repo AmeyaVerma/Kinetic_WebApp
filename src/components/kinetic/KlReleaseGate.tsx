@@ -18,7 +18,8 @@ import { decideRelease, klRpc, loadReleaseGate, setSurrenderStep, type ReleaseGa
  * approves with a reason or declines. The request and who decided it are kept here and in Approvals. Once the gate is
  * open, an issued House BL can be marked Released (1006 checks the gate again on the server).
  */
-export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
+export function KlReleaseGate({ bookingId, bookingRef, rule, isImport = false, onChanged }: {
+  /** an import booking: its DO also waits for every other invoice, not only the tax invoices (SQL 3170), so the gate shows that too */ isImport?: boolean
   bookingId: string
   bookingRef: string
   /** Kinetic NVOCC (audit K-F51): the page's own rule from releaseGate(), which also locks the gate while no tax invoice
@@ -37,6 +38,7 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
   const [surr, setSurr] = useState<Record<string, { oblAt: string | null; sentAt: string | null; confirmedAt: string | null }> | null>(null)
   const [modal, setModal] = useState<'ask' | 'approve' | 'decline' | null>(null)
   const [reason, setReason] = useState('')
+  const [doProblem, setDoProblem] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -46,11 +48,12 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
       supabase.from('bls').select('id, bl_number, status, bl_type').eq('booking_id', bookingId).eq('role', 'House').neq('status', 'Cancelled'),
     ])
     setGate(g)
+    if (isImport) { const d = await supabase.rpc('kl_do_payment_problem', { p_booking: bookingId }); setDoProblem(d.error ? null : (d.data as string | null) ?? null) }
     setHbls(((b.data ?? []) as { id: string; bl_number: string | null; status: string; bl_type: string }[]).map((x) => ({ id: x.id, blNumber: x.bl_number, status: x.status, blType: x.bl_type })))
     const sr = await supabase.from('kl_bl_surrenders').select('bl_id, obl_returned_at, sent_at, confirmed_at').eq('booking_id', bookingId)
     type S = { bl_id: string; obl_returned_at: string | null; sent_at: string | null; confirmed_at: string | null }
     setSurr(sr.error ? null : Object.fromEntries(((sr.data ?? []) as S[]).map((x) => [x.bl_id, { oblAt: x.obl_returned_at, sentAt: x.sent_at, confirmedAt: x.confirmed_at }])))
-  }, [bookingId, seesAmounts])
+  }, [bookingId, seesAmounts, isImport])
   useEffect(() => { void load() }, [load])
 
   if (!gate) return null
@@ -59,8 +62,9 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
   const pending = gate.requests.find((r) => r.status === 'Pending') ?? null
   const last = gate.requests[0] ?? null
   // An Admin override always opens it; otherwise both the server's answer and the page's rule must say open
-  const open = !!gate.override || (gate.problem === null && (rule?.open ?? true))
-  const holding = gate.problem ?? (rule && !rule.open ? rule.reason : null)
+  const blOpen = !!gate.override || (gate.problem === null && (rule?.open ?? true))
+  const open = blOpen && !doProblem
+  const holding = doProblem ?? gate.problem ?? (rule && !rule.open ? rule.reason : null)
 
   const act = async () => {
     setBusy(true); setMsg('')
@@ -71,6 +75,7 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
     else if (modal === 'decline' && pending) err = await decideRelease(pending.id, false, me?.name ?? 'Admin', reason)
     setBusy(false)
     if (err) { setMsg(err); return }
+    window.dispatchEvent(new Event('kl-release-changed'))
     setMsg(modal === 'ask' ? 'Sent to an Admin.' : modal === 'decline' ? 'Declined. The person who asked sees your reason.' : 'Released. The BL and the DO can go out.')
     setModal(null); setReason('')
     void load()
@@ -126,8 +131,8 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
         {hbls.map((h) => row(`HBL ${h.blNumber ?? ''}`, (
           <span className="flex flex-wrap items-center gap-2">
             <span>{h.status}{h.blType !== 'Draft' ? ` · ${h.blType}` : ''}</span>
-            {h.status === 'Issued' && open && mayAsk && <button className="text-fs-caption text-accent hover:underline" onClick={() => void releaseBl(h.id)}>Mark released</button>}
-            {surr && h.blType === 'Original' && (h.status === 'Issued' || h.status === 'Released') && !surr[h.id]?.oblAt && open && mayAsk && (
+            {h.status === 'Issued' && blOpen && mayAsk && <button className="text-fs-caption text-accent hover:underline" onClick={() => void releaseBl(h.id)}>Mark released</button>}
+            {surr && h.blType === 'Original' && (h.status === 'Issued' || h.status === 'Released') && !surr[h.id]?.oblAt && blOpen && mayAsk && (
               <button className="text-fs-caption text-accent hover:underline" onClick={() => void originalsBack(h.id)}>Originals back 3/3</button>
             )}
             {surrenderLine(h) && <Link to="/documents?tab=bl&sub=surrendered" className="text-fs-caption text-text-2 hover:underline">{surrenderLine(h)}</Link>}

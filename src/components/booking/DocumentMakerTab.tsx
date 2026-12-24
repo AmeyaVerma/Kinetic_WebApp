@@ -54,6 +54,7 @@ import { BlAmendments } from './BlAmendments'
 import { useDataStore } from '../../store/useDataStore'
 import { BlContainerSplit } from './BlContainerSplit'
 import { KlBlEditor } from './KlBlEditor'
+import { BL_NEEDS_SIGN, KlBlSignoff, useBlSigns } from '../kinetic/KlBlSignoff'
 import { applyBlEdits, blEditDefaults, readBlEdits, type BlEdits } from '../../lib/pdf/klBlEdits'
 
 /**
@@ -167,6 +168,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const role = viewAsRole ?? user?.role
+  const previewAs = useAuthStore((s) => s.previewAs)
   const canWrite = role === 'admin' || role === 'ops' || role === 'staff'
   const dbId = booking.dbId
   // 1730 (change 5): on Kinetic, while the KYC block is on and this booking's customer is short (and the booking is not a running
@@ -205,6 +207,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     return () => { live = false }
   }, [holdKey, holdBlId, dbId])
   const releaseHeld = holdBlId && blHold?.blId === holdBlId ? blHold.problem : null
+  // ... and a BL that carries our signature is issued only once an Admin has approved it as it stands
+  const signKey = JSON.stringify([bls.map((b) => [b.id, b.bl_type, b.status, b.current_fields]), booking])
+  const { signs, reload: reloadSigns } = useBlSigns(kinetic ? dbId ?? null : null, signKey)
   // Signed URL for the BL backside artwork. The bucket is private; a narrow
   // policy lets this one file be read so the preview shows the same page
   // print appends.
@@ -312,6 +317,18 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     }
   }, [podAgentId])
   const [open, setOpen] = useState<{ type: CardKey; group: string } | null>(null)
+  // Siddharth, 24 Dec (SQL 3170): the DO is not generated until every invoice is paid, or an Admin releases it with a reason, as on the DO desk.
+  // undefined while it is being asked, '' when nothing holds it.
+  const [doHold, setDoHold] = useState<string | undefined>(undefined)
+  const doOpen = kinetic && open?.type === 'do'
+  useEffect(() => {
+    if (!doOpen || !dbId) { setDoHold(undefined); return }
+    let live = true
+    const ask = () => { if (document.visibilityState === 'visible') void Promise.resolve(supabase.rpc('kl_do_payment_problem', { p_booking: dbId })).then(({ data, error: e }) => { if (live) setDoHold(e ? 'The payment check could not be made just now. Reload to try again.' : ((data as string | null) ?? '')) }) }
+    ask()
+    document.addEventListener('visibilitychange', ask); window.addEventListener('kl-release-changed', ask)
+    return () => { live = false; document.removeEventListener('visibilitychange', ask); window.removeEventListener('kl-release-changed', ask) }
+  }, [doOpen, dbId])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -791,6 +808,14 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     bl && !blIssued && blSnapshot && isTranshipped(booking) && !blSnapshot.routeOrTransshipment.trim()
       ? ['Place of transhipment (add each vessel leg with its port in Shipment details)']
       : []
+  // our signature (24 Dec): needed for these types until the BL is issued
+  const signNeeded = kinetic && !!bl && bl.status === 'Draft' && BL_NEEDS_SIGN.includes(bl.bl_type)
+  const sign = bl ? signs?.get(bl.id) : undefined
+  const signAdmin = role === 'admin' && !previewAs
+  const signOk = sign?.state === 'approved'
+  const signHeld = signNeeded && !signOk && !signAdmin
+  // what staff see and print before the approval is the draft, never something that looks like the final BL
+  const shownSnapshot = blSnapshot && signHeld ? { ...blSnapshot, blType: 'Draft' as BlType } : blSnapshot
   const blMissing = [
     ...(blSnapshot ? missingBlFields(blSnapshot) : []),
     ...bookingMissing,
@@ -997,6 +1022,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           <MissingList items={blMissing} blocking />
 
+          {signNeeded && (signs === null
+            ? <p role="alert" className="text-[13px] text-danger">Whether this BL is approved could not be read just now. Reload to try again.</p>
+            : signs && <KlBlSignoff key={'sign-' + bl.id} blId={bl.id} blType={bl.bl_type} sign={sign} admin={signAdmin} me={user?.name ?? 'Admin'} canSend={canWrite} blocked={[...blMissing, ...(kycBlocked ? ['the customer\'s KYC'] : [])]} onDone={reloadSigns} />)}
+
           {releaseHeld && (
             <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200" data-testid="kl-bl-payment-hold">
               <strong>Held for payment.</strong> {releaseHeld} The Release gate card above shows what is unpaid and lets you ask an Admin.
@@ -1005,7 +1034,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           {kinetic && blBase && (
             <KlBlEditor
-              key={bl.id}
+              key={'KlBlEditor-' + bl.id}
               defaults={blEditDefaults(blBase)}
               edits={blEdits}
               disabled={!canWrite || blIssued || bl.status === 'Released' || busy}
@@ -1024,13 +1053,13 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             <Button
               variant="ghost"
               onClick={async () => {
-                const blob = await pdf(<BlDocument snapshot={blSnapshot} backsideSrc={backsideSrc} />).toBlob()
-                download(blob, bl.bl_number + '_' + bl.bl_type.toUpperCase() + '.pdf')
+                const blob = await pdf(<BlDocument snapshot={shownSnapshot!} backsideSrc={backsideSrc} />).toBlob()
+                download(blob, bl.bl_number + '_' + shownSnapshot!.blType.toUpperCase() + '.pdf')
               }}
             >
-              Print BL
+              {signHeld ? 'Print draft' : 'Print BL'}
             </Button>
-            {printsBackside(bl.bl_type) && (
+            {printsBackside(bl.bl_type) && !signHeld && (
               <Button
                 variant="ghost"
                 onClick={async () => {
@@ -1053,7 +1082,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
               <Button
                 variant="ghost"
                 onClick={async () => {
-                  const blob = await pdf(<ContainerAttachSheet snapshot={blSnapshot} />).toBlob()
+                  const blob = await pdf(<ContainerAttachSheet snapshot={shownSnapshot!} />).toBlob()
                   download(blob, bl.bl_number + '_CONTAINER_SHEET.pdf')
                 }}
               >
@@ -1063,8 +1092,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             {!blIssued && (
               <Button
                 onClick={handleIssueBl}
-                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft' || kycBlocked || !!releaseHeld}
-                why={kycWhy ?? (releaseHeld ? 'Held for payment: ' + releaseHeld : undefined)}
+                disabled={!canWrite || signHeld || busy || blMissing.length > 0 || bl.bl_type === 'Draft' || kycBlocked || !!releaseHeld}
+                why={kycWhy ?? (releaseHeld ? 'Held for payment: ' + releaseHeld : signHeld ? 'An Admin approves this BL first: it carries our signature' : undefined)}
                 title={
                   bl.bl_type === 'Draft'
                     ? 'Choose a type other than Draft to issue'
@@ -1073,13 +1102,13 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                       : undefined
                 }
               >
-                Issue BL
+                {signNeeded && signAdmin && !signOk ? 'Approve and issue BL' : 'Issue BL'}
               </Button>
             )}
           </div>
 
           <BlMasterLink
-            key={bl.id}
+            key={'BlMasterLink-' + bl.id}
             bl={bl}
             all={bls}
             disabled={!canWrite || blIssued || bl.status === 'Released'}
@@ -1088,7 +1117,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           {(bl.status === 'Issued' || bl.status === 'Released') && (
             <BlAmendments
-              key={bl.id}
+              key={'BlAmendments-' + bl.id}
               blId={bl.id}
               currentAgentId={booking.podAgentId}
               currentFreightTerms={booking.freightTerms}
@@ -1115,7 +1144,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
           <VersionHistory rows={versions.filter((v) => v.doc_type === 'bl')} />
 
           <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
-            <BlDocument snapshot={blSnapshot} backsideSrc={backsideSrc} />
+            <BlDocument snapshot={shownSnapshot!} backsideSrc={backsideSrc} />
           </PDFViewer>
         </Card>
       )}
@@ -1132,10 +1161,14 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             </Button>
           </div>
 
+          {doOpen && doHold && (
+            <p className="rounded-btn border border-danger/40 bg-ers px-4 py-3 text-[13.5px] text-text" data-testid="kl-do-held"><b className="font-semibold text-er">DO held for payment.</b> {doHold} The Release gate above shows what is unpaid, and is where an Admin releases it.</p>
+          )}
+
           <MissingList items={opMissing} />
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked} why={kycWhy}>
+            <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? (doOpen && doHold ? 'Held for payment' : undefined)}>
               {busy ? 'Generating…' : 'Generate & download'}
             </Button>
           </div>
@@ -1146,9 +1179,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             )}
           />
 
-          <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
+          {/* a held DO is not drawn either: the viewer has its own print and download buttons */}
+          {(!doOpen || doHold === '') && <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
             {renderOp(opSnapshot)!}
-          </PDFViewer>
+          </PDFViewer>}
         </Card>
       )}
     </div>

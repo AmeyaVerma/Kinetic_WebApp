@@ -73,6 +73,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   detention_waiver_early: 'Early release of a detention waiver',
   dnd_waiver: 'Detention waiver (days)',
   do_release: 'Release BL and DO before payment',
+  bl_draft_to_real: 'BL for our signature',
   hazardous_cargo: 'Hazardous cargo',
   sanctions_check: 'Sanctions check (party or lane flagged)',
   oog_cargo: 'Out-of-gauge cargo',

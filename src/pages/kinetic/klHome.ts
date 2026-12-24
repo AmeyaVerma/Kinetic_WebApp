@@ -97,6 +97,7 @@ export const HOME_APPROVAL_KEEP = [
   'mark_as_paid',
   'invoice_identity', 'identity_change', // invoice identity, party name, tax or bank change
   'do_release', 'invoice_release', // BL or DO release before payment
+  'bl_draft_to_real', // an Original, Surrender, Seaway or Express BL waiting for our signature (24 Dec)
   'dnd_waiver', 'detention_waiver_early', // D&D waiver and early waiver release
   'booking_reopen', // edit a closed booking
   'soa_reopen', 'statement_reopen', 'soa_no_carry', // SOA or statement reopen, no carry-forward

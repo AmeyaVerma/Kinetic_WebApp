@@ -407,7 +407,7 @@ export function BookingDetailPage() {
         {tab === 'documents' && (
           <div className="space-y-6">
             {/* Kinetic NVOCC (1006): the release gate for the Original BL and the DO, K06 */}
-            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
+            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} isImport={booking.direction === 'Import'} />}
             {kinetic && booking.module === 'nvocc' && booking.dbId && <KlDocChecklistWired booking={booking} />}
             {/* Documents this booking can produce, from the booking's own
                 data. The BL is created here too — there is no separate BL
@@ -565,7 +565,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
         {tab === 'documents' && (
           <Card className="p-5">
             <div className="space-y-6">
-              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
+              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} isImport={booking.direction === 'Import'} />}
               {booking.dbId && <KlDocChecklistWired booking={booking} />}
               {/* sweep 24: one checklist (the one above; the old 13-row list is gone here) and only this booking's direction's cards */}
               <Suspense fallback={<p className="p-4 text-sm text-muted">Loading document engine…</p>}>
