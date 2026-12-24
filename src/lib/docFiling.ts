@@ -31,7 +31,7 @@ export function freightFromSell(rows: SellRow[], route: string): CertLine[] {
   })
 }
 
-export interface TickDates { etd?: string | null; onBoard?: string | null; doReceived?: string | null; discharged?: (string | null | undefined)[]; arrival?: string | null; invoiceDate?: string | null }
+export interface TickDates { etd?: string | null; onBoard?: string | null; doReceived?: string | null; discharged?: (string | null | undefined)[]; arrival?: string | null }
 const day = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : '')
 const say = (v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}`
 /** What is odd about a step's done date against the booking's own dates; null when nothing is. Days are plain YYYY-MM-DD, already in Indian time. */
@@ -49,8 +49,6 @@ export function oddTickDate(code: string | null | undefined, doneOn: string | nu
   if (code === 'imp_do_release_cha' && got && on < got) return `Dated ${say(on)}, before the DO was received on ${say(got)}.`
   const arr = day(d.arrival)
   if (code === 'imp_job_order' && arr && on > arr) return `Dated ${say(on)}, after the arrival on ${say(arr)}.`
-  const inv = day(d.invoiceDate)
-  if ((code === 'imp_cust_local_inv' || code === 'exp_local_invoice' || code === 'imp_cust_freight_inv' || code === 'exp_freight_invoice') && inv && on < inv) return `Dated ${say(on)}, before the invoice of ${say(inv)}.`
   return null
 }
 

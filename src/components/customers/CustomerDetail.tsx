@@ -14,7 +14,7 @@ import { nameKey } from '../ops/format'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
-import { CallLink } from '../ui/CallLink'
+import { PartyCall } from '../ui/CallLink'
 import { PartyFinanceCard } from '../parties/PartyFinanceCard'
 import { PartyNoDuesCard } from '../parties/PartyNoDuesCard'
 import { PartyLedger } from '../parties/PartyLedger'
@@ -91,7 +91,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-lg font-bold">{c.displayName || c.legalName} {rksOnly && <CallLink phone={c.phone} name={c.displayName || c.legalName} />}</h3>
+          <h3 className="text-lg font-bold">{c.displayName || c.legalName} {rksOnly && <PartyCall partyId={c.id} name={c.displayName || c.legalName} />}</h3>
           <p className="font-mono text-xs text-muted">{c.code} · created {fmtDate(c.createdAt)}</p>
           {rksFinal && <p className="mt-1"><MissingBadges list={missingDetails({ ...c, address: c.billingAddress })} /></p>}
         </div>

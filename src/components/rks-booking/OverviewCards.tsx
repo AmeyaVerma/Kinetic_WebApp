@@ -108,15 +108,20 @@ function PartiesCard({ f }: { f: FfShipment }) {
     void supabase.from('parties').select('id, phone').in('id', ids.split(',')).then(({ data }) => { if (on) setPhones(new Map(((data as { id: string; phone: string | null }[] | null) ?? []).map((p) => [p.id, p.phone]))) })
     return () => { on = false }
   }, [rks, ids])
-  const called = (name: string | null | undefined, id: string | null | undefined) => (name && id && phones.get(id) ? <>{name} <CallLink phone={phones.get(id)} name={name} /></> : name)
+  const party = (label: string, name: string | null | undefined, id: string | null | undefined) => (
+    <div className="relative">
+      <Fact label={label} value={name} wrap />
+      {name && id && phones.get(id) && <span className="absolute -top-0.5 right-0"><CallLink phone={phones.get(id)} name={name} /></span>}
+    </div>
+  )
   return (
     <BkCard title="Parties">
       <div className="grid grid-cols-2 gap-3">
-        <Fact label="Booking party" value={called(f.customerName, f.bookingPartyId)} wrap />
+        {party('Booking party', f.customerName, f.bookingPartyId)}
         <Fact label="Overseas agent" value={f.agentName} wrap />
-        <Fact label="Shipper" value={called(f.shipper, f.shipperPartyId)} wrap />
-        <Fact label="Consignee" value={called(f.consignee, f.consigneePartyId)} wrap />
-        <Fact label="Notify party" value={called(f.notifyParty, f.notifyPartyId)} wrap />
+        {party('Shipper', f.shipper, f.shipperPartyId)}
+        {party('Consignee', f.consignee, f.consigneePartyId)}
+        {party('Notify party', f.notifyParty, f.notifyPartyId)}
         <Fact label="Line" value={f.lineName} wrap />
         {f.chaName && <Fact label="CHA" value={f.chaName} wrap />}
         {f.cfsName && <Fact label="CFS" value={f.cfsName} wrap />}

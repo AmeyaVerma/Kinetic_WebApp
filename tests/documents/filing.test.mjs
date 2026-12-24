@@ -27,7 +27,6 @@ assert.equal(odd('imp_discharged', '2026-11-30', { discharged: ['2026-12-03', nu
 assert.equal(odd('imp_discharged', '2026-11-30', {}), null)
 assert.match(odd('imp_do_release_cha', '2026-12-05', { doReceived: '2026-12-15' }), /before the DO was received/)
 assert.match(odd('imp_job_order', '2026-12-21', { arrival: '2026-12-13' }), /after the arrival/)
-assert.match(odd('imp_cust_local_inv', '2026-12-09', { invoiceDate: '2026-12-23' }), /before the invoice of 23/)
 assert.equal(odd('imp_odex_filing', '2026-12-21', { arrival: '2026-12-13' }), null)
 
 const mv = m.dateMoves([
