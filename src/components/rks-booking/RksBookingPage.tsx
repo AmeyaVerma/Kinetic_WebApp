@@ -183,7 +183,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     : t.key === 'documents' ? access.can('rb.documents.upload.use') : t.key === 'lifecycle' ? access.can('rb.lifecycle.use')
     : t.key === 'invoicing' ? access.can('acc.invoice.create.use') : t.key === 'shipment')).map((t) => t.key as TabName)), [tabs, access])
   const sea = f.mode !== 'Air' && f.mode !== 'Road'
-  const mayDates = rks && sea && edit.canEdit && !edit.editing
+  const mayDates = rks && !slim && sea && edit.canEdit && !edit.editing
   const changeDates = async () => {
     const day = (x: unknown) => String(x ?? '').slice(0, 10)
     let now = { polEta: day(f.polEta), polEtd: day(f.polEtd), podEta: day(f.podEta) }

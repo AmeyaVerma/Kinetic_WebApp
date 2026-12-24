@@ -35,7 +35,7 @@ begin
     perform public.set_voyage_dates_seen(p_voyage, p_pol_eta, p_pol_etd, p_pod_eta, coalesce(p_seen, v_old)); -- checks the right to change them
     select * into v from public.vessel_voyages where id = p_voyage;
     if jsonb_build_object('pol_eta', v.pol_eta, 'pol_etd', v.pol_etd, 'pod_eta', v.pod_eta) is distinct from v_new then return -1; end if; -- the voyage waits for an Admin: nothing has moved yet
-    v_ids := array(select m.id from public.ff_shipments m where m.voyage_id = p_voyage and m.tenant_id = v_t and m.deleted_at is null and not coalesce(m.lc_closed, false) and not public.ff_booking_locked(m.id) and coalesce(m.workflow_status, '') not in ('Cancelled', 'Closed'));
+    v_ids := array(select m.id from public.ff_shipments m where m.voyage_id = p_voyage and m.tenant_id = v_t and m.deleted_at is null and not coalesce(m.is_test, false) and not coalesce(m.lc_closed, false) and not public.ff_booking_locked(m.id) and coalesce(m.workflow_status, '') not in ('Cancelled', 'Closed'));
   else
     select * into s from public.ff_shipments where id = p_ff and tenant_id = v_t and deleted_at is null for update;
     if not found then raise exception 'That booking does not exist.' using errcode = 'no_data_found'; end if;
@@ -62,9 +62,10 @@ begin
   a := E'c1.what, bf, af from c1\n';
   if length(d) - length(replace(d, a, '')) <> length(a) then raise exception '3392: _ff_history_lines is not as expected'; end if;
   execute replace(d, a, a || E'  union all\n  select sd.changed_at, sd.changed_by, ''Booking'', ''Where the new sailing dates came from'' || case when cardinality(sd.ff_ids) > 1 then '' · '' || cardinality(sd.ff_ids) || '' bookings moved'' else '''' end, null, sd.source || coalesce('': '' || sd.note, '''')\n    from public.sailing_date_changes sd where sd.ff_ids @> array[p_ff] and sd.tenant_id = p_t -- 3392\n');
-  -- at RKS etd and eta follow the sailing's dates always, not only while the two were the same
+  -- at RKS etd and eta follow the sailing's dates always, not only while the two were the same; a date taken off goes from both,
+  -- except when a booking is put on a voyage that has no dates yet, where the date typed before stays as the fallback
   d := pg_get_functiondef('public.ff_m6_keep_etd_eta()'::regprocedure);
   a := E'begin\n';
   if length(d) - length(replace(d, a, '')) <> length(a) then raise exception '3392: ff_m6_keep_etd_eta is not as expected'; end if;
-  execute replace(d, a, E'begin\n  -- 3392\n  if tg_op = ''UPDATE'' and public.is_rks_tenant(new.tenant_id) then\n    if new.pol_etd is not null and new.pol_etd is distinct from old.pol_etd then new.etd := new.pol_etd; end if;\n    if new.pod_eta is not null and new.pod_eta is distinct from old.pod_eta then new.eta := new.pod_eta; end if;\n  end if;\n');
+  execute replace(d, a, E'begin\n  -- 3392\n  if tg_op = ''UPDATE'' and public.is_rks_tenant(new.tenant_id) then\n    if new.pol_etd is distinct from old.pol_etd and (new.pol_etd is not null or new.voyage_id is not distinct from old.voyage_id) then new.etd := new.pol_etd; end if;\n    if new.pod_eta is distinct from old.pod_eta and (new.pod_eta is not null or new.voyage_id is not distinct from old.voyage_id) then new.eta := new.pod_eta; end if;\n  end if;\n');
 end $x$;

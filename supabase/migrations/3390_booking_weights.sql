@@ -24,9 +24,9 @@ begin
   perform set_config('app.container_totals', '', true);
   return null;
 end $$;
--- "1,19,600 kg" as a number, or null
+-- "1,19,600 kg" or "1,30,000 KGS." as a number, or null
 create or replace function public._kg(p text) returns numeric language sql immutable set search_path to 'public' as $$
-  select case when x ~ '^[0-9]+(\.[0-9]+)?$' then x::numeric end from (select regexp_replace(coalesce(p, ''), '[^0-9.]', '', 'g') x) q
+  select case when x ~ '^[0-9]+(\.[0-9]+)?$' then x::numeric end from (select btrim(regexp_replace(coalesce(p, ''), '[^0-9.]', '', 'g'), '.') x) q
 $$;
 revoke all on function public._kg(text) from public, anon;
 grant execute on function public._kg(text) to authenticated, service_role;
