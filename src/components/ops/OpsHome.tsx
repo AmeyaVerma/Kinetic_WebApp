@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
-import { useAccess } from '../../lib/access'
+import { useAccess, useFreightRights } from '../../lib/access'
 import { Card, Chip, OpsPage, Skel, Stat as BaseStat, AdminOnly } from './ui'
 import { CountUp } from '../ui/motionKit'
 import { motionOn } from '../../lib/motionKit'
@@ -344,8 +344,8 @@ export type KlHomeParts = { hero: ReactNode; actions: ReactNode; lead: ReactNode
 function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const nav = useNavigate()
   const staff = !cards.admin
+  const freight = useFreightRights()
   const simple = useSimpleBookings() // 22 Dec: the MD's view has no New booking button
-  const access = useAccess()
   const moneyCard = cards.has('money')
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
   const user = useCurrentUser()
@@ -424,7 +424,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
       first={first} nav={nav} err={err} ready={ready} live={liveB} base={base} free={free} ending={ending} endingBookings={endingBookings}
       underDetention={underDetention} approvals={approvals} bl={bl} owed={owed} collected={collected} unbilled={money?.unbilled}
       attention={attention}
-      cards={cards} kl={kl} canBook={!simple && (!staff || access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view'))} />
+      cards={cards} kl={kl} canBook={!simple && freight.book} />
   }
 
   if (rks) return (
@@ -695,7 +695,7 @@ function StaffHome() {
   }, [mine])
   const recent = readRecent()
   const first = firstName(user?.name)
-  const canBookings = access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')
+  const canBookings = useFreightRights().book
   const liveAll = (base?.bookings ?? []).filter(isLive)
 
   // Final decisions (Home, RKS): no "Staff view" on the date line, no Warnings tile (the top bar icon has the count), the rate tile with

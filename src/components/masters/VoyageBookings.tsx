@@ -5,6 +5,7 @@ import { DateBox } from '../ui/DateInput'
 import { toast } from '../ui/Toast'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
+import { bigMoves, dateProblem } from '../../lib/bookingDates'
 
 /** The booking columns this panel reads, named (staff may not read whole booking rows). No money columns. */
 const COLS = 'id, ref, customer_name, booking_type, pol_eta, pol_etd, pod_eta, lc_closed, closed_at, workflow_status'
@@ -57,6 +58,10 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
 
   const start = () => { setDraft({ pol_eta: d10(voyage.pol_eta), pol_etd: d10(voyage.pol_etd), pod_eta: d10(voyage.pod_eta) }); setEditing(true); setConfirm(false); setErr('') }
   const save = async () => {
+    const before = { polEta: voyage.pol_eta, polEtd: voyage.pol_etd, podEta: voyage.pod_eta }, after = { polEta: draft.pol_eta, polEtd: draft.pol_etd, podEta: draft.pod_eta }
+    const wrong = dateProblem(before, after, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })), moved = bigMoves(before, after)
+    if (wrong) { setErr(wrong); return }
+    if (moved.length && !window.confirm(`Are you sure? ${moved.join(', ')}.${open.length ? `\n\nThis changes ${open.length === 1 ? 'one booking' : `${open.length} bookings`}: ${open.map((b) => b.ref).join(', ')}.` : ''}`)) return
     setBusy(true); setErr('')
     const { error } = await supabase.rpc('set_voyage_dates', { p_voyage: voyage.id, p_pol_eta: draft.pol_eta || null, p_pol_etd: draft.pol_etd || null, p_pod_eta: draft.pod_eta || null })
     if (error) { setBusy(false); setErr(error.message); return }

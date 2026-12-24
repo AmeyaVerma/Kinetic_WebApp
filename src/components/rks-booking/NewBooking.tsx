@@ -1,4 +1,3 @@
-import { insertBlankContainers } from '../../lib/containerSlots'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -22,6 +21,9 @@ import { missingDetails, missingText, type MissingDetail } from '../../lib/party
 import { usePartyGate } from '../../lib/kycBlock'
 import { PartyKycBlockLine } from '../kyc/KycBlock'
 import { cutoffToSave } from '../../lib/rksCutoff'
+import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
+import { bigMoves, dateProblem } from '../../lib/bookingDates'
+import { ContainerNoTick } from '../ui/ContainerNoTick'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -187,16 +189,19 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     return () => clearInterval(t)
   }, [open, busy, saveDraft])
 
+  const dateWrong = sea ? dateProblem({}, { polEtd: form.polEtd, podEta: form.podEta }, todayIst()) : null
   // what each step still needs
   const need = (s: string): string[] => {
     const m: string[] = []
     if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer'); else if (kycGate?.blocked) m.push(`full KYC for ${form.customer.name} (KYC ${kycGate.status})`) }
-    if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL'); if (datesChanged && form.polEtd && form.podEta && form.podEta < form.polEtd) m.push('an ETA that is not before the ETD') }
+    if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL'); if (dateWrong) m.push('dates that can be true') }
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
       // 41 / 73 / 80: an FCL booking needs its containers with a size and type (Quick add: Qty × type)
       if (fcl && form.cons.length === 0) m.push('the containers (quantity × type)')
       else if (fcl && form.cons.some((c) => !c.type.trim())) m.push('a size and type for every container')
+      if (fcl && form.cons.some((_, i) => boxProblem(form.cons, i))) m.push('the container numbers in red corrected')
+      if (form.cons.length > 99) m.push('99 containers or fewer')
     }
     return m
   }
@@ -226,10 +231,24 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (form.mode.startsWith('Sea') && form.voyageId && (form.datesTyped?.polEtd || form.datesTyped?.podEta)) {
       const now = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', form.voyageId).maybeSingle()
       const at = now.data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
+      // F119: a date moving more than 21 days on a voyage other bookings share is asked once
+      const moved = at ? bigMoves({ polEtd: at.pol_etd, podEta: at.pod_eta }, { polEtd: form.datesTyped.polEtd ? form.polEtd : at.pol_etd, podEta: form.datesTyped.podEta ? form.podEta : at.pod_eta }) : []
+      if (moved.length && !window.confirm(`Are you sure? On voyage ${form.voyage}: ${moved.join(', ')}.${pickedVoyage?.bookings ? ` ${pickedVoyage.bookings === 1 ? 'One other booking' : `${pickedVoyage.bookings} other bookings`} on it will change too.` : ''}`)) { setBusy(false); return }
       const res = now.error || !at ? { error: now.error ?? { message: 'the voyage could not be read' } } : await supabase.rpc('set_voyage_dates', {
         p_voyage: form.voyageId, p_pol_eta: at.pol_eta, p_pol_etd: form.datesTyped.polEtd ? form.polEtd : at.pol_etd, p_pod_eta: form.datesTyped.podEta ? form.podEta : at.pod_eta,
       })
       if (res.error) { setBusy(false); setError(`The booking is not made yet: the ETD and ETA could not be saved on voyage ${form.voyage}. ${res.error.message}`); return }
+    }
+    // F70: everything typed here goes in one save (SQL 3326). A number the database refuses stops the whole save, so nothing typed is lost
+    const rows = fcl ? form.cons.filter((x) => x.type.trim() || x.no.trim()) : []
+    const rates = admin ? form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate) || Number(r.incentive))) : []
+    const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
+    const more = {
+      containers: rows.map((x) => ({ type: x.type.trim(), no: cleanContainerNo(x.no) })),
+      received_on: form.receivedOn || null, // step 1 of this booking's own lifecycle
+      cutoff: form.mode.startsWith('Sea') && form.bookingType === 'Export' ? cutoffToSave(form.cutoff ?? '') || null : null, // Ameya 20 Dec: end of that day, India time
+      customer_reference: form.customerRef.trim() || null, note: form.notes.trim() || null,
+      rates: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), incentive_rate: Math.max(Number(x.incentive) || 0, 0), rebate_direction: rb.dir, rebate_party_id: rb.party.id })),
     }
     const ref = createFfShipment({
       mode: form.mode as FfMode, bookingType: form.bookingType,
@@ -243,56 +262,11 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       lineId: form.line.id, lineName: form.line.name || null,
       agentRef: form.agent.id, agentName: form.agent.name || null,
       sellAmount: 0, isConsolParent: false, specialHandling: null, daysOfCredit: 0, hazmatStatus: 'Non-Haz',
-    } as Parameters<typeof createFfShipment>[0], [], undefined)
+    } as Parameters<typeof createFfShipment>[0], [], undefined, more)
     const out = await awaitFfInsert(ref)
-    if (!out.ok) { setBusy(false); setError(out.message); return }
-    let dbId: string | undefined = out.dbId || undefined
-    for (let i = 0; !dbId && i < 40; i++) { await new Promise((r) => setTimeout(r, 400)); dbId = useDataStore.getState().ffShipments.find((x) => x.id === out.id)?.dbId }
+    if (!out.ok) { setBusy(false); setError(`The booking is not made yet. ${out.message}`); return }
+    const dbId = out.dbId || undefined
     const warn: string[] = []
-    if (dbId) {
-      const rows = fcl ? form.cons.filter((c) => c.type.trim() || c.no.trim()) : []
-      if (rows.length) {
-        // 12 Dec: the number of containers is the rows made here; rows with a number are saved with it, the rest blank (a stand-in until SQL 0902)
-        const c = await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length) }).eq('id', dbId)
-        if (c.error) warn.push(`number of containers: ${c.error.message}`)
-        const numbered = rows.filter((x) => x.no.trim())
-        if (numbered.length) {
-          const r = await supabase.from('ff_containers').insert(numbered.map((x) => ({ ff_shipment_id: dbId, container_no: x.no.trim().toUpperCase(), size_type: x.type.trim() || null })))
-          if (r.error) warn.push(`containers: ${r.error.message}`)
-        }
-        const blankErr = await insertBlankContainers(dbId, rows.filter((x) => !x.no.trim()).map((x) => x.type.trim() || null))
-        if (blankErr) warn.push(`containers: ${blankErr}`)
-      }
-      // Booking received on = step 1 of this booking's own lifecycle (a date, not a tick)
-      if (form.receivedOn) {
-        const r = await supabase.rpc('save_ff_step', { p_ff: dbId, p_code: form.bookingType === 'Import' ? 'imp_request' : 'exp_request', p_date: form.receivedOn, p_note: null, p_expected: 0, p_extra: {} })
-        if (r.error) warn.push(`booking received on: ${r.error.message}`)
-      }
-      // Ameya 20 Dec: the export gate-in cut-off (end of that day, India time)
-      const cut = sea && form.bookingType === 'Export' ? cutoffToSave(form.cutoff ?? '') : null
-      if (cut) {
-        const r = await supabase.from('ff_shipments').update({ planned_cy_cutoff: cut }).eq('id', dbId)
-        if (r.error) warn.push(`gate-in cut-off: ${r.error.message}`)
-      }
-      let note = form.notes.trim()
-      if (form.customerRef.trim()) {
-        // needs 0623 (ff_shipments.customer_reference); until it is applied the reference goes into the first comment
-        const r = await supabase.from('ff_shipments').update({ customer_reference: form.customerRef.trim() }).eq('id', dbId)
-        if (r.error) note = `Customer reference: ${form.customerRef.trim()}${note ? `\n${note}` : ''}`
-      }
-      if (note) {
-        const r = await supabase.rpc('add_record_comment', { p_table: 'ff_shipments', p_record: dbId, p_body: note, p_mentions: [] })
-        if (r.error) warn.push(`notes: ${r.error.message}`)
-      }
-      if (admin) {
-        const rates = form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate) || Number(r.incentive)))
-        if (rates.length) {
-          const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
-          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), incentive_rate: Math.max(Number(x.incentive) || 0, 0), rebate_direction: rb.dir, rebate_party_id: rb.party.id })), p_expected: null })
-          if (r.error) warn.push(`rates: ${r.error.message}`)
-        }
-      }
-    }
     // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won (Admin only: the table refuses staff)
     if (dbId && form.enquiryId && admin) {
       const r = await supabase.from('enquiries').update({ status: 'Won', booking_id: dbId, decided_by_name: me?.name ?? null }).eq('id', form.enquiryId)
@@ -403,7 +377,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                         onPick={pickVoyage} onAdd={() => { if (form.vessel.id) setVoyageModal({ id: form.vessel.id, name: form.vessel.name }) }} />
                     </Field>
                     <Field label="ETD at POL"><DateInput value={form.polEtd} onChange={(v) => typeDate('polEtd', v)} aria-label="ETD at POL" /></Field>
-                    <Field label="ETA at POD" error={form.polEtd && form.podEta && form.podEta < form.polEtd ? 'ETA is before ETD.' : undefined}><DateInput value={form.podEta} onChange={(v) => typeDate('podEta', v)} aria-label="ETA at POD" /></Field>
+                    <Field label="ETA at POD" error={dateWrong ?? undefined}><DateInput value={form.podEta} onChange={(v) => typeDate('podEta', v)} aria-label="ETA at POD" /></Field>
                     {form.voyageId && (
                       <p className="bk-caption sm:col-span-2">
                         {datesChanged
@@ -464,7 +438,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                         {form.cons.map((c, i) => (
                           <tr key={i}>
                             <td className="w-[45%]"><MasterPicker master="container_type" value={c.type} onPick={(p) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: p.name } : x)))} onClear={() => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: '' } : x)))} placeholder="20GP, 40HC" /></td>
-                            <td><input className="bk-input bk-mono" value={c.no} onChange={(e) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, no: e.target.value.toUpperCase() } : x)))} placeholder="ABCU1234567" /></td>
+                            <td>
+                              <span className="relative block">
+                                <input className="bk-input bk-mono" value={c.no} aria-label={`Number of container ${i + 1}`} aria-invalid={!!boxProblem(form.cons, i)} style={boxProblem(form.cons, i) ? { borderColor: 'var(--danger, #dc2626)' } : undefined}
+                                  onChange={(e) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, no: e.target.value.toUpperCase() } : x)))} placeholder="ABCU1234567" />
+                                <ContainerNoTick value={c.no} />
+                              </span>
+                              {boxProblem(form.cons, i) && <p className="bk-danger mt-1 text-[11px]" role="alert">{boxProblem(form.cons, i)}</p>}
+                            </td>
                             <td className="w-10"><button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this container" title="Remove this container (the number goes down by one)" onClick={() => set('cons', form.cons.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button></td>
                           </tr>
                         ))}
@@ -506,6 +487,13 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
 }
 
 const pick = (p: PickedMaster): Pick => ({ id: p.id, name: p.name, pending: p.pending })
+
+/** F70: what is wrong with a typed container number: its form, its check digit, or the same number twice. Blank is fine, it can be typed later. */
+const boxProblem = (cons: ContRow[], i: number): string | null => {
+  const no = cleanContainerNo(cons[i].no)
+  if (!no) return null
+  return containerNoFormatProblem(no) ?? (cons.some((x, j) => j < i && cleanContainerNo(x.no) === no) ? `${no} is typed twice.` : null)
+}
 
 const trimPick = (p: Pick): Pick => ({ ...p, name: p.name.trim() })
 function trimForm(f: Form): Form {

@@ -11,6 +11,7 @@ import { loadWork, isOverdue, type WorkRow } from '../components/work/WorkUi'
 import { COLUMNS_NAME } from '../components/list/useSavedColumns'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { useFreightRights } from '../lib/access'
 
 type Link = { title: string; url: string }
 type MailList = { name: string; emails: string[] }
@@ -38,6 +39,7 @@ export function PersonalPage() {
   const me = useCurrentUser()
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const { id } = useParams()
+  const mayBook = useFreightRights().book
   const uid = id ?? me?.id ?? ''
   const mine = !id || id === me?.id
   const [who, setWho] = useState<string>('')
@@ -113,7 +115,7 @@ export function PersonalPage() {
         title={mine ? 'My page' : `${who || 'Person'}’s page`}
         subtitle={mine ? 'Only you and Admin can see this page.' : 'You are looking at this page as Admin.'}
         actions={<>
-          {mine && <RouterLink to="/freight?new=1" className="inline-flex items-center gap-1.5 rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head"><Plus size={14} /> Quick booking</RouterLink>}
+          {mine && mayBook && <RouterLink to="/freight?new=1" className="inline-flex items-center gap-1.5 rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head"><Plus size={14} /> Quick booking</RouterLink>}
           <button type="button" disabled={!dirty} onClick={() => void save()} className="rounded-btn bg-accent px-3 py-1.5 text-fs-body font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-40">Save</button>
         </>}
       />

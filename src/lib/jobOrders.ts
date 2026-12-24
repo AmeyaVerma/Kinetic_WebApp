@@ -65,18 +65,18 @@ export const jobOrderChecked = (s: JobOrderShip): boolean =>
  * The card's rows: checked bookings due today or earlier with no job order sent, most overdue first.
  * `noEta` counts checked, unsent bookings with no ETA at POD (they cannot be judged yet).
  */
-export function jobOrdersToSend(ships: JobOrderShip[], sent: Set<string>, today: string): { rows: JobOrderDueRow[]; noEta: number } {
+export function jobOrdersToSend(ships: JobOrderShip[], sent: Set<string>, today: string): { rows: JobOrderDueRow[]; noEta: number; noEtaShips: { id: string; ref: string }[] } {
   const rows: JobOrderDueRow[] = []
-  let noEta = 0
+  const noEtaShips: { id: string; ref: string }[] = []
   for (const s of ships) {
     if (!jobOrderChecked(s) || sent.has(s.id)) continue
-    if (!s.eta) { noEta++; continue }
+    if (!s.eta) { noEtaShips.push({ id: s.id, ref: s.ref }); continue }
     const dueOn = addDays(s.eta, -JOB_ORDER_LEAD_DAYS)
     if (dueOn > today) continue
     rows.push({ ...s, eta: s.eta, dueOn, late: between(dueOn, today), toEta: between(today, s.eta) })
   }
   rows.sort((a, b) => b.late - a.late || a.ref.localeCompare(b.ref))
-  return { rows, noEta }
+  return { rows, noEta: noEtaShips.length, noEtaShips }
 }
 
 /** "Due today", "1 day overdue", "12 days overdue". */

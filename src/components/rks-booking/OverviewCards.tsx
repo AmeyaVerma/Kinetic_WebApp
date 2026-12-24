@@ -245,7 +245,7 @@ function DocumentsCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
             <p className="bk-note bk-note-warn flex items-start gap-2"><FileWarning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Before the arrival notice: {beforeCan.map((d) => d.label).join(', ')}.</p>
           )}
           {missing.length > 0 ? (
-            <p className="bk-note bk-note-danger flex items-start gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Needed before close: {missing.map((m) => m.label).join(', ')}.</p>
+            <p className="bk-note bk-note-danger flex items-start gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Still to upload: {missing.map((m) => m.label).join(', ')}.</p>
           ) : <p className="bk-note bk-note-ok">Every document needed to close is in.</p>}
         </div>
       )}

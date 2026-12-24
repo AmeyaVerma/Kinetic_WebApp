@@ -1,7 +1,7 @@
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useStepState } from '../../lib/historyStep'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
@@ -69,6 +69,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const access = useAccess()
   const rksStrip = useRksLook()
   const rksCoStrip = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
+  const rksOnlyStrip = useCompanyKind() === 'rks'
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
@@ -78,6 +79,17 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   }, [booking?.id, ff?.id]) // ids, not the objects: callers pass `ff={{ id, ref }}` made fresh on every render, which refetched on every render
   useEffect(() => { void load() }, [load])
   if (!blocked) return null
+  // F78: at RKS there is one DO rule and one place to release it, the Lifecycle step; the second button here never unlocked that step
+  if (rksOnlyStrip && ff) {
+    if (/^No invoice is raised/.test(blocked)) return null // nothing to release yet: the booking is still early
+    return (
+      <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs" data-testid="do-strip">
+        <p className="font-semibold text-heading">The DO cannot go to the CHA yet</p>
+        <p className="mt-0.5 text-accent-orange">{blocked}</p>
+        <Link to={{ search: '?tab=lifecycle' }} className="bk-link mt-1 inline-block font-semibold">Open the step "DO release to CHA"</Link>
+      </div>
+    )
+  }
   return (
     <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
       <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>

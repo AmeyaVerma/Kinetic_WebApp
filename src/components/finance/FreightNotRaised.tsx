@@ -5,15 +5,16 @@ import { readAll } from '../../lib/readAll'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { Card } from '../ops/ui'
-import { arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/format'
+import { arrivalWords, fmtDay, isoDay, todayIso } from '../ops/format'
 import { FREIGHT_LEAD_DAYS, FREIGHT_STEP_CODES, freightNotRaised, lateWords, type FreightDueRow, type FreightShip } from '../../lib/freightDue'
+import { NoEtaNote } from '../ops/NoEtaNote'
 
 /**
  * "Freight invoices not raised" (Ameya, 21 Dec: on Invoicing and Home). Live bookings whose freight invoice was due to the customer
  * 15 days before the ETA at POD and has not been ticked as raised in Lifecycle yet, most overdue first; each row opens the booking's Invoicing tab.
  * The rules are in lib/freightDue.ts. Reads only ids, names, dates and Lifecycle ticks, never an amount.
  */
-export type FreightDue = { rows: FreightDueRow[]; noEta: number }
+export type FreightDue = { rows: FreightDueRow[]; noEta: number; noEtaShips?: { id: string; ref: string }[] }
 
 /** Who may see the card: the people who see a booking's Invoicing tab (the same rule as the booking page). */
 export function useCanSeeInvoices(): boolean {
@@ -107,7 +108,7 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
         )}
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
-            {data && data.noEta > 0 ? `${plural(data.noEta, 'open booking')} with no ETA at POD not checked yet.` : ''}
+            <NoEtaNote ships={data?.noEtaShips} one="open booking" />{' '}
             {more > 0 && <Link to={allTo ?? '/accounts'} className="rkc-link">All {rows!.length} on {allTo ? 'Bookings' : 'Invoicing'}</Link>}
           </p>
         )}

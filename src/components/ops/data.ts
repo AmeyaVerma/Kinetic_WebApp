@@ -6,6 +6,7 @@ import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
 import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
 import { onBoard } from '../../lib/onBoard'
+import { holdWord } from '../../lib/holdReasons'
 import { teuOfBooking } from '../reports/ops/teu'
 
 /**
@@ -364,7 +365,7 @@ const has = (t: string, ...words: string[]) => words.some((w) => t.includes(w))
  * one the booking page, Home, the Tracker and the DSR show. Before that, the old rule read from the last step's name.
  */
 export function chipOf(b: OpsBooking): { kind: ChipKind; label: string } {
-  if (b.onHold) return { kind: 'hold', label: 'On hold' }
+  if (b.onHold) return { kind: 'hold', label: holdWord(b.holdReason) }
   if (b.engine) return { kind: b.engine.chip, label: b.engine.chipLabel }
   if (b.closed) return { kind: 'delivered', label: 'Closed' }
   const t = b.stage.toLowerCase()

@@ -5,6 +5,7 @@ import { readAll } from '../../lib/readAll'
 import { Card } from './ui'
 import { arrivalWords, fmtDay, isoDay, plural, todayIso } from './format'
 import { JOB_ORDER_LEAD_DAYS, JOB_ORDER_STEP_CODE, jobOrderChecked, jobOrderLateWords, jobOrdersToSend, type JobOrderDueRow, type JobOrderShip } from '../../lib/jobOrders'
+import { NoEtaNote } from './NoEtaNote'
 
 /**
  * "Job orders to be sent" (Ameya, 21 Dec: on Home beside the other due-date cards, and in the MNR header beside the container route).
@@ -12,7 +13,7 @@ import { JOB_ORDER_LEAD_DAYS, JOB_ORDER_STEP_CODE, jobOrderChecked, jobOrderLate
  * ticked in Lifecycle; each row opens the booking's Lifecycle tab. Rules in lib/jobOrders.ts. Reads only ids, names, dates and step ticks.
  * Same look as the Odex filing card (OdexFiling.tsx); the MNR column reuses its bkj-odex styles.
  */
-export type JobOrdersDue = { rows: JobOrderDueRow[]; noEta: number }
+export type JobOrdersDue = { rows: JobOrderDueRow[]; noEta: number; noEtaShips?: { id: string; ref: string }[] }
 
 const s = (v: unknown): string => (v == null ? '' : String(v).trim())
 const idOrNull = (v: unknown): string | null => (v == null || v === '' ? null : String(v))
@@ -97,7 +98,7 @@ export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | n
         )}
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
-            {data && data.noEta > 0 ? `${plural(data.noEta, 'CFS import')} with no ETA at POD not checked yet. ` : ''}
+            <NoEtaNote ships={data?.noEtaShips} one="CFS import" />{' '}
             {more > 0 && <Link to="/mnr-tracking" className="rkc-link">All {rows!.length} on MNR</Link>}
           </p>
         )}

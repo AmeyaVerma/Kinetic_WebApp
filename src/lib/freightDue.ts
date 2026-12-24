@@ -56,18 +56,18 @@ export const freightChecked = (s: FreightShip): boolean =>
  * The card's rows: checked bookings whose freight invoice is due today or earlier and not raised, most overdue first.
  * `noEta` counts checked bookings with no freight invoice and no ETA (they cannot be judged yet).
  */
-export function freightNotRaised(ships: FreightShip[], raised: Set<string>, today: string): { rows: FreightDueRow[]; noEta: number } {
+export function freightNotRaised(ships: FreightShip[], raised: Set<string>, today: string): { rows: FreightDueRow[]; noEta: number; noEtaShips: { id: string; ref: string }[] } {
   const rows: FreightDueRow[] = []
-  let noEta = 0
+  const noEtaShips: { id: string; ref: string }[] = []
   for (const s of ships) {
     if (!freightChecked(s) || raised.has(s.id)) continue
-    if (!s.eta) { noEta++; continue }
+    if (!s.eta) { noEtaShips.push({ id: s.id, ref: s.ref }); continue }
     const dueOn = addDays(s.eta, -FREIGHT_LEAD_DAYS)
     if (dueOn > today) continue
     rows.push({ ...s, eta: s.eta, dueOn, late: between(dueOn, today), toEta: between(today, s.eta) })
   }
   rows.sort((a, b) => b.late - a.late || a.ref.localeCompare(b.ref))
-  return { rows, noEta }
+  return { rows, noEta: noEtaShips.length, noEtaShips }
 }
 
 /** "Due today", "1 day overdue", "12 days overdue". */

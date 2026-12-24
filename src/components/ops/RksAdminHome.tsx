@@ -4,7 +4,7 @@ import { boxesOf, type Report } from '../../lib/companyReport'
 import { UrgentList } from './UrgentList'
 import { useCompanyReport } from './useCompanyReport'
 import { withWish } from '../../lib/season'
-import { useAccess } from '../../lib/access'
+import { useAccess, useFreightRights } from '../../lib/access'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
@@ -63,6 +63,7 @@ export function RksAdminHome(p: {
 }) {
   // 22 Dec (Siddharth): on the simple view the staff-work cards are off (ODeX filing, job orders, Zoho, missing details); figures stay
   const simple = useSimpleView()
+  const freightList = useFreightRights().list // F73: no link to a list this login may not open
   const show = (c: Parameters<HomeCards['has']>[0]) => p.cards.has(c) && !(simple && ['odex', 'joborders', 'zoho', 'missing'].includes(c))
   const { ready, live } = p
   const [rel, setRel] = useState<{ n: number; hold: number } | null | undefined>(undefined)
@@ -180,7 +181,7 @@ export function RksAdminHome(p: {
 
       {(todoOn || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${!show('week') ? '' : todoOn ? 'md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]' : freightTop ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
         {todoOn && <div className="flex min-w-0 flex-col gap-3">
-        <Card className="flex-auto" title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
+        <Card className="flex-auto" title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple || !freightList ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo">{simple
             ? <CountList rows={invoiceTodo} empty={toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice waits for you.'} />
             : <CountList rows={todo} empty="Nothing needs you today." />}</div>
@@ -218,7 +219,7 @@ export function RksAdminHome(p: {
             <MnrChip on={weekList === 'arriving'} onClick={() => setWeekPick('arriving')} label="Arriving" count={ready ? arriving!.length : undefined} />
             <MnrChip on={weekList === 'sailing'} onClick={() => setWeekPick('sailing')} label="Sailing" count={ready ? sailing!.length : undefined} />
           </span>
-          <a className="ops-link" href={`/freight?view=${weekList}`}>Open list</a></span>}>
+          {freightList && <a className="ops-link" href={`/freight?view=${weekList}`}>Open list</a>}</span>}>
           <div data-testid="arriving-7">
             <WeekStrip key={weekList} max={todoOn ? 3 : 5} days={days} empty={weekList === 'sailing' ? 'No import sails in the next 15 days.' : 'No import is due in the next 15 days.'} items={!ready ? undefined : (weekList === 'arriving'
               ? arriving!.map((b) => ({
@@ -277,7 +278,7 @@ export function RksAdminHome(p: {
         show('zoho') && zoho !== null && { key: 'zoho', node: <ZohoNotBookedCard rows={zoho} compact /> },
       ]} />
       <HomeSection id="data" title="Fix the data" parts={[
-        show('missing') && { key: 'missing', done: meters && meters.every((m) => !m.n) ? { text: 'Open bookings: nothing missing' } : null, node: <Card title="Missing on open bookings" right={<a className="ops-link" href="/freight?view=open">Bookings</a>}>
+        show('missing') && { key: 'missing', done: meters && meters.every((m) => !m.n) ? { text: 'Open bookings: nothing missing' } : null, node: <Card title="Missing on open bookings" right={freightList ? <a className="ops-link" href="/freight?view=open">Bookings</a> : undefined}>
           <div data-testid="home-missing" className="md:[&_.rkc-meters]:grid md:[&_.rkc-meters]:grid-cols-3 md:[&_.rkc-meters]:gap-x-8"><Meters rows={meters} /></div>
         </Card> },
       ]} />
@@ -293,6 +294,7 @@ export function RksHeroStrip({ ongoing = null, live, all, ready, underDetention,
   /** Siddharth, 22 Dec: what already stands in a card under the strip on this login; the strip leaves it out, so no figure shows twice. */
   below: { arriving: boolean; freeDays: boolean } }) {
   const today = todayIso()
+  const list = useFreightRights().list
   const imports = live?.filter((b) => b.type === 'Import').length ?? 0
   const exports = live?.filter((b) => b.type === 'Export').length ?? 0
   const arriving = live?.filter((b) => arrivingThisWeek(b, today)).length
@@ -302,14 +304,14 @@ export function RksHeroStrip({ ongoing = null, live, all, ready, underDetention,
   return (
     <HeroFigures testId="home-ops-cards" items={[
       ongoing !== null ? { label: 'Ongoing, sailed', value: ongoing?.ships.filter((s) => s.stage === 'ongoing').length, note: ongoing ? `${boxesOf(ongoing.ships.filter((s) => s.stage === 'ongoing'))} containers on the way` : undefined, to: '/company?tab=ships&stage=ongoing' }
-        : { label: 'Open bookings', value: on ? live!.length : undefined, note: on ? `${imports} imports · ${exports} exports` : undefined, to: '/freight?view=open' },
-      ...(below.arriving ? [] : [{ label: 'Arriving, next 15 days', value: on ? arriving : undefined, note: 'imports, by POD ETA', to: '/freight?view=arriving' }]),
+        : { label: 'Open bookings', value: on ? live!.length : undefined, note: on ? `${imports} imports · ${exports} exports` : undefined, to: list ? '/freight?view=open' : undefined },
+      ...(below.arriving ? [] : [{ label: 'Arriving, next 15 days', value: on ? arriving : undefined, note: 'imports, by POD ETA', to: list ? '/freight?view=arriving' : undefined }]),
       // Siddharth, 23 Dec: volume and new business this month, each with last month beside it
       ...(month === null ? [] : [
         { label: 'New bookings this month', value: month?.n, note: ongoing === null && month ? `${month.lastN} in ${month.lastMonth}` : undefined },
         { label: 'TEU this month', value: month?.teu, note: month ? [month.split, `${month.lastTeu} in ${month.lastMonth}`].filter(Boolean).join(' · ') : undefined },
       ]),
-      { label: 'On hold', value: on ? hold : undefined, note: 'paused bookings', to: '/freight?view=hold' },
+      { label: 'On hold', value: on ? hold : undefined, note: 'paused bookings', to: list ? '/freight?view=hold' : undefined },
       ...(below.freeDays ? [] : [{ label: 'Over free days', value: underDetention, note: underDetention ? 'containers in detention' : 'no container in detention', tone: underDetention ? 'danger' as const : undefined, to: underDetention ? '/detention?view=over' : '/detention?max=3' }]),
     ]} />
   )
