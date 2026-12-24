@@ -319,7 +319,7 @@ export function SoaMonthPage() {
   )
 }
 
-function ReceiptDialog({ tenantKey, monthId, onClose, onDone }: { tenantKey: string; monthId: string; onClose: () => void; onDone: () => void }) {
+export function ReceiptDialog({ tenantKey, monthId, onClose, onDone }: { tenantKey: string; monthId: string; onClose: () => void; onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)

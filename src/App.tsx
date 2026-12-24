@@ -120,6 +120,7 @@ import { MyWorkPage } from './components/work/WorkUi'
 const StatementPage = lazy(() => import('./pages/soa/Statements').then((m) => ({ default: m.StatementPage })))
 const StatementBookingPage = lazy(() => import('./pages/soa/Statements').then((m) => ({ default: m.StatementBookingPage })))
 const SoaMonthPage = lazy(() => import('./pages/soa/SoaMonthPage').then((m) => ({ default: m.SoaMonthPage })))
+const RksSoaPage = lazy(() => import('./pages/soa/RksSoaPage').then((m) => ({ default: m.RksSoaPage })))
 const RateCardsPage = lazy(() => import('./pages/RateCardsPage').then((m) => ({ default: m.RateCardsPage })))
 const CfsRoutes = lazy(() => import('./pages/cfs/CfsRoutes').then((m) => ({ default: m.CfsRoutes })))
 const CfsHome = lazy(() => import('./pages/cfs/CfsF9').then((m) => ({ default: m.CfsHome })))
@@ -387,7 +388,7 @@ export default function App() {
           <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><><PartyStatement /></></Guard>} />
           <Route path="/soa/statement/:id" element={<Guard module="soa"><><StatementPage /></></Guard>} />
           <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><><StatementBookingPage /></></Guard>} />
-          <Route path="/soa/:agentId/:month" element={<Guard module="soa"><><SoaMonthPage /></></Guard>} />
+          <Route path="/soa/:agentId/:month" element={<Guard module="soa"><>{kind === 'rks' ? <RksSoaPage /> : <SoaMonthPage />}</></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
           {/* 18 Dec tidy-up: Kinetic has no quotations (removed with the RKS screens), so an old link opens Freight forwarding */}
           <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Guard module="freight"><QuotationsPage /></Guard>} />
