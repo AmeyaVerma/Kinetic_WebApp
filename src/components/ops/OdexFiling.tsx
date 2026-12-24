@@ -1,3 +1,4 @@
+import { DueRow } from './DueRow'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -80,18 +81,7 @@ export function OdexFilingCard({ data, className = '' }: { data: OdexDue | null 
         ) : (
           <ul className="rkc-week-list !mt-0">
             {shown.map((r) => (
-              <li key={r.id}>
-                <Link to={lifecycleLink(r.id)} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }} title="Open the booking's Lifecycle to tick Filed on Odex">
-                  <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
-                  <span className="min-w-0">
-                    <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
-                    <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set'].join(' · ')}
-                    </span>
-                  </span>
-                  <span className="flex flex-col items-end gap-1"><span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{odexLateWords(r.late)}</span><span className="whitespace-nowrap text-[12px] text-text-muted">{arrivalWords(r.eta)}</span></span>
-                </Link>
-              </li>
+              <li key={r.id}><DueRow r={r} to={lifecycleLink(r.id)} title={"Open the booking's Lifecycle to tick Filed on Odex"} words={odexLateWords(r.late)} arrival={arrivalWords(r.eta)} /></li>
             ))}
           </ul>
         )}

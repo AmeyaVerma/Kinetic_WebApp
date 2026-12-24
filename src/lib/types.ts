@@ -1359,6 +1359,8 @@ export interface FfShipment {
   emptyContainerYardOrigin?: string
   croValidTill?: string
   /** Import: the date the delivery order stops being valid (0681). The bell warns 2 days before. */
+  /** The customer's own reference for this booking (F88: it was asked on New booking and never shown again) */
+  customerReference?: string | null
   doValidUpto?: string
   /** Real Supabase row id, once persisted — see Booking.dbId for the same pattern. */
   dbId?: string

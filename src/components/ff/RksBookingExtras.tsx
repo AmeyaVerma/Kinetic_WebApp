@@ -9,7 +9,7 @@ import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { bookingLocked } from '../../lib/bookingLock'
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
 import { HOLD_REASONS, RETIRED_REASONS, holdLine, retiredMark } from '../../lib/holdReasons'
@@ -134,7 +134,7 @@ export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: b
  * The On hold / Cancelled flag, shown in the booking header. `withReuse` keeps the old Reuse button (the legacy page); the RKS booking page has it in More.
  * `holdButtons` false: the RKS booking page puts Hold and Resume in its More menu (useHoldBooking), so the bar shows only the flag.
  */
-export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: { shipment: FfShipment; withReuse?: boolean; holdButtons?: boolean }) {
+export function RksFlagBar({ shipment, withReuse = false, holdButtons = true, closeBar = true }: { shipment: FfShipment; withReuse?: boolean; holdButtons?: boolean; /** false: Close booking lives in More and opens this bar */ closeBar?: boolean }) {
   const role = String(useCurrentUser()?.role ?? '')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
@@ -169,7 +169,7 @@ export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: 
       {holdButtons && canHold && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void (isAdmin ? run('unhold', null) : requestResume())}>Resume</Button>}
       {withReuse && reuse.show && <Button size="sm" variant="secondary" onClick={reuse.start}>Reuse booking</Button>}
       {/* B13: no Cancel booking button for RKS; Hold with an Admin approval is the way */}
-      {!cancelled && <RksCloseBar shipment={shipment} />}
+      {!cancelled && closeBar && <RksCloseBar shipment={shipment} />}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           <TextInput className="max-w-xs" autoFocus maxLength={asking === 'hold' ? 120 : undefined} list={asking === 'hold' ? 'hold-reasons' : undefined}
@@ -199,6 +199,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const [hours, setHours] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [blockers, setBlockers] = useState<string[] | null>(null)
+  const rksOnly = useCompanyKind() === 'rks'
   const isAdmin = role === 'admin'
   // F73: the button shows only to people who can use it; it used to end in "You do not have access"
   const mayClose = useAccess().can('rb.close.use')
@@ -243,7 +244,9 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
         <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button></span>}
       {locked && (!rksCo || isAdmin) && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>{rksCo ? 'Open for staff to edit' : 'Open for editing'}</Button>}
       {open && <Button size="sm" variant="ghost" onClick={() => void reclose()}>Close again</Button>}
-      {/* final decisions 14 Dec: what closing still needs shows on hover over Close booking, so the header stays clean */}
+      {/* final decisions 14 Dec: what closing still needs shows on hover over Close booking, so the header stays clean. F179: at RKS it stands in words,
+          because a phone has no hover and the bar opens only when Close booking is pressed in More */}
+      {rksOnly && !shipment.closedAt && mayClose && !!blockers?.length && <p className="w-full text-[13px] text-body" data-testid="close-needs-words">It cannot close yet: {blockers.join('; ')}.</p>}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           <TextInput className="max-w-xs" placeholder={asking === 'close' ? 'Note (optional)' : 'Reason for editing (required)'} value={note} onChange={(e) => setNote(e.target.value)} />

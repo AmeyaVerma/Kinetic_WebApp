@@ -18,7 +18,7 @@ import { teuOfBooking } from '../reports/ops/teu'
 
 /** Columns read for every booking row. Every one exists today (checked against the store mapping). None is money. */
 const BOOKING_COLS = [
-  'id', 'ref', 'booking_type', 'mode', 'customer_id', 'customer_name', 'agent_name', 'agent_ref', 'agent_booking_no', 'line_booking_no',
+  'id', 'ref', 'booking_type', 'mode', 'customer_id', 'customer_name', 'agent_name', 'agent_ref', 'agent_booking_no', 'line_booking_no', 'customer_reference',
   'origin', 'destination', 'port_of_loading', 'port_of_loading_id', 'origin_port_id', 'destination_port_id',
   'line_name', 'vessel_name', 'voyage_no', 'pol_etd', 'pol_eta', 'pod_eta', 'eta', 'etd', 'number_of_containers',
   'lc_stage', 'lc_closed', 'lc_last_at', 'lc_last_step', 'lc_last_by', 'lc_done', 'lc_total', 'lc_next',
@@ -37,6 +37,8 @@ export interface OpsBooking {
   customerKey: string
   agent: string
   theirRef: string
+  /** The customer's own reference (their PO or order number), as typed on New booking or Shipment. */
+  customerRef?: string
   /** The shipping line's booking number as typed on the booking (blank when not entered yet). Drives Bookings > Booking pending. */
   lineBookingNo: string
   pol: string
@@ -116,7 +118,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
   return {
     id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
     customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
-    agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no), lineBookingNo: s(r.line_booking_no).trim(),
+    agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no), customerRef: s(r.customer_reference), lineBookingNo: s(r.line_booking_no).trim(),
     pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), fpodId: (r.fpod_port_id ?? null) as string | null, polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,

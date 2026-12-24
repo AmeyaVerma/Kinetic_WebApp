@@ -939,6 +939,7 @@ function rowToFfShipment(row: any): FfShipment {
     surveyorName: row.surveyor_name ?? undefined,
     emptyContainerYardOrigin: row.empty_container_yard_origin ?? undefined,
     croValidTill: row.cro_valid_till ?? undefined,
+    customerReference: row.customer_reference ?? null,
     doValidUpto: row.do_valid_upto ?? undefined,
     vesselId: row.vessel_id ?? null,
     voyageId: row.voyage_id ?? null,

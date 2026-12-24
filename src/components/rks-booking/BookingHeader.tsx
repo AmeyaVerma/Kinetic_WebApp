@@ -19,7 +19,7 @@ import { STAGES, type BookingSteps } from './useBookingSteps'
 import { MTick } from '../ui/motionKit'
 import { BackLink } from '../../components/ui/BackLink'
 
-const STATUS_CHIP: Record<string, ChipKind> = {
+export const STATUS_CHIP: Record<string, ChipKind> = {
   Cancelled: 'booked', 'On hold': 'hold', 'Cancelled by customer': 'hold', 'Number free to reuse': 'hold', Delivered: 'delivered', 'Check route': 'hold', Booked: 'booked',
   Arrived: 'arrived', 'In transit': 'transit', 'Docs pending': 'customs', 'In progress': 'transit',
   // M6 40/53/152: the status words of the database stage (0800)
@@ -160,15 +160,15 @@ export function StageStrip({ stage }: { stage: number }) {
 }
 
 /** Siddharth 86/87: More holds only what no tab or button already offers, and closes on Esc or a click outside. */
-export function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
+export function MoreMenu({ items, plain }: { items: { label: string; run: () => void }[]; /** without the three dots, at the size of the buttons beside it */ plain?: boolean }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), ref)
   if (items.length === 0) return null
   return (
     <div className="relative" ref={ref}>
-      <button type="button" className="bk-btn bk-btn-sm" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <MoreHorizontal size={14} aria-hidden="true" /> More <ChevronDown size={12} aria-hidden="true" />
+      <button type="button" className={`bk-btn ${plain ? '' : 'bk-btn-sm'}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {!plain && <MoreHorizontal size={14} aria-hidden="true" />} More <ChevronDown size={12} aria-hidden="true" />
       </button>
       {open && (
         <div role="menu" className="bk-menu">
@@ -182,7 +182,7 @@ export function MoreMenu({ items }: { items: { label: string; run: () => void }[
 }
 
 /** RKS motion 69: the booking number copies when tapped, and a tick with "Copied" shows for 1.5 s. RKS only. */
-function CopyRef({ value }: { value: string }) {
+export function CopyRef({ value, className = 'bk-title bk-mono' }: { value: string; className?: string }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -196,7 +196,7 @@ function CopyRef({ value }: { value: string }) {
   }
   return (
     <>
-      <h1 className="bk-title bk-mono">
+      <h1 className={className}>
         <button type="button" className="m-copyref" title="Copy booking number" onClick={copy}>{value}</button>
       </h1>
       <span role="status" className="inline-flex items-center">

@@ -10,14 +10,18 @@ import { systemCheckLine, type CheckLine } from '../../lib/systemCheck'
  * E1.7: a Send button for any document. Contacts are pre-filled, a template is filled in, the PDF is named as the attachment, and every use is logged.
  * A person always presses Send. Email is OFF until the sender is set: the button then says "Email not set up yet". WhatsApp only opens WhatsApp with the message.
  */
-export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf, systemCheck }: {
+export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf, systemCheck, menu }: {
   kind: string; refNo: string; company: string; customer?: string | null; email?: string | null; phone?: string | null
   recordTable: string; recordId: string; getPdf?: () => Promise<void>
   /** Change 8 (RKS invoices): end the message with "Approved by system" when the document passed its system check (SQL 1580). */
   systemCheck?: boolean
+  /** Opened from a menu: no button of its own */
+  menu?: { open: boolean; onClose: () => void }
 }) {
   const t = sendTemplate(kind, refNo, company, customer)
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const open = menu ? menu.open : own
+  const setOpen = (v: boolean) => { if (menu) { if (!v) menu.onClose() } else setOwn(v) }
   const [to, setTo] = useState(email ?? '')
   const [subject, setSubject] = useState(t.subject)
   const [body, setBody] = useState(t.body)
@@ -52,7 +56,7 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   }
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)} data-testid="send-button"><Send size={13} /> Send</Button>
+      {!menu && <Button size="sm" variant="secondary" onClick={() => setOpen(true)} data-testid="send-button"><Send size={13} /> Send</Button>}
       {open && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label={`Send ${kind}`}>
           <div className="w-full max-w-lg space-y-3 rounded-card bg-surface p-5 shadow-xl">

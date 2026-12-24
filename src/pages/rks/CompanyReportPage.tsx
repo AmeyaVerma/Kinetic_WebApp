@@ -117,7 +117,7 @@ function Overview({ r, ym }: { r: Report; ym: string }) {
           <Lines rows={[
             { k: 'f', label: 'Firm', sub: "Line's booking no. received, not sailed", v: pipe.length - pre.length, to: '/company?tab=ships&stage=firm' },
             { k: 'p', label: 'Pre-bookings', sub: "Line's booking no. not received", v: pre.length, tone: pre.length ? 'danger' : undefined, to: '/company?tab=ships&stage=pre' },
-            ...(gone ? [{ k: 'g', label: 'Sailed or arrived, booking no. still missing', v: gone, tone: 'danger' as const }] : []),
+            ...(gone ? [{ k: 'g', label: 'Sailed or arrived, booking no. still missing', sub: 'With those on hold or delivered, which Home leaves out', v: gone, tone: 'danger' as const }] : []),
           ]} />
         </Card>
       </div>
@@ -307,7 +307,7 @@ function Month({ r, ym, set }: { r: Report; ym: string; set: (k: Record<string, 
           { k: 'n', label: 'Arrivals with no invoice made yet', sub: `${plural(boxesOf(m.notInvoiced), 'container')}, amount not known until invoiced`, v: m.notInvoiced.length },
           { k: 'b', label: 'Line and vendor bills due this month', sub: `${plural(m.bills.length, 'bill')} open in Zoho`, v: inrShort(sumInr(m.bills)), tone: m.bills.length ? 'danger' : undefined },
           { k: 'old', label: 'Bills still open from earlier', v: inrShort(sumInr(r.payable.filter((p) => !!p.due && p.due.slice(0, 7) < ym))), tone: 'danger' },
-          { k: 'r', label: 'Received this month', v: inrShort(m.received), tone: 'ok' },
+          { k: 'r', label: 'Received this month, with TDS', v: inrShort(m.received), tone: 'ok' },
           { k: 't', label: 'Tax invoices raised', sub: plural(m.billedOut.length, 'invoice'), v: inrShort(m.billedOut.reduce((a, i) => a + Number(i.inr ?? i.total), 0)) },
         ]} />
       </Card>

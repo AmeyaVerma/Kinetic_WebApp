@@ -134,7 +134,8 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
         : !rows.length ? <p className="bk-muted text-[13px]">Add the containers first, then their dates appear here.</p>
         : (
           <>
-            <div className="overflow-x-auto">
+            {isRks && <DateCards rows={rows} cols={cols} canEdit={canEdit} busy={busy} save={save} open={setPanel} />}
+            <div className={`overflow-x-auto ${isRks ? 'max-md:hidden' : ''}`}>
               <table className="bk-table min-w-[44rem]">
                 <thead>
                   <tr>
@@ -185,6 +186,46 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
         <ContainerPanel ffId={f.dbId} rows={rows} cols={cols} index={panel} canEdit={canEdit} onIndex={setPanel} onClose={() => setPanel(null)} onChanged={load} />
       )}
     </BkCard>
+  )
+}
+
+/** F176: on a phone, one small card per container with its dates two in a row; "Every container" on top fills one date on all, as the first row of the table does. */
+function DateCards({ rows, cols, canEdit, busy, save, open }: {
+  rows: Row[]; cols: Col[]; canEdit: boolean; busy: boolean; open: (i: number) => void
+  save: (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string) => Promise<void>
+}) {
+  const allSame = (c: Col) => (rows.every((x) => x[c.field] && x[c.field] === rows[0][c.field]) ? rows[0][c.field] ?? '' : '')
+  const grid = 'keep-grid grid grid-cols-2 gap-x-3 gap-y-2'
+  return (
+    <div className="space-y-3 md:hidden" data-testid="date-cards">
+      {canEdit && rows.length > 1 && (
+        <section className="rounded-card border border-line bg-surface-2/60 p-3" aria-label="Every container">
+          <p className="mb-2 text-[13px] font-semibold" style={{ color: 'var(--bk-text)' }}>Every container ({rows.length})</p>
+          <div className={grid}>
+            {cols.map((c) => (
+              <div key={c.field} className="min-w-0"><p className="bk-label mb-0.5">{c.label} · {rows.filter((r) => r[c.field]).length} of {rows.length}</p>
+                <DateInput aria-label={`${c.label} for every container`} value={allSame(c)} disabled={busy}
+                  onChange={(v) => { if (v) void save(c.field, applyAll(rows.map((x) => ({ id: x.id, no: x.container_no ?? null, old: x[c.field] ?? null })), v, c.label, (t) => window.confirm(t)), c.label) }} /></div>
+            ))}
+          </div>
+        </section>
+      )}
+      {rows.map((r, i) => (
+        <section key={r.id} className="rounded-card border border-line p-3" aria-label={r.container_no ?? `Container ${i + 1}`}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="bk-mono text-[14px] font-semibold" style={{ color: 'var(--bk-text)' }}>{r.container_no || 'No number yet'}{r.size_type ? <span className="bk-muted ml-2 text-[13px] font-normal">{r.size_type}</span> : null}</p>
+            <button type="button" className="bk-link min-h-10 text-[13px] font-semibold" onClick={() => open(i)}>Depot, photos</button>
+          </div>
+          <div className={grid}>
+            {cols.map((c) => (
+              <div key={c.field} className="min-w-0"><p className="bk-label mb-0.5">{c.label}</p>
+                {canEdit ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} onChange={(v) => void save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
+                  : <p className="text-[13px]">{bkDate(r[c.field]) || <span className="bk-muted">Not yet</span>}</p>}</div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
   )
 }
 

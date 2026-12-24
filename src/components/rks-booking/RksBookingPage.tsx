@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useTabStep } from '../../lib/historyStep'
 import { useDataStore } from '../../store/useDataStore'
@@ -18,12 +18,17 @@ import { ContainerInfoView } from './ContainerInfoView'
 import { useDocCount } from '../ff/RksDocumentsTab'
 import { DocumentsView } from './DocumentsView'
 import { PreviousUse, useHoldBooking, useReuseBooking } from '../ff/RksBookingExtras'
-import { RksEditProvider } from '../ff/RksBookingTabs'
+import { RksEditProvider, useRksEdit } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
 import { CommentsView } from './CommentsView'
 import { HistoryView } from './HistoryView'
 import { useAtRisk } from '../list/InlineCells'
 import { BookingHeader } from './BookingHeader'
+import { BookingTop } from './BookingTop'
+import { OverviewGlance } from './OverviewGlance'
+import { useSailingDates } from './SailingDates'
+import { fullyPaid, type Glance, type TabName } from '../../lib/bookingGlance'
+import { checklistFor, stateOf } from '../../lib/docChecklist'
 import { OverviewCards } from './OverviewCards'
 import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
@@ -74,7 +79,13 @@ export function RksBookingPage() {
 function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const access = useAccess()
   const admin = useIsAdmin()
-  const kinetic = useCompanyKind() === 'kinetic'
+  const kind = useCompanyKind()
+  const kinetic = kind === 'kinetic'
+  // mockup 5 (F176, F185): RKS has the short top with seven stops and the three-card Overview; Kinetic and Fedrex keep the page they have
+  const rks = kind === 'rks'
+  const edit = useRksEdit()
+  const sailing = useSailingDates()
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
@@ -113,6 +124,23 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   // repairs), Documents and Lifecycle. Shipment edits, Comments and History stay with the people who run the booking.
   // F81 (25 Dec): Dhananjay has the Bookings list now, but his booking page stays the slim one: at RKS the full page is for people who make bookings.
   const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || (!kinetic && !access.can('bookings.new.use')))
+  // the facts at the top (SQL 3395), read again when the booking, its steps or its invoices change
+  const [glance, setGlance] = useState<Glance | null | undefined>(undefined)
+  const [params] = useSearchParams()
+  const asked = params.get('tab') ?? 'overview'
+  useEffect(() => {
+    if (!rks || !f.dbId) return
+    let live = true
+    void Promise.resolve(supabase.rpc('rks_booking_glance', { p_ff: f.dbId })).then(({ data, error }) => { if (live) setGlance(error ? null : (data as Glance | null)) }, () => { if (live) setGlance(null) })
+    return () => { live = false }
+  }, [rks, f, steps, asked])
+  const boxes = glance?.boxes
+  const missingDocs = useMemo(() => {
+    if (!rks || !f.bookingType) return []
+    if (!docCount.files) return null
+    const files = docCount.files
+    return checklistFor(f, files).filter((c) => c.mandatory && stateOf(c.slot, files) === 'Missing' && !(c.either && stateOf(c.either, files) !== 'Missing')).map((c) => c.label)
+  }, [rks, f, docCount.files])
   const tabs = useMemo(() => ALL_TABS.filter((t) => {
     if (slim && (t.key === 'shipment' || t.key === 'comments' || t.key === 'history')) return false
     if (slim && t.key === 'container') return access.can('rb.lifecycle.container_dates.use') || access.can('rb.container.use')
@@ -121,31 +149,59 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     if (t.key === 'invoicing') return canSeeInvoiceTab
     if (t.key === 'history') return access.can('rb.history.view')
     return true
-  }).map((t) => (t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` }
+  }).map((t) => (rks && t.key === 'container' ? { ...t, label: 'Containers', badge: boxes }
+    : rks && t.key === 'documents' ? { ...t, chip: missingDocs?.length ? { text: `${missingDocs.length} missing`, tone: 'amber' as const } : undefined }
+    : rks && t.key === 'invoicing' ? { ...t, chip: !glance ? undefined : fullyPaid(glance) ? { text: 'Paid', tone: 'green' as const } : glance.pay === 'Pending' ? { text: 'Not paid', tone: 'amber' as const } : glance.sailed ? { text: 'Not made', tone: 'amber' as const } : undefined }
+    : t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` }
     // 15 Dec: "Comments 2" only when there are comments
-    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [slim, access, canSeeInvoiceTab, docCount.mandDone, docCount.mandTotal, commentCount])
+    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [slim, access, canSeeInvoiceTab, docCount.mandDone, docCount.mandTotal, commentCount, rks, boxes, missingDocs, glance])
 
-  const [params] = useSearchParams()
-  const asked = params.get('tab') ?? 'overview'
   const wanted = (ALIAS[asked] ?? asked) as TabKey
   const tab: TabKey = tabs.some((t) => t.key === wanted) ? wanted : 'overview'
   const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
+  const tabRow = useRef<HTMLDivElement>(null)
   const setTab = useCallback((k: string) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
     next.delete('invoice')
     goTab(next)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [params, goTab])
+    // F176: at RKS the tab row comes to the top of the screen, so the content of the tab that was tapped is in sight; nothing moves when it is there already
+    if (rks) { const el = tabRow.current, y = el ? el.getBoundingClientRect().top + window.scrollY : 0; if (window.scrollY > y - 8 || window.innerWidth < 768) window.scrollTo({ top: Math.max(0, y - 4), behavior: 'smooth' }) } else window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [params, goTab, rks])
 
   const [prefill, setPrefill] = useState<Prefill | undefined>()
   const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])
 
   const [markTest, setMarkTest] = useState(false)
+  // the rates form under the three cards: closed until Edit is pressed, open for a link that asks for it (?tab=rates)
+  const [ratesOpen, setRatesOpen] = useState(asked === 'rates')
+  const ratesBox = useRef<HTMLDivElement>(null)
+  const openRates = () => { setRatesOpen(true); setTimeout(() => ratesBox.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }
+  const [sending, setSending] = useState(false)
+  const may = useMemo(() => new Set(tabs.filter((t) => (t.key === 'container' ? access.can('rb.lifecycle.container_dates.use') || access.can('rb.container.use')
+    : t.key === 'documents' ? access.can('rb.documents.upload.use') : t.key === 'lifecycle' ? access.can('rb.lifecycle.use')
+    : t.key === 'invoicing' ? access.can('acc.invoice.create.use') : t.key === 'shipment')).map((t) => t.key as TabName)), [tabs, access])
+  const sea = f.mode !== 'Air' && f.mode !== 'Road'
+  const mayDates = rks && sea && edit.canEdit && !edit.editing
+  const changeDates = async () => {
+    const day = (x: unknown) => String(x ?? '').slice(0, 10)
+    let now = { polEta: day(f.polEta), polEtd: day(f.polEtd), podEta: day(f.podEta) }
+    if (f.voyageId) {
+      const { data } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', f.voyageId).maybeSingle()
+      const v = data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
+      if (v) now = { polEta: day(v.pol_eta), polEtd: day(v.pol_etd), podEta: day(v.pod_eta) }
+    }
+    const moved = await sailing.askSailing({ voyageId: f.voyageId ?? null, voyageName: [f.vesselName, f.voyageNo].filter(Boolean).join(' '), ff: f.dbId ? { id: f.dbId, ref: f.ref } : null, now })
+    if (moved !== null) await fetchFfShipments()
+  }
+  const have = (slot: 'MBL' | 'HBL') => !!docCount.files && stateOf(slot, docCount.files) !== 'Missing'
+  const blWords = !rks || !docCount.files || !f.bookingType ? '' : have('MBL') && have('HBL') ? 'MBL and HBL received' : have('MBL') ? 'MBL received, HBL not yet' : have('HBL') ? 'HBL received, MBL not yet' : ''
   const reuse = useReuseBooking(f)
   const hold = useHoldBooking(f)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
+    { label: 'Change sailing dates', run: () => void changeDates(), show: mayDates },
+    { label: 'Send', run: () => setSending(true), show: rks && !!f.dbId },
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
     // final decisions 14 Dec: Reuse booking moved from the header into More
@@ -158,10 +214,29 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     { label: f.isTest ? 'Remove the test mark' : 'Mark as test booking', run: () => setMarkTest(true), show: admin && !!f.dbId },
   ]
 
+  const notes = (
+    <>
+      <div className="mt-2"><PreviousUse shipment={f} /></div>
+      {access.loaded && !canEditBooking && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
+      {(f.masterRepick?.length ?? 0) > 0 && (
+        <p className="bk-note bk-note-warn mt-2" data-testid="master-repick">An Admin declined a new master entry this booking used. Pick again: <span className="font-semibold">{f.masterRepick!.join(', ')}</span>.</p>
+      )}
+    </>
+  )
+
   return (
     <Bk className="space-y-4 pb-10">
       <MarkTestDialog shipment={f} open={markTest} onClose={() => setMarkTest(false)} />
-      <BookingHeader
+      {sailing.node}
+      {rks && f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} menu={{ open: sending, onClose: () => setSending(false) }} />}
+      {rks ? (
+        <BookingTop
+          shipment={f} steps={steps} glance={glance} risk={f.dbId ? atRisk.get(f.dbId) : undefined} more={more} noEdit={slim} blWords={blWords} may={may} go={setTab}
+          below={<>{hold.node}{reuse.node}</>}
+          extra={<BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />}
+          notes={notes}
+        />
+      ) : <BookingHeader
         shipment={f}
         steps={steps}
         risk={f.dbId ? atRisk.get(f.dbId) : undefined}
@@ -175,29 +250,34 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           <BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />
           {f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} />}
         </>}
-        notes={<>
-          <div className="mt-2"><PreviousUse shipment={f} /></div>
-          {access.loaded && !canEditBooking && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
-          {(f.masterRepick?.length ?? 0) > 0 && (
-            <p className="bk-note bk-note-warn mt-2" data-testid="master-repick">An Admin declined a new master entry this booking used. Pick again: <span className="font-semibold">{f.masterRepick!.join(', ')}</span>.</p>
-          )}
-        </>}
-      />
+        notes={notes}
+      />}
 
       {f.dbId && <LegsPanel shipmentDbId={f.dbId} mode={f.mode} laneNeedsReview={f.laneNeedsReview} />}
 
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <div ref={tabRow} className={rks ? 'bkt-tabs' : undefined}>
+        <Tabs tabs={tabs} active={tab} onChange={setTab} />
+        {/* the top is out of sight while somebody types further down on a phone */}
+        {rks && edit.editing && (
+          <div className="flex items-center justify-end gap-2 border-b py-1.5 md:hidden" style={{ borderColor: 'var(--bk-row)' }}>
+            <button type="button" className="bk-btn" onClick={edit.cancel}>Cancel</button>
+            <button type="button" className="bk-btn bk-btn-primary" disabled={edit.busy} onClick={edit.save}>{edit.busy ? 'Saving…' : 'Save'}</button>
+          </div>
+        )}
+      </div>
 
       <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${f.id}:${tab}`}>
         <div role="tabpanel" aria-label={tabs.find((t) => t.key === tab)?.label}>
           {tab === 'overview' && (
             <div className="space-y-4">
-              <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
+              {rks
+                ? <OverviewGlance shipment={f} steps={steps} glance={glance} docs={missingDocs} may={may} go={setTab} admin={admin} mayEditRates={access.can('rb.rates.use')} onEditRates={openRates} onChangeDates={mayDates ? () => void changeDates() : undefined} />
+                : <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />}
               {/* 19 Dec (Ameya): the Rates section on the overview too, for Admins only. Staff never get it; the database also refuses
                   them the rate lines (rks_money_admin_only) and, from SQL 1630, the approved sell lines. */}
-              {admin && (
-                <div data-testid="overview-rates">
-                  <BkCard title="Rates" tag={<AdminOnlyTag />}>
+              {admin && (!rks || ratesOpen) && (
+                <div ref={ratesBox} className="scroll-mt-16" data-testid={rks ? 'rates-form' : 'overview-rates'}>
+                  <BkCard title="Rates" tag={<AdminOnlyTag />} action={rks ? <button type="button" className="bk-link text-[13px] font-semibold" onClick={() => setRatesOpen(false)}>Close</button> : undefined}>
                     <RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} />
                   </BkCard>
                 </div>
@@ -212,7 +292,13 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
             land ? <BkCard><p className="bk-muted text-[13px]">{f.mode} bookings have no containers.</p></BkCard> : <ContainerInfoView shipment={f} />
           )}
           {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
-          {tab === 'lifecycle' && <LifecycleView shipment={f} />}
+          {tab === 'lifecycle' && (
+            <div className="space-y-4">
+              {/* the ship across the 8 phases moved here from the top of the page (mockup 5) */}
+              {rks && f.workflowStatus !== 'Cancelled' && <BkCard><PhaseVoyage shipment={f} steps={steps} fallback={<HeaderShip shipment={f} />} /></BkCard>}
+              <LifecycleView shipment={f} />
+            </div>
+          )}
           {tab === 'invoicing' && (
             // 19 Dec (Ameya): Rates left Invoicing; it lives on the Overview (Admin only). Invoicing keeps the money line, invoices and costing.
             <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />
