@@ -1,0 +1,6 @@
+-- undo 3334: the boxes as they were
+delete from public.access_grants where tenant_id = '1aca8f16-a17c-4a99-96a9-a67302d0a430' and granted_by like '3334 %';
+insert into public.access_grants (tenant_id, user_id, key, granted_by)
+select '1aca8f16-a17c-4a99-96a9-a67302d0a430', '8b16fab2-7df4-442e-adf7-4275c75bc2cd', k, '3334 undo' from (values ('rb.history.view'), ('rb.comments.view'), ('rb.comments.use'), ('rb.lifecycle.skip.use'), ('rb.documents.share_portal.use'), ('rb.reuse.use'), ('home.card.fx.view'), ('home.fx_rate.view'), ('tracker.export.use'), ('tracker.mark_milestone.use'), ('detention.export.use'), ('rb.shipment.cha.use'), ('rb.shipment.key_change_request.use')) v(k) on conflict (tenant_id, user_id, key) do nothing;
+insert into public.access_grants (tenant_id, user_id, key, granted_by)
+select '1aca8f16-a17c-4a99-96a9-a67302d0a430', u, k, '3334 undo' from (values ('0137b53c-1264-43df-82ca-938a564fc977'::uuid), ('be7d3715-3883-4584-82d2-323e96d64cc8'::uuid)) p(u) cross join (values ('master.agents.remove.use'), ('master.cfs.remove.use'), ('master.empty_yards.remove.use'), ('master.parties.remove.use'), ('master.vendors.remove.use'), ('master.lines.use'), ('master.lifecycle_steps.use')) v(k) on conflict (tenant_id, user_id, key) do nothing;
