@@ -50,9 +50,9 @@ interface Gap {
 type View = 'status' | 'outstanding' | 'received' | 'tds' | 'mix' | 'nopay'
 const VIEWS: { v: View; label: string }[] = [
   { v: 'status', label: 'Invoice status' }, { v: 'outstanding', label: 'Outstanding payments' }, { v: 'received', label: 'Payments received' },
-  { v: 'tds', label: 'TDS declaration pending' }, { v: 'mix', label: 'Paid in full or after TDS' }, { v: 'nopay', label: 'No payment received' },
+  { v: 'tds', label: 'TDS declaration not received' }, { v: 'mix', label: 'Paid in full or after TDS' }, { v: 'nopay', label: 'No payment received' },
 ]
-const STATUSES = ['All', 'Unpaid', 'Pending', 'Overdue', 'Part paid', 'TDS declaration pending', 'Paid'] as const
+const STATUSES = ['All', 'Unpaid', 'Pending', 'Overdue', 'Part paid', 'Paid'] as const
 const TONE: Record<string, string> = { Paid: 'bg-emerald-100 text-emerald-800', Overdue: 'bg-red-100 text-red-800', 'TDS declaration pending': 'bg-red-100 text-red-800', 'Part paid': 'bg-amber-100 text-amber-800', Pending: 'bg-surface-head text-text-2' }
 const PAY_ITEMS = ['Payment pending', 'Payment advice pending', 'UTR pending']
 const th = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-muted whitespace-nowrap'
@@ -279,7 +279,7 @@ export function RksInvoiceReports() {
         received.map((r) => [fmtDate(r.received_on), r.party_name ?? '', r.invoice_ref ?? '', r.doc, r.booking_ref ?? '', r.pol ?? '', r.pod ?? '', r.mode ?? '', r.reference ?? '', r.currency, money(r.amount), money(r.tds),
           r.tds > 0.005 ? TDS_CUT : TDS_NONE, r.has_advice ? 'Yes' : 'No', r.tds > 0.005 ? (r.tds_letter_in ? 'In' : 'Pending') : '', r.recorded_by ?? '']), 'payments-received')
     } else if (view === 'tds') {
-      m = await sheet('TDS declaration pending', ['Customer', 'Booking', 'POL', 'POD', 'Invoice', 'Type', 'Currency', 'TDS cut', 'Last paid', 'Allowed by Admin'],
+      m = await sheet('TDS declaration not received', ['Customer', 'Booking', 'POL', 'POD', 'Invoice', 'Type', 'Currency', 'TDS cut', 'Last paid', 'Allowed by Admin'],
         tdsRows.map((g) => [g.party_name ?? '', g.booking_ref ?? '', laneOf(g.ff_shipment_id)?.pol ?? '', laneOf(g.ff_shipment_id)?.pod ?? '', g.invoice_ref ?? '', g.doc, g.currency, money(g.tds), g.last_paid_on ? fmtDate(g.last_paid_on) : '', allowedBy(g)]), 'tds-declaration-pending')
     } else if (view === 'mix') {
       m = await sheet('Paid in full or after TDS', ['Customer', TDS_NONE, TDS_CUT, 'TDS cut', 'Last payment', 'Last paid'],
@@ -356,7 +356,7 @@ export function RksInvoiceReports() {
                     <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{money(r.balance)}</td>
                     <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && r.balance > 0.005 && <span className="block text-[10px] text-red-700">{r.days_past_due} days</span>}</td>
                     <td className={`${td} text-[11px]`}>{r.last_paid_on ? fmtDate(r.last_paid_on) : '—'}{r.utrs && <span className="block font-mono text-text-muted">{r.utrs}</span>}</td>
-                    <td className={`${td} whitespace-nowrap text-right`}>{(r.balance > 0.005 || r.pay_status === 'TDS declaration pending') && pay(r.invoice_id, r.invoice_ref, r.currency, r.total, r.party_name)}</td>
+                    <td className={`${td} whitespace-nowrap text-right`}>{r.balance > 0.005 && pay(r.invoice_id, r.invoice_ref, r.currency, r.total, r.party_name)}</td>
                   </tr>
                 ))}
                 {shown.length === 0 && <tr><td colSpan={17} className="px-3 py-8 text-center text-text-muted">No invoices match these filters.</td></tr>}
@@ -509,7 +509,7 @@ export function RksInvoiceReports() {
             <div className="rounded-btn border border-line p-3"><p className="text-[11px] uppercase text-text-muted">Customers</p><p className="font-mono text-lg font-bold text-red-700" data-testid="tds-pending-customers">{tdsCustomers}</p></div>
             <div className="rounded-btn border border-line p-3"><p className="text-[11px] uppercase text-text-muted">Bookings</p><p className="font-mono text-lg font-bold text-red-700" data-testid="tds-pending-bookings">{tdsBookings}</p></div>
           </div>
-          <p className="text-[12px] text-text-muted">Customers who paid after TDS deduction and whose TDS declaration is not in yet. Press Paid to upload it.</p>
+          <p className="text-[12px] text-text-muted">Customers who paid after TDS deduction and whose TDS declaration is not in yet. It holds nothing back; press Paid to upload it.</p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-[12px]">
               <thead><tr className="border-b-2 border-border">
@@ -530,7 +530,7 @@ export function RksInvoiceReports() {
                     <td className={`${td} text-right`}>{pay(g.invoice_id, g.invoice_ref, g.currency, g.total, g.party_name)}</td>
                   </tr>
                 ))}
-                {tdsRows.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-text-muted">No TDS declaration pending.</td></tr>}
+                {tdsRows.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-text-muted">Every TDS declaration is in.</td></tr>}
               </tbody>
             </table>
           </div>

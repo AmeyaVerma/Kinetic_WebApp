@@ -45,7 +45,7 @@ export function BankSeveral({ txnId, isIn, currency, left, preTick, onSaved }: {
     if (error) { setErr(error.message); return }
     const d = data as { saved: number; amount: number; tds: number; pending: string[]; left: number }
     setPicks({}); setKept([])
-    onSaved(`${amountIn(currency, d.amount)} ${isIn ? 'recorded on' : 'matched to'} ${d.saved} ${word}${d.saved === 1 ? '' : 's'}${d.tds > 0 ? `, with TDS ${amountIn(currency, d.tds)}` : ''}.${d.pending.length ? ` Waiting for the TDS declaration: ${d.pending.join(', ')}.` : ''}${d.left > 0.005 ? ` ${amountIn(currency, d.left)} of the payment is not matched yet.` : ''}`)
+    onSaved(`${amountIn(currency, d.amount)} ${isIn ? 'recorded on' : 'matched to'} ${d.saved} ${word}${d.saved === 1 ? '' : 's'}${d.tds > 0 ? `, with TDS ${amountIn(currency, d.tds)}` : ''}.${d.pending.length ? ` TDS declaration not received yet: ${d.pending.join(', ')}.` : ''}${d.left > 0.005 ? ` ${amountIn(currency, d.left)} of the payment is not matched yet.` : ''}`)
     void load(q)
   }
 
@@ -85,7 +85,7 @@ export function BankSeveral({ txnId, isIn, currency, left, preTick, onSaved }: {
                         {r.tds > 0 && <span className="font-mono tabular-nums text-text">{amountIn(currency, r.tds)}</span>}
                       </label>
                     )}
-                    {r.tds > 0 && <span className={`rounded-full px-2 py-px text-[10.5px] font-semibold ${d.letter_in ? 'bg-ok-soft text-ok' : 'bg-was text-wa'}`}>{d.letter_in ? 'Declaration in' : 'Declaration needed'}</span>}
+                    {r.tds > 0 && <span className={`rounded-full px-2 py-px text-[10.5px] font-semibold ${d.letter_in ? 'bg-ok-soft text-ok' : 'bg-was text-wa'}`}>{d.letter_in ? 'Declaration in' : 'Declaration not in'}</span>}
                     <label className="ml-auto flex items-center gap-2 text-[12px] text-text-muted">{isIn ? 'Received' : 'Paid'}
                       <input type="number" min="0" step="any" className={`${input} w-32 text-right font-mono ${r.bad ? '!border-danger' : ''}`} aria-label={`Amount for ${d.doc_no}`} value={p.typed ?? String(r.amount)} onChange={(e) => patch(d.id, { typed: e.target.value })} />
                     </label>
@@ -108,7 +108,7 @@ export function BankSeveral({ txnId, isIn, currency, left, preTick, onSaved }: {
             <p className="text-text">{n} ticked · <b className="font-mono tabular-nums">{amountIn(currency, plan.total)}</b>{plan.tds > 0 ? ` · TDS ${amountIn(currency, plan.tds)}` : ''}</p>
             <p className={plan.rest < -0.005 ? 'font-medium text-danger' : plan.rest > 0.005 ? 'text-text-muted' : 'text-success'} data-testid="bank-several-rest">
               {plan.rest < -0.005 ? `${amountIn(currency, -plan.rest)} more than the payment has` : plan.rest > 0.005 ? `${amountIn(currency, plan.rest)} of the payment stays not matched` : 'Adds up to the payment exactly'}</p>
-            {needLetter.length > 0 && <p className="text-text-muted">{needLetter.length === 1 ? 'One stays' : `${needLetter.length} stay`} pending, not Paid, until the TDS declaration is in.</p>}
+            {needLetter.length > 0 && <p className="text-text-muted">TDS declaration not received for {needLetter.length}. You can add it later.</p>}
           </div>
           <Button size="sm" disabled={busy || !plan.ok} onClick={() => void save()} data-testid="bank-several-save">{busy ? 'Saving…' : `${isIn ? 'Record on' : 'Match'} ${n} ${word}${n === 1 ? '' : 's'}`}</Button>
         </div>

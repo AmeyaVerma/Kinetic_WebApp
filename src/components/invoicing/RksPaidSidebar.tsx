@@ -21,13 +21,13 @@ const BankMatchPanel = lazy(() => import('../finance/section/BankMatch').then((m
 /**
  * RKS "Paid" sidebar (SQL 1611, Ameya 19 Dec 2026, mockup v2 approved). Opens from Paid on the invoice, on the booking's invoice list,
  * on the Invoicing list and in the reports. Two ways to be paid:
- *  - Paid after TDS deduction (red; called "Paid without TDS" until 23 Dec): the customer cut 2% TDS on the taxable amount. Their TDS declaration must be on the booking before the draft
- *    counts as paid and before a Tax Invoice can be made.
+ *  - Paid after TDS deduction (red; called "Paid without TDS" until 23 Dec): the customer cut 2% TDS on the taxable amount. Their TDS declaration is optional
+ *    (Siddharth, 24 Dec, SQL 3220): "TDS declaration not received" stays on the invoice until it is uploaded, and nothing waits for it.
  *  - Paid in full, no TDS deducted (green; called "Paid with TDS" until 23 Dec): the customer paid the whole amount.
  * Either way the payment needs the UTR (cash: the cash receipt no.), the payment advice (paste a screenshot with Ctrl+V or pick a file) and a
  * confirmation that the money came in (pick the matching bank line, or tick it by hand). Paid records it; Pending saves what is there and
  * leaves the job on the pending lists. The database (1611) refuses a receipt with no UTR or no payment advice, and refuses the Tax Invoice
- * while anything is missing, unless an Admin allows it with a reason (it then still shows on the No payment / No TDS declaration lists).
+ * while anything is missing, unless an Admin allows it with a reason (it then still shows on the No payment list).
  *
  * 19 Dec (Ameya, SQL 2010): the bank line is picked from the live bank feed's money in that is not matched yet, best match for this invoice first
  * (amount, invoice or booking no. in the bank text, customer name). Paid then records the payment matched to that line, and "if we match a
@@ -101,7 +101,6 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [busy, setBusy] = useState(false)
   const [letterBusy, setLetterBusy] = useState(false)
   const [many, setMany] = useState<BankLine | null>(null) // one bank payment for several invoices (24 Dec)
-  const [later, setLater] = useState(false) // the TDS declaration comes later (Sudarshan sir, 24 Dec)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [voiding, setVoiding] = useState<string | null>(null)
   const [why, setWhy] = useState('')
@@ -149,16 +148,16 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const hasAdvice = !!file || fromBank
   const hasUtr = utr.trim().length > 0
   const confirmed = confirmedBy !== ''
-  const canPaid = canRecord && !!how && cash > 0 && full && hasUtr && hasAdvice && confirmed && (!needLetter || letterIn)
-  // Pending saves the payment only when it is confirmed (then only the TDS declaration can be left); otherwise it just closes and nothing is saved
+  const canPaid = canRecord && !!how && cash > 0 && full && hasUtr && hasAdvice && confirmed
+  // Pending saves a part payment when it is confirmed; otherwise it says what is missing, or closes when nothing was entered
   const pendingSaves = canRecord && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
   // 24 Dec: Pending used to close the panel and lose what was typed when a step was not done. Now it says which step; it closes only when nothing was entered.
   const stepsLeft = [cash > 0 ? '' : 'the amount received', hasUtr ? '' : mode === 'Cash' ? 'the cash receipt no.' : 'the UTR / reference no.', hasAdvice ? '' : 'the payment advice (or pick the bank line)', confirmed ? '' : 'the tick that the payment came in'].filter(Boolean)
-  const touched = hasUtr || !!file || confirmed || amountTouched || later
+  const touched = hasUtr || !!file || confirmed || amountTouched
   const savePending = () => {
-    if (pendingSaves) { void save(false); return }
+    if (pendingSaves) { void save(); return }
     if (!touched) { onClose(); return }
-    setMsg({ ok: false, text: `Not saved yet. Still needed: ${stepsLeft.join(', ')}.${needLetter && !letterIn ? ' The TDS declaration can come later.' : ''}` })
+    setMsg({ ok: false, text: `Not saved yet. Still needed: ${stepsLeft.join(', ')}.` })
   }
 
   // the live bank feed's money in that is not matched yet, best for this invoice first (SQL 2010; empty for people who cannot see bank lines)
@@ -222,13 +221,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     onChanged()
   }
 
-  const save = async (asPaid: boolean) => {
+  const save = async () => {
     setMsg(null)
     if (!hasUtr) { setMsg({ ok: false, text: mode === 'Cash' ? 'Enter the cash receipt no.' : 'Enter the UTR / reference no.' }); return }
     if (!file && !fromBank) { setMsg({ ok: false, text: 'Attach the payment advice (paste a screenshot with Ctrl+V or pick a file), or pick the bank line it came in on.' }); return }
     if (file) { const p = uploadProblem(file); if (p) { setMsg({ ok: false, text: p }); return } }
     if (!confirmed) { setMsg({ ok: false, text: 'Confirm the payment came in: pick the matching bank line or tick it by hand.' }); return }
-    if (asPaid && needLetter && !letterIn) { setMsg({ ok: false, text: 'Upload the TDS declaration first, or press Add it later.' }); return }
     setBusy(true)
     const tenant = useAuthStore.getState().activeCompanyId
     let path: string | null = null
@@ -251,12 +249,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       : await supabase.rpc('record_receipt', { ...args, p_tds_cert: '' })
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
-    setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setDupes(0); setLater(false)
+    setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setDupes(0)
     await Promise.all([load(), reloadCheck(), reloadLetter(), loadLines()])
     onChanged()
     const { data } = await supabase.rpc('rks_tax_invoice_check', { p_invoice: invoice.id })
     const left = ((data as Check | null)?.missing ?? [])
-    setMsg({ ok: true, text: left.length === 0 ? 'Paid. The Tax Invoice can be made now.' : `Saved. Still pending: ${left.join(', ')}.` })
+    setMsg({ ok: true, text: left.length === 0 ? `Paid. ${isDraft ? 'The Tax Invoice can be made now.' : ''}${needLetter && !letterIn ? ' TDS declaration not received yet: upload it here when it comes.' : ''}`.trim() : `Saved. Still pending: ${left.join(', ')}.` })
   }
 
   const voidIt = async (id: string) => {
@@ -275,7 +273,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     setAllowing(false); setAllowWhy('')
     await reloadCheck()
     onChanged()
-    setMsg({ ok: true, text: yes ? 'Allowed. The Tax Invoice can be made; it stays on the No payment / No TDS declaration lists until those come in.' : 'Taken back.' })
+    setMsg({ ok: true, text: yes ? 'Allowed. The Tax Invoice can be made; it stays on the No payment list until the payment comes in.' : 'Taken back.' })
   }
 
   const openFile = async (path: string) => { if (!(await openInTab(() => signedUrl(path)))) setMsg({ ok: false, text: 'The file could not be opened.' }) }
@@ -317,6 +315,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
             )}
 
             {/* the payment is in and only the declaration is left: it is uploaded here */}
+            {balance <= 0.005 && !inv.ff_shipment_id && tdsBefore > 0 && !letterIn && (
+              <div className="flex flex-wrap items-center gap-2 rounded-btn border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-tds-note">
+                <b className="text-[13px] font-semibold">TDS declaration not received</b>
+                {canRecord && <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter-after">Upload TDS declaration</UploadButton>}
+              </div>
+            )}
             {balance <= 0.005 && letter?.pending && inv.ff_shipment_id && <TdsLetterStrip ff={{ id: inv.ff_shipment_id }} state={letter} onChanged={() => { void load(); void reloadLetter(); void reloadCheck(); onChanged() }} />}
 
             {canRecord && balance > 0.005 && (
@@ -327,7 +331,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                     <button type="button" onClick={() => { setHow('without'); setAmountTouched(false) }} data-testid="paid-without-tds"
                       className={`rounded-btn border-2 p-4 text-left outline-none focus-visible:outline-none focus-visible:border-heading ${how === 'without' ? 'border-red-500 bg-red-50 dark:bg-surface-2' : 'border-line hover:border-red-300'}`}>
                       <p className="text-[14px] font-semibold text-red-700 dark:text-red-300">{TDS_CUT}</p>
-                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer deducted TDS. Needs Form 16A / TDS certificate.</p>
+                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer deducted TDS. The TDS declaration is optional.</p>
                     </button>
                     <button type="button" onClick={() => { setHow('with'); setAmountTouched(false) }} data-testid="paid-with-tds"
                       className={`rounded-btn border-2 p-4 text-left outline-none focus-visible:outline-none focus-visible:border-heading ${how === 'with' ? 'border-green-600 bg-green-50 dark:bg-surface-2' : 'border-line hover:border-green-300'}`}>
@@ -344,7 +348,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                       <b className="font-mono">{cur} {money(tdsFull)}</b>
                     </div>}
                     <p className="mt-1">{how === 'without'
-                      ? (tdsBefore > 0 ? `TDS already recorded ${cur} ${money(tdsBefore)}; cut now ${cur} ${money(tdsNow)}. ` : 'Deducted by the customer. ') + 'Their Form 16A / TDS certificate is needed.'
+                      ? (tdsBefore > 0 ? `TDS already recorded ${cur} ${money(tdsBefore)}; cut now ${cur} ${money(tdsNow)}. ` : 'Deducted by the customer. ') + 'Their TDS declaration (Form 16A) can be added now or any time later.'
                       : 'No TDS deducted, so no TDS certificate is needed.'}</p>
                     <div className="mt-2 flex items-center justify-between border-t border-current/20 pt-2 text-[13px]"><span className="font-semibold">Amount to be received</span><b className="font-mono" data-testid="paid-to-receive">{cur} {money(toReceive)}</b></div>
                   </div>
@@ -352,14 +356,13 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
                 {how === 'without' && (
                   <div>
-                    {step(2, letterIn, 'TDS declaration')}
+                    {step(2, letterIn, 'TDS declaration (optional)')}
                     {letterIn ? (
                       <p className="text-xs text-primary">On file{letterFile?.at ? ` since ${fmtDate(letterFile.at)}` : ''}.{letterFile?.path && <button className="ml-2 text-link hover:underline" onClick={() => void openFile(letterFile.path)}>View</button>}</p>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter">Upload TDS declaration</UploadButton>
-                        <Button size="sm" variant="secondary" aria-pressed={later} className={later ? '!border-primary !text-primary' : ''} onClick={() => { setLater((v) => !v); setMsg(null) }} data-testid="paid-tds-later">{later ? '✓ Adding it later' : 'Add it later'}</Button>
-                        <span className="text-muted">{later ? 'Fill in the steps below and press Save. The payment is saved now; the Tax Invoice waits for the declaration, which you upload on this invoice.' : 'Form 16A or TDS certificate: PDF, JPG or PNG.'}</span>
+                        <span className="text-muted">Form 16A or TDS certificate: PDF, JPG or PNG. Without it the invoice is still Paid, with the note "TDS declaration not received".</span>
                       </div>
                     )}
                   </div>
@@ -450,7 +453,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                 ) : allowing ? (
                   <div className="mt-2 flex items-center gap-2"><TextInput value={allowWhy} onChange={(e) => setAllowWhy(e.target.value)} placeholder="Reason" maxLength={200} /><Button size="sm" onClick={() => void allow(true)}>Allow</Button></div>
                 ) : (
-                  <p className="mt-1 text-muted">It will still show on the No payment / No TDS declaration lists. <button className="text-link hover:underline" onClick={() => setAllowing(true)}>Make Tax Invoice anyway</button></p>
+                  <p className="mt-1 text-muted">It will still show on the No payment list. <button className="text-link hover:underline" onClick={() => setAllowing(true)}>Make Tax Invoice anyway</button></p>
                 )}
               </div>
             )}
@@ -461,10 +464,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
         {canRecord && balance > 0.005 && how && (
           <footer className="flex items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10 md:py-5">
-            {msg ? <span role="status" className={`mr-auto text-[12.5px] ${msg.ok ? 'text-primary' : 'font-medium text-accent-coral'}`} data-testid="paid-msg">{msg.text}</span> : <span className="mr-auto text-[12px] text-muted">{later && needLetter && !letterIn ? 'The TDS declaration will be added later.' : !canPaid ? (needLetter && !letterIn ? 'Paid needs the TDS declaration.' : !full && cash > 0 ? 'Part payment: use Pending.' : 'Paid needs every step.') : ''}</span>}
+            {msg ? <span role="status" className={`mr-auto text-[12.5px] ${msg.ok ? 'text-primary' : 'font-medium text-accent-coral'}`} data-testid="paid-msg">{msg.text}</span> : <span className="mr-auto text-[12px] text-muted">{!canPaid ? (!full && cash > 0 ? 'Part payment: use Pending.' : stepsLeft.length ? `Still needed: ${stepsLeft.join(', ')}.` : '') : ''}</span>}
             <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" title={pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Says what is still needed; closes if nothing was entered'} onClick={savePending} data-testid="paid-pending">Pending</Button>
-            {later && needLetter && !letterIn ? <Button size="sm" disabled={busy} className={`${PAID_GREEN} disabled:opacity-50`} onClick={savePending} data-testid="paid-save-later">{busy ? 'Saving…' : 'Save, declaration later'}</Button> :
-                        <Button size="sm" disabled={busy || !canPaid} className={`${PAID_GREEN} disabled:opacity-50`} onClick={() => void save(true)} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>}
+            <Button size="sm" disabled={busy || !canPaid} className={`${PAID_GREEN} disabled:opacity-50`} onClick={() => void save()} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>
           </footer>
         )}
       </aside>

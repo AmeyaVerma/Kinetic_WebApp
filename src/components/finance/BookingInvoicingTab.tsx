@@ -36,7 +36,7 @@ function payWord(i: { status: string; zoho_status: string | null; due_date: stri
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   return { word: i.due_date && i.due_date < today ? 'Overdue' : 'Pending', bal, got }
 }
-const payTone = (w: string) => (w === 'Paid' ? 'bg-emerald-100 text-emerald-800' : w === 'Overdue' || w === 'TDS declaration pending' ? 'bg-red-100 text-red-800' : w === 'Part paid' ? 'bg-amber-100 text-amber-800' : 'bg-surface-head text-text-2')
+const payTone = (w: string) => (w === 'Paid' ? 'bg-emerald-100 text-emerald-800' : w === 'Overdue' ? 'bg-red-100 text-red-800' : w === 'Part paid' ? 'bg-amber-100 text-amber-800' : 'bg-surface-head text-text-2')
 interface Line { id: string; invoice_id: string; line_no: number | null; particulars: string; qty: number; uom: string | null; rate: number; amount: number; gst_rate: number | null }
 
 type Props = { onHold?: boolean; booking?: { id: string; ref: string }; ff?: { id: string; ref: string }; partyId?: string | null; prefill?: { lines: PrefillCharge[]; nonce: number }; lane?: { mode?: string | null; origin?: string | null; destination?: string | null } }
@@ -61,7 +61,7 @@ export function BookingInvoicingTab(props: Props) {
   const rks = useCompanyKind() === 'rks'
   const [recs, setRecs] = useState<Rec[]>([])
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
-  // 1611: settled with TDS cut but the customer's TDS declaration not in yet is not Paid
+  // 3220 (Siddharth, 24 Dec): the TDS declaration is optional, so a settled invoice is Paid; the note stays until it is in
   const { state: tdsState, reload: reloadTds } = useTdsLetter(rks ? (props.ff?.id ?? null) : null, null)
 
   const load = useCallback(async () => {
@@ -114,7 +114,7 @@ export function BookingInvoicingTab(props: Props) {
         <section className="rounded-card border border-border bg-surface" data-testid="tax-invoice-payments">
           <header className="border-b border-border px-4 py-3">
             <h3 className="text-[14px] font-semibold text-text">Payment</h3>
-            <p className="text-[12px] text-text-muted">Press Paid to record it, in full or after TDS deduction, with the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid, with the TDS declaration if the customer cut TDS.</p>
+            <p className="text-[12px] text-text-muted">Press Paid to record it, in full or after TDS deduction, with the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid. The TDS declaration is optional.</p>
           </header>
           <div className="overflow-x-auto">
           <table className="w-full text-[12px]">
@@ -124,7 +124,7 @@ export function BookingInvoicingTab(props: Props) {
                 const mine = recs.filter((r) => r.invoice_id === i.id)
                 const p0 = payWord(i, totalOf(i), mine)
                 const cut = mine.some((r) => !r.voided_at && Number(r.tds_amount) > 0)
-                const p = p0.word === 'Paid' && cut && tdsState?.pending ? { ...p0, word: 'TDS declaration pending' } : p0
+                const p = p0, noDecl = cut && !!tdsState?.pending
                 const ri: ReceiptInvoice = { id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: totalOf(i), party: i.party_name }
                 return (
                   <tr key={i.id} className="h-11 border-t border-border">
@@ -134,12 +134,12 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3 text-right font-mono text-text">{amountIn(i.currency, totalOf(i))}</td>
                     <td className="px-3 text-right font-mono text-text-2">{amountIn(i.currency, p.got)}</td>
                     <td className="px-3 text-right font-mono text-text">{amountIn(i.currency, p.bal)}</td>
-                    <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
+                    <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{noDecl && <span className="ml-2 text-[11px] text-warning" data-testid="tds-not-received">TDS declaration not received</span>}{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
-                        {(p.bal > 0.005 || p.word === 'TDS declaration pending') && mayPay
+                        {p.bal > 0.005 && mayPay
                           ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">Paid</Button>
-                          : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{mine.length ? 'Payments' : 'View'}</button>}
+                          : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{noDecl && mayPay ? 'Add declaration' : mine.length ? 'Payments' : 'View'}</button>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
                       </span>
