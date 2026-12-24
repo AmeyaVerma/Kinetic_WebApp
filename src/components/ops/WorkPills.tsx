@@ -17,7 +17,7 @@ export function StepDot({ on, alert, label }: { on: boolean; alert?: boolean; la
   const cls = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full'
   if (on) return <span role="img" aria-label={label} title={label} className={`${cls} bg-ok text-white`}><Check size={14} strokeWidth={3} aria-hidden="true" /></span>
   if (alert) return <span role="img" aria-label={label} title={label} className={`${cls} bg-er text-[13px] font-bold text-white`}>!</span>
-  return <span role="img" aria-label={label} title={label} className={`${cls} border-2 border-dashed border-border`} />
+  return <span role="img" aria-label={label} title={label} className={`${cls} border-2 border-dashed border-[color-mix(in_srgb,var(--text)_32%,transparent)]`} />
 }
 
 const BTN = 'min-h-10 justify-center whitespace-nowrap !text-[13px] font-semibold'

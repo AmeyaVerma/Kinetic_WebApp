@@ -8,7 +8,7 @@ import { useBackState } from '../../lib/backState'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { doChips, doOrder, doTurn, freeDayTone, isMine, whoName, type DoRow, type DoTurn } from '../../lib/deliveryOrders'
 import { shortDate } from '../../lib/myWork'
-import { markLinePaid, releaseDo } from '../../lib/quickSteps'
+import { clearLinePaid, markLinePaid, releaseDo } from '../../lib/quickSteps'
 import { Card, OpsPage } from '../../components/ops/ui'
 import { useDeliveryOrders, useMyLanes } from '../../components/ops/useDeliveryOrders'
 import { StepDot, WorkButton, WorkPill } from '../../components/ops/WorkPills'
@@ -66,6 +66,10 @@ function List() {
     setAsked((s) => new Set(s).add(r.id))
     setMsg({ text: d === 'already' ? `${whoName(t.who, people)} was already reminded of ${r.ref} today.` : `${whoName(t.who, people)} is reminded of ${r.ref}.` })
   }
+  // a mark pressed by mistake can be taken back until the DO is out, not only in the 10 seconds of Undo
+  const takeBack = (r: DoRow) => r.line_paid_mark && r.line_paid_on && !r.do_out_on && data?.may_mark_paid
+    ? <button type="button" aria-label={`Take back: the line of ${r.ref} is not paid`} className="min-h-7 text-[12.5px] font-semibold text-link hover:underline max-lg:min-h-10"
+        onClick={() => { if (window.confirm(`${r.ref}: mark the line as not paid?`)) void act(clearLinePaid(r.id)) }}>Take back</button> : null
   const button = (r: DoRow, t: DoTurn) => {
     const mine = isMine(t.who, lanes) || (lanes.admin && !!data)
     if (t.act === 'release' && mine && data?.may_release) return <WorkButton main onClick={() => act(releaseDo(r.id, r.ref, () => void reload()))} label={`Release the DO of ${r.ref}`}>Release DO</WorkButton>
@@ -78,7 +82,7 @@ function List() {
   }
   const turnPill = (t: DoTurn) => {
     const mine = isMine(t.who, lanes)
-    return <WorkPill tone={mine ? 'danger' : t.who === 'customer' || t.who === 'line' || t.who === 'hold' ? 'muted' : 'accent'}>{mine ? 'You' : whoName(t.who, people)}{t.who === 'hold' ? `: ${t.text}` : `: ${t.text}`}</WorkPill>
+    return <WorkPill tone={mine ? 'danger' : t.who === 'customer' || t.who === 'line' || t.who === 'hold' ? 'muted' : 'accent'}>{mine ? 'You' : whoName(t.who, people)}{`: ${t.text}`}</WorkPill>
   }
   const free = (r: DoRow) => {
     const tone = freeDayTone(r.last_free_day, today)
@@ -114,7 +118,7 @@ function List() {
                 {shown.map(({ r, t }) => (
                   <tr key={r.id} className="hover:bg-accent-tint/40">
                     <td className="max-w-[270px] py-3 pl-6 pr-3"><Link to={`/freight/${r.id}?tab=lifecycle`} className="font-semibold text-text hover:underline">{r.ref}</Link><span className="block text-[12.5px] text-text-muted">{about(r)}</span></td>
-                    {steps(r, t).map((s, i) => <td key={i} className="px-2 py-3"><StepDot {...s} /></td>)}
+                    {steps(r, t).map((s, i) => <td key={i} className="px-2 py-3"><StepDot {...s} />{i === 3 && <div>{takeBack(r)}</div>}</td>)}
                     <td className="whitespace-nowrap px-2 py-3">{free(r)}</td>
                     <td className="px-2 py-3">{turnPill(t)}</td>
                     <td className="py-3 pl-2 pr-6 text-right">{button(r, t)}</td>
@@ -131,9 +135,9 @@ function List() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">{turnPill(t)}</div>
                   <ol className="flex gap-1 text-center text-[11.5px] leading-tight text-text-muted">
-                    {steps(r, t).map((s, i) => <li key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1"><StepDot {...s} />{["Line's invoice", 'Our invoice', 'Cust. paid', 'Line paid', 'DO in', 'Released'][i]}</li>)}
+                    {steps(r, t).map((s, i) => <li key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1"><StepDot {...s} />{["Line's invoice", 'Our invoice', 'Cust. paid', 'Line paid', 'DO in', 'DO out'][i]}</li>)}
                   </ol>
-                  <p className="flex flex-wrap items-center gap-2 text-[13px] text-text-muted">Last free day {free(r)}</p>
+                  <p className="flex flex-wrap items-center gap-2 text-[13px] text-text-muted">Last free day {free(r)}{takeBack(r) && <span className="ml-auto">Line paid: {takeBack(r)}</span>}</p>
                 </li>
               ))}
             </ul>

@@ -64,13 +64,16 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
   const [counts, setCounts] = useState<CountLine[] | undefined>(undefined)
   const [owed, setOwed] = useState<Awaited<ReturnType<typeof loadRksOutstanding>> | undefined>(undefined)
   const [err, setErr] = useState('')
+  // one list that does not answer must not hide the rest of the day's work
+  const [waited, setWaited] = useState(false)
   const [gone, setGone] = useState<Set<string>>(new Set())
   const [all, setAll] = useState(false)
   const [said, setSaid] = useState<{ key: string; text: string } | null>(null)
 
   useEffect(() => {
     let live = true
-    const fail = (e: unknown) => { if (live) setErr(e instanceof Error ? e.message : String(e)) }
+    const fail = (e: unknown) => { if (live) { setErr(e instanceof Error ? e.message : String(e)); setWaited(true) } }
+    const slow = setTimeout(() => { if (live) setWaited(true) }, 10_000)
     void loadBookings().then(async (b) => {
       if (!live) return
       setBooks(b)
@@ -95,7 +98,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
     } else setFree([])
     if (docs) void loadReleaseHold().then((r) => { if (live) setRelease(r.rows) }).catch(fail); else setRelease([])
     if (money && cards.has('money')) void loadRksOutstanding().then((r) => { if (live) setOwed(r) }); else setOwed(null)
-    return () => { live = false }
+    return () => { live = false; clearTimeout(slow) }
   }, [docs, box, money]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const facts = useMemo<WorkFacts>(() => ({
@@ -105,7 +108,8 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
     counts: [...(counts ?? []), ...(zoho ? [{ key: 'zoho', title: 'Not booked in Zoho yet', n: zoho.length, one: 'document', to: '/finance', urgent: zoho.some((z) => z.state === 'late') }] : [])],
   }), [today, lanes, dos.data, odex, jobs, release, freight, toMake, awaiting, free, usual, passes.rows, counts, zoho])
   // everything arrives together, then draws once: a list that grows under the finger is pressed wrong
-  const ready = lanes.loaded && [dos.data, passes.rows, odex, jobs, freight, toMake, awaiting, zoho, free, release, counts].every((x) => x !== undefined)
+  const whole = [dos.data, passes.rows, odex, jobs, freight, toMake, awaiting, zoho, free, release, counts].every((x) => x !== undefined)
+  const ready = lanes.loaded && (whole || waited)
   const rows = useMemo(() => myWork(facts).filter((r) => !gone.has(r.key)), [facts, gone])
   const waiting = useMemo(() => waitingOnOthers(facts, (awaiting ?? []).filter((r) => r.status === 'Waiting').map((r) => ({ id: r.id, ff_id: r.ff_id, invoice_id: r.invoice_id, ref: r.ref, party: r.party, sent: `Sent ${shortDate(isoDay(r.sent_at) ?? today)}`, comments: (r.comments ?? []).length }))), [facts, awaiting])
   const urgent = rows.filter(isUrgent).length
@@ -130,13 +134,14 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
   const out = free?.filter((r) => !r.returned && r.discharged) ?? []
 
   return (
-    <OpsPage title={`${greeting()}${name ? `, ${name}` : ''}`} sub={`${dayLong()}${!ready ? '' : rows.length ? ` · ${plural(rows.length, 'thing')} today${urgent ? `, ${urgent} urgent` : ''}` : ' · nothing waits for you'}`}
+    <OpsPage title={`${greeting()}${name ? `, ${name}` : ''}`} sub={`${dayLong()}${!ready ? '' : rows.length ? ` · ${plural(rows.length, 'thing')} today${urgent ? `, ${urgent} urgent` : ''}` : whole ? ' · nothing waits for you' : ''}`}
       actions={rights.book ? <button type="button" className="ops-btn ops-btn-primary min-h-10" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
-      {err && <p className="ops-err" role="alert">{err}</p>}
+      {(err || dos.err) && <p className="ops-err" role="alert">{err || dos.err}</p>}
+      {ready && !whole && <p className="px-1 text-[13px] text-text-muted" role="status">Some of the work could not be read yet, so this list may be short. Reload to try again.</p>}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card title={<span className="inline-flex items-center gap-2.5">My work today, most urgent first{ready && <span className="rkc-pill rkc-count">{rows.length}</span>}</span>}>
           {!ready ? <div className="space-y-3 border-t border-border p-5" aria-busy="true">{[1, 2, 3, 4, 5].map((i) => <span key={i} className="shimmer block h-12 rounded-chip" />)}</div>
-            : !rows.length ? <p className="border-t border-border px-5 py-10 text-center text-[13.5px] text-text-muted">Nothing needs you today.</p>
+            : !rows.length ? <p className="border-t border-border px-5 py-10 text-center text-[13.5px] text-text-muted">{whole ? 'Nothing needs you today.' : 'Nothing found so far.'}</p>
             : <ul className="divide-y divide-border border-t border-border" data-testid="my-work">
               {shown.map((r) => {
                 const chip = whenChip(r.days)

@@ -94,7 +94,7 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
             // audit F182 (Siddharth, 25 Dec): the page opens on every customer, the biggest first; a press opens one
             const due = owedByCustomer.get(c.key)
             return <li key={c.key}><button type="button" onClick={() => { setKey(c.key); setAll(false) }} className="flex min-h-12 w-full items-center justify-between gap-4 rounded-btn px-2 py-2.5 text-left hover:bg-accent-tint">
-              <span className="min-w-0"><span className="block break-words text-[14px] font-semibold text-text">{c.name}</span><span className="block text-[12.5px] text-text-muted">{plural(c.n, 'booking')}{c.open ? `, ${c.open} open` : ''}{due ? <> · <span className="text-danger">owes {due.map(([cur, v]) => money(cur, v)).join(' and ')}</span></> : ''}</span></span>
+              <span className="min-w-0"><span className="block break-words text-[14px] font-semibold text-text">{c.name}</span><span className="block text-[12.5px] text-text-muted">{plural(c.n, 'booking')}{c.open ? `, ${c.open} open` : ''}{due ? <> · <span className="text-danger">{due.map(([cur, v]) => money(cur, v)).join(' and ')} unpaid</span></> : ''}</span></span>
               <span className="shrink-0 text-right text-[14px] font-semibold tabular-nums text-text">{c.teu} <span className="text-[12.5px] font-normal text-text-muted">TEU</span></span>
             </button></li>
           })}</ul>

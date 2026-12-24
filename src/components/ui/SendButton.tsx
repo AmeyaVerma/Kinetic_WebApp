@@ -4,11 +4,12 @@ import { Button } from './Button'
 import { Textarea, TextInput } from './Field'
 import { supabase } from '../../lib/supabaseClient'
 import { EMAIL_SENDER_READY, sendTemplate, splitContacts, whatsappLink, withCheckLine } from '../../lib/send'
+import { useCompanyKind } from '../../lib/company'
 import { systemCheckLine, type CheckLine } from '../../lib/systemCheck'
 
 /**
  * E1.7: a Send button for any document. Contacts are pre-filled, a template is filled in, the PDF is named as the attachment, and every use is logged.
- * A person always presses Send. Email is OFF until the sender is set: until then nothing about email shows (audit F74). WhatsApp only opens WhatsApp with the message.
+ * A person always presses Send. Email is OFF until the sender is set: until then nothing about email shows at RKS (audit F74), and the other companies see the button switched off, as before. WhatsApp only opens WhatsApp with the message.
  */
 export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf, systemCheck }: {
   kind: string; refNo: string; company: string; customer?: string | null; email?: string | null; phone?: string | null
@@ -17,6 +18,7 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   systemCheck?: boolean
 }) {
   const hasPdf = kind !== 'Booking'
+  const showEmail = EMAIL_SENDER_READY || useCompanyKind() !== 'rks'
   const t = sendTemplate(kind, refNo, company, customer, hasPdf)
   const [open, setOpen] = useState(false)
   const [to, setTo] = useState(email ?? '')
@@ -57,8 +59,8 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
       {open && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label={`Send ${kind}`}>
           <div className="w-full max-w-lg space-y-3 rounded-card bg-surface p-5 shadow-xl">
-            <p className="text-sm font-semibold text-heading">Send {kind} {refNo}{EMAIL_SENDER_READY ? '' : ' by WhatsApp'}</p>
-            {EMAIL_SENDER_READY && <label className="block text-[11px] font-semibold text-muted">To (email)<TextInput className="mt-0.5" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com" /></label>}
+            <p className="text-sm font-semibold text-heading">Send {kind} {refNo}{showEmail ? '' : ' by WhatsApp'}</p>
+            {showEmail && <label className="block text-[11px] font-semibold text-muted">To (email)<TextInput className="mt-0.5" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com" /></label>}
             <label className="block text-[11px] font-semibold text-muted">WhatsApp number<TextInput className="mt-0.5" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="+91..." /></label>
             <label className="block text-[11px] font-semibold text-muted">Subject<TextInput className="mt-0.5" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
             <label className="block text-[11px] font-semibold text-muted">Message<Textarea className="mt-0.5 w-full px-3 py-2 font-normal" rows={6} value={body} onChange={(e) => setBody(e.target.value)} /></label>
@@ -68,7 +70,7 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
             <div className="flex flex-wrap justify-end gap-2">
               <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Close</Button>
               <Button size="sm" onClick={openWhatsapp}>Open WhatsApp</Button>
-              {EMAIL_SENDER_READY && <Button size="sm" variant="secondary" onClick={emailIt}>Send email</Button>}
+              {showEmail && <Button size="sm" variant="secondary" disabled={!EMAIL_SENDER_READY} onClick={emailIt}>{EMAIL_SENDER_READY ? 'Send email' : 'Email not set up yet'}</Button>}
             </div>
           </div>
         </div>

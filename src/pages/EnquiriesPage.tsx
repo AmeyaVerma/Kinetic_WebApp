@@ -154,8 +154,16 @@ function EnquiriesList() {
         {rows && shown.length === 0 && (
           <p className="ops-muted px-4 py-10 text-center text-[12px]">{rows.length === 0 ? 'No enquiries yet. Add the first one with Add enquiry.' : 'No enquiry matches.'}</p>
         )}
+        {/* a phone shows the rate and the outcome without a sideways pull */}
+        {!kinetic && rows && shown.length > 0 && <ul className="divide-y divide-border md:hidden" data-testid="enquiry-cards">{shown.map((e) => (
+          <li key={e.id}><button type="button" onClick={() => setOpen(e)} className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left">
+            <span className="min-w-0"><span className="block text-[14px] font-semibold text-text">{e.customer_name}</span><span className="block text-[13px] text-text-muted">{laneOf(e)} · {boxesLabel(e)}</span>
+              <span className="block text-[13px] text-text">{ratesOf(e).map((r) => `${r.type} ${money(r.rate, e.quoted_currency)}`).join(', ') || 'No rate quoted yet'}</span>
+              <span className="block text-[12.5px] text-text-muted">{e.enquiry_no} · {fmtDay(e.enquiry_date)}{e.booking_id ? ` · ${refs.get(e.booking_id) ?? 'booking made'}` : ''}</span></span>
+            <span className="shrink-0 text-right"><OutcomeChip status={e.status} />{wonNoBooking(e) && <span className="ops-cap ops-danger mt-1 block">booking not made</span>}{e.status === 'Open' && e.next_call_on && <span className={`ops-cap mt-1 block ${e.next_call_on <= today ? 'ops-danger' : ''}`}>call {fmtDay(e.next_call_on)}</span>}</span>
+          </button></li>))}</ul>}
         {rows && shown.length > 0 && (
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto ${kinetic ? '' : 'max-md:hidden'}`}>
             <table className="ops-table" data-testid="enquiries-table">
               <thead><tr><th>No.</th><th>Date</th><th>Customer</th><th>Lane</th><th>Boxes</th><th>Agent</th><th className="text-right">Quoted</th><th>Outcome</th></tr></thead>
               <tbody>

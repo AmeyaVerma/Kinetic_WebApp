@@ -39,6 +39,10 @@ export async function markLinePaid(ff: string, ref: string, onUndone?: () => voi
   })
   return ''
 }
+export async function clearLinePaid(ff: string): Promise<string> {
+  const { error } = await supabase.rpc('rks_line_paid_set', { p_ff: ff, p_on: null, p_off: true })
+  return error ? error.message : ''
+}
 export async function setFreeDays(ff: string, days: number): Promise<string> {
   const { data, error } = await supabase.from('ff_shipments').update({ free_days: days }).eq('id', ff).select('id')
   return error ? error.message : (data ?? []).length ? '' : 'Not saved: you cannot change this booking.'

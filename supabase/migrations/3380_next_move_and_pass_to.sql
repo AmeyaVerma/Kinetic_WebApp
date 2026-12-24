@@ -8,6 +8,9 @@
 insert into public._functions_before (migration, signature, body)
 select 3380, x, pg_get_functiondef(x::regprocedure) from unnest(array['public.tg_task_from_step()', 'public.work_assign(jsonb)', 'public.work_members()', 'public.work_set_status(uuid,text)']) x on conflict do nothing;
 
+-- how the office calls a colleague ("Sudarshan sir"); empty means the name. Used here, on Home and on Delivery orders (3383)
+alter table public.profiles add column if not exists known_as text;
+
 -- the one person a lane's work goes to, read from their boxes on the Permissions page, so changing the person there moves the work too
 create or replace function public._work_person(p_tenant uuid, p_lane text) returns uuid language sql stable security definer set search_path to 'public' as $function$
   select m.user_id from public.memberships m join public.profiles p on p.id = m.user_id
@@ -46,7 +49,10 @@ begin
   if v_t is null or not public.is_rks_tenant(v_t) or not (public.is_admin() or public.can('acc.receipts.use')) then raise exception 'Only Accounts or an Admin can say that the line is paid.' using errcode = 'insufficient_privilege'; end if;
   select * into s from public.ff_shipments where id = p_ff and tenant_id = v_t and deleted_at is null;
   if not found then raise exception 'That booking does not exist.' using errcode = 'no_data_found'; end if;
-  if p_off then delete from public.ff_line_paid where ff_shipment_id = p_ff; delete from public.ff_told where ff_shipment_id = p_ff and what = 'line_paid'; return; end if;
+  if p_off then
+    delete from public.ff_line_paid where ff_shipment_id = p_ff;
+    perform public._tell_next_move(p_ff); -- the notice no longer holds
+    return; end if;
   if coalesce(p_on, v_day) > v_day then raise exception 'The day the line was paid cannot be in the future.' using errcode = 'restrict_violation'; end if;
   if coalesce(p_on, v_day) < v_day - 365 then raise exception 'That day is more than a year ago. Check the date.' using errcode = 'restrict_violation'; end if;
   insert into public.ff_line_paid (ff_shipment_id, tenant_id, paid_on, marked_by, marked_by_name)
@@ -85,8 +91,15 @@ begin
     if found and v_docs is distinct from auth.uid() then
       perform public.notify_user(s.tenant_id, v_docs, 'next_move', 'Customer has paid in full, the DO can go: ' || s.ref, case when v_in then 'The DO is with us. Release it to the CHA.' else 'The DO is not in from the line yet.' end, '/freight/' || p_ff || '?tab=lifecycle');
     end if;
+  else
+    -- a payment taken back, or a new unpaid invoice: the notice no longer holds, and the real one is told again
+    delete from public.ff_told where ff_shipment_id = p_ff and what = 'customer_paid';
+    update public.notifications set read_at = now() where tenant_id = s.tenant_id and type = 'next_move' and link = '/freight/' || p_ff || '?tab=lifecycle' and title like 'Customer has paid in full%' and read_at is null;
   end if;
-  if not v_in and public._line_paid_on(p_ff) is not null then
+  if public._line_paid_on(p_ff) is null then
+    delete from public.ff_told where ff_shipment_id = p_ff and what = 'line_paid';
+    update public.notifications set read_at = now() where tenant_id = s.tenant_id and type = 'next_move' and link = '/freight/' || p_ff || '?tab=lifecycle' and title like 'Line is paid%' and read_at is null;
+  elsif not v_in then
     insert into public.ff_told (ff_shipment_id, what, told) values (p_ff, 'line_paid', v_docs) on conflict do nothing;
     if found and v_docs is distinct from auth.uid() then
       perform public.notify_user(s.tenant_id, v_docs, 'next_move', 'Line is paid: ' || s.ref, 'Ask the line for the DO.', '/freight/' || p_ff || '?tab=lifecycle');
@@ -123,9 +136,10 @@ begin
 end $function$;
 revoke all on function public.tg_tell_next_move() from public, anon, authenticated;
 drop trigger if exists zz_tell_next_invoice on public.invoices;
-create constraint trigger zz_tell_next_invoice after update of status, zoho_status, paid_at on public.invoices deferrable initially deferred for each row when (new.ff_shipment_id is not null and new.type = 'AR') execute function public.tg_tell_next_move();
+create constraint trigger zz_tell_next_invoice after update of status, zoho_status, paid_at, deleted_at on public.invoices deferrable initially deferred for each row
+  when (new.ff_shipment_id is not null and new.type = 'AR' and (old.status, old.zoho_status, old.paid_at, old.deleted_at) is distinct from (new.status, new.zoho_status, new.paid_at, new.deleted_at)) execute function public.tg_tell_next_move();
 drop trigger if exists zz_tell_next_receipt on public.invoice_receipts;
-create constraint trigger zz_tell_next_receipt after insert on public.invoice_receipts deferrable initially deferred for each row execute function public.tg_tell_next_move();
+create constraint trigger zz_tell_next_receipt after insert or update on public.invoice_receipts deferrable initially deferred for each row execute function public.tg_tell_next_move();
 drop trigger if exists zz_tell_next_credit on public.do_credit_yes;
 create constraint trigger zz_tell_next_credit after insert on public.do_credit_yes deferrable initially deferred for each row execute function public.tg_tell_next_move();
 drop trigger if exists zz_tell_next_bank on public.bank_txn_links;
@@ -177,8 +191,8 @@ end $m$;
 -- what others passed to me, and what I passed to others: open ones, and mine done in the last 3 days
 create or replace function public.rks_my_passes() returns table(id uuid, ff_id uuid, ref text, what text, note text, due_at timestamptz, to_me boolean, from_name text, to_name text, status text, created_at timestamptz, done_at timestamptz)
 language sql stable security definer set search_path to 'public' as $function$
-  select w.id, w.ff_shipment_id, s.ref, w.what, w.note, w.due_at, w.assignee = auth.uid(), w.created_by_name, p.name, w.status, w.created_at, w.done_at
-    from public.work_items w join public.ff_shipments s on s.id = w.ff_shipment_id left join public.profiles p on p.id = w.assignee
+  select w.id, w.ff_shipment_id, s.ref, w.what, w.note, w.due_at, w.assignee = auth.uid(), coalesce(nullif(btrim(c.known_as), ''), w.created_by_name), coalesce(nullif(btrim(p.known_as), ''), p.name), w.status, w.created_at, w.done_at
+    from public.work_items w join public.ff_shipments s on s.id = w.ff_shipment_id left join public.profiles p on p.id = w.assignee left join public.profiles c on c.id = w.created_by
    where w.tenant_id = public.auth_tenant_id() and public.is_rks_tenant(w.tenant_id) and s.deleted_at is null
      and (w.assignee = auth.uid() and w.status = 'Open' or w.created_by = auth.uid() and w.assignee is distinct from auth.uid() and (w.status = 'Open' or w.status = 'Done' and w.done_at > now() - interval '3 days'))
    order by w.due_at nulls last, w.created_at limit 200

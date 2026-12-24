@@ -155,7 +155,9 @@ const PendingNote = ({ name }: { name: string }) => <p className="mt-1 text-[11p
  * items are offered, and for a sales invoice those that apply to Sales. When nothing has the typed name, "Add to Master"
  * opens a small form (for those allowed to add items) and the new item goes straight onto the line.
  */
-export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search the Invoice items list)', hideGst = false }: { hideGst?: boolean; side?: Side; onPick: (i: InvoiceItem) => void; label?: string }) {
+export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = false }: { hideGst?: boolean; side?: Side; onPick: (i: InvoiceItem) => void; label?: string }) {
+  const kind = useCompanyKind()
+  const label = given ?? (kind === 'rks' ? '+ Add item (search the Invoice items list)' : '+ Add item (search the charge master)')
   const canAdd = useCanAddInvoiceItem()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')

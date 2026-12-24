@@ -32,6 +32,8 @@ interface AssetSlot {
   key: string
   label: string
   hint: string
+  /** RKS's own plainer wording (audit F184) */
+  plain?: string
   accept: string
   /** False for the stamps: uploaded, never readable back. */
   readable: boolean
@@ -74,7 +76,8 @@ const ASSETS: AssetSlot[] = [
     key: 'signature_path',
     greyKey: 'signature_grey_path',
     label: 'Authorised signature (with company stamp)',
-    hint: 'One image with the signature and the stamp. It is put on a document only after the signing PIN is entered.',
+    hint: 'May be one combined image. Composited server-side after a signing PIN; never sent to a browser.',
+    plain: 'One image with the signature and the stamp. It is put on a document only after the signing PIN is entered.',
     accept: 'image/png',
     readable: false,
   },
@@ -307,13 +310,13 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
                     {!slot.readable && (
                       <span
                         className="inline-flex items-center gap-1 text-xs text-muted"
-                        title="You can replace this file, but nobody can open or download it from here"
+                        title={kind === 'rks' ? 'You can replace this file, but nobody can open or download it from here' : 'Write-only: can be uploaded, never read back by any browser'}
                       >
-                        <Lock size={12} /> kept locked
+                        <Lock size={12} /> {kind === 'rks' ? 'kept locked' : 'write-only'}
                       </span>
                     )}
                   </p>
-                  <p className="text-xs text-muted">{slot.hint}</p>
+                  <p className="text-xs text-muted">{(kind === 'rks' && slot.plain) || slot.hint}</p>
                 </div>
 
                 <input
@@ -345,7 +348,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
         </div>
         <p className="text-xs text-muted">
           PNG or JPEG, up to 5 MB. A multi-page or vector original should be
-          exported to a single image first — a PDF cannot be used here.
+          exported to a single image first — {kind === 'rks' ? 'a PDF cannot be used here.' : 'documents embed images, not PDFs.'}
         </p>
       </Card>
 

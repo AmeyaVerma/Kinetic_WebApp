@@ -93,7 +93,7 @@ begin
                           and (coalesce(f.fpod_eta, f.pod_eta, f.eta)::date <= v_today + 7 or coalesce(f.pol_etd, f.etd)::date < v_today and coalesce(f.fpod_eta, f.pod_eta, f.eta) is null)
                          then ''No step ticked for 14 days although it is due'' end
                   when coalesce(f.lc_last_at, f.created_at) < now() - interval ''7 days'' then ''Lifecycle has not moved in 7 days'' end');
-  execute replace(b, t, 'l.old_data->>''pod_eta'' is not null and nullif(l.old_data->>''pod_eta'', '''')::timestamptz::date is distinct from nullif(l.new_data->>''pod_eta'', '''')::timestamptz::date
-                    and (not public.is_rks_tenant(v_t) or l.changed_at > now() - interval ''21 days'' and coalesce(f.fpod_eta, f.pod_eta, f.eta)::date >= v_today)) >= 3
+  execute replace(b, t, 'l.old_data->>''pod_eta'' is not null and l.old_data->>''pod_eta'' is distinct from l.new_data->>''pod_eta''
+                    and (not public.is_rks_tenant(v_t) or left(l.old_data->>''pod_eta'', 10) is distinct from left(l.new_data->>''pod_eta'', 10) and l.changed_at > now() - interval ''21 days'' and coalesce(f.fpod_eta, f.pod_eta, f.eta)::date >= v_today)) >= 3
              then case when public.is_rks_tenant(v_t) then ''ETA has moved 3 or more times in 3 weeks'' else ''ETA has moved 3 or more times'' end end');
 end $m$;
