@@ -1,3 +1,5 @@
+import { useCompanyKind } from '../../lib/company'
+import { CallLink } from '../ui/CallLink'
 import { fpodDiffersFrom } from '../../lib/fpod'
 import { useEffect, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
@@ -96,14 +98,25 @@ function dueFor(steps: BookingSteps): string {
 }
 
 function PartiesCard({ f }: { f: FfShipment }) {
+  // F195: a call icon beside a party with a saved number (RKS)
+  const rks = useCompanyKind() === 'rks'
+  const [phones, setPhones] = useState<Map<string, string | null>>(new Map())
+  const ids = [f.bookingPartyId, f.shipperPartyId, f.consigneePartyId, f.notifyPartyId].filter(Boolean).join(',')
+  useEffect(() => {
+    if (!rks || !ids) return
+    let on = true
+    void supabase.from('parties').select('id, phone').in('id', ids.split(',')).then(({ data }) => { if (on) setPhones(new Map(((data as { id: string; phone: string | null }[] | null) ?? []).map((p) => [p.id, p.phone]))) })
+    return () => { on = false }
+  }, [rks, ids])
+  const called = (name: string | null | undefined, id: string | null | undefined) => (name && id && phones.get(id) ? <>{name} <CallLink phone={phones.get(id)} name={name} /></> : name)
   return (
     <BkCard title="Parties">
       <div className="grid grid-cols-2 gap-3">
-        <Fact label="Booking party" value={f.customerName} wrap />
+        <Fact label="Booking party" value={called(f.customerName, f.bookingPartyId)} wrap />
         <Fact label="Overseas agent" value={f.agentName} wrap />
-        <Fact label="Shipper" value={f.shipper} wrap />
-        <Fact label="Consignee" value={f.consignee} wrap />
-        <Fact label="Notify party" value={f.notifyParty} wrap />
+        <Fact label="Shipper" value={called(f.shipper, f.shipperPartyId)} wrap />
+        <Fact label="Consignee" value={called(f.consignee, f.consigneePartyId)} wrap />
+        <Fact label="Notify party" value={called(f.notifyParty, f.notifyPartyId)} wrap />
         <Fact label="Line" value={f.lineName} wrap />
         {f.chaName && <Fact label="CHA" value={f.chaName} wrap />}
         {f.cfsName && <Fact label="CFS" value={f.cfsName} wrap />}

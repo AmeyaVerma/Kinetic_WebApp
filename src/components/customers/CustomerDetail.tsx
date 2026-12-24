@@ -6,7 +6,7 @@ import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert, Table2 } from 'lucide-react'
-import { useFfKind, useRksLook } from '../../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { MissingBadges } from '../../pages/CustomersPage'
 import { missingDetails } from '../../lib/partyMissing'
 import { PartyIdClashHint } from '../masters/PartyIdClashHint'
@@ -14,6 +14,7 @@ import { nameKey } from '../ops/format'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
+import { CallLink } from '../ui/CallLink'
 import { PartyFinanceCard } from '../parties/PartyFinanceCard'
 import { PartyNoDuesCard } from '../parties/PartyNoDuesCard'
 import { PartyLedger } from '../parties/PartyLedger'
@@ -62,6 +63,7 @@ const RKS_FINAL_TABS = [
 
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
+  const rksOnly = useCompanyKind() === 'rks'
   const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
   // 1500: the KYC badge on a booking or an invoice links here with ?tab=compliance, so the checklist opens straight away
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
@@ -89,7 +91,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-lg font-bold">{c.displayName || c.legalName}</h3>
+          <h3 className="text-lg font-bold">{c.displayName || c.legalName} {rksOnly && <CallLink phone={c.phone} name={c.displayName || c.legalName} />}</h3>
           <p className="font-mono text-xs text-muted">{c.code} · created {fmtDate(c.createdAt)}</p>
           {rksFinal && <p className="mt-1"><MissingBadges list={missingDetails({ ...c, address: c.billingAddress })} /></p>}
         </div>

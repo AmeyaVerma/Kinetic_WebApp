@@ -2,11 +2,12 @@ import { MTick } from '../ui/motionKit'
 import { fmtDateTime } from '../../lib/dates'
 import { logExport } from '../../lib/exportLog'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Copy, Download, Plus, Save, Trash2, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import {
-  buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, discardDraft, issueDocument, lastIssuedBody, loadCompany, loadDraft, numberState, refreshFc, renderPdf, saveDraft, totalsOf, revisionLabel,
+  buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, discardDraft, issueDocument, lastIssuedBody, loadCompany, loadDraft, numberState, certFreight, refreshFc, renderPdf, saveDraft, totalsOf, revisionLabel,
   type NumberState,
 } from '../../lib/ffDocs'
 import { supabase } from '../../lib/supabaseClient'
@@ -15,6 +16,7 @@ import type { CanContainer, CanPayload, FcPayload } from '../../lib/pdf/template
 import type { CompanyBlock } from '../../lib/pdf/templates/docKit'
 import type { FfShipment } from '../../lib/types'
 import { blockReason, useFfGate } from '../../lib/kycBlock'
+import { useCompanyKind } from '../../lib/company'
 import { KycBlockedLine } from '../kyc/KycBlock'
 
 type CanBody = Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
@@ -46,7 +48,9 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const [fb, setFb] = useState<FcBody | null>(null)
   const [earlier, setEarlier] = useState<{ label: string; body: Record<string, unknown> }[]>([])
   const [note, setNote] = useState('')
+  const [otherCur, setOtherCur] = useState<string | null>(null) // F59: the sell is in a currency a certificate cannot carry
   const blobRef = useRef<Blob | null>(null)
+  const rks = useCompanyKind() === 'rks'
   const isGen = kind !== 'CAN' && kind !== 'FREIGHT_CERT'
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [building, setBuilding] = useState(false)
@@ -80,6 +84,11 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
             return { label: `${refOf.get(r.ff_shipment_id) ?? ''} · ${r.doc_number} · v${r.revision + 1}`, body: b }
           })
         }
+      }
+      if (kind === 'FREIGHT_CERT') {
+        // a draft or an earlier certificate from before the rate was entered takes it now
+        if (!(body.freight as unknown[] | undefined)?.length) body.freight = (fresh as FcBody).freight
+        if (!(fresh as FcBody).freight.length) { const o = (await certFreight(shipment)).other; if (live) setOtherCur(o) }
       }
       if (!live) return
       setCompany(co); setNs(state); setEarlier(list)
@@ -129,7 +138,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   if (kind === 'FREIGHT_CERT' && fc) {
     if (!fc.bl_no.trim()) missing.push('Bill of lading no.')
     if (fc.containers.length === 0) missing.push('At least one container')
-    if (fc.freight.length === 0) missing.push('An ocean freight line (add it in Rates)')
+    if (fc.freight.length === 0) missing.push(rks ? 'The sell rate in USD (an Admin enters it on the booking)' : 'An ocean freight line (add it in Rates)')
     if (!fc.terms) missing.push('Freight terms (Prepaid or Collect)')
   }
 
@@ -180,8 +189,9 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const setC = (k: keyof CanBody) => (v: string) => setCan((c) => (c ? { ...c, [k]: v } : c))
   const setF = (k: keyof FcBody) => (v: string) => setFc((c) => (c ? { ...c, [k]: v } : c))
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-3">
+  // on the page itself, not inside the card it was opened from: a glass card would keep the form within its own edges
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-3 max-sm:p-0">
       <div className="flex w-full max-w-[1400px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div>
@@ -268,26 +278,26 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                 </div>
                 <FcContainers rows={fc.containers} onChange={(rows) => setFc({ ...fc, containers: rows })} />
                 <div>
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Freight (ocean freight only, from Rates)</p>
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{rks ? 'Freight (ocean freight only, at the sell rate)' : 'Freight (ocean freight only, from Rates)'}</p>
                   {fc.freight.map((r, i) => (
                     <div key={i} className="mb-2 grid grid-cols-6 gap-1.5">
                       <div className="col-span-3"><Field label="Description" value={r.description} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, description: v } : x)) })} /></div>
                       <div className="col-span-3"><Field label="Basis" value={r.basis} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, basis: v } : x)) })} /></div>
-                      <Field label="Qty" value={r.qty} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, qty: v, amount: (Number(v) * Number(x.rate.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} />
+                      <Field label="Qty" value={r.qty} base={rks ? fb?.freight[i]?.qty : undefined} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, qty: v, amount: (Number(v) * Number(x.rate.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} />
                       <Field label="Cur." value={r.currency} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, currency: v } : x)) })} />
-                      <Field label="Rate" value={r.rate} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, rate: v, amount: (Number(x.qty) * Number(v.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} />
-                      <Field label="Amount" value={r.amount} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, amount: v } : x)) })} />
+                      <div className="col-span-2"><Field label="Rate" value={r.rate} base={rks ? fb?.freight[i]?.rate : undefined} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, rate: v, amount: (Number(x.qty) * Number(v.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} /></div>
+                      <div className="col-span-2"><Field label="Amount" value={r.amount} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, amount: v } : x)) })} /></div>
                     </div>
                   ))}
                   {fc.freight.some((r) => /container/i.test(r.basis) && Number(r.qty) !== fc.containers.length) && (
                     <p className="text-[11px] text-accent-orange">Check the quantity: the freight line says {fc.freight.map((r) => r.qty).join(' / ')} but {fc.containers.length} container{fc.containers.length === 1 ? ' is' : 's are'} listed above.</p>
                   )}
-                  {fc.freight.length === 0 && <p className="text-[11px] text-accent-coral">No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form.</p>}
+                  {fc.freight.length === 0 && <p className="text-[11px] text-accent-coral">{rks ? (otherCur ? `The sell rate of this booking is in ${otherCur}. A freight certificate is always in USD, so an Admin has to enter it in USD.` : 'The sell rate is not entered on this booking yet. Ask an Admin to enter it, then open this form again.') : "No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form."}</p>}
                 </div>
               </>
             )}
           </div>
-          <div className="relative min-h-[24rem] bg-surface-2/40">
+          <div className="relative min-h-[24rem] bg-surface-2/40 max-md:hidden">
             {previewUrl ? <iframe title="Preview" src={previewUrl + '#toolbar=0&navpanes=0'} className="h-full w-full" /> : <p className="p-6 text-sm text-muted">Building the preview…</p>}
             {building && previewUrl && <span className="absolute right-3 top-3 rounded-badge bg-surface px-2 py-1 text-[10px] text-muted shadow">Updating…</span>}
           </div>
@@ -299,8 +309,8 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
             {note && !err && <p key={note} className="m-fade mt-1 text-muted">{note === 'Text copied to the clipboard.' && <MTick className="mr-1 inline text-success" />}{note}</p>}
           </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" disabled title="Sending by email comes later (no mail provider yet)">Send by email · Later</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!rks && <Button size="sm" variant="ghost" disabled title="Sending by email comes later (no mail provider yet)">Send by email · Later</Button>}
             <Button size="sm" variant="ghost" onClick={() => void copyText()} title="Copy the text of this document to the clipboard"><Copy size={13} /> Copy text</Button>
             <Button size="sm" variant="ghost" disabled={!previewUrl} onClick={downloadPdf}><Download size={13} /> Download PDF</Button>
             <Button size="sm" variant="ghost" disabled={!full} onClick={() => void downloadWord()}><Download size={13} /> Download Word</Button>
@@ -311,7 +321,8 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

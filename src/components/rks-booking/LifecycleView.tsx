@@ -6,12 +6,14 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { useFfKind, useRksLook } from '../../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { stepProgress } from '../../lib/stepProgress'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
+import { oddTickDate } from '../../lib/docFiling'
+import { istDay } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { useUndo } from '../ui/UndoBar'
 import { LifecycleStepFiles } from '../ff/LifecycleStepFiles'
@@ -70,6 +72,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const access = useAccess()
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
+  const rksOnlyCo = useCompanyKind() === 'rks'
   const canUntick = access.can('rb.lifecycle.untick.use')
   // container dates: who may set them is in lib/containerRights (the step itself still ticks by itself once every container has its date)
   const me = useCurrentUser(), rights = useContainerRights()
@@ -375,7 +378,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                           {ROLL_STEPS.has(s.code ?? '') && rolls.length > 0 && <span className="bk-chip bk-chip-hold ml-2">Rolled over{rolls.length > 1 ? ` ${rolls.length}x` : ''}</span>}
                         </p>
-                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin} />
+                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin}
+                          doReceived={rksOnlyCo ? ticks.find((x) => !x.unticked_at && !x.skipped && x.step_id === rows.find((r) => r.code === 'imp_do_received')?.id)?.done_on ?? null : undefined} />
                         {refused?.id === s.id && !t && <p role="alert" className="bk-danger mt-1 text-[12px] font-medium" data-testid="step-refused">{refused.text}</p>}
                         {ROLL_STEPS.has(s.code ?? '') && <RollMarkers rows={rolls} />}
                         {ROLL_STEPS.has(s.code ?? '') && canRoll && f.dbId && !rollOpen && (
@@ -463,8 +467,10 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   )
 }
 
-function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, closeNeeds, admin }: {
+function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, closeNeeds, admin, doReceived }: {
   s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; closeNeeds: string[] | null; admin: boolean
+  /** RKS only (F104): the DO received date, or null; undefined = this company does not check the done dates */
+  doReceived?: string | null
 }) {
   const lines: { text: string; tone?: 'danger' | 'warning' }[] = []
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
@@ -475,6 +481,11 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, cl
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }
     else if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
+  }
+  // F104: a done date that cannot be right beside the booking's own dates; only the person who knows the true date can put it right
+  if (t && !t.skipped && doReceived !== undefined) {
+    const odd = oddTickDate(s.code, t.done_on, { etd: f.polEtd ? istDay(f.polEtd) : null, doReceived, discharged: conts.map((c) => c.discharged_on), arrival: f.podEta ? istDay(f.podEta) : null })
+    if (odd) lines.push({ text: `${odd} If the done date is wrong, take the tick off and tick it again with the true date.`, tone: 'warning' })
   }
   if (s.container_field && conts.length) lines.push({ text: `${conts.filter((c) => c[s.container_field!]).length} of ${conts.length} containers dated` })
   if (s.code === 'imp_cha' && dates.get('imp_cha')?.party) lines.push({ text: `CHA: ${dates.get('imp_cha')!.party}` })

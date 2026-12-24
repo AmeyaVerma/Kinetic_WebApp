@@ -14,6 +14,8 @@ import { Button } from '../ui/Button'
 import { UploadButton } from '../ui/UploadButton'
 import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
+import { PaymentAdviceAsk } from './PaymentAdviceAsk'
+import { looksLikePaymentAdvice } from '../../lib/docFiling'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
@@ -113,6 +115,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('') // SQL 3302: the payment was stopped, a reason passes it
   const [busy, setBusy] = useState(false)
   const [letterBusy, setLetterBusy] = useState(false)
+  const [advice, setAdvice] = useState<File | null>(null) // F105: a payment advice picked as the TDS declaration
   const [many, setMany] = useState<BankLine | null>(null) // one bank payment for several invoices (24 Dec)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [voiding, setVoiding] = useState<string | null>(null)
@@ -222,9 +225,10 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     if (!utr.trim() && l.reference) setUtr(l.reference.slice(0, 60))
   }
 
-  const uploadLetter = async (f: File | null) => {
+  const uploadLetter = async (f: File | null, sure = false) => {
     if (!f || !inv) return
-    setMsg(null)
+    setMsg(null); setAdvice(null)
+    if (rks && !sure && looksLikePaymentAdvice(f.name)) { setAdvice(f); return }
     const p = uploadProblem(f); if (p) { setMsg({ ok: false, text: p }); return }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(f.type)) { setMsg({ ok: false, text: 'Only PDF, JPG or PNG files can be uploaded.' }); return }
     setLetterBusy(true)
@@ -344,6 +348,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
               </div>
             )}
             {balance <= 0.005 && letter?.pending && inv.ff_shipment_id && <TdsLetterStrip ff={{ id: inv.ff_shipment_id }} state={letter} onChanged={() => { void load(); void reloadLetter(); void reloadCheck(); onChanged() }} />}
+
+            {advice && <PaymentAdviceAsk file={advice} busy={letterBusy} onAdvice={balance > 0.005 ? () => { setFile(advice); setAdvice(null) } : undefined} onTds={() => void uploadLetter(advice, true)} onCancel={() => setAdvice(null)} />}
 
             {isDraft && appr?.hold && balance > 0.005 && (
               <p className="rounded-btn border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-not-approved">

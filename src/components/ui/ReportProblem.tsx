@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { create } from 'zustand'
 import { useLocation } from 'react-router-dom'
 import { Bug } from 'lucide-react'
 import { Modal } from './Modal'
 import { Button } from './Button'
 import { toast } from './Toast'
+import { openReportProblem, useReport } from './reportStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 
@@ -12,8 +12,6 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
    The screenshot is taken with the browser's own screen capture (the person picks this tab), or attached as a picture.
    Reports land in public.problem_reports (SQL 1102); Admins read them under Settings, Problem reports. */
 
-const useReport = create<{ open: boolean; set: (v: boolean) => void }>((set) => ({ open: false, set: (open) => set({ open }) }))
-export const openReportProblem = () => useReport.getState().set(true)
 
 async function captureTab(): Promise<Blob | null> {
   const md = navigator.mediaDevices as MediaDevices & { getDisplayMedia?: (o?: unknown) => Promise<MediaStream> }
@@ -47,14 +45,17 @@ export function ReportProblemButton() {
 }
 
 export function ReportProblemHost() {
-  const { open, set } = useReport()
+  const { open, set, setReady, note: given } = useReport()
   const { pathname, search } = useLocation()
   const user = useCurrentUser()
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const [note, setNote] = useState('')
   const [shot, setShot] = useState<Blob | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  useEffect(() => { if (!open) { setNote(''); setShot(null); setPreview(null) } }, [open])
+  useEffect(() => { setReady(true); return () => setReady(false) }, [setReady])
+  useEffect(() => { if (given) setNote(given) }, [given])
+  // the box closes for a moment while a picture is taken, so what is typed is kept until it is sent or cancelled
+  const close = () => { useReport.setState({ open: false, note: '' }); setNote(''); setShot(null); setPreview(null) }
   useEffect(() => { if (!shot) { setPreview(null); return } const u = URL.createObjectURL(shot); setPreview(u); return () => URL.revokeObjectURL(u) }, [shot])
   if (!user || !tenantId) return null
   const page = pathname + search
@@ -86,12 +87,12 @@ export function ReportProblemHost() {
     // nothing; the report is saved either way, so a mail failure never shows as a failed report.
     void supabase.functions.invoke('report-mail', { body: { report_id: id } }).catch(() => undefined)
     toast(path || !shot ? 'Thanks. Your report reached Ameya.' : 'Report sent, but the screenshot could not be saved.')
-    set(false)
+    close()
   }
 
   return (
-    <Modal open={open} onClose={() => set(false)} title="Report a problem" subtitle={`Page: ${page}`}
-      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => set(false)}>Cancel</Button><Button onClick={send} data-testid="report-send">Send report</Button></div>}>
+    <Modal open={open} onClose={close} title="Report a problem" subtitle={`Page: ${page}`}
+      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={close}>Cancel</Button><Button onClick={send} data-testid="report-send">Send report</Button></div>}>
       <div className="space-y-3 text-fs-body">
         <label className="block">
           <span className="mb-1 block text-fs-caption font-semibold text-text-muted">What went wrong?</span>

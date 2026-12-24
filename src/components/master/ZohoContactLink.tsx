@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
+import { useCompanyKind } from '../../lib/company'
 
 interface Hit {
   contact_id: string
@@ -19,11 +20,17 @@ export function ZohoContactLink({ partyId, partyName, gstin }: { partyId: string
   const [value, setValue] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
   const [msg, setMsg] = useState('')
+  const rks = useCompanyKind() === 'rks'
+  const [same, setSame] = useState<Hit[]>([])
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('party_zoho_links').select('zoho_contact_id').eq('party_id', partyId).maybeSingle()
-    setCurrent((data?.zoho_contact_id as string) ?? null)
-  }, [partyId])
+    const now = (data?.zoho_contact_id as string) ?? null
+    setCurrent(now)
+    // F158 (SQL 3401): the contact with this customer's own GSTIN, offered for one press
+    const same = rks && !now ? await supabase.rpc('party_zoho_same_gstin', { p_party: partyId }) : null
+    setSame((same?.data as Hit[] | null) ?? [])
+  }, [partyId, rks])
   useEffect(() => { void load() }, [load])
 
   const save = async (id: string) => {
@@ -44,6 +51,12 @@ export function ZohoContactLink({ partyId, partyName, gstin }: { partyId: string
     <section className="rounded-card border border-line bg-surface p-5 shadow-card">
       <h3 className="flex items-center gap-2 text-[15px] font-semibold text-heading"><Link2 size={16} /> Zoho contact</h3>
       <p className="mt-1 text-xs text-muted">{current ? <>Linked to Zoho contact <span className="font-mono text-heading">{current}</span>.</> : 'Not linked. An invoice for this customer cannot be saved in Zoho until it is.'}</p>
+      {same.map((h) => (
+        <div key={h.contact_id} className="mt-3 flex flex-wrap items-center gap-2 rounded-btn border border-line bg-ins px-3 py-2 text-xs text-body" data-testid="zoho-same-gstin">
+          <span className="min-w-0 flex-1 basis-52"><b className="text-heading">{h.contact_name}</b> in Zoho has the same GSTIN ({h.gst_no}).</span>
+          <Button size="sm" className="max-sm:min-h-10" onClick={() => void save(h.contact_id)}>Link this contact</Button>
+        </div>
+      ))}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Zoho contact id" className={`${cls} w-56 font-mono`} />
         <Button size="sm" disabled={!value.trim()} className="disabled:opacity-50" onClick={() => void save(value)}>Link</Button>

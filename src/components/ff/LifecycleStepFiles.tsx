@@ -2,6 +2,9 @@ import { useRef, useState } from 'react'
 import { Download, Trash2, Upload } from 'lucide-react'
 import { askForSale } from '../finance/SaleDuePrompt'
 import { Button } from '../ui/Button'
+import { askText } from '../ui/askText'
+import { useFilingAsk } from './FilingAsk'
+import { useCompanyKind } from '../../lib/company'
 import { fmtDateTime } from '../../lib/dates'
 import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 
@@ -25,7 +28,13 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
+  const rks = useCompanyKind() === 'rks'
+  const { start: askFirst, panel: filingAsk } = useFilingAsk(ffId)
   const upload = async (key: string, list: File[]) => {
+    if (key === STEP_KEY) return uploadTo(key, list)
+    if (list.length) await askFirst(list.map((file) => ({ file, slot: key as SlotKey })), (chosen) => void (async () => { for (const k of new Set(chosen.map((c) => c.slot))) await uploadTo(k, chosen.filter((c) => c.slot === k).map((c) => c.file)) })())
+  }
+  const uploadTo = async (key: string, list: File[]) => {
     if (list.length === 0) return
     setBusy(key); setErr('')
     const e = key === STEP_KEY && stepCode ? await uploadStepFiles(ffId, stepCode, list) : await uploadFiles(ffId, key as SlotKey, list)
@@ -48,8 +57,11 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   }
   const [confirm, setConfirm] = useState<string | null>(null)
   const remove = async (f: DocFile) => {
+    // F137, RKS: a file goes only with a reason (SQL 3400), and stays under Removed files on Documents
+    const why = rks ? await askText(`Why is ${fileTitle(f)} removed?`, { label: 'Reason', okLabel: 'Remove' }) : 'Removed from the lifecycle step'
+    if (!why) return
     setBusy(f.id); setErr('')
-    const e = await deleteFile(f.id, 'Removed from the lifecycle step')
+    const e = await deleteFile(f.id, why)
     setBusy(''); setConfirm(null)
     if (e) setErr(e)
     onChanged()
@@ -75,7 +87,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
                   <button type="button" className="hover:underline" onClick={() => setConfirm(null)}>Keep</button>
                 </span>
               ) : (
-                <button type="button" className="text-muted hover:text-accent-coral" title={`Remove ${f.file_name}`} aria-label={`Remove ${f.file_name}`} onClick={() => setConfirm(f.id)}>
+                <button type="button" className="text-muted hover:text-accent-coral" title={`Remove ${f.file_name}`} aria-label={`Remove ${f.file_name}`} onClick={() => (rks ? void remove(f) : setConfirm(f.id))}>
                   <Trash2 size={12} aria-hidden="true" />
                 </button>
               ))}
@@ -99,6 +111,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
     <div className="mt-2 space-y-1">
       {slots.map((slot) => row(slot, slotLabel(slot as SlotKey, bookingType), files.filter((f) => f.slot === slot && f.status !== 'Superseded'), 'not uploaded'))}
       {stepCode && (canUpload || stepFiles.length > 0) && row(STEP_KEY, stepLabel, stepFiles, 'none yet')}
+      {filingAsk}
       {err && <p className="text-[11px] text-accent-coral">{err}</p>}
     </div>
   )

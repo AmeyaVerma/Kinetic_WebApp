@@ -170,11 +170,12 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
         </Grid>
       </BkCard>
 
-      <BkCard title="Hazardous, customs and exceptions">
+      <BkCard title={rksCo ? 'Hazardous and customs' : 'Hazardous, customs and exceptions'}>
         <div className="space-y-6">
           <RksHazardous shipment={f} editable={c.editing} draft={rksCo ? c : undefined} />
           <RksCustoms shipment={f} editable={c.editing} draft={rksCo ? c : undefined} />
-          <RksExceptions shipment={f} />
+          {/* F158: never used at RKS; vessel date changes are in History, with the days moved */}
+          {!rksCo && <RksExceptions shipment={f} />}
         </div>
       </BkCard>
     </div>

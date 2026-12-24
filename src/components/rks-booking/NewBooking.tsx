@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -44,6 +45,8 @@ interface Form {
   /** F126 (25 Dec): MBL freight terms, asked for but never needed to save. Optional so an older draft still opens. */
   mblTerms?: 'Collect' | 'Prepaid' | ''
   customerRef: string
+  /** F158, RKS: the customer is also the consignee (import) or the shipper (export). Optional so an older draft still opens. */
+  sameParty?: boolean
   notes: string
   loading: Pick
   destination: Pick
@@ -167,6 +170,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const datesChanged = !!form.voyageId && !!(form.datesTyped?.polEtd || form.datesTyped?.podEta)
   // 1510 (change 5): a customer with Partial or No KYC cannot get a new booking while the company's KYC block is on
   const kycGate = usePartyGate(form.customer.id)
+  const rksCo = useCompanyKind() === 'rks'
 
   // The draft saves itself every few seconds while something changed (never the money: rates are kept out of a draft for staff)
   const saveDraft = useCallback(async () => {
@@ -255,6 +259,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     const ref = createFfShipment({
       mode: form.mode as FfMode, bookingType: form.bookingType,
       customerId: form.customer.id ?? undefined, customerName: form.customer.name, bookingPartyId: form.customer.id,
+      ...(rksCo && form.sameParty !== false ? form.bookingType === 'Import' ? { consignee: form.customer.name, consigneePartyId: form.customer.id } : { shipper: form.customer.name, shipperPartyId: form.customer.id } : {}),
       origin: form.loading.name, originPortId: form.loading.id, portOfLoading: form.loading.name, portOfLoadingId: form.loading.id,
       destination: form.destination.name, destinationPortId: form.destination.id, fpod: form.fpod.name || undefined, fpodPortId: form.fpod.id,
       commodity: form.commodity.trim(), packages: form.packages.trim(),
@@ -337,6 +342,12 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   <Field label="Customer *" pending={form.customer.pending}>
                     <PartySearchField value={form.customer.name} roles={[]} commercialRole="Customer" placeholder="Search or add a customer" allowAdd onSelect={(p) => set('customer', { id: p.id, name: p.name })} onClear={() => set('customer', NONE)} />
                     <CustomerMissingNote partyId={form.customer.id} />
+                    {rksCo && form.customer.name && form.bookingType && (
+                      <label className="mt-1 flex min-h-10 items-center gap-2 text-[12.5px] sm:min-h-0" data-testid="same-party">
+                        <input type="checkbox" checked={form.sameParty !== false} onChange={(e) => set('sameParty', e.target.checked)} />
+                        {form.customer.name} is also the {form.bookingType === 'Import' ? 'consignee' : 'shipper'}
+                      </label>
+                    )}
                     <div className="mt-1.5"><PartyKycBlockLine partyId={form.customer.id} partyName={form.customer.name} what="A new booking for this customer is" /></div>
                   </Field>
                   <Field label="Overseas agent" pending={form.agent.pending}>
@@ -579,9 +590,11 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
 }
 
 function Review({ form, admin }: { form: Form; admin: boolean }) {
+  const rksCo = useCompanyKind() === 'rks'
   const rows: [string, ReactNode][] = [
     ['Type and mode', `${form.bookingType ?? '—'} · ${form.mode}`],
     ['Customer', form.customer.name],
+    ...(rksCo && form.sameParty !== false && form.customer.name ? [[form.bookingType === 'Export' ? 'Shipper' : 'Consignee', form.customer.name] as [string, ReactNode]] : []),
     ['Overseas agent', form.agent.name],
     ['Booking received on', bkDate(form.receivedOn)],
     ['MBL freight terms', form.mblTerms || 'Not set: add them once the line confirms'],

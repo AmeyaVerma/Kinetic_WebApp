@@ -5,6 +5,8 @@ import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, bkDate, bkDateTime, useIsAdmin } from './ui'
 import { SLOTS } from '../../lib/ffDocs'
+import { dateMoves } from '../../lib/docFiling'
+import { istDay } from '../../lib/dates'
 
 interface Row { at: string; who: string; kind: string; what: string; before: string | null; after: string | null }
 const ISO_D = /^\d{4}-\d{2}-\d{2}$/
@@ -41,6 +43,8 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const admin = useIsAdmin()
+  // F158: only the vessel dates (POL ETA, POL ETD, POD ETA), with the days each one moved
+  const [moves, setMoves] = useState(false)
 
   useEffect(() => {
     if (!f.dbId) return
@@ -68,11 +72,14 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
       && (!from || day(r.at) >= from) && (!to || day(r.at) <= to)
       && (!t || [r.who, r.what, r.before, r.after].some((x) => (x ?? '').toLowerCase().includes(t))))
   }, [rows, q, who, kind, from, to])
+  const moved = useMemo(() => dateMoves(shown, istDay), [shown])
+  const allMoved = useMemo(() => dateMoves(rows ?? [], istDay).length, [rows])
   const filtered = !!(q || who || kind || from || to)
   const clear = () => { setQ(''); setWho(''); setKind(''); setFrom(''); setTo('') }
 
   return (
-    <BkCard title="History" tag={rows ? <span className="bk-caption">{shown.length} of {rows.length}</span> : undefined}>
+    <BkCard title="History" tag={rows ? <span className="bk-caption">{moves ? `${moved.length} vessel date changes` : `${shown.length} of ${rows.length}`}</span> : undefined}
+      action={!fallback && allMoved > 0 ? <button type="button" className={`bk-btn bk-btn-sm ${moves ? 'bk-btn-primary' : ''}`} aria-pressed={moves} onClick={() => setMoves((v) => !v)} data-testid="history-moves">Vessel dates ({allMoved})</button> : undefined}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-[200px] flex-1">
           <Search size={13} className="bk-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
@@ -97,7 +104,23 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
       </div>
       {error ? <p className="bk-danger text-[13px]">{error}</p>
         : rows === null ? <p className="bk-caption">Loading</p>
-        : shown.length === 0 ? <p className="bk-muted text-[13px]">{rows.length ? 'Nothing matches these filters.' : 'Nothing recorded for this booking yet.'}</p>
+        : moves && moved.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="bk-table min-w-[36rem]">
+              <thead><tr><th>When</th><th>Date</th><th>Before</th><th>After</th><th>Moved</th><th>Who</th></tr></thead>
+              <tbody>
+                {moved.map((r, i) => (
+                  <tr key={`${r.at}-${i}`}>
+                    <td className="bk-mono whitespace-nowrap">{bkDateTime(r.at, true)}</td><td className="whitespace-nowrap">{r.what}</td>
+                    <td className="bk-mono whitespace-nowrap">{bkDate(r.before)}</td><td className="bk-mono whitespace-nowrap">{bkDate(r.after)}</td>
+                    <td className={`whitespace-nowrap font-semibold ${r.days > 0 ? 'bk-danger' : ''}`}>{Math.abs(r.days)} day{Math.abs(r.days) === 1 ? '' : 's'} {r.days > 0 ? 'later' : 'earlier'}</td>
+                    <td className="whitespace-nowrap">{r.who}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : shown.length === 0 || moves ? <p className="bk-muted text-[13px]">{rows.length ? 'Nothing matches these filters.' : 'Nothing recorded for this booking yet.'}</p>
         : (
           <div className="overflow-x-auto">
             <table className="bk-table min-w-[44rem]">
