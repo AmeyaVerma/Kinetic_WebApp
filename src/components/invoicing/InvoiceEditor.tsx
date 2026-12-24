@@ -49,6 +49,9 @@ import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
 
+/** 25 Dec (SQL 3240): an additional local invoice is a local one with its own name */
+type BillType = 'freight' | 'local' | 'additional_local'
+const BILL_NAME: Record<BillType, string> = { freight: 'Freight invoice', local: 'Local invoice', additional_local: 'Additional local invoice' }
 export interface InvoiceRow {
   id: string
   invoice_no: string | null
@@ -86,7 +89,7 @@ export interface InvoiceRow {
   discount_approved_by: string | null
   saved_at: string | null
   /** SQL 2960: which Lifecycle billing step it stands on */
-  bill_type?: 'freight' | 'local' | null
+  bill_type?: BillType | null
 }
 
 interface PartyInfo {
@@ -390,7 +393,7 @@ export function InvoiceEditor({
   const rksEx = (cur: string, ls: EditorLine[]) => (cur === 'INR' ? 1 : ls.find((x) => x.currency === cur && x.exRate > 0)?.exRate ?? 0)
 
   // Siddharth, 23 Dec (SQL 2960): Freight (one per booking) or Local (many); the invoice then stands on that Lifecycle step by itself
-  const [billPick, setBillPick] = useState<'freight' | 'local' | null>(null)
+  const [billPick, setBillPick] = useState<BillType | null>(null)
   const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
   const billType = billPick ?? row?.bill_type ?? (lines.some((l) => isFreightLine(l.name)) ? 'freight' : 'local')
 
@@ -626,8 +629,8 @@ export function InvoiceEditor({
           if (b?.partyId && !party) void loadParty(b.partyId)
           void pickBooking(b).then((start) => { if (start?.length) setLines((ls) => (ls.length ? ls : start)) })
         }} /> : <div className={fieldBox}>{booking?.ref ?? ff?.ref ?? (pickBooking ? 'No booking' : '—')}</div>}</div>
-        {typed && <div><span className={label}>Invoice type</span>{locked ? <div className={fieldBox}>{billType === 'freight' ? 'Freight invoice' : 'Local invoice'}</div>
-          : <select value={billType} onChange={(e) => setBillPick(e.target.value as 'freight' | 'local')} data-testid="invoice-bill-type" title="Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many." className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice (one per booking)</option><option value="local">Local invoice</option></select>}</div>}
+        {typed && <div><span className={label}>Invoice type</span>{locked ? <div className={fieldBox}>{BILL_NAME[billType]}</div>
+          : <select value={billType} onChange={(e) => setBillPick(e.target.value as BillType)} data-testid="invoice-bill-type" title="Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many." className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice (one per booking)</option><option value="local">Local invoice</option><option value="additional_local">Additional local invoice</option></select>}</div>}
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}
