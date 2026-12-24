@@ -10,6 +10,7 @@ import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
 import { ActionList, CountList, HeroFigures, Meters, MoreRows, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
+import { ZohoLateNote } from './ZohoLateNote'
 import { AwaitingApprovalCard, MyApprovalsCard, useAwaitingApprovals } from './AwaitingApprovalCard'
 import { addDays, arrivalWords, inr, isoDay, plural, todayIso, usd } from './format'
 import { AHEAD_DAYS, arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, type FreeRow, type OpsBooking } from './data'
@@ -172,6 +173,7 @@ export function RksAdminHome(p: {
       <InHero>
         {p.kl ? p.kl.hero : <RksHeroStrip ongoing={simple ? report : null} all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
+      {!simple && !p.kl && <ZohoLateNote />}
       {mineSent && <MyApprovalsCard rows={awaiting!} />}
       {/* Siddharth, 23 Dec: for Sudarshan, himself, Capt. Khurana and Seema, at the top while a line or vendor invoice has no sales invoice */}
       {makesSales && !!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
