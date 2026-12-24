@@ -18,6 +18,7 @@ import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
 import { checkCutoff, cutoffWarning } from '../../lib/rksCutoff'
 import { todayIst } from './ui'
+import { applyAll } from '../../lib/applyAll'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -151,7 +152,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                         return (
                           <td key={c.field} className="py-1.5 align-top">
                             <DateInput aria-label={`${c.label} for every container`} value={all} className="w-32" disabled={busy}
-                              onChange={(v) => { if (v) void save(c.field, rows.filter((x) => x[c.field] !== v).map((x) => ({ id: x.id, d: v, old: x[c.field] ?? null })), c.label) }} />
+                              onChange={(v) => { if (v) void save(c.field, applyAll(rows.map((x) => ({ id: x.id, no: x.container_no ?? null, old: x[c.field] ?? null })), v, c.label, (t) => window.confirm(t)), c.label) }} />
                           </td>
                         )
                       })}
@@ -175,7 +176,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills the containers that have none; it asks before it replaces a date. Each container can be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}

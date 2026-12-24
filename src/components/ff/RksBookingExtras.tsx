@@ -12,6 +12,7 @@ import { bookingLocked } from '../../lib/bookingLock'
 import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
+import { HOLD_REASONS, RETIRED_REASONS, holdLine, retiredMark } from '../../lib/holdReasons'
 
 /**
  * Spec v3 Phase 3 extras for an RKS booking, each backed by a server function that enforces the rule:
@@ -22,7 +23,19 @@ import { RksBookingWizard } from './RksBookingWizard'
  */
 
 // final decisions 14 Dec: Hold asks one short reason (typed, or one of these picked from the list); the reason shows on the booking
-const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue']
+// (lib/holdReasons). F191: two reasons say what became of the booking and show as its mark: Cancelled by customer, Number free to reuse.
+function HoldReasonPicks({ value, onPick }: { value: string; onPick: (r: string) => void }) {
+  const chip = (r: string) => (
+    <button key={r} type="button" aria-pressed={value === r} onClick={() => onPick(r)}
+      className={`min-h-10 rounded-full border px-3 text-xs font-medium sm:min-h-8 ${value === r ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text hover:bg-surface-head'}`}>{r}</button>
+  )
+  return (
+    <div className="w-full space-y-1.5">
+      <div className="flex flex-wrap gap-1.5" aria-label="Waiting for something">{HOLD_REASONS.map(chip)}</div>
+      <div className="flex flex-wrap items-center gap-1.5"><span className="text-xs text-text-muted">Not going ahead:</span>{RETIRED_REASONS.map(chip)}</div>
+    </div>
+  )
+}
 
 /**
  * Reuse booking (final decisions 14 Dec: it lives in the booking's More menu). `show` is true only with the access tick and while the
@@ -98,10 +111,10 @@ export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: b
   const node = <>
     {asking && (
       <div className="mt-2 flex w-full flex-wrap items-center gap-2" data-testid="hold-reason">
-        <TextInput className="max-w-xs" autoFocus maxLength={120} list="hold-reasons-more" aria-label="Reason for the hold"
-          placeholder="Short reason for the hold (required)" value={reason} onChange={(e) => setReason(e.target.value)}
+        <HoldReasonPicks value={reason} onPick={setReason} />
+        <TextInput className="max-w-xs" autoFocus maxLength={120} aria-label="Reason for the hold"
+          placeholder="Pick one above or type a short reason" value={reason} onChange={(e) => setReason(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') void putOnHold(); if (e.key === 'Escape') setAsking(false) }} />
-        <datalist id="hold-reasons-more">{HOLD_REASONS.map((r) => <option key={r} value={r} />)}</datalist>
         <Button size="sm" disabled={!reason.trim() || busy} onClick={() => void putOnHold()}>{busy ? 'Saving…' : 'Put on hold'}</Button>
         <Button size="sm" variant="ghost" onClick={() => { setAsking(false); setReason('') }}>Back</Button>
       </div>
@@ -149,7 +162,7 @@ export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: 
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">On hold: {shipment.holdReason}</span>}
+      {shipment.onHold && shipment.holdReason !== retiredMark(shipment.holdReason) && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">{holdLine(shipment.holdReason)}</span>}
       {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-full bg-ers px-2.5 py-[3px] text-[11.5px] font-semibold text-er">Cancelled: {shipment.cancelledReason}</span>}
       {holdButtons && canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
       {/* M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); requestResume stays for an older database */}
@@ -162,7 +175,7 @@ export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: 
           <TextInput className="max-w-xs" autoFocus maxLength={asking === 'hold' ? 120 : undefined} list={asking === 'hold' ? 'hold-reasons' : undefined}
             placeholder={asking === 'hold' ? 'Short reason for the hold (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && reason.trim()) void run(asking, reason.trim()) }} />
-          {asking === 'hold' && <datalist id="hold-reasons">{HOLD_REASONS.map((r) => <option key={r} value={r} />)}</datalist>}
+          {asking === 'hold' && <datalist id="hold-reasons">{[...HOLD_REASONS, ...RETIRED_REASONS].map((r) => <option key={r} value={r} />)}</datalist>}
           <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, reason.trim())}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
           <Button size="sm" variant="ghost" onClick={() => { setAsking(null); setMsg('') }}>Back</Button>
         </div>
@@ -187,15 +200,17 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [blockers, setBlockers] = useState<string[] | null>(null)
   const isAdmin = role === 'admin'
+  // F73: the button shows only to people who can use it; it used to end in "You do not have access"
+  const mayClose = useAccess().can('rb.close.use')
   // 1016 (Ameya, 14 Dec): on RKS staff close at once (no approval), and only an Admin changes a closed booking
   const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
   const locked = bookingLocked(shipment)
   const open = !!shipment.closedAt && !locked
 
   useEffect(() => {
-    if (shipment.closedAt || !shipment.dbId) { setBlockers(null); return }
+    if (shipment.closedAt || !shipment.dbId || !mayClose) { setBlockers(null); return }
     void supabase.rpc('booking_close_blockers', { p_ff: shipment.dbId }).then(({ data }) => setBlockers((data as string[] | null) ?? []))
-  }, [shipment.dbId, shipment.closedAt, shipment.lcClosed])
+  }, [shipment.dbId, shipment.closedAt, shipment.lcClosed, mayClose])
 
   const close = async () => {
     setMsg(null)
@@ -224,7 +239,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
     <>
       {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? (rksCo ? 'Closed · only an Admin can change it' : 'Closed · read-only') : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
       {/* the hover sits on a wrapper too, since a disabled button shows no tooltip in some browsers */}
-      {!shipment.closedAt && <span className="inline-flex" title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} data-testid="close-needs">
+      {!shipment.closedAt && mayClose && <span className="inline-flex" title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} data-testid="close-needs">
         <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button></span>}
       {locked && (!rksCo || isAdmin) && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>{rksCo ? 'Open for staff to edit' : 'Open for editing'}</Button>}
       {open && <Button size="sm" variant="ghost" onClick={() => void reclose()}>Close again</Button>}

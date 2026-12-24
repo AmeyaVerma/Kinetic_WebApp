@@ -1559,6 +1559,8 @@ interface DataState {
          'awbNo' | 'airline' | 'flightNo' | 'chargeableWeightKg' | 'vehicleNo' | 'lrNumber'>>,
     vendorLines: Omit<FfVendorLine, 'id' | 'billedAmount' | 'varianceFlag'>[],
     legs?: FfLegDraft[],
+    /** RKS New booking: containers, received date, cut-off, reference, note and rates, saved together with the booking (SQL 3326). */
+    more?: Record<string, unknown>,
   ) => string
   addChildHbl: (parentId: string, child: { customerId: string | null; customerName: string; sellAmount: number }) => void
   closeConsolRun: (parentId: string) => void
@@ -3704,7 +3706,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     })
   },
 
-  createFfShipment: (s, vendorLines, legs) => {
+  createFfShipment: (s, vendorLines, legs, more) => {
     const st = get()
     // RKS numbering, per Siddharth: RKSF + financial year + six digits,
     // mirroring Kinetic's KLNVO2627NNNNNN, and starting at 000001.
@@ -3804,11 +3806,14 @@ export const useDataStore = create<DataState>((set, get) => ({
     let resolveOutcome: (r: FfInsertOutcome) => void = () => undefined
     ffInsertOutcome.set(id, new Promise<FfInsertOutcome>((res) => { resolveOutcome = res }))
     ;(async () => {
-      const { data, error } = await supabase
-        .from('ff_shipments')
-        .insert(ffShipmentToInsertRow(shipment))
-        .select('id, ref')
-        .single()
+      // F70: with `more` (containers, received date, note, rates ...) the booking and all of it are saved in one step, or nothing is (SQL 3326)
+      const { data, error } = more
+        ? await supabase.rpc('rks_new_booking', { p_row: ffShipmentToInsertRow(shipment), p_more: more }).single<{ id: string; ref: string }>()
+        : await supabase
+          .from('ff_shipments')
+          .insert(ffShipmentToInsertRow(shipment))
+          .select('id, ref')
+          .single()
       if (error || !data) {
         console.error('createFfShipment: failed to persist to Supabase', error)
         // nothing was saved: take the booking back out of the list instead of leaving a phantom row

@@ -14,7 +14,7 @@ export const containerNoFormatProblem = (raw: string): string | null => {
   if (!no) return null
   if (!CONTAINER_NO_RE.test(no)) return CONTAINER_NO_MESSAGE
   // S2: ISO 6346 check digit, so a mistyped number turns red before it is saved
-  return iso6346Valid(no) ? null : `${no} fails the ISO 6346 check digit. Check the number against the container.`
+  return iso6346Valid(no) ? null : `${no} is not a real container number (its last digit does not fit). Check it against the container.`
 }
 
 /** Final decisions 14 Dec (Siddharth): warn only above 30,080 kg per container. */

@@ -1,6 +1,7 @@
 import { containerBreakdown } from './containerLabel'
 import type { FfShipment } from './types'
 import type { PillTone } from '../components/ui/Pill'
+import { holdWord } from './holdReasons'
 
 /**
  * The one status word a booking shows in the list and on its page (K21).
@@ -8,9 +9,9 @@ import type { PillTone } from '../components/ui/Pill'
  */
 export interface BookingStatus { label: string; tone: PillTone }
 
-export function bookingStatus(f: Pick<FfShipment, 'workflowStatus' | 'onHold' | 'lcClosed' | 'lcDone' | 'lcStage' | 'portOfLoading' | 'origin' | 'destination'>): BookingStatus {
+export function bookingStatus(f: Pick<FfShipment, 'workflowStatus' | 'onHold' | 'holdReason' | 'lcClosed' | 'lcDone' | 'lcStage' | 'portOfLoading' | 'origin' | 'destination'>): BookingStatus {
   if (f.workflowStatus === 'Cancelled') return { label: 'Cancelled', tone: 'nu' }
-  if (f.onHold) return { label: 'On hold', tone: 'wa' }
+  if (f.onHold) return { label: holdWord(f.holdReason), tone: 'wa' }
   if (f.lcClosed) return { label: 'Delivered', tone: 'ok' }
   const pol = (f.portOfLoading || f.origin || '').trim().toLowerCase()
   const pod = (f.destination || '').trim().toLowerCase()

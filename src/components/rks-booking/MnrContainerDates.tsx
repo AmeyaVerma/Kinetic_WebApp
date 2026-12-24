@@ -7,6 +7,7 @@ import { DateInput } from '../ui/DateInput'
 import { useMnrDates, val } from './useMnrDates'
 import { bkDate } from './ui'
 import { CLOSED_DATES_NOTE } from '../../lib/bookingLock'
+import { applyAll } from '../../lib/applyAll'
 
 /**
  * RKS container dates on the MNR booking page (Ameya 19 Dec: "this is so chaotic ... make it spacious minimal and professional").
@@ -110,12 +111,12 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
               <tr className="cd-apply">
                 <td className="cd-first">
                   <span className="block text-[12.5px] font-semibold text-text">Apply to all</span>
-                  <span className="block text-[11px] text-text-muted">Sets the date on every container</span>
+                  <span className="block text-[11px] text-text-muted">Fills the blank ones</span>
                 </td>
                 {cols.map((c) => {
                   const same = b.boxes.every((x) => val(x, c) && val(x, c) === val(b.boxes[0], c)) ? (val(b.boxes[0], c) ?? '') : ''
                   return <td key={c.field}>{dateBox(`${c.label} for every container`, same,
-                    (v) => { if (v) void saveDates(c, b.boxes.filter((x) => val(x, c) !== v).map((x) => ({ id: x.container_id as string, d: v, old: val(x, c) }))) })}</td>
+                    (v) => { const ch = v ? applyAll(b.boxes.map((x) => ({ id: x.container_id as string, no: shownNo(x.container_no), old: val(x, c) })), v, c.label, (t) => window.confirm(t)) : []; if (ch.length) void saveDates(c, ch) })}</td>
                 })}
                 {imp && <td />}
               </tr>
@@ -167,7 +168,7 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
       {warnings.length > 0 && (
         <div className="border-t border-border px-5 py-4">
           <div className="bk-note bk-note-warn !px-4 !py-3">
-            <p className="font-semibold">{warnings.length === 1 ? 'One date to check' : `${warnings.length} dates to check`}. These do not stop the save.</p>
+            <p className="font-semibold">{warnings.length === 1 ? 'One date to check' : `${warnings.length} dates to check`} in what is saved.</p>
             <ul className="mt-1.5 list-disc space-y-0.5 pl-4">{shownWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
             {warnings.length > 4 && (
               <button type="button" className="mt-1.5 font-medium underline underline-offset-2" onClick={() => setAllWarnings(!allWarnings)}>

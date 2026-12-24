@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
+import { useFreightRights } from '../../lib/access'
 import { useDismiss } from '../../lib/useDismiss'
 import { ArrowRight, Check, ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
@@ -19,7 +20,7 @@ import { MTick } from '../ui/motionKit'
 import { BackLink } from '../../components/ui/BackLink'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
-  Cancelled: 'booked', 'On hold': 'hold', Delivered: 'delivered', 'Check route': 'hold', Booked: 'booked',
+  Cancelled: 'booked', 'On hold': 'hold', 'Cancelled by customer': 'hold', 'Number free to reuse': 'hold', Delivered: 'delivered', 'Check route': 'hold', Booked: 'booked',
   Arrived: 'arrived', 'In transit': 'transit', 'Docs pending': 'customs', 'In progress': 'transit',
   // M6 40/53/152: the status words of the database stage (0800)
   'On board': 'transit', 'On the water': 'transit', Sailed: 'transit', Closed: 'delivered',
@@ -49,6 +50,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
   const cancelled = f.workflowStatus === 'Cancelled'
   const fixed = cancelled || f.onHold || own.label === 'Check route'
   const st = fixed ? own : steps.engine ? { label: steps.engine.status } : steps.ready ? own : null
+  const mayList = useFreightRights().list
   const kind = useCompanyKind()
   const kinetic = kind === 'kinetic'
   const polShown = usePortName(f.portOfLoading || f.origin || '', kinetic)
@@ -57,7 +59,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
     <header className="bk-card">
       <div className="px-5 pt-4">
         <nav className="bk-caption mb-2" aria-label="Breadcrumb">
-          <BackLink to="/freight" className="bk-link">Bookings</BackLink> <span aria-hidden="true">/</span> <span className="bk-text-2">{f.ref}</span>
+          {mayList ? <BackLink to="/freight" className="bk-link">Bookings</BackLink> : <span>Bookings</span>} <span aria-hidden="true">/</span> <span className="bk-text-2">{f.ref}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

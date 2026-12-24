@@ -27,6 +27,7 @@ import { useOdexFiling } from './OdexFiling'
 import { ODEX_LEAD_DAYS, odexLateWords } from '../../lib/odexFiling'
 import { playBooked } from '../../lib/moments'
 import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
+import { holdLine } from '../../lib/holdReasons'
 import { bookingDraftFrom, loadEnquiry } from '../../lib/enquiries'
 import { entryGet, entrySet, isReturning, useBackState } from '../../lib/backState'
 
@@ -365,7 +366,7 @@ export function OpsBookings() {
     { key: 'containers', header: 'Containers', optional: true, align: 'n', mono: true,
       render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.sizeType || b.containers || '—'}</span> },
     { key: 'status', header: 'Status', optional: true, render: (b) => { const chip = chipOf(b); return <>
-      <Chip kind={chip.kind} title={b.onHold ? `On hold: ${b.holdReason || 'no reason given'}` : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
+      <Chip kind={chip.kind} title={b.onHold ? holdLine(b.holdReason) : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
       {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</> } },
     { key: 'next', header: 'Next step', optional: true, render: (b) => b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
       : (() => { const pr = progressOf(b, shownSteps, ticks); return <>

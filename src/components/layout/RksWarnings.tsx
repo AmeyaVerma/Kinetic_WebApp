@@ -21,7 +21,7 @@ type Track = { ff_id: string; ref: string; container_no: string | null; days_lef
 /** One line per booking per type. `sev` 0 = urgent (shown first), 1 = today, 2 = this week. `today` rows keep Not today / Done. */
 type Item = { key: string; type: string; sev: 0 | 1 | 2; ffId: string | null; ref: string; message: string; link: string; today?: TodayRow }
 
-const TAB: Record<string, string> = { containers: 'container', overview: 'overview', documents: 'documents', invoicing: 'invoicing' }
+const TAB: Record<string, string> = { containers: 'container', overview: 'overview', documents: 'documents', invoicing: 'invoicing', lifecycle: 'lifecycle' }
 const TITLE: Record<string, string> = {
   container_type: 'Container type not set', container_count: 'Container count differs', dates_missing: 'ETD / ETA missing', route: 'Route incomplete',
   container_check: 'Container number check', container_duplicate: 'Same container on two bookings', no_agent: 'No agent on import', etd_passed: 'Export: ETD passed, not sailed',
@@ -29,7 +29,7 @@ const TITLE: Record<string, string> = {
   eta_passed: 'Import: ETA passed, not arrived',
   // M6 N6 (SQL 0805): sailed or later, no invoice yet, and containers, agent or agent rates missing
   not_ready_to_invoice: 'Not ready to invoice',
-  delivered_no_invoice: 'Delivered, no invoice', document_deleted: 'Document deleted', fx_rate: 'No exchange rate today', free_days: 'Free days ending',
+  delivered_no_invoice: 'Delivered, no invoice', moved_no_do: 'Containers out, DO not released', document_deleted: 'Document deleted', fx_rate: 'No exchange rate today', free_days: 'Free days ending',
   soa_draft: 'SOA in Draft for more than 7 days', etd_today: 'ETD today', docs_soon: 'ETD within 3 days, documents incomplete', arriving: 'Arriving at port within 7 days',
   agent_soa_missing: 'Agent SOAs not made', kyc: 'KYC not uploaded', my_kyc: 'Your KYC', staff_kyc: 'Staff KYC not uploaded',
   // final decisions (Part D): a close request waiting more than 24 hours, and last month's agent SOA not sent by the 10th
@@ -37,7 +37,7 @@ const TITLE: Record<string, string> = {
   // 18 Dec (Kinetic only): the NVOCC lines that were the Home card "Needs you today"
   ...NV_WARN_TITLE,
 }
-const URGENT_RULES = new Set(['etd_passed', 'eta_passed', 'free_days', 'delivered_no_invoice', 'container_duplicate', 'document_deleted'])
+const URGENT_RULES = new Set(['etd_passed', 'eta_passed', 'free_days', 'delivered_no_invoice', 'moved_no_do', 'container_duplicate', 'document_deleted'])
 
 /** Final decisions: "Snooze 7 days" on a warning row. Kept per person in rks_warning_snoozes (SQL 1162); in the browser until that is applied. */
 const SNOOZE_STORE = 'rks-warning-snoozes'

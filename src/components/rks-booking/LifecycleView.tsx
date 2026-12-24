@@ -180,7 +180,16 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     if (s.code === 'imp_do_release_cha') {
       const { data: block, error: bErr } = await supabase.rpc('rks_do_release_block', { p_ff: f.dbId })
       const why = !bErr && typeof block === 'string' ? block : ''
-      if (why && !admin) { setBusy(false); refuse(`DO not released. ${why} The DO goes to the CHA once the booking is paid; an Admin can release it with a reason.`); return true }
+      // F6: a credit note lifts the block only after an Admin's yes. The Admin is asked for that first; nothing else in the way, the DO then releases as usual
+      if (admin && /credit note/i.test(why)) {
+        setBusy(false)
+        const yes = await askText(`${why} Count it, so that this booking needs no more money for the DO?`, { label: 'Your note (kept in the history)', allowEmpty: true, okLabel: 'Yes, count the credit note' })
+        if (yes === null) { setMsg({ text: 'DO not released. The credit note still waits for an Admin.', bad: true }); return true }
+        const { error: yErr } = await supabase.rpc('rks_do_credit_yes', { p_ff: f.dbId, p_note: yes.trim() || null })
+        if (yErr) { refuse(yErr.message); return true }
+        return tick(s, on, note)
+      }
+      if (why && !admin) { setBusy(false); refuse(`DO not released. ${why} The DO goes to the CHA once the freight and local invoices are made and paid; an Admin can release it with a reason.`); return true }
       if (why && admin && !(note ?? '').trim()) {
         setBusy(false)
         const reason = await askText(`${why} Release the DO anyway?`, { label: 'Reason for releasing without full payment, 10 letters or more (kept in the history)', okLabel: 'Release DO' })
@@ -262,6 +271,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   }
   const setFold = (key: string, open: boolean) => setFolds((m) => new Map(m).set(key, open))
   const nextIsClose = next?.is_closing ?? false
+  // F143: a booking that has sailed with no ETA is watched by no card, so the ETA is asked for here until it is typed
+  const noEta = !f.podEta && !f.closedAt && rows.some((s) => ROLL_STEPS.has(s.code ?? '') && live.has(s.id) && !live.get(s.id)!.skipped)
 
   return (
     <div className="space-y-4">
@@ -287,6 +298,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
             <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setConfirmNext(false)}>Cancel</button>
           </div>
         )}
+        {noEta && <p className="bk-note bk-note-warn mt-3" data-testid="ask-eta">This booking has sailed but has no ETA at POD, so nothing can warn you before it arrives. <Link to={{ search: '?tab=shipment' }} className="bk-link font-semibold">Enter the ETA</Link></p>}
         {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       </BkCard>
 
