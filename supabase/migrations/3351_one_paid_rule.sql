@@ -39,6 +39,7 @@ $b$],
     array['public.customer_overdue(uuid)', $a$sum(public._invoice_balance(i.id) + public._note_adjust(i.id))$a$, $b$sum(coalesce(i.grand_total, i.total_inr, 0) - public._invoice_settled(i.id) + public._note_adjust(i.id))$b$],
     array['public.customer_overdue(uuid)', $a$and public._invoice_balance(i.id) + public._note_adjust(i.id) > 0.005$a$, $b$and coalesce(i.grand_total, i.total_inr, 0) - public._invoice_settled(i.id) + public._note_adjust(i.id) > 0.005$b$],
     array['public.ff_payment_summary(uuid)', $a$declare v_tot numeric;$a$, $b$declare v_bal numeric; v_tot numeric;$b$],
+    array['public.md_company_report()', $a$'got', g.got, 'got_on'$a$, $b$'got', g.got, 'open', case when public.is_rks_tenant(v_t) then public._invoice_balance(i.id) end, 'got_on'$b$],
     -- Lifecycle's payment line called an invoice "part paid" when TDS, a round-off or a credit note had settled the rest
     array['public.ff_payment_summary(uuid)', $a$  return jsonb_build_object('invoices', v_n, 'total', v_tot, 'received', v_rec, 'balance', v_tot - v_rec,$a$, $b$  if public.is_rks_tenant(public.auth_tenant_id()) then -- 3351
     select coalesce(sum(case when i.status = 'Paid' or i.zoho_status = 'Paid' then 0 else public._invoice_balance(i.id) * case when coalesce(i.currency, 'INR') = 'INR' then 1 else coalesce(i.total_inr / nullif(i.grand_total, 0), i.fx_rate, 1) end end), 0) into v_bal from public.invoices i

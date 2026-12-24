@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import * as r from '../../src/lib/receipts.ts'
 import * as q from '../../src/lib/quoteRules.ts'
 
+// an issued credit note is not owed; it never makes the balance negative, and a round-off settles the paise (SQL 3302, 3351)
+assert.equal(r.balanceOf(11800, [], 1180), 10620); assert.equal(r.balanceOf(11800, [{ amount: 10619.4, tds_amount: 0, round_off: 0.6 }], 1180), 0)
+assert.equal(r.balanceOf(11800, [{ amount: 11800, tds_amount: 0 }], 1180), 0); assert.equal(r.balanceOf(100, [{ amount: 60, tds_amount: 0 }]), 40)
+
 // buckets: days past the due date
 assert.equal(r.bucketOf(-3), 'Not due'); assert.equal(r.bucketOf(0), 'Not due')
 assert.equal(r.bucketOf(1), '0-30'); assert.equal(r.bucketOf(30), '0-30')

@@ -199,7 +199,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
       if (why && !admin) { setBusy(false); refuse(`DO not released. ${why} Only an Admin can release it now, with a reason.`); return true }
       if (why && admin && !(note ?? '').trim()) {
         setBusy(false)
-        const reason = await askText(`${why} Release the DO anyway?`, { label: 'Reason for releasing without full payment, 10 letters or more (kept in the history)', okLabel: 'Release DO' })
+        const reason = await askText(`${why} Release the DO anyway?`, { label: 'Reason for releasing it now, 10 letters or more (kept in the history)', okLabel: 'Release DO' })
         if (!reason || !reason.trim()) { setMsg({ text: 'DO not released.', bad: true }); return true }
         note = reason.trim()
         setBusy(true)

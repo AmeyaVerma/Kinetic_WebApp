@@ -5,6 +5,7 @@ do $x$
 declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
+    array['public.md_company_report()', $b$'got', g.got, 'open', case when public.is_rks_tenant(v_t) then public._invoice_balance(i.id) end, 'got_on'$b$, $a$'got', g.got, 'got_on'$a$],
     array['public.ff_payment_summary(uuid)', $b$  if public.is_rks_tenant(public.auth_tenant_id()) then -- 3351
     select coalesce(sum(case when i.status = 'Paid' or i.zoho_status = 'Paid' then 0 else public._invoice_balance(i.id) * case when coalesce(i.currency, 'INR') = 'INR' then 1 else coalesce(i.total_inr / nullif(i.grand_total, 0), i.fx_rate, 1) end end), 0) into v_bal from public.invoices i
      where i.ff_shipment_id = p_ff and i.doc_kind = 'Tax Invoice' and i.locked_at is not null and i.deleted_at is null and i.cancelled_at is null and i.is_test = false;

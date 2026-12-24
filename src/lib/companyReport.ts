@@ -19,7 +19,7 @@ export interface CrBooking {
   mbl_t?: D; hbl_t?: D; rates?: { t: D; cur: D; buy: number | null; sell: number | null; line: number | null }[]
 }
 export interface CrInvoice {
-  id: string; ff: D; no: string; kind: string; party: D; date: D; due: D; cur: string; total: number; inr: number | null; got: number; got_on: D; paid: boolean; status: D
+  id: string; ff: D; no: string; kind: string; party: D; date: D; due: D; cur: string; total: number; inr: number | null; got: number; /** what is left on it, credit notes taken off (RKS, SQL 3351) */ open?: number | null; got_on: D; paid: boolean; status: D
   zoho: boolean; zbal: number | null; zst: D; bank: boolean; buys: number
   /** without GST, in INR; its ocean freight part without and with GST */ net?: number | null; fr?: number; frg?: number
 }
@@ -60,7 +60,7 @@ export function buildReport(d: CrData, today: string) {
   const live = d.invoices
   const left = (i: CrInvoice) => {
     if (i.paid) return 0
-    const total = Number(i.total) || 0, bal = Math.max(0, total - Number(i.got))
+    const total = Number(i.total) || 0, bal = Math.max(0, i.open != null ? Number(i.open) : total - Number(i.got))
     return bal <= 1 ? 0 : Math.round((Number(i.inr ?? total) || 0) * (total ? bal / total : 1))
   }
   const erpOpen: Receivable[] = live.filter((i) => left(i) > 0).map((i) => ({ id: i.id, no: i.no, kind: i.kind, party: i.party ?? '', date: i.date, due: i.due, inr: left(i), ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', days: late(i.due), where: 'erp' }))
