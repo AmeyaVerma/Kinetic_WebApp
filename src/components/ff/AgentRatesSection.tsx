@@ -235,7 +235,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     void useDataStore.getState().fetchFfShipments()
   }
   const termsAsk = rks && noTerms ? (
-    <div className="flex flex-wrap items-center gap-3 rounded-btn border border-warn/40 bg-warn/10 px-3 py-2 text-[12px] text-heading" data-testid="terms-not-set">
+    <div className="flex flex-wrap items-center gap-3 rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" data-testid="terms-not-set">
       <p className="min-w-0 flex-1 basis-[14rem]"><b className="font-semibold">Freight terms not set.</b> The profit and the agent's rebate depend on them.</p>
       {mayEdit && <span className="flex gap-2">{(['Collect', 'Prepaid'] as const).map((v) => <button key={v} type="button" disabled={busy} className="h-10 rounded-btn border border-line bg-card px-4 text-[13px] font-semibold text-heading hover:bg-surface-2 disabled:opacity-60" onClick={() => void setTerms(v)}>{v}</button>)}</span>}
     </div>

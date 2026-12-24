@@ -18,7 +18,7 @@ export function RksSoaDocument({ f, logo, company, title, sub, refs, sheets, dra
           {sheets.map((s, n) => {
             const sum = s.cols.reduce((n, c) => n + c.w, 0)
             return (
-              <View key={s.name} break={n > 0}><Section title={`${s.name} (USD)`} w={w} top={8}>
+              <View key={s.name} break={n === 1}><Section title={`${s.name} (USD)`} w={w} top={8}>
                 <Table w={w} cols={s.cols.map((c) => ({ label: c.label, w: `${(c.w / sum) * 100}%`, right: c.num }))} rows={s.rows.length ? s.rows.map((r) => r.map(text)) : [s.cols.map((_, i) => (i === 0 ? 'None' : ''))]} total={s.total?.map(text)} />
                 {!!s.foot?.length && (
                   <View wrap={false} style={{ alignSelf: 'flex-end', width: 250, marginTop: px(8) }}>
