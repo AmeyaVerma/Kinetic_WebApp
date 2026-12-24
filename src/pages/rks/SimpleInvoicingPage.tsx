@@ -15,6 +15,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Loading } from '../../components/ui/Loading'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { CreditNotesForDoCard } from '../../components/invoicing/CreditNoteYes'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { InvoicePdfView } from '../../components/invoicing/InvoicePdfView'
 import { useWideReview } from './useWideReview'
@@ -127,6 +128,7 @@ export function SimpleInvoicingPage() {
       {said && <p role="status" data-testid="approval-said" className="m-drop flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-fs-body font-medium text-text shadow-card"><CheckCircle2 size={18} className="mt-px shrink-0 text-ok" aria-hidden="true" />{said}</p>}
       <div className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)]'}`}>
         <div className={`min-w-0 space-y-4 ${wide ? 'lg:hidden' : ''}`}>
+          <CreditNotesForDoCard />
           {/* until the approvals are switched on in the database this card is not there at all */}
           {!notOn(askErr) && (
             <Card className="overflow-hidden" data-testid="md-approvals">

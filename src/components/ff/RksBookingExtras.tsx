@@ -340,10 +340,12 @@ function FileSlot({ shipment, column, label }: { shipment: FfShipment; column: '
 }
 
 /** Hazardous cargo (A9): UN number, IMO class and the MSDS. Raises an Admin approval when switched on. */
-export function RksHazardous({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
+/** On the booking page these fields belong to Edit and Save like every other one (F145): the page passes its draft, and Cancel undoes them. */
+export interface DraftEdit { val: <K extends keyof FfShipment>(k: K) => FfShipment[K]; set: (p: Partial<FfShipment>) => void }
+export function RksHazardous({ shipment, editable = true, draft }: { shipment: FfShipment; editable?: boolean; draft?: DraftEdit }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const haz = shipment.hazmatStatus === 'Haz'
+  const haz = (draft ? draft.val('hazmatStatus') : shipment.hazmatStatus) === 'Haz'
   const [un, setUn] = useState(shipment.unNumber ?? '')
   const [imo, setImo] = useState(shipment.imoClass ?? '')
   const [msg, setMsg] = useState('')
@@ -360,14 +362,14 @@ export function RksHazardous({ shipment, editable = true }: { shipment: FfShipme
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Hazardous cargo</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-[11px] text-muted">Hazardous
-          <Select className="mt-1" disabled={!can} value={haz ? 'yes' : 'no'} onChange={(e) => void save({ hazmat_status: e.target.value === 'yes' ? 'Haz' : 'Non-Haz' })}>
+          <Select className="mt-1" disabled={!can} value={haz ? 'yes' : 'no'} onChange={(e) => { const s = e.target.value === 'yes' ? 'Haz' : 'Non-Haz'; if (draft) draft.set({ hazmatStatus: s }); else void save({ hazmat_status: s }) }}>
             <option value="no">Non-hazardous</option><option value="yes">Hazardous (needs MSDS)</option>
           </Select>
         </label>
         {haz && (
           <>
-            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un.trim() !== (shipment.unNumber ?? '')) void save({ un_number: un.trim() || null }) }} /></label>
-            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo.trim() !== (shipment.imoClass ?? '')) void save({ imo_class: imo.trim() || null }) }} /></label>
+            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={draft ? String(draft.val('unNumber') ?? '') : un} maxLength={8} onChange={(e) => (draft ? draft.set({ unNumber: e.target.value.toUpperCase() }) : setUn(e.target.value.toUpperCase()))} onBlur={() => { if (!draft && un.trim() !== (shipment.unNumber ?? '')) void save({ un_number: un.trim() || null }) }} /></label>
+            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={draft ? String(draft.val('imoClass') ?? '') : imo} maxLength={6} onChange={(e) => (draft ? draft.set({ imoClass: e.target.value }) : setImo(e.target.value))} onBlur={() => { if (!draft && imo.trim() !== (shipment.imoClass ?? '')) void save({ imo_class: imo.trim() || null }) }} /></label>
             <FileSlot shipment={shipment} column="msds_path" label="MSDS" />
           </>
         )}
@@ -379,7 +381,7 @@ export function RksHazardous({ shipment, editable = true }: { shipment: FfShipme
 }
 
 /** Customs and checklist (I3): the shipping bill (Export) or bill of entry (Import), and the received ticks for the commercial invoice and packing list. */
-export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
+export function RksCustoms({ shipment, editable = true, draft }: { shipment: FfShipment; editable?: boolean; draft?: DraftEdit }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const can = access.can('rb.shipment.use') && editable
@@ -397,14 +399,14 @@ export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment
     <div className="space-y-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Customs and checklist</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no.trim() !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no.trim() || null }) }} /></label>
-        <label className="text-[11px] text-muted">{label} date<TextInput type="date" className="mt-1" disabled={!can} value={dt.slice(0, 10)} onChange={(e) => setDt(e.target.value)} onBlur={() => { if (dt !== (shipment.customsDocDate ?? '')) void save({ customs_doc_date: dt || null }) }} /></label>
+        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={draft ? String(draft.val('customsDocNo') ?? '') : no} onChange={(e) => (draft ? draft.set({ customsDocNo: e.target.value.toUpperCase() }) : setNo(e.target.value.toUpperCase()))} onBlur={() => { if (!draft && no.trim() !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no.trim() || null }) }} /></label>
+        <label className="text-[11px] text-muted">{label} date<TextInput type="date" className="mt-1" disabled={!can} value={(draft ? String(draft.val('customsDocDate') ?? '') : dt).slice(0, 10)} onChange={(e) => (draft ? draft.set({ customsDocDate: e.target.value }) : setDt(e.target.value))} onBlur={() => { if (!draft && dt !== (shipment.customsDocDate ?? '')) void save({ customs_doc_date: dt || null }) }} /></label>
         <span />
         <FileSlot shipment={shipment} column="ci_path" label="Commercial invoice" />
-        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.ciReceived} onChange={(e) => void save({ ci_received: e.target.checked })} /> Commercial invoice received</label>
+        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!(draft ? draft.val('ciReceived') : shipment.ciReceived)} onChange={(e) => { if (draft) draft.set({ ciReceived: e.target.checked }); else void save({ ci_received: e.target.checked }) }} /> Commercial invoice received</label>
         <span />
         <FileSlot shipment={shipment} column="pl_path" label="Packing list" />
-        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.plReceived} onChange={(e) => void save({ pl_received: e.target.checked })} /> Packing list received</label>
+        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!(draft ? draft.val('plReceived') : shipment.plReceived)} onChange={(e) => { if (draft) draft.set({ plReceived: e.target.checked }); else void save({ pl_received: e.target.checked }) }} /> Packing list received</label>
       </div>
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
     </div>

@@ -7,7 +7,7 @@ import { invoiceChanges, type Change, type InvoiceSnap } from '../../lib/invoice
 /** On the approval of a proforma that was sent before (F123): what is different this time, old and new. Nothing shows on a first round. */
 export function WhatChanged({ approvalId, on }: { approvalId: string; on: boolean }) {
   const [data, setData] = useState<{ list: Change[]; at: string } | null>(null)
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(() => window.innerWidth >= 1024) // closed on a phone, where the invoice needs the room; the count shows
   useEffect(() => {
     setData(null)
     if (!on) return

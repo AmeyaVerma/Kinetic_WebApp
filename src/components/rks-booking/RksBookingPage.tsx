@@ -79,6 +79,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
   const role = String(asRole ?? me?.role)
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(role) || (role === 'staff' && access.can('acc.invoices.view'))
+  // F82: the tab has its own right, so operations can see paid or pending on the booking without the Invoicing menu
+  const canSeeInvoiceTab = canSeeInvoices || (role === 'staff' && access.can('rb.invoicing.view'))
   const canEditBooking = access.can('rb.shipment.use')
   const steps = useBookingSteps(f)
   const docCount = useDocCount(f.dbId, f)
@@ -114,12 +116,12 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     if (slim && t.key === 'container') return access.can('rb.lifecycle.container_dates.use') || access.can('rb.container.use')
     if (t.key === 'documents') return access.can('rb.documents.view')
     if (t.key === 'lifecycle') return access.can('rb.lifecycle.view')
-    if (t.key === 'invoicing') return canSeeInvoices
+    if (t.key === 'invoicing') return canSeeInvoiceTab
     if (t.key === 'history') return access.can('rb.history.view')
     return true
   }).map((t) => (t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` }
     // 15 Dec: "Comments 2" only when there are comments
-    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [slim, access, canSeeInvoices, docCount.mandDone, docCount.mandTotal, commentCount])
+    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [slim, access, canSeeInvoiceTab, docCount.mandDone, docCount.mandTotal, commentCount])
 
   const [params] = useSearchParams()
   const asked = params.get('tab') ?? 'overview'

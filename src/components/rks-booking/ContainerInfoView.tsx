@@ -1,3 +1,4 @@
+import { containerCountNote, saidContainers } from '../../lib/bookingClash'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { supabase } from '../../lib/supabaseClient'
@@ -44,6 +45,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
       <BkCard title="Containers">
         <div className="space-y-4">
           {isRks && <OneDocFlagFor ffId={f.dbId} />}
+          {isRks && <ContainerCountNote shipment={f} />}
           <FfContainersEditor shipment={f} hideDates />
           {f.bookingType === 'Export' && <RksCroSection />}
         </div>
@@ -51,6 +53,21 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
       <ContainerDates shipment={f} />
     </div>
   )
+}
+
+/** F145: the number of containers on the booking against the rows here. */
+function ContainerCountNote({ shipment: f }: { shipment: FfShipment }) {
+  const [n, setN] = useState<number | null>(null)
+  useEffect(() => {
+    if (!f.dbId) return
+    let live = true
+    const read = () => void Promise.resolve(supabase.from('ff_containers').select('id', { count: 'exact', head: true }).eq('ff_shipment_id', f.dbId)).then(({ count }) => { if (live) setN(count ?? null) }, () => undefined)
+    read()
+    const t = setInterval(read, 20_000) // rows are added and removed just below
+    return () => { live = false; clearInterval(t) }
+  }, [f.dbId, f.numberOfContainers])
+  const note = n == null ? '' : containerCountNote(saidContainers(f.numberOfContainers), n)
+  return note ? <p role="status" data-testid="container-count-note" className="rounded-btn border border-accent-orange px-3 py-2 text-[13px] text-heading">{note}</p> : null
 }
 
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {

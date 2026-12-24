@@ -99,7 +99,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide 
           <p className="shrink-0 font-bold tabular-nums text-text max-xl:ml-auto"><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
         </div>
       )}
-      {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so your yes is also the final yes once both checks are done.</p>}
+      {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
       {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
       {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}
       {r.status === 'Waiting' && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}

@@ -34,6 +34,7 @@ import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCoun
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
 import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
+import { ToDoLine } from '../components/finance/ToDoLine'
 import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { Tabs } from '../components/ui/Tabs'
@@ -434,11 +435,11 @@ export function AccountsPage() {
       )}
 
       {hubTab === 'invoices' && <>
-      {!!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
-      {rksInvoicing && <FreightNotRaisedCard data={freightDue} />}
-      {rksInvoicing && (
-            <ZohoNotBookedCard rows={zohoLate} />
-          )}
+      {rksInvoicing && <ToDoLine items={[
+        toMake?.length ? { key: 'make', n: toMake.length, text: toMake.length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: toMake.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={toMake} /> } : null,
+        freightDue?.rows.length ? { key: 'freight', n: freightDue.rows.length, text: freightDue.rows.length === 1 ? 'freight invoice not raised' : 'freight invoices not raised', late: freightDue.rows.some((r) => r.late > 0), card: <FreightNotRaisedCard data={freightDue} /> } : null,
+        zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: 'not booked in Zoho yet', late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,
+      ]} />}
       <FilterChips options={TYPE_CHIPS} value={typeChip} onChange={setTypeChip} />
 
       <Card className="overflow-hidden">
@@ -566,7 +567,7 @@ export function AccountsPage() {
                           {bal.has(r.id) ? (
                             <span className="inline-flex items-center justify-end gap-2">
                               <button className="font-mono text-link hover:underline" title="Payments on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
-                              {(bal.get(r.id) as number) > 0.005 && <button className="rounded-btn border border-line px-2 py-0.5 font-sans text-[11px] font-semibold text-heading hover:bg-surface-2" data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>Paid</button>}
+                              {(bal.get(r.id) as number) > 0.005 && <button className="rounded-btn border border-line px-2 py-0.5 font-sans text-[11px] font-semibold text-heading hover:bg-surface-2" data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>Record payment</button>}
                             </span>
                           ) : <span className="text-muted">—</span>}
                         </td>

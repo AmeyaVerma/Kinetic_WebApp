@@ -86,7 +86,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
       {(rksStrip ? access.can('acc.invoice.override_release.use') : role === 'admin') && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
-          <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={async () => {
+          <Button size="sm" variant="secondary" disabled={reason.trim().length < (rksStrip ? 10 : 1)} title={rksStrip ? '10 letters or more' : undefined} className="disabled:opacity-50" onClick={async () => {
             const { error } = await supabase.rpc('override_release', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null, p_reason: reason })
             setMsg(error ? error.message : 'Override recorded with your name and the reason.')
             if (!error) { setReason(''); await load() }
@@ -400,9 +400,10 @@ export function InvoicingPanel({
                         {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
-                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? `Paid · due ${money(bal.get(i.id) as number)}` : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
+                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? 'Record payment' : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
                           </button>
                         )}
+                        {isRksKind && (bal.get(i.id) ?? 0) > 0.005 && <span className="whitespace-nowrap text-[12px] text-muted" data-testid="invoice-due">Due {i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{money(bal.get(i.id) as number)}</span>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid / Payments, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
                         {i.zoho_invoice_id

@@ -236,7 +236,7 @@ export function RksInvoiceReports() {
   }, [gaps, onlyAllowed, doc, party, from, to, q, gapLaneOk])
 
   const pay = (id: string, ref: string | null, currency: string, total: number, partyName: string | null) =>
-    mayPay ? <Button size="sm" onClick={() => setPayFor({ id, ref: ref ?? 'Proforma', currency, total, party: partyName })}>Paid</Button> : null
+    mayPay ? <Button size="sm" onClick={() => setPayFor({ id, ref: ref ?? 'Proforma', currency, total, party: partyName })}>Record payment</Button> : null
 
   const filterLine = () => [party && `Customer: ${customers.find((c) => c[0] === party)?.[1] ?? ''}`, pol && `POL: ${pol}`, pod && `POD: ${pod}`,
     view === 'status' && status !== 'All' && `Status: ${status}`, (view === 'status' || view === 'nopay') && doc !== 'All' && `Type: ${doc}`,

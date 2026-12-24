@@ -139,7 +139,7 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
                         {p.bal > 0.005 && mayPay
-                          ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">Paid</Button>
+                          ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">Record payment</Button>
                           : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{noDecl && mayPay ? 'Add declaration' : mine.length ? 'Payments' : 'View'}</button>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />

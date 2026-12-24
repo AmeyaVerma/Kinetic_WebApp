@@ -40,7 +40,7 @@ export function KycOverrideForm({ partyId, compact }: { partyId: string; compact
         placeholder="Reason (required), e.g. papers promised by Monday"
         className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading"
       />
-      <button type="button" data-testid="kyc-allow-save" disabled={busy || reason.trim().length < 3} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving' : 'Allow for 30 days'}</button>
+      <button type="button" data-testid="kyc-allow-save" disabled={busy || reason.trim().length < 10} title={reason.trim().length < 10 ? 'Write the reason in 10 letters or more' : undefined} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving' : 'Allow for 30 days'}</button>
       <button type="button" className="text-xs text-muted hover:underline" onClick={() => { setOpen(false); setErr('') }}>Cancel</button>
       {err && <span role="alert" className="w-full text-xs text-er">{err}</span>}
     </span>
