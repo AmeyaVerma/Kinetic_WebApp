@@ -1,8 +1,23 @@
 import { supabase } from '../../lib/supabaseClient'
 
+/**
+ * One send to Zoho. When a charge has no Zoho item in the ERP's copy of Zoho's list, the list is read again from Zoho (it may have been added there just
+ * now, SQL 3230) and the invoice is sent once more. The refusal comes before anything reaches Zoho, so this can never make two invoices.
+ */
+export async function invokeZohoPush(id: string) {
+  const push = () => supabase.functions.invoke('zoho-invoice', { body: { invoice_id: id, action: 'push' } })
+  const first = await push()
+  if (!first.error) return first
+  let why = ''
+  try { why = String((await (first.error as unknown as { context?: Response }).context?.clone().json())?.error ?? '') } catch { /* no reason given */ }
+  if (!/have no Zoho item yet/.test(why)) return first
+  const { error } = await supabase.functions.invoke('zoho-items', { body: {} })
+  return error ? first : push()
+}
+
 /** Sends one created Tax Invoice to Zoho Books through the same function as the Zoho sync page. Returns '' on success, or the reason it was refused (kept on the invoice by 0631). */
 export async function pushInvoiceToZoho(id: string): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { invoice_id: id, action: 'push' } })
+  const { data, error } = await invokeZohoPush(id)
   let text = ''
   if (error) {
     text = error.message
