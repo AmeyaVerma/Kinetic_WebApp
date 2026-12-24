@@ -5,6 +5,8 @@ import { containerShort } from '../../../lib/containerLabel'
 import { fmtDate } from '../../../lib/dates'
 import { amountIn } from '../shared'
 import { Button } from '../../ui/Button'
+import { useAuthStore } from '../../../store/useAuthStore'
+import { companyKindOf } from '../../../lib/companyKind'
 import { payRpc } from '../../../lib/payRpc'
 import { PayReason } from '../../invoicing/PayReason'
 import { fitsWithTds, planOf, type OpenDoc, type RowPick } from './bankSeveral'
@@ -17,6 +19,7 @@ import { fitsWithTds, planOf, type OpenDoc, type RowPick } from './bankSeveral'
 export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onSaved }: {
   txnId: string; isAdmin: boolean; isIn: boolean; currency: string; left: number; /** an invoice ticked from the start (opened from its Paid panel) */ preTick?: string; onSaved: (text: string) => void
 }) {
+  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks') // the round-off without TDS is RKS only (SQL 3302)
   const [q, setQ] = useState('')
   const [docs, setDocs] = useState<OpenDoc[] | null>(null)
   const [kept, setKept] = useState<OpenDoc[]>([]) // ticked rows stay on the list while another name is searched
@@ -33,7 +36,7 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
   useEffect(() => { if (preTick && docs?.some((d) => d.id === preTick)) setPicks((p) => (Object.keys(p).length ? p : { [preTick]: { rate: 0 } })) }, [preTick, docs])
 
   const list = useMemo(() => { const here = new Set((docs ?? []).map((d) => d.id)); return [...kept.filter((d) => picks[d.id] && !here.has(d.id)), ...(docs ?? [])] }, [docs, kept, picks])
-  const plan = useMemo(() => planOf(list, picks, left, isIn && (currency || 'INR') === 'INR'), [list, picks, left, isIn, currency])
+  const plan = useMemo(() => planOf(list, picks, left, isIn && rks && (currency || 'INR') === 'INR'), [list, picks, left, isIn, rks, currency])
   const row = useMemo(() => new Map(plan.rows.map((r) => [r.doc.id, r])), [plan])
   const toggle = (d: OpenDoc) => { setErr(''); setAsk(''); setKept((k) => (k.some((x) => x.id === d.id) ? k : [...k, d])); setPicks((p) => { const n = { ...p }; if (n[d.id]) delete n[d.id]; else n[d.id] = { rate: 0 }; return n }) }
   const patch = (id: string, x: Partial<RowPick>) => { setErr(''); setAsk(''); setPicks((p) => ({ ...p, [id]: { ...p[id], ...x } })) }

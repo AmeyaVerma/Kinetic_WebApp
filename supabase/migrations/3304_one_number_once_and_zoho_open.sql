@@ -29,7 +29,7 @@ returns table (invoice_id uuid, number text, party text, invoice_date date, tota
 language plpgsql stable security definer set search_path to 'public' as $$
 declare v_t uuid := public.auth_tenant_id();
 begin
-  if v_t is null or not public.acc_gate('acc.zoho.view', false) then raise exception 'You do not have access to the Zoho list.' using errcode = 'insufficient_privilege'; end if;
+  if v_t is null or not public._rks_tenant(v_t) or not public.acc_gate('acc.zoho.view', false) then raise exception 'You do not have access to the Zoho list.' using errcode = 'insufficient_privilege'; end if;
   return query
   select i.id, coalesce(nullif(i.erp_ref, ''), i.invoice_no)::text, coalesce(i.party_name, '')::text, i.invoice_date, coalesce(i.grand_total, i.total_inr, 0), coalesce(nullif(i.currency, ''), 'INR')::text,
          r.on_, r.refs, d.status::text, d.balance, round(d.balance * coalesce(nullif(d.exchange_rate, 0), 1), 2), s.ref::text, d.changed_at

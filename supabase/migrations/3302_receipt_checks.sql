@@ -1,6 +1,6 @@
 -- 3302 (F5, F8, F9, F69, F135). Checks on every payment as it is recorded, whichever screen it comes from (one trigger on invoice_receipts):
 --  F5   TDS must fit a real rate (0.1, 1, 2 or 10% of the taxable amount, plus one rupee of round-off). More needs an admin and a reason. RKS and Kinetic.
---  F69  a gap of up to one rupee settles the invoice even with no TDS; it is kept in round_off, never as TDS. RKS and Kinetic, INR only.
+--  F69  a gap of up to one rupee settles the invoice even with no TDS; it is kept in round_off, never as TDS. RKS, INR only.
 --  F8   the bank line's payer is not the invoice's customer: a reason is asked and kept (a sister company or a CHA may pay). RKS.
 --  F9   a payment typed by hand: its UTR is looked up in the bank feed, and all payments on that transfer may not add up to more than the bank shows. Nothing
 --       is linked by itself. RKS.
@@ -45,8 +45,10 @@ $$;
 -- does the bank line name this customer?
 create or replace function public._payer_is(p_payee text, p_description text, p_party text) returns boolean language sql immutable set search_path to 'public' as $$
   select case when public._bank_norm(p_party) = '' then false
-    when public._bank_name_key(p_party) is not null then position(' ' || public._bank_name_key(p_party) || ' ' in ' ' || upper(regexp_replace(coalesce(p_payee, '') || ' ' || coalesce(p_description, ''), '[^A-Za-z]', ' ', 'g')) || ' ') > 0
-    else position(left(public._bank_norm(p_party), 8) in public._bank_norm(p_payee) || ' ' || public._bank_norm(p_description)) > 0 end
+    when public._bank_name_key(p_party) is null then position(left(public._bank_norm(p_party), 8) in public._bank_norm(p_payee) || ' ' || public._bank_norm(p_description)) > 0
+    else position(' ' || public._bank_name_key(p_party) || ' ' in ' ' || upper(regexp_replace(coalesce(p_payee, '') || ' ' || coalesce(p_description, ''), '[^A-Za-z]', ' ', 'g')) || ' ') > 0
+      -- the bank sometimes writes the name with no spaces (WORLDCARGO)
+      or (position(public._bank_name_key(p_party) in left(public._bank_norm(p_party), 8)) > 0 and position(left(public._bank_norm(p_party), 8) in public._bank_norm(p_payee) || ' ' || public._bank_norm(p_description)) > 0) end
 $$;
 -- TDS on this payment fits a real rate: on the whole invoice (with what was cut before), or on this payment's own share
 create or replace function public._tds_fits(p_taxable numeric, p_total numeric, p_before numeric, p_cash numeric, p_tds numeric) returns boolean language sql immutable set search_path to 'public' as $$
@@ -60,6 +62,7 @@ revoke all on function public._utr_on_line(text, text, text), public._bank_line_
 create or replace function public.check_receipt() returns trigger language plpgsql security definer set search_path to 'public' as $$
 declare i public.invoices%rowtype; t public.zoho_bank_txns; v_why text := nullif(left(trim(coalesce(current_setting('app.pay_reason', true), '')), 200), ''); v_adm boolean := auth.uid() is null or public.is_admin();
         v_txn text := nullif(current_setting('app.bank_txn', true), ''); v_before numeric; v_gap numeric; v_total numeric; v_used numeric; v_n int; v_nos text; m constant text := 'FM99999999990.00';
+        v_ask text := ''; v_need_adm boolean := false; -- everything that needs a reason is said at once, so one reason never covers something the person was not told
 begin
   if not public._rks_pay_rules(new.tenant_id) then return new; end if;
   select * into i from public.invoices where id = new.invoice_id;
@@ -67,31 +70,16 @@ begin
   if new.tds_amount > 0 and not coalesce(new.tds_auto, false) then
     select coalesce(sum(r.tds_amount), 0) into v_before from public.invoice_receipts r where r.invoice_id = i.id and r.voided_at is null;
     if not public._tds_fits(coalesce(i.subtotal, 0), v_total, v_before, new.amount, new.tds_amount) then
-      if not (v_adm and v_why is not null) then
-        raise exception 'TDS of % does not fit 1%%, 2%% or 10%% of the taxable amount (%).%', to_char(v_before + new.tds_amount, m), to_char(coalesce(i.subtotal, 0), m),
-          case when v_adm then '' else ' Only an admin can record it, with a reason.' end using errcode = 'restrict_violation', hint = 'admin_reason';
-      end if;
-      new.check_reason := v_why;
+      v_ask := format('TDS of %s does not fit 0.1%%, 1%%, 2%% or 10%% of the taxable amount (%s). ', to_char(v_before + new.tds_amount, m), to_char(coalesce(i.subtotal, 0), m)); v_need_adm := true;
     end if;
   end if;
   if public._rks_tenant(new.tenant_id) then
     if i.doc_kind = 'Proforma' and i.invoice_date is not null and new.received_on < i.invoice_date - 60 then
-      if not (v_adm and v_why is not null) then
-        raise exception 'The received date (%) is more than 60 days before this proforma (%). Check the date.%', to_char(new.received_on, 'DD Mon YYYY'), to_char(i.invoice_date, 'DD Mon YYYY'),
-          case when v_adm then '' else ' Only an admin can record it, with a reason.' end using errcode = 'restrict_violation', hint = 'admin_reason';
-      end if;
-      new.check_reason := v_why;
+      v_ask := v_ask || format('The received date (%s) is more than 60 days before this proforma (%s). Check the date. ', to_char(new.received_on, 'DD Mon YYYY'), to_char(i.invoice_date, 'DD Mon YYYY')); v_need_adm := true;
     end if;
     if new.amount > 0 and (v_txn is not null or new.mode <> 'Cash') then
       select * into t from public.zoho_bank_txns x where x.tenant_id = new.tenant_id and x.txn_id = coalesce(v_txn, public._bank_line_of_utr(new.tenant_id, new.reference, new.received_on)) for update;
       if t.txn_id is not null then
-        if not public._payer_is(t.payee, t.description, i.party_name) then
-          if v_why is null then
-            raise exception 'This money came from %, but the invoice is for %. Say why it is right (for example a sister company, or the CHA paid).', coalesce(nullif(t.payee, ''), nullif(left(t.description, 80), ''), 'someone the bank does not name'), coalesce(i.party_name, 'another customer')
-              using errcode = 'restrict_violation', hint = 'reason';
-          end if;
-          new.check_reason := v_why;
-        end if;
         select coalesce(sum(x.amount), 0), count(*), string_agg(x.doc_no, ', ' order by x.doc_no) into v_used, v_n, v_nos from public._bank_line_receipts(new.tenant_id, t.txn_id) x;
         -- one rupee of rounding for each invoice on the transfer
         if v_n > 0 and v_used + new.amount > t.amount + v_n + 1 then
@@ -99,12 +87,23 @@ begin
         elsif v_n = 0 and new.amount > t.amount + 1 then
           raise exception 'The bank shows only % for this transfer.', to_char(t.amount, m) using errcode = 'restrict_violation';
         end if;
+        if not public._payer_is(t.payee, t.description, i.party_name) then
+          v_ask := v_ask || format('This money came from %s, but the invoice is for %s. Say why it is right (for example a sister company, or the CHA paid). ',
+            coalesce(nullif(t.payee, ''), nullif(left(t.description, 80), ''), 'someone the bank does not name'), coalesce(i.party_name, 'another customer'));
+        end if;
       end if;
     end if;
+    if new.amount > 0 and coalesce(nullif(i.currency, ''), 'INR') = 'INR' then
+      v_gap := round(v_total - public._invoice_settled(i.id) - new.amount - new.tds_amount, 2);
+      if v_gap > 0.005 and v_gap <= 1 then new.round_off := v_gap; end if;
+    end if;
   end if;
-  if new.amount > 0 and coalesce(nullif(i.currency, ''), 'INR') = 'INR' then
-    v_gap := round(v_total - public._invoice_settled(i.id) - new.amount - new.tds_amount, 2);
-    if v_gap > 0.005 and v_gap <= 1 then new.round_off := v_gap; end if;
+  if v_ask <> '' then
+    if v_why is null or (v_need_adm and not v_adm) then
+      raise exception '%', trim(v_ask) || case when v_need_adm and not v_adm then ' Only an admin can record it, with a reason.' else '' end
+        using errcode = 'restrict_violation', hint = case when v_need_adm then 'admin_reason' else 'reason' end;
+    end if;
+    new.check_reason := v_why;
   end if;
   return new;
 end $$;
