@@ -15,8 +15,8 @@ import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
 import { useChangeClass } from '../ui/motionKit'
 import { motionOn, replay } from '../../lib/motionKit'
-import { useSimpleView } from '../../lib/simpleView'
-import { SIMPLE_NOTE_TYPES, simpleNote } from '../../lib/simplePages'
+import { useMdView, useSimpleView } from '../../lib/simpleView'
+import { MD_NOTE_TYPES, SIMPLE_NOTE_TYPES, simpleNote } from '../../lib/simplePages'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
@@ -66,6 +66,7 @@ export function RksNotifications() {
   const kind = useCompanyKind()
   const kl = kind === 'kinetic'
   const simple = useSimpleView() // the MD's bell: invoice approvals and mentions only (22 Dec)
+  const md = useMdView() // 25 Dec: at RKS also the requests that wait for an Admin (an SOA to reopen, a KYC exemption), a container past its last day, and an SOA reopened
   const [notes, setNotes] = useState<Note[]>([])
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -127,7 +128,7 @@ export function RksNotifications() {
   const isMoneyNote = (n: Note) => MONEY_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')) || /[₹$€]\s?\d/.test(`${n.title} ${n.body ?? ''}`)
   // page errors are an Admin-only System item, and they are written in plain words (no stack or file names)
   const plain = (n: Note): Note => (n.type !== 'page_error' ? tidyDecided(n) : { ...n, title: 'A page had a problem', body: `${(n.title || '').replace(/^.*?:\s*/, '').slice(0, 90)}${n.body ? ` · ${n.body.split('\n')[0].slice(0, 80)}` : ''}`.trim() || 'Something went wrong on a page.' })
-  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (!simple || simpleNote(n)) && (isAdmin || !isMoneyNote(n) || (finance && n.type === 'tds_form16a')) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (!simple || simpleNote(n, md)) && (isAdmin || !isMoneyNote(n) || (finance && n.type === 'tds_form16a')) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
   const inFilter = (n: Note) => nf === '' ? true : nf === 'work' ? ['work_assigned', 'request_decided', 'work_due_soon', 'work_overdue', 'step_confirm'].includes(n.type)
     : nf === 'cutoffs' ? n.type === 'cutoff_near' : nf === 'alerts' ? n.id.startsWith('al-') : nf === 'money' ? isMoneyNote(n) : n.type === 'page_error'
@@ -142,7 +143,7 @@ export function RksNotifications() {
   const NEVER = /edit|tick|receipt|comment|test/i
   const forMe = useApprovalsForMe()
   // K8: the same one count as the sidebar and Home (Kinetic: only what this person may decide; RKS: unchanged)
-  const pendingApprovals = isAdmin && !simple ? forMe : []
+  const pendingApprovals = isAdmin && (!simple || md) ? forMe : []
   // F2: a credit or debit note waiting for approval is raised as an approval_waiting notice; it shows in Needs you for Admin.
   const isNoteWait = (n: { type: string; body: string | null }) => n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')
   // staff sweep 12 Dec: an approved request is news, not something to do, so only a rejected one (to redo) counts in "need you"
@@ -177,7 +178,7 @@ export function RksNotifications() {
     let ask = supabase.from('notifications').select('*')
     if (company) ask = ask.eq('tenant_id', company)
     // simple view: ask for its own kinds, or the newest 40 of every kind could leave no invoice among them
-    if (simple) ask = ask.in('type', SIMPLE_NOTE_TYPES)
+    if (simple) ask = ask.in('type', md ? [...SIMPLE_NOTE_TYPES, ...MD_NOTE_TYPES] : SIMPLE_NOTE_TYPES)
     const [{ data }, { data: pf }] = await Promise.all([
       ask.order('created_at', { ascending: false }).limit(40),
       supabase.from('notification_prefs').select('type, enabled, email_enabled'),
@@ -186,7 +187,7 @@ export function RksNotifications() {
     const cut = Date.now() - 30 * 86400000
     setNotes(((data as Note[]) ?? []).filter((n) => !n.read_at || new Date(n.read_at).getTime() >= cut))
     setPrefs(new Map(((pf as { type: string; enabled: boolean; email_enabled: boolean }[]) ?? []).map((p) => [p.type, { enabled: p.enabled, email: p.email_enabled }])))
-  }, [company, simple])
+  }, [company, simple, md])
   useEffect(() => { const t = setTimeout(() => void load(), 800); return () => clearTimeout(t) }, [load])
   // bug 32: a screen that closes work (Done or Cancelled) asks the bell to reload, so "need you" drops at once
   useEffect(() => {
@@ -209,7 +210,7 @@ export function RksNotifications() {
         setFresh((cur) => new Set(cur).add(n.id))
         setTimeout(() => setFresh((cur) => { const next = new Set(cur); next.delete(n.id); return next }), 1500)
       }
-      if (simple && !simpleNote(n)) return
+      if (simple && !simpleNote(n, md)) return
       setToasts((cur) => [n, ...cur].slice(0, 3))
       setRing(true); setTimeout(() => setRing(false), 900)
       setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
@@ -220,7 +221,7 @@ export function RksNotifications() {
       setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur.map((x) => (x.id === n.id ? { ...x, ...n } : x)) : cur))
     }).subscribe()
     return () => { void supabase.removeChannel(ch) }
-  }, [user?.id, fetchApprovals, company, simple])
+  }, [user?.id, fetchApprovals, company, simple, md])
 
   // closes on Escape and when the page changes
   useEffect(() => { setOpen(false) }, [pathname])

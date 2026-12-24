@@ -25,7 +25,6 @@ import {
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
 import type { CompanyKind } from '../../lib/company'
-import { simplePageOpen } from '../../lib/simplePages'
 
 export interface NavItem {
   label: string
@@ -88,9 +87,9 @@ export const NAV_ITEMS: NavItem[] = [
 ]
 
 /**
- * Simple view (Siddharth, 22 Dec; lib/simpleView.ts), RKS only: the main row reads Home, Bookings, MNR, Invoicing, Reports. Invoicing takes
- * Inbox's place and Reports comes out of the Control menu, because those are what the MD opens. Of the rest only Finance stays: staff pages
- * are off (lib/simplePages.ts). Takes the items already allowed for the person, so it can never add one they may not open.
+ * Simple view (Siddharth, 22 Dec; lib/simpleView.ts), RKS only: the main row reads Home, Company report, Bookings, MNR, Invoicing, SOA (mockup 1,
+ * 25 Dec). Finance, Reports and Customer summary sit inside Company report (MdReportsRow), so the menu always fits; staff pages are off
+ * (lib/simplePages.ts). Takes the items already allowed for the person, so it can never add one they may not open.
  *
  * His Invoicing is the invoices sent to him for approval ("he should get the invoices once approved by me"): the Invoice approvals page
  * when the app has it. Without that page, Invoicing opens the full page.
@@ -100,11 +99,8 @@ const APPROVALS = '/invoice-approvals'
 export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
 export function simpleNav(items: NavItem[]): NavItem[] {
   const invoicing = simpleInvoicingPath(items)
-  const main = ['/home', '/company', '/freight', '/mnr-tracking', invoicing, '/reports', '/customer-summary']
-  return items.filter((i) => simplePageOpen(i.path, invoicing)).map((i) => {
-    const at = main.indexOf(i.path)
-    return at < 0 ? i : { ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: at }
-  })
+  const main = ['/home', '/company', '/freight', '/mnr-tracking', invoicing, '/soa']
+  return items.filter((i) => main.includes(i.path)).map((i) => ({ ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: main.indexOf(i.path) }))
 }
 
 /** KR2: is a menu item shown for this company? */

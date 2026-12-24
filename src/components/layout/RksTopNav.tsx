@@ -19,7 +19,9 @@ import { openReportProblem } from '../ui/ReportProblem'
 import { useExit } from '../ui/motionKit'
 import { inMenuLayer, useMenuSpot } from './useMenuSpot'
 import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprovals'
-import { useSimpleBookings, useSimpleView } from '../../lib/simpleView'
+import { useMdView, useSimpleBookings, useSimpleView } from '../../lib/simpleView'
+import { mdReportOf } from '../../lib/simplePages'
+import { slideTo, useMoreHint } from '../../lib/slideRow'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
 type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
@@ -164,6 +166,12 @@ export function RksTopNav() {
   // the simple view keeps Invoicing (his approvals) on the main row, so its number shows there
   const toApprove = useInvoiceApprovalCount()
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
+  // the MD view (F159): on a phone the menu row fades where more is hidden and the open item slides into view. Customer summary, Reports and
+  // Finance belong to Company report there, so it stays lit on them.
+  const md = useMdView()
+  useMoreHint(navRef, pathname, md)
+  useLayoutEffect(() => { if (md) slideTo(navRef.current, '.is-active') }, [md, pathname, navRef])
+  const mdOn = md && mdReportOf(pathname) ? '/company' : null
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
     ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: !['finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
     : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
@@ -176,10 +184,10 @@ export function RksTopNav() {
         <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>
-      <nav ref={navRef} aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
+      <nav ref={navRef} aria-label="Main" className={`rks-mainnav ${md ? 'md-slide' : ''}`} data-testid="rks-mainnav">
         {kind === 'kinetic' && <span ref={pill} aria-hidden="true" className="kl-nav-pill" />}
         {groups.map((g) => (g.inline || !g.title || g.items.length === 1)
-          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
+          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : mdOn === i.path || isActive) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
       </nav>
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}

@@ -16,7 +16,8 @@ import { noteLocation } from '../../lib/arrival'
 import { trackEntry } from '../../lib/backState'
 import { useBackScroll } from '../../lib/backScroll'
 import { NAV_ITEMS, KL_NAV, klActivePath, simpleInvoicingPath } from './nav'
-import { useSimpleView } from '../../lib/simpleView'
+import { useMdView, useSimpleView } from '../../lib/simpleView'
+import { MdReportsRow } from './MdReportsRow'
 import { simpleRedirect } from '../../lib/simplePages'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
@@ -155,7 +156,8 @@ export function Layout() {
 
   // simple view (22 Dec, lib/simplePages.ts): an old link to a staff page opens the nearest page the person keeps
   const simple = useSimpleView()
-  const elsewhere = simple ? simpleRedirect(pathname, simpleInvoicingPath()) : null
+  const md = useMdView()
+  const elsewhere = simple ? simpleRedirect(pathname, simpleInvoicingPath(), md) : null
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const maint = useMaintenance(true)
@@ -203,6 +205,7 @@ export function Layout() {
                 You don't have access to {bounced}, so you're on your home page instead. Ask an Admin for the tick if you need it.
               </div>
             )}
+            {md && <MdReportsRow />}
             <div key={pathname} className="page-in">
               <Suspense fallback={<PageLoading />}>{elsewhere ? <Navigate to={elsewhere} replace /> : <Outlet />}</Suspense>
             </div>
