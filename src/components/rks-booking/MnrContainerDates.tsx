@@ -10,7 +10,6 @@ import { DateInput } from '../ui/DateInput'
 import { useMnrDates, val } from './useMnrDates'
 import { bkDate, todayIst } from './ui'
 import { CLOSED_DATES_NOTE } from '../../lib/bookingLock'
-import { applyAll } from '../../lib/applyAll'
 
 /**
  * RKS container dates on the MNR booking page, as in mockup 7 (Siddharth, 24 Dec): tick containers and set one date on all of them, or paste the CFS gate
