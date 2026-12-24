@@ -81,6 +81,8 @@ export interface OpsBooking {
   consignee: string
   /** Which lifecycle list the booking follows: true = its mode's own list, false = the old list for every mode, null = not read. */
   lcV3: boolean | null
+  /** An import whose every container has its Empty return date in (Siddharth, 24 Dec): it is finished for the customer, so the Customer sheet leaves it out. */
+  emptiesBack?: boolean
   /** M6 40/53/152: the database stage (rks_booking_stages, migration 0800). Null until 0800 is applied; screens then use their old rule. */
   engine: OpsEngine | null
   /** The booking party (the customer: one field on the booking) by its Parties id, and the name the Parties master gives it. */
@@ -103,6 +105,7 @@ export interface OpsEngine {
 const s = (v: unknown): string => (v == null ? '' : String(v))
 
 import { readAll } from '../../lib/readAll'
+import { allEmptiesBack } from '../../lib/emptyOffload'
 export { readAll }
 
 function toBooking(r: Record<string, unknown>): OpsBooking {
@@ -173,9 +176,10 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
   const contRead = (cols: string) => readAll((from, to) => supabase.from('ff_containers').select(cols).order('id').range(from, to))
-  const [contFirst, stages] = await Promise.all([contRead('ff_shipment_id, container_no, size_type'), loadStages()])
+  const [contFirst, stages] = await Promise.all([contRead('ff_shipment_id, container_no, size_type, empty_dropoff_on'), loadStages()])
   let cont = contFirst
   if (cont.error) cont = await contRead('ff_shipment_id, container_no')
+  const back = new Map<string, number>()
   // M6 40/53/152: one read of the database stage for every booking. Before 0800 the read fails and every row keeps engine: null.
   for (const b of rows) {
     const e = stages.get(b.id)
@@ -186,7 +190,8 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   }
   const byId = new Map<string, string[]>()
   const typesById = new Map<string, (string | null)[]>()
-  for (const c of (cont.data as unknown as { ff_shipment_id: string; container_no: string | null; size_type?: string | null }[] | null) ?? []) {
+  for (const c of (cont.data as unknown as { ff_shipment_id: string; container_no: string | null; size_type?: string | null; empty_dropoff_on?: string | null }[] | null) ?? []) {
+    if (c.empty_dropoff_on) back.set(c.ff_shipment_id, (back.get(c.ff_shipment_id) ?? 0) + 1)
     if (!byId.has(c.ff_shipment_id)) { byId.set(c.ff_shipment_id, []); typesById.set(c.ff_shipment_id, []) }
     byId.get(c.ff_shipment_id)!.push(c.container_no || '')
     typesById.get(c.ff_shipment_id)!.push(c.size_type ?? null)
@@ -197,6 +202,8 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
     const t = teuOfBooking({ rows: (typesById.get(b.id) ?? []).map((x) => ({ t: x ?? '', n: 1 })), count: raw?.count, size: raw?.size, type: raw?.type })
     b.teu = t.teu; b.unsized = t.unsized
     if (list) {
+      // every container entered is back, and none of the booked ones is still missing from the list
+      b.emptiesBack = b.type === 'Import' && allEmptiesBack(back.get(b.id) ?? 0, list.length, b.containers)
       b.containerNos = list.filter(Boolean); b.containers = list.length || b.containers
       b.sizeType = containerBreakdown({ count: b.containers, types: groupTypes(typesById.get(b.id) ?? []), size: raw?.size, type: raw?.type })
     }

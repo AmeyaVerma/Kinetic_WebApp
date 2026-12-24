@@ -1,7 +1,9 @@
 // Empty offloading status (Siddharth, 23 Dec): the three rows of his sheet, from container dates.
 import assert from 'node:assert/strict'
-import { emptyOffload, leftWords } from '../../src/lib/emptyOffload.ts'
+import { allEmptiesBack, emptyOffload, leftWords } from '../../src/lib/emptyOffload.ts'
 const today = '2026-12-23'
+// the customer sheet drops a shipment only when every booked container is back
+assert.deepEqual([[17, 17, 17], [14, 15, 15], [2, 2, 3], [0, 0, 1]].map((a) => allEmptiesBack(...a)), [true, false, false, false])
 const mk = (id, n, back, o = {}) => Array.from({ length: n }, (_, i) => ({ ff_id: id, ref: id, booking_type: 'Import', customer: 'C', line_name: 'MSC', pod: 'Nhava Sheva', fpod: 'Nhava Sheva', container_id: `${id}${i}`, size_type: '20GP',
   port_in_on: '2026-12-12', empty_return_on: i < back ? '2026-12-20' : null, free_ends_on: '2026-12-29', eta: '2026-12-12', ...o }))
 const r = emptyOffload([...mk('c', 12, 0), ...mk('a', 15, 14, { fpod: 'ICD TUMB', free_ends_on: '2026-12-23' }), ...mk('b', 13, 3, { line_name: 'TNS', fpod: null, free_ends_on: '2026-12-25' }),

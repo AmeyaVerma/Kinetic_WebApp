@@ -58,3 +58,6 @@ export function emptyOffload(boxes: MnrBox[], today: string): Offload {
 }
 export const leftWords = (left: number | null): string =>
   left === null ? 'Free days not set' : left < 0 ? `${-left} day${left === -1 ? '' : 's'} over` : left === 0 ? 'Today' : `${left} day${left === 1 ? '' : 's'} left`
+
+/** `entered`: containers on the booking; `booked`: the number booked, which can be more while some numbers are still to come. */
+export const allEmptiesBack = (back: number, entered: number, booked: number): boolean => entered > 0 && back >= entered && entered >= booked
