@@ -102,7 +102,7 @@ language sql stable security definer set search_path to 'public' as $$
   union all
   select 'eta_blank', b.id, '', b.ref, 'No ETA, sailed ' || public._day(b.sailed_on), null, '/freight/' || b.id || '?tab=shipment', '' from b where b.sailed_on < p_day and b.eta is null
   union all
-  select 'terms_blank', b.id, '', b.ref, 'Collect or Prepaid is not chosen for the MBL', null, '/freight/' || b.id || '?tab=shipment', '' from b where b.sailed_on < p_day and nullif(btrim(b.mbl_freight_terms), '') is null
+  select 'terms_blank', b.id, '', b.ref, 'MBL terms are blank', null, '/freight/' || b.id || '?tab=shipment', '' from b where b.sailed_on < p_day and nullif(btrim(b.mbl_freight_terms), '') is null
   union all
   select 'do_file', b.id, '', b.ref, 'DO received is ticked (' || public._day(k.d) || '), but no DO is uploaded', null, '/freight/' || b.id || '?tab=documents', ''
     from b join k on k.fid = b.id and k.code = 'imp_do_received' where not exists (select 1 from public.ff_doc_files f where f.ff_shipment_id = b.id and f.slot = 'DO' and f.deleted_at is null and f.prev_use_id is null)
@@ -165,7 +165,7 @@ language sql stable security definer set search_path to 'public' as $$
      and left(upper(regexp_replace(coalesce(x.description, ''), '\s', '', 'g')), 30) = left(upper(regexp_replace(coalesce(a.description, ''), '\s', '', 'g')), 30) and coalesce(a.description, '') ~ '[0-9]{3}' and (x.date > a.date or x.txn_id > a.txn_id)),
   arrived as (select b.* from b where b.btype = 'Import' and coalesce(b.arrived_on, b.eta) <= p_day - 4),
   lined as (select b.id, public._rks_line_invoice_missing(b.id) miss from arrived b where coalesce(b.arrived_on, b.eta) <= p_day - 7 and exists (select 1 from i where i.ff_shipment_id = b.id and i.doc_kind = 'Tax Invoice' and i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft')))
-  select 'paid_open_zoho', i.id, '', i.no, 'Paid here, but ' || case when z.balance >= z.total then 'fully' else 'still' end || ' open in Zoho: ' || public._rks_chk_money(z.balance, z.currency), null, i.lnk, ''
+  select 'paid_open_zoho', i.id, '', i.no, public._rks_chk_money(z.balance, z.currency) || case when z.balance >= z.total then ', the whole invoice,' else '' end || ' is open in Zoho', null, i.lnk, ''
     from i join z on z.balance >= 1 and lower(z.status) <> 'paid' and (z.zoho_id = i.zoho_invoice_id or (i.zoho_invoice_id is null and upper(btrim(z.number)) = upper(btrim(i.no))))
    where i.deleted_at is null and i.doc_kind in ('Tax Invoice', 'Debit Note') and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft')
      and (i.status = 'Paid' or (public._invoice_balance(i.id) <= 0.005 and exists (select 1 from public.invoice_receipts r where r.invoice_id = i.id and r.voided_at is null)))
@@ -178,7 +178,7 @@ language sql stable security definer set search_path to 'public' as $$
   union all
   select 'bank_twice', null, w.txn_id, coalesce(nullif(w.payee, ''), 'Bank line'), public._rks_chk_money(w.amount, w.currency) || ' is in the bank feed twice with the same bank text, ' || public._day(w.d1) || ' and ' || public._day(w.d2), null, '/finance/bank', '' from twin w
   union all
-  select 'paid_step', b.id, '', b.ref, 'The booking shows Payment received, but ' || o.nos || case when o.n = 1 then ' is' else ' are' end || ' not paid', null, '/freight/' || b.id || '?tab=lifecycle', o.nos
+  select 'paid_step', b.id, '', b.ref, o.nos || case when o.n = 1 then ' is' else ' are' end || ' not paid', null, '/freight/' || b.id || '?tab=lifecycle', o.nos
     from b join owed o on o.fid = b.id where exists (select 1 from public.ff_lifecycle_ticks t join public.lifecycle_steps l on l.id = t.step_id where t.ff_shipment_id = b.id and t.unticked_at is null and not coalesce(t.skipped, false) and l.code in ('imp_payment', 'exp_payment'))
   union all
   -- only invoices that began as a proforma here: the old invoices entered again in December keep their real dates
@@ -199,10 +199,10 @@ language sql stable security definer set search_path to 'public' as $$
          || coalesce('. Typed by hand from it: ' || (select string_agg(r.doc_no, ', ' order by r.doc_no) from public._bank_line_receipts(p_tenant, t.txn_id) r where r.by_hand), ''), null, '/finance/bank', t.lft::text
     from bank t cross join st where t.date >= st.bank_from and t.date <= p_day - 2 and t.lft >= 1 and not exists (select 1 from twin w where w.d2 = t.date and w.amount = t.amount and w.txn_id <> t.txn_id)
   union all
-  select 'proforma_not_sent', i.id, '', i.no, coalesce(i.party_name || ', ', '') || public._rks_chk_money(coalesce(i.grand_total, i.total_inr), i.currency) || ', made ' || public._day(public.rks_ist_date(i.created_at)) || ', was never sent for approval', null, i.lnk, ''
+  select 'proforma_not_sent', i.id, '', i.no, coalesce(i.party_name || ', ', '') || public._rks_chk_money(coalesce(i.grand_total, i.total_inr), i.currency) || ', made ' || public._day(public.rks_ist_date(i.created_at)) || ', not sent', null, i.lnk, ''
     from i where i.deleted_at is null and i.made_in_erp and i.doc_kind = 'Proforma' and i.status = 'Draft' and public.rks_ist_date(i.created_at) <= p_day - 3 and not exists (select 1 from public.rks_invoice_approvals a where a.invoice_id = i.id)
   union all
-  select 'no_zoho_item', i.id, x.n, i.no, 'The charge "' || x.n || '" has no Zoho item, so this cannot go to Zoho', null, i.lnk, ''
+  select 'no_zoho_item', i.id, x.n, i.no, '"' || x.n || '" cannot go to Zoho', null, i.lnk, ''
     from i join lateral (select distinct btrim(l.particulars) n from public.invoice_lines l where l.invoice_id = i.id and nullif(btrim(l.particulars), '') is not null
                           and not exists (select 1 from public.invoice_items q where q.id = l.item_id and q.zoho_item_id_rks is not null) and public._zoho_item_by_name(p_tenant, l.particulars) is null) x on true
    where i.deleted_at is null and i.made_in_erp and nullif(btrim(i.zoho_invoice_id), '') is null and i.doc_kind in ('Proforma', 'Tax Invoice') and coalesce(i.status, '') not in ('Cancelled', 'Void')
@@ -224,11 +224,11 @@ language sql stable security definer set search_path to 'public' as $$
     from b left join lateral (select count(*) n, bool_and(x.sell_rate > 0) sell, bool_and(x.buy_rate > 0) buy from public.ff_agent_rates x where x.ff_shipment_id = b.id having count(*) > 0) r on true
    where b.sailed_on < p_day and (r.n is null or not r.sell or not r.buy)
   union all
-  select 'agent_country', a.id, '', a.name, 'The agent''s country is blank, so a rebate debit note cannot be raised', null, '/agents/' || a.id, ''
+  select 'agent_country', a.id, '', a.name, 'A rebate debit note cannot be raised without it', null, '/agents/' || a.id, ''
     from public.agents a left join public.parties p on p.id = a.party_id
    where a.tenant_id = p_tenant and coalesce(nullif(btrim(a.country), ''), nullif(btrim(p.country), '')) is null and exists (select 1 from b join public.ff_shipments s on s.id = b.id where s.agent_ref = a.id)
   union all
-  select 'lut_blank', c.tenant_id, '', 'Company settings', 'The LUT number is blank, so a rebate debit note cannot be raised', null, '/settings?tab=company', '' from public.company_settings c where c.tenant_id = p_tenant and nullif(btrim(c.lut_number), '') is null
+  select 'lut_blank', c.tenant_id, '', 'Company settings', 'A rebate debit note cannot be raised without it', null, '/settings?tab=company', '' from public.company_settings c where c.tenant_id = p_tenant and nullif(btrim(c.lut_number), '') is null
   union all
   -- Monday to Friday: no rate has ever been entered on a Saturday
   select 'usd_rate', null, '', 'USD rate', 'No rate entered on ' || string_agg(to_char(g.d, 'Dy DD/MM'), ', ' order by g.d), null, '/home', string_agg(g.d::text, ',' order by g.d)
@@ -252,14 +252,14 @@ language sql stable security definer set search_path to 'public' as $$
     from p join b on b.party_id = p.id where (nullif(btrim(p.gstin), '') is null and p.gst_none_confirmed_at is null) or coalesce(nullif(btrim(p.address_line), ''), nullif(btrim(p.address_raw), '')) is null
   union all
   -- papers count as soon as staff upload them; an Admin's exemption counts too
-  select 'kyc', p.id, '', p.nm, 'KYC not complete: ' || array_to_string(g.missing, ', '), null, p.lnk, '' from p join b on b.party_id = p.id cross join lateral public.party_kyc_gate_row(p.id) g where g.status in ('Partial', 'None') and g.override_id is null
+  select 'kyc', p.id, '', p.nm, case when g.missing = '{}' then 'Papers missing' else array_to_string(g.missing, ', ') end, null, p.lnk, '' from p join b on b.party_id = p.id cross join lateral public.party_kyc_gate_row(p.id) g where g.status in ('Partial', 'None') and g.override_id is null
 $$;
 
 -- The list of checks. The order is the order on the page and in the PDF: money first.
 insert into public.rks_check_rules (sort, code, grp, dept, who, title, fix, source) values
   (10, 'paid_open_zoho', 'correct', 'Accounts', 'Sudarshan', 'Paid here, still open in Zoho', 'Enter the payment in Zoho. If the money never came, void the payment here.', 'public._rks_chk_accounts'),
   (20, 'deleted_live_zoho', 'correct', 'Accounts', 'Sudarshan', 'Deleted here, still in Zoho', 'Void it in Zoho, or restore it here.', 'public._rks_chk_accounts'),
-  (30, 'over_bank', 'correct', 'Accounts', 'Sudarshan', 'Payments add up to more than the bank received', 'Read the payment advice. TDS was probably cut: void the wrong payment and enter it again with the TDS.', 'public._rks_chk_accounts'),
+  (30, 'over_bank', 'correct', 'Accounts', 'Sudarshan', 'Payments add up to more than the bank received', 'Read the payment advice. If TDS was cut, void that payment and enter it again with the TDS.', 'public._rks_chk_accounts'),
   (40, 'bank_twice', 'correct', 'Accounts', 'Sudarshan', 'The same bank receipt twice', 'Check the bank statement, and remove the extra one in Zoho.', 'public._rks_chk_accounts'),
   (50, 'do_released_block', 'correct', 'Bookings', 'Chitra', 'DO released, but an invoice is missing or unpaid', 'Collect the payment, or an admin records why it was released.', 'public._rks_chk_bookings'),
   (60, 'do_not_marked', 'correct', 'Bookings', 'Chitra', 'Containers are out, DO not marked released', 'Tick "DO release to CHA" on the Lifecycle with the real date.', 'public._rks_chk_bookings'),
@@ -282,8 +282,8 @@ insert into public.rks_check_rules (sort, code, grp, dept, who, title, fix, sour
   (230, 'not_in_zoho', 'missing', 'Accounts', 'Sudarshan', 'Not in Zoho', 'Press Link to Zoho.', 'public._rks_chk_accounts'),
   (240, 'not_in_erp', 'missing', 'Accounts', 'Sudarshan', 'In Zoho, not in the ERP', 'Make it here with the same number, or void it in Zoho.', 'public._rks_chk_accounts'),
   (250, 'no_zoho_item', 'missing', 'Accounts', 'Sudarshan', 'Charge has no Zoho item', 'Add the item in Zoho, or pick another charge.', 'public._rks_chk_accounts'),
-  (260, 'line_invoice', 'missing', 'Accounts', 'Sudarshan', 'The lines invoice is missing', 'Upload it on the booking.', 'public._rks_chk_accounts'),
-  (270, 'line_invoice_blank', 'missing', 'Accounts', 'Sudarshan', 'Line invoice without number or amount', 'Open the bookings purchases so the file is read, or type them in.', 'public._rks_chk_accounts'),
+  (260, 'line_invoice', 'missing', 'Accounts', 'Sudarshan', 'The line''s invoice is missing', 'Upload it on the booking.', 'public._rks_chk_accounts'),
+  (270, 'line_invoice_blank', 'missing', 'Accounts', 'Sudarshan', 'Line invoice without number or amount', 'Open the booking''s purchases so the file is read, or type them in.', 'public._rks_chk_accounts'),
   (280, 'free_days', 'missing', 'Containers', 'Dhananjay', 'Free days not set, containers are here', 'Type the free days, or upload the DO.', 'public._rks_chk_containers'),
   (290, 'arrival_dates', 'missing', 'Containers', 'Dhananjay', 'ETA has passed, no Port in date', 'Enter the Port in dates, or correct the ETA.', 'public._rks_chk_containers'),
   (300, 'box_missing', 'missing', 'Containers', 'Chitra', 'Sailed without container numbers', 'Enter the container numbers.', 'public._rks_chk_containers'),
@@ -295,7 +295,7 @@ insert into public.rks_check_rules (sort, code, grp, dept, who, title, fix, sour
   (360, 'customer_blank', 'missing', 'Customers', 'Chitra', 'Customer details missing', 'Ask the customer and fill them in.', 'public._rks_chk_customers'),
   (370, 'kyc', 'missing', 'Customers', 'Chitra', 'KYC not complete', 'Upload the papers, or an admin gives an exemption.', 'public._rks_chk_customers'),
   (380, 'usd_rate', 'missing', 'Rates', 'Sudarshan', 'USD rate not entered', 'Enter the rate from the $ button.', 'public._rks_chk_admin'),
-  (390, 'agent_country', 'missing', 'Rates', 'Siddharth, Seema', 'Agents country is blank', 'Fill it on the agents page.', 'public._rks_chk_admin'),
+  (390, 'agent_country', 'missing', 'Rates', 'Siddharth, Seema', 'The agent''s country is blank', 'Fill it on the agent''s page.', 'public._rks_chk_admin'),
   (400, 'lut_blank', 'missing', 'Rates', 'Siddharth', 'LUT number is blank', 'Fill it in Company settings.', 'public._rks_chk_admin')
 on conflict (code) do update set sort = excluded.sort, grp = excluded.grp, dept = excluded.dept, who = excluded.who, title = excluded.title, fix = excluded.fix, source = excluded.source;
 update public.rks_check_rules set one_week = true where code = 'usd_rate';
