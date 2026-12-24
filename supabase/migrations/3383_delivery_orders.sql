@@ -1,12 +1,14 @@
 -- 3383 (RKS audit F187). One list of where each delivery order stands and whose turn it is: RKS sea imports from 10 days before arrival until every container
 -- is back. Only yes, no and dates; no amount and no invoice number. Everybody who may see a booking's Lifecycle may read it (Sudarshan, Chitra, Dhananjay, admins).
+-- profiles.known_as: how the office calls a colleague ("Sudarshan sir"), used in "Waiting on" and the greeting; empty means the first name.
 -- The screen works out "Waiting on" from these facts (src/lib/deliveryOrders.ts). Nothing here releases a DO: that stays the Lifecycle step with its block.
+alter table public.profiles add column if not exists known_as text;
 create or replace function public.rks_delivery_orders() returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$
 declare v_t uuid := public.auth_tenant_id(); v_day date := (now() at time zone 'Asia/Kolkata')::date; v_people jsonb; v_rows jsonb;
 begin
   if v_t is null or auth.uid() is null or not public.is_rks_tenant(v_t) or public.auth_role() in ('customer', 'agent') or not (public.is_admin() or public.can('rb.lifecycle.view')) then
     raise exception 'You cannot open the delivery orders.' using errcode = 'insufficient_privilege'; end if;
-  select jsonb_object_agg(l, jsonb_build_object('id', p.id, 'name', p.name)) into v_people
+  select jsonb_object_agg(l, jsonb_build_object('id', p.id, 'name', p.name, 'known_as', p.known_as)) into v_people
     from unnest(array['documents', 'accounts', 'containers']) l left join public.profiles p on p.id = public._work_person(v_t, l);
   with days as materialized (select x.ff_id, min(x.started_on) started, min(x.last_day) filter (where x.returned_on is null and x.started_on is not null) last_day, count(*) filter (where x.container_id is not null) n, count(x.returned_on) filter (where x.container_id is not null) back
                                from public._container_days(v_t, false) x group by 1),
@@ -42,3 +44,23 @@ begin
 end $function$;
 revoke all on function public.rks_delivery_orders() from public, anon;
 grant execute on function public.rks_delivery_orders() to authenticated;
+
+-- "Remind": tells the colleague whose turn it is, at most once a day for a booking. No task is made and nothing goes outside the office.
+create or replace function public.rks_do_remind(p_ff uuid, p_lane text) returns text language plpgsql security definer set search_path to 'public' as $function$
+declare v_t uuid := public.auth_tenant_id(); s public.ff_shipments%rowtype; v_who uuid; v_me text;
+begin
+  if v_t is null or not public.is_rks_tenant(v_t) or public.auth_role() in ('customer', 'agent') or not (public.is_admin() or public.can('rb.lifecycle.view')) then raise exception 'You cannot open the delivery orders.' using errcode = 'insufficient_privilege'; end if;
+  if p_lane not in ('documents', 'accounts', 'containers') then raise exception 'Choose who to remind.' using errcode = 'restrict_violation'; end if;
+  select * into s from public.ff_shipments where id = p_ff and tenant_id = v_t and deleted_at is null and closed_at is null;
+  if not found then raise exception 'That booking is not open.' using errcode = 'no_data_found'; end if;
+  v_who := public._work_person(v_t, p_lane);
+  if v_who is null then raise exception 'Nobody holds that job. An Admin sets it on Permissions.' using errcode = 'no_data_found'; end if;
+  if v_who = auth.uid() then raise exception 'It is your own turn.' using errcode = 'restrict_violation'; end if;
+  insert into public.ff_told (ff_shipment_id, what, told) values (p_ff, 'remind:' || p_lane || ':' || to_char(now() at time zone 'Asia/Kolkata', 'YYYYMMDD'), v_who) on conflict do nothing;
+  if not found then return 'already'; end if;
+  select name into v_me from public.profiles where id = auth.uid();
+  perform public.notify_user(v_t, v_who, 'next_move', 'Reminder: the DO of ' || s.ref || ' waits for you', coalesce(v_me, 'A colleague') || ' asked. Delivery orders shows what is needed.', '/delivery-orders');
+  return 'sent';
+end $function$;
+revoke all on function public.rks_do_remind(uuid, text) from public, anon;
+grant execute on function public.rks_do_remind(uuid, text) to authenticated;

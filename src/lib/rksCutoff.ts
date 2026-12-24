@@ -8,6 +8,15 @@ import { istDay } from './dates'
 /** The cut-off day (YYYY-MM-DD) to save: the end of that day, India time. Empty clears it. */
 export const cutoffToSave = (day: string): string | null => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T23:59:00+05:30` : null)
 
+/** SI and VGM cut-offs (audit F75) carry the line's own hour; without one the day counts to its end. */
+export const cutoffAt = (day: string, time: string): string | null => (cutoffToSave(day) ? (/^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? `${day}T${time}:00+05:30` : cutoffToSave(day)) : null)
+/** The hour of a cut-off in India time, '' when it is the end of the day. */
+export const cutoffTime = (v: string | null | undefined): string => {
+  if (!v) return ''
+  const t = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }).format(new Date(v))
+  return t === '23:59' ? '' : t
+}
+
 /** The cut-off day in India time (YYYY-MM-DD), or '' when there is none. */
 export const cutoffDay = (v: string | null | undefined): string => (v ? istDay(v) : '')
 

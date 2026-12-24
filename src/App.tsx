@@ -33,6 +33,7 @@ const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ de
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
+const DeliveryOrdersPage = lazy(() => import('./pages/rks/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
 const InvoiceApprovalsPage = lazy(() => import('./pages/rks/SimpleInvoicingPage').then((m) => ({ default: m.RksInvoiceApprovals }))) // the MD's own Invoicing on the simple view, else the approvals page
 const PortalRequestsPage = lazy(() => import('./pages/rks/PortalRequestsPage').then((m) => ({ default: m.PortalRequestsPage })))
@@ -377,6 +378,8 @@ export default function App() {
           <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
           {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />
+          {/* audit F187: where each delivery order stands and whose turn it is (RKS) */}
+          <Route path="/delivery-orders" element={kind === 'rks' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />

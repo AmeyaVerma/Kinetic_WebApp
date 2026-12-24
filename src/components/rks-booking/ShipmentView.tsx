@@ -18,7 +18,7 @@ import { useShipmentRollOver } from './useShipmentRollOver'
 import { LineBookingNoWarning } from './LineBookingNoWarning'
 import { DoValidNote } from './ContainerInfoView'
 import { DateInput } from '../ui/DateInput'
-import { cutoffDay, cutoffToSave } from '../../lib/rksCutoff'
+import { cutoffAt, cutoffDay, cutoffTime, cutoffToSave } from '../../lib/rksCutoff'
 import { CutoffWarning } from './CutoffWarning'
 
 const MODES = ['Sea FCL', 'Sea LCL', 'Air']
@@ -88,6 +88,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           {sea && <MasterF label="Line" master="line" nameKey="lineName" idKey="lineId" />}
           {sea && <VesselVoyageF />}
           {sea && exp && <CutoffF />}
+          {sea && exp && rksCo && <LineCutoffF field="plannedSiCutoff" label="SI cut-off" />}
+          {sea && exp && rksCo && <LineCutoffF field="plannedVgmCutoff" label="VGM cut-off" />}
           {sea && (
             <VesselOrder
               shipment={f}
@@ -226,6 +228,25 @@ function CutoffF() {
       <p className="bk-label mb-1">Gate-in cut-off</p>
       <DateInput aria-label="Gate-in cut-off" value={day} onChange={(v) => c.set({ plannedCyCutoff: cutoffToSave(v) ?? '' })} />
       <p className="bk-caption mt-0.5">A warning shows if a container is not gated in by this date.</p>
+    </div>
+  )
+}
+
+/** Audit F75 (RKS exports): the line's SI and VGM cut-off, day and hour. The bell reminds 48 and 24 hours before, until the step is ticked (SQL 3381). */
+function LineCutoffF({ field, label }: { field: 'plannedSiCutoff' | 'plannedVgmCutoff'; label: string }) {
+  const c = useRksEdit()
+  const v = c.val(field) as string | undefined
+  const day = cutoffDay(v), time = cutoffTime(v)
+  if (!c.editing) return <FieldPill label={label} value={day ? `${bkDate(day)}${time ? `, ${time}` : ''}` : ''} />
+  const save = (d: string, t: string) => c.set({ [field]: cutoffAt(d, t) ?? '' })
+  return (
+    <div>
+      <p className="bk-label mb-1">{label}</p>
+      <div className="flex gap-2">
+        <DateInput className="min-w-0 flex-1" aria-label={`${label}, day`} value={day} onChange={(d) => save(d, time)} />
+        <input type="time" aria-label={`${label}, hour`} disabled={!day} className="w-24 rounded-input border border-border bg-surface px-2 py-2 text-[13px] text-text disabled:opacity-50" value={time} onChange={(e) => save(day, e.target.value)} />
+      </div>
+      <p className="bk-caption mt-0.5">A reminder comes 48 and 24 hours before.</p>
     </div>
   )
 }

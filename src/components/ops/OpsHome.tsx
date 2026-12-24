@@ -24,6 +24,7 @@ import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
 import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
 import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
 import { useHomeCards, type HomeCards } from './homeCards'
+import { StaffWorkHome } from './StaffWorkHome'
 import { useSimpleBookings } from '../../lib/simpleView'
 
 /**
@@ -97,7 +98,8 @@ export function OpsHome({ kl }: { kl?: KlHomeParts } = {}) {
   // (Chitra: all but Money; Sudarshan: Money, freight invoices, Zoho; Dhananjay: containers, the week, ICD pendency).
   if (admin) return <AdminHome cards={cards} />
   if (rksCo && !cards.loaded) return null
-  return rksCo && cards.any ? <AdminHome cards={cards} /> : <StaffHome />
+  // audit F167 (mockup 3): RKS staff open on one list of their own work; the card Home stays for Admins and the MD view
+  return rksCo && cards.any ? <StaffWorkHome cards={cards} /> : <StaffHome />
 }
 
 /* ── shared pieces ───────────────────────────────────────── */

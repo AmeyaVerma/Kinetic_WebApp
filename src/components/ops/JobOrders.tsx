@@ -72,7 +72,7 @@ export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | n
   return (
     <Card className={className}
       title={<span className="inline-flex items-center gap-2">Job orders to be sent{rows && rows.length > 0 && <span className={`rkc-pill rkc-pill-${overdue ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={<span className="text-xs text-text-muted">Due {JOB_ORDER_LEAD_DAYS} days before ETA at POD · CFS bookings</span>}>
+      right={<span className="text-xs text-text-muted">Due {JOB_ORDER_LEAD_DAYS} days before ETA at POD</span>}>
       <div className="rkc-pad" data-testid="job-orders">
         {!shown ? (
           <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
@@ -96,6 +96,7 @@ export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | n
             ))}
           </ul>
         )}
+        <p className="rkc-note" data-testid="job-orders-icd">CFS bookings only. A booking going on to an ICD needs no job order.</p>
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
             <NoEtaNote ships={data?.noEtaShips} one="CFS import" />{' '}
@@ -119,7 +120,7 @@ export function JobOrdersHero({ data }: { data: JobOrdersDue | null | undefined 
         <span className="bkj-big">{rows ? rows.length : '–'}</span>
         <span className={`bkj-sub${overdue ? ' bkj-sub-warn' : ''}`}>
           {!rows ? '' : !rows.length ? 'Nothing due' : overdue ? `${overdue} overdue` : 'Due today'}
-          <br />Due {JOB_ORDER_LEAD_DAYS} days before ETA · CFS only
+          <br />Due {JOB_ORDER_LEAD_DAYS} days before ETA · none for ICD bookings
         </span>
       </div>
       {rows && rows.length > 0 && (

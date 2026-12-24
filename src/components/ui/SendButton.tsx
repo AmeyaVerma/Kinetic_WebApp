@@ -8,7 +8,7 @@ import { systemCheckLine, type CheckLine } from '../../lib/systemCheck'
 
 /**
  * E1.7: a Send button for any document. Contacts are pre-filled, a template is filled in, the PDF is named as the attachment, and every use is logged.
- * A person always presses Send. Email is OFF until the sender is set: the button then says "Email not set up yet". WhatsApp only opens WhatsApp with the message.
+ * A person always presses Send. Email is OFF until the sender is set: until then nothing about email shows (audit F74). WhatsApp only opens WhatsApp with the message.
  */
 export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf, systemCheck }: {
   kind: string; refNo: string; company: string; customer?: string | null; email?: string | null; phone?: string | null
@@ -16,7 +16,8 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   /** Change 8 (RKS invoices): end the message with "Approved by system" when the document passed its system check (SQL 1580). */
   systemCheck?: boolean
 }) {
-  const t = sendTemplate(kind, refNo, company, customer)
+  const hasPdf = kind !== 'Booking'
+  const t = sendTemplate(kind, refNo, company, customer, hasPdf)
   const [open, setOpen] = useState(false)
   const [to, setTo] = useState(email ?? '')
   const [subject, setSubject] = useState(t.subject)
@@ -43,7 +44,7 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
     const link = whatsappLink(wa, `${subject}\n\n${body}`)
     if (!link) return setMsg('Type a WhatsApp number with the country code.')
     log('whatsapp'); window.open(link, '_blank', 'noopener')
-    setMsg('WhatsApp is open with the message. Attach the PDF there and press Send yourself.')
+    setMsg(hasPdf ? 'WhatsApp is open with the message. Attach the PDF there and press Send yourself.' : 'WhatsApp is open with the message. Press Send there yourself.')
   }
   const emailIt = () => {
     if (!EMAIL_SENDER_READY) return setMsg('Email not set up yet.')
@@ -56,18 +57,18 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
       {open && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label={`Send ${kind}`}>
           <div className="w-full max-w-lg space-y-3 rounded-card bg-surface p-5 shadow-xl">
-            <p className="text-sm font-semibold text-heading">Send {kind} {refNo}</p>
-            <label className="block text-[11px] font-semibold text-muted">To (email)<TextInput className="mt-0.5" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com" /></label>
+            <p className="text-sm font-semibold text-heading">Send {kind} {refNo}{EMAIL_SENDER_READY ? '' : ' by WhatsApp'}</p>
+            {EMAIL_SENDER_READY && <label className="block text-[11px] font-semibold text-muted">To (email)<TextInput className="mt-0.5" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com" /></label>}
             <label className="block text-[11px] font-semibold text-muted">WhatsApp number<TextInput className="mt-0.5" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="+91..." /></label>
             <label className="block text-[11px] font-semibold text-muted">Subject<TextInput className="mt-0.5" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
             <label className="block text-[11px] font-semibold text-muted">Message<Textarea className="mt-0.5" rows={6} value={body} onChange={(e) => setBody(e.target.value)} /></label>
-            <p className="text-xs text-muted">Attachment: the PDF of {kind} {refNo}. {getPdf && <button className="text-link hover:underline" onClick={() => void getPdf()}>Open the PDF</button>}</p>
+            {hasPdf && <p className="text-xs text-muted">Attach the PDF of {kind} {refNo} in WhatsApp yourself. {getPdf && <button className="text-link hover:underline" onClick={() => void getPdf()}>Open the PDF</button>}</p>}
             {check?.failed && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-accent-orange">No Approved by system line: {check.failed}</p>}
             {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Close</Button>
-              <Button size="sm" variant="secondary" onClick={openWhatsapp}>Open WhatsApp</Button>
-              <Button size="sm" disabled={!EMAIL_SENDER_READY} className="disabled:opacity-50" title={EMAIL_SENDER_READY ? '' : 'Email not set up yet'} onClick={emailIt}>{EMAIL_SENDER_READY ? 'Send email' : 'Email not set up yet'}</Button>
+              <Button size="sm" onClick={openWhatsapp}>Open WhatsApp</Button>
+              {EMAIL_SENDER_READY && <Button size="sm" variant="secondary" onClick={emailIt}>Send email</Button>}
             </div>
           </div>
         </div>

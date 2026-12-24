@@ -36,10 +36,10 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
 
   // customers, the one with most TEU first
   const customers = useMemo(() => {
-    const by = new Map<string, { key: string; name: string; teu: number }>()
+    const by = new Map<string, { key: string; name: string; teu: number; n: number; open: number }>()
     for (const b of rows ?? []) {
-      const g = by.get(b.customerKey) ?? { key: b.customerKey, name: b.customer || 'No customer', teu: 0 }
-      g.teu += b.teu; by.set(b.customerKey, g)
+      const g = by.get(b.customerKey) ?? { key: b.customerKey, name: b.customer || 'No customer', teu: 0, n: 0, open: 0 }
+      g.teu += b.teu; g.n++; if (!b.closed) g.open++; by.set(b.customerKey, g)
     }
     return [...by.values()].sort((a, b) => b.teu - a.teu || a.name.localeCompare(b.name))
   }, [rows])
@@ -55,6 +55,11 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
     return m
   }, [owed])
 
+  const owedByCustomer = useMemo(() => {
+    const m = new Map<string, Map<string, number>>()
+    for (const b of rows ?? []) { const p = pendingByRef.get(b.ref); if (!p) continue; const t = m.get(b.customerKey) ?? new Map<string, number>(); for (const [c, v] of p.by) t.set(c, (t.get(c) ?? 0) + v); m.set(b.customerKey, t) }
+    return new Map([...m].map(([k, t]) => [k, [...t]] as const))
+  }, [rows, pendingByRef])
   const sel = customers.find((c) => c.key === key)
   const mine = useMemo(() => (rows ?? []).filter((b) => b.customerKey === key).sort((a, b) => (isoDay(b.eta ?? b.etd) ?? '').localeCompare(isoDay(a.eta ?? a.etd) ?? '')), [rows, key])
   const teu = mine.reduce((n, b) => n + b.teu, 0)
@@ -79,13 +84,20 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
   return (
     <Card title="Customer summary" className={className} right={
       rows ? <select aria-label="Choose a customer" data-testid="cs-select" className="max-w-[60vw] rounded-chip border border-border bg-surface px-2.5 py-1.5 text-[13px] text-text" value={sel ? key : ''} onChange={(e) => { setKey(e.target.value); setAll(false) }}>
-        <option value="">Choose a customer</option>
+        <option value="">All customers</option>
         {customers.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
       </select> : undefined}>
       <div className="rkc-pad" data-testid="customer-summary">
         {rows === undefined ? <Skel className="h-24" />
           : rows === null ? <p className="rkc-muted m-empty">The bookings could not be read just now. Reload to try again.</p>
-          : !sel ? <p className="rkc-muted m-empty">Choose a customer to see their TEUs, lanes and bookings.</p>
+          : !sel ? <ul className="-mx-2 divide-y divide-border" data-testid="cs-all">{customers.map((c) => {
+            // audit F182 (Siddharth, 25 Dec): the page opens on every customer, the biggest first; a press opens one
+            const due = owedByCustomer.get(c.key)
+            return <li key={c.key}><button type="button" onClick={() => { setKey(c.key); setAll(false) }} className="flex min-h-12 w-full items-center justify-between gap-4 rounded-btn px-2 py-2.5 text-left hover:bg-accent-tint">
+              <span className="min-w-0"><span className="block break-words text-[14px] font-semibold text-text">{c.name}</span><span className="block text-[12.5px] text-text-muted">{plural(c.n, 'booking')}{c.open ? `, ${c.open} open` : ''}{due ? <> · <span className="text-danger">owes {due.map(([cur, v]) => money(cur, v)).join(' and ')}</span></> : ''}</span></span>
+              <span className="shrink-0 text-right text-[14px] font-semibold tabular-nums text-text">{c.teu} <span className="text-[12.5px] font-normal text-text-muted">TEU</span></span>
+            </button></li>
+          })}</ul>
           : <>
             <div className="grid grid-cols-3 gap-3">
               <div><p className="text-[12.5px] text-text-muted">TEU</p><p className="text-[26px] font-bold leading-tight tabular-nums text-text" data-testid="cs-teu">{teu}</p></div>

@@ -20,7 +20,8 @@ export const LOSS_REASONS: { key: LossReason; label: string }[] = [
 ]
 export const lossLabel = (k: string | null | undefined) => LOSS_REASONS.find((r) => r.key === k)?.label ?? ''
 
-export interface EnquiryBoxes { type: string; n: number }
+/** rate: what we quoted for one container of this type (audit F192); empty on enquiries made with one rate for all. */
+export interface EnquiryBoxes { type: string; n: number; rate?: number | null }
 
 export interface Enquiry {
   id: string
@@ -52,12 +53,15 @@ export interface Enquiry {
   decided_by_name: string | null
   created_at: string
   created_by_name: string | null
+  /** SQL 3384: when to call the customer next, and until when the quoted rate holds */
+  next_call_on?: string | null
+  valid_till?: string | null
 }
 
-const COLS = 'id, enquiry_no, enquiry_date, direction, customer_party_id, customer_name, shipper_party_id, shipper_name, containers, pol_id, pol, pod_id, pod, fpod_id, fpod, agent_id, agent_name, quoted_rate, quoted_currency, status, loss_reason, wanted_rate, loss_note, comments, booking_id, decided_at, decided_by_name, created_at, created_by_name'
+const COLS = 'id, enquiry_no, enquiry_date, direction, customer_party_id, customer_name, shipper_party_id, shipper_name, containers, pol_id, pol, pod_id, pod, fpod_id, fpod, agent_id, agent_name, quoted_rate, quoted_currency, status, loss_reason, wanted_rate, loss_note, comments, booking_id, decided_at, decided_by_name, created_at, created_by_name, next_call_on, valid_till'
 
 const tidyBoxes = (v: unknown): EnquiryBoxes[] =>
-  Array.isArray(v) ? v.map((x) => ({ type: String((x as EnquiryBoxes)?.type ?? '').trim(), n: Math.max(0, Math.floor(Number((x as EnquiryBoxes)?.n) || 0)) })).filter((x) => x.n > 0) : []
+  Array.isArray(v) ? v.map((x) => ({ type: String((x as EnquiryBoxes)?.type ?? '').trim(), n: Math.max(0, Math.floor(Number((x as EnquiryBoxes)?.n) || 0)), ...((x as EnquiryBoxes)?.rate == null ? {} : { rate: Number((x as EnquiryBoxes).rate) }) })).filter((x) => x.n > 0) : []
 
 /** Every enquiry of the active company, newest first (paged, 1000 a request). Optionally one customer's only. */
 export async function loadEnquiries(opts: { partyId?: string } = {}): Promise<Enquiry[]> {
@@ -116,13 +120,30 @@ export async function saveCapacity(partyId: string, boxes: number | null, by: st
 export function bookingDraftFrom(e: Enquiry): Record<string, unknown> {
   const pick = (id: string | null, name: string | null) => ({ id: id ?? null, name: name ?? '' })
   const cons = e.containers.flatMap((c) => Array.from({ length: Math.min(99, c.n) }, () => ({ type: c.type, no: '' })))
-  const note = [`From enquiry ${e.enquiry_no}.`, e.shipper_name ? `Shipper: ${e.shipper_name}.` : '', e.comments ?? ''].filter(Boolean).join(' ')
+  // audit F192: the quoted rate lands in Sell. A booking's rates are in USD, so a quote in another currency stays a note and is not turned into a number
+  const quoted = ratesOf(e), usd = (e.quoted_currency || 'USD') === 'USD'
+  const rates = usd ? quoted.map((r) => ({ type: r.type, sell: String(r.rate), buy: '', paid: '', rebate: '', incentive: '' })) : []
+  const note = [`From enquiry ${e.enquiry_no}.`, e.shipper_name ? `Shipper: ${e.shipper_name}.` : '', !usd && quoted.length ? `Quoted in ${e.quoted_currency}, see the enquiry.` : '', e.comments ?? ''].filter(Boolean).join(' ')
   return {
     bookingType: e.direction, mode: 'Sea FCL', customer: pick(e.customer_party_id, e.customer_name), agent: pick(e.agent_id, e.agent_name),
     loading: pick(e.pol_id, e.pol), destination: pick(e.pod_id, e.pod), fpod: pick(e.fpod_id, e.fpod),
-    cons, notes: note, enquiryId: e.id,
+    cons, rates, notes: note, enquiryId: e.id,
   }
 }
+
+/** The quoted rate of each container type: its own, else the enquiry's one rate. The first line of a type speaks for it. */
+export function ratesOf(e: Pick<Enquiry, 'containers' | 'quoted_rate'>): { type: string; rate: number }[] {
+  const out: { type: string; rate: number }[] = []
+  for (const c of e.containers) {
+    const type = c.type.trim(), rate = c.rate ?? e.quoted_rate
+    if (type && rate != null && rate > 0 && !out.some((x) => x.type === type)) out.push({ type, rate })
+  }
+  return out
+}
+/** Open enquiries whose call is due today or was missed, the longest waiting first. */
+export const callsDue = (rows: Enquiry[], today: string): Enquiry[] => rows.filter((e) => e.status === 'Open' && !!e.next_call_on && e.next_call_on <= today).sort((a, b) => a.next_call_on!.localeCompare(b.next_call_on!))
+/** Won, but nobody has made the booking yet. */
+export const wonNoBooking = (e: Pick<Enquiry, 'status' | 'booking_id'>): boolean => e.status === 'Won' && !e.booking_id
 
 /** Days between two YYYY-MM-DD dates (b - a), or null. */
 export function daysBetween(a: string, b: string): number | null {

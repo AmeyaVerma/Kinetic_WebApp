@@ -229,6 +229,7 @@ export function OpsBookings() {
   // Admin test 12 Dec: the key is rb.lifecycle.invoice_steps.view, the one ff_steps_for checks; the bare key matched nothing, so the list
   // left the 5 invoicing steps out for everyone and said "Step 1 of 22" where the booking said "Step 1 of 27".
   const access = useAccess()
+  const seesRisk = access.can('rb.at_risk.view') // audit F182: staff were offered At risk, which always came up empty for them
   const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps.view')
   const mayNew = access.can(klCo ? 'kbookings.ff_new.use' : 'bookings.new.use')
   const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
@@ -413,7 +414,7 @@ export function OpsBookings() {
         if (v === 'all' || SCOPES.includes(v as Scope)) { setView('all'); setScope(v as Scope) } else setView(v as View)
         setDocsOnly(false)
       }}>
-        {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
+        {(['all', ...SCOPES] as Scope[]).filter((k) => k !== 'risk' || seesRisk).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
         {/* Ameya's UI fixes (glass design, 20 Dec): one View picker at RKS; Arriving this week and DSR view moved here from the tab row */}
         {rksCo && <optgroup label="Lists">
           <option value="arriving">Arriving, next 15 days{rows ? ` (${counts.get('arriving') ?? 0})` : ''}</option>

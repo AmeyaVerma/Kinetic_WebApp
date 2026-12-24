@@ -4,6 +4,7 @@
 -- 2) Bell notices of RKS from before 22 Dec 2026 that were never read are marked read once: BL checks, old approvals, decided requests, deleted records,
 --    Zoho differences and page errors (140 on 25 Dec). Members joined or suspended, password resets, invoice approvals and mentions stay unread.
 -- 3) RKS mail that is Queued (126 BL check mails of 12 to 23 Dec, none ever sent) goes to Expired, so a mailbox connected later does not send it.
+-- 4) profiles.known_as (new, empty) for the three staff, as the office calls them: "Chitra ma'am", "Sudarshan sir", "Dhananjay sir".
 create table if not exists public._kept_3389 (tbl text not null, id uuid not null, was text, primary key (tbl, id));
 alter table public._kept_3389 enable row level security;
 revoke all on public._kept_3389 from public, anon, authenticated;
@@ -43,3 +44,5 @@ update public.notifications n set read_at = now() from k where n.id = k.id;
 with k as (insert into public._kept_3389 (tbl, id, was) select 'notification_outbox', o.id, o.last_error from public.notification_outbox o
   where o.tenant_id = '1aca8f16-a17c-4a99-96a9-a67302d0a430' and o.channel = 'email' and o.status = 'Queued' and o.event_type <> 'otp' on conflict do nothing returning id)
 update public.notification_outbox o set status = 'Expired', last_error = 'No email sender was connected (3389)' from k where o.id = k.id;
+update public.profiles p set known_as = v.k from (values ('0137b53c-1264-43df-82ca-938a564fc977'::uuid, 'Chitra ma''am'), ('be7d3715-3883-4584-82d2-323e96d64cc8'::uuid, 'Sudarshan sir'), ('8b16fab2-7df4-442e-adf7-4275c75bc2cd'::uuid, 'Dhananjay sir')) v(id, k)
+ where p.id = v.id and p.known_as is null;

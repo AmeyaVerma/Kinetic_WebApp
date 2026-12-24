@@ -9,7 +9,7 @@ import { StateSelect } from '../../components/ui/GeoPicker'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { forgetBrand } from '../../lib/useCompanyBrand'
-import { useRksLook } from '../../lib/company'
+import { useRksLook, useCompanyKind } from '../../lib/company'
 import { gstinProblem } from '../../lib/gstin'
 import { InvoiceIdentitySection } from '../../components/settings/InvoiceIdentitySection'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -74,7 +74,7 @@ const ASSETS: AssetSlot[] = [
     key: 'signature_path',
     greyKey: 'signature_grey_path',
     label: 'Authorised signature (with company stamp)',
-    hint: 'May be one combined image. Composited server-side after a signing PIN; never sent to a browser.',
+    hint: 'One image with the signature and the stamp. It is put on a document only after the signing PIN is entered.',
     accept: 'image/png',
     readable: false,
   },
@@ -180,6 +180,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
   const rks = useRksLook()
+  const kind = useCompanyKind()
 
   const [settings, setSettings] = useState<Settings | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -286,7 +287,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
       <Card className="space-y-4 p-4">
         <h2 className="font-display text-sm">Document artwork</h2>
         <div className="space-y-3">
-          {ASSETS.map((slot) => {
+          {ASSETS.filter((slot) => kind !== 'rks' || slot.key !== 'brand_mark_path').map((slot) => { // RKS has no side menu since 21 Dec
             const current = settings[slot.key]
             return (
               <div
@@ -306,9 +307,9 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
                     {!slot.readable && (
                       <span
                         className="inline-flex items-center gap-1 text-xs text-muted"
-                        title="Write-only: can be uploaded, never read back by any browser"
+                        title="You can replace this file, but nobody can open or download it from here"
                       >
-                        <Lock size={12} /> write-only
+                        <Lock size={12} /> kept locked
                       </span>
                     )}
                   </p>
@@ -344,7 +345,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
         </div>
         <p className="text-xs text-muted">
           PNG or JPEG, up to 5 MB. A multi-page or vector original should be
-          exported to a single image first — documents embed images, not PDFs.
+          exported to a single image first — a PDF cannot be used here.
         </p>
       </Card>
 
@@ -362,7 +363,8 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
                 {f.label}
               </span>
               <StagedTextarea
-                rows={2}
+                rows={3}
+                className="w-full px-3 py-2 text-sm"
                 value={String(settings[f.key] ?? '')}
                 label={f.label}
                 disabled={!isAdmin}

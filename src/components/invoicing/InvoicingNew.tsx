@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { fmtDate } from '../../lib/dates'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -17,6 +18,7 @@ export interface OpenInvoice { id: string | null; docType: DocType; against?: In
 /** Invoicing > + New (Siddharth, 23 Dec): a sales invoice, purchase, debit or credit note, with a booking or without one. */
 export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoice) => void; onPurchase: () => void }) {
   const access = useAccess()
+  const rks = useCompanyKind() === 'rks'
   const [menu, setMenu] = useState(false)
   const [note, setNote] = useState<'debit_note' | 'credit_note' | null>(null)
   const wrap = useRef<HTMLDivElement>(null)
@@ -30,7 +32,7 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
   const sale = access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')
   const notes = access.can('acc.invoice.credit_debit_note.use')
   const items = [
-    ...(sale ? [['sales', 'Sales Invoice', 'Starts as a proforma'], ['purchase', 'Purchase', 'Upload the vendor’s invoice']] : []),
+    ...(sale ? [['sales', rks ? 'Proforma' : 'Sales Invoice', rks ? 'Goes for approval; the tax invoice follows once it is paid' : 'Starts as a proforma'], ['purchase', 'Purchase', 'Upload the vendor’s invoice']] : []),
     ...(notes ? [['debit_note', 'Debit Note', 'Further charges against a tax invoice'], ['credit_note', 'Credit Note', 'Reduce or cancel a tax invoice']] : []),
   ] as ['sales' | 'purchase' | 'debit_note' | 'credit_note', string, string][]
   if (!items.length) return null

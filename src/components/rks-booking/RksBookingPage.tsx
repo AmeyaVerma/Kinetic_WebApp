@@ -31,6 +31,7 @@ import { useBookingSteps } from './useBookingSteps'
 import { AdminOnlyTag, Bk, BkCard, Skel, useIsAdmin } from './ui'
 import { MarkTestDialog } from './MarkTestDialog'
 import { PhaseVoyage } from './PhaseVoyage'
+import { PassToDialog, PassedHere } from './PassTo'
 import { useCompanyKind } from '../../lib/company'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
@@ -142,10 +143,14 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])
 
   const [markTest, setMarkTest] = useState(false)
+  // audit F190: pass a job on this booking to a colleague (RKS; whoever sees the Lifecycle)
+  const rksCo = useCompanyKind() === 'rks'
+  const [passing, setPassing] = useState(false)
   const reuse = useReuseBooking(f)
   const hold = useHoldBooking(f)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
+    { label: 'Pass to a colleague', run: () => setPassing(true), show: rksCo && !!f.dbId && (admin || access.can('rb.lifecycle.view')) },
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
     // final decisions 14 Dec: Reuse booking moved from the header into More
@@ -160,6 +165,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   return (
     <Bk className="space-y-4 pb-10">
+      {rksCo && f.dbId && <PassToDialog ffId={f.dbId} refNo={f.ref} open={passing} onClose={() => setPassing(false)} />}
       <MarkTestDialog shipment={f} open={markTest} onClose={() => setMarkTest(false)} />
       <BookingHeader
         shipment={f}
@@ -176,6 +182,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} />}
         </>}
         notes={<>
+          {rksCo && f.dbId && <PassedHere ffId={f.dbId} />}
           <div className="mt-2"><PreviousUse shipment={f} /></div>
           {access.loaded && !canEditBooking && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
           {(f.masterRepick?.length ?? 0) > 0 && (

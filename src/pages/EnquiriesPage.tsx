@@ -7,10 +7,11 @@ import { useIsAdmin } from '../components/finance/shared'
 import { EnquiryModal } from '../components/enquiries/EnquiryModal'
 import { useCompanyKind } from '../lib/company'
 import { loadNvoccLinks } from '../components/kinetic/klEnquiries'
-import { boxesLabel, boxesOf, laneOf, loadEnquiries, lossLabel, pct, type Enquiry, type EnquiryStatus } from '../lib/enquiries'
+import { callsDue, ratesOf, wonNoBooking, boxesLabel, boxesOf, laneOf, loadEnquiries, lossLabel, pct, type Enquiry, type EnquiryStatus } from '../lib/enquiries'
 import { MTick, useChangeClass } from '../components/ui/motionKit'
 import { motionOn } from '../lib/motionKit'
 import { useBackState } from '../lib/backState'
+import { WorkPill } from '../components/ops/WorkPills'
 
 // RKS animation 46: enquiries seen without a booking, so the list can tell which ones were just converted (kept across the trip to New booking)
 const UNLINKED_KEY = 'rks-enq-unlinked'
@@ -55,6 +56,7 @@ function EnquiriesList() {
   const [open, setOpen] = useState<Enquiry | 'new' | null>(null)
   // Change 6 at Kinetic (19 Dec): Won enquiries that became NVOCC bookings (SQL 1740; empty until it is applied)
   const kinetic = useCompanyKind() === 'kinetic'
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
   const [nvLinks, setNvLinks] = useState<Map<string, { id: string; ref: string }>>(new Map())
   const [fresh, setFresh] = useState<Set<string>>(new Set())
   useEffect(() => {
@@ -102,21 +104,35 @@ function EnquiriesList() {
   const shown = tab === 'all' ? scoped : scoped.filter((e) => e.status === tab)
   const decided = count('Won') + count('Lost')
 
+  // audit F192: whom to call today, and what was won but has no booking yet
+  const calls = useMemo(() => (kinetic ? [] : callsDue(rows ?? [], today)), [rows, kinetic, today])
+  const loose = kinetic ? 0 : (rows ?? []).filter(wonNoBooking).length
+
   const tabs: { id: Tab; label: string; n: number }[] = [
     { id: 'all', label: 'All', n: scoped.length }, { id: 'Open', label: 'Open', n: count('Open') },
     { id: 'Won', label: 'Won', n: count('Won') }, { id: 'Lost', label: 'Lost', n: count('Lost') },
   ]
 
   return (
-    <OpsPage title="Enquiries" sub="Admin only. Log each enquiry before it is a booking, then mark it Won or Lost. Lanes, loss reasons and agent lag are in Reports."
-      actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen('new')} data-testid="add-enquiry">Add enquiry</button>}>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <OpsPage title="Enquiries" sub={kinetic ? 'Admin only. Log each enquiry before it is a booking, then mark it Won or Lost. Lanes, loss reasons and agent lag are in Reports.' : 'Log each enquiry, call back on the day you set, then mark it Won or Lost.'}
+      actions={<>{!kinetic && <Link to="/freight/rate-cards" className="ops-btn min-h-10">Rate cards</Link>}{!kinetic && <Link to="/reports?view=enquiries" className="ops-btn min-h-10">Reports{decided ? ` · win rate ${pct(count('Won'), decided)}` : ''}</Link>}<button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen('new')} data-testid="add-enquiry">Add enquiry</button></>}>
+      {!kinetic && (calls.length > 0 || loose > 0) && <Card title={<span className="inline-flex items-center gap-2">Calls for today<span className="rkc-pill rkc-count">{calls.length}</span></span>}>
+        <ul className="divide-y divide-border border-t border-border" data-testid="enquiry-calls">
+          {calls.map((e) => <li key={e.id}><button type="button" onClick={() => setOpen(e)} className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-2.5 text-left hover:bg-accent-tint">
+            <span className="min-w-0"><span className="block text-[14px] font-semibold text-text">{e.customer_name}</span><span className="block text-[13px] text-text-muted">{[laneOf(e), boxesLabel(e), e.comments].filter(Boolean).join(' · ')}</span></span>
+            <span className="flex shrink-0 gap-2"><WorkPill tone={e.next_call_on! < today ? 'danger' : 'warn'}>{e.next_call_on! < today ? `Since ${fmtDay(e.next_call_on!)}` : 'Today'}</WorkPill>{e.valid_till && e.valid_till < today && <WorkPill tone="danger">Rate ended</WorkPill>}</span>
+          </button></li>)}
+          {loose > 0 && <li><button type="button" onClick={() => setTab('Won')} className="flex min-h-12 w-full items-center justify-between gap-4 px-5 py-2.5 text-left hover:bg-accent-tint"><span className="text-[14px] font-semibold text-text">Won, booking not made yet</span><WorkPill tone="danger">{loose}</WorkPill></button></li>}
+        </ul>
+      </Card>}
+      {/* audit F181: at RKS the tabs below carry these counts, so they are not shown twice */}
+      {kinetic && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {/* card review (20 Dec): each card shows its enquiries below; Win rate opens the enquiry reports */}
         <Stat label="Open" value={rows ? count('Open') : undefined} note="Not yet won or lost" onClick={() => setTab('Open')} />
         <Stat label="Won" value={rows ? count('Won') : undefined} note="Turned into a booking" onClick={() => setTab('Won')} />
         <Stat label="Lost" value={rows ? count('Lost') : undefined} note="With the reason recorded" onClick={() => setTab('Lost')} />
         <Stat label="Win rate" value={rows ? pct(count('Won'), decided) : undefined} note={rows ? `of ${decided} decided · opens the reports` : undefined} to="/reports?view=enquiries" />
-      </div>
+      </div>}
 
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 pt-2">
@@ -153,11 +169,13 @@ function EnquiriesList() {
                       <td><div className="whitespace-nowrap">{laneOf(e)}</div><div className="ops-cap">{[e.direction, e.fpod && e.fpod !== e.pod ? `FPOD ${e.fpod}` : ''].filter(Boolean).join(' · ')}</div></td>
                       <td><div className="whitespace-nowrap">{boxesLabel(e)}</div>{teu > 0 && <div className="ops-cap">{teu} TEU</div>}</td>
                       <td>{e.agent_name ?? <span className="ops-muted">—</span>}</td>
-                      <td className="whitespace-nowrap text-right tabular-nums">{money(e.quoted_rate, e.quoted_currency) || <span className="ops-muted">—</span>}</td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{(!kinetic && ratesOf(e).length > 1 ? ratesOf(e).map((r) => <div key={r.type}><span className="ops-cap">{r.type}</span> {money(r.rate, e.quoted_currency)}</div>) : money(e.quoted_rate, e.quoted_currency)) || <span className="ops-muted">—</span>}{!kinetic && e.valid_till && e.status === 'Open' && <div className={`ops-cap ${e.valid_till < today ? 'ops-danger' : ''}`}>till {fmtDay(e.valid_till)}</div>}</td>
                       <td>
                         <OutcomeChip status={e.status} />
                         {e.status === 'Lost' && <div className="ops-cap mt-0.5">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, wanted ${money(e.wanted_rate, e.quoted_currency)}` : ''}</div>}
                         {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className={`ops-link ${fresh.has(e.id) ? 'm-popin inline-flex items-center gap-1' : ''}`} to={`/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{fresh.has(e.id) && <MTick size={12} />}{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
+                        {!kinetic && wonNoBooking(e) && <div className="ops-cap ops-danger mt-0.5">booking not made</div>}
+                        {!kinetic && e.status === 'Open' && e.next_call_on && <div className={`ops-cap mt-0.5 ${e.next_call_on <= today ? 'ops-danger' : ''}`}>call {fmtDay(e.next_call_on)}</div>}
                         {e.status === 'Won' && !e.booking_id && nvLinks.get(e.id) && <div className="ops-cap mt-0.5"><Link className="ops-link" to={`/nvocc/${nvLinks.get(e.id)!.ref || nvLinks.get(e.id)!.id}`} onClick={(ev) => ev.stopPropagation()}>{nvLinks.get(e.id)!.ref}</Link></div>}
                       </td>
                     </tr>
