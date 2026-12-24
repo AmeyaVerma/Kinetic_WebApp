@@ -43,7 +43,7 @@ export function MetricCard({ label, value, sub, tone, color, loading, to, onOpen
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex min-w-0 items-center gap-2 text-[12px] font-medium text-text-2">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: dot }} aria-hidden="true" />
-          <span className="truncate">{label}</span>
+          <span className="truncate max-md:whitespace-normal">{label}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {tag}

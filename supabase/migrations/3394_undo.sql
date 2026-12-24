@@ -393,3 +393,4 @@ begin
   return v_id;
 end $function$
 ;
+drop index if exists public.notifications_link_idx;

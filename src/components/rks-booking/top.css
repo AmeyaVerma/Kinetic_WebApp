@@ -1,5 +1,6 @@
 /* The RKS booking page's top and Overview (mockup 5, RKS audit F176, F185). Colours come from the shared tokens only. */
-.bkt { padding: 14px 18px 12px; }
+/* above the tabs and cards under it, or the More menu opens behind them; below the top bar */
+.bkt { position: relative; z-index: 20; padding: 14px 18px 12px; }
 .bkt-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--bk-text); }
 .bkt-stops { display: flex; margin-top: 12px; }
 .bkt-stop { position: relative; flex: 1 1 0; min-width: 0; text-align: center; padding: 0 4px; }
@@ -24,6 +25,7 @@
 .bkt-tabs { position: relative; }
 @media (max-width: 767px) {
   .bkt { padding: 12px 14px; }
+  .bkt .bk-menu { left: 0; right: auto; }
   .bkt-title { font-size: 18px !important; }
   /* seven stops on a phone: the dots stay in one line, and only the stop that needs somebody says more */
   .bkt-stop { padding: 0 1px; }
