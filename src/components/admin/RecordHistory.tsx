@@ -11,7 +11,7 @@ import { dateTimeAt } from '../../lib/klClock'
  */
 interface Row { id: string; action: string; actor_name: string | null; actor_role: string | null; changed_at: string; old_data: Record<string, unknown> | null; new_data: Record<string, unknown> | null }
 
-const NOISE = new Set(['updated_at', 'created_at', 'id', 'tenant_id', 'version', 'saved_at', 'editing_at', 'editing_by', 'editing_name'])
+const NOISE = new Set(['updated_at', 'created_at', 'id', 'tenant_id', 'version', 'saved_at', 'editing_at', 'editing_by', 'editing_name', 'zoho_last_read_at', 'event'])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ISO_DT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 const ISO_D = /^\d{4}-\d{2}-\d{2}$/
@@ -30,7 +30,7 @@ const label = (c: string) => c.replace(/_/g, ' ').replace(/^./, (x) => x.toUpper
 
 function changes(r: Row): [string, unknown, unknown][] {
   const o = r.old_data ?? {}; const n = r.new_data ?? {}
-  if (r.action === 'INSERT') return []
+  if (r.action === 'INSERT' || (r.action !== 'UPDATE' && !r.old_data)) return []
   const all: [string, unknown, unknown][] = [...new Set([...Object.keys(o), ...Object.keys(n)])].filter((k) => !NOISE.has(k) && !/^lc_/.test(k) && !(k.endsWith('_id') && (UUID.test(String(o[k] ?? '')) || UUID.test(String(n[k] ?? '')))) && JSON.stringify(o[k]) !== JSON.stringify(n[k])).map((k) => [k, o[k], n[k]])
   return hideMoneyDiffs(all, (d) => d[0], (line) => [line, null, null])
 }
@@ -60,7 +60,9 @@ export function RecordHistory({ table, recordId }: { table: 'ff_shipments' | 'in
           const ch = changes(r)
           return (
             <li key={r.id} className="py-2">
-              <p className="text-heading"><span className="font-semibold">{r.actor_name ?? 'System'}</span>{r.actor_role ? <span className="text-muted"> ({r.actor_role})</span> : null} · {r.action === 'INSERT' ? 'created it' : r.action === 'DELETE' ? 'deleted it' : r.action === 'UPDATE' ? 'changed it' : r.action} <span className="text-muted">· {dateTimeAt(r.changed_at, () => new Date(r.changed_at).toLocaleString())}</span></p>
+              <p className="text-heading"><span className="font-semibold">{r.actor_name ?? 'By system'}</span>{r.actor_role ? <span className="text-muted"> ({r.actor_role})</span> : null} · {r.action === 'INSERT' ? 'created it' : r.action === 'DELETE' ? 'deleted it' : r.action === 'UPDATE' ? 'changed it' : r.action} <span className="text-muted">· {dateTimeAt(r.changed_at, () => new Date(r.changed_at).toLocaleString())}</span></p>
+              {/* 3411: a proforma's sending, approvals and comments; the words said with them */}
+              {!['INSERT', 'UPDATE', 'DELETE'].includes(r.action) && typeof r.new_data?.comment === 'string' && <p className="ml-3 whitespace-pre-line text-body">“{r.new_data.comment}”</p>}
               {ch.slice(0, 12).map(([k, o, n]) => (
                 <p key={k} className="ml-3 text-body"><span className="font-medium text-heading">{label(k)}:</span> <span className="text-muted line-through">{show(o)}</span> → {show(n)}</p>
               ))}

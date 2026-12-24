@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Card } from '../ui/Card'
+import { testBrowser } from '../../lib/historyWho'
 import { supabase } from '../../lib/supabaseClient'
 
 interface Row {
@@ -75,7 +76,7 @@ export function LoginHistoryTab() {
                 <td className="whitespace-nowrap px-3 py-2 text-xs">{EVENT_LABEL[r.event] ?? r.event}</td>
                 <td className="px-3 py-2 font-mono text-xs">{r.ip ?? '—'}</td>
                 <td className="max-w-xs truncate px-3 py-2 text-[11px] text-muted" title={r.user_agent ?? ''}>
-                  {r.user_agent ?? '—'}
+                  {testBrowser(r.user_agent) && <b className="font-semibold text-text">Test run · </b>}{r.user_agent ?? '—'}
                 </td>
               </tr>
             ))}
