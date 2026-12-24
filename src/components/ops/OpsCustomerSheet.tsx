@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -10,6 +10,8 @@ import { Card } from './ui'
 import { chipOf, loadPortCountries, portCountry, type OpsBooking, vesselVoyage } from './data'
 import { fmtDay, plural, todayIso } from './format'
 import { pushRecent } from './recent'
+import { latestText, latestUpdate, type UpdateBox, type UpdateTick } from '../../lib/latestUpdate'
+import { readAll } from '../../lib/readAll'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
 import { useCompanyKind } from '../../lib/company'
 import { entryGet, entrySet, isReturning } from '../../lib/backState'
@@ -34,7 +36,7 @@ const STORE = 'rks-customer-sheet-v3'
 const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'eta', dir: 'asc' } }
 
 /** Per booking, read beside the list: the line's own booking number and the customer-facing remark typed on this sheet (SQL 1160). */
-interface Extra { line: string; remark: string }
+interface Extra { line: string; remark: string; /** RKS: the latest thing that happened, in words with its date (24 Dec) */ latest?: string; latestOn?: string }
 type ExtraMap = Map<string, Extra>
 const REMARK_STORE = 'rks-customer-sheet-remarks'
 const localRemarks = (): Record<string, string> => { try { return JSON.parse(window.localStorage.getItem(REMARK_STORE) ?? '{}') as Record<string, string> } catch { return {} } }
@@ -51,6 +53,33 @@ function sheetStatus(b: OpsBooking): string {
   return k === 'transit' ? 'Sailed' : k === 'arrived' || k === 'customs' ? 'Arrived' : k === 'delivered' ? 'Delivered' : 'Booked'
 }
 
+/** Fills each booking's latest update from its lifecycle ticks and container dates. If either cannot be read, the plain status word stays: half the picture could name an old step. */
+async function readLatest(m: ExtraMap, ids: string[], rows: OpsBooking[] | undefined): Promise<void> {
+  const parts: string[][] = []
+  for (let i = 0; i < ids.length; i += 200) parts.push(ids.slice(i, i + 200))
+  const [steps, ...reads] = await Promise.all([supabase.from('lifecycle_steps').select('id, code').not('code', 'is', null),
+    ...parts.map((p) => Promise.all([
+      readAll((from, to) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id, done_on, skipped').in('ff_shipment_id', p).is('unticked_at', null).order('id').range(from, to)),
+      readAll((from, to) => supabase.from('ff_containers').select('ff_shipment_id, discharged_on, port_out_on, fpod_in_on, fpod_out_on, cfs_in_on, cfs_out_on, empty_dropoff_on, empty_pickup_on, gate_in_on').in('ff_shipment_id', p).order('id').range(from, to)),
+    ]))])
+  if (steps.error || reads.some(([t, c]) => t.error || c.error)) return
+  const code = new Map(((steps.data ?? []) as { id: string; code: string }[]).map((s) => [s.id, s.code]))
+  const ticks = new Map<string, UpdateTick[]>(), boxes = new Map<string, UpdateBox[]>()
+  for (const [t, c] of reads) {
+    for (const r of (t.data ?? []) as unknown as { ff_shipment_id: string; step_id: string; done_on: string | null; skipped: boolean | null }[]) {
+      const k = code.get(r.step_id)
+      if (k && !r.skipped) ticks.set(r.ff_shipment_id, [...(ticks.get(r.ff_shipment_id) ?? []), { code: k, on: r.done_on }])
+    }
+    for (const r of (c.data ?? []) as unknown as (UpdateBox & { ff_shipment_id: string })[]) boxes.set(r.ff_shipment_id, [...(boxes.get(r.ff_shipment_id) ?? []), r])
+  }
+  for (const b of rows ?? []) {
+    const x = m.get(b.id), u = b.type ? latestUpdate(b.type, ticks.get(b.id) ?? [], boxes.get(b.id) ?? [], b.containers, b.engine?.byDate ? b.etd : null) : null
+    if (x && u) m.set(b.id, { ...x, latest: latestText(u), latestOn: u.on ?? undefined })
+  }
+}
+
+/** the long columns wrap, so Status and Remarks stay on the screen */
+const WRAP: Partial<Record<SortKey, string>> = { party: 'ops-sheet-wrap', vessel: 'ops-sheet-wrap', fpod: 'ops-sheet-wrap', status: 'ops-sheet-wrap' }
 const PAY_STORE = 'rks-customer-sheet-payment'
 
 function colsFor(type: Kind, x?: ExtraMap, pay = false): SheetCol[] {
@@ -71,7 +100,7 @@ function colsFor(type: Kind, x?: ExtraMap, pay = false): SheetCol[] {
     { key: 'etd', header: 'ETD POL', text: (b) => (b.etd ? fmtDay(b.etd) : ''), sort: (b) => dayIso(b.etd), center: true },
     // Final decisions: "ETA POD" for both directions, since Hazira shipments show here too
     { key: 'eta', header: 'ETA POD', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => dayIso(b.eta), center: true },
-    { key: 'status', header: 'Status', text: sheetStatus, center: true },
+    { key: 'status', header: 'Status', text: (b) => x?.get(b.id)?.latest ?? sheetStatus(b), sort: (b) => x?.get(b.id)?.latestOn ?? null, center: true },
     // 1610 (RKS, Ameya 19 Dec): Paid, Pending or Not invoiced; a word only, never an amount. "Payment column" in the filters turns it off.
     ...(pay ? [{ key: 'payment' as const, header: 'Payment', text: (b: OpsBooking) => b.payStatus ?? '', center: true }] : []),
     { key: 'remark', header: 'Remarks', text: (b) => x?.get(b.id)?.remark ?? '' },
@@ -120,6 +149,9 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
   // before it is applied the read falls back to the line number alone and remarks are kept in this browser)
   const [extra, setExtra] = useState<ExtraMap | undefined>(undefined)
   const [remarkDb, setRemarkDb] = useState(true)
+  const rksCo = useCompanyKind() === 'rks'
+  const seesSteps = access.can('rb.lifecycle.view')
+  const rowsRef = useRef(rows); rowsRef.current = rows
   const ids = useMemo(() => (rows ?? []).map((b) => b.id).join(','), [rows])
   useEffect(() => {
     if (!ids) { setExtra(new Map()); return }
@@ -136,10 +168,11 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
         }
       }
       if (!withRemark) { const loc = localRemarks(); for (const [id, v] of m) v.remark = loc[id] ?? '' }
+      if (rksCo && seesSteps) await readLatest(m, list, rowsRef.current)
       if (live) { setExtra(m); setRemarkDb(withRemark) }
     })()
     return () => { live = false }
-  }, [ids])
+  }, [ids, rksCo, seesSteps])
   const canRemark = access.can('rb.shipment.use')
   const saveRemark = useCallback(async (id: string, text: string): Promise<string> => {
     const next = text.trim()
@@ -150,11 +183,10 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
       const loc = localRemarks(); if (next) loc[id] = next; else delete loc[id]
       try { window.localStorage.setItem(REMARK_STORE, JSON.stringify(loc)) } catch { /* private mode */ }
     }
-    setExtra((old) => { const m = new Map(old ?? []); m.set(id, { line: m.get(id)?.line ?? '', remark: next }); return m })
+    setExtra((old) => { const m = new Map(old ?? []); m.set(id, { line: '', ...m.get(id), remark: next }); return m })
     return ''
   }, [remarkDb])
 
-  const rksCo = useCompanyKind() === 'rks'
   const [payOn, setPayOnRaw] = useState(() => { try { return window.localStorage.getItem(PAY_STORE) !== 'off' } catch { return true } })
   const setPayOn = (v: boolean) => { setPayOnRaw(v); try { window.localStorage.setItem(PAY_STORE, v ? 'on' : 'off') } catch { /* private mode */ } }
   const cols = useMemo(() => colsFor(f.type, extra, rksCo && payOn), [f.type, extra, rksCo, payOn])
@@ -311,7 +343,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
                     {s.items.map((b) => (
                       <tr key={b.id} className="ops-click" title={`Booking ${b.ref}${b.customer ? ` · ${b.customer}` : ''}`}
                         onClick={() => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}>
-                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''} ${c.key === 'remark' && canRemark ? CELL_OPEN_CLASS : ''}`}
+                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''} ${WRAP[c.key] ?? ''} ${c.key === 'remark' && canRemark ? CELL_OPEN_CLASS : ''}`}
                           onClick={c.key === 'remark' && canRemark ? openCellEditor : undefined}>
                           {c.key === 'remark' && canRemark ? <SheetRemark id={b.id} value={c.text(b)} onSave={saveRemark} /> : c.text(b) || ''}</td>)}
                       </tr>
