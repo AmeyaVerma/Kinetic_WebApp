@@ -79,8 +79,8 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const openSheet = () => {
     try {
       window.sessionStorage.setItem('rks-dsr-pane', 'sheet')
-      const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet-v3') ?? 'null') as Record<string, unknown> | null
-      window.sessionStorage.setItem('rks-customer-sheet-v3', JSON.stringify({ ...(old ?? {}), customer: nameKey(c.displayName || c.legalName), country: '', line: '', port: '', q: '' }))
+      const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet-v4') ?? 'null') as Record<string, unknown> | null
+      window.sessionStorage.setItem('rks-customer-sheet-v4', JSON.stringify({ ...(old ?? {}), customer: nameKey(c.displayName || c.legalName), country: '', line: '', port: '', hbl: '', q: '' }))
     } catch { /* private mode: the sheet opens unfiltered */ }
     navigate('/freight?view=dsr')
   }
