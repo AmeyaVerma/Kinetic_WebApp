@@ -24,6 +24,6 @@ export function simpleRedirect(path: string, invoicing: string): string | null {
 }
 
 /** The bell on the simple view: what waits for his approval, and a message that names him. Not cut-offs, documents, stages or Zoho. */
-export const SIMPLE_NOTE_TYPES = ['invoice_approval', 'mention', 'approval_waiting']
+export const SIMPLE_NOTE_TYPES = ['invoice_approval', 'credit_note_do', 'mention', 'approval_waiting']
 export const simpleNote = (n: { type: string; body: string | null }): boolean =>
-  n.type === 'invoice_approval' || n.type === 'mention' || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? ''))
+  n.type === 'invoice_approval' || n.type === 'credit_note_do' || n.type === 'mention' || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? ''))

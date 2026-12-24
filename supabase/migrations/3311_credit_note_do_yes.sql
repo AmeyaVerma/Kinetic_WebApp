@@ -65,7 +65,7 @@ begin
   else
     delete from public.rks_credit_note_yes where note_id = n.id;
   end if;
-  update public.notifications set read_at = now() where tenant_id = n.tenant_id and type = 'credit_note_do' and link = '/accounts?invoice=' || n.id and read_at is null;
+  update public.notifications set read_at = now() where tenant_id = n.tenant_id and type = 'credit_note_do' and link = '/invoice-approvals?note=' || n.id and read_at is null;
   perform public.audit_event(case when coalesce(p_on, true) then 'INSERT' else 'DELETE' end, 'rks_credit_note_yes', n.id, jsonb_build_object('note', coalesce(n.erp_ref, n.invoice_no), 'do_may_go', coalesce(p_on, true)));
   return case when coalesce(p_on, true) then coalesce(n.erp_ref, n.invoice_no) || ' now counts for the DO.' else coalesce(n.erp_ref, n.invoice_no) || ' no longer counts for the DO.' end;
 end $$;
@@ -79,7 +79,7 @@ begin
      and public._rks_note_open(new.id) and public._rks_credit_holds(new.against_invoice_id)
      and exists (select 1 from public.invoices a join public.ff_shipments s on s.id = a.ff_shipment_id where a.id = new.against_invoice_id and coalesce(s.booking_type, '') <> 'Export') then
     perform public.notify_user(new.tenant_id, m.user_id, 'credit_note_do', 'Credit note ' || coalesce(new.erp_ref, new.invoice_no, '') || ': the DO needs your yes',
-      coalesce(new.party_name, 'Customer') || ' · made by ' || coalesce(new.tax_invoice_by, 'Accounts'), '/accounts?invoice=' || new.id)
+      coalesce(new.party_name, 'Customer') || ' · made by ' || coalesce(new.tax_invoice_by, 'Accounts'), '/invoice-approvals?note=' || new.id)
       from public.memberships m join public.profiles p on p.id = m.user_id and p.status = 'Active' where m.tenant_id = new.tenant_id and m.role = 'admin' and not coalesce(public._is_test_user(m.user_id), false);
   end if;
   return null;
