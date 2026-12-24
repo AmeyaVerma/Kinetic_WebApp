@@ -114,11 +114,14 @@ async function isAccessRefusal(res: Response): Promise<boolean> {
   }
 }
 
-/** A rule refusal from one of our own database functions (raise exception, HTTP 400, code P0001 / 23514 / 23001), e.g. "This date is earlier than ...". The page shows the message; it is not a fault, so it is not recorded. */
-async function isRuleRefusal(res: Response, url: string): Promise<boolean> {
-  if (res.status !== 400 || !url.includes('/rest/v1/rpc/')) return false
+/** A rule refusal from one of our own database functions, or from a rule on a table while saving to it (raise exception, HTTP 400, code P0001 / 23514 / 23001), e.g. "This date is earlier than ...". The page shows the message; it is not a fault, so it is not recorded. */
+async function isRuleRefusal(res: Response, url: string, method: string): Promise<boolean> {
+  const rpc = url.includes('/rest/v1/rpc/')
+  if (res.status !== 400 || !(rpc || isActionCall(url, method))) return false
   try {
-    const body = (await res.clone().json()) as { code?: string } | null
+    const body = (await res.clone().json()) as { code?: string; message?: string } | null
+    // the database's own words for a wrong value are a fault, not a message of ours
+    if (!rpc && /violates .*constraint/i.test(body?.message ?? '')) return false
     return body?.code === 'P0001' || body?.code === '23514' || body?.code === '23001'
   } catch {
     return false
@@ -177,7 +180,7 @@ async function tracked(input: RequestInfo | URL, init: RequestInit | undefined, 
     }
     // An access refusal (403, 42501) is shown on the page itself ("You do not have access to ..."); it is not a fault,
     // so it is not recorded and does not pop up for Admins as a page error.
-    if (await isAccessRefusal(res) || await isRuleRefusal(res, url)) {
+    if (await isAccessRefusal(res) || await isRuleRefusal(res, url, method)) {
       if (!skip) void reportRefusal(url, method, res.clone()).catch(() => undefined)
       return res
     }
@@ -196,8 +199,8 @@ async function tracked(input: RequestInfo | URL, init: RequestInit | undefined, 
   } catch (err) {
     // A request cut off because the page is reloading (company switch, new version) is not a page error.
     if (!skip && !leaving) {
-      // F201: something the person did did not get through: the bar at the top says so. Never sent again by itself.
-      if (isActionCall(url, method)) actionLost(offline || navigator.onLine === false)
+      // F201: something the person did did not get through: the bar at the top says so. Never sent again by itself. A request the page itself stopped is no loss.
+      if ((err as Error)?.name !== 'AbortError' && isActionCall(url, method)) actionLost(offline || navigator.onLine === false)
       void report('request_failed', `${init?.method ?? 'GET'} ${new URL(url).pathname} failed: ${(err as Error).message}`)
       if ((err as Error)?.name !== 'AbortError') forward({ kind: 'request_failed', message: `${init?.method ?? 'GET'} ${new URL(url).pathname} failed: ${(err as Error).message}` })
     }

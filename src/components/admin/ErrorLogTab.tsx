@@ -57,10 +57,9 @@ export function ErrorLogTab() {
         <p className="mt-1 max-w-2xl text-xs text-muted">What the ERP kept answering in the last 14 days when someone tried a step. The person may need help, or the rule may need a look.</p>
         <ul className="mt-3 divide-y divide-line">
           {repeats.map((r) => (
-            <li key={`${r.message}${r.last_at}`} className="flex items-start gap-3 py-2.5 text-sm">
-              <b className="w-12 shrink-0 text-right font-semibold tabular-nums text-heading">{r.times} ×</b>
-              <span className="min-w-0"><span className="block break-words text-body">{r.message}</span>
-                <span className="block text-xs text-muted">{r.people} · last {fmtDateTime(r.last_at)}{r.page ? <> · <Link className="text-link hover:underline" to={r.page}>Open the page</Link></> : null}</span></span>
+            <li key={`${r.message}${r.last_at}`} className="py-2.5 text-sm">
+              <span className="block break-words text-body">{r.message}</span>
+                <span className="block text-xs text-muted"><b className="font-semibold tabular-nums text-heading">{r.times} times</b> · {r.people} · last {fmtDateTime(r.last_at)}{r.page ? <> · <Link className="text-link hover:underline" to={r.page}>Open the page</Link></> : null}</span>
             </li>
           ))}
         </ul>
