@@ -17,6 +17,7 @@ import { Loading } from '../ui/Loading'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
+import { companyKindOf } from '../../lib/companyKind'
 import { payRpc } from '../../lib/payRpc'
 import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
 import { PayReason } from './PayReason'
@@ -103,6 +104,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [file, setFile] = useState<File | null>(null)
   const [confirmedBy, setConfirmedBy] = useState<'' | 'hand' | string>('')
   const [lines, setLines] = useState<BankLine[]>([])
+  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks')
   const [allLines, setAllLines] = useState(false)
   const [lineQ, setLineQ] = useState('')
   const [dupes, setDupes] = useState(0)
@@ -154,10 +156,10 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // 24 Dec (Siddharth): the customer cuts TDS in whole rupees, so the money can be up to a rupee off; that round-off goes into the TDS
   const tdsSave = cash > 0 ? r2(roundOffTds(balance, cash, tdsNow)) : tdsNow
   const roundOff = r2(tdsSave - tdsNow)
-  // F69: up to a rupee short with no TDS is given up as round-off, so the invoice is settled (the database does the same)
-  const given = (inv?.currency ?? 'INR') === 'INR' ? noTdsRoundOff(balance, cash, tdsSave) : 0
+  // F69: up to a rupee short with no TDS is given up as round-off, so the invoice is settled (the database does the same). RKS only
+  const given = rks && (inv?.currency ?? 'INR') === 'INR' ? noTdsRoundOff(balance, cash, tdsSave) : 0
   const full = Math.abs(cash + tdsSave + given - balance) < 0.01
-  const tooOld = (inv?.doc_kind ?? '') === 'Proforma' && !!inv?.invoice_date && !!on && Date.parse(on) < Date.parse(inv.invoice_date) - 60 * 86_400_000
+  const tooOld = rks && (inv?.doc_kind ?? '') === 'Proforma' && !!inv?.invoice_date && !!on && Date.parse(on) < Date.parse(inv.invoice_date) - 60 * 86_400_000
   const letterIn = letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
   const letterFile = letter?.letter ?? inv?.tds_letter ?? null
   const needLetter = how === 'without' && tdsNow > 0
@@ -407,7 +409,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                         <TextInput value={utr} onChange={(e) => setUtr(e.target.value)} maxLength={60} data-testid="paid-utr" />
                         {!fromBank && utrLine ? <span className={`mt-1 block text-[11px] ${cash > utrLine.left + 1 ? 'font-medium text-accent-coral' : 'text-muted'}`} data-testid="paid-utr-line">
                           On the bank line of {fmtDate(utrLine.date)}, {money(utrLine.amount)} from {utrLine.payee}.{utrLine.on.length > 0 ? ` ${money(utrLine.used)} is already on ${utrLine.on.join(', ')}; ${money(utrLine.left)} is left.` : ' Pick it in the list below and no payment advice is needed.'}</span>
-                          : dupes > 0 && <span className="mt-1 block text-[11px] text-amber-800">Already on {dupes} other receipt{dupes === 1 ? '' : 's'}. Fine if one transfer paid several invoices.</span>}
+                          : dupes > 0 && <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200">Already on {dupes} other receipt{dupes === 1 ? '' : 's'}. Fine if one transfer paid several invoices.</span>}
                       </Field>
                     </div>
                     <div className="mt-3 rounded-btn border border-dashed border-line p-4 text-[13px]">
@@ -469,7 +471,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                           <span className="flex items-center gap-1"><TextInput value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" /><Button size="sm" onClick={() => void voidIt(r.id)}>Void</Button></span>
                         ) : <button className="text-link hover:underline" onClick={() => { setVoiding(r.id); setWhy('') }}>Void</button>)}
                       </div>
-                      {!r.voided_at && <ZohoPayButton invoiceId={invoice.id} receiptId={r.id} />}
+                      {!r.voided_at && <ZohoPayButton invoiceId={invoice.id} receiptId={r.id} isAdmin={isAdmin} />}
                     </div>
                   ))}
                 </div>

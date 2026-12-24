@@ -29,7 +29,7 @@ begin
   if not found then return 'The bank line is not in the feed any more.'; end if;
   select * into w from public.zoho_payment_writes where tenant_id = p_tenant and txn_id = p_txn and status <> 'Failed';
   if w.status = 'Written' then return 'Already put in Zoho.'; end if;
-  if w.status = 'Writing' then return 'Being put in Zoho. If this stays, look in Zoho before trying again.'; end if;
+  if w.status = 'Writing' then return 'Being put in Zoho. If this stays, an admin looks in Zoho and clears it here.'; end if;
   if coalesce(t.status, '') <> 'uncategorized' then return 'Zoho already has this payment.'; end if;
   if exists (select 1 from public.bank_txn_links k where k.tenant_id = p_tenant and k.txn_id = p_txn and k.removed_at is null and k.kind <> 'receipt') then return 'Part of this payment is matched to a booking, not an invoice. Enter it in Zoho.'; end if;
   if public._bank_txn_left(p_tenant, p_txn) > 1 then return 'Match the rest of this payment to its invoices first.'; end if;
@@ -44,7 +44,8 @@ create or replace function public.zoho_payment_state(p_invoice uuid) returns jso
 declare v_t uuid := public.auth_tenant_id();
 begin
   if not public._rks_tenant(v_t) or not public.acc_gate('acc.zoho.use', false) or not public.bank_match_can() then return '[]'::jsonb; end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('receipt_id', k.receipt_id, 'stop', public._zoho_payment_stop(v_t, k.txn_id),
+  return coalesce((select jsonb_agg(jsonb_build_object('receipt_id', k.receipt_id,
+      'stuck', exists (select 1 from public.zoho_payment_writes w where w.tenant_id = v_t and w.txn_id = k.txn_id and w.status = 'Writing' and w.asked_at < now() - interval '2 minutes'), 'stop', public._zoho_payment_stop(v_t, k.txn_id),
       'invoices', (select count(*) from public.bank_txn_links x where x.tenant_id = v_t and x.txn_id = k.txn_id and x.removed_at is null),
       'error', (select w.error from public.zoho_payment_writes w where w.tenant_id = v_t and w.txn_id = k.txn_id order by w.asked_at desc limit 1)))
     from public.bank_txn_links k where k.tenant_id = v_t and k.invoice_id = p_invoice and k.kind = 'receipt' and k.removed_at is null and k.receipt_id is not null), '[]'::jsonb);
@@ -73,6 +74,19 @@ begin
   update public.zoho_payment_writes set status = case when p_error is null then 'Written' else 'Failed' end, zoho_payment_id = p_payment_id, error = left(p_error, 500), done_at = now()
    where id = p_id and status = 'Writing';
 end $$;
-revoke all on function public.zoho_payment_state(uuid), public.zoho_payment_begin(uuid), public.zoho_payment_done(uuid, text, text) from public, anon, authenticated;
-grant execute on function public.zoho_payment_state(uuid), public.zoho_payment_begin(uuid) to authenticated;
+-- Zoho did not answer, so it is not known whether the payment is there. An admin looks in Zoho and says so; without this the button would stay stuck for good.
+create or replace function public.zoho_payment_clear(p_receipt uuid, p_in_zoho boolean) returns void language plpgsql security definer set search_path to 'public' as $$
+declare v_t uuid := public.auth_tenant_id(); v_me text; n int;
+begin
+  if not public._rks_tenant(v_t) or not public.is_admin() then raise exception 'Only an admin can clear this.' using errcode = 'insufficient_privilege'; end if;
+  select name into v_me from public.profiles where id = auth.uid();
+  update public.zoho_payment_writes w set status = case when p_in_zoho then 'Written' else 'Failed' end, done_at = now(),
+         error = case when p_in_zoho then 'Zoho did not answer; ' || coalesce(v_me, 'an admin') || ' found it in Zoho.' else 'Zoho did not answer; ' || coalesce(v_me, 'an admin') || ' looked and it is not in Zoho.' end
+    from public.bank_txn_links k
+   where k.tenant_id = v_t and k.receipt_id = p_receipt and k.removed_at is null and w.tenant_id = v_t and w.txn_id = k.txn_id and w.status = 'Writing' and w.asked_at < now() - interval '2 minutes';
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'There is nothing to clear, or it was sent less than two minutes ago.' using errcode = 'restrict_violation'; end if;
+end $$;
+revoke all on function public.zoho_payment_state(uuid), public.zoho_payment_begin(uuid), public.zoho_payment_clear(uuid, boolean), public.zoho_payment_done(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.zoho_payment_state(uuid), public.zoho_payment_begin(uuid), public.zoho_payment_clear(uuid, boolean) to authenticated;
 grant execute on function public.zoho_payment_done(uuid, text, text) to service_role;
