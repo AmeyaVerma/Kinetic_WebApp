@@ -207,8 +207,14 @@ export async function downloadXlsx(spec0: SheetSpec, filename: string): Promise<
   return ''
 }
 
+/** F88: the page font (Helvetica) has no rupee sign and prints a wrong character for it, so a sheet that carries one says "Rs" on the PDF. */
+export const pdfText = (s: string): string => s.replace(/₹\s*/g, 'Rs ')
+const pdfSpec = (s: SheetSpec): SheetSpec => ({
+  ...s, title: pdfText(s.title), heading: s.heading?.map(pdfText), subtitle: s.subtitle?.map(pdfText), footer: s.footer === undefined ? undefined : pdfText(s.footer),
+  cols: s.cols.map((c) => ({ label: pdfText(c.label), group: pdfText(c.group) })), rows: s.rows.map((r) => r.map((x) => pdfText(String(x ?? '')))),
+})
 export async function downloadPdf(spec0: SheetSpec, filename: string): Promise<string> {
-  const spec = await cutMoney(spec0)
+  const spec = await cutMoney(spec0).then(pdfSpec)
   if (!spec.cols.length) return 'Every column in this sheet holds money, which you may not export.'
   const [{ pdf, Document, Page, View, Text, Image }, { createElement: h }] = await Promise.all([import('@react-pdf/renderer'), import('react')])
   const logo = await prepareLogo(spec.logoUrl)

@@ -41,8 +41,11 @@ const EXPORT: Col[] = [
  */
 export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
   const isRks = useCompanyKind() === 'rks' // the BL checker is RKS only; Kinetic's screen stays as it was
+  // F176: once the vessel has sailed the dates are what people come here for, so they stand first
+  const datesFirst = isRks && !!f.polEtd && f.polEtd.slice(0, 10) <= todayIst()
   return (
     <div className="space-y-4">
+      {datesFirst && <ContainerDates shipment={f} />}
       <BkCard title="Containers">
         <div className="space-y-4">
           {isRks && <OneDocFlagFor ffId={f.dbId} />}
@@ -51,7 +54,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
           {f.bookingType === 'Export' && <RksCroSection />}
         </div>
       </BkCard>
-      <ContainerDates shipment={f} />
+      {!datesFirst && <ContainerDates shipment={f} />}
     </div>
   )
 }

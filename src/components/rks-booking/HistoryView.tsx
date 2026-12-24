@@ -26,6 +26,9 @@ const show = (v: string | null) => {
   return ddmmyyyy(v)
 }
 
+/** Lines that end something: what was there is the whole story, with no arrow to a blank. */
+const gone = (what: string) => /^(Taken off hold|.*: removed)$/.test(what)
+
 /**
  * 16 History (T3). Written by the server, never edited here. Search, filter by person and by change type. Columns: when, who,
  * what, before, after. Rate changes reach staff as "Changed rates · Admin only" with no figures (the server decides; needs 0625).
@@ -75,7 +78,7 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
     <BkCard title="History" tag={rows ? <span className="bk-caption">{shown.length} of {rows.length}</span> : undefined}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-[200px] flex-1 max-sm:basis-full">
-          <Search size={13} className="bk-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <Search size={13} className="bk-muted pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2" aria-hidden="true" />
           <input className="bk-input !pl-9" placeholder="Search history" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search history" />
         </label>
         <select className="bk-input !w-auto max-sm:!w-[calc(50%-4px)]" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filter by person">
@@ -105,7 +108,7 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
             {shown.map((r, i) => (
               <li key={`${r.at}-${i}`} className="block border-b border-line py-2.5 text-[13px] last:border-0">
                 <p className="font-semibold" style={{ color: 'var(--bk-text)' }}>{slotWords(r.what)}</p>
-                {(show(r.before) || show(r.after)) && <p className="break-words">{show(r.before) && <><span className="bk-muted">{show(r.before)}</span>{show(r.after) ? ' → ' : ' → blank'}</>}{show(r.after)}</p>}
+                {(show(r.before) || show(r.after)) && <p className="break-words">{show(r.before) && <><span className="bk-muted">{show(r.before)}</span>{show(r.after) ? ' → ' : gone(r.what) ? '' : ' → blank'}</>}{show(r.after)}</p>}
                 <p className="bk-muted">{r.who} · {bkDateTime(r.at, true)}</p>
               </li>
             ))}

@@ -41,6 +41,7 @@ import { SafetyPage } from './admin/SafetyPage'
 import { CompanySettingsPage } from './admin/CompanySettingsPage'
 import { LifecycleStepsMasterPage } from './master/LifecycleStepsMasterPage'
 import { RecycleList } from '../components/invoicing/RecycleList'
+import { ActivityTab } from '../components/admin/ActivityTab'
 import { AuditTrailTab } from '../components/admin/AuditTrailTab'
 import { OutboxTab } from '../components/admin/OutboxTab'
 import { AdminDatabasePage } from './AdminDatabasePage'
@@ -210,9 +211,10 @@ export function SettingsPage() {
         )}
         {tab === 'logs' && isRks && isAdmin && (
           <>
+            {/* F66: one Activity list, first; the old list (signing, bulk imports) stays for Kinetic and Fedrex */}
+            {rks ? <ActivityTab /> : <AuditTrailTab />}
             {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
             {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
-            <AuditTrailTab />
             <OutboxTab />
           </>
         )}

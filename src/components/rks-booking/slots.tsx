@@ -5,7 +5,7 @@ import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { RatesPanel, type RateLine } from '../ff/RateLines'
 import { LaneMemory } from '../ff/LaneMemory'
 import { CostingSheet } from '../ff/CostingSheet'
-import { BkCard, LockedPanel } from './ui'
+import { AdminOnlyTag, BkCard, LockedPanel } from './ui'
 import { profitTone } from '../../lib/profitTone'
 import { RollFigure } from '../ff/RollFigure'
 
@@ -64,7 +64,7 @@ export function BookingMoneyLine({ ffId }: { ffId: string }) {
       <span>Invoiced <b className="font-mono text-heading"><RollFigure value={f(m.inv)} /></b></span>
       <span>Cost from bills <b className="font-mono text-heading"><RollFigure value={f(m.cost)} /></b></span>
       <span>Profit <b className={`font-mono ${profitTone(profit)}`}><RollFigure value={f(profit)} /></b></span>
-      <span className="text-muted">before GST · Admin only</span>
+      <span className="text-muted">before GST</span> <AdminOnlyTag />
     </p>
   )
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useTabStep } from '../../lib/historyStep'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
@@ -25,6 +25,7 @@ import { HistoryView } from './HistoryView'
 import { useAtRisk } from '../list/InlineCells'
 import { BookingHeader } from './BookingHeader'
 import { BookingTop } from './BookingTop'
+import { BookingNotFound } from './BookingNotFound'
 import { OverviewGlance } from './OverviewGlance'
 import { useSailingDates } from './SailingDates'
 import { fullyPaid, type Glance, type TabName } from '../../lib/bookingGlance'
@@ -68,7 +69,7 @@ export function RksBookingPage() {
         {!loaded ? (
           <div className="space-y-4" aria-busy="true"><Skel h={140} /><Skel h={44} /><Skel h={260} /></div>
         ) : (
-          <p className="bk-muted py-16 text-center text-[13px]">{kinetic ? 'Freight job not found.' : 'Booking not found.'} <Link to="/freight" className="bk-link">{kinetic ? 'Back to freight jobs' : 'Back to Bookings'}</Link></p>
+          <BookingNotFound id={id ?? ''} kinetic={kinetic} />
         )}
       </Bk>
     )
@@ -267,7 +268,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
       </div>
 
       <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${f.id}:${tab}`}>
-        <div role="tabpanel" aria-label={tabs.find((t) => t.key === tab)?.label}>
+        <div className={rks ? 'max-md:min-h-[85vh]' : undefined} role="tabpanel" aria-label={tabs.find((t) => t.key === tab)?.label}>
           {tab === 'overview' && (
             <div className="space-y-4">
               {rks

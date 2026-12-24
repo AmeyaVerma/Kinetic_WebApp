@@ -93,7 +93,7 @@ export function AuditTrailTab() {
 
     const [{ data, error: err }, { data: profiles }, { data: tenants }] = await Promise.all([
       q,
-      supabase.from('profiles').select('id, name, email'),
+      supabase.rpc('access_people'), // F66: everyone who works in this company, whatever their home company is
       supabase.from('tenants').select('id, name'),
     ])
     setCompanies(Object.fromEntries(((tenants as { id: string; name: string }[]) ?? []).map((t) => [t.id, t.name])))
@@ -102,8 +102,8 @@ export function AuditTrailTab() {
     setRows((data as Row[]) ?? [])
     setPeople(
       Object.fromEntries(
-        ((profiles as { id: string; name: string; email: string }[]) ?? []).map((p) => [
-          p.id,
+        ((profiles as { user_id: string; name: string; email: string }[]) ?? []).map((p) => [
+          p.user_id,
           { name: p.name, email: p.email },
         ]),
       ),

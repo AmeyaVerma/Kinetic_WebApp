@@ -28,8 +28,8 @@ export function ProblemReportsTab() {
     setRows(list)
     const ids = [...new Set(list.map((r) => r.user_id))]
     if (ids.length) {
-      const { data: p } = await supabase.from('profiles').select('id,name,email').in('id', ids)
-      setNames(Object.fromEntries(((p ?? []) as { id: string; name: string | null; email: string | null }[]).map((x) => [x.id, x.name || x.email || 'Someone'])))
+      const { data: p } = await supabase.rpc('people_names', { p_ids: ids })
+      setNames(Object.fromEntries(((p ?? []) as { id: string; name: string | null }[]).map((x) => [x.id, x.name || 'Someone'])))
     }
   }, [tenantId, show])
   useEffect(() => { void load() }, [load])

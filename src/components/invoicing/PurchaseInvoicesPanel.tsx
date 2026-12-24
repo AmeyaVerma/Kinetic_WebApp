@@ -220,7 +220,7 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged, sl
   const [reason, setReason] = useState('')
   const [payAmt, setPayAmt] = useState('')
   const [utr, setUtr] = useState('')
-  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10))
+  const [paidOn, setPaidOn] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))
   const [msg, setMsg] = useState('')
   const [replace, setReplace] = useState<File | null>(null)
 

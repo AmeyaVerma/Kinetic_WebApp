@@ -394,7 +394,7 @@ export function OpsBookings() {
     const put = (key: string, c: Partial<Column<OpsBooking>>) => { const i = columns.findIndex((x) => x.key === key); columns[i] = { ...columns[i], ...c } }
     put('booking', { render: (b) => <><span className="mono block whitespace-nowrap font-semibold">{b.ref}</span><span className="ops-cap block max-w-[13rem] truncate" title={b.customer}>{b.customer || 'No customer'}</span></> })
     put('route', { render: (b) => <><span className="mono block whitespace-nowrap" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{portCode(codes, b.polId, b.pol) || b.pol || '—'} → {portCode(codes, b.podId, b.pod) || b.pod || '—'}</span><span className="ops-cap block">{b.type}</span></> })
-    put('vessel', { render: (b) => <span className="line-clamp-2 block max-w-[10rem]" title={vesselVoyage(b.vessel, b.voyage)}>{vesselVoyage(b.vessel, b.voyage) || '—'}</span> })
+    put('vessel', { render: (b) => <span className="line-clamp-2 max-w-[10rem]" title={vesselVoyage(b.vessel, b.voyage)}>{vesselVoyage(b.vessel, b.voyage) || '—'}</span> })
     put('containers', { render: (b) => <span className="whitespace-nowrap" title={b.containerNos.join(', ') || undefined}>{b.sizeType || b.containers || '—'}</span> })
     put('next', { render: (b) => {
       if (b.closed) return <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
@@ -524,7 +524,7 @@ export function OpsBookings() {
         )}
         {rks && (
           <label className="relative block" data-testid="bookings-search">
-            <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+            <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-text-muted" aria-hidden="true" />
             <input type="search" aria-label="Search this list" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find in this list: booking, container, BL, customer, shipper, consignee, vessel, port, reference"
               className="h-11 w-full rounded-card border border-border bg-surface pl-10 pr-4 text-[14px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" style={{ paddingLeft: 40 }} />
           </label>

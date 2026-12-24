@@ -98,6 +98,7 @@ export function OpsReports() {
   const toMonth = (s: Scope, m?: string): Scope => (m ? { ...s, fromMonth: m, toMonth: m } : s)
   const pickCustomer = (c: string, m?: string) => { setScope((s) => toMonth({ ...s, customer: c }, m)); if (view === 'overview') go('customers') }
 
+  const [showFilters, setShowFilters] = useState(false)
   if (!canSee) {
     return (
       <div className="space-y-4">
@@ -115,7 +116,16 @@ export function OpsReports() {
         actions={<button type="button" onClick={() => { setData(null); void load() }} className="inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-text hover:bg-surface-head"><RefreshCw size={13} />Refresh</button>} />
 
       {/* RKS (Ameya, 21 Dec): the tabs in four plain groups, with no coloured dots */}
-      <nav className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-border pb-2" aria-label="Reports">
+      {/* F177: a phone has one list of reports and one Filters button, so the first figure is on the first screen */}
+      <div className="flex items-end gap-2 md:hidden" data-testid="reports-phone">
+        <label className="min-w-0 flex-1 text-[13px] text-text-muted">Report
+          <select aria-label="Report" value={view} onChange={(e) => go(e.target.value as typeof view)} className="mt-0.5 block w-full rounded-input border border-border bg-surface px-3 py-2 text-text">
+            {TAB_GROUPS.map((g) => ({ g, ts: tabs.filter((t) => groupOf(t.key) === g) })).filter((x) => x.ts.length).map(({ g, ts }) => <optgroup key={g} label={g}>{ts.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</optgroup>)}
+          </select>
+        </label>
+        {usesScope && <button type="button" className="shrink-0 rounded-btn border border-border bg-surface px-4 text-[13px] font-semibold text-text" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>Filters{anyFilter ? ' (on)' : ''}</button>}
+      </div>
+      <nav className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-border pb-2 max-md:hidden" aria-label="Reports">
         {TAB_GROUPS.map((g) => ({ g, ts: tabs.filter((t) => groupOf(t.key) === g) })).filter((x) => x.ts.length).map(({ g, ts }) => (
           <div key={g} className="flex flex-col gap-1">
             <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-text-muted">{g}</span>
@@ -132,7 +142,7 @@ export function OpsReports() {
       </nav>
 
       {usesScope && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 max-md:[&>select]:w-[calc(50%-4px)] max-md:[&>select]:max-w-none ${showFilters ? '' : 'max-md:hidden'}`}>
           <select aria-label="Financial year" value={scope.fy} onChange={(e) => setScope((s) => ({ ...s, fy: Number(e.target.value), fromMonth: '', toMonth: '' }))} className={sel}>
             {fyOptions.map((y) => <option key={y} value={y}>{fyLabel(y)}</option>)}
           </select>

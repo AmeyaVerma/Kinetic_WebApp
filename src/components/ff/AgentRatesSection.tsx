@@ -301,7 +301,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     <section className="space-y-3 rounded-card border border-line bg-card p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-heading">Agent rates (Admin only)</p>
+          <p className="text-sm font-semibold text-heading">Rates per container type</p>
           <p className="text-[11px] text-muted">One row per container type on this booking. Types and quantities come from Container info. Rates are per unit, and none is required.</p>
           {prepaid && <p className="mt-1 text-[11px] text-muted"><span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold">Prepaid</span> Only Sell and Buy count on a prepaid booking. Payable to line and the rebate are not used.</p>}
         </div>

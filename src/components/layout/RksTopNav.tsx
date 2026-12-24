@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronDown, Download, LogOut } from 'lucide-react'
+import { ChevronDown, Download, LogOut, Search } from 'lucide-react'
 import { KL_NAV_GROUPS, klActivePath, type NavItem } from './nav'
 import { useRksNav, useKlNav, RKS_NAV_GROUPS, byNavRank } from './RksSidebar'
 import { RksGlassLogo } from './RksGlassLogo'
@@ -158,6 +158,10 @@ export function RksTopNav() {
   // Enquiries are on it. Home, Sales, NVOCC and Freight forwarding show as links; Finance and Control open as menus, as at RKS.
   // the simple bookings list has its own search box, so a phone does not show two (22 Dec)
   const ownSearch = useSimpleBookings() && pathname === '/freight'
+  // F179: on a phone the bar took about 160 px of every page. Away from Home the search box waits behind an icon, and closes again on the next page.
+  const foldSearch = kind === 'rks' && pathname !== '/home'
+  const [searchOpen, setSearchOpen] = useState(false)
+  useEffect(() => setSearchOpen(false), [pathname])
   // the MD's bar has no warnings list and no to-do list: both are staff work (22 Dec)
   const simple = useSimpleView()
   const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
@@ -173,7 +177,7 @@ export function RksTopNav() {
         {kind === 'kinetic'
           ? <NavLink to="/home" aria-label="Kinetic Line, Home" className="relative shrink-0"><SeasonHat left="-5px" /><img src="/brand/kinetic-line-light.png" alt="Kinetic Line" draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" /></NavLink>
           : <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="relative shrink-0"><SeasonHat left="34%" /><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>}
-        <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
+        <div className={`rks-topnav-tools shell-tools-left flex shrink-0 items-center ${foldSearch ? 'max-md:[&_button>span]:hidden max-md:[&_button]:gap-1 max-md:[&_button]:px-2' : ''}`}><CompanySwitcher /></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>
       <nav ref={navRef} aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
@@ -183,9 +187,10 @@ export function RksTopNav() {
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
       </nav>
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}
-      <div className={`rks-search order-last flex ${ownSearch ? 'max-md:!hidden' : ''} w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0`}><div className="min-w-0 flex-1"><GlobalSearch /></div>{/* on a phone the icons above have no room for one more */}<span className="rks-topnav-tools ml-1 shrink-0 sm:hidden"><FxButton /></span></div>
+      <div className={`rks-search order-last flex ${ownSearch || (foldSearch && !searchOpen) ? 'max-md:!hidden' : ''} w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0`}><div className="min-w-0 flex-1"><GlobalSearch /></div>{/* on a phone the icons above have no room for one more */}<span className="rks-topnav-tools ml-1 shrink-0 sm:hidden"><FxButton /></span></div>
       {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}
-      <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
+      <div className={`rks-topnav-tools flex shrink-0 items-center sm:gap-2 ${foldSearch ? 'gap-0' : 'gap-1.5'}`}>
+        {foldSearch && !ownSearch && <button type="button" aria-label={searchOpen ? 'Hide search' : 'Search'} aria-expanded={searchOpen} onClick={() => setSearchOpen((v) => !v)} className="rounded-btn p-2 md:hidden" data-testid="phone-search"><Search size={18} /></button>}
         <FxButton className="hidden sm:block" />
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
         {!simple && <RksWarnings />}
