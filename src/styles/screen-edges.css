@@ -1,0 +1,32 @@
+/* The strips behind the phone's status bar and the browser's address bar (Siddharth, 25 Dec: "fix the white rectangles on the bottom and up so the whole
+   erp can look full screen"). Safari paints them with the PAGE's own background colour, or with a fixed bar's colour at the top, not with what a full-screen
+   picture shows. So each full-screen look gives the page its colour while it is up. Colour only, so the page's own gradient stays. */
+html[data-tenant='rks'] { background-color: #F1F4FB; }
+html[data-tenant='kinetic'] { background-color: #F2F6F7; }
+html[data-tenant='fedrex'] { background-color: #F6F3F1; }
+html[data-tenant='rks'].dark { background-color: #060B1A; }
+html[data-tenant='kinetic'].dark { background-color: #061114; }
+html[data-tenant='fedrex'].dark { background-color: #110A09; }
+html:has(.sd-veil-rks) { background-color: #131C54 !important; }
+html:has(.sd-veil-kinetic) { background-color: #164F63 !important; }
+html:has(.sd-veil-fedrex) { background-color: #8E3325 !important; }
+html:has(.sd-auth), html:has(.sd-pick) { background-color: #0B3A4E !important; }
+html.dark:has(.sd-auth), html.dark:has(.sd-pick) { background-color: #050B14 !important; }
+html:has(.sd-auth[data-brand='rks']) { background-color: #131C54 !important; }
+html:has(.sd-auth[data-brand='kinetic']) { background-color: #164F63 !important; }
+html:has(.sd-auth[data-brand='fedrex']) { background-color: #8E3325 !important; }
+html:has(.intro-screen) { background-color: #0B1220 !important; }
+/* the full-screen pictures also run under the browser's bar when it is see-through */
+.sd-veil, .intro-screen { bottom: auto; height: 100vh; height: 100lvh; }
+
+/* the top strip: a hairline in the header's own colours, so the status bar continues the blue (phones and tablets only) */
+.edge-top { display: none; }
+@media (hover: none) and (max-width: 1180px) {
+  .edge-top { display: block; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 4px; pointer-events: none; background: #0A2A78; }
+  html[data-tenant='kinetic'] .edge-top { background: #0B5A58; }
+  html[data-tenant='fedrex'] .edge-top { background: #7A241D; }
+  html[data-tenant='rks'].dark .edge-top { background: #060B1A; }
+  html[data-tenant='kinetic'].dark .edge-top { background: #061114; }
+  html[data-tenant='fedrex'].dark .edge-top { background: #110A09; }
+}
+@media print { .edge-top { display: none !important; } }

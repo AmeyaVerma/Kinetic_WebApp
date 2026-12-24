@@ -75,6 +75,8 @@ export function Layout() {
     if (kind === 'rks' || kind === 'fedrex' || kind === 'kinetic') document.documentElement.dataset.tenant = kind // Kinetic joined 21 Dec (kinetic-glass.css)
     else delete document.documentElement.dataset.tenant
     // Siddharth, 20 Dec: RKS and Fedrex fill the whole screen (styles/full-width.css); Kinetic keeps its centred page
+    // the phone's status bar takes the company's header colour (Android, older iPhones; newer ones read styles/screen-edges.css)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', kind === 'kinetic' ? '#0B5A58' : kind === 'fedrex' ? '#7A241D' : '#0A2A78')
     if (fullWidthShell(kind)) document.documentElement.dataset.shell = 'full'
     else delete document.documentElement.dataset.shell
     return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant; delete document.documentElement.dataset.shell }
@@ -176,6 +178,7 @@ export function Layout() {
       {/* Ameya (21 Dec): RKS and Fedrex have no side menu at any width; the menu is in the top bar. Kinetic keeps its side menu. */}
       {!glass && <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
+        {user && glass && <div className="edge-top" aria-hidden="true" />}
         {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}>{kind === 'fedrex' ? <FedrexTopNav /> : <RksTopNav />}</div>}
         {glass && user && <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}>{kind === 'rks' && <RksHeroArt />}{kind === 'fedrex' && <FedrexHeroArt />}{kind === 'kinetic' && <KineticHeroArt />}<SeasonSky lightsAt={barH - 4} /><div ref={setHeroEl} className="rks-hero-slot" /></section>}
         {user && !glass && <RksTopbar user={user} />}
