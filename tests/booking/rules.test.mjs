@@ -1,12 +1,11 @@
-// RKS booking rules on screen (audit F119, F128, F143, F191, F70): dates, container count, Apply to all, hold marks, bookings with no ETA.   node tests/booking/rules.test.mjs
+// RKS booking rules on screen (audit F119, F128, F143, F191, F70): dates, container count, Apply to all, hold marks, bookings with no ETA.   node tests/booking/rules.run.mjs
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-const out = join(mkdtempSync(join(tmpdir(), 'rules-')), 'm.mjs')
-await build({ stdin: { contents: "export * from './src/lib/bookingDates'; export * from './src/lib/applyAll'; export * from './src/lib/holdReasons'; export { bookingStatus } from './src/lib/rksBookingStatus'; export { freightNotRaised } from './src/lib/freightDue'", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' })
-const m = await import(out)
+import * as dates from '../../src/lib/bookingDates'
+import * as all from '../../src/lib/applyAll'
+import * as hold from '../../src/lib/holdReasons'
+import { bookingStatus } from '../../src/lib/rksBookingStatus'
+import { freightNotRaised } from '../../src/lib/freightDue'
+const m = { ...dates, ...all, ...hold, bookingStatus, freightNotRaised }
 const T = '2026-12-25'
 // the real slip of 21 Dec: an arrival 15 days before the sailing
 assert.match(m.dateProblem({ polEtd: '2026-12-17', podEta: '2027-01-18' }, { polEtd: '2026-12-17', podEta: '2026-12-02' }, T), /POD ETA .* is before POL ETD/)

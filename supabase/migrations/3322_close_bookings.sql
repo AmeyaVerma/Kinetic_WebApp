@@ -16,6 +16,7 @@ begin
     array['public.guard_bl_no_dup()', $a$coalesce(f.mbl_no, ''), '\s', '', 'g')) = m$a$, $b$coalesce(f.mbl_no, ''), '\s', '', 'g')) = m and f.closed_at is null$b$],
     array['public.guard_booking_no_dup()', $a$and new.deleted_at is null and not coalesce(new.lc_closed, false)$a$, $b$and new.deleted_at is null and new.closed_at is null and not coalesce(new.lc_closed, false)$b$],
     array['public.guard_ff_container()', $a$and s.deleted_at is null and coalesce(s.lc_closed, false) = false$a$, $b$and s.deleted_at is null and s.closed_at is null and coalesce(s.lc_closed, false) = false$b$],
+    array['public.ff_duplicate_ref(text,text,uuid)', $a$and s.deleted_at is null and s.id is distinct from p_exclude$a$, $b$and s.deleted_at is null and s.closed_at is null and s.id is distinct from p_exclude$b$],
     array['public.rks_close_blockers(uuid)', $a$i.doc_kind in ('Tax Invoice', 'Debit Note') and coalesce(i.status, '') <> 'Cancelled'
      and (coalesce(i.status, '') = 'Draft' or public._invoice_balance(i.id) > 0);$a$, $b$i.doc_kind in ('Tax Invoice', 'Debit Note') and coalesce(i.status, '') <> 'Cancelled'
      and (coalesce(i.status, '') = 'Draft' or public._invoice_balance(i.id) + case when i.doc_kind = 'Tax Invoice' and public.is_rks_tenant(i.tenant_id) then least(public._note_adjust(i.id), 0) else 0 end > 0); -- 3322

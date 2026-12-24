@@ -109,7 +109,7 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
             <NoEtaNote ships={data?.noEtaShips} one="open booking" />{' '}
-            {more > 0 && <Link to={allTo ?? '/accounts'} className="rkc-link">All {rows!.length} on {allTo ? 'Bookings' : 'Invoicing'}</Link>}
+            {more > 0 && <Link to={allTo ?? '/accounts'} className="rkc-link !ml-0">All {rows!.length} on {allTo ? 'Bookings' : 'Invoicing'}</Link>}
           </p>
         )}
       </div>

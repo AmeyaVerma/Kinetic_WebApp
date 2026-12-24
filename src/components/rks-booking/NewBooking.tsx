@@ -437,12 +437,12 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       <tbody>
                         {form.cons.map((c, i) => (
                           <tr key={i}>
-                            <td className="w-[45%]"><MasterPicker master="container_type" value={c.type} onPick={(p) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: p.name } : x)))} onClear={() => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: '' } : x)))} placeholder="20GP, 40HC" /></td>
-                            <td>
+                            <td className="w-[45%] py-1.5 max-sm:w-[38%]"><MasterPicker master="container_type" value={c.type} onPick={(p) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: p.name } : x)))} onClear={() => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: '' } : x)))} placeholder="20GP, 40HC" /></td>
+                            <td className="py-1.5">
                               <span className="relative block">
-                                <input className="bk-input bk-mono" value={c.no} aria-label={`Number of container ${i + 1}`} aria-invalid={!!boxProblem(form.cons, i)} style={boxProblem(form.cons, i) ? { borderColor: 'var(--danger, #dc2626)' } : undefined}
+                                <input className="bk-input bk-mono pr-7 max-sm:px-2 max-sm:pr-6" value={c.no} aria-label={`Number of container ${i + 1}`} aria-invalid={!!boxProblem(form.cons, i)} style={boxProblem(form.cons, i) ? { boxShadow: 'inset 0 0 0 1.5px var(--bk-danger)' } : undefined}
                                   onChange={(e) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, no: e.target.value.toUpperCase() } : x)))} placeholder="ABCU1234567" />
-                                <ContainerNoTick value={c.no} />
+                                <span className="max-sm:hidden"><ContainerNoTick value={c.no} /></span>
                               </span>
                               {boxProblem(form.cons, i) && <p className="bk-danger mt-1 text-[11px]" role="alert">{boxProblem(form.cons, i)}</p>}
                             </td>

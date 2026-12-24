@@ -15,6 +15,7 @@ begin
      where i.ff_shipment_id = p_ff and i.type = 'AR' and i.deleted_at is null and i.made_in_erp and i.doc_kind = 'Proforma' and coalesce(i.status, '') not in ('Cancelled', 'Void');
   end if;$b$, $a$i.doc_kind in ('Tax Invoice', 'Debit Note') and coalesce(i.status, '') <> 'Cancelled'
      and (coalesce(i.status, '') = 'Draft' or public._invoice_balance(i.id) > 0);$a$],
+    array['public.ff_duplicate_ref(text,text,uuid)', $b$and s.deleted_at is null and s.closed_at is null and s.id is distinct from p_exclude$b$, $a$and s.deleted_at is null and s.id is distinct from p_exclude$a$],
     array['public.guard_ff_container()', $b$and s.deleted_at is null and s.closed_at is null and coalesce(s.lc_closed, false) = false$b$, $a$and s.deleted_at is null and coalesce(s.lc_closed, false) = false$a$],
     array['public.guard_booking_no_dup()', $b$and new.deleted_at is null and new.closed_at is null and not coalesce(new.lc_closed, false)$b$, $a$and new.deleted_at is null and not coalesce(new.lc_closed, false)$a$],
     array['public.guard_bl_no_dup()', $b$coalesce(f.mbl_no, ''), '\s', '', 'g')) = m and f.closed_at is null$b$, $a$coalesce(f.mbl_no, ''), '\s', '', 'g')) = m$a$],

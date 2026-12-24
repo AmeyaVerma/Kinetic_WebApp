@@ -98,7 +98,7 @@ export function OdexFilingCard({ data, className = '' }: { data: OdexDue | null 
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
             <NoEtaNote ships={data?.noEtaShips} one="sea import" />{' '}
-            {more > 0 && list && <Link to="/freight?view=odex" className="rkc-link">All {rows!.length} on Bookings</Link>}
+            {more > 0 && list && <Link to="/freight?view=odex" className="rkc-link !ml-0">All {rows!.length} on Bookings</Link>}
           </p>
         )}
       </div>

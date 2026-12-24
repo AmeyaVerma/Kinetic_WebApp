@@ -300,7 +300,7 @@ export function RksEditBar(_props: { shipment: FfShipment }) {
           </>
         )}
       </div>
-      {!c.canEdit && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? (c.rksClosedNote ? 'Closed. Only an Admin can change it.' : 'Closed: read-only.') : 'Read-only for your role.'}</p>}
+      {!c.canEdit && (!c.rksClosedNote || bookingLocked(c.shipment)) && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? (c.rksClosedNote ? 'Closed. Only an Admin can change it.' : 'Closed: read-only.') : 'Read-only for your role.'}</p>}
       {c.msg && <p className="max-w-xs text-right text-[11px] text-muted">{c.msg}</p>}
     </div>
   )

@@ -99,7 +99,7 @@ export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | n
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
             <NoEtaNote ships={data?.noEtaShips} one="CFS import" />{' '}
-            {more > 0 && <Link to="/mnr-tracking" className="rkc-link">All {rows!.length} on MNR</Link>}
+            {more > 0 && <Link to="/mnr-tracking" className="rkc-link !ml-0">All {rows!.length} on MNR</Link>}
           </p>
         )}
       </div>

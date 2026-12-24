@@ -180,7 +180,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   // A container already on another open booking is a warning that names that booking (it is not refused: a box can be re-used after it is released).
   const checkElsewhere = async (no: string) => {
     const { data } = await supabase.from('ff_containers').select('ff_shipment_id, ff_shipments!inner(ref, lc_closed, deleted_at)').eq('container_no', no).neq('ff_shipment_id', shipment.dbId ?? '')
-    const open = ((data ?? []) as unknown as { ff_shipments: { ref: string; lc_closed: boolean | null; deleted_at: string | null } }[]).filter((r) => !r.ff_shipments.lc_closed && !r.ff_shipments.deleted_at)
+    const open = ((data ?? []) as unknown as { ff_shipments: { ref: string; lc_closed: boolean | null; closed_at: string | null; deleted_at: string | null } }[]).filter((r) => !r.ff_shipments.lc_closed && !r.ff_shipments.closed_at && !r.ff_shipments.deleted_at)
     setNote(open.length ? `${no} is also on the open booking ${open.map((r) => r.ff_shipments.ref).join(', ')}.` : '')
   }
 
@@ -193,9 +193,9 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     if (typedNo && rows.some((r) => r.container_no === typedNo && r.id !== editing)) { setMsg(`${typedNo} is already on this booking.`); return }
     // 12 Dec: one ongoing booking at a time (the server refuses it too). Say which booking has it before saving.
     if (typedNo && rows.some((r) => r.id === editing && r.container_no !== typedNo)) {
-      const { data: other } = await supabase.from('ff_containers').select('ff_shipment_id, ff_shipments!inner(ref, lc_closed, deleted_at, is_test, workflow_status)').eq('container_no', typedNo).neq('ff_shipment_id', shipment.dbId ?? '')
-      const hit = ((other ?? []) as unknown as { ff_shipments: { ref: string; lc_closed: boolean | null; deleted_at: string | null; is_test: boolean | null; workflow_status: string | null } }[])
-        .find((r) => !r.ff_shipments.lc_closed && !r.ff_shipments.deleted_at && !r.ff_shipments.is_test && !['Closed', 'Cancelled'].includes(r.ff_shipments.workflow_status ?? ''))
+      const { data: other } = await supabase.from('ff_containers').select('ff_shipment_id, ff_shipments!inner(ref, lc_closed, closed_at, deleted_at, is_test, workflow_status)').eq('container_no', typedNo).neq('ff_shipment_id', shipment.dbId ?? '')
+      const hit = ((other ?? []) as unknown as { ff_shipments: { ref: string; lc_closed: boolean | null; closed_at: string | null; deleted_at: string | null; is_test: boolean | null; workflow_status: string | null } }[])
+        .find((r) => !r.ff_shipments.lc_closed && !r.ff_shipments.closed_at && !r.ff_shipments.deleted_at && !r.ff_shipments.is_test && !['Closed', 'Cancelled'].includes(r.ff_shipments.workflow_status ?? ''))
       if (hit) { setMsg(`${typedNo} is already on the ongoing booking ${hit.ff_shipments.ref}. A container can be on one ongoing booking at a time.`); return }
     }
     const net = draft.net.trim() ? Number(draft.net) : null

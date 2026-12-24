@@ -6,6 +6,7 @@ import { useCompanyKind } from '../../lib/company'
 import { stepCountText } from '../../lib/lifecycleProgress'
 import { lateText } from '../../lib/stepProgress'
 import type { LifecycleVesselStatus } from '../../lib/lifecycleVessel'
+import { holdLine } from '../../lib/holdReasons'
 
 export interface LifecycleVesselLineProps {
   stepsDone: number
@@ -230,7 +231,7 @@ export function LifecycleVesselLine({
 
   const shipTitle =
     status === 'hold'
-      ? `On hold${holdReason ? `: ${holdReason}` : ''}`
+      ? (holdReason ? holdLine(holdReason) : 'On hold')
       : status === 'cancelled'
         ? `Cancelled${cancelledReason ? `: ${cancelledReason}` : ''}`
         : currentStepName
@@ -272,7 +273,7 @@ export function LifecycleVesselLine({
             {status === 'hold' && (
               <>
                 <Flag size={12} aria-hidden="true" />
-                <span>On hold{holdReason ? `: ${holdReason}` : ''}</span>
+                <span>{holdReason ? holdLine(holdReason) : 'On hold'}</span>
               </>
             )}
             {status === 'cancelled' && (

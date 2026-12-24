@@ -12,7 +12,7 @@ import { bookingLocked } from '../../lib/bookingLock'
 import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
-import { HOLD_REASONS, RETIRED_REASONS, holdLine } from '../../lib/holdReasons'
+import { HOLD_REASONS, RETIRED_REASONS, holdLine, retiredMark } from '../../lib/holdReasons'
 
 /**
  * Spec v3 Phase 3 extras for an RKS booking, each backed by a server function that enforces the rule:
@@ -162,7 +162,7 @@ export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: 
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">{holdLine(shipment.holdReason)}</span>}
+      {shipment.onHold && shipment.holdReason !== retiredMark(shipment.holdReason) && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">{holdLine(shipment.holdReason)}</span>}
       {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-full bg-ers px-2.5 py-[3px] text-[11.5px] font-semibold text-er">Cancelled: {shipment.cancelledReason}</span>}
       {holdButtons && canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
       {/* M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); requestResume stays for an older database */}

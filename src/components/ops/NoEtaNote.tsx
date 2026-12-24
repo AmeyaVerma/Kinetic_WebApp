@@ -10,8 +10,8 @@ export function NoEtaNote({ ships, one }: { ships: { id: string; ref: string }[]
   const [open, setOpen] = useState(false)
   if (!ships?.length) return null
   return (
-    <span data-testid="no-eta">
-      <button type="button" className="rkc-link min-h-10 text-left sm:min-h-0" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    <span data-testid="no-eta" className="block">
+      <button type="button" className="rkc-link !ml-0 min-h-10 text-left sm:min-h-0" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {plural(ships.length, one)} with no ETA at POD, not checked yet
       </button>
       {open && (
