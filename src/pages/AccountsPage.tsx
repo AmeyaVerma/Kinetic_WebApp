@@ -43,6 +43,7 @@ import { PayablesPage } from './PayablesPage'
 import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
+import { containerShort } from '../lib/containerLabel'
 import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
 import { InvoiceFromInvoicing, NewInvoiceButton, PurchasesTab, type OpenInvoice } from '../components/invoicing/InvoicingNew'
 import { useBackState } from '../lib/backState'
@@ -244,6 +245,14 @@ export function AccountsPage() {
     return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again) }
   }, [companyKind, load])
 
+  // Siddharth, 24 Dec: how many containers the invoice's booking has, like 15X20
+  const containersOf = useCallback((r: InvoiceRow): string => {
+    const f = r.ff_shipment_id ? ffShipments.find((x) => x.dbId === r.ff_shipment_id || x.id === r.ff_shipment_id) : undefined
+    if (f) return containerShort({ count: f.numberOfContainers, types: f.containerTypes, size: f.sizeOfContainer, type: f.containerType })
+    const b = r.booking_id ? bookings.find((x) => x.dbId === r.booking_id) : undefined
+    return b ? containerShort({ count: b.containerQty, size: b.containerType }) : ''
+  }, [bookings, ffShipments])
+
   // The booking or shipment an invoice was raised from. Final decisions: the invoice number opens that invoice (with its PDF) on the
   // booking's Invoicing tab (`invoice` = its id), and the booking number opens the booking itself.
   const sourceOf = useCallback(
@@ -327,8 +336,8 @@ export function AccountsPage() {
 
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
-  const COLS = [{ key: 'booking', label: 'Booking / shipment' }, { key: 'date', label: 'Date' }, { key: 'party', label: 'Party' }, { key: 'kind', label: 'Kind' }, { key: 'tax', label: 'Tax' }, { key: 'total', label: 'Total' }, { key: 'status', label: 'Status' }, ...(companyKind === 'rks' ? [{ key: 'balance', label: 'Balance' }, { key: 'docs', label: 'Docs missing' }] : []), { key: 'zoho', label: 'Zoho' }]
-  const [visible, setVisible] = useSavedColumns('invoicing', COLS.map((c) => c.key), COLS.map((c) => c.key).filter((k) => k !== 'kind' && k !== 'tax'))
+  const COLS = [{ key: 'booking', label: 'Booking / shipment' }, ...(companyKind === 'rks' ? [{ key: 'containers', label: 'Containers' }] : []), { key: 'date', label: 'Date' }, { key: 'party', label: 'Party' }, { key: 'kind', label: 'Kind' }, { key: 'tax', label: 'Tax' }, { key: 'total', label: 'Total' }, { key: 'status', label: 'Status' }, ...(companyKind === 'rks' ? [{ key: 'balance', label: 'Balance' }, { key: 'docs', label: 'Docs missing' }] : []), { key: 'zoho', label: 'Zoho' }]
+  const [visible, setVisible] = useSavedColumns('invoicing', COLS.map((c) => c.key), COLS.map((c) => c.key).filter((k) => k !== 'kind' && k !== 'tax'), ['containers'])
   const show = (k: string) => visible.includes(k)
   // 1530: Docs missing follows the Columns picker, and always shows on the Proforma filter (a saved column set from before has no such column)
   const showDocs = companyKind === 'rks' && (show('docs') || typeChip === 'Proforma')
@@ -349,6 +358,7 @@ export function AccountsPage() {
   const csv = shown.map((r) => ({
     Number: numberShown(r),
     Booking: sourceOf(r)?.ref ?? '',
+    ...(companyKind === 'rks' ? { Containers: containersOf(r) } : {}),
     Date: fmtDate(r.invoice_date),
     Party: r.party_name ?? '',
     Kind: kindOf(r),
@@ -540,6 +550,7 @@ export function AccountsPage() {
                 <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted">
                   <th className="px-5 py-3 font-medium">Number</th>
                   {show('booking') && <th className="px-3 py-3 font-medium">Booking / shipment</th>}
+                  {companyKind === 'rks' && show('containers') && <th className="px-3 py-3 font-medium">Containers</th>}
                   {show('date') && <th className="px-3 py-3 font-medium">Date</th>}
                   {show('party') && <th className="px-3 py-3 font-medium">Party</th>}
                   {show('kind') && <th className="px-3 py-3 font-medium">Kind</th>}
@@ -565,6 +576,7 @@ export function AccountsPage() {
                       {show('booking') && <td className="px-3 py-3 font-mono text-xs">
                         {src ? <Link to={src.path} className="text-link hover:underline">{src.ref}</Link> : <span className="text-muted">—</span>}
                       </td>}
+                      {companyKind === 'rks' && show('containers') && <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-text">{containersOf(r) || <span className="text-muted">—</span>}</td>}
                       {show('date') && <td className="px-3 py-3 text-xs text-text-2">{fmtDate(r.invoice_date)}</td>}
                       {show('party') && <td className="px-3 py-3 text-xs text-text-2">{r.party_name ?? '—'}</td>}
                       {show('kind') && <td className="px-3 py-3 text-xs text-text-2">{kindOf(r)}</td>}

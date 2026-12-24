@@ -1,5 +1,6 @@
 // The customer sheet's Status (Siddharth, 24 Dec): the latest thing that happened, checked on the shapes of the live bookings of that day.
 import assert from 'node:assert/strict'
+import { containerShort } from '../../src/lib/containerLabel.ts'
 import { latestText as words, latestUpdate } from '../../src/lib/latestUpdate.ts'
 const latestText = (u) => words(u).replace(/\u00a0/g, ' ')
 const T = (o) => Object.entries(o).map(([code, on]) => ({ code: 'imp_' + code, on: on && `2026-${on}` }))
@@ -27,4 +28,7 @@ assert.equal(say([{ code: 'exp_line_confirmed', on: '2026-12-10' }, { code: 'exp
 // the ETD has passed and the sailing is not ticked: Sailed, unless something newer is recorded
 const P = (t) => latestText(latestUpdate('Import', T(t), [], 4, '2026-12-19'))
 assert.equal(P({ stuffing: '12-11' }), 'Sailed · 19 Dec'); assert.equal(P({ odex_filing: '12-21' }), 'Filed on Odex · 21 Dec'); assert.equal(P({ on_board: '12-20' }), 'Sailed · 20 Dec')
+// the invoices list's Containers column
+assert.deepEqual([{ count: '15', types: [{ t: '20GP', n: 15 }] }, { count: 3, types: [{ t: "40'HC", n: 1 }, { t: '20GP', n: 2 }] }, { count: '16', size: '20GP' }, { count: 6, size: '40RF' }, { count: 4, types: [{ t: '20GP', n: 3 }], size: '20GP' }, { count: 2 }, { count: '', size: '20GP' }, {}].map(containerShort),
+  ['15X20', '2X20 + 1X40', '16X20', '6X40', '4X20', '2', '', ''])
 console.log('latest update: all checks passed')
