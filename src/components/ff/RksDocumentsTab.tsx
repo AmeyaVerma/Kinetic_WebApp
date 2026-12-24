@@ -10,7 +10,7 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
 import { fmtDateTime } from '../../lib/dates'
-import { SLOTS, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
+import { SLOTS, portalSlotOk, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
@@ -380,7 +380,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
                       <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>
                       {v.status !== 'Superseded' && compareSource(slot.key) && <Button size="sm" variant="ghost" onClick={() => setCmp(cmp === v.id ? null : v.id)}>Compare with {compareSource(slot.key)!.label}</Button>}
-                      {canPortal && v.status !== 'Superseded' && slot.key !== 'JOB_ORDER' && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="Internal documents such as costing never show on the portal">{v.visible_to_portal ? 'Hide from portal' : 'Show on portal'}</Button>}
+                      {canPortal && v.status !== 'Superseded' && (v.visible_to_portal || portalSlotOk(slot.key)) && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="The customer sees this file in their portal">{v.visible_to_portal ? 'Hide from portal' : 'Show on portal'}</Button>}
                       {canRemove(v) && deleting !== v.id && <button type="button" onClick={() => { setDeleting(v.id); setReason('') }} className="text-muted hover:text-accent-coral" title="Remove this file"><Trash2 size={13} /></button>}
                       {deleting === v.id && (
                         <span className="flex w-full items-center gap-2">

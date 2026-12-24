@@ -229,6 +229,7 @@ export function OpsBookings() {
   // left the 5 invoicing steps out for everyone and said "Step 1 of 22" where the booking said "Step 1 of 27".
   const access = useAccess()
   const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps.view')
+  const mayNew = access.can(klCo ? 'kbookings.ff_new.use' : 'bookings.new.use')
   const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
   useEffect(() => {
     let live = true
@@ -440,7 +441,8 @@ export function OpsBookings() {
       actions={<>
         {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
         {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
-        <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>{klCo ? 'New freight job' : 'New booking'}</button>
+        {/* F81 (25 Dec): Dhananjay has this list but does not make bookings, so the button follows its own box (the database refuses him too) */}
+        {mayNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>{klCo ? 'New freight job' : 'New booking'}</button>}
       </>}>
       {/* 20 Dec (page plan, Ameya "Build it"): on RKS the working lists BL pending, Release BL / on hold and Booking pending are choices
           in the Show menu, so the tab row is just All, Arriving this week and DSR view. Links like ?view=bl still open them. */}

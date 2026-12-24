@@ -108,7 +108,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   // Access plan (Siddharth, 22 Dec): staff without the Bookings list (Dhananjay, Sudarshan) get a slim booking: the details (Overview),
   // then only their own tabs. Sudarshan: Lifecycle (invoice steps; SQL 2804) and Invoicing. Dhananjay: Container info (MNR dates and
   // repairs), Documents and Lifecycle. Shipment edits, Comments and History stay with the people who run the booking.
-  const slim = !admin && access.loaded && !bookingListOpen('freight', role, access)
+  // F81 (25 Dec): Dhananjay has the Bookings list now, but his booking page stays the slim one: at RKS the full page is for people who make bookings.
+  const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || (!kinetic && !access.can('bookings.new.use')))
   const tabs = useMemo(() => ALL_TABS.filter((t) => {
     if (slim && (t.key === 'shipment' || t.key === 'comments' || t.key === 'history')) return false
     if (slim && t.key === 'container') return access.can('rb.lifecycle.container_dates.use') || access.can('rb.container.use')

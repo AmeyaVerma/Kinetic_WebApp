@@ -13,6 +13,8 @@ import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthSto
 import { supabase } from '../lib/supabaseClient'
 import { PORTAL_REQUEST_TONE as TONE } from '../lib/statusTone'
 import { Loading } from '../components/ui/Loading'
+import { useTicksOn } from '../lib/company'
+import { useAccess } from '../lib/access'
 import { useInTab } from '../components/ui/inTab'
 import { useUrlParam } from '../lib/useUrlState'
 
@@ -66,6 +68,8 @@ const DOC_STAGES = ['Submitted', 'Under review', 'Approved', 'Invoice sent', 'Pa
  */
 export function RequestsPage() {
   const inTab = useInTab() // shown as a tab of a merged Kinetic page: the title is above the tabs
+  const access = useAccess()
+  const mayPublish = !useTicksOn() || access.can('acc.invoice.publish.use') || access.can('acc.invoice.request_release.use') // SQL 3331 (F26) asks for the same
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
@@ -406,7 +410,7 @@ export function RequestsPage() {
                             </Button>
                           )}
 
-                          {inv && !inv.published_to_portal && (
+                          {inv && !inv.published_to_portal && mayPublish && (
                             <Button
                               size="sm"
                               variant="secondary"

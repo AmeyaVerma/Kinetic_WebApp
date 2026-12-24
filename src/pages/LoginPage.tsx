@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, Mail } from 'lucide-react'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
 import { clearSignedIn, markSignedIn } from '../lib/authTransition'
-import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { brandedLoginKind } from '../lib/companyAddress'
@@ -40,7 +39,7 @@ function openHomeAfterSignIn() {
 
 /**
  * Sign in. There is no public sign-up: an Admin adds people (Users & Roles, Add member) and they set their own password from the link they are sent.
- * The first field takes a username or an email; a username is turned into its email on the server.
+ * The first field takes a username or an email; the server checks the pair and never says which email a username has.
  */
 type Mode = 'signin' | 'forgot'
 
@@ -63,27 +62,21 @@ export function LoginPage() {
   // Pack KA01: kinetic.shippingdesk.in/agent/login is the agent sign-in. Same form and checks, agent wording.
   const agentPage = isAgentLoginPath(window.location.pathname)
 
-  const emailFor = async (identifier: string): Promise<string> => {
-    const v = identifier.trim()
-    if (!v || v.includes('@')) return v
-    const { data } = await supabase.rpc('resolve_login', { p_identifier: v })
-    return typeof data === 'string' && data ? data : v
-  }
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      const email = await emailFor(who)
       if (mode === 'signin') {
         // Siddharth 20 Dec "the screen goes white": the app switches screens as soon as the session arrives, which can be before signIn
         // returns, so the flag is set first (and cleared on a failed sign-in) and the sign-in screen stays up instead of a white loader.
         markSignedIn()
-        const { error } = await signIn(email, password)
+        const { error } = await signIn(who, password)
         if (error) { clearSignedIn(); setError(error) }
         else { signedInTick(submitBtn.current); markSignedIn(); openHomeAfterSignIn() }
       } else {
-        const { error } = await sendPasswordReset(email)
+        // F36: a username is no longer turned into its email for someone who has not signed in
+        if (!who.includes('@')) { setError('Type your work email here, not the username.'); return }
+        const { error } = await sendPasswordReset(who.trim())
         if (error) setError(error)
         else setSent(true)
       }
@@ -112,7 +105,7 @@ export function LoginPage() {
     >
       <form onSubmit={submit}>
         <div>
-          <label className={authLabel}>{forgot ? 'Work email or username' : 'Username or email'}</label>
+          <label className={authLabel}>{forgot ? 'Work email' : 'Username or email'}</label>
           <div className="relative">
             <input
               type="text"

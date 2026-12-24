@@ -45,13 +45,15 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
     return () => { cancelled = true }
   }, [])
 
+  // F27 (SQL 3332): an Operations or Viewer login sees no invoices and no amounts; the database sends it none
+  const seesMoney = roleCan(home.portalRole, 'accounts')
   const toPay = (invoices ?? []).filter((i) => !i.paidAt && !i.reportedAt).length
   const menu: PortalMenuItem[] = [
     { to: '/', label: 'Home', icon: Home, primary: true },
     { to: '/shipments', label: 'Shipments', icon: Ship, primary: true, count: home.active },
     { to: '/hbl-drafts', label: 'HBL drafts', icon: Stamp, count: home.waiting },
     { to: '/documents', label: 'Documents', icon: FileText, primary: true },
-    { to: '/invoices', label: 'Invoices and payments', icon: Receipt, primary: true, count: toPay },
+    ...(seesMoney ? [{ to: '/invoices', label: 'Invoices and payments', icon: Receipt, primary: true, count: toPay }] : []),
     { to: '/requests', label: 'Requests', icon: MessageSquare },
     { to: '/notifications', label: 'Notifications', icon: Bell },
     { to: '/profile', label: 'Company profile', icon: Building2 },
@@ -70,7 +72,7 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
           <Route path="/shipments/:ref/hbl-draft" element={<HblPage company={company} />} />
           <Route path="/hbl-drafts" element={<HblPage company={company} />} />
           <Route path="/documents" element={<DocumentsPage company={company} />} />
-          <Route path="/invoices" element={<InvoicesPage company={company} tenantId={home.tenantId} invoices={invoices} canReport={roleCan(home.portalRole, 'accounts')} onChanged={reloadInvoices} />} />
+          {seesMoney && <Route path="/invoices" element={<InvoicesPage company={company} tenantId={home.tenantId} invoices={invoices} canReport={roleCan(home.portalRole, 'accounts')} onChanged={reloadInvoices} />} />}
           <Route path="/requests" element={<RksRequests company={company} tenantId={home.tenantId} rows={rows} canWrite={roleCan(home.portalRole, 'requests')} />} />
           <Route path="/notifications" element={<RksNotifications company={company} />} />
           <Route path="/profile" element={<RksProfile company={company} tenantId={home.tenantId} />} />
@@ -106,7 +108,7 @@ function HomePage({ home, rows, invoices }: { home: RksHome; rows: RksShipmentRo
         <Counter label="Active shipments" value={home.active} />
         <Counter label="Waiting for you" value={home.waiting} tone={home.waiting ? 'warn' : undefined} />
         <Counter label="Arriving this week" value={home.arrivingWeek} />
-        <Counter label="To pay" value={money(owed.outstanding, currency)} tone={owed.overdue ? 'bad' : undefined} />
+        {roleCan(home.portalRole, 'accounts') && <Counter label="To pay" value={money(owed.outstanding, currency)} tone={owed.overdue ? 'bad' : undefined} />}
       </div>
       <PCard title="Shipments on the move" actions={<Link to="/shipments" className="text-[12px] font-semibold" style={{ color: site.colour }}>See all</Link>} pad={false}>
         {moving.length === 0 ? <Empty>Nothing is moving right now.</Empty> : <ShipmentTable company={home.companyCode} rows={moving} compact />}
@@ -241,7 +243,7 @@ function ShipmentPage({ company }: { company: RksHome['companyCode'] }) {
   const facts: [string, string | null][] = [
     ['Shipper', d.shipper], ['Consignee', d.consignee], ['Notify party', d.notifyParty],
     ['Port of loading', d.portOfLoading || d.origin], ['Port of discharge', d.destination], ['Final destination', d.fpod],
-    ['Vessel and voyage', [d.vesselName, d.voyageNo].filter(Boolean).join(' / ') || null], ['HBL number', d.hblNo],
+    ['Shipping line', d.lineName], ['Vessel and voyage', [d.vesselName, d.voyageNo].filter(Boolean).join(' / ') || null], ['HBL number', d.hblNo],
     ['Commodity', d.commodity], ['Packages', [d.packages, d.packageType].filter(Boolean).join(' ') || null],
     ['Gross weight (kg)', d.grossWeightKg], ['ETD', day(d.etd)], ['ETA', day(d.eta)],
     ['Free days', d.freeDays ? String(d.freeDays) : null], ['Free until', d.freeUntil ? day(d.freeUntil) : null],
