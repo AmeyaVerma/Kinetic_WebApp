@@ -81,15 +81,15 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
       {extra}
       {notes}
       {!f.bookingType && <p className="bk-note bk-note-warn mt-3">Choose Import or Export first (Edit, then Shipment). The steps start after that.</p>}
-      {f.bookingType && g !== null && <Stops glance={g} />}
+      {f.bookingType && g !== null && <Stops glance={g} quiet={!!f.onHold || cancelled} />}
     </header>
   )
 }
 
 /** undefined: still loading (the same height is kept, so nothing jumps). */
-export function Stops({ glance }: { glance: Glance | undefined }) {
+export function Stops({ glance, quiet }: { glance: Glance | undefined; quiet?: boolean }) {
   if (!glance) return <div className="bkt-stops" aria-hidden="true"><Skel h={64} /></div>
-  const list = stopsOf(glance)
+  const list = stopsOf(glance, quiet)
   const said = list.filter((s) => s.state === 'alert' || s.state === 'now')
   return (
     <>

@@ -11,7 +11,7 @@ assert.deepEqual(stopsOf(base).map((x) => x.label), ['Booked', 'Sailed', 'Arrive
 assert.equal(st(base), 'done done done done done alert todo')
 assert.equal(stopsOf(base)[5].sub, '0 of 12 · by 29 Dec')
 assert.deepEqual(mainAction(base, { code: 'imp_port_out', name: 'Port out', planned: null }, all, free), { label: 'Enter empty returns', tab: 'container' })
-assert.deepEqual(whatIsLeft(base, null, ['Freight certificate'], all).map((x) => [x.title, x.sub, x.chip?.text ?? x.go?.label]), [['12 empties to return', 'Last day 29 Dec', '4 days'], ['Freight certificate missing', 'Needed before closing', 'Upload']])
+assert.deepEqual(whatIsLeft(base, null, ['Freight certificate'], all).map((x) => [x.title, x.sub, x.chip?.text ?? x.go?.label]), [['12 empties to return', 'Last day 29 Dec', '4 days'], ['Freight certificate missing', 'Not uploaded yet', 'Upload']])
 
 // nothing is said to be paid while one of the two invoices is not made
 const half = { ...base, local_missing: true, do_on: null }
@@ -34,6 +34,11 @@ assert.equal(stopsOf({ ...water, eta: '2026-12-20' })[2].state, 'alert')
 for (const k of ['hold', 'cancelled', 'locked']) assert.equal(mainAction(base, null, all, { ...free, [k]: true }), null)
 assert.equal(mainAction({ ...base, closed_on: '2026-12-25' }, null, all, free), null)
 assert.deepEqual(whatIsLeft({ ...base, closed_on: '2026-12-25' }, null, ['x'], all), [])
+// a closed, held or cancelled booking asks for nothing
+assert.equal(/alert|now/.test(st({ ...base, closed_on: '2026-12-25' })), false)
+assert.equal(/alert|now/.test(stopsOf({ ...base, pay: 'Pending', do_on: null, last_day: null }, true).map((x) => x.state).join(' ')), false)
+// but empties that are due stay red during a hold: detention runs on
+assert.equal(stopsOf(base, true)[5].state, 'alert')
 // exports have their own stops; a sailed export was gated in
 const ex = { ...base, import: false, arrived: false, arrived_on: null, eta: '2027-01-03', boxes: 2, gated: 0, bl_on: null }
 assert.deepEqual(stopsOf(ex).map((x) => x.label), ['Booked', 'Gated in', 'Sailed', 'BL released', 'Arrived', 'Paid', 'Closed'])

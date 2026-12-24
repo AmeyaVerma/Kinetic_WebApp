@@ -13,10 +13,11 @@ begin
   select count(*)::int n, count(c.gate_in_on)::int gated, max(c.gate_in_on) gated_on, max(c.empty_dropoff_on) back_on, count(*) filter (where nullif(btrim(coalesce(c.container_no, '')), '') is null)::int no_number into g from public.ff_containers c where c.ff_shipment_id = p_ff;
   select p.pay_status into v_pay from public.rks_booking_pay_status(array[p_ff]) p;
   v_missing := public._rks_sales_missing(p_ff);
-  if v_pay = 'Paid' then select max(r.d) into v_paid_on from (select max(coalesce(i.paid_at::date, null)) d from public.invoices i where i.ff_shipment_id = p_ff and i.type = 'AR' and i.deleted_at is null and coalesce(i.status, '') = 'Paid') r; end if;
+  if v_pay = 'Paid' then select max(r.d) into v_paid_on from (select max((i.paid_at at time zone 'Asia/Kolkata')::date) d from public.invoices i where i.ff_shipment_id = p_ff and i.type = 'AR' and i.deleted_at is null and coalesce(i.status, '') = 'Paid') r; end if;
   return jsonb_build_object('import', v_imp,
     'booked', coalesce(public._ff_tick_date(p_ff, case when v_imp then 'imp_request' else 'exp_request' end), (s.created_at at time zone 'Asia/Kolkata')::date),
-    'sailed', coalesce(st.stage_no, 0) >= 1, 'sailed_on', coalesce(public._ff_tick_date(p_ff, case when v_imp then 'imp_on_board' else 'exp_sailed' end), s.dsr_on_board, public.rks_ist_date(coalesce(s.pol_etd, s.etd))),
+    'sailed', coalesce(st.stage_no, 0) >= 1, 'sailed_on', case when coalesce(st.stage_no, 0) >= 1 then coalesce(public._ff_tick_date(p_ff, case when v_imp then 'imp_on_board' else 'exp_sailed' end), case when s.dsr_on_board <= v_today then s.dsr_on_board end, public.rks_ist_date(coalesce(s.pol_etd, s.etd)))
+      else coalesce(public.rks_ist_date(coalesce(s.pol_etd, s.etd)), s.dsr_on_board) end, -- not sailed yet: the ETD itself, never an on-board date typed ahead (RKSF2627000044 would say "ETD has passed")
     'arrived', coalesce(st.stage_no, 0) >= 3, 'arrived_on', case when v_imp then coalesce(public._ff_tick_date(p_ff, 'imp_discharged'), d.started) else public.rks_ist_date(coalesce(s.pod_eta, s.eta)) end, 'eta', public.rks_ist_date(coalesce(s.pod_eta, s.eta)),
     'pay', coalesce(v_pay, 'Not invoiced'), 'paid_on', v_paid_on, 'freight_missing', 'freight' = any (v_missing), 'local_missing', 'local' = any (v_missing),
     'do_on', public._ff_tick_date(p_ff, 'imp_do_release_cha'), 'do_skipped', exists (select 1 from public.ff_lifecycle_ticks t join public.lifecycle_steps l on l.id = t.step_id where t.ff_shipment_id = p_ff and l.code = 'imp_do_release_cha' and t.unticked_at is null and t.skipped),

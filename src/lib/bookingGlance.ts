@@ -33,7 +33,8 @@ export const daysChip = (d: string, today: string): { text: string; tone: 'red' 
 export const fullyPaid = (g: Glance): boolean => g.pay === 'Paid' && !g.freight_missing && !g.local_missing
 const payWords = (g: Glance): string => (g.pay === 'Pending' ? 'Not paid yet' : g.freight_missing && g.local_missing ? 'No invoice yet' : g.freight_missing ? 'Freight invoice missing' : 'Local invoice missing')
 
-export function stopsOf(g: Glance): Stop[] {
+/** `quiet`: a booking that is cancelled or on hold. Its stops say where it is and ask for nothing, except empties that are due: detention runs on during a hold. */
+export function stopsOf(g: Glance, quiet = false): Stop[] {
   const t = g.today, day = (d: string | null) => shortDay(d, t)
   const paid = fullyPaid(g), released = !!g.do_on || g.do_skipped, allBack = g.boxes > 0 && g.back >= g.boxes
   const emptiesDue = !!g.last_day && daysTo(g.last_day, t) <= SOON
@@ -54,6 +55,7 @@ export function stopsOf(g: Glance): Stop[] {
     s('gate', 'Gated in', g.sailed || (g.boxes > 0 && g.gated >= g.boxes), g.gated_on ? day(g.gated_on) : g.boxes && !g.sailed ? `${g.gated} of ${g.boxes}${g.cutoff ? ` · by ${day(g.cutoff)}` : ''}` : '', !!g.cutoff && daysTo(g.cutoff, t) <= 2),
     sailed, s('bl', 'BL released', !!g.bl_on, day(g.bl_on)), arrived, pay, closed,
   ]
+  if (quiet || g.closed_on) { for (const x of list) if (x.state === 'alert' && (g.closed_on || x.key !== 'empties')) x.state = 'todo'; return list }
   if (!list.some((x) => x.state === 'alert')) { const next = list.find((x) => x.state === 'todo'); if (next) next.state = 'now' }
   return list
 }
@@ -66,6 +68,7 @@ const STEP_BUTTON: Record<string, [string, TabName]> = {
   imp_bl_draft: ['Upload BL drafts', 'documents'], exp_bl_draft: ['Upload BL drafts', 'documents'], imp_bl_confirm: ['Confirm BL drafts', 'lifecycle'], imp_bl_final: ['Finalise MBL and HBL', 'lifecycle'], imp_freight_cert: ['Send freight certificate', 'lifecycle'],
   exp_si: ['Upload SI', 'documents'], exp_vgm: ['Upload VGM', 'documents'], exp_si_check: ['Check SI against HBL', 'documents'], exp_bl_approved: ['Confirm BL drafts', 'lifecycle'],
   exp_sb: ['Upload shipping bill', 'documents'], exp_leo: ['Upload LEO', 'documents'], exp_eta_confirmed: ['Confirm the ETA', 'lifecycle'], exp_bl_released: ['Release the BL', 'lifecycle'], exp_cust_bl_released: ['Tick customer BL release', 'lifecycle'], exp_pre_alert: ['Send pre-alert', 'lifecycle'],
+  imp_on_board: ['Mark on board', 'lifecycle'], exp_arrived_fpod: ['Mark arrival at FPOD', 'lifecycle'], imp_obl_received: ['Mark original BL received', 'lifecycle'], exp_si_confirmed: ['Confirm the SI', 'lifecycle'],
   imp_pol_eta: ['Confirm POL ETA', 'lifecycle'], imp_job_order: ['Send job order', 'lifecycle'], imp_odex_filing: ['File on Odex', 'lifecycle'], imp_arrival_notice: ['Send arrival notice', 'lifecycle'],
   imp_discharged: ['Enter arrival dates', 'container'], imp_fpod_arrived: ['Mark arrival at FPOD', 'lifecycle'], imp_odex: ['Raise DO request', 'lifecycle'], imp_do_received: ['Upload the DO', 'documents'], imp_cha: ['Enter the CHA', 'lifecycle'], imp_do_release_cha: ['Release the DO', 'lifecycle'],
   imp_port_out: ['Enter port-out dates', 'container'], imp_cfs_in: ['Enter CFS in dates', 'container'], imp_cfs_out: ['Enter CFS out dates', 'container'], imp_empty_drop: ['Enter empty returns', 'container'],
@@ -77,7 +80,7 @@ export interface NextStep { code: string | null; name: string | null; planned: s
 /** The tabs this person can work on. A button never leads to a place where they can change nothing. */
 export type May = ReadonlySet<TabName>
 
-/** The one main button: the most pressing thing this person can do here, or null when there is nothing for them. `skip`: a payment is recorded by Accounts, never offered to others. */
+/** The one main button: the most pressing thing this person can do here, or null when there is nothing for them. */
 export function mainAction(g: Glance, next: NextStep | null, may: May, state: { hold: boolean; cancelled: boolean; locked: boolean }): { label: string; tab: TabName } | null {
   if (state.hold || state.cancelled || state.locked || g.closed_on) return null
   const want: [boolean, string, TabName][] = [
@@ -117,7 +120,7 @@ export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may
     const late = !!next.planned && daysTo(next.planned, t) < 0
     add(late ? 3 : 4, { key: 'next', title: next.name, sub: next.planned ? `Next step, planned for ${shortDay(next.planned, t)}` : 'Next step', ...(late ? { chip: daysChip(next.planned!, t) } : { go: go('Open', 'lifecycle') }) })
   }
-  docs.slice(0, docs.length > 3 ? 2 : 3).forEach((d, i) => add(5 + i / 10, { key: `doc${i}`, title: `${d} missing`, sub: 'Needed before closing', go: go('Upload', 'documents') }))
+  docs.slice(0, docs.length > 3 ? 2 : 3).forEach((d, i) => add(5 + i / 10, { key: `doc${i}`, title: `${d} missing`, sub: 'Not uploaded yet', go: go('Upload', 'documents') }))
   if (docs.length > 3) add(5.9, { key: 'docs', title: `${docs.length - 2} more documents missing`, sub: docs.slice(2).join(', '), go: go('Open', 'documents') })
   if (g.no_number > 0 && (g.sailed || g.no_number < g.boxes)) add(5.95, { key: 'nos', title: `${n(g.no_number, 'container number')} missing`, sub: 'Type them, or let the BL fill them', go: go('Enter', 'container') })
   return out.sort((a, b) => a.rank - b.rank).map(({ rank: _r, ...x }) => x)

@@ -31,7 +31,7 @@ export function OverviewGlance({ shipment: f, steps, glance: g, docs, may, go, a
   return (
     <div className="space-y-4">
       <div className={`grid items-start gap-4 ${admin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
-        <LeftCard list={!f.bookingType ? [] : g === undefined || docs === null || !steps.ready ? null : g ? whatIsLeft(g, steps.next ? { code: steps.next.code ?? null, name: steps.nextName, planned: steps.nextPlanned } : null, docs, may) : []} f={f} go={go} closed={!!g?.closed_on} />
+        <LeftCard list={!f.bookingType || f.workflowStatus === 'Cancelled' ? [] : g === undefined || docs === null || !steps.ready ? null : g ? whatIsLeft(g, steps.next ? { code: steps.next.code ?? null, name: steps.nextName, planned: steps.nextPlanned } : null, docs, may).filter((x) => !f.onHold || x.key === 'empties') : []} f={f} go={go} closed={!!g?.closed_on} />
         <ShipmentCard f={f} g={g ?? null} go={go} full={may.has('shipment')} onChangeDates={onChangeDates} />
         {admin && f.dbId && <RatesCard f={f} onEdit={onEditRates} canEdit={mayEditRates} />}
       </div>
@@ -49,6 +49,8 @@ function LeftCard({ list, f, go, closed }: { list: Todo[] | null; f: FfShipment;
     <BkCard title="What is left" bodyClass="pb-2">
       <div data-testid="what-is-left">
         {!f.bookingType ? <p className="bk-muted px-5 pb-2 text-[13px]">Choose Import or Export first.</p>
+          : f.workflowStatus === 'Cancelled' ? <p className="bk-muted px-5 pb-2 text-[13px]">Nothing. This booking is cancelled.</p>
+          : f.onHold && !list?.length ? <p className="bk-muted px-5 pb-2 text-[13px]">This booking is on hold. What is left shows again once it is resumed.</p>
           : list === null ? <div className="space-y-2 px-5 pb-2"><Skel h={38} /><Skel h={38} /></div>
           : list.length === 0 ? <p className="flex items-center gap-2 px-5 pb-2 text-[13px]"><Check size={15} className="bk-success" aria-hidden="true" />{closed ? 'Nothing. This booking is closed.' : 'Nothing. It closes by itself once everything is paid and back.'}</p>
           : shown.map((x) => (
