@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ClipboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -306,8 +307,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     </p>
   )
 
-  return (
-    <div className="fixed inset-0 z-50 !m-0" data-testid="rks-paid-sidebar">
+  // drawn on the page itself: inside a glass card the panel was squeezed into the card on the booking page
+  return createPortal(
+    <div className="fixed inset-0 z-50" data-testid="rks-paid-sidebar">
       <div className="absolute inset-0" onClick={onClose} />
       <aside className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
         <header className="flex items-start justify-between border-b border-line px-6 py-5 md:px-10 md:py-6">
@@ -503,6 +505,5 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       {many && <Suspense fallback={null}><BankMatchPanel several preTick={invoice.id} isAdmin={isAdmin} m={{ left: many.left, links: [], suggestions: [] }}
         line={{ txn_id: many.txn_id, date: many.date, amount: many.amount, direction: 'in', payee: many.payee, description: many.description, reference: many.reference, currency: invoice.currency || 'INR' }}
         onClose={() => setMany(null)} onChanged={() => { void load(); void reloadCheck(); void reloadLetter(); void supabase.rpc('bank_lines_for_invoice', { p_invoice: invoice.id }).then(({ data }) => { const ls = ((data as { lines?: BankLine[] } | null)?.lines) ?? []; setLines(ls); setMany((c) => (c ? ls.find((x) => x.txn_id === c.txn_id) ?? { ...c, left: 0 } : c)) }); onChanged() }} /></Suspense>}
-    </div>
-  )
+    </div>, document.body)
 }
