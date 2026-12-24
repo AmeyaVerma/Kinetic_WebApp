@@ -164,6 +164,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         steps={steps}
         risk={f.dbId ? atRisk.get(f.dbId) : undefined}
         more={more}
+        noEdit={slim}
         below={<>{hold.node}{reuse.node}</>}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
         // 21 Dec (Ameya): the ship sails across the 8 phases (RKS); Kinetic's lists have no phases and keep the ship alone

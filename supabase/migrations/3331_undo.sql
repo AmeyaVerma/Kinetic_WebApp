@@ -47,6 +47,8 @@ $a$],
   if auth.uid() is not null and not coalesce(public.is_staff(), false) then return 0; end if; -- 3331: and only the open company's
   perform set_config('app.quotation_apply', '1', true);$b$, $a$begin
   perform set_config('app.quotation_apply', '1', true);$a$],
+    array['public._booking_reuse_apply(uuid,jsonb,text,text,timestamptz,uuid,boolean)', $b$set overdue_at_creation = v_over - 'amount' - 'invoices' || jsonb_build_object('at', now())$b$, $a$set overdue_at_creation = v_over || jsonb_build_object('at', now())$a$],
+    array['public.guard_ff_new_booking()', $b$new.overdue_at_creation := v_over - 'amount' - 'invoices' || jsonb_build_object('at', now());$b$, $a$new.overdue_at_creation := v_over || jsonb_build_object('at', now());$a$],
     array['public.customer_credit(uuid)', $b$if not (public.is_staff() and public._may_see_overdue()) then return; end if;$b$, $a$if not (public.is_staff()) then return; end if;$a$],
     array['public.customer_overdue(uuid)', $b$'credit_days', (select p.credit_limit_days from public.parties p where p.id = p_party and p.tenant_id = public.auth_tenant_id())) end$b$, $a$'credit_limit', (select p.credit_limit_amount from public.parties p where p.id = p_party), 'credit_days', (select p.credit_limit_days from public.parties p where p.id = p_party))$a$],
     array['public.customer_overdue(uuid)', $b$  select case when not public._may_see_overdue() then jsonb_build_object('overdue', count(i.id) > 0) else jsonb_build_object('overdue', count(i.id) > 0, 'count', count(i.id),$b$, $a$  select jsonb_build_object('count', count(i.id),$a$]

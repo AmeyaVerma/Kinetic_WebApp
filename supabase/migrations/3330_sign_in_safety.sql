@@ -1,7 +1,7 @@
 -- 3330 (RKS audit, 25 Dec 2026): sign-in. Items F12, F36.
 -- F12: a suspended login could switch the emailed sign-in code on for all three companies (an empty role passed the check). Now only an active Admin,
 --      only for the open company, and not before one email has really left the ERP (otherwise nobody would receive a code). A suspended login is also
---      refused by the sign-in service itself, and its open sessions end. The same empty-role gap is closed in four other Admin functions.
+--      refused by the sign-in service itself, and its open sessions end. The same empty-role gap is closed in every other Admin and staff function.
 -- F36: a stranger could lock a login by reporting failures without trying a password, and could turn a username into its email. login_check tries the
 --      password in the database: only a real wrong password counts, and the email comes back only to the person who gave the right password.
 --      Everyone keeps the same rule: 5 wrong passwords in 15 minutes lock for 15 minutes; an Admin can unlock.
@@ -28,16 +28,24 @@ create or replace function public.otp_enabled() returns boolean language sql sta
                   (select (value)::text = 'true' from public.security_settings where key = 'require_otp'), false)
 $$;
 
--- 2. the same empty-role gap elsewhere: an empty role is not an Admin
+-- 2. the same gap everywhere else: a signed-in person with no role here (suspended, or not a member of the company) is not an Admin and not staff.
+--    Work the ERP does by itself (nobody signed in) goes on exactly as before.
+create or replace function public.is_staff() returns boolean language sql stable security definer set search_path to 'public' as $$
+  select coalesce(public.auth_role() in ('admin','staff','ops','finance','sales','mnr','hr','documentation','management'), case when auth.uid() is not null then false end)
+$$;
+create or replace function public.is_staff_writer() returns boolean language sql stable security definer set search_path to 'public' as $$
+  select coalesce(public.auth_role() in ('admin','staff','ops','finance','sales','mnr','hr','documentation'), case when auth.uid() is not null then false end)
+$$;
+create or replace function public.is_admin() returns boolean language sql stable security definer set search_path to 'public' as $$
+  select coalesce(public.auth_role() = 'admin' and exists (select 1 from public.profiles where id = auth.uid() and status = 'Active'), case when auth.uid() is not null then false end)
+$$;
 do $x$
-declare f text; d text; a constant text := $a$public.auth_role() <> 'admin'$a$;
+declare r record; n int := 0; a constant text := $a$public.auth_role() <> 'admin'$a$; b constant text := $b$coalesce(public.auth_role(), case when auth.uid() is not null then '-' end) <> 'admin'$b$;
 begin
-  foreach f in array array['public.set_phone_notifications(boolean,boolean)', 'public.soa_admin()', 'public.soa_admin(text)', 'public.override_release(uuid,uuid,text)',
-                           'public.log_monthly_export(date,text,integer)', 'public.mark_booking_test(uuid,boolean,text,boolean)', 'public.set_person_status(uuid,text)'] loop
-    d := pg_get_functiondef(f::regprocedure);
-    if position(a in d) = 0 then raise exception '3330: % is not as expected', f; end if;
-    execute replace(d, a, $b$public.auth_role() is distinct from 'admin'$b$);
+  for r in select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and position(a in p.prosrc) > 0 loop
+    execute replace(pg_get_functiondef(r.oid), a, b); n := n + 1;
   end loop;
+  if n < 30 then raise exception '3330: only % Admin functions found, 39 expected', n; end if;
 end $x$;
 
 -- 3. suspended = refused by the sign-in service too; made active again = let in again
@@ -91,8 +99,11 @@ declare d text := pg_get_functiondef('public._note_failure(text)'::regprocedure)
     return v_state;
   end if;
 $a$;
+        ip constant text := $a$coalesce(v_headers ->> 'x-forwarded-for', v_headers ->> 'cf-connecting-ip', '')$a$;
 begin
-  if length(d) - length(replace(d, a, '')) <> length(a) then raise exception '3330: _note_failure is not as expected'; end if;
+  if length(d) - length(replace(d, a, '')) <> length(a) or position(ip in d) = 0 then raise exception '3330: _note_failure is not as expected'; end if;
+  -- the address the network vouches for comes first; the other header can be typed by the caller, which would get round the limit per address above
+  d := replace(d, ip, $b$coalesce(v_headers ->> 'cf-connecting-ip', v_headers ->> 'x-forwarded-for', '')$b$);
   execute replace(d, a, E'  -- 3330: only login_check calls this, after a real wrong password, so every one counts\n');
 end $x$;
 

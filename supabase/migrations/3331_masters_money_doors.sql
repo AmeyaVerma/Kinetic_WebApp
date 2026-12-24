@@ -45,6 +45,9 @@ begin
     array['public.customer_overdue(uuid)', $a$'credit_limit', (select p.credit_limit_amount from public.parties p where p.id = p_party), 'credit_days', (select p.credit_limit_days from public.parties p where p.id = p_party))$a$,
           $b$'credit_days', (select p.credit_limit_days from public.parties p where p.id = p_party and p.tenant_id = public.auth_tenant_id())) end$b$],
     array['public.customer_credit(uuid)', $a$if not (public.is_staff()) then return; end if;$a$, $b$if not (public.is_staff() and public._may_see_overdue()) then return; end if;$b$],
+    -- the note kept on a new booking says how many invoices were overdue, not the amount or the numbers
+    array['public.guard_ff_new_booking()', $a$new.overdue_at_creation := v_over || jsonb_build_object('at', now());$a$, $b$new.overdue_at_creation := v_over - 'amount' - 'invoices' || jsonb_build_object('at', now());$b$],
+    array['public._booking_reuse_apply(uuid,jsonb,text,text,timestamptz,uuid,boolean)', $a$set overdue_at_creation = v_over || jsonb_build_object('at', now())$a$, $b$set overdue_at_creation = v_over - 'amount' - 'invoices' || jsonb_build_object('at', now())$b$],
     array['public.expire_quotations()', $a$begin
   perform set_config('app.quotation_apply', '1', true);$a$, $b$begin
   if auth.uid() is not null and not coalesce(public.is_staff(), false) then return 0; end if; -- 3331: and only the open company's
