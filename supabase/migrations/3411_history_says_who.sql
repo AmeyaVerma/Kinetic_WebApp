@@ -3,7 +3,7 @@
 -- 1. A data fix or test run says so itself, first thing in its transaction:  select set_config('app.by_system', 'what it is', true);
 --    The app's own calls cannot set this.
 -- 2. Lines already stored are recognised by their "device": the automated test browser names itself, and a change made with no browser at all was a script.
---    That column has been filled since 13 Dec 2026, so older lines are left as they are.
+--    That column came on 13 Dec 2026, so lines before the 14th without it are left as they are.
 insert into public._functions_before (migration, signature, body) select 3411, s, pg_get_functiondef(s::regprocedure)
   from unnest(array['public.audit_row_change()', 'public.record_history(text,uuid)', 'public.access_changes(uuid,integer)', 'public.rks_booking_history_detail(uuid)', 'public.rks_booking_history(uuid)']) s on conflict do nothing;
 
@@ -20,9 +20,9 @@ grant execute on function public._request_device() to authenticated, service_rol
 alter table public.audit_log alter column device set default public._request_device();
 
 create or replace function public._audit_by_system(p_device text, p_action text, p_old jsonb, p_new jsonb, p_at timestamptz) returns boolean language sql immutable parallel safe set search_path to 'public' as $$
-  select case when p_device is not null then p_device ~* '^By system|Claude-Agent|HeadlessChrome|Playwright|Puppeteer|^curl/|^python|^node'
+  select case when p_device is not null then p_device ~* '^By system|-Agent/\d|HeadlessChrome|Playwright|Puppeteer|^curl/|^python|^node'
     -- no browser: a script, unless the line was written by one of our own functions (those carry an "event") or is no plain edit
-    else p_at >= timestamptz '2026-12-13 00:00+05:30' and (p_action = 'INSERT' or (p_action in ('UPDATE', 'DELETE') and p_old is not null)) and not coalesce(p_new ? 'event', false) end
+    else p_at >= timestamptz '2026-12-14 00:00+05:30' and (p_action = 'INSERT' or (p_action in ('UPDATE', 'DELETE') and p_old is not null)) and not coalesce(p_new ? 'event', false) end
 $$;
 revoke all on function public._audit_by_system(text, text, jsonb, jsonb, timestamptz) from public, anon, authenticated;
 

@@ -34,6 +34,8 @@ type Row = {
   actor_tenant_id: string | null
   changed_at: string
   device: string | null
+  /** The record's id in the old values: null when a function of ours wrote the line itself. */
+  old_id?: string | null
   new_data: Record<string, unknown> | null
 }
 
@@ -76,7 +78,7 @@ export function AuditTrailTab() {
 
     let q = supabase
       .from('audit_log')
-      .select('id, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, changed_at, device, new_data')
+      .select('id, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, changed_at, device, new_data, old_id:old_data->>id')
       .order('changed_at', { ascending: false })
       .limit(limit)
 
@@ -118,7 +120,7 @@ export function AuditTrailTab() {
 
   const companyOf = (r: Row) => (r.actor_tenant_id ? (companies[r.actor_tenant_id] ?? 'Unknown company') : '—')
 
-  const actorOf = (r: Row) => historyWho(r, r.actor_id ? people[r.actor_id]?.name : undefined)
+  const actorOf = (r: Row) => historyWho({ ...r, old_data: r.old_id }, r.actor_id ? people[r.actor_id]?.name : undefined)
 
   /** Plain-English description of what the row records. */
   const describe = (r: Row): string => {
