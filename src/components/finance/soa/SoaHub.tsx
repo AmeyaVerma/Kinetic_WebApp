@@ -28,7 +28,7 @@ const istMonth = (ts: string) => new Date(new Date(ts).getTime() + 5.5 * 3600000
  * collect, and where the month's statement is. The panel lists the agent's months with a step bar and the one next thing to do.
  * Admin only (or soa.page.view): the tables behind it are cut by RLS, and anyone else gets the lock page.
  */
-interface M { id: string; agent_id: string; month: string; status: string; currency: string; net_payable: number | null; sent_at: string | null; sent_by: string | null; finalised_by: string | null }
+interface M { id: string; agent_id: string; month: string; status: string; currency: string; net_payable: number | null; sent_at: string | null; sent_by: string | null; finalised_by: string | null; carried_to_soa_id: string | null }
 interface L { month_id: string; status: string; overhead: boolean; accepted: boolean }
 interface CM { party_id: string; month: string; status: Step; currency: string }
 interface Open { party_id: string | null; party_name: string | null; currency: string; grand_total: number | null }
@@ -46,7 +46,8 @@ const PILL: Record<Where, string> = {
 const pillLabel = (w: Where) => (w === 'Not started' ? 'To start' : w)
 
 export function SoaHub() {
-  const kinetic = useCompanyKind() === 'kinetic'
+  const kind = useCompanyKind()
+  const kinetic = kind === 'kinetic', rks = kind === 'rks'
   const admin = useIsAdmin()
   const access = useAccess()
   const allowed = admin || access.can('soa.page.view')
@@ -57,6 +58,8 @@ export function SoaHub() {
   const [ym, setYm] = useState(MONTH_CHOICES[1])
   const [stepPick, setStepPick] = useState<Where | null>(null)
   const [rebate, setRebate] = useState<Map<string, number>>(new Map())
+  // RKS (25 Dec, SQL 3350): the month of a booking is its booking date, counted in the database so this page and the sheet always agree
+  const [rksCounts, setRksCounts] = useState<{ agent_id: string; month: string; bookings: number; collect: number; prepaid: number; not_set: number }[] | null>(null)
   const [agents, setAgents] = useState<{ id: string; name: string }[]>([])
   const [months, setMonths] = useState<M[] | null>(null)
   const [lines, setLines] = useState<L[]>([])
@@ -74,7 +77,7 @@ export function SoaHub() {
     void (async () => {
       const [a, m, c, inv, sh] = await Promise.all([
         supabase.from('agents').select('id, name').eq('is_test', false).order('name').limit(2000),
-        supabase.from('soa_months').select('id, agent_id, month, status, currency, net_payable, sent_at, sent_by, finalised_by').order('month', { ascending: false }).limit(3000),
+        supabase.from('soa_months').select('id, agent_id, month, status, currency, net_payable, sent_at, sent_by, finalised_by, carried_to_soa_id').order('month', { ascending: false }).limit(3000),
         supabase.from('soa_customer_months').select('party_id, month, status, currency').order('month', { ascending: false }).limit(3000),
         supabase.from('invoices').select('party_id, party_name, currency, grand_total').eq('type', 'AR').eq('doc_kind', 'Tax Invoice').not('status', 'in', '("Paid","Cancelled","Void","Draft")').eq('is_test', false).is('deleted_at', null).limit(5000),
         supabase.from('ff_shipments').select('id, agent_ref, booking_party_id, customer_name, created_at, hbl_freight_terms, mbl_freight_terms, freight_terms, is_test, workflow_status').is('deleted_at', null).limit(20000),
@@ -110,9 +113,14 @@ export function SoaHub() {
     })()
   }, [allowed, reload])
 
-  // the month's rebate due per agent (profit engine 0852, Admin only); nothing is shown when it refuses
   useEffect(() => {
-    if (!allowed) return
+    if (!allowed || !rks) return
+    void supabase.rpc('rks_soa_counts').then(({ data }) => setRksCounts((data as typeof rksCounts) ?? null))
+  }, [allowed, rks, reload])
+
+  // the month's rebate due per agent (profit engine 0852, Admin only); nothing is shown when it refuses. RKS reads it from its own sheet (AgentPanel).
+  useEffect(() => {
+    if (!allowed || rks) return
     let live = true
     void (async () => {
       const m = new Map<string, number>()
@@ -121,7 +129,7 @@ export function SoaHub() {
       if (live) setRebate(m)
     })()
     return () => { live = false }
-  }, [allowed, ym, kinetic])
+  }, [allowed, ym, kinetic, rks])
 
   const stepOf = useMemo(() => {
     const per = new Map<string, { n: number; un: number }>()
@@ -132,6 +140,13 @@ export function SoaHub() {
   // bookings per agent per month, split prepaid / collect
   const bookingsBy = useMemo(() => {
     const by = new Map<string, Map<string, Counts>>()
+    if (rksCounts) {
+      for (const r of rksCounts) {
+        const per = by.get(r.agent_id) ?? new Map<string, Counts>()
+        per.set(r.month.slice(0, 7), { n: r.bookings, prepaid: r.prepaid, collect: r.collect, notSet: r.not_set }); by.set(r.agent_id, per)
+      }
+      return by
+    }
     for (const s of ships) {
       const per = by.get(s.agent_ref) ?? new Map<string, Counts>()
       const k = istMonth(s.created_at)
@@ -139,7 +154,7 @@ export function SoaHub() {
       addTo(c, s.kind); per.set(k, c); by.set(s.agent_ref, per)
     }
     return by
-  }, [ships])
+  }, [ships, rksCounts])
 
   const agentRows = useMemo(() => agents.map((a) => {
     const mine = (months ?? []).filter((m) => m.agent_id === a.id)
@@ -268,7 +283,7 @@ export function SoaHub() {
           <div className="min-w-0 flex-1 basis-[480px]">
             {pickedAgent
               ? <AgentPanel key={pickedAgent.id} agentId={pickedAgent.id} name={pickedAgent.name} ym={ym} months={months.filter((m) => m.agent_id === pickedAgent.id)} stepOf={stepOf}
-                  bookings={bookingsBy.get(pickedAgent.id) ?? new Map()} rebateUsd={rebate.get(pickedAgent.id) ?? null} admin={admin} onChanged={refresh} />
+                  bookings={bookingsBy.get(pickedAgent.id) ?? new Map()} rebateUsd={rebate.get(pickedAgent.id) ?? null} admin={admin} rks={rks} onChanged={refresh} />
               : <div className="rounded-card border border-border bg-surface px-6 py-10 text-center text-[13px] text-text-muted">Pick an agent to see their statements.</div>}
           </div>
         </div>
@@ -309,13 +324,15 @@ export function SoaHub() {
 /* ── The agent panel ───────────────────────────────────────────────────── */
 
 /** The five steps as a bar, the reached ones filled, with the step names under it. */
-function StepBar({ step }: { step: Step }) {
-  const at = STEPS.indexOf(step)
+function StepBar({ step, rks }: { step: Step; rks?: boolean }) {
+  // RKS matches no uploaded statement, so its months have four steps
+  const steps: readonly Step[] = rks ? STEPS.filter((x) => x !== 'Matched') : STEPS
+  const at = steps.indexOf(step)
   return (
-    <div className="keep-grid grid grid-cols-5 gap-1" aria-label={`Step: ${step}`}>
+    <div className={`keep-grid grid gap-1 ${rks ? 'grid-cols-4' : 'grid-cols-5'}`} aria-label={`Step: ${step}`}>
       {/* RKS animation 52: the reached steps grow in from the left, one after another */}
-      {STEPS.map((s, i) => <span key={s} className="h-1.5 overflow-hidden rounded-full bg-row-line">{i <= at && <span className="m-scale-x block h-full rounded-full bg-accent" style={{ animationDelay: `${i * 60}ms` }} />}</span>)}
-      {STEPS.map((s, i) => <span key={s + 'l'} className={`text-[11px] ${i === at ? 'font-semibold text-accent' : 'text-text-muted'}`}>{s}</span>)}
+      {steps.map((s, i) => <span key={s} className="h-1.5 overflow-hidden rounded-full bg-row-line">{i <= at && <span className="m-scale-x block h-full rounded-full bg-accent" style={{ animationDelay: `${i * 60}ms` }} />}</span>)}
+      {steps.map((s, i) => <span key={s + 'l'} className={`text-[11px] ${i === at ? 'font-semibold text-accent' : 'text-text-muted'}`}>{s}</span>)}
     </div>
   )
 }
@@ -323,10 +340,19 @@ function StepBar({ step }: { step: Step }) {
 interface MonthRow { ym: string; c: Counts; m: M | null; step: Step | null; lines: number; unmatched: number }
 type Act = { label: string; to?: string; run?: () => void; hint: string }
 
-function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd, admin, onChanged }: {
+function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd: rebateIn, admin, rks, onChanged }: {
   agentId: string; name: string; ym: string; months: M[]; stepOf: (m: M) => { step: Step; lines: number; unmatched: number }
-  bookings: Map<string, Counts>; rebateUsd: number | null; admin: boolean; onChanged: () => void
+  bookings: Map<string, Counts>; rebateUsd: number | null; admin: boolean; rks: boolean; onChanged: () => void
 }) {
+  // RKS: the rebate of the month comes from the same sheet the month page shows
+  const [sheetRebate, setSheetRebate] = useState<number | null>(null)
+  useEffect(() => {
+    if (!rks || !admin) return
+    let live = true
+    void supabase.rpc('rks_soa_sheet', { p_agent: agentId, p_month: `${ym}-01` }).then(({ data }) => { if (live) setSheetRebate((data as { sheet: { totals: { rebate: number } } } | null)?.sheet.totals.rebate ?? null) })
+    return () => { live = false }
+  }, [rks, admin, agentId, ym])
+  const rebateUsd = rks ? sheetRebate : rebateIn
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const rows: MonthRow[] = useMemo(() => {
@@ -354,10 +380,18 @@ function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd, ad
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: `${monthTitle(m.month.slice(0, 7))} marked as sent.` })
     if (!error) onChanged()
   }
+  /** Its balance is in a later approved SOA, which settles both. */
+  const carriedOn = (m: M) => months.some((n) => n.id === m.carried_to_soa_id && (n.status === 'Finalised' || n.status === 'Completed'))
   /** The one next thing to do in a month. */
   const actionOf = (r: MonthRow): Act | null => {
     const page = `/soa/${agentId}/${r.ym}`
     const mon = monthTitle(r.ym).split(' ')[0]
+    if (rks) {
+      if (!r.m) return r.c.n ? { label: 'Open the sheet', to: page, hint: `${mon} has ${r.c.n} booking${r.c.n === 1 ? '' : 's'} and no SOA yet.` } : null
+      if (r.step === 'Draft' || r.step === 'Matched') return { label: 'Check and approve', to: page, hint: `${mon} is open. Check the sheet, add any credit ${name} asked for, then approve it.` }
+      if (r.step === 'Sent' && carriedOn(r.m)) return null
+      if (r.step === 'Sent') return { label: 'Mark settled', to: page, hint: `${mon} is with ${name}. Mark it settled when the payment is in.` }
+    }
     if (!r.m) return r.c.n ? { label: 'Start statement', run: () => void start(r.ym), hint: `${mon} has ${r.c.n} booking${r.c.n === 1 ? '' : 's'} and no statement yet. Start it to build the statement from the bookings.` } : null
     switch (r.step) {
       case 'Draft': return r.lines === 0
@@ -374,7 +408,9 @@ function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd, ad
   const nextAct = next ? actionOf(next) : null
   const cur = bookings.get(ym) ?? emptyCounts()
   const total = [...bookings.values()].reduce((a, c) => { a.n += c.n; a.prepaid += c.prepaid; a.collect += c.collect; a.notSet += c.notSet; return a }, emptyCounts())
-  const openBal = months.filter((m) => m.status !== 'Completed').reduce((s, m) => s + Number(m.net_payable ?? 0), 0)
+  // an approved RKS month whose balance went into a later approved one is settled there, so it is counted once
+  const openMonths = months.filter((m) => m.status !== 'Completed')
+  const openBal = openMonths.filter((m) => !rks || (m.status === 'Finalised' && !carriedOn(m))).reduce((s, m) => s + Number(m.net_payable ?? 0), 0)
   const btn = 'inline-flex h-9 items-center rounded-btn px-3.5 text-[13px] font-semibold disabled:opacity-50'
 
   return (
@@ -424,7 +460,7 @@ function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd, ad
               <div>
                 {r.m ? <Link to={`/soa/${agentId}/${r.ym}`} className="block font-semibold text-text hover:text-accent hover:underline">{monthTitle(r.ym).replace(/^(\w{3})\w*/, '$1')}</Link> : <span className="block font-semibold text-text">{monthTitle(r.ym).replace(/^(\w{3})\w*/, '$1')}</span>}
                 <span className="block text-[12px] text-text-muted">
-                  {r.c.n ? `${r.c.n} booking${r.c.n === 1 ? '' : 's'}` : 'No bookings'}{r.m ? ` · ${r.lines} line${r.lines === 1 ? '' : 's'}` : ''}
+                  {r.c.n ? `${r.c.n} booking${r.c.n === 1 ? '' : 's'}` : 'No bookings'}{r.m && !rks ? ` · ${r.lines} line${r.lines === 1 ? '' : 's'}` : ''}
                 </span>
                 {r.c.n > 0 && <span className="mt-0.5 flex flex-wrap gap-1">
                   {r.c.collect > 0 && <span className="rounded-chip bg-chip-transit-bg px-1.5 text-[10.5px] font-semibold text-chip-transit-fg">{r.c.collect} collect</span>}
@@ -433,21 +469,21 @@ function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd, ad
                 </span>}
               </div>
               <div className="min-w-0">
-                {r.step ? <StepBar step={r.step} /> : <span className="text-[12.5px] text-text-muted">Not started</span>}
+                {r.step ? <StepBar step={r.step} rks={rks} /> : <span className="text-[12.5px] text-text-muted">Not started</span>}
                 {record && <p className="mt-1 text-[11.5px] text-text-muted">{record}{r.m?.net_payable !== null && r.m?.net_payable !== undefined ? ` · net ${amountIn('USD', r.m.net_payable)}` : ''}</p>}
               </div>
               <div className="col-span-2 sm:col-span-1 sm:justify-self-end">
                 {a ? (a.to
                   ? <Link to={a.to} className="text-[13px] font-medium text-link hover:underline">{a.label}</Link>
                   : <button type="button" disabled={busy} onClick={a.run} className="text-[13px] font-medium text-link hover:underline disabled:opacity-50">{a.label}</button>)
-                  : r.m ? <Link to={`/soa/${agentId}/${r.ym}`} className="text-[13px] font-medium text-link hover:underline">Open · A4 PDF</Link> : null}
+                  : r.m ? <Link to={`/soa/${agentId}/${r.ym}`} className="text-[13px] font-medium text-link hover:underline">{rks ? 'Open' : 'Open · A4 PDF'}</Link> : null}
               </div>
             </div>
           )
         })}
         {rows.length === 0 && <p className="border-t border-row-line py-6 text-center text-[13px] text-text-muted">No bookings or statements for {name} yet.</p>}
       </div>
-      <p className="mt-3 text-[11.5px] text-text-muted">Collect: HBL and MBL collect. Prepaid: MBL prepaid, so only Sell and Buy count, no rebate. A booking counts in the month it was booked.</p>
+      <p className="mt-3 text-[11.5px] text-text-muted">{rks ? 'A booking counts in the month of its booking date. Collect: we invoice the rebate to the agent. Prepaid: a credit goes in only when the agent asks.' : 'Collect: HBL and MBL collect. Prepaid: MBL prepaid, so only Sell and Buy count, no rebate. A booking counts in the month it was booked.'}</p>
     </section>
   )
 }

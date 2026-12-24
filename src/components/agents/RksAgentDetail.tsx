@@ -665,6 +665,7 @@ function ActivityTab({ agent, bookings, canSeeInvoices }: { agent: AgentRow; boo
 
 /* ── SOA (Admin only): this agent's months; each opens the month screen ───────────────────────── */
 function SoaTab({ agentId }: { agentId: string }) {
+  const rks = useCompanyKind() === 'rks' // RKS has no statement lines: an open month's net is on its SOA page
   const navigate = useNavigate()
   const [rows, setRows] = useState<{ id: string; month: string; status: string; opening: number | null; net: number | null; lines: number }[] | null>(null)
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
@@ -701,13 +702,13 @@ function SoaTab({ agentId }: { agentId: string }) {
       </div>
       <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Month</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Lines</th><th className="px-3 py-2 text-right font-medium">Brought forward (USD)</th><th className="px-3 py-2 text-right font-medium">Net payable (USD)</th><th className="px-3 py-2" /></tr></thead>
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Month</th><th className="px-3 py-2 font-medium">Status</th>{!rks && <th className="px-3 py-2 text-right font-medium">Lines</th>}<th className="px-3 py-2 text-right font-medium">Brought forward (USD)</th><th className="px-3 py-2 text-right font-medium">Net payable (USD)</th><th className="px-3 py-2" /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                 <td className="px-4 py-2.5 text-[13px] font-medium">{r.month.slice(0, 7)}</td><td className="px-3 py-2.5 text-xs">{r.status}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs">{r.lines}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{r.opening === null ? '—' : money(r.opening)}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">{r.net === null ? '—' : money(r.net)}{r.status === 'Finalised' || r.status === 'Completed' ? '' : ' (so far)'}</td>
+                {!rks && <td className="px-3 py-2.5 text-right font-mono text-xs">{r.lines}</td>}<td className="px-3 py-2.5 text-right font-mono text-xs">{r.opening === null ? '—' : money(r.opening)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">{r.status === 'Finalised' || r.status === 'Completed' ? (r.net === null ? '—' : money(r.net)) : rks ? 'open' : r.net === null ? '— (so far)' : `${money(r.net)} (so far)`}</td>
                 <td className="px-3 py-2.5 text-right"><Link className="text-xs font-semibold text-link hover:underline" to={`/soa/${agentId}/${r.month.slice(0, 7)}`}>Open</Link></td>
               </tr>
             ))}

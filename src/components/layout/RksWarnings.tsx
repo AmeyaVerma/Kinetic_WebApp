@@ -86,7 +86,7 @@ async function loadSnoozes(): Promise<Record<string, string> | null> {
  * Final decisions (Part D), Admin only: a staff close request still waiting after 24 hours (urgent), and after the 10th of the month
  * every agent whose statement for last month is not yet sent.
  */
-async function loadExtra(admin: boolean): Promise<Item[]> {
+async function loadExtra(admin: boolean, kl: boolean): Promise<Item[]> {
   if (!admin) return []
   const out: Item[] = []
   const since = new Date(Date.now() - 24 * 3600000).toISOString()
@@ -106,7 +106,7 @@ async function loadExtra(admin: boolean): Promise<Item[]> {
     const names = new Map(((ag.data as { id: string; name: string }[] | null) ?? []).map((a) => [a.id, a.name]))
     for (const m of (ms.data as { id: string; agent_id: string; status: string; sent_at: string | null }[] | null) ?? []) {
       if (m.sent_at || m.status === 'Completed' || !names.has(m.agent_id)) continue
-      out.push({ key: `soa:${m.id}`, type: 'soa_unsent', sev: 1, ffId: null, ref: names.get(m.agent_id) ?? '', link: `/soa/party/agent/${m.agent_id}`, message: `Statement for ${last} is ${m.status === 'Finalised' ? 'approved but not marked sent' : 'not sent yet'}.` })
+      out.push({ key: `soa:${m.id}`, type: 'soa_unsent', sev: 1, ffId: null, ref: names.get(m.agent_id) ?? '', link: kl ? `/soa/party/agent/${m.agent_id}` : `/soa/${m.agent_id}/${last}`, message: `Statement for ${last} is ${m.status === 'Finalised' ? 'approved but not marked sent' : 'not sent yet'}.` })
     }
   }
   return out
@@ -157,7 +157,7 @@ export function RksWarnings() {
       Promise.resolve(supabase.rpc('rks_warnings')).then(ok<Warn>, () => null),
       Promise.resolve(supabase.rpc('rks_today_items')).then(ok<TodayRow>, () => null),
       Promise.resolve(supabase.rpc('rks_detention_tracker', { p_include_test: false })).then(ok<Track>, () => null),
-      loadExtra(isAdmin),
+      loadExtra(isAdmin, kl),
       loadSnoozes(),
       nvSight ? import('../../pages/kinetic/klHomeData').then((m) => m.loadNvoccWarnings(nvSight)).catch(() => [] as NvWarn[]) : Promise.resolve([] as NvWarn[]),
     ]).then(([w, t, d, x, sz, nv]) => {
@@ -169,7 +169,7 @@ export function RksWarnings() {
       setNvWarns(nv)
       setLoaded(true)
     })
-  }, [isAdmin, nvSight])
+  }, [isAdmin, kl, nvSight])
   useEffect(() => { const t = setTimeout(load, 3000); const i = setInterval(() => { if (!document.hidden) load() }, 5 * 60 * 1000); return () => { clearTimeout(t); clearInterval(i) } }, [load])
   useEffect(() => {
     if (!open) return

@@ -41,6 +41,8 @@ interface Form {
   customer: Pick
   agent: Pick
   receivedOn: string
+  /** F126 (25 Dec): MBL freight terms, asked for but never needed to save. Optional so an older draft still opens. */
+  mblTerms?: 'Collect' | 'Prepaid' | ''
   customerRef: string
   notes: string
   loading: Pick
@@ -68,7 +70,7 @@ interface Form {
   enquiryId: string
 }
 const empty = (): Form => ({
-  bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), customerRef: '', notes: '',
+  bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), mblTerms: '', customerRef: '', notes: '',
   loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', voyageId: null, polEtd: '', podEta: '', datesTyped: {},
   commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '',
 })
@@ -261,6 +263,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       polEtd: sea ? form.polEtd || null : null, podEta: sea ? form.podEta || null : null,
       lineId: form.line.id, lineName: form.line.name || null,
       agentRef: form.agent.id, agentName: form.agent.name || null,
+      ...(form.mblTerms ? { mblFreightTerms: form.mblTerms } : {}),
       sellAmount: 0, isConsolParent: false, specialHandling: null, daysOfCredit: 0, hazmatStatus: 'Non-Haz',
     } as Parameters<typeof createFfShipment>[0], [], undefined, more)
     const out = await awaitFfInsert(ref)
@@ -340,6 +343,11 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />
                   </Field>
                   <Field label="Booking received on"><DateInput value={form.receivedOn} onChange={(v) => set('receivedOn', v)} aria-label="Booking received on" max={todayIst()} /></Field>
+                  <Field label="MBL freight terms">
+                    <select className="bk-input" value={form.mblTerms ?? ''} onChange={(e) => set('mblTerms', e.target.value as Form['mblTerms'])} aria-label="MBL freight terms">
+                      <option value="">Not known yet</option><option>Collect</option><option>Prepaid</option>
+                    </select>
+                  </Field>
                   <Field label="Customer reference"><input className="bk-input" value={form.customerRef} onChange={(e) => set('customerRef', e.target.value)} /></Field>
                   <Field label="Notes" wide><textarea className="bk-input" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Shown to the team as the first comment" /></Field>
                 </div>
@@ -576,6 +584,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     ['Customer', form.customer.name],
     ['Overseas agent', form.agent.name],
     ['Booking received on', bkDate(form.receivedOn)],
+    ['MBL freight terms', form.mblTerms || 'Not set: add them once the line confirms'],
     ['Customer reference', form.customerRef],
     ['Route', form.loading.name || form.destination.name ? `${form.loading.name || '?'} to ${form.destination.name || '?'}${form.fpod.name ? `, then ${form.fpod.name}` : ''}` : ''],
     ['Line', form.line.name],
