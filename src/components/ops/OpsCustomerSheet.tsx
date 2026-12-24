@@ -161,8 +161,9 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
   const portWord = f.type === 'Import' ? 'POL' : 'POD'
   const word = f.type.toUpperCase()
 
-  // the open bookings of this direction, not on hold (a hold is internal and never goes to a customer, as on the old arrival sheet), never closed or cancelled (Ameya 14 Dec)
-  const base = useMemo(() => (rows ?? []).filter((b) => b.type === f.type && !b.onHold && !b.closed && !b.cancelled).map((b) => ({
+  // the open bookings of this direction, not on hold (a hold is internal and never goes to a customer, as on the old arrival sheet), never closed or cancelled (Ameya 14 Dec),
+  // and no import whose empties are all back (Siddharth 24 Dec); one with even a single empty still out stays
+  const base = useMemo(() => (rows ?? []).filter((b) => b.type === f.type && !b.onHold && !b.closed && !b.cancelled && !b.emptiesBack).map((b) => ({
     b, country: (countries ? portCountry(countries, f.type === 'Import' ? b.polId : b.podId, f.type === 'Import' ? b.pol : b.pod) : '') || 'OTHER',
   })), [rows, f.type, countries])
 
@@ -320,7 +321,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
               </div>
             </Card>
           ))}
-          <p className="ops-cap">Built from the open bookings (bookings on hold are left out). Remarks are typed here and go into the Excel and PDF{remarkDb ? '' : ' (kept in this browser until the database update is applied)'}. The ERP sends nothing: download the sheet and send it yourself.</p>
+          <p className="ops-cap">Built from the open bookings (bookings on hold are left out{f.type === 'Import' ? ', and so are shipments with every empty returned' : ''}). Remarks are typed here and go into the Excel and PDF{remarkDb ? '' : ' (kept in this browser until the database update is applied)'}. The ERP sends nothing: download the sheet and send it yourself.</p>
         </>
       )}
     </div>
