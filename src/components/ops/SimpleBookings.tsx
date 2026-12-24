@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react'
 import { Card, OpsPage, Skel } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
@@ -17,6 +17,10 @@ import { readReportIds } from '../reports/ops/openBookings'
 import { loadFreightDue } from '../finance/FreightNotRaised'
 import { SimpleArrivalSheet } from './SimpleArrivalSheet'
 import { useAccess } from '../../lib/access'
+import { useMdView } from '../../lib/simpleView'
+import { hasGap, mixOfShip, ratesGap } from '../../lib/mdHome'
+import { GapPills } from '../md/GapPills'
+import { useCompanyReport } from './useCompanyReport'
 import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
 
 /**
@@ -35,7 +39,7 @@ type Row = OpsBooking & { bookedOn: string }
 const VIEW_LABEL: Record<string, string> = {
   open: 'Open bookings', arriving: 'Arriving, next 15 days', arriving30: 'Arriving, next 30 days', sailing: 'Sailing, next 15 days', line: 'Line booking no. missing', hold: 'On hold', closed: 'Closed', stale: 'Not updated in 7 days',
   risk: 'At risk', docs: 'Documents pending', bl: 'BL pending', release: 'Release BL not received', exprelease: 'Export BL: awaiting customer release',
-  freightdue: 'Freight invoices not sent',
+  freightdue: 'Freight invoices not sent', rates: 'Buy, sell or freight terms missing',
 }
 /** The ids a link's list holds, by the same rules the full Bookings list uses. Null = could not be read, so the whole list shows. */
 async function idsFor(view: string, rows: OpsBooking[]): Promise<Set<string> | null> {
@@ -72,6 +76,15 @@ export function SimpleBookings() {
   const [tableKey, setTableKey] = useState(0)
   const [rates, setRates] = useState<Row | null>(null)
   const [dirty, setDirty] = useState(false)
+  // the MD view at RKS (F125, F160, F161, 25 Dec): a Containers column, what is still missing beside Rates, and the booking number opens
+  // "Booking at a glance". Kinetic's simple list stays as it was.
+  const md = useMdView()
+  const [again, setAgain] = useState(0)
+  const report = useCompanyReport(md, again)
+  const ships = useMemo(() => new Map((report?.ships ?? []).map((s) => [s.id, s])), [report])
+  const gapOf = (id: string) => { const s = ships.get(id); if (!s || s.stage === 'closed') return null; const g = ratesGap(s); return hasGap(g) ? g : null }
+  const boxes = (b: Row) => { const s = ships.get(b.id); return s ? mixOfShip(s) : b.containers ? String(b.containers) : '—' }
+  const refOf = (b: Row) => (md ? <Link to={`/freight/${b.id}`} className="font-semibold text-link hover:underline">{b.ref}</Link> : b.ref)
 
   useEffect(() => {
     let live = true
@@ -98,10 +111,11 @@ export function SimpleBookings() {
     if (!rows || one) return
     if (view === 'report') { setIds(new Set(readReportIds()?.ids ?? [])); return }
     if (!VIEW_LABEL[view]) return
+    if (view === 'rates') { if (md && report) setIds(new Set(report.open.filter((s) => !s.hold && hasGap(ratesGap(s))).map((s) => s.id))); return }
     let live = true
     void idsFor(view, rows).then((s) => { if (live) setIds(s) }, () => undefined)
     return () => { live = false }
-  }, [rows, view, one])
+  }, [rows, view, one, md, report])
   const scoped = useMemo(() => {
     let out = rows ?? []
     if (one) { const hit = out.filter((b) => b.id === one || b.ref === one); return hit }
@@ -124,22 +138,23 @@ export function SimpleBookings() {
   const open = (b: Row) => { setDirty(false); setRates(b) }
   const close = useCallback(() => {
     if (dirty && !window.confirm('Close without saving the rates you changed?')) return
-    setRates(null); setDirty(false)
-  }, [dirty])
+    setRates(null); setDirty(false); if (md) setAgain((n) => n + 1)
+  }, [dirty, md])
 
   const place = (day: string | null, port: string) => <><span className="block whitespace-nowrap tabular-nums">{fmtDay(day)}</span><span className="ops-cap block">{port || '—'}</span></>
   const text = (v: string) => <span className="block" title={v || undefined}>{v || '—'}</span>
   const columns: Column<Row>[] = [
     { key: 'booked', header: 'Booking date', sortValue: (b) => isoDay(b.bookedOn), render: (b) => <>
       <span className="block whitespace-nowrap tabular-nums">{fmtDay(b.bookedOn)}</span>
-      <span className="ops-cap mono block font-normal">{b.ref}{b.cancelled ? ' · Cancelled' : ''}</span></> },
+      <span className="ops-cap mono block font-normal">{refOf(b)}{b.cancelled ? ' · Cancelled' : ''}</span></> },
     { key: 'customer', header: 'Customer', sortValue: (b) => b.customer, render: (b) => text(b.customer) },
     { key: 'shipper', header: 'Shipper', sortValue: (b) => b.shipper, render: (b) => text(b.shipper) },
     { key: 'line', header: 'Line', sortValue: (b) => b.line, render: (b) => text(b.line) },
     { key: 'agent', header: 'Agent', sortValue: (b) => b.agent, render: (b) => text(b.agent) },
+    ...(md ? [{ key: 'boxes', header: 'Containers', sortValue: (b: Row) => b.containers, render: (b: Row) => <span className="block whitespace-nowrap">{boxes(b)}</span> }] : []),
     { key: 'etd', header: 'POL ETD', sortValue: (b) => isoDay(b.etd), render: (b) => place(b.etd, b.pol) },
     { key: 'eta', header: 'POD ETA', sortValue: (b) => isoDay(b.eta), render: (b) => place(b.eta, b.pod) },
-    { key: 'rates', header: 'Rates', width: '6rem', render: (b) => <button type="button" className="ops-btn" aria-label={`Rates for ${b.ref}`} onClick={() => open(b)}>Rates</button> },
+    { key: 'rates', header: 'Rates', width: md ? '13.5rem' : '6rem', render: (b) => { const gap = gapOf(b.id); return <span className="flex items-center gap-1"><button type="button" className="ops-btn" aria-label={`Rates for ${b.ref}`} onClick={() => open(b)}>Rates</button>{gap && <GapPills gap={gap} />}</span> } },
   ]
 
   // a phone (Siddharth, 22 Dec: "you can make the mobile version a little more organised"): one short card per booking
@@ -153,7 +168,7 @@ export function SimpleBookings() {
     <>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[12px] leading-4 text-text-muted"><span className="mono font-semibold text-text">{b.ref}</span><span className="ml-2 tabular-nums">{fmtDay(b.bookedOn)}</span>{b.cancelled && <span className="ml-2 font-semibold text-danger">Cancelled</span>}</p>
+          <p className="truncate text-[12px] leading-4 text-text-muted"><span className="mono font-semibold text-text">{refOf(b)}</span><span className="ml-2 tabular-nums">{fmtDay(b.bookedOn)}</span>{b.cancelled && <span className="ml-2 font-semibold text-danger">Cancelled</span>}</p>
           <p className="mt-1 truncate text-[15px] font-semibold leading-5 text-text">{b.customer || '—'}</p>
           <p className="truncate text-[12.5px] leading-[18px] text-text-muted">Shipper: <span className="text-text">{b.shipper || '—'}</span></p>
         </div>
@@ -162,7 +177,8 @@ export function SimpleBookings() {
       <div className="mt-2 flex items-center gap-2 border-t border-border pt-2">
         {stop('ETD', b.etd, b.pol)}<ArrowRight size={14} className="shrink-0 text-text-muted" aria-hidden="true" />{stop('ETA', b.eta, b.pod, true)}
       </div>
-      <p className="mt-1.5 truncate text-[12px] leading-4 text-text-muted">{b.line || 'No line'} · {b.agent || 'No agent'}</p>
+      <p className="mt-1.5 truncate text-[12px] leading-4 text-text-muted">{md && `${boxes(b)} · `}{b.line || 'No line'} · {b.agent || 'No agent'}</p>
+      {gapOf(b.id) && <p className="mt-1.5 flex flex-wrap items-center gap-1 text-[12px] text-text-muted">Missing: <GapPills gap={gapOf(b.id)!} /></p>}
     </>
   )
 
