@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { invokeZohoPush } from '../finance/zohoPush'
 import { Button } from '../ui/Button'
 import type { InvoiceRow } from './InvoiceEditor'
 import { useFfKind } from '../../lib/company'
@@ -27,7 +28,7 @@ export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice
   const call = async (action: 'push' | 'refresh') => {
     setBusy(true)
     setMsg('')
-    const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { invoice_id: invoice.id, action } })
+    const { data, error } = action === 'push' ? await invokeZohoPush(invoice.id) : await supabase.functions.invoke('zoho-invoice', { body: { invoice_id: invoice.id, action } })
     setBusy(false)
     if (error) {
       let text = error.message

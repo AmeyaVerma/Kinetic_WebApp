@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { invokeZohoPush } from './zohoPush'
 import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
 import { useAccess } from '../../lib/access'
@@ -89,7 +90,7 @@ export function BookingInvoicingTab(props: Props) {
 
   const push = async (i: Inv) => {
     setBusy(i.id); setMsg('')
-    const { error } = await supabase.functions.invoke('zoho-invoice', { body: { invoice_id: i.id, action: 'push' } })
+    const { error } = await invokeZohoPush(i.id)
     let text = ''
     if (error) {
       text = error.message

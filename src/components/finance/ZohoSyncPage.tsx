@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plug } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { invokeZohoPush } from './zohoPush'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { SkeletonRows } from '../ui/Skeleton'
@@ -59,7 +60,7 @@ export function ZohoSyncPage() {
   useEffect(() => { if (allowed) void load() }, [load, allowed])
 
   const push = async (r: Row): Promise<boolean> => {
-    const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { invoice_id: r.id, action: 'push' } })
+    const { data, error } = await invokeZohoPush(r.id)
     let text = ''
     if (error) {
       text = await zohoFunctionError(error)
