@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowRight, Search } from 'lucide-react'
+import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react'
 import { Card, OpsPage, Skel } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import { Modal } from '../ui/Modal'
@@ -15,6 +15,8 @@ import { loadReleaseHold } from '../../lib/releaseHold'
 import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { readReportIds } from '../reports/ops/openBookings'
 import { loadFreightDue } from '../finance/FreightNotRaised'
+import { SimpleArrivalSheet } from './SimpleArrivalSheet'
+import { useAccess } from '../../lib/access'
 import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
 
 /**
@@ -60,6 +62,7 @@ async function idsFor(view: string, rows: OpsBooking[]): Promise<Set<string> | n
 
 export function SimpleBookings() {
   const [params, setParams] = useSearchParams()
+  const access = useAccess()
   const [rows, setRows] = useState<Row[] | undefined>(undefined)
   const [err, setErr] = useState('')
   const [q, setQ] = useBackState('simple-bookings.q', '')
@@ -163,8 +166,10 @@ export function SimpleBookings() {
     </>
   )
 
+  // the arrival sheet stands in the address (?view=sheet), so Back returns to the list as it was left
+  if (view === 'sheet' && access.can('dsr.sheets.view')) return <SimpleArrivalSheet rows={rows} err={err} onBack={() => setParams({})} />
   return (
-    <OpsPage title="Bookings" sub={rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
+    <OpsPage title="Bookings" actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
       {err && <p className="ops-err">{err}</p>}
       <div className="flex gap-2">
         <label className="relative block min-w-0 flex-1">

@@ -1,5 +1,5 @@
 /**
- * The customer sheet's Status at RKS (Siddharth, 24 Dec): not just Booked or Sailed but the latest thing that happened on the booking, with its date:
+ * The customer sheet's Status at RKS and on Kinetic's freight forwarding (Siddharth, 24 Dec): not just Booked or Sailed but the latest thing that happened on the booking, with its date:
  * "DO received · 23 Dec", "1 container left to offload · 17 Dec". It comes from the lifecycle ticks and the containers' own dates; nothing is typed.
  * The sheet goes to customers, so invoices, payments, rates, job orders and an agent's hold never appear here.
  *
