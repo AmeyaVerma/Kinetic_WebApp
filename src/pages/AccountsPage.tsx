@@ -5,6 +5,7 @@ import { ZohoLastRun } from '../components/invoicing/ZohoLastRun'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { useStepState, useTabStep } from '../lib/historyStep'
 import { FileText, Receipt, Landmark, Plug, RefreshCw, Search, FileSpreadsheet } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { RecycleList } from '../components/invoicing/RecycleList'
@@ -33,8 +34,6 @@ import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCoun
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
 import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
-import { Bars } from '../components/ui/rksCards'
-import { Card as OpsCard } from '../components/ops/ui'
 import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { Tabs } from '../components/ui/Tabs'
@@ -172,25 +171,27 @@ export function AccountsPage() {
   // sweep item 9: at Kinetic the Unbilled card also counts NVOCC bookings with no Tax Invoice
   const kineticCo = useCompanyKind() === 'kinetic'
   const rksCoOnly = useCompanyKind() === 'rks'
-  // Siddharth, 21 Dec ("make Kinetic match RKS in full"): the freight-not-raised card, Who owes us, Zoho not booked and the counts
+  // Siddharth, 21 Dec ("make Kinetic match RKS in full"): the freight-not-raised card, Zoho not booked and the counts
   // route show at Kinetic too. Deleted invoices stay where they are at Kinetic (the RKS Bin restore is RKS-only in the database).
   const rksInvoicing = useCompanyKind() !== 'fedrex'
   // Redesign screen 17 (RKS): Invoices, Exchange rates, Zoho sync, Deleted.
   const [sp, setSp] = useSearchParams()
   const hubTab = companyKind === 'rks' ? (sp.get('tab') ?? 'invoices') : 'invoices'
   // 23 Dec (Siddharth): invoices, purchases and notes start here too, with a booking or without one; ?invoice= opens one that has no booking
-  const [opened, setOpened] = useState<OpenInvoice | null>(null)
+  // 24 Dec (Siddharth): an opened invoice is a step in the history, so Back returns to this list and not to Home
+  const [stepOpen, setOpened] = useStepState<OpenInvoice>('invoice', (o) => !!o.id)
   const [addBuy, setAddBuy] = useState(false)
   const wanted = sp.get('invoice')
   const canOpenHere = companyKind === 'rks' && rksInvoicing
-  useEffect(() => { if (canOpenHere && wanted) setOpened({ id: wanted, docType: 'sales' }) }, [wanted, canOpenHere])
+  const opened = useMemo<OpenInvoice | null>(() => stepOpen ?? (canOpenHere && wanted ? { id: wanted, docType: 'sales' } : null), [stepOpen, canOpenHere, wanted])
   const openHere = (r: InvoiceRow) => canOpenHere && !!r.made_in_erp && !r.booking_id && !r.ff_shipment_id
-  const setHubTab = (t: string) => setSp(t === 'invoices' ? {} : { tab: t }, { replace: true })
+  const goTab = useTabStep()
+  const setHubTab = (t: string) => goTab(new URLSearchParams(t === 'invoices' ? {} : { tab: t }))
   const [deletedCount, setDeletedCount] = useState<number | null>(null) // G6: shown on the button
   useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
-  const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
+  const [receiptFor, setReceiptFor] = useStepState<ReceiptInvoice>('receipt', () => false)
   const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
   // 22 Dec (SQL 2660, RKS): invoices with the three approvers; the list calls them "Pending approval"
   const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
@@ -309,30 +310,10 @@ export function AccountsPage() {
     return Object.entries(o).sort(([a], [b]) => a.localeCompare(b))
   }, [shown, bal])
 
-  // RKS Invoicing (Ameya, 21 Dec): "Who owes us", the open balance on Tax Invoices per customer, largest first (in INR; a USD invoice at its own rate)
   const zohoLate = useZohoLate()
   // Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet, RKS only
   const freightDue = useFreightNotRaised(rksInvoicing)
   const toMake = useSalesYetToMake(rksInvoicing)
-  const owedBy = useMemo(() => {
-    if (!rksInvoicing) return undefined
-    if (loading) return undefined
-    const m = new Map<string, { inr: number; n: number }>()
-    for (const r of live) {
-      if (r.type !== 'AR' || r.doc_kind !== 'Tax Invoice' || ['Cancelled', 'Void', 'Draft', 'Paid'].includes(String(r.status))) continue
-      const b = bal.has(r.id) ? (bal.get(r.id) as number) : Number(r.grand_total ?? 0)
-      if (!(b > 0.5)) continue
-      const rate = r.currency === 'INR' || !r.grand_total ? 1 : Number(r.total_inr ?? 0) / Number(r.grand_total) || 1
-      const k = r.party_name || 'No party'
-      const o = m.get(k) ?? { inr: 0, n: 0 }
-      o.inr += b * rate; o.n += 1
-      m.set(k, o)
-    }
-    return [...m.entries()].sort((a, b) => b[1].inr - a[1].inr).slice(0, 5).map(([k, o]) => ({
-      key: k, label: k, value: o.inr, shown: `₹${Math.round(o.inr).toLocaleString('en-IN')}`,
-      note: `${o.n} invoice${o.n === 1 ? '' : 's'} open`, onClick: () => { setQ(k); setStatus('All'); setTile(null) },
-    }))
-  }, [rksInvoicing, loading, live, bal])
 
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
@@ -385,7 +366,7 @@ export function AccountsPage() {
 
   const title = companyKind === 'rks' ? 'Invoicing' : 'Accounts'
   // 20 Dec (page plan): old links to the moved RKS tabs land on their new pages
-  if (opened) return <InvoiceFromInvoicing key={opened.id ?? opened.docType} open={opened} onClose={() => { setOpened(null); if (wanted) { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } void load(true) }} />
+  if (opened) return <InvoiceFromInvoicing key={opened.id ?? opened.docType} open={opened} onClose={() => { if (stepOpen) setOpened(null); else { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } void load(true) }} />
   if (rksCoOnly && hubTab === 'deleted') return <Navigate to="/settings?tab=bin" replace />
   return (
     <div className="space-y-5">
@@ -456,12 +437,7 @@ export function AccountsPage() {
       {!!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
       {rksInvoicing && <FreightNotRaisedCard data={freightDue} />}
       {rksInvoicing && (
-            <div className="grid gap-4 lg:grid-cols-2">
-              <ZohoNotBookedCard rows={zohoLate} />
-              <OpsCard title="Who owes us" right={owedBy?.length ? <span className="text-xs text-muted">Top {owedBy.length} by balance · click to filter</span> : undefined}>
-                <div data-testid="who-owes-us"><Bars rows={owedBy} empty="Nobody owes us on a Tax Invoice." /></div>
-              </OpsCard>
-            </div>
+            <ZohoNotBookedCard rows={zohoLate} />
           )}
       <FilterChips options={TYPE_CHIPS} value={typeChip} onChange={setTypeChip} />
 

@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import { Link, useNavigate, type LinkProps } from 'react-router-dom'
-import { previousPath } from '../../lib/backState'
+import { stepsBackTo } from '../../lib/backState'
 
 /**
  * Siddharth (21 Dec, continuity): a "Back to the list" link (a breadcrumb or an arrow) behaves like the browser's Back when the person
@@ -12,7 +12,8 @@ export function BackLink({ to, onClick, ...rest }: Omit<LinkProps, 'to'> & { to:
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e)
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    if (previousPath() === to.split(/[?#]/)[0]) { e.preventDefault(); navigate(-1) }
+    const n = stepsBackTo(to.split(/[?#]/)[0])
+    if (n) { e.preventDefault(); navigate(-n) }
   }
   return <Link to={to} onClick={go} {...rest} />
 }
