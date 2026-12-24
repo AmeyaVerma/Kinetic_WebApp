@@ -1,12 +1,18 @@
 import { useEffect, type RefObject } from 'react'
 
 /** Rows that slide sideways on a phone (F159): the open item is brought into view, and the edge fades where more is hidden (styles/md-view.css). */
-export function slideTo(row: HTMLElement | null, sel: string) {
-  const it = row?.querySelector<HTMLElement>(sel)
-  if (!row || !it || row.scrollWidth <= row.clientWidth) return
-  // only the row moves, never the page
-  const a = it.getBoundingClientRect(), b = row.getBoundingClientRect()
-  row.scrollLeft += a.left - b.left - (b.width - a.width) / 2
+export function slideTo(row: HTMLElement | null, sel: string): () => void {
+  const place = () => {
+    const it = row?.querySelector<HTMLElement>(sel)
+    if (!row || !it || row.scrollWidth <= row.clientWidth) return
+    // only the row moves, never the page
+    const a = it.getBoundingClientRect(), b = row.getBoundingClientRect()
+    row.scrollLeft += a.left - b.left - (b.width - a.width) / 2
+  }
+  place()
+  // the active mark, the fonts and a count on an item can settle a moment later
+  const raf = requestAnimationFrame(place), t = setTimeout(place, 400)
+  return () => { cancelAnimationFrame(raf); clearTimeout(t) }
 }
 
 /** Marks the row with data-more="left", "right" or "both" while something is hidden on that side. `key`: read again when it changes. */

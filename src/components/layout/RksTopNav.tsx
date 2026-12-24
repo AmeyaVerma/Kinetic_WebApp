@@ -169,12 +169,13 @@ export function RksTopNav() {
   // the MD view (F159): on a phone the menu row fades where more is hidden and the open item slides into view. Customer summary, Reports and
   // Finance belong to Company report there, so it stays lit on them.
   const md = useMdView()
-  useMoreHint(navRef, pathname, md)
-  useLayoutEffect(() => { if (md) slideTo(navRef.current, '.is-active') }, [md, pathname, navRef])
   const mdOn = md && mdReportOf(pathname) ? '/company' : null
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
     ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: !['finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
     : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
+  const navN = groups.reduce((n, g) => n + g.items.length, 0) // the items come in once the person's rights are read, so the row is placed again then
+  useMoreHint(navRef, `${pathname} ${navN}`, md)
+  useEffect(() => { if (md) return slideTo(navRef.current, '.is-active') }, [md, pathname, navN, navRef])
   return (
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
