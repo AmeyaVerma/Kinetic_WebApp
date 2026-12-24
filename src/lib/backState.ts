@@ -141,6 +141,17 @@ export function previousPath(): string | null {
   return readBook(store()).p[String(currentIdx - 1)] ?? null
 }
 
+/** How many steps back `path` is, passing over the steps made inside the page on screen (a tab, an opened invoice). Null when another page is in between. */
+export function stepsBackTo(path: string): number | null {
+  const p = readBook(store()).p, now = p[String(currentIdx)]
+  for (let n = 1; seenIdx.has(currentIdx - n); n++) {
+    const at = p[String(currentIdx - n)]
+    if (at === path) return n
+    if (at !== now) return null
+  }
+  return null
+}
+
 /** Reads a value kept for an entry. */
 export function entryGet<T>(name: string, scope = current, s: Store | null = store()): T | undefined {
   if (!scope || !name || !s) return undefined

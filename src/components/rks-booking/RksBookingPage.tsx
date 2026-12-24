@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useTabStep } from '../../lib/historyStep'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -120,16 +121,18 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     // 15 Dec: "Comments 2" only when there are comments
     : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [slim, access, canSeeInvoices, docCount.mandDone, docCount.mandTotal, commentCount])
 
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const asked = params.get('tab') ?? 'overview'
   const wanted = (ALIAS[asked] ?? asked) as TabKey
   const tab: TabKey = tabs.some((t) => t.key === wanted) ? wanted : 'overview'
+  const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
   const setTab = useCallback((k: string) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
-    setParams(next, { replace: true })
+    next.delete('invoice')
+    goTab(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [params, setParams])
+  }, [params, goTab])
 
   const [prefill, setPrefill] = useState<Prefill | undefined>()
   const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])

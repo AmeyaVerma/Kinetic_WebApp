@@ -2,6 +2,7 @@ import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useStepState } from '../../lib/historyStep'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -153,7 +154,8 @@ export function InvoicingPanel({
   const [own, setOwn] = useState<{ lines: PrefillCharge[]; nonce: number } | null>(null)
   const [fromRatesMsg, setFromRatesMsg] = useState('')
   const pf = prefill ?? own
-  const [editor, setEditor] = useState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] } | null>(null)
+  // 24 Dec (Siddharth): an opened invoice is a step in the history, so Back returns to this booking's invoices and not to the page before the booking
+  const [stepEditor, setEditor] = useStepState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] }>('editor', (e) => !!e.id)
   const [pickingCredit, setPickingCredit] = useState(false)
   const [noteKind, setNoteKind] = useState<'credit_note' | 'debit_note'>('credit_note')
   const [showPurchase, setShowPurchase] = useState(false)
@@ -198,7 +200,7 @@ export function InvoicingPanel({
   useEffect(() => { void load() }, [load])
   const docsCol = isRksPanel || (klPanel && dm.size > 0)
   // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has
-  // View PDF and Download PDF) once the rows are read, then drop the parameter so Back and a reload behave normally.
+  // View PDF and Download PDF) once the rows are read. The parameter stays while it is open (24 Dec), so Back from a page opened inside it returns to it.
   const [sp, setSp] = useSearchParams()
   // the card "Sales invoices yet to be made" opens a new one here (?new=sales)
   const startNew = sp.get('new') === 'sales' && !!(ff || booking) && mayAdd && !onHold
@@ -209,14 +211,10 @@ export function InvoicingPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startNew])
   const wanted = sp.get('invoice')
-  useEffect(() => {
-    if (!wanted || editor) return
-    const r = rows.find((x) => x.id === wanted)
-    if (!r) return
-    const k = kindOf(r)
-    setEditor({ id: r.id, docType: k === 'purchase' ? 'sales' : k === 'all' ? 'sales' : k })
-    const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true })
-  }, [wanted, rows, editor, sp, setSp])
+  const asked = !stepEditor && wanted ? rows.find((x) => x.id === wanted) : undefined
+  const askedKind = asked && kindOf(asked)
+  const editor = stepEditor ?? (asked && askedKind ? { id: asked.id, docType: askedKind === 'purchase' || askedKind === 'all' ? 'sales' as DocType : askedKind, against: undefined, lines: undefined } : null)
+  const closeEditor = () => { if (stepEditor) setEditor(null); else { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } }
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
   useEffect(() => {
@@ -240,7 +238,7 @@ export function InvoicingPanel({
     return (
       <InvoiceEditor
         invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId ? { id: partyId, name: '' } : null}
-        against={editor.against} lane={lane} onClose={() => { setEditor(null); void load() }}
+        against={editor.against} lane={lane} onClose={() => { closeEditor(); void load() }}
       />
     )
   }

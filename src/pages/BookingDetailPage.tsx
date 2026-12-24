@@ -1,6 +1,7 @@
 import { fmtDateTime } from '../lib/dates'
 import { useCallback, useEffect, useState, lazy, Suspense } from 'react'
 import { useParams, Link, useSearchParams } from 'react-router-dom'
+import { useTabStep } from '../lib/historyStep'
 import { ArrowLeft, Check, Container as ContainerIcon } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -454,13 +455,15 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   booking: import('../lib/types').Booking; klStatus: string | null; klWait: boolean; isAdmin: boolean; allocated: string[]
   boxCount: number | undefined; setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
 }) {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const tab = params.get('tab') || 'overview'
+  const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
   const setTab = useCallback((k: string) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
-    setParams(next, { replace: true })
-  }, [params, setParams])
+    next.delete('invoice')
+    goTab(next)
+  }, [params, goTab])
   const workflowStatus = workflowStatusOf(booking)
   const onHold = klStatus === 'Hold' || workflowStatus === 'Hold'
   return (
