@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { readStepsAndTicks } from '../../lib/bookingSteps'
 import { useLifecycleVersion } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
 import { ownSteps, stepRole, type LcRole, type StepLike } from './lifecycleSpec'
@@ -72,14 +73,13 @@ export function useBookingSteps(f: FfShipment): BookingSteps {
     if (!f.dbId || !type) { setState((s) => ({ ...s, ready: true, steps: [], next: null })); return }
     let live = true
     void (async () => {
-      const [{ data: st }, { data: tk }, engine] = await Promise.all([
-        supabase.rpc('ff_steps_for', { p_ff: f.dbId }),
-        supabase.from('ff_lifecycle_ticks').select('step_id, step_name, direction, done_on, skipped, unticked_at, ticked_by_name').eq('ff_shipment_id', f.dbId).is('unticked_at', null),
+      const [{ steps: st, ticks: tk }, engine] = await Promise.all([
+        readStepsAndTicks(f.dbId!, version),
         readBookingEngine(f.dbId!),
       ])
       if (!live) return
-      const steps = ownSteps(((st as BkStep[] | null) ?? []).filter((s) => s.active !== false), type)
-      const ticks = new Map(((tk as BkTick[] | null) ?? []).filter((t) => t.direction === type).map((t) => [t.step_id, t]))
+      const steps = ownSteps((st as BkStep[]).filter((s) => s.active !== false), type)
+      const ticks = new Map((tk as BkTick[]).filter((t) => t.direction === type).map((t) => [t.step_id, t]))
       // 59: count and next action from the shared helper, so the header, the lists and the Tracker agree
       const prog = stepProgress(steps, ticks)
       const next = prog.next

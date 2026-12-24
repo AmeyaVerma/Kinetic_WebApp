@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
-import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
+import { readStepsAndTicks } from '../../lib/bookingSteps'
 import { bumpLifecycle, useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { useDataStore } from '../../store/useDataStore'
 import { loadRollovers, type Rollover } from '../../lib/rollovers'
@@ -18,13 +18,10 @@ function useSailed(ffId: string | undefined): boolean {
   useEffect(() => {
     if (!ffId) { setSailed(false); return }
     let live = true
-    void Promise.all([
-      supabase.rpc('ff_steps_for', { p_ff: ffId }),
-      supabase.from('ff_lifecycle_ticks').select('step_id, skipped').eq('ff_shipment_id', ffId).is('unticked_at', null),
-    ]).then(([st, tk]) => {
+    void readStepsAndTicks(ffId, version).then(({ steps, ticks }) => {
       if (!live) return
-      const ids = new Set(((st.data as { id: string; code?: string | null }[] | null) ?? []).filter((x) => x.code === 'imp_on_board' || x.code === 'exp_sailed').map((x) => x.id))
-      setSailed(((tk.data as { step_id: string; skipped: boolean | null }[] | null) ?? []).some((t) => ids.has(t.step_id) && !t.skipped))
+      const ids = new Set((steps as { id: string; code?: string | null }[]).filter((x) => x.code === 'imp_on_board' || x.code === 'exp_sailed').map((x) => x.id))
+      setSailed(ticks.some((t) => ids.has(t.step_id) && !t.skipped))
     })
     return () => { live = false }
   }, [ffId, version])
