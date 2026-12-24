@@ -35,7 +35,7 @@ export function useInvoiceSteps(id: string | undefined, on: boolean, nvocc = fal
 }
 
 export const invStepName = (r: InvStep): string =>
-  `${r.kind === 'freight' ? 'Freight invoice' : r.kind === 'local' ? `Local invoice ${r.no ?? ''}`.trim() : r.title || 'Other invoice'} ${r.side === 'sales' ? 'sent to' : 'received from'} ${r.who}`
+  `${r.kind === 'freight' ? 'Freight invoice' : r.kind === 'local' ? `${r.title || 'Local invoice'} ${r.no ?? ''}`.trim() : r.title || 'Other invoice'} ${r.side === 'sales' ? 'sent to' : 'received from'} ${r.who}`
 
 /** What it is and a way to open it: the ERP invoice's own PDF, or the file that was uploaded. */
 export function InvoiceLine({ r }: { r: InvStep }) {
