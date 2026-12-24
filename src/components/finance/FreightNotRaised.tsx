@@ -6,7 +6,7 @@ import { readAll } from '../../lib/readAll'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { Card } from '../ops/ui'
-import { arrivalWords, fmtDay, isoDay, todayIso } from '../ops/format'
+import { arrivalWords, isoDay, todayIso } from '../ops/format'
 import { FREIGHT_LEAD_DAYS, FREIGHT_STEP_CODES, freightNotRaised, lateWords, type FreightDueRow, type FreightShip } from '../../lib/freightDue'
 import { NoEtaNote } from '../ops/NoEtaNote'
 
