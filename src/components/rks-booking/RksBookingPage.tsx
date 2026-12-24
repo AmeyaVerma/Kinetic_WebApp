@@ -74,6 +74,7 @@ export function RksBookingPage() {
 function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const access = useAccess()
   const admin = useIsAdmin()
+  const kinetic = useCompanyKind() === 'kinetic'
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
