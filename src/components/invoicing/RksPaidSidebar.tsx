@@ -15,7 +15,11 @@ import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
-import { roundOffTds } from '../finance/section/bankSeveral'
+import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
+import { payRpc } from '../../lib/payRpc'
+import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
+import { PayReason } from './PayReason'
+import { ZohoPayButton } from './ZohoPayButton'
 
 const BankMatchPanel = lazy(() => import('../finance/section/BankMatch').then((m) => ({ default: m.BankMatchPanel })))
 
@@ -37,9 +41,11 @@ const BankMatchPanel = lazy(() => import('../finance/section/BankMatch').then((m
 interface Receipt extends ReceiptLike {
   id: string; received_on: string; currency: string; mode: string; reference: string | null
   proof_path: string | null; proof_name: string | null; note: string | null; created_by_name: string | null; void_reason: string | null
-  tds_auto?: boolean | null
+  tds_auto?: boolean | null; check_reason?: string | null
 }
-interface InvRow { id: string; subtotal: number | null; currency: string | null; doc_kind: string | null; ff_shipment_id: string | null; booking_id: string | null; tds_letter: { path: string; at: string } | null; locked_at: string | null }
+/** SQL 3302: the bank line a typed UTR is on, and what that transfer already paid. */
+interface UtrLine { date: string; amount: number; payee: string; used: number; left: number; on: string[]; txn_id: string }
+interface InvRow { id: string; subtotal: number | null; currency: string | null; doc_kind: string | null; ff_shipment_id: string | null; booking_id: string | null; tds_letter: { path: string; at: string } | null; locked_at: string | null; invoice_date: string | null }
 interface Check { missing: string[]; docs: string[]; balance: number; tds_cut: boolean; letter_in: boolean; override: { at: string; by: string | null; reason: string | null } | null }
 interface BankLine { txn_id: string; date: string; amount: number; left: number; reference: string; payee: string; description: string; score: number; confidence: string | null; reasons: string | null }
 
@@ -99,6 +105,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [allLines, setAllLines] = useState(false)
   const [lineQ, setLineQ] = useState('')
   const [dupes, setDupes] = useState(0)
+  const [utrLine, setUtrLine] = useState<UtrLine | null>(null)
+  const [appr, setAppr] = useState<ApprovalState | null>(null)
+  const [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('') // SQL 3302: the payment was stopped, a reason passes it
   const [busy, setBusy] = useState(false)
   const [letterBusy, setLetterBusy] = useState(false)
   const [many, setMany] = useState<BankLine | null>(null) // one bank payment for several invoices (24 Dec)
@@ -110,13 +119,14 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
   const load = useCallback(async () => {
     const [{ data: i }, { data: r }] = await Promise.all([
-      supabase.from('invoices').select('id, subtotal, currency, doc_kind, ff_shipment_id, booking_id, tds_letter, locked_at').eq('id', invoice.id).maybeSingle(),
-      supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, tds_auto, currency, mode, reference, proof_path, proof_name, note, created_by_name, voided_at, void_reason').eq('invoice_id', invoice.id).order('received_on').order('created_at'),
+      supabase.from('invoices').select('id, subtotal, currency, doc_kind, ff_shipment_id, booking_id, tds_letter, locked_at, invoice_date').eq('id', invoice.id).maybeSingle(),
+      supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, round_off, check_reason, tds_auto, currency, mode, reference, proof_path, proof_name, note, created_by_name, voided_at, void_reason').eq('invoice_id', invoice.id).order('received_on').order('created_at'),
     ])
     setInv((i as InvRow | null) ?? null)
     setRows((r as Receipt[]) ?? [])
   }, [invoice.id])
   useEffect(() => { void load() }, [load])
+  useEffect(() => { let on = true; void approvalStates([invoice.id]).then((m) => { if (on) setAppr(m.get(invoice.id) ?? null) }); return () => { on = false } }, [invoice.id])
 
   // Escape closes the sidebar
   useEffect(() => {
@@ -143,7 +153,10 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // 24 Dec (Siddharth): the customer cuts TDS in whole rupees, so the money can be up to a rupee off; that round-off goes into the TDS
   const tdsSave = cash > 0 ? r2(roundOffTds(balance, cash, tdsNow)) : tdsNow
   const roundOff = r2(tdsSave - tdsNow)
-  const full = Math.abs(cash + tdsSave - balance) < 0.01
+  // F69: up to a rupee short with no TDS is given up as round-off, so the invoice is settled (the database does the same)
+  const given = (inv?.currency ?? 'INR') === 'INR' ? noTdsRoundOff(balance, cash, tdsSave) : 0
+  const full = Math.abs(cash + tdsSave + given - balance) < 0.01
+  const tooOld = (inv?.doc_kind ?? '') === 'Proforma' && !!inv?.invoice_date && !!on && Date.parse(on) < Date.parse(inv.invoice_date) - 60 * 86_400_000
   const letterIn = letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
   const letterFile = letter?.letter ?? inv?.tds_letter ?? null
   const needLetter = how === 'without' && tdsNow > 0
@@ -180,14 +193,15 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // has this UTR already been used? (fine when one transfer paid several invoices)
   useEffect(() => {
     const ref = utr.trim()
-    if (ref.length < 4) { setDupes(0); return }
+    if (ref.length < 4) { setDupes(0); setUtrLine(null); return }
     let live = true
     const t = setTimeout(() => {
       void supabase.from('invoice_receipts').select('id', { count: 'exact', head: true }).eq('reference', ref).is('voided_at', null)
         .then(({ count }) => { if (live) setDupes(count ?? 0) })
+      void supabase.rpc('bank_line_for_utr', { p_ref: ref, p_on: on || null }).then(({ data, error }) => { if (live) setUtrLine(error ? null : ((data as UtrLine | null) ?? null)) })
     }, 400)
     return () => { live = false; clearTimeout(t) }
-  }, [utr])
+  }, [utr, on])
 
   const onPaste = (e: ClipboardEvent) => {
     const item = Array.from(e.clipboardData.items).find((i) => i.kind === 'file' && /^image\/(png|jpe?g)$/.test(i.type))
@@ -225,8 +239,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     onChanged()
   }
 
-  const save = async () => {
-    setMsg(null)
+  const save = async (reason = '') => {
+    setMsg(null); setAsk('')
     if (!hasUtr) { setMsg({ ok: false, text: mode === 'Cash' ? 'Enter the cash receipt no.' : 'Enter the UTR / reference no.' }); return }
     if (!file && !fromBank) { setMsg({ ok: false, text: 'Attach the payment advice (paste a screenshot with Ctrl+V or pick a file), or pick the bank line it came in on.' }); return }
     if (file) { const p = uploadProblem(file); if (p) { setMsg({ ok: false, text: p }); return } }
@@ -248,11 +262,11 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note.slice(0, 120),
     }
     // matched to a live bank line: recorded and linked in one step (SQL 2010), so the line cannot be used twice
-    const { error } = line
-      ? await supabase.rpc('bank_record_receipt', { ...args, p_txn: line.txn_id })
-      : await supabase.rpc('record_receipt', { ...args, p_tds_cert: '' })
+    const { error, ask: who } = line
+      ? await payRpc('bank_record_receipt', { ...args, p_txn: line.txn_id }, reason)
+      : await payRpc('record_receipt', { ...args, p_tds_cert: '' }, reason)
     setBusy(false)
-    if (error) { setMsg({ ok: false, text: error.message }); return }
+    if (error) { setMsg({ ok: false, text: error }); setAsk(who); return }
     setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setDupes(0)
     await Promise.all([load(), reloadCheck(), reloadLetter(), loadLines()])
     onChanged()
@@ -293,7 +307,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   )
 
   return (
-    <div className="fixed inset-0 z-50" data-testid="rks-paid-sidebar">
+    <div className="fixed inset-0 z-50 !m-0" data-testid="rks-paid-sidebar">
       <div className="absolute inset-0" onClick={onClose} />
       <aside className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
         <header className="flex items-start justify-between border-b border-line px-6 py-5 md:px-10 md:py-6">
@@ -327,6 +341,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
             )}
             {balance <= 0.005 && letter?.pending && inv.ff_shipment_id && <TdsLetterStrip ff={{ id: inv.ff_shipment_id }} state={letter} onChanged={() => { void load(); void reloadLetter(); void reloadCheck(); onChanged() }} />}
 
+            {isDraft && appr?.hold && balance > 0.005 && (
+              <p className="rounded-btn border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-not-approved">
+                <b>{appr.request?.status === 'Waiting' ? 'This proforma is still waiting for approval.' : appr.request?.status === 'Rejected' ? 'This proforma was rejected.' : 'This proforma is not approved yet.'}</b> You can still record the payment.
+              </p>
+            )}
+
             {canRecord && balance > 0.005 && (
               <>
                 <div>
@@ -348,14 +368,15 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                 {how && (
                   <div className={`rounded-btn border px-4 py-3.5 text-[13px] ${how === 'without' ? 'border-red-300 bg-red-50 text-red-900 dark:bg-surface-2 dark:text-red-200' : 'border-green-300 bg-green-50 text-green-900 dark:bg-surface-2 dark:text-green-200'}`}>
                     {how === 'without' && <div className="flex items-center justify-between gap-2">
-                      <span>TDS at <input type="number" min="0" max="10" step="0.1" value={rate} onChange={(e) => { setRate(e.target.value); setAmountTouched(false) }} className="w-12 rounded border border-line bg-surface px-1 text-right font-mono text-body" aria-label="TDS rate" />% of taxable {cur} {money(taxable)}</span>
+                      <span>TDS at <select value={rate} onChange={(e) => { setRate(e.target.value); setAmountTouched(false) }} className="h-10 rounded border border-line bg-surface px-1.5 font-mono text-body sm:h-7" aria-label="TDS rate">{['0.1', '1', '2', '10'].map((x) => <option key={x} value={x}>{x}%</option>)}</select> of taxable {cur} {money(taxable)}</span>
                       <b className="font-mono">{cur} {money(tdsFull)}</b>
                     </div>}
                     <p className="mt-1">{how === 'without'
                       ? (tdsBefore > 0 ? `TDS already recorded ${cur} ${money(tdsBefore)}; cut now ${cur} ${money(tdsNow)}. ` : 'Deducted by the customer. ') + 'Their TDS declaration (Form 16A) can be added now or any time later.'
                       : 'No TDS deducted, so no TDS certificate is needed.'}</p>
                     {roundOff !== 0 && <div className="mt-2 flex items-center justify-between gap-2" data-testid="paid-round-off"><span>Round off, taken into the TDS (now {cur} {money(tdsSave)})</span><b className="font-mono">{roundOff > 0 ? '−' : '+'} {cur} {money(Math.abs(roundOff))}</b></div>}
-                    <div className="mt-2 flex items-center justify-between border-t border-current/20 pt-2 text-[13px]"><span className="font-semibold">Amount to be received</span><b className="font-mono" data-testid="paid-to-receive">{cur} {money(r2(toReceive - roundOff))}</b></div>
+                    {given > 0 && <div className="mt-2 flex items-center justify-between gap-2" data-testid="paid-given"><span>Round-off, up to ₹1: the invoice is settled</span><b className="font-mono">− {cur} {money(given)}</b></div>}
+                    <div className="mt-2 flex items-center justify-between border-t border-current/20 pt-2 text-[13px]"><span className="font-semibold">Amount to be received</span><b className="font-mono" data-testid="paid-to-receive">{cur} {money(r2(toReceive - roundOff - given))}</b></div>
                   </div>
                 )}
 
@@ -378,11 +399,13 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                     {step(how === 'without' ? 3 : 2, hasAdvice && hasUtr, 'Payment advice and UTR')}
                     <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                       <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} /></Field>
-                      <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} /></Field>
+                      <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} />{tooOld && <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200" data-testid="paid-too-old">More than 60 days before this proforma ({fmtDate(inv.invoice_date)}). Check the date.</span>}</Field>
                       <Field label="Mode" required><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
                       <Field label={mode === 'Cash' ? 'Cash receipt no.' : 'UTR / reference no.'} required>
                         <TextInput value={utr} onChange={(e) => setUtr(e.target.value)} maxLength={60} data-testid="paid-utr" />
-                        {dupes > 0 && <span className="mt-1 block text-[11px] text-amber-800">Already on {dupes} other receipt{dupes === 1 ? '' : 's'}. Fine if one transfer paid several invoices.</span>}
+                        {!fromBank && utrLine ? <span className={`mt-1 block text-[11px] ${cash > utrLine.left + 1 ? 'font-medium text-accent-coral' : 'text-muted'}`} data-testid="paid-utr-line">
+                          On the bank line of {fmtDate(utrLine.date)}, {money(utrLine.amount)} from {utrLine.payee}.{utrLine.on.length > 0 ? ` ${money(utrLine.used)} is already on ${utrLine.on.join(', ')}; ${money(utrLine.left)} is left.` : ' Pick it in the list below and no payment advice is needed.'}</span>
+                          : dupes > 0 && <span className="mt-1 block text-[11px] text-amber-800">Already on {dupes} other receipt{dupes === 1 ? '' : 's'}. Fine if one transfer paid several invoices.</span>}
                       </Field>
                     </div>
                     <div className="mt-3 rounded-btn border border-dashed border-line p-4 text-[13px]">
@@ -439,11 +462,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                         <span className="font-mono">{money(Number(r.amount))}{Number(r.tds_amount) ? <span className="ml-1 text-red-700 dark:text-red-300">+ TDS {money(Number(r.tds_amount))}</span> : null}</span>
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2 text-muted">
-                        <span>{r.proof_path ? <button className="text-link hover:underline" onClick={() => void openFile(r.proof_path as string)}>Payment advice</button> : 'No payment advice'}{r.created_by_name ? ` · ${r.created_by_name}` : ''}</span>
+                        <span>{r.proof_path ? <button className="text-link hover:underline" onClick={() => void openFile(r.proof_path as string)}>Payment advice</button> : 'No payment advice'}{r.created_by_name ? ` · ${r.created_by_name}` : ''}{Number(r.round_off) > 0 ? ` · Round-off ${money(Number(r.round_off))}` : ''}{r.check_reason && <span className="block">Reason: {r.check_reason}</span>}</span>
                         {r.voided_at ? <span className="no-underline">Voided: {r.void_reason}</span> : isAdmin && (voiding === r.id ? (
                           <span className="flex items-center gap-1"><TextInput value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" /><Button size="sm" onClick={() => void voidIt(r.id)}>Void</Button></span>
                         ) : <button className="text-link hover:underline" onClick={() => { setVoiding(r.id); setWhy('') }}>Void</button>)}
                       </div>
+                      {!r.voided_at && <ZohoPayButton invoiceId={invoice.id} receiptId={r.id} />}
                     </div>
                   ))}
                 </div>
@@ -468,8 +492,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
         )}
 
         {canRecord && balance > 0.005 && how && (
-          <footer className="flex items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10 md:py-5">
-            {msg ? <span role="status" className={`mr-auto text-[12.5px] ${msg.ok ? 'text-primary' : 'font-medium text-accent-coral'}`} data-testid="paid-msg">{msg.text}</span> : <span className="mr-auto text-[12px] text-muted">{!canPaid ? (!full && cash > 0 ? 'Part payment: use Pending.' : stepsLeft.length ? `Still needed: ${stepsLeft.join(', ')}.` : '') : ''}</span>}
+          <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10 md:py-5">
+            {ask && msg ? <div className="mr-auto min-w-0 basis-full"><PayReason text={msg.text} ask={ask} isAdmin={isAdmin} onGo={(w) => save(w)} onCancel={() => { setAsk(''); setMsg(null) }} /></div>
+              : msg ? <span role="status" className={`mr-auto text-[12.5px] ${msg.ok ? 'text-primary' : 'font-medium text-accent-coral'}`} data-testid="paid-msg">{msg.text}</span> : <span className="mr-auto text-[12px] text-muted">{!canPaid ? (!full && cash > 0 ? 'Part payment: use Pending.' : stepsLeft.length ? `Still needed: ${stepsLeft.join(', ')}.` : '') : ''}</span>}
             <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" title={pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Says what is still needed; closes if nothing was entered'} onClick={savePending} data-testid="paid-pending">Pending</Button>
             <Button size="sm" disabled={busy || !canPaid} className={`${PAID_GREEN} disabled:opacity-50`} onClick={() => void save()} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>
           </footer>

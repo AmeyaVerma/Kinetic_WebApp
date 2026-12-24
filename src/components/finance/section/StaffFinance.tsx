@@ -11,6 +11,7 @@ import { BillBookingCell, useBillLinks, type BillLinks } from './BillBookingLink
 import { ALL_FROM, ALL_TO, staffAp, staffAr, staffReceipts, zohoLate } from './staffFinanceApi'
 import { useSimpleView } from '../../../lib/simpleView'
 import { ZohoLateCard } from './ZohoLateCard'
+import { ZohoOpenCard } from './ZohoOpenCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { bankToMatch } from './bankToMatch'
 import {
@@ -231,6 +232,9 @@ export function FinanceOverview() {
 
       {/* 2100: what is not booked in Zoho on time; a click opens the list */}
       {(seeSales || seeBuy) && !simple && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
+
+      {/* F138: paid here, still open in Zoho; hidden for people who may not see Zoho */}
+      {!simple && <ZohoOpenCard />}
 
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
       {a.full && (seeSales || seeBuy) && (

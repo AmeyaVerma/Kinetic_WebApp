@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
+import { payRpc } from '../../lib/payRpc'
 import { Button } from '../ui/Button'
+import { PayReason } from './PayReason'
 
 export interface ZohoPayment { id: string; date: string; amount: number; left: number; payee: string | null; reference: string | null; currency: string | null }
 type Out = { data?: unknown; error: { message: string } | null }
@@ -76,6 +78,7 @@ export function InvoicePayments({ invoiceId, savedAt, onChanged }: { invoiceId: 
   const [s, setS] = useState<PayState | null>(null)
   const [open, setOpen] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [stopped, setStopped] = useState<{ text: string; ask: '' | 'anyone' | 'admin'; p: ZohoPayment; amount: number } | null>(null) // SQL 3302: another payer; a reason passes it
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const read = async () => { const { data, error } = await supabase.rpc('invoice_payment_state', { p_invoice: invoiceId }); if (alive.current) setS(error ? null : (data as PayState)) }
@@ -83,12 +86,14 @@ export function InvoicePayments({ invoiceId, savedAt, onChanged }: { invoiceId: 
   useEffect(() => { void read() }, [invoiceId, savedAt])
   if (!s || (!s.may && !s.linked.length)) return null
   const out = s.direction === 'out'
-  const save = async (p: ZohoPayment, amount: number) => {
-    setMsg(null)
+  const save = async (p: ZohoPayment, amount: number, reason = '') => {
+    setMsg(null); setStopped(null)
     let res: Out
     if (out) res = await supabase.rpc('invoice_payment_link', { p_invoice: invoiceId, p_txn: p.id, p_amount: amount })
     else {
-      res = await supabase.rpc('bank_record_receipt', { p_txn: p.id, p_invoice: invoiceId, p_amount: amount, p_on: null, p_mode: null, p_reference: null, p_tds: 0, p_proof_path: null, p_proof_name: null, p_note: null })
+      const r = await payRpc('bank_record_receipt', { p_txn: p.id, p_invoice: invoiceId, p_amount: amount, p_on: null, p_mode: null, p_reference: null, p_tds: 0, p_proof_path: null, p_proof_name: null, p_note: null }, reason)
+      if (r.ask) { setStopped({ text: r.error, ask: r.ask, p, amount }); return false }
+      res = { data: r.data, error: r.error ? { message: r.error } : null }
     }
     if (res.error) { setMsg({ ok: false, text: res.error.message }); return false }
     const tds = Number((res.data as { tds?: number } | null)?.tds ?? 0)
@@ -108,6 +113,7 @@ export function InvoicePayments({ invoiceId, savedAt, onChanged }: { invoiceId: 
       ))}
       {open && s.may && <ZohoPayPicker reloadKey={invoiceId} made={out} forWhat={out ? 'this credit note' : 'this invoice'} onError={(text) => setMsg({ ok: false, text })}
         load={(q) => supabase.rpc('invoice_payment_lines', { p_invoice: invoiceId, p_q: q || null })} start={(p) => Math.min(Number(s.open ?? p.left), Number(p.left))} save={save} />}
+      {stopped && <PayReason text={stopped.text} ask={stopped.ask} isAdmin={!!s.admin} onGo={(w) => save(stopped.p, stopped.amount, w)} onCancel={() => setStopped(null)} />}
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'text-ok' : 'text-er'}>{msg.text}</p>}
     </section>
   )

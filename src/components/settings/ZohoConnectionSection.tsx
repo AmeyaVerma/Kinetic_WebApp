@@ -107,7 +107,7 @@ export function ZohoConnectionSection() {
           <p className="text-xs text-muted">
             {/* Zoho data: Zoho is read, not copied whole. This says where each part shows. */}
             What shows from Zoho: tax, currency and item matches (above); contact links waiting for approval (below); open Zoho invoices in Reports &gt; Collections (Zoho)
-            and the Zoho check on Home, both filled by Check now on Home or the nightly run; bank lines in Invoicing. Old invoices made only in Zoho are not copied into ShippingDesk.
+            and invoices paid here but still open in Zoho on the Finance page; bank lines in Finance &gt; Bank. Old invoices made only in Zoho are not copied into ShippingDesk.
           </p>
         )}
         {conn?.last_error && !conn.connected && !(kinetic && /^not connected\.?$/i.test(conn.last_error.trim())) && <p className="text-xs text-red-600">{conn.last_error}</p>}

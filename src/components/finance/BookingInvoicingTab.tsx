@@ -75,7 +75,7 @@ export function BookingInvoicingTab(props: Props) {
       setLines((l as Line[]) ?? [])
       const tax = list.filter((x) => x.doc_kind === 'Proforma' || x.status !== 'Draft').map((x) => x.id)
       if (tax.length) {
-        const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, voided_at').in('invoice_id', tax)
+        const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, round_off, voided_at').in('invoice_id', tax)
         setRecs((r as Rec[]) ?? [])
       } else setRecs([])
     } else { setLines([]); setRecs([]) }
@@ -90,7 +90,7 @@ export function BookingInvoicingTab(props: Props) {
 
   const push = async (i: Inv) => {
     setBusy(i.id); setMsg('')
-    const { error } = await invokeZohoPush(i.id)
+    const { data, error } = await invokeZohoPush(i.id)
     let text = ''
     if (error) {
       text = error.message
@@ -98,7 +98,7 @@ export function BookingInvoicingTab(props: Props) {
       if (/not found|failed to send|404/i.test(text)) text = 'Zoho is not connected yet. Nothing was sent.'
     }
     await supabase.rpc('zoho_note_failure', { p_id: i.id, p_error: text })
-    setBusy(''); setMsg(text || 'Draft pushed to Zoho.'); await load()
+    setBusy(''); setMsg(text || (data?.message ?? 'Draft pushed to Zoho.')); await load()
   }
 
   if (!inv) return <Loading />
