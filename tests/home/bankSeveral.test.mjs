@@ -1,6 +1,6 @@
 // One bank payment over several invoices (Siddharth, 24 Dec; SQL 3210): the sums the screen shows and sends.
 import assert from 'node:assert/strict'
-import { fitsWithTds, planOf } from '../../src/components/finance/section/bankSeveral.ts'
+import { fitsWithTds, planOf, roundOffTds } from '../../src/components/finance/section/bankSeveral.ts'
 const D = (id, open, taxable, o = {}) => ({ id, doc_no: id, kind: 'Tax Invoice', party: 'N', date: null, booking_ref: null, open, taxable, tds_done: 0, ...o })
 const docs = [D('a', 245131, 207738.14), D('b', 420467, 356327.97), D('c', 372504, 315681.36), D('d', 35491.92, 30077.9), D('e', 109000, 92372.88), D('f', 5000, 4237)]
 const P = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? { rate: v } : v]))
@@ -20,4 +20,15 @@ assert.equal(planOf(docs, P({ a: { rate: 0, typed: '200000' }, b: { rate: 0, typ
 assert.equal(planOf([D('x', 1000, 50000, { tds_done: 900 })], P({ x: 2 }), 5000).rows[0].tds, 100)
 // short by just the 2% on all of them
 assert.equal(fitsWithTds(docs, P({ a: 0, b: 0 }), 245131 + 420467 - 4154.76 - 7126.56), true); assert.equal(fitsWithTds(docs, P({ a: 0, b: 0 }), 665598), false); assert.equal(fitsWithTds(docs, P({ a: 0, b: 0 }), 600000), false)
+// round-off (24 Dec): 0.50 short because the customer cut whole-rupee TDS. PF2627-0010 as it stood
+assert.equal(roundOffTds(470909, 462927, 7981.5), 7982); assert.equal(roundOffTds(470909, 462928, 7981.5), 7981); assert.equal(roundOffTds(470909, 462900, 7981.5), 7981.5)
+assert.equal(roundOffTds(1000, 999.5, 0), 0) // no TDS: nothing is rounded away
+const N = [D('n', 470909, 399075), D('m', 100000, 84745.76), D('k', 50000, 42372.88)]
+p = planOf(N, P({ n: 2 }), 462927); assert.deepEqual([p.rows[0].amount, p.tds, p.rest, p.ok], [462927, 7982, 0, true])
+p = planOf(N, P({ n: 2 }), 462928); assert.deepEqual([p.rows[0].amount, p.tds, p.rest, p.ok], [462928, 7981, 0, true])
+p = planOf(N, P({ n: { rate: 2, typed: '462927' } }), 462927); assert.deepEqual([p.tds, p.ok], [7982, true])
+// rounded on each of three invoices: 7982 + 1695 + 847
+p = planOf(N, P({ n: 2, m: 2, k: 2 }), 620909 - 7982 - 1695 - 847); assert.deepEqual([p.rows.map((r) => r.tds), p.rest, p.ok], [[7982, 1695, 847], 0, true])
+// a real shortfall is still a part payment
+p = planOf(N, P({ n: 2 }), 462900); assert.deepEqual([p.rows[0].amount, p.tds], [462900, 7981.5])
 console.log('bank several: all checks passed')
