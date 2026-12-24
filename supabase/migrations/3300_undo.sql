@@ -5,7 +5,7 @@ do $x$
 declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
-    array['public.unpaid_release_invoices(uuid,uuid)', $b$i.zoho_invoice_number, case when (select public.can_read_invoices()) then i.grand_total end, i.currency from$b$, $a$i.zoho_invoice_number, i.grand_total, i.currency from$a$],
+    array['public.unpaid_release_invoices(uuid,uuid)', $b$i.zoho_invoice_number, case when (select public.can_read_invoices()) or public.kl_tenant(i.tenant_id) and (select public.kl_sees_amounts()) then i.grand_total end, i.currency from$b$, $a$i.zoho_invoice_number, i.grand_total, i.currency from$a$],
     array['public.apply_approved_payment()', $b$    returning document_request_id into v_doc;
     perform set_config('app.paid_fn', '', true);
 $b$, $a$    returning document_request_id into v_doc;

@@ -1,28 +1,21 @@
 -- 3300 (F1). An invoice becomes Paid only through a recorded payment.
 -- Two doors let any staff login mark an invoice Paid with no payment, which also lifted the delivery order block:
 --  1. request_mark_paid took any staff login and a made-up reference, and marked RKS and freight invoices Paid at once;
---  2. a person who may edit invoices could write status, paid_at and paid_amount on the row itself.
--- Now, for every company, the browser can never write those fields (guard_invoice_paid, a new trigger; guard_erp_invoice is not touched), and inside the
+--  2. a person who may edit invoices could write status, paid_at and paid_amount on the row itself, or the total or the booking of a proforma.
+-- Now, for every company, the browser can never write an invoice row itself (guard_invoice_paid, a new trigger; guard_erp_invoice is not touched), and inside the
 -- database Paid needs real receipts that settle the invoice, Zoho's own Paid status, or, outside RKS, a payment request an approver agreed to.
 -- Kept working: record_receipt, bank matches, the TDS declaration trigger, record_zoho_status, create_tax_invoice on a paid proforma.
 
 create or replace function public.guard_invoice_paid() returns trigger language plpgsql set search_path to 'public' as $$
 -- not security definer on purpose: current_user is 'authenticated' only when the browser writes the row itself, never inside our own functions
-declare v_direct boolean := current_user in ('authenticated', 'anon'); v_new boolean;
+declare v_new boolean;
 begin
-  if tg_op = 'INSERT' then
-    if v_direct and (coalesce(new.status, '') in ('Paid', 'Zoho synced') or new.paid_at is not null or new.zoho_status is not null or new.zoho_invoice_id is not null) then
-      raise exception 'An invoice becomes Paid only when its payment is recorded.' using errcode = 'insufficient_privilege';
-    end if;
-    return new;
+  -- no screen writes an invoice row itself, every one goes through a function. Left open, a proforma could also be set to 0, cancelled or taken off its booking,
+  -- and each of those lifted the delivery order block just as well as Paid did.
+  if current_user in ('authenticated', 'anon') then
+    raise exception 'An invoice is changed only from its own screen, and becomes Paid only when its payment is recorded.' using errcode = 'insufficient_privilege';
   end if;
-  if v_direct and (
-       (new.paid_at, new.paid_amount, new.paid_method, new.paid_reference, new.paid_proof_path, new.paid_marked_by, new.paid_approved_by, new.zoho_status, new.zoho_invoice_id, new.made_in_erp, new.type)
-       is distinct from
-       (old.paid_at, old.paid_amount, old.paid_method, old.paid_reference, old.paid_proof_path, old.paid_marked_by, old.paid_approved_by, old.zoho_status, old.zoho_invoice_id, old.made_in_erp, old.type)
-    or (new.status is distinct from old.status and (coalesce(new.status, '') in ('Paid', 'Zoho synced', 'Cancelled', 'Void') or coalesce(old.status, '') in ('Paid', 'Zoho synced', 'Cancelled', 'Void')))) then
-    raise exception 'An invoice becomes Paid only when its payment is recorded. Use Paid on the invoice.' using errcode = 'insufficient_privilege';
-  end if;
+  if tg_op = 'INSERT' then return new; end if;
   v_new := (coalesce(new.status, '') = 'Paid' and coalesce(old.status, '') <> 'Paid') or (new.paid_at is not null and old.paid_at is null);
   if v_new and auth.uid() is not null and coalesce(current_setting('app.zoho_fn', true), '') <> '1'
      and not (coalesce(current_setting('app.paid_fn', true), '') = '1' and not public._rks_tenant(new.tenant_id))
@@ -66,7 +59,7 @@ $a$, $b$    returning document_request_id into v_doc;
     perform set_config('app.paid_fn', '', true);
 $b$],
     -- the unpaid list gave everybody the invoice totals
-    array['public.unpaid_release_invoices(uuid,uuid)', $a$i.zoho_invoice_number, i.grand_total, i.currency from$a$, $b$i.zoho_invoice_number, case when (select public.can_read_invoices()) then i.grand_total end, i.currency from$b$]
+    array['public.unpaid_release_invoices(uuid,uuid)', $a$i.zoho_invoice_number, i.grand_total, i.currency from$a$, $b$i.zoho_invoice_number, case when (select public.can_read_invoices()) or public.kl_tenant(i.tenant_id) and (select public.kl_sees_amounts()) then i.grand_total end, i.currency from$b$]
   ] loop
     d := pg_get_functiondef(e[1]::regprocedure);
     if length(d) - length(replace(d, e[2], '')) <> length(e[2]) then raise exception '3300: % is not as expected near: %', e[1], left(e[2], 60); end if;
