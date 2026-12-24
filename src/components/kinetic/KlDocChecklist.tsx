@@ -17,6 +17,7 @@ export interface KlDocItem {
   optional?: boolean
   /** Done without an upload: the system made it, with the line saying so */
   auto?: string | null
+  /** several of the same document, each on its own line */ all?: string[]
 }
 
 /**
@@ -27,8 +28,9 @@ export interface KlDocItem {
 export function klDocItems(booking: Booking, facts: KlBookingFacts): KlDocItem[] {
   const haz = booking.hazmatStatus === 'Haz'
   const croAuto = facts.cro && facts.croState !== 'Void' ? `${facts.cro.croNo ?? 'CRO'}${facts.croState === 'Expired' ? ' (expired)' : ''}` : null
-  const house = facts.bls.find((b) => b.role === 'House' && b.status !== 'Cancelled')
-  const hblAuto = house ? `HBL ${facts.hbl ?? house.blNumber ?? ''} · ${house.status}` : null
+  // every House BL of the booking with where it stands (Siddharth, 24 Dec), the first made on top
+  const hblAll = facts.bls.filter((b) => b.role === 'House' && b.status !== 'Cancelled').sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || (a.blNumber ?? '').localeCompare(b.blNumber ?? '')).map((b) => `HBL ${b.blNumber ?? 'without a number'} · ${b.status}`)
+  const hblAuto = hblAll.length ? hblAll.join(', ') : null
   const sob = booking.shippedOnBoard ? `On board ${ddmmyyyy(booking.shippedOnBoard)}` : null
   const cargo: KlDocItem[] = [
     { key: 'ci', label: 'Commercial invoice and packing list', docType: 'Commercial Invoice + Packing List', hint: 'From the shipper, for customs' },
@@ -38,7 +40,7 @@ export function klDocItems(booking: Booking, facts: KlBookingFacts): KlDocItem[]
   ]
   if (booking.direction === 'Import') {
     return [
-      { key: 'hbl', label: 'House BL', docType: null, hint: 'Made on this tab', auto: hblAuto },
+      { key: 'hbl', label: 'House BL', docType: null, hint: 'Made on this tab', auto: hblAuto, all: hblAll },
       { key: 'can', label: 'Cargo arrival notice', docType: 'CAN', hint: 'Sent to the consignee when the vessel arrives' },
       { key: 'do', label: 'Delivery order', docType: 'DO', hint: 'Issued after the tax invoice is paid' },
       { key: 'offloading', label: 'Off loading letter', docType: 'Offloading Letter', hint: 'Only when the depot asks for one', optional: true },
@@ -50,7 +52,7 @@ export function klDocItems(booking: Booking, facts: KlBookingFacts): KlDocItem[]
     { key: 'vgm', label: 'VGM', docType: 'VGM', hint: 'Declared before the cut-off' },
     { key: 'clp', label: 'Container load plan', docType: 'CLP', hint: 'At gate-in' },
     { key: 'sb', label: 'Shipping bill', docType: 'Shipping Bill', hint: 'Filed with customs before sailing' },
-    { key: 'hbl', label: 'House BL', docType: null, hint: 'Made on this tab', auto: hblAuto },
+    { key: 'hbl', label: 'House BL', docType: null, hint: 'Made on this tab', auto: hblAuto, all: hblAll },
     { key: 'sob', label: 'Onboard confirmation', docType: 'SOB', hint: 'When the vessel sails', auto: sob },
     ...cargo,
     { key: 'coo', label: 'Certificate of origin', docType: 'Certificate of Origin', hint: 'Only where the buyer needs one', optional: true },
@@ -97,7 +99,7 @@ export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: Kl
                   <p className="text-[13px] font-medium text-text">{it.label}</p>
                   <p className="truncate text-[11px] text-text-muted">{it.hint}</p>
                 </div>
-                {it.auto ? <Chip kind="delivered">{it.auto}</Chip> : <Chip kind="outline">Not yet</Chip>}
+                {it.all && it.all.length > 1 ? <ul className="flex shrink-0 flex-col items-end gap-1" data-testid="kl-hbl-list">{it.all.map((x) => <li key={x}><Chip kind="delivered">{x}</Chip></li>)}</ul> : it.auto ? <Chip kind="delivered">{it.auto}</Chip> : <Chip kind="outline">Not yet</Chip>}
               </div>
             )
           }

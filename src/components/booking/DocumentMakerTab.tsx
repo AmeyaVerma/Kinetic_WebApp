@@ -312,6 +312,18 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     }
   }, [podAgentId])
   const [open, setOpen] = useState<{ type: CardKey; group: string } | null>(null)
+  // Siddharth, 24 Dec (SQL 3180): the DO is not generated until every invoice is paid, or an Admin releases it with a reason, as on the DO desk.
+  // undefined while it is being asked, '' when nothing holds it.
+  const [doHold, setDoHold] = useState<string | undefined>(undefined)
+  const doOpen = kinetic && open?.type === 'do'
+  useEffect(() => {
+    if (!doOpen || !dbId) { setDoHold(undefined); return }
+    let live = true
+    const ask = () => { if (document.visibilityState === 'visible') void Promise.resolve(supabase.rpc('kl_do_payment_problem', { p_booking: dbId })).then(({ data, error: e }) => { if (live) setDoHold(e ? 'The payment check could not be made just now. Reload to try again.' : ((data as string | null) ?? '')) }) }
+    ask()
+    document.addEventListener('visibilitychange', ask); window.addEventListener('kl-release-changed', ask)
+    return () => { live = false; document.removeEventListener('visibilitychange', ask); window.removeEventListener('kl-release-changed', ask) }
+  }, [doOpen, dbId])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -1005,7 +1017,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           {kinetic && blBase && (
             <KlBlEditor
-              key={bl.id}
+              key={'KlBlEditor-' + bl.id}
               defaults={blEditDefaults(blBase)}
               edits={blEdits}
               disabled={!canWrite || blIssued || bl.status === 'Released' || busy}
@@ -1079,7 +1091,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
           </div>
 
           <BlMasterLink
-            key={bl.id}
+            key={'BlMasterLink-' + bl.id}
             bl={bl}
             all={bls}
             disabled={!canWrite || blIssued || bl.status === 'Released'}
@@ -1088,7 +1100,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           {(bl.status === 'Issued' || bl.status === 'Released') && (
             <BlAmendments
-              key={bl.id}
+              key={'BlAmendments-' + bl.id}
               blId={bl.id}
               currentAgentId={booking.podAgentId}
               currentFreightTerms={booking.freightTerms}
@@ -1132,10 +1144,14 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             </Button>
           </div>
 
+          {doOpen && doHold && (
+            <p className="rounded-btn border border-danger/40 bg-ers px-4 py-3 text-[13.5px] text-text" data-testid="kl-do-held"><b className="font-semibold text-er">DO held for payment.</b> {doHold} The Release gate above shows what is unpaid, and is where an Admin releases it.</p>
+          )}
+
           <MissingList items={opMissing} />
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked} why={kycWhy}>
+            <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? (doOpen && doHold ? 'Held for payment' : undefined)}>
               {busy ? 'Generating…' : 'Generate & download'}
             </Button>
           </div>
@@ -1146,9 +1162,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             )}
           />
 
-          <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
+          {/* a held DO is not drawn either: the viewer has its own print and download buttons */}
+          {(!doOpen || doHold === '') && <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
             {renderOp(opSnapshot)!}
-          </PDFViewer>
+          </PDFViewer>}
         </Card>
       )}
     </div>
