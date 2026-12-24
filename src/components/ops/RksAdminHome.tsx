@@ -28,6 +28,11 @@ import { SalesYetToMakeCard, useSalesYetToMake } from '../finance/SalesYetToMake
 import { EmptyOffloadCard, useEmptyOffload } from './EmptyOffload'
 import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
 import type { HomeCards } from './homeCards'
+import { OwedParts } from './OwedParts'
+import { RatesMissingCard } from './RatesMissingCard'
+import { useRatesMissing } from '../../lib/ratesMissing'
+import { focusLink, noHbl, noMbl, noVessel } from './bookingFocus'
+import type { CustomersOwe } from '../../lib/customersOwe'
 import { useSimpleView } from '../../lib/simpleView'
 import { useInvoicesToApprove } from '../../lib/simpleHome'
 import { simpleTodo } from '../../lib/simpleTodo'
@@ -47,7 +52,7 @@ const allDone = (d: { rows: unknown[]; noEta: number } | undefined, text: string
 /** Bookings waiting in a due-date card, for the folded heading on a phone. */
 const pendingOf = (d: { rows: unknown[] } | null | undefined) => d?.rows.length
 
-type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number } } | null | undefined
+type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts'] } | null | undefined
 type Collected = { inr: number; usd: number; n: number } | null | undefined
 
 export function RksAdminHome(p: {
@@ -80,6 +85,8 @@ export function RksAdminHome(p: {
     return () => { on = false }
   }, [])
   const zoho = useZohoLate(show('zoho'))
+  // F125: the reminder for the people who enter rates; the database refuses anyone who is not an Admin
+  const rates = useRatesMissing(p.cards.admin && !p.kl)
   const freightDue = useFreightNotRaised(show('freight'))
   // on the simple view "Needs you today" holds only invoices (lib/simpleTodo.ts)
   const toApprove = useInvoicesToApprove(simple)
@@ -125,7 +132,7 @@ export function RksAdminHome(p: {
     ...(expRel && expRel.n ? [{ key: 'exprelease', title: 'Export BL: awaiting customer release', tag: 'Exports', sub: expRel.sailed ? `${expRel.sailed} sailed, customer has not released the BL` : 'Customer has not released the BL', count: expRel.n, tone: (expRel.sailed ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=exprelease', button: 'Open' }] : []),
     ...(p.bl && p.bl.n ? [{ key: 'bl', title: 'BL pending', sub: p.bl.red ? `${p.bl.red} red: not surrendered, released or handed in` : 'Not surrendered, released or handed in', count: p.bl.n, tone: (p.bl.red ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=bl', button: 'Open' }] : []),
     ...(linePending ? [{ key: 'line', title: 'Line booking no. missing', sub: 'Booking pending with the line', count: linePending, tone: 'warn' as const, to: '/freight?view=line', button: 'Fix' }] : []),
-    ...(p.base && p.base.docsIncomplete.size ? [{ key: 'docs', title: 'Documents pending', sub: 'Mandatory documents not all uploaded', count: p.base.docsIncomplete.size, tone: 'warn' as const, to: '/freight?view=docs', button: 'Open' }] : []),
+    ...(p.base && p.base.docsIncomplete.size ? [{ key: 'docs', title: 'Documents pending', sub: p.kl ? 'Mandatory documents not all uploaded' : 'A document that should be in by now is missing', count: p.base.docsIncomplete.size, tone: 'warn' as const, to: '/freight?view=docs', button: 'Open' }] : []),
     // free days ending is not a line here: the Containers card counts it ("Ending in 3 days") on every login that would get the line
     ...(p.approvals ? [{ key: 'close', title: 'Close requests', sub: 'Waiting for your decision', count: p.approvals, tone: 'accent' as const, onClick: () => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS)), button: 'Decide' }] : []),
     ...(p.attention ?? []).filter((a) => a.key !== 'free').map((a) => ({ key: a.key, title: a.title, sub: a.line, tone: a.tone, to: a.to, button: 'Open' })),
@@ -150,10 +157,10 @@ export function RksAdminHome(p: {
   // what is missing on open bookings
   const sea = live?.filter((b) => b.mode !== 'Air' && b.mode !== 'Road')
   const meters = !ready || !sea ? undefined : [
-    { key: 'hbl', label: 'No HBL no.', n: sea.filter((b) => !b.hbl.trim()).length, of: sea.length, to: '/freight?view=open', action: 'Open' },
-    { key: 'mbl', label: 'No MBL no.', n: sea.filter((b) => !b.mbl.trim()).length, of: sea.length, to: '/freight?view=open', action: 'Open' },
+    { key: 'hbl', label: 'No HBL no.', n: sea.filter(noHbl).length, of: sea.length, to: focusLink('nohbl'), action: 'Open' },
+    { key: 'mbl', label: 'No MBL no.', n: sea.filter(noMbl).length, of: sea.length, to: focusLink('nombl'), action: 'Open' },
     ...(todoOn && lane.docs && !simple ? [] : [{ key: 'line', label: 'No line booking no.', n: linePending ?? 0, of: sea.length, to: '/freight?view=line', action: 'Fix' }]),
-    { key: 'vessel', label: 'No vessel or voyage', n: sea.filter((b) => !b.vessel.trim() || !b.voyage.trim()).length, of: sea.length, to: '/freight?view=open', action: 'Open' },
+    { key: 'vessel', label: 'No vessel or voyage', n: sea.filter(noVessel).length, of: sea.length, to: focusLink('novessel'), action: 'Open' },
   ]
 
   // the freight card; a login with no to-do list and no other due-date card (Sudarshan) gets it at the top beside the arrivals
@@ -267,13 +274,15 @@ export function RksAdminHome(p: {
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
             <p className="text-[12.5px] text-text-muted">{owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''}</p>
+            {owed?.parts && <OwedParts parts={owed.parts} links={simple ? {} : { tax: '/accounts?tab=reports', proforma: '/accounts?type=Proforma', zoho: '/finance/receivables?view=invoice' }} />}
           </div>
           <ActionList rows={owed === undefined || p.collected === undefined || p.unbilled === undefined ? undefined : [
-            ...(owed && owed.pf.n && !simple ? [{ key: 'pf', title: 'Proformas not invoiced', sub: inr(owed.pf.inr), count: owed.pf.n, tone: 'warn' as const, to: '/accounts?type=Proforma', button: 'Open' }] : []),
-            ...(p.unbilled && !simple ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: 'Moving or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
+            ...(owed && owed.pf.n && !simple && !owed.parts ? [{ key: 'pf', title: 'Proformas not invoiced', sub: inr(owed.pf.inr), count: owed.pf.n, tone: 'warn' as const, to: '/accounts?type=Proforma', button: 'Open' }] : []),
+            ...(p.unbilled && !simple ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: p.kl ? 'Moving or delivered, no tax invoice' : 'Sailed, arrived or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
             ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}`, count: inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
           ]} empty="Nothing open." />
         </Card> },
+        rates !== null && { key: 'rates', n: rates?.length, done: rates && !rates.length ? { text: 'Buy, sell and freight terms: all entered' } : null, node: <RatesMissingCard rows={rates} to={simple ? '/freight' : undefined} /> },
         // Siddharth, 23 Dec: no exchange rate card on any Home; the $ button in the top bar has it (layout/FxButton)
         show('zoho') && zoho !== null && { key: 'zoho', node: <ZohoNotBookedCard rows={zoho} compact /> },
       ]} />
@@ -294,7 +303,7 @@ export function RksHeroStrip({ ongoing = null, live, all, ready, underDetention,
   /** Siddharth, 22 Dec: what already stands in a card under the strip on this login; the strip leaves it out, so no figure shows twice. */
   below: { arriving: boolean; freeDays: boolean } }) {
   const today = todayIso()
-  const list = useFreightRights().list
+  const list = useFreightRights().list, simple = useSimpleView()
   const imports = live?.filter((b) => b.type === 'Import').length ?? 0
   const exports = live?.filter((b) => b.type === 'Export').length ?? 0
   const arriving = live?.filter((b) => arrivingThisWeek(b, today)).length
@@ -308,8 +317,8 @@ export function RksHeroStrip({ ongoing = null, live, all, ready, underDetention,
       ...(below.arriving ? [] : [{ label: 'Arriving, next 15 days', value: on ? arriving : undefined, note: 'imports, by POD ETA', to: list ? '/freight?view=arriving' : undefined }]),
       // Siddharth, 23 Dec: volume and new business this month, each with last month beside it
       ...(month === null ? [] : [
-        { label: 'New bookings this month', value: month?.n, note: ongoing === null && month ? `${month.lastN} in ${month.lastMonth}` : undefined },
-        { label: 'TEU this month', value: month?.teu, note: month ? [month.split, `${month.lastTeu} in ${month.lastMonth}`].filter(Boolean).join(' · ') : undefined },
+        { label: 'New bookings this month', value: month?.n, note: ongoing === null && month ? `${month.lastN} in ${month.lastMonth}` : undefined, to: list && !simple ? focusLink('month') : undefined },
+        { label: 'TEU this month', value: month?.teu, note: month ? [month.split, `${month.lastTeu} in ${month.lastMonth}`].filter(Boolean).join(' · ') : undefined, to: list && !simple ? focusLink('month') : undefined },
       ]),
       { label: 'On hold', value: on ? hold : undefined, note: 'paused bookings', to: list ? '/freight?view=hold' : undefined },
       ...(below.freeDays ? [] : [{ label: 'Over free days', value: underDetention, note: underDetention ? 'containers in detention' : 'no container in detention', tone: underDetention ? 'danger' as const : undefined, to: underDetention ? '/detention?view=over' : '/detention?max=3' }]),

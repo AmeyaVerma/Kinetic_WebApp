@@ -123,18 +123,23 @@ export function fileTitle(f: Pick<DocFile, 'kind' | 'file_name' | 'storage_path'
 
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 
-/** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null. */
-export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: File[]): Promise<string | null> {
+/** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null.
+ *  F61: a line invoice is read as it comes in, as Invoicing does; what the reader noticed goes to onNotes. */
+export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: File[], onNotes?: (notes: string[]) => void): Promise<string | null> {
+  const line = slot === 'LINE_FREIGHT_INV' || slot === 'LINE_LOCAL_INV'
   for (const file of files) {
     if (!typeOf(file)) return `${file.name}: only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.`
     if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 15 MB.`
   }
   for (const file of files) {
     const path = `${tenantId()}/${shipmentDbId}/${slot}/${Date.now()}-${safeName(file.name)}`
+    const read = line ? await (await import('./lineInvoiceRead')).readAtUpload(shipmentDbId, file) : null
+    if (read?.stop) return read.stop
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
     if (up.error) return up.error.message
     const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
     if (error) return error.message
+    if (read) { const notes = await read.save(path); if (notes.length) onNotes?.(notes) }
   }
   docsMissingChanged() // 1530 (change 10): the proforma's Docs missing list reads again
   if (slot === 'DO') window.dispatchEvent(new CustomEvent('do-uploaded', { detail: { ffId: shipmentDbId, files } })) // 24 Dec: read and offered to the booking (DoCheckPrompt)

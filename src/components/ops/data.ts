@@ -1,7 +1,9 @@
 import { containerBreakdown, groupTypes } from '../../lib/containerLabel'
 import { coalesce } from '../../lib/coalesce'
 import { supabase } from '../../lib/supabaseClient'
-import { checklistFor } from '../../lib/docChecklist'
+import { checklistFor, docDue } from '../../lib/docChecklist'
+import { companyKindOf } from '../../lib/companyKind'
+import { useAuthStore } from '../../store/useAuthStore'
 import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
 import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
@@ -476,9 +478,10 @@ export function isMine(b: OpsBooking, me: { id?: string | null; name?: string | 
   return !!me.name && !!b.lastBy && nameKey(b.lastBy) === nameKey(me.name)
 }
 
-/** Documents pending (section 10): the live bookings whose mandatory document checklist is incomplete. */
+/** Documents pending (section 10): the live bookings whose mandatory document checklist is incomplete. At RKS a document counts once its step is
+ * reached (F168, docDue): a booking that has not sailed is not pending for want of a DO. Closing still needs every one of them. */
 export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string>> {
-  const ids = live.map((b) => b.id)
+  const ids = live.map((b) => b.id), rks = useAuthStore.getState().companies.some((c) => c.id === useAuthStore.getState().activeCompanyId && companyKindOf(c.name) === 'rks')
   const files = new Map<string, Set<string>>()
   for (let i = 0; i < ids.length; i += 300) {
     const { data } = await readAll((from, to) => supabase.from('ff_doc_files').select('ff_shipment_id, slot, status').in('ff_shipment_id', ids.slice(i, i + 300)).is('deleted_at', null).order('id').range(from, to))
@@ -493,7 +496,9 @@ export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string
     if (!b.type) continue
     const have = files.get(b.id) ?? new Set<string>()
     const items = checklistFor({ bookingType: b.type, mode: b.mode as never, hazmatStatus: undefined }, have)
-    if (items.some((c) => c.mandatory && !have.has(c.slot) && !(c.either && have.has(c.either)))) out.add(b.id)
+    const at = chipOf({ ...b, onHold: false }).kind, arrived = at === 'arrived' || at === 'delivered' || (at === 'customs' && b.type === 'Import')
+    const due = { type: b.type, arrived, sailed: arrived || at === 'transit', lineNo: !!b.lineBookingNo.trim() }
+    if (items.some((c) => c.mandatory && !have.has(c.slot) && !(c.either && have.has(c.either)) && (!rks || docDue(c.slot, due)))) out.add(b.id)
   }
   return out
 }

@@ -1,4 +1,7 @@
 import { exportMoneyDrop, logExport } from './exportLog'
+import { cellNumber, numberColumns } from './sheetNumbers'
+import { companyKindOf } from './companyKind'
+import { useAuthStore } from '../store/useAuthStore'
 
 /**
  * DSR downloads (D2/D3). Same layout as the screen: a grouped header band over the column names, only the columns the person can see
@@ -24,6 +27,8 @@ export interface SheetSpec {
   /** Colours (hex, no #) for a coloured sheet such as the customer arrival sheet: navy section bands with white text. `repeatHead`: every band is followed by its own header row (kind 'head') and there is no single header at the top. */
   theme?: { head: string; band: string }
   repeatHead?: boolean
+  /** F85: amounts and counts are written as numbers, totals too. Set for RKS by the downloader; the other companies' sheets are as before. */
+  numbers?: boolean
   /** Printed at the foot of every page: "Prepared by ..." */
   footer?: string
 }
@@ -104,6 +109,9 @@ export function buildXlsx(spec: SheetSpec, logo?: PreparedLogo | null): Blob {
   const logoH = 52, logoW = logo ? Math.round((logo.w / logo.h) * logoH) : 0   // pixels on the sheet (band row is 42pt = 56px)
   const kinds = spec.rowKinds ?? spec.rows.map(() => 'row' as const)
   const isNum = spec.cols.map((c) => NUM_LABEL.test(c.label.trim()))
+  const nums = spec.numbers ? numberColumns(spec.cols.map((c) => c.label), spec.rows, kinds) : null
+  // styles 13 to 18: money, money alt, plain, plain alt, total money, total count
+  const numStyle = { money: [13, 14, 17], count: [4, 5, 18], plain: [15, 16, 18] } as const
   // style ids: 0 text, 1 text alt, 2 date, 3 date alt, 4 number, 5 number alt, 6 table header, 7 lane band, 8 totals, 9 title band, 10 plain line, 11 title line
   const cell = (r: number, c: number, v: string, s: number) => v === '' ? `<c r="${colName(c)}${r}" s="${s}"/>` : `<c r="${colName(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`
   const num = (r: number, c: number, v: number, s: number) => `<c r="${colName(c)}${r}" s="${s}"><v>${v}</v></c>`
@@ -140,11 +148,13 @@ export function buildXlsx(spec: SheetSpec, logo?: PreparedLogo | null): Blob {
     const kind = kinds[ri]
     if (kind === 'band') { alt = false; band(row[0] ?? '', 7, 20); return }
     if (kind === 'head') { rows.push(`<row r="${r}" ht="28" customHeight="1">${spec.cols.map((c, i) => cell(r, i, c.label, 6)).join('')}</row>`); r++; return }
-    if (kind === 'total') { rows.push(`<row r="${r}">${row.map((v, i) => cell(r, i, v, 8)).join('')}</row>`); r++; return }
+    if (kind === 'total') { rows.push(`<row r="${r}">${row.map((v, i) => { const x = nums?.[i] ? cellNumber(v) : null; return x === null ? cell(r, i, v, 8) : num(r, i, x, numStyle[nums![i]!][2]) }).join('')}</row>`); r++; return }
     alt = !alt
     const cells = row.map((v, i) => {
       const d = dateSerial(v)
       if (d !== null) return num(r, i, d, alt ? 3 : 2)
+      const x = nums?.[i] ? cellNumber(v) : null
+      if (x !== null) return num(r, i, x, numStyle[nums![i]!][alt ? 1 : 0])
       if (isNum[i] && /^\d{1,9}$/.test(v.trim()) && !/^0\d/.test(v.trim())) return num(r, i, Number(v), alt ? 5 : 4)
       return cell(r, i, v, alt ? 1 : 0)
     })
@@ -159,11 +169,12 @@ export function buildXlsx(spec: SheetSpec, logo?: PreparedLogo | null): Blob {
   const borders = `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFE5E7EB"/></left><right style="thin"><color rgb="FFE5E7EB"/></right><top style="thin"><color rgb="FFE5E7EB"/></top><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border></borders>`
   const xf = (font: number, fillId: number, border: number, align: string, numFmt = 0) => `<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fillId}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${numFmt ? ' applyNumberFormat="1"' : ''}><alignment ${align}/></xf>`
   const L = 'horizontal="left" vertical="top" wrapText="1"', C = 'horizontal="center" vertical="top"', R = 'horizontal="right" vertical="top"'
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\-mmm\\-yyyy"/></numFmts>${fonts}${fills}${borders}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13">${[
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\-mmm\\-yyyy"/><numFmt numFmtId="165" formatCode="#,##0.###"/></numFmts>${fonts}${fills}${borders}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="19">${[
     xf(0, 0, 1, L), xf(0, 3, 1, L), xf(0, 0, 1, C, 164), xf(0, 3, 1, C, 164), xf(0, 0, 1, R), xf(0, 3, 1, R),
     xf(2, 2, 1, 'horizontal="center" vertical="center" wrapText="1"'), xf(spec.theme ? 2 : 1, 4, 1, spec.theme ? 'horizontal="center" vertical="center"' : 'horizontal="left" vertical="center"'), xf(1, 4, 1, L),
     xf(3, 2, 0, 'horizontal="left" vertical="center"'), xf(0, 0, 0, 'horizontal="left" vertical="center"'), xf(1, 0, 0, 'horizontal="left" vertical="center"'),
     xf(3, 2, 0, 'horizontal="right" vertical="center"'),
+    xf(0, 0, 1, R, 4), xf(0, 3, 1, R, 4), xf(0, 0, 1, R, 165), xf(0, 3, 1, R, 165), xf(1, 4, 1, R, 4), xf(1, 4, 1, R),
   ].join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
   const sheetName = esc(spec.title.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'DSR')
   const defined = `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${sheetName}'!$A$${headRow}:$${colName(n - 1)}$${last}</definedName><definedName name="_xlnm.Print_Area" localSheetId="0">'${sheetName}'!$A$1:$${colName(n - 1)}$${last}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">'${sheetName}'!$${headRow}:$${headRow}</definedName></definedNames>`
@@ -199,8 +210,10 @@ async function cutMoney(spec: SheetSpec): Promise<SheetSpec> {
   return { ...spec, cols: spec.cols.filter((_, i) => !drop.has(i)), rows: spec.rows.map((r) => r.filter((_, i) => !drop.has(i))) }
 }
 
+const isRksNow = () => { const s = useAuthStore.getState(); return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks' }
+
 export async function downloadXlsx(spec0: SheetSpec, filename: string): Promise<string> {
-  const spec = await cutMoney(spec0)
+  const spec = { numbers: isRksNow(), ...(await cutMoney(spec0)) }
   if (!spec.cols.length) return 'Every column in this sheet holds money, which you may not export.'
   save(buildXlsx(spec, await prepareLogo(spec.logoUrl)), filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`)
   logExport('xlsx', filename, spec.rows.length)
@@ -274,7 +287,7 @@ export async function downloadXlsxZip(items0: { spec: SheetSpec; filename: strin
     let name = it.filename.endsWith('.xlsx') ? it.filename : `${it.filename}.xlsx`
     while (used.has(name)) name = name.replace(/\.xlsx$/, '_2.xlsx')
     used.add(name)
-    files.push({ name, data: new Uint8Array(await buildXlsx(it.spec, logo).arrayBuffer()) })
+    files.push({ name, data: new Uint8Array(await buildXlsx({ numbers: isRksNow(), ...it.spec }, logo).arrayBuffer()) })
   }
   save(zip(files, 'application/zip'), zipName.endsWith('.zip') ? zipName : `${zipName}.zip`)
   logExport('xlsx', zipName, items.reduce((n, i) => n + i.spec.rows.length, 0))

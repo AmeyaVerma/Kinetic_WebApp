@@ -61,6 +61,30 @@ export async function rateWarnings(where: { ffId?: string | null; bookingId?: st
 }
 
 /**
+ * F61 (25 Dec): a line invoice uploaded on its Lifecycle step or the Documents tab is read before it is stored: a second copy is stopped, then its
+ * number, date and amounts are saved as "not checked", and what does not fit this booking is told. A file that cannot be read is stored as before,
+ * and a scan waits for the purchases list, so the upload stays quick. Never the buy: these notes go to whoever uploads.
+ */
+export async function readAtUpload(ffId: string, file: File): Promise<{ stop?: string; save: (path: string) => Promise<string[]> }> {
+  const pdf = file.type.includes('pdf') || /\.pdf$/i.test(file.name), read = pdf ? await readInvoiceFile(file, file.name, false) : null
+  const notes = read ? await invoiceWarnings({ ffId }, read.no ?? '', read) : []
+  const twice = notes.find((n) => / is already uploaded on /.test(n))
+  if (twice && (await onThisBooking(ffId, read?.no ?? ''))) return { stop: `${twice} It was not added again.`, save: async () => [] }
+  return { save: async (path) => {
+    if (!read) return []
+    const { data } = await supabase.rpc('line_invoice_of_file', { p_path: path })
+    if (data) await saveDetails(data as string, formOf(read), read, false)
+    return [...notes, ...(await rateWarnings({ ffId }, read))]
+  } }
+}
+/** Whether that invoice number already stands on this booking (another booking's is only a warning). */
+async function onThisBooking(ffId: string, no: string): Promise<boolean> {
+  const tight = (v: string | null | undefined) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const { data } = await supabase.rpc('purchase_docs_list', { p_ff: ffId, p_booking: null, p_invoice: null, p_all: false })
+  return !!tight(no) && ((data as { docs?: { vendor_invoice_no: string | null; file_name: string | null }[] } | null)?.docs ?? []).some((d) => tight(d.vendor_invoice_no) === tight(no) || (tight(no).length >= 8 && tight(d.file_name).includes(tight(no))))
+}
+
+/**
  * Line invoices that came in another way (the lifecycle step, the Documents tab) are read when someone who may open them sees the list: once per
  * file, PDF text only, saved as not checked. A file with nothing to read is marked so it is not tried again.
  */

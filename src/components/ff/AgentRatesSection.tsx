@@ -240,6 +240,13 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       {mayEdit && <span className="flex gap-2">{(['Collect', 'Prepaid'] as const).map((v) => <button key={v} type="button" disabled={busy} className="h-10 rounded-btn border border-line bg-card px-4 text-[13px] font-semibold text-heading hover:bg-surface-2 disabled:opacity-60" onClick={() => void setTerms(v)}>{v}</button>)}</span>}
     </div>
   ) : null
+  // F84, F125: one side of a rate alone gives no profit, so it is said plainly (a reminder, never a block)
+  const oneSided = rks ? rows.filter((r) => r.qty > 0 && (r.sell === null) !== (r.buy === null)) : []
+  const oneSidedNote = oneSided.length ? (
+    <p className="rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" role="status" data-testid="one-sided-rate">
+      {oneSided.map((r) => `${r.type}: ${r.sell === null ? 'Sell' : 'Buy'} is not entered`).join('. ')}. Until it is, this booking has no profit and Funds leave its freight out.
+    </p>
+  ) : null
   const oldNew = (r: Row) => {
     const mul = (q: number) => q * agentProfit(r.sell, r.buy, r.incentive)
     return { was: mul(r.savedQty ?? 0), now: mul(r.qty) }
@@ -250,6 +257,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     return (
       <div className="space-y-3" data-testid="simple-rates">
         {termsAsk}
+        {oneSidedNote}
         {rows.length === 0 ? (
           <p className="rounded-btn border border-dashed border-line px-3 py-6 text-center text-sm text-muted">No containers on this booking yet. Rates open here for each container type once they are added.</p>
         ) : rows.map((r, i) => (
@@ -312,6 +320,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       </div>
 
       {termsAsk}
+      {oneSidedNote}
 
       {/* 1975: the Rebate, From or To, with a party from the parties master (collect bookings; a prepaid booking has no rebate) */}
       {!prepaid && rows.length > 0 && (

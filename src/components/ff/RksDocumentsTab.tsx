@@ -128,9 +128,10 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const upload = async (slot: SlotDef, list: File[]) => {
     if (list.length === 0 || !shipment.dbId) return
     setBusy(slot.key); setMsg('')
-    const err = await uploadFiles(shipment.dbId, slot.key, list)
+    const notes: string[] = []
+    const err = await uploadFiles(shipment.dbId, slot.key, list, (n) => notes.push(...n))
     setBusy('')
-    setMsg(err ?? `${list.length} file${list.length === 1 ? '' : 's'} added to ${slot.label}.`)
+    setMsg(err ?? [`${list.length} file${list.length === 1 ? '' : 's'} added to ${slot.label}.`, ...notes].join(' '))
     // Phase 36: an uploaded HBL/MBL is read and checked against the booking at once
     if (!err && (slot.key === 'HBL' || slot.key === 'MBL')) {
       const newest = (await listFiles(shipment.dbId)).find((x) => x.slot === slot.key && x.status !== 'Superseded')

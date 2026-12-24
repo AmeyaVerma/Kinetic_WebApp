@@ -39,6 +39,7 @@ import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { Tabs } from '../components/ui/Tabs'
 import { AgeingPage } from './AgeingPage'
+import { OwedNote } from '../components/ops/OwedNote'
 import { PayablesPage } from './PayablesPage'
 import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
@@ -408,7 +409,7 @@ export function AccountsPage() {
             onChange={setHubTab}
           />
           {hubTab === 'purchases' && canOpenHere && <PurchasesTab adding={addBuy} onAdding={setAddBuy} onSales={(id) => setOpened({ id, docType: 'sales' })} />}
-          {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
+          {hubTab === 'ageing' && access.can('acc.ageing.view') && <div className="space-y-4"><OwedNote here="This page ages the tax invoices made here, and takes their payments." /><AgeingPage embedded /></div>}
           {/* Final decisions: the "Bank lines to match" card lives on the Receipts and ageing tab. Ameya (20 Dec): working Zoho tools stay where
               they are; only Zoho reports and cards are kept to Finance */}
           {hubTab === 'ageing' && access.can('acc.zoho.use') && <ZohoBankMatching />}

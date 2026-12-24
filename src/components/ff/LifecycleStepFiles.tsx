@@ -24,11 +24,12 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
 }) {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+  const [notes, setNotes] = useState<string[]>([]) // F61: what the reader noticed on a line invoice
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
   const upload = async (key: string, list: File[]) => {
     if (list.length === 0) return
-    setBusy(key); setErr('')
-    const e = key === STEP_KEY && stepCode ? await uploadStepFiles(ffId, stepCode, list) : await uploadFiles(ffId, key as SlotKey, list)
+    setBusy(key); setErr(''); setNotes([])
+    const e = key === STEP_KEY && stepCode ? await uploadStepFiles(ffId, stepCode, list) : await uploadFiles(ffId, key as SlotKey, list, (n) => setNotes((was) => [...was, ...n]))
     setBusy('')
     if (e) setErr(e)
     else if (key === 'LINE_LOCAL_INV' || key === 'LINE_FREIGHT_INV') { window.dispatchEvent(new Event('purchase-docs-changed')); askForSale({ ffId, kind: key === 'LINE_LOCAL_INV' ? 'local' : 'freight', files: list.length }) }
@@ -99,7 +100,8 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
     <div className="mt-2 space-y-1">
       {slots.map((slot) => row(slot, slotLabel(slot as SlotKey, bookingType), files.filter((f) => f.slot === slot && f.status !== 'Superseded'), 'not uploaded'))}
       {stepCode && (canUpload || stepFiles.length > 0) && row(STEP_KEY, stepLabel, stepFiles, 'none yet')}
-      {err && <p className="text-[11px] text-accent-coral">{err}</p>}
+      {err && <p role="alert" className="text-[12px] text-accent-coral">{err}</p>}
+      {notes.length > 0 && <ul role="status" className="space-y-0.5 text-[12px] text-wa" data-testid="line-invoice-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
     </div>
   )
 }

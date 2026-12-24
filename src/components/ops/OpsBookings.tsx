@@ -18,6 +18,7 @@ import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
 import { OpsBlPending } from './OpsBlPending'
 import { OpsReleaseHold } from './OpsReleaseHold'
+import { FOCUS } from './bookingFocus'
 import { OpsExportBlRelease } from './OpsExportBlRelease'
 import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
@@ -251,6 +252,17 @@ export function OpsBookings() {
   }, [docsOnly, rows, docs])
 
   const stageOnly = params.get('stage')
+  // F168: a Home figure opens only the bookings it counts, with its rule above the list
+  const focusKey = params.get('only') ?? '', focus = rksCo ? FOCUS[focusKey] : undefined
+  const [focusIds, setFocusIds] = useState<Set<string> | null | undefined>(undefined)
+  useEffect(() => {
+    if (!focus?.ids || !rows) return
+    let live = true
+    setFocusIds(undefined)
+    void focus.ids(rows).then((s) => { if (live) setFocusIds(s) }, () => { if (live) setFocusIds(null) })
+    return () => { live = false }
+  }, [focus, rows])
+  const inFocus = (b: OpsBooking) => !focus || (focus.test ? focus.test(b) : !focusIds || focusIds.has(b.id))
 
   // Siddharth, 22 Dec: the Odex number opens its own list, the same bookings the number counts (lib/odexFiling.ts)
   const odexBy = useMemo(() => new Map((odexDue?.rows ?? []).map((r) => [r.id, r])), [odexDue])
@@ -280,6 +292,7 @@ export function OpsBookings() {
     const f = filters
     const out = (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)
       && (!docsOnly || !docs || (docs.has(b.id) && isLive(b)))
+      && inFocus(b)
       && (!stageOnly || (isLive(b) && chipOf(b).kind === stageOnly)) // final decisions (Home): a Bookings by stage bar opens the list at that stage
       && (!f.type || b.type === f.type)
       // a party picked in a view saved before is a name, so it also matches the booking's party name
@@ -293,7 +306,7 @@ export function OpsBookings() {
       ref: byAddedDesc,
     }
     return out.sort(by[sort])
-  }, [rows, view, scope, filters, sort, risk, docsOnly, docs, stageOnly, odexBy]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, view, scope, filters, sort, risk, docsOnly, docs, stageOnly, odexBy, focus, focusIds]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the choices each filter offers come from the bookings in this view (never a master list), with how many each
   const viewRows = useMemo(() => (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)), [rows, view, scope, risk, odexBy]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -457,6 +470,13 @@ export function OpsBookings() {
       {view === 'line' && <p className="ops-cap" data-testid="line-pending-rule">Open sea bookings with no line booking number yet. Closed and cancelled bookings are left out. A booking leaves this list once its Line booking no. is saved in Shipment details.</p>}
       {view === 'sailing' && <p className="ops-cap" data-testid="sailing-rule">Imports not yet arrived whose vessel leaves the origin port (POL ETD) within the next 15 days, from {fmtDay(weekOf().from)} (earlier ones not yet moved on stay) to {fmtDay(addDays(todayIso(), AHEAD_DAYS))}.</p>}
       {(view === 'arriving' || view === 'arriving30') && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is within the next {view === 'arriving30' ? 30 : AHEAD_DAYS} days, from {fmtDay(weekOf().from)} (earlier ones not yet arrived stay) to {fmtDay(addDays(todayIso(), view === 'arriving30' ? 30 : AHEAD_DAYS))}.</p>}
+      {focus && (
+        <p className="ops-note flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="booking-focus">
+          <b className="font-semibold">{focus.title}{rows && (focus.test || focusIds) ? ` (${list.length})` : ''}</b>
+          <span className="min-w-0 flex-1 basis-60">{focusIds === null && focus.ids ? 'This list could not be read just now, so every booking is shown.' : focus.rule}</span>
+          <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('only'); setParams(n, { replace: true }) }}>Show all bookings</button>
+        </p>
+      )}
       {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
       {err && <p className="ops-err">{err}</p>}
 
@@ -465,7 +485,7 @@ export function OpsBookings() {
       {view === 'dsr' ? <OpsDsr /> : view === 'bl' ? <OpsBlPending onCount={onBlCount} /> : view === 'release' ? <OpsReleaseHold onCount={onReleaseCount} /> : view === 'exprelease' ? <OpsExportBlRelease onCount={onExpRelCount} /> : <>
         {docsOnly && (
           <p className="ops-note flex items-center gap-2">
-            Showing bookings whose document checklist is incomplete{docs ? ` (${list.length})` : ''}.
+            {klCo ? 'Showing bookings whose document checklist is incomplete' : 'Showing bookings where a document that should be in by now is missing: BL papers once sailed, DO and freight certificate once arrived'}{docs ? ` (${list.length})` : ''}.
             <button type="button" className="ops-link ml-auto" onClick={() => setDocsOnly(false)}>Show all</button></p>
         )}
         <DraftBookings reloadKey={draftKey} onOpen={(d) => { setDraft(d); setWizardOpen(true) }} />
