@@ -28,7 +28,7 @@ const istMonth = (ts: string) => new Date(new Date(ts).getTime() + 5.5 * 3600000
  * collect, and where the month's statement is. The panel lists the agent's months with a step bar and the one next thing to do.
  * Admin only (or soa.page.view): the tables behind it are cut by RLS, and anyone else gets the lock page.
  */
-interface M { id: string; agent_id: string; month: string; status: string; currency: string; net_payable: number | null; sent_at: string | null; sent_by: string | null; finalised_by: string | null }
+interface M { id: string; agent_id: string; month: string; status: string; currency: string; net_payable: number | null; sent_at: string | null; sent_by: string | null; finalised_by: string | null; carried_to_soa_id: string | null }
 interface L { month_id: string; status: string; overhead: boolean; accepted: boolean }
 interface CM { party_id: string; month: string; status: Step; currency: string }
 interface Open { party_id: string | null; party_name: string | null; currency: string; grand_total: number | null }
@@ -77,7 +77,7 @@ export function SoaHub() {
     void (async () => {
       const [a, m, c, inv, sh] = await Promise.all([
         supabase.from('agents').select('id, name').eq('is_test', false).order('name').limit(2000),
-        supabase.from('soa_months').select('id, agent_id, month, status, currency, net_payable, sent_at, sent_by, finalised_by').order('month', { ascending: false }).limit(3000),
+        supabase.from('soa_months').select('id, agent_id, month, status, currency, net_payable, sent_at, sent_by, finalised_by, carried_to_soa_id').order('month', { ascending: false }).limit(3000),
         supabase.from('soa_customer_months').select('party_id, month, status, currency').order('month', { ascending: false }).limit(3000),
         supabase.from('invoices').select('party_id, party_name, currency, grand_total').eq('type', 'AR').eq('doc_kind', 'Tax Invoice').not('status', 'in', '("Paid","Cancelled","Void","Draft")').eq('is_test', false).is('deleted_at', null).limit(5000),
         supabase.from('ff_shipments').select('id, agent_ref, booking_party_id, customer_name, created_at, hbl_freight_terms, mbl_freight_terms, freight_terms, is_test, workflow_status').is('deleted_at', null).limit(20000),
@@ -380,6 +380,8 @@ function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd: re
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: `${monthTitle(m.month.slice(0, 7))} marked as sent.` })
     if (!error) onChanged()
   }
+  /** Its balance is in a later approved SOA, which settles both. */
+  const carriedOn = (m: M) => months.some((n) => n.id === m.carried_to_soa_id && (n.status === 'Finalised' || n.status === 'Completed'))
   /** The one next thing to do in a month. */
   const actionOf = (r: MonthRow): Act | null => {
     const page = `/soa/${agentId}/${r.ym}`
@@ -387,6 +389,7 @@ function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd: re
     if (rks) {
       if (!r.m) return r.c.n ? { label: 'Open the sheet', to: page, hint: `${mon} has ${r.c.n} booking${r.c.n === 1 ? '' : 's'} and no SOA yet.` } : null
       if (r.step === 'Draft' || r.step === 'Matched') return { label: 'Check and approve', to: page, hint: `${mon} is open. Check the sheet, add any credit ${name} asked for, then approve it.` }
+      if (r.step === 'Sent' && carriedOn(r.m)) return null
       if (r.step === 'Sent') return { label: 'Mark settled', to: page, hint: `${mon} is with ${name}. Mark it settled when the payment is in.` }
     }
     if (!r.m) return r.c.n ? { label: 'Start statement', run: () => void start(r.ym), hint: `${mon} has ${r.c.n} booking${r.c.n === 1 ? '' : 's'} and no statement yet. Start it to build the statement from the bookings.` } : null
@@ -405,9 +408,9 @@ function AgentPanel({ agentId, name, ym, months, stepOf, bookings, rebateUsd: re
   const nextAct = next ? actionOf(next) : null
   const cur = bookings.get(ym) ?? emptyCounts()
   const total = [...bookings.values()].reduce((a, c) => { a.n += c.n; a.prepaid += c.prepaid; a.collect += c.collect; a.notSet += c.notSet; return a }, emptyCounts())
-  // an approved RKS month already carries the unsettled months before it, so only the newest approved one is the balance
+  // an approved RKS month whose balance went into a later approved one is settled there, so it is counted once
   const openMonths = months.filter((m) => m.status !== 'Completed')
-  const openBal = rks ? Number([...openMonths].filter((m) => m.status === 'Finalised').sort((a, b) => b.month.localeCompare(a.month))[0]?.net_payable ?? 0) : openMonths.reduce((s, m) => s + Number(m.net_payable ?? 0), 0)
+  const openBal = openMonths.filter((m) => !rks || (m.status === 'Finalised' && !carriedOn(m))).reduce((s, m) => s + Number(m.net_payable ?? 0), 0)
   const btn = 'inline-flex h-9 items-center rounded-btn px-3.5 text-[13px] font-semibold disabled:opacity-50'
 
   return (

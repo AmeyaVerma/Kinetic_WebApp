@@ -28,7 +28,7 @@ export interface RebateInvoice {
 export interface SoaSheet {
   agent: { id: string; name: string; country: string | null; address: string | null }
   month: { id: string; status: 'Draft' | 'Reopened' | 'Finalised' | 'Completed'; opening: number | null; net: number | null; approved_by: string | null; approved_at: string | null
-    sent_at: string | null; sent_by: string | null; sent_note: string | null; receipt_name: string | null; receipt_path: string | null; completed_at: string | null } | null
+    sent_at: string | null; sent_by: string | null; sent_note: string | null; carried_into?: string | null; receipt_name: string | null; receipt_path: string | null; completed_at: string | null } | null
   sheet: { rows: SoaRow[]; left_out: { ref: string; why: string }[]; credits: SoaEntry[]; charges: SoaEntry[]; not_usd: SoaEntry[]; totals: SoaTotals }
   live_net: number; live_bookings: number; carry: { month: string; amount: number; status: string }[]; missing: string[]
   invoice: RebateInvoice | null; cancelled: { no: string; amount: number; reason: string; by: string | null; at: string }[]

@@ -440,7 +440,10 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
 
       {/* F16 (25 Dec): on RKS the rebate is billed from the agent's SOA, where only Admins see it. A debit note made here would be in the invoice list staff read. */}
       {rks && calc.rebateUsd > 0 && !dirty && mayEdit && reb.dir === 'from' && (!reb.partyId || reb.partyId === agentParty.id) && agentId && (
-        <p className="border-t border-line pt-2 text-[12px] text-muted">This rebate (USD {money(calc.rebateUsd)}) goes to {rebParty} with the month's SOA. <Link className="font-semibold text-link hover:underline" to={`/soa/${agentId}/${(ctx?.request_date ?? '').slice(0, 7)}`}>Open the SOA</Link></p>
+        <p className="border-t border-line pt-2 text-[12px] text-muted">This rebate (USD {money(calc.rebateUsd)}) goes to {rebParty} with the month's SOA. <Link className="font-semibold text-link hover:underline" to={ctx?.request_date ? `/soa/${agentId}/${ctx.request_date.slice(0, 7)}` : `/soa?party=${agentId}`}>Open the SOA</Link></p>
+      )}
+      {rks && !noTerms && calc.rebateUsd > 0 && !dirty && mayEdit && reb.dir === 'from' && !!reb.partyId && reb.partyId !== agentParty.id && (
+        <p className="border-t border-line pt-2 text-[12px] text-muted">This rebate is from {rebParty}, not from this booking's agent, so it is not on the agent's SOA and the ERP does not bill it. It shows on our copy only.</p>
       )}
       {!rks && calc.rebateUsd > 0 && !dirty && mayEdit && reb.dir === 'from' && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">

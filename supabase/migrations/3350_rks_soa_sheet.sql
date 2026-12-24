@@ -8,6 +8,9 @@
 --   * freight terms blank: the rebate is not counted, and the SOA cannot be approved until they are filled (F126);
 --   * bookings on hold as cancelled or to be reused are left out, and the sheet says which;
 --   * an approved SOA keeps the sheet as it was approved, so a later change of rates cannot change it silently;
+--   * a booking already on an approved SOA of another month or agent is left out, so its rebate is never invoiced twice;
+--   * a settled SOA is paid: nothing of it is carried on. An approved one not settled is carried once, into the next SOA approved after it, and
+--     that one settles both. Earlier months still open have to be approved first, and an SOA already carried cannot be reopened under it;
 --   * Mark as sent works on an approved SOA (F56: the lock refused it);
 --   * the rebate invoice to the agent lives in a table of its own that only Admins can read. Staff (and the many invoice screens and reports,
 --     which read the invoices table) never see it, so nobody can work the buy out from it (F16). A debit note or an invoice to an agent that
@@ -17,7 +20,7 @@
 
 -- ── 1. columns and the Admin-only table ─────────────────────────────────────────────────────────────────────────────────────
 alter table public.soa_agent_extras add column if not exists asked_on date, add column if not exists paper_path text, add column if not exists paper_name text;
-alter table public.soa_months add column if not exists sheet_snapshot jsonb, add column if not exists own_net numeric;
+alter table public.soa_months add column if not exists sheet_snapshot jsonb;
 
 create table if not exists public.soa_rebate_invoices (
   id uuid primary key default gen_random_uuid(),
@@ -58,13 +61,19 @@ create policy "rebate invoices admin read" on public.soa_rebate_invoices for sel
 create or replace function public._rks_soa_bookings(p_tenant uuid)
 returns table(booking_id uuid, agent_id uuid, day date, terms text, left_out text)
 language sql stable security definer set search_path to 'public' as $$
-  select s.id, s.agent_ref,
-         coalesce((select min(d.step_date) from public.ff_step_dates d where d.ff_shipment_id = s.id and d.step_code in ('imp_request', 'exp_request')),
-                  (s.created_at at time zone 'Asia/Kolkata')::date),
+  with done as materialized (   -- bookings already on an approved SOA
+    select (r ->> 'id')::uuid as bid, x.agent_id as aid, x.month as mo, a.name
+      from public.soa_months x join public.agents a on a.id = x.agent_id cross join lateral jsonb_array_elements(x.sheet_snapshot -> 'rows') r
+     where x.tenant_id = p_tenant and x.status in ('Finalised', 'Completed') and x.sheet_snapshot is not null)
+  select s.id, s.agent_ref, dy.d,
          case when t.v ~* '^prepaid' then 'Prepaid' when t.v ~* '^collect' then 'Collect' end,
          case when s.workflow_status = 'Cancelled' or s.cancelled_at is not null then 'Cancelled'
-              when s.on_hold and s.hold_reason ~* 'cancel|free to reuse|re-?use|resued' then 'On hold: ' || s.hold_reason end
+              when s.on_hold and s.hold_reason ~* 'cancel|re-?use|resued' then 'On hold: ' || s.hold_reason
+              else (select 'Already on the approved SOA of ' || k.name || ', ' || to_char(k.mo, 'FMMonth YYYY') from done k
+                     where k.bid = s.id and (k.aid <> s.agent_ref or k.mo <> date_trunc('month', dy.d)::date) order by k.mo limit 1) end
     from public.ff_shipments s
+    cross join lateral (select coalesce((select min(d.step_date) from public.ff_step_dates d where d.ff_shipment_id = s.id and d.step_code in ('imp_request', 'exp_request')),
+                                        (s.created_at at time zone 'Asia/Kolkata')::date) as d) dy
     cross join lateral (select coalesce(nullif(trim(s.mbl_freight_terms), ''), nullif(trim(s.freight_terms), '')) as v) t
    where s.tenant_id = p_tenant and s.agent_ref is not null and s.deleted_at is null and not coalesce(s.is_test, false)
 $$;
@@ -214,7 +223,8 @@ begin
   return jsonb_build_object(
     'agent', jsonb_build_object('id', a.id, 'name', a.name, 'country', a.country, 'address', a.address),
     'month', case when m.id is not null then jsonb_build_object('id', m.id, 'status', m.status, 'opening', m.opening_balance, 'net', m.net_payable, 'approved_by', m.finalised_by, 'approved_at', m.finalised_at,
-               'sent_at', m.sent_at, 'sent_by', m.sent_by, 'sent_note', m.sent_note, 'receipt_name', m.receipt_name, 'receipt_path', m.receipt_path, 'completed_at', m.completed_at) end,
+               'sent_at', m.sent_at, 'sent_by', m.sent_by, 'sent_note', m.sent_note,
+               'carried_into', (select n.month from public.soa_months n where n.id = m.carried_to_soa_id and n.status in ('Finalised', 'Completed') and not m.carry_excluded), 'receipt_name', m.receipt_name, 'receipt_path', m.receipt_path, 'completed_at', m.completed_at) end,
     'sheet', case when m.status in ('Finalised', 'Completed') and m.sheet_snapshot is not null then m.sheet_snapshot else v_live end,
     'live_net', v_live -> 'totals' -> 'net', 'live_bookings', v_live -> 'totals' -> 'bookings', 'carry', v_carry,
     'missing', to_jsonb(public._rks_soa_missing(v_t, p_agent, v_today)),
@@ -297,6 +307,10 @@ revoke all on function public.guard_rks_rebate_line() from public, anon, authent
 drop trigger if exists ab_guard_rks_rebate_line on public.invoice_lines;
 create trigger ab_guard_rks_rebate_line before insert or update of particulars, narration on public.invoice_lines for each row execute function public.guard_rks_rebate_line();
 
+-- who added, changed or removed a credit is kept in the history (Admins only)
+drop trigger if exists soa_agent_extras_audit on public.soa_agent_extras;
+create trigger soa_agent_extras_audit after insert or update or delete on public.soa_agent_extras for each row execute function public.audit_row_change();
+
 -- ── 7. one figure for the approval, the carry forward and the sheet ─────────────────────────────────────────────────────────
 create or replace function public._soa_own_net(p_month uuid)
 returns numeric language plpgsql stable security definer set search_path to 'public' as $$
@@ -305,7 +319,7 @@ begin
   select * into m from public.soa_months where id = p_month;
   if not found then return 0; end if;
   if public.is_rks_tenant(m.tenant_id) then   -- 3350: the sheet's net, and the approved one once approved
-    if m.status in ('Finalised', 'Completed') and m.own_net is not null then return m.own_net; end if;
+    if m.status in ('Finalised', 'Completed') then return round(coalesce(m.net_payable, 0) - coalesce((select sum((e ->> 'amount')::numeric) from jsonb_array_elements(m.bf_snapshot) e), 0), 2); end if;
     return round((public._rks_soa_build(m.tenant_id, m.agent_id, m.month) -> 'totals' ->> 'net')::numeric + coalesce(m.opening_balance, 0), 2);
   end if;
   select coalesce(sum(billed_usd) filter (where kind = 'collection'), 0), coalesce(sum(billed_usd) filter (where kind = 'expense'), 0) into v_c, v_e from public.soa_lines where month_id = m.id;
@@ -326,16 +340,47 @@ begin
       raise exception 'Freight terms (Collect or Prepaid) are not set on %. Set them first; the rebate depends on them.',
         (select string_agg(r ->> 'ref', ', ') from jsonb_array_elements(v_sheet -> 'rows') r where r ->> 'terms' is null) using errcode = 'restrict_violation';
     end if;
+    if exists (select 1 from public.soa_months e where e.tenant_id = m.tenant_id and e.agent_id = m.agent_id and e.month < m.month and e.status in ('Draft', 'Reopened') and not e.carry_excluded) then
+      raise exception 'Approve the SOA of % first. What it leaves open is added to this one.', (select string_agg(to_char(e.month, 'FMMonth YYYY'), ', ' order by e.month) from public.soa_months e
+        where e.tenant_id = m.tenant_id and e.agent_id = m.agent_id and e.month < m.month and e.status in ('Draft', 'Reopened') and not e.carry_excluded) using errcode = 'restrict_violation';
+    end if;
     v_coll := (v_sheet -> 'totals' ->> 'to_invoice')::numeric; v_exp := (v_sheet -> 'totals' ->> 'credits')::numeric;
     if exists (select 1 from public.soa_rebate_invoices i where i.month_id = m.id and i.status = 'Raised' and i.amount <> v_coll) then
       raise exception 'The debit note already raised for this month is for another amount. Cancel it first, then approve and raise it again.' using errcode = 'restrict_violation';
     end if;
   end if;
   select coalesce(sum(owed_amount), 0) into v_gb from public.soa_giveback where soa_id = m.id and dispute_status = 'Agreed';$b$],
-    array['public.soa_finalise(uuid,boolean)', 'bf_snapshot = v_snap, disputed_carried', 'bf_snapshot = v_snap, sheet_snapshot = v_sheet, own_net = v_net - v_bf, disputed_carried'],
-    -- a reopened SOA was not sent as it will be: the sent mark goes, so the "not sent" reminder works again (RKS)
-    array['public.soa_reopen(uuid,text)', $a$set status = 'Reopened', completed_by = null, completed_at = null where$a$, $b$set status = 'Reopened', completed_by = null, completed_at = null,
-         sent_at = case when public.is_rks_tenant(m.tenant_id) then null else sent_at end, sent_by = case when public.is_rks_tenant(m.tenant_id) then null else sent_by end where$b$],
+    array['public.soa_finalise(uuid,boolean)', 'bf_snapshot = v_snap, disputed_carried', 'bf_snapshot = v_snap, sheet_snapshot = v_sheet, disputed_carried'],
+    -- the months carried in are settled by this SOA
+    array['public.soa_finalise(uuid,boolean)', $a$disputed_carried = v_disp > 0 where id = m.id;$a$, $b$disputed_carried = v_disp > 0 where id = m.id;
+  if v_sheet is not null then update public.soa_months set carried_to_soa_id = m.id where id in (select (e ->> 'soa_id')::uuid from jsonb_array_elements(v_snap) e); end if;$b$],
+    -- a settled month is paid, so the next one starts at 0 on RKS; the previous balance is asked for only on an agent's first SOA
+    array['public.soa_open(uuid,date)', $a$    insert into public.soa_months (tenant_id, agent_id, month, opening_balance, created_by)$a$, $b$    if public.is_rks_tenant(v_ten) then v_open := case when exists (select 1 from public.soa_months x where x.tenant_id = v_ten and x.agent_id = p_agent) then 0 end; end if;   -- 3350
+    insert into public.soa_months (tenant_id, agent_id, month, opening_balance, created_by)$b$],
+    array['public.soa_open(uuid,date)', $a$month < v_m and status <> 'Completed' and not carry_excluded;$a$, $b$month < v_m and status <> 'Completed' and not carry_excluded and not public.is_rks_tenant(v_ten);$b$],
+    array['public.soa_chain(uuid,date)', $a$  select name into v_me from$a$, $b$  if public.is_rks_tenant(v_ten) then return 0; end if;   -- 3350: a settled month carries nothing on
+  select name into v_me from$b$],
+    -- nothing owed either way: no payment proof to ask for
+    array['public.soa_complete(uuid)', $a$  if m.receipt_path is null then$a$, $b$  if m.receipt_path is null and not (public.is_rks_tenant(m.tenant_id) and coalesce(m.net_payable, 0) = 0) then$b$],
+    array['public.soa_reopen(uuid,text)', $a$  if m.carry_closed then raise$a$, $b$  if public.is_rks_tenant(m.tenant_id) and not m.carry_excluded and exists (select 1 from public.soa_months n where n.id = m.carried_to_soa_id and n.status in ('Finalised', 'Completed')) then   -- 3350
+    raise exception 'The balance of this SOA is in the approved SOA of %. Reopen that one first.', (select to_char(n.month, 'FMMonth YYYY') from public.soa_months n where n.id = m.carried_to_soa_id) using errcode = 'restrict_violation';
+  end if;
+  if m.carry_closed then raise$b$],
+    -- both ways of reopening come through here: the sent mark goes (so the "not sent" reminder works again), and the months it carried go back to the approved SOA that had them before
+    array['public._soa_undo_forward(uuid)', $a$   where carried_to_soa_id = p_month and carry_closed;$a$, $b$   where carried_to_soa_id = p_month and carry_closed;
+  if public.is_rks_tenant((select tenant_id from public.soa_months where id = p_month)) then   -- 3350
+    update public.soa_months set sent_at = null, sent_by = null where id = p_month;
+    update public.soa_months x set carried_to_soa_id = (select n.id from public.soa_months n where n.tenant_id = x.tenant_id and n.agent_id = x.agent_id and n.id <> p_month and n.status in ('Finalised', 'Completed')
+                                                          and n.bf_snapshot @> jsonb_build_array(jsonb_build_object('soa_id', x.id)) order by n.month desc limit 1)
+     where x.carried_to_soa_id = p_month;
+  end if;$b$],
+    -- an open balance that a later approved SOA already holds is counted once (agent list, Finance agent table)
+    array['public.rks_agent_list_stats()', $a$where m.agent_id = a.id and m.status <> 'Completed')$a$, $b$where m.agent_id = a.id and m.status <> 'Completed'
+                 and (not public.is_rks_tenant(m.tenant_id) or (m.status = 'Finalised' and not exists (select 1 from public.soa_months n where n.id = m.carried_to_soa_id and n.status in ('Finalised', 'Completed')))))$b$],
+    array['public._fin_core_fin_agent_scorecard(text,date,date)', $a$ and m.net_payable is not null
+     group by m.agent_id)$a$, $b$ and m.net_payable is not null
+       and (m.status = 'Completed' or not public.is_rks_tenant(m.tenant_id) or (m.status = 'Finalised' and not exists (select 1 from public.soa_months n where n.id = m.carried_to_soa_id and n.status in ('Finalised', 'Completed'))))
+     group by m.agent_id)$b$],
     -- F56: the month's lock refused the sent date
     array['public.soa_mark_sent(uuid,text)', $a$  update public.soa_months set sent_at = now()$a$, $b$  perform set_config('app.soa_fn', '1', true);   -- 3350
   update public.soa_months set sent_at = now()$b$],
@@ -355,10 +400,10 @@ begin
               from public._fin_bookings(array[v_t]) y) x
       join public.ff_shipments s on s.id = x.booking_id$b$],
     array['public._soa_settle_rows(uuid)', $a$date_trunc('month', public.soa_booking_day(s.booking_type, s.pol_etd, s.pod_eta, s.created_at)) = mo.mo)$a$,
-          $b$date_trunc('month', case when public.is_rks_tenant(p_ten) then coalesce((select min(d.step_date) from public.ff_step_dates d where d.ff_shipment_id = s.id and d.step_code in ('imp_request', 'exp_request')), (s.created_at at time zone 'Asia/Kolkata')::date)
+          $b$date_trunc('month', case when public.is_rks_tenant(p_ten) then case when not (coalesce(s.on_hold, false) and coalesce(s.hold_reason, '') ~* 'cancel|re-?use|resued') then coalesce((select min(d.step_date) from public.ff_step_dates d where d.ff_shipment_id = s.id and d.step_code in ('imp_request', 'exp_request')), (s.created_at at time zone 'Asia/Kolkata')::date) end
                                             else public.soa_booking_day(s.booking_type, s.pol_etd, s.pod_eta, s.created_at) end) = mo.mo)$b$],
     array['public.rks_today_items()', $a$date_trunc('month', f.created_at at time zone 'Asia/Kolkata')::date = v_pm$a$,
-          $b$date_trunc('month', case when public.is_rks_tenant(v_t) then public.booking_request_date(f.id) else (f.created_at at time zone 'Asia/Kolkata')::date end)::date = v_pm$b$]
+          $b$date_trunc('month', case when public.is_rks_tenant(v_t) then case when not (coalesce(f.on_hold, false) and coalesce(f.hold_reason, '') ~* 'cancel|re-?use|resued') then public.booking_request_date(f.id) end else (f.created_at at time zone 'Asia/Kolkata')::date end)::date = v_pm$b$]
   ] loop
     d := pg_get_functiondef(e[1]::regprocedure);
     if length(d) - length(replace(d, e[2], '')) <> length(e[2]) then raise exception '3350: % is not as expected near: %', e[1], left(e[2], 60); end if;

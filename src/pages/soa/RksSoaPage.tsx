@@ -88,13 +88,17 @@ export function RksSoaPage() {
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be made.' }) }
   }
 
+  // a later approved SOA already holds this balance and settles it; a net of nothing needs no payment proof
+  const into = m?.carried_into ? monthTitle(m.carried_into.slice(0, 7)) : null
+  const noProof = !!m && (!!m.receipt_path || Number(m.net ?? 0) === 0)
+
   // one main button: the next thing to do for this month
   const canRaise = !editable && !s.invoice && t.to_invoice > 0
   const main = !m ? <Button className={tapBtn} disabled={busy || !t.bookings} why="No bookings with this agent in this month" onClick={() => start()}>Start this SOA</Button>
     : editable ? <Button className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'approve' })}>Approve SOA</Button>
     : canRaise && !s.missing.length ? <Button className={tapBtn} disabled={busy} onClick={() => raise()}>Raise debit note</Button>
     : step === 'Approved' ? <Button className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'sent' })}>Mark as sent</Button>
-    : step === 'Sent' ? <Button className={tapBtn} disabled={busy} onClick={() => (m.receipt_path ? run('soa_complete', { p_month: m.id }, 'Settled.') : setAsk({ kind: 'receipt' }))}>{m.receipt_path ? 'Mark settled' : 'Add payment proof'}</Button> : null
+    : step === 'Sent' && !into ? <Button className={tapBtn} disabled={busy} onClick={() => (noProof ? run('soa_complete', { p_month: m.id }, 'Settled.') : setAsk({ kind: 'receipt' }))}>{noProof ? 'Mark settled' : 'Add payment proof'}</Button> : null
 
   return (
     <div className="space-y-5" data-testid="rks-soa">
@@ -166,10 +170,11 @@ export function RksSoaPage() {
 
       {m && !editable && (
         <Card className="flex flex-wrap items-center gap-3 px-5 py-4 text-[13px] text-text-2">
-          <span className="mr-auto">{step === 'Settled' ? `Settled${m.completed_at ? ` on ${fmtDate(m.completed_at)}` : ''}.` : step === 'Sent' ? `Sent to the agent${m.sent_note ? `: ${m.sent_note}` : ''}. Next: add the payment proof and mark it settled.` : 'Approved. Send the agent’s copy, then mark it as sent.'}</span>
+          <span className="mr-auto">{step === 'Settled' ? `Settled${m.completed_at ? ` on ${fmtDate(m.completed_at)}` : ''}.` : step === 'Sent' ? `Sent to the agent${m.sent_note ? `: ${m.sent_note}` : ''}.${into ? '' : noProof ? ' Next: mark it settled.' : ' Next: add the payment proof and mark it settled.'}` : 'Approved. Send the agent’s copy, then mark it as sent.'}{into && step !== 'Settled' ? ` Its balance is in the approved SOA of ${into}, which settles both.` : ''}</span>
           {m.receipt_path && <Button size="sm" variant="secondary" className={tapBtn} onClick={() => openPaper({ paper_path: m.receipt_path, paper_name: m.receipt_name })}>Payment proof</Button>}
           {step === 'Approved' && canRaise && !s.missing.length && <Button size="sm" variant="secondary" className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'sent' })}>Mark as sent</Button>}
-          <Button size="sm" variant="ghost" className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'reopen' })}>Reopen</Button>
+          {into ? <Link to={`/soa/${agentId}/${m.carried_into!.slice(0, 7)}`} className="inline-flex min-h-[40px] items-center font-semibold text-link hover:underline">Open {into}</Link>
+            : <Button size="sm" variant="ghost" className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'reopen' })}>Reopen</Button>}
         </Card>
       )}
 
