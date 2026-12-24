@@ -81,7 +81,7 @@ $b$],
   if not exists (select 1 from public.ff_shipments f$b$],
     array['public.kl_booking_comments(uuid)', $a$  if not exists (select 1 from public.bookings b$a$, $b$  if not public.comment_ok('bookings') then return; end if; -- 3332
   if not exists (select 1 from public.bookings b$b$],
-    array['public.add_record_comment(text,uuid,text,uuid[])', $a$  if p_table = 'ff_shipments' then select ref$a$, $b$  if not public.comment_ok(p_table) or (p_table = 'ff_shipments' and not public.can('rb.comments.use')) then
+    array['public.add_record_comment(text,uuid,text,uuid[])', $a$  if p_table = 'ff_shipments' then select ref$a$, $b$  if not public.comment_ok(p_table) or (p_table = 'ff_shipments' and public.is_rks_tenant(v_ten) and not public.can('rb.comments.use')) then
     raise exception 'You do not have access to comment on this. Ask an Admin to tick it.' using errcode = 'insufficient_privilege';
   end if;
   if p_table = 'ff_shipments' then select ref$b$],

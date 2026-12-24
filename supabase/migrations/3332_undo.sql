@@ -5,7 +5,7 @@ begin
   perform set_config('check_function_bodies', 'off', true);
   foreach e slice 1 in array array[
     array['public.credit_position(uuid,uuid)', $b$  if ca.credit_limit is not null and not public.is_rks_tenant(p_tenant) then -- 3332: RKS does not use credit limits$b$, $a$  if ca.credit_limit is not null then$a$],
-    array['public.add_record_comment(text,uuid,text,uuid[])', $b$  if not public.comment_ok(p_table) or (p_table = 'ff_shipments' and not public.can('rb.comments.use')) then
+    array['public.add_record_comment(text,uuid,text,uuid[])', $b$  if not public.comment_ok(p_table) or (p_table = 'ff_shipments' and public.is_rks_tenant(v_ten) and not public.can('rb.comments.use')) then
     raise exception 'You do not have access to comment on this. Ask an Admin to tick it.' using errcode = 'insufficient_privilege';
   end if;
   if p_table = 'ff_shipments' then select ref$b$, $a$  if p_table = 'ff_shipments' then select ref$a$],
