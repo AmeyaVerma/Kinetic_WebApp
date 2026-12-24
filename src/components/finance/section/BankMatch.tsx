@@ -5,6 +5,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { isMissingInDb } from '../../../lib/zohoErrors'
 import { amountIn } from '../shared'
 import { Button } from '../../ui/Button'
+import { BankSeveral } from './BankSeveral'
 import { linkLabel, matchChip, round2, type BankLink, type BankSuggestion, type LineMatch } from './bankMatchText'
 
 /**
@@ -54,7 +55,7 @@ interface BillHit { bill_source: 'erp' | 'zoho'; bill_ref: string; doc_no: strin
 interface BookingHit { booking_id: string; booking_ref: string; hbl_no: string | null; mbl_no: string | null; bills: BillHit[] }
 
 /** The side panel for one bank line. `isAdmin`: may remove a match that recorded a payment (that voids the payment, as Void does). */
-export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged }: { line: MatchLine; m: LineMatch | undefined; isAdmin: boolean; onClose: () => void; onChanged: () => void }) {
+export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, preTick }: { /** opens on Several, with this invoice ticked (from its Paid panel) */ several?: boolean; preTick?: string; line: MatchLine; m: LineMatch | undefined; isAdmin: boolean; onClose: () => void; onChanged: () => void }) {
   const isIn = line.direction === 'in'
   const left = m ? Number(m.left) : line.amount
   const links = m?.links ?? []
@@ -63,7 +64,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged }: { line:
   const [removing, setRemoving] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [amounts, setAmounts] = useState<Record<string, string>>({})
-  const [mode, setMode] = useState<'invoice' | 'booking'>(isIn ? 'invoice' : 'booking')
+  const [mode, setMode] = useState<'invoice' | 'several' | 'booking'>(several ? 'several' : isIn ? 'invoice' : 'booking')
   const [q, setQ] = useState('')
   const [invHits, setInvHits] = useState<InvoiceHit[]>([])
   const [bookHits, setBookHits] = useState<BookingHit[]>([])
@@ -79,7 +80,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged }: { line:
   // search by hand (after a short pause)
   useEffect(() => {
     const term = q.trim()
-    if (term.length < 2) { setInvHits([]); setBookHits([]); return }
+    if (term.length < 2 || mode === 'several') { setInvHits([]); setBookHits([]); return }
     let live = true
     const t = window.setTimeout(() => {
       if (mode === 'invoice') {
@@ -182,7 +183,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged }: { line:
             )}
           </section>
 
-          {left > 0.005 && sugs.length > 0 && (
+          {left > 0.005 && sugs.length > 0 && mode !== 'several' && (
             <section>
               <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-text-muted">Suggested, for you to confirm</h4>
               <ul className="space-y-2">
@@ -215,19 +216,20 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged }: { line:
           {left > 0.005 && (
             <section>
               <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-text-muted">Match by hand</h4>
-              {isIn && (
+              {(
                 <div className="mb-3 inline-flex rounded-full border border-border bg-surface-head p-0.5 text-[12px]" role="group" aria-label="Match to">
-                  {([['invoice', 'An invoice'], ['booking', 'A booking (no invoice yet)']] as const).map(([v, l]) => (
+                  {(isIn ? [['invoice', 'One invoice'], ['several', 'Several invoices'], ['booking', 'A booking (no invoice yet)']] as const : [['booking', 'One bill or booking'], ['several', 'Several bills']] as const).map(([v, l]) => (
                     <button key={v} type="button" aria-pressed={mode === v} onClick={() => { setMode(v); setQ(''); setPick(null) }}
                       className={`h-7 rounded-full px-3 font-medium ${mode === v ? 'bg-surface text-text shadow-sm' : 'text-text-muted hover:text-text'}`}>{l}</button>
                   ))}
                 </div>
               )}
-              <label className="relative flex items-center">
+              {mode === 'several' && <BankSeveral txnId={line.txn_id} isIn={isIn} currency={line.currency || 'INR'} left={left} preTick={preTick} onSaved={(t) => done(t)} />}
+              {mode !== 'several' && <label className="relative flex items-center">
                 <Search size={14} className="pointer-events-none absolute left-2.5 text-text-muted" aria-hidden="true" />
                 <input type="search" className={`${input} w-full pl-8`} value={q} onChange={(e) => { setQ(e.target.value); setPick(null) }} data-testid="bank-match-search"
                   placeholder={mode === 'invoice' ? 'Invoice no., customer, booking no. or HBL' : 'Booking no., HBL or MBL'} />
-              </label>
+              </label>}
 
               {mode === 'invoice' && invHits.length > 0 && (
                 <ul className="mt-2 divide-y divide-border rounded-btn border border-border">

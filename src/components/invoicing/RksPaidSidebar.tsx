@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ClipboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ClipboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -15,6 +15,8 @@ import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
+
+const BankMatchPanel = lazy(() => import('../finance/section/BankMatch').then((m) => ({ default: m.BankMatchPanel })))
 
 /**
  * RKS "Paid" sidebar (SQL 1611, Ameya 19 Dec 2026, mockup v2 approved). Opens from Paid on the invoice, on the booking's invoice list,
@@ -98,6 +100,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [dupes, setDupes] = useState(0)
   const [busy, setBusy] = useState(false)
   const [letterBusy, setLetterBusy] = useState(false)
+  const [many, setMany] = useState<BankLine | null>(null) // one bank payment for several invoices (24 Dec)
   const [later, setLater] = useState(false) // the TDS declaration comes later (Sudarshan sir, 24 Dec)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [voiding, setVoiding] = useState<string | null>(null)
@@ -117,10 +120,10 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
   // Escape closes the sidebar
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose() }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many) onClose() }
     document.addEventListener('keydown', k)
     return () => document.removeEventListener('keydown', k)
-  }, [onClose])
+  }, [onClose, many])
 
   const live = useMemo(() => (rows ?? []).filter((r) => !r.voided_at), [rows])
   const balance = balanceOf(invoice.total, rows ?? [])
@@ -400,7 +403,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                               <span className="block truncate">{fmtDate(l.date)} · <b className="font-mono">{money(l.amount)}</b>{l.left < l.amount - 0.005 ? <span className="text-muted"> ({money(l.left)} free)</span> : null} · {l.payee || l.description || '—'}{l.reference ? ` · Ref ${l.reference}` : ''}</span>
                               {l.confidence && <span className="block truncate text-[11px] text-muted"><b className={l.confidence === 'High' ? 'text-primary' : ''}>{l.confidence}</b>: {l.reasons}</span>}
                             </span>
-                            {confirmedBy === l.txn_id ? <span className="shrink-0 text-primary">Picked</span> : <Button size="sm" variant="secondary" onClick={() => pickLine(l)}>Pick</Button>}
+                            {confirmedBy === l.txn_id ? <span className="shrink-0 text-primary">Picked</span> : <span className="flex shrink-0 gap-1.5">{l.left > balance + 1 && <Button size="sm" variant="secondary" title="This payment is for more than this invoice" onClick={() => setMany(l)} data-testid="paid-several">Several invoices</Button>}<Button size="sm" variant="secondary" onClick={() => pickLine(l)}>Pick</Button></span>}
                           </div>
                         ))}
                         {!lineNeedle && lines.length > linesShown.length && <button type="button" className="text-[11px] text-link hover:underline" onClick={() => setAllLines(true)}>Show all {lines.length} lines</button>}
@@ -465,6 +468,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
           </footer>
         )}
       </aside>
+      {many && <Suspense fallback={null}><BankMatchPanel several preTick={invoice.id} isAdmin={isAdmin} m={{ left: many.left, links: [], suggestions: [] }}
+        line={{ txn_id: many.txn_id, date: many.date, amount: many.amount, direction: 'in', payee: many.payee, description: many.description, reference: many.reference, currency: invoice.currency || 'INR' }}
+        onClose={() => setMany(null)} onChanged={() => { void load(); void reloadCheck(); void reloadLetter(); void supabase.rpc('bank_lines_for_invoice', { p_invoice: invoice.id }).then(({ data }) => { const ls = ((data as { lines?: BankLine[] } | null)?.lines) ?? []; setLines(ls); setMany((c) => (c ? ls.find((x) => x.txn_id === c.txn_id) ?? { ...c, left: 0 } : c)) }); onChanged() }} /></Suspense>}
     </div>
   )
 }
