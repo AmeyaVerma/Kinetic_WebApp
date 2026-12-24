@@ -15,6 +15,7 @@ import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
+import { roundOffTds } from '../finance/section/bankSeveral'
 
 const BankMatchPanel = lazy(() => import('../finance/section/BankMatch').then((m) => ({ default: m.BankMatchPanel })))
 
@@ -139,7 +140,10 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   useEffect(() => { if (!amountTouched && how) setAmount(toReceive > 0 ? String(toReceive) : '') }, [toReceive, how, amountTouched])
 
   const cash = Number(amount || 0)
-  const full = Math.abs(cash + tdsNow - balance) < 0.01
+  // 24 Dec (Siddharth): the customer cuts TDS in whole rupees, so the money can be up to a rupee off; that round-off goes into the TDS
+  const tdsSave = cash > 0 ? r2(roundOffTds(balance, cash, tdsNow)) : tdsNow
+  const roundOff = r2(tdsSave - tdsNow)
+  const full = Math.abs(cash + tdsSave - balance) < 0.01
   const letterIn = letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
   const letterFile = letter?.letter ?? inv?.tds_letter ?? null
   const needLetter = how === 'without' && tdsNow > 0
@@ -197,7 +201,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     setConfirmedBy(l.txn_id)
     if (l.date) setOn(l.date > todayIst() ? todayIst() : l.date)
     // one transfer can pay several invoices: take what is to be received, never more than is free on the line
-    setAmount(String(r2(toReceive > 0 ? Math.min(l.left, toReceive) : l.left))); setAmountTouched(true)
+    setAmount(String(r2(toReceive > 0 && !(tdsNow > 0 && Math.abs(l.left - toReceive) <= 1.001) ? Math.min(l.left, toReceive) : l.left))); setAmountTouched(true)
     if (!utr.trim() && l.reference) setUtr(l.reference.slice(0, 60))
   }
 
@@ -240,7 +244,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       : line ? `${how === 'without' ? TDS_CUT : TDS_NONE}. Matched to bank line ${fmtDate(line.date)} ${money(line.amount)}.`
       : `${how === 'without' ? TDS_CUT : TDS_NONE}.`
     const args = {
-      p_invoice: invoice.id, p_on: on, p_amount: cash, p_mode: mode, p_reference: utr.trim(), p_tds: r2(tdsNow),
+      p_invoice: invoice.id, p_on: on, p_amount: cash, p_mode: mode, p_reference: utr.trim(), p_tds: tdsSave,
       p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note.slice(0, 120),
     }
     // matched to a live bank line: recorded and linked in one step (SQL 2010), so the line cannot be used twice
@@ -350,7 +354,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                     <p className="mt-1">{how === 'without'
                       ? (tdsBefore > 0 ? `TDS already recorded ${cur} ${money(tdsBefore)}; cut now ${cur} ${money(tdsNow)}. ` : 'Deducted by the customer. ') + 'Their TDS declaration (Form 16A) can be added now or any time later.'
                       : 'No TDS deducted, so no TDS certificate is needed.'}</p>
-                    <div className="mt-2 flex items-center justify-between border-t border-current/20 pt-2 text-[13px]"><span className="font-semibold">Amount to be received</span><b className="font-mono" data-testid="paid-to-receive">{cur} {money(toReceive)}</b></div>
+                    {roundOff !== 0 && <div className="mt-2 flex items-center justify-between gap-2" data-testid="paid-round-off"><span>Round off, taken into the TDS (now {cur} {money(tdsSave)})</span><b className="font-mono">{roundOff > 0 ? '−' : '+'} {cur} {money(Math.abs(roundOff))}</b></div>}
+                    <div className="mt-2 flex items-center justify-between border-t border-current/20 pt-2 text-[13px]"><span className="font-semibold">Amount to be received</span><b className="font-mono" data-testid="paid-to-receive">{cur} {money(r2(toReceive - roundOff))}</b></div>
                   </div>
                 )}
 
