@@ -194,7 +194,9 @@ export function InvoiceEditor({
   // (the button is off and says why; the database refuses it too), and a created Tax Invoice is not shown or printed until it is in.
   const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? row?.booking_id ?? null)
   const tdsWait = !!tds?.pending && docType === 'sales' && !isNoteDoc(row?.doc_kind)
-  const tdsHeld = tdsWait && row?.doc_kind === 'Tax Invoice'
+  // 24 Dec (Siddharth, SQL 3220): on RKS and Kinetic the declaration is optional. The strip stays as a note; only Fedrex still waits for it.
+  const tdsHolds = tdsWait && coKind === 'fedrex'
+  const tdsHeld = tdsHolds && row?.doc_kind === 'Tax Invoice'
   // 1610 (Ameya 19 Dec): on RKS a draft (Proforma) becomes a Tax Invoice only once it is paid in full; the database refuses it otherwise
   const payFirst = coKind !== 'fedrex' && docType === 'sales' && !isNoteDoc(row?.doc_kind) && !row?.locked_at // Kinetic too (21 Dec, SQL 2600)
   const [pfDue, setPfDue] = useState<number | null>(null)
@@ -219,7 +221,7 @@ export function InvoiceEditor({
   const rksBlocked = payFirst && (rksCheckFailed ? unpaid
     : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (rksCheck.docs ?? []).length > 0))
   const payBlocked = payFirst ? rksBlocked : unpaid
-  const tdsBlocked = tdsWait && (!payFirst || rksCheckFailed)
+  const tdsBlocked = tdsHolds && (!payFirst || rksCheckFailed)
   // 23 Dec (Siddharth, SQL 2840): only a proforma is approved: Seema and Siddharth check it, Capt. Khurana decides last. The tax invoice and the
   // Zoho link need no approval of their own, but a new proforma must be approved before its tax invoice is made (the database refuses it too).
   const setup = useApprovalSetup()
@@ -800,7 +802,7 @@ export function InvoiceEditor({
       )}
       {payFirst && rksBlocked && (
         <p className="rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="pay-before-tax">
-          {!row?.id ? 'Save the draft, then press Paid. A Tax Invoice is made only once the draft is paid with the UTR, the payment advice and (if TDS was cut) the TDS declaration.'
+          {!row?.id ? 'Save the draft, then press Paid. A Tax Invoice is made only once the draft is paid with the UTR and the payment advice.'
             : `Pending for the Tax Invoice: ${rksPending || 'checking…'}${pfDue != null && pfDue > 0.005 ? ` (${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due)` : ''}. ${[rksPayOpen ? ((rksCheck?.docs ?? []).length > 0 ? 'Press Paid for the payment items' : 'Press Paid to add them') : '', rksPapers.length > 0 ? 'the papers go on the booking' : '', rksKyc.length > 0 ? "the customer's KYC is completed on their party" : ''].filter(Boolean).join('; ').replace(/^./, (c) => c.toUpperCase()) || 'Press Paid to add them'}.`}
           {/* 1530 (change 10): the papers on the company's list are added on the booking's Documents tab */}
           {row?.id && rksPapers.length > 0 && dmFf && <Link to={`/freight/${dmFf}?tab=documents`} className="ml-2 font-semibold underline">Open Documents</Link>}
@@ -809,7 +811,7 @@ export function InvoiceEditor({
       )}
       {payFirst && rksCheck?.override && !locked && (
         <p className="rounded-btn border border-line px-3 py-2 text-xs text-muted" data-testid="tax-override-note">
-          An Admin allowed the Tax Invoice without payment or TDS declaration ({rksCheck.override.by ?? 'Admin'}: {rksCheck.override.reason}). It stays on the No payment / No TDS declaration lists until they come in.
+          An Admin allowed the Tax Invoice without payment ({rksCheck.override.by ?? 'Admin'}: {rksCheck.override.reason}). It stays on the No payment list until it comes in.
         </p>
       )}
       {paying && row?.id && <ReceiptsDialog invoice={{ id: row.id, ref: row.erp_ref ?? row.invoice_no ?? 'Draft', currency: row.currency ?? currency, total: Number(row.grand_total ?? row.total_inr ?? 0), party: row.party_name ?? party?.name ?? null }} onClose={() => setPaying(false)} onChanged={() => { void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}

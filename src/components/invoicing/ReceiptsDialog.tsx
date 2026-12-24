@@ -21,7 +21,7 @@ import { RksPaidSidebar } from './RksPaidSidebar'
  * receipt that is dated in the future, before the invoice, or larger than the balance; this screen only explains it. Admin can void one.
  * 1520 (change 2, 19 Dec 2026): receipts can also go on a Proforma. When cash is entered with no TDS and the rest is about the TDS rate on the
  * taxable amount (party's TDS section, +/- Rs 10), the database records the rest as "TDS deducted"; this screen shows that before saving.
- * Then the job waits for the customer's TDS letter before the Tax Invoice can be made, viewed or downloaded.
+ * The customer's TDS declaration is optional (SQL 3220); a note stays until it is in.
  * 1610 (RKS, 19 Dec 2026): on RKS this is "Mark paid". The amount starts at the balance, a bank or UPI payment needs the UTR and the
  * payment advice (a screenshot can be pasted with Ctrl+V), and a UTR already used on another receipt is shown (fine when one transfer paid
  * several invoices). Kinetic and Fedrex keep the screen as it was.
@@ -142,8 +142,8 @@ function ReceiptsModal({ invoice, onClose, onChanged }: { invoice: ReceiptInvoic
     await load()
     onChanged()
     const r = (res ?? {}) as { tds?: number; tds_auto?: boolean; tds_letter_pending?: boolean }
-    setMsg(r.tds_auto ? `Receipt recorded. The rest, ${invoice.currency} ${money(Number(r.tds))}, was recorded as TDS deducted.${r.tds_letter_pending ? ' Waiting for TDS letter: upload it on the booking before the Tax Invoice.' : ''}`
-      : r.tds_letter_pending ? 'Receipt recorded. TDS deducted: waiting for TDS letter on the booking before the Tax Invoice.' : paying ? 'Marked paid.' : 'Receipt recorded.')
+    setMsg(r.tds_auto ? `Receipt recorded. The rest, ${invoice.currency} ${money(Number(r.tds))}, was recorded as TDS deducted.${r.tds_letter_pending ? ' TDS declaration not received yet: upload it on the booking when it comes.' : ''}`
+      : r.tds_letter_pending ? 'Receipt recorded. TDS deducted: TDS declaration not received yet.' : paying ? 'Marked paid.' : 'Receipt recorded.')
   }
 
   const voidIt = async (id: string) => {
@@ -215,7 +215,7 @@ function ReceiptsModal({ invoice, onClose, onChanged }: { invoice: ReceiptInvoic
               {hint && (hint.match_rate != null ? (
                 <p className="mt-3 rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   The rest, {invoice.currency} {money(Number(hint.tds))}, is {hint.match_rate}% of the taxable amount ({invoice.currency} {money(Number(hint.taxable))}, TDS section {hint.section}).
-                  It will be recorded as <b>TDS deducted</b>, and the booking will wait for the customer's TDS letter before the Tax Invoice.
+                  It will be recorded as <b>TDS deducted</b>. Their TDS declaration can be added any time.
                 </p>
               ) : (
                 <p className="mt-3 text-xs text-muted">

@@ -125,7 +125,7 @@ export function PartyFinanceCard({ partyId, canEdit, canMoney, zohoTreatment }: 
             <option value="">Not set{isVendor && !isCustomer ? '' : ' (taken as 194C, 1% or 2%)'}</option>
             {TDS_SECTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
-          {!(isVendor && !isCustomer) && <p className="mt-1 text-[11px] text-muted">A payment short by about this rate on the taxable amount is recorded as TDS deducted, and the booking waits for their TDS letter before the Tax Invoice.</p>}
+          {!(isVendor && !isCustomer) && <p className="mt-1 text-[11px] text-muted">A payment short by about this rate on the taxable amount is recorded as TDS deducted. Their TDS declaration is optional; a note stays until it is in.</p>}
         </div>
         {canMoney && (
           <div className="sm:col-span-2">

@@ -9,12 +9,14 @@ import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { UploadButton } from '../ui/UploadButton'
 import { docsMissingChanged } from '../../lib/docsMissing'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Change 2 (19 Dec 2026, SQL 1520). His approved rule: when the customer's receipt is short by about the TDS rate on the taxable amount,
  * the booking shows "TDS deducted · Waiting for TDS letter", and the Tax Invoice cannot be made, viewed or downloaded until the
  * customer's TDS letter is uploaded on that booking. This strip shows that state on the booking's Invoicing tab (and on a held invoice)
- * with the upload. Nothing shows when no TDS was cut. Amounts show only to people who read invoices (the database leaves them out).
+ * with the upload. 24 Dec (Siddharth, SQL 3220): on RKS and Kinetic it is optional and holds nothing back; the strip is then a note, "TDS declaration not received".
+ * Nothing shows when no TDS was cut. Amounts show only to people who read invoices (the database leaves them out).
  */
 export interface TdsLetterState {
   cut: boolean
@@ -55,6 +57,8 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   // NVOCC document upload needs: the documents tick and the NVOCC write tick (Admin has both). The database checks the same.
   const nvBooking = !ff?.id && booking?.id ? booking.id : null
   const nvDocs = access.can('kb.documents.use') && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
+  const optional = useCompanyKind() !== 'fedrex'
+  const doc = optional ? 'TDS declaration' : 'TDS letter'
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   if (!state || !state.cut) return null
@@ -68,7 +72,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
     const { error } = await supabase.from('booking_documents').insert({ booking_id: bookingId, doc_type: 'TDS_LETTER', status: 'uploaded', storage_path: path, uploaded_by: me, uploaded_at: new Date().toISOString() })
     if (error) { await supabase.storage.from('booking-documents').remove([path]); setBusy(false); setMsg(`The letter could not be filed on the booking: ${error.message}`); return }
     setBusy(false)
-    setMsg('TDS letter uploaded. The Tax Invoice can now be made, viewed and downloaded.')
+    setMsg(optional ? 'TDS declaration uploaded.' : 'TDS letter uploaded. The Tax Invoice can now be made, viewed and downloaded.')
     onChanged()
   }
 
@@ -88,7 +92,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
     const { error } = await supabase.rpc('add_tds_letter', { p_ff: ff.id, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type })
     setBusy(false)
     if (error) { setMsg(error.message); return }
-    setMsg('TDS letter uploaded. The Tax Invoice can now be made, viewed and downloaded.')
+    setMsg(optional ? 'TDS declaration uploaded.' : 'TDS letter uploaded. The Tax Invoice can now be made, viewed and downloaded.')
     docsMissingChanged()
     onChanged()
   }
@@ -100,7 +104,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   if (!state.pending) {
     return (
       <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 px-3 py-2 text-xs" data-testid="tds-letter-in">
-        <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-bold text-ok">TDS LETTER IN</span>
+        <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-bold text-ok">{doc.toUpperCase()} IN</span>
         <span className="text-body">TDS deducted{amount ? ` (${amount})` : ''}. Letter uploaded{state.letter?.at ? ` on ${fmtDate(state.letter.at)}` : ''}{state.letter?.by ? ` by ${state.letter.by}` : ''}.</span>
         {state.letter?.path && !noView && <button className="font-semibold text-link hover:underline" onClick={async () => { if (!(await openInTab(() => (nvBooking && !state.letter?.path.includes('/receipts/') ? nvSignedUrl(state.letter?.path as string) : signedUrl(state.letter?.path as string))))) setMsg('You cannot open this file.') }}>View letter</button>}
         {msg && <span className="text-primary">{msg}</span>}
@@ -110,15 +114,15 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
 
   return (
     <div className="space-y-2 rounded-btn border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="tds-letter-pending">
-      <p className="text-[13px] font-semibold">TDS deducted · Waiting for TDS letter</p>
+      <p className="text-[13px] font-semibold">{optional ? 'TDS declaration not received' : 'TDS deducted · Waiting for TDS letter'}</p>
       <p>
         The customer cut TDS{amount ? ` of ${amount}` : ''} on this booking
         {(state.receipts ?? []).length ? ` (${(state.receipts ?? []).map((r) => `${r.invoice}, ${fmtDate(r.on)}${r.auto ? ', found from the short payment' : ''}`).join('; ')})` : ''}.
-        The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.
+        {optional ? 'It is optional and holds nothing back. Upload it here when it comes; this note goes away then.' : 'The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.'}
       </p>
       {(ff?.id && (finance || docs)) || (nvBooking && nvDocs) ? (
         <div className="flex flex-wrap items-center gap-2">
-          <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload TDS letter</UploadButton>
+          <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload {doc}</UploadButton>
           <span className="text-muted">PDF, JPG or PNG, up to 15 MB</span>
         </div>
       ) : (
