@@ -59,6 +59,9 @@ export const SLOTS: SlotDef[] = [
   // 1520 (change 2): the customer's TDS letter, uploaded from the Invoicing tab when they cut TDS. Not on the Documents tab list.
   { key: 'TDS_LETTER', label: 'TDS letter from customer', internal: true },
 ]
+/** The only documents a customer may be shown on the portal (SQL 3332 refuses the rest). */
+export const PORTAL_SLOTS: SlotKey[] = ['HBL', 'HBL_DRAFT', 'CAN', 'DO', 'FREIGHT_CERT', 'CUST_FREIGHT_INV', 'CUST_LOCAL_INV']
+export const portalSlotOk = (key: SlotKey) => PORTAL_SLOTS.includes(key)
 /** An Export booking's SI comes from the shipper, an Import booking's from the customer. */
 export const slotLabel = (key: SlotKey, bookingType?: string | null) => (key === 'SI' && bookingType === 'Export' ? 'SI from shipper' : SLOTS.find((s) => s.key === key)?.label ?? key)
 export const MAX_BYTES = 15 * 1024 * 1024

@@ -160,10 +160,8 @@ export function SettingsPage() {
             {!rks && may('acc.fx_rate_k.view', false) && <FxRatesSection />}
             {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
             {!rks && <OptionListsSection />}
-            {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users and Roles) */}
+            {/* KP2: the maintenance switch for a company without the RKS look (RKS has it under Data and safety) */}
             {!rks && may('settings.maintenance.use', isAdmin) && <MaintenanceCard />}
-            {/* 20 Dec (page plan): RKS's maintenance switch moved here from HR > Add people and KYC */}
-            {rksCo && <MaintenanceCard />}
             {/* Siddharth 141: at RKS the sign-in policy moved to the one Security place (the Security tab below); the Workspace card is back here. */}
             {/* RKS final (241): with Security on My settings, the company's sign-in policy is a company setting again. */}
             <SecurityPolicySection />
@@ -221,6 +219,8 @@ export function SettingsPage() {
         {tab === 'lifecycle' && rksCo && <LifecycleStepsMasterPage embedded />}
         {tab === 'bin' && isRks && safetyAny && <SafetyPage embedded />}
         {tab === 'bin' && rksCo && canRestore && <Card className="overflow-hidden"><RecycleList onRestored={() => undefined} /></Card>}
+        {/* F142 (25 Dec): RKS's maintenance switch sits with the safety settings, away from the Save buttons of the Company tab */}
+        {tab === 'bin' && rksCo && isAdmin && <MaintenanceCard />}
         {tab === 'workbooks' && isRks && isAdmin && <AdminDatabasePage embedded />}
         {tab === 'problems' && isRks && isAdmin && <ProblemReportsTab />}
         {tab === 'notifications' && (

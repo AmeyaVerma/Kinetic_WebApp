@@ -65,12 +65,15 @@ const KIND_LABEL: Record<string, string> = {
 /** What the records attach to: a booking, or (ff) an RKS freight shipment (REQ-152). */
 type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
-import { useFfKind } from '../../lib/company'
+import { useFfKind, useTicksOn } from '../../lib/company'
+import { useAccess } from '../../lib/access'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { money as fmtMoney } from '../../lib/invoiceCalc'
 
 export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean }) {
+  const access = useAccess()
+  const mayPublish = !useTicksOn() || access.can('acc.invoice.publish.use') || access.can('acc.invoice.request_release.use') // SQL 3331 (F26) asks for the same
   const [rows, setRows] = useState<InvoiceRecord[]>([])
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
@@ -267,7 +270,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap gap-1.5">
-                      {!r.published_to_portal && (
+                      {!r.published_to_portal && mayPublish && (
                         <Button
                           size="sm"
                           variant="ghost"

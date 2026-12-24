@@ -12,6 +12,7 @@ import { ArrivalsReport, ByFieldReport, OwnerView, StatusReport, type Scope } fr
 import { GroupVolumes } from './GroupVolumes'
 import { VIZ } from './Charts'
 import { useCompanyKind } from '../../../lib/company'
+import { useSimpleView } from '../../../lib/simpleView'
 import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
 import { EnquiryReports } from '../../enquiries/EnquiryReports'
 import { KlEnquiryReports } from '../../kinetic/KlEnquiryReports'
@@ -41,6 +42,7 @@ const OLD_VIEW: Record<string, View> = { volume: 'overview', mom: 'customers', e
 export function OpsReports() {
   const access = useAccess()
   const admin = useIsAdmin()
+  const simple = useSimpleView()
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState<OpsData | null>(null)
   const [err, setErr] = useState('')
@@ -73,7 +75,8 @@ export function OpsReports() {
     { key: 'builder', label: 'Report builder' },
     // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only (Kinetic too since 19 Dec)
     ...(admin ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
-    ...(admin ? [{ key: 'group' as View, label: 'Group view', admin: true }] : []),
+    // F33 (25 Dec): Siddharth and Ameya keep the Group view; the MD view shows RKS only
+    ...(admin && !simple ? [{ key: 'group' as View, label: 'Group view', admin: true }] : []),
   ]
   const rawView = params.get('view') ?? ''
   const asked = (OLD_VIEW[rawView] ?? rawView) as View
@@ -166,7 +169,7 @@ export function OpsReports() {
       {/* RKS animation 55: switching report cross-fades the report below */}
       <div key={view} className="m-fade space-y-4">
       {view === 'nvocc' && kineticCo && <NvoccReports />}
-      {view === 'group' && admin && <GroupVolumes fy={scope.fy} />}
+      {view === 'group' && admin && !simple && <GroupVolumes fy={scope.fy} />}
       {view === 'mnr' && rksOnly && <MnrReportsTab />}
       {!['group', 'nvocc', 'mnr'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (

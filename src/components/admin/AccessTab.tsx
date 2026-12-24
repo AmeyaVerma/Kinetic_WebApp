@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDateTime } from '../../lib/dates'
 import { Loading } from '../ui/Loading'
+import { LOCK_OUT } from './MaintenanceCard'
 import { PortalTermsEditor } from './PortalTermsEditor'
 import { ROLE_CHOICES } from './RksEmployees'
 import { useKycPendingStaff } from '../../lib/staffKyc'
@@ -95,7 +96,7 @@ export function AccessTab({ noMaintenance = false }: { noMaintenance?: boolean }
             <label className="text-xs text-muted sm:col-span-2">Message<TextInput className="mt-1" placeholder="New features are going in." value={maint.message} onChange={(e) => setMaint({ ...maint, message: e.target.value })} /></label>
             <label className="text-xs text-muted">Expected back at<input type="datetime-local" className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" value={maint.ends} onChange={(e) => setMaint({ ...maint, ends: e.target.value })} /></label>
           </div>
-          <Button size="sm" variant={maint.on ? 'secondary' : 'primary'} onClick={() => call('set_maintenance', { p_on: !maint.on, p_message: maint.message, p_ends_at: maint.ends ? new Date(maint.ends).toISOString() : null }, maint.on ? 'Maintenance mode is off.' : 'Maintenance mode is on. Non-Admins see the upgrade page.')}>{maint.on ? 'Turn off' : 'Turn on'}</Button>
+          <Button size="sm" variant={maint.on ? 'secondary' : 'primary'} onClick={() => { if (maint.on || window.confirm(LOCK_OUT)) void call('set_maintenance', { p_on: !maint.on, p_message: maint.message, p_ends_at: maint.ends ? new Date(maint.ends).toISOString() : null }, maint.on ? 'Maintenance mode is off.' : 'Maintenance mode is on. Non-Admins see the upgrade page.') }}>{maint.on ? 'Turn off' : 'Turn on'}</Button>
         </Card>
       )}
 

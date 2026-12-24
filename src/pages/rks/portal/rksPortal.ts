@@ -5,7 +5,8 @@ export { day, money, withBalance, boxLine, type StatementLine, type RksBox } fro
 
 /**
  * RKS customer portal reads (pack R02 to R07). Everything comes through the SQL 1201/1202 functions, which name their
- * columns, so no money, MBL, carrier, line or agent field can reach the screen. Before 1201 is applied the home call
+ * columns, so no MBL number, cost or agent field can reach the screen. The shipping line shows (Siddharth, 25 Dec: "Line only"). Amounts go only to Admin
+ * and Accounts logins (SQL 3332). Before 1201 is applied the home call
  * fails and the old portal shows instead (ExternalPortal).
  */
 export interface RksHome {
@@ -47,6 +48,7 @@ export interface RksDoc { id: string; bookingRef?: string; slot: string; version
 
 export interface RksShipmentDetail extends Omit<RksShipmentRow, 'createdAt' | 'containerType' | 'numberOfContainers'> {
   fpodEta: string | null
+  lineName: string | null
   vesselName: string | null
   voyageNo: string | null
   shipper: string | null
@@ -117,7 +119,7 @@ export async function loadRksShipment(ref: string): Promise<RksShipmentDetail | 
   const base = toShipment(r)
   return {
     ...base,
-    fpodEta: s(r.fpod_eta), vesselName: s(r.vessel_name), voyageNo: s(r.voyage_no), shipper: s(r.shipper), consignee: s(r.consignee),
+    fpodEta: s(r.fpod_eta), lineName: s(r.line_name), vesselName: s(r.vessel_name), voyageNo: s(r.voyage_no), shipper: s(r.shipper), consignee: s(r.consignee),
     notifyParty: s(r.notify_party), commodity: s(r.commodity), packages: s(r.packages), packageType: s(r.package_type),
     grossWeightKg: s(r.gross_weight_kg), freeDays: Number(r.free_days ?? 0), freeUntil: s(r.free_until),
     containers: ((r.containers ?? []) as Row[]).map((c) => ({ containerNo: String(c.container_no), sizeType: s(c.size_type), sealNo: s(c.seal_no) })),

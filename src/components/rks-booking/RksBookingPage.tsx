@@ -74,6 +74,7 @@ export function RksBookingPage() {
 function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const access = useAccess()
   const admin = useIsAdmin()
+  const kinetic = useCompanyKind() === 'kinetic'
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
@@ -110,7 +111,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   // Access plan (Siddharth, 22 Dec): staff without the Bookings list (Dhananjay, Sudarshan) get a slim booking: the details (Overview),
   // then only their own tabs. Sudarshan: Lifecycle (invoice steps; SQL 2804) and Invoicing. Dhananjay: Container info (MNR dates and
   // repairs), Documents and Lifecycle. Shipment edits, Comments and History stay with the people who run the booking.
-  const slim = !admin && access.loaded && !bookingListOpen('freight', role, access)
+  // F81 (25 Dec): Dhananjay has the Bookings list now, but his booking page stays the slim one: at RKS the full page is for people who make bookings.
+  const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || (!kinetic && !access.can('bookings.new.use')))
   const tabs = useMemo(() => ALL_TABS.filter((t) => {
     if (slim && (t.key === 'shipment' || t.key === 'comments' || t.key === 'history')) return false
     if (slim && t.key === 'container') return access.can('rb.lifecycle.container_dates.use') || access.can('rb.container.use')
@@ -164,6 +166,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         steps={steps}
         risk={f.dbId ? atRisk.get(f.dbId) : undefined}
         more={more}
+        noEdit={slim}
         below={<>{hold.node}{reuse.node}</>}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
         // 21 Dec (Ameya): the ship sails across the 8 phases (RKS); Kinetic's lists have no phases and keep the ship alone

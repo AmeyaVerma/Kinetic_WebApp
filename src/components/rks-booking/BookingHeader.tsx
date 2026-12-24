@@ -30,8 +30,10 @@ const STATUS_CHIP: Record<string, ChipKind> = {
  * 08 header: number, import/export, mode, status, at-risk flag, next action, More and Hold, then the stage strip
  * Booked · Sailed · On board · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
  */
-export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, notes, below, onOpenLifecycle }: {
+export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, notes, below, onOpenLifecycle, noEdit = false }: {
   shipment: FfShipment
+  /** The short page has no booking fields to change, so Edit would open nothing. */
+  noEdit?: boolean
   extra?: ReactNode
   notes?: ReactNode
   /** Shown under the hold and close row (the Hold reason box, the Reuse booking wizard and their messages). */
@@ -83,7 +85,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {extra}
-            <RksEditBar shipment={f} />
+            {!noEdit && <RksEditBar shipment={f} />}
             <MoreMenu items={more.filter((m) => m.show !== false)} />
           </div>
         </div>

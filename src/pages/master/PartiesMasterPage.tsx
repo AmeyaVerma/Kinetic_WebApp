@@ -121,7 +121,7 @@ function PartiesMasterList() {
             />
           </div>
           <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" className="accent-primary" checked={missingTax} onChange={(e) => setMissingTax(e.target.checked)} />Missing PAN / GSTIN (India)</label>
-          <CsvButton filename="parties" rows={csvRows} />
+          <CsvButton needs="master.parties.export.use" filename="parties" rows={csvRows} />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">

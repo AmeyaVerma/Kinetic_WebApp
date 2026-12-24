@@ -210,7 +210,8 @@ interface AuthState {
   recoveryMode: boolean
 
   initAuth: () => void
-  signIn: (email: string, password: string) => Promise<{ error: string | null }>
+  /** A username or an email. */
+  signIn: (identifier: string, password: string) => Promise<{ error: string | null }>
   signUp: (email: string, password: string, name: string) => Promise<{ error: string | null }>
   signOut: () => Promise<void>
   /** Logout and forget this device: also deletes this device's record on the server. */
@@ -685,10 +686,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     else set({ activeCompanyId: companyId, viewAsRole: null, previewAs: null })
   },
 
-  signIn: async (email, password) => {
+  signIn: async (identifier, password) => {
     set({ authError: null })
-    // Lockout (REQ-026): ask the server first, so a locked email is refused
-    // even with the right password and the message is the same for any email.
+    // SQL 3330 (F36): the database tries the password itself. Only a real wrong password counts towards the lock, and a username's email comes back
+    // only with the right password, so a stranger can neither lock a login by calling the page's own functions nor learn an email from a username.
+    const who = identifier.trim()
+    const chk = await supabase.rpc('login_check', { p_identifier: who, p_password: password })
+    const fail = (msg: string) => { set({ authError: msg }); return { error: msg } }
+    if (!chk.error) {
+      const d = (chk.data ?? {}) as LockState & { ok?: boolean; email?: string }
+      if (!d.ok || !d.email) return fail(lockMessage(d) ?? signInErrorFor(window.location.hostname, 'Invalid login credentials'))
+      const { error } = await supabase.auth.signInWithPassword({ email: d.email, password })
+      return error ? fail(/banned/i.test(error.message) ? 'This login is suspended. Ask an Admin.' : signInErrorFor(window.location.hostname, error.message)) : { error: null }
+    }
+    if (!/could not find the function|schema cache/i.test(chk.error.message)) return fail('Sign-in could not be checked. Look at your connection and try again.')
+    // Until 3330 is applied: the old way.
+    const email = who.includes('@') ? who : ((await supabase.rpc('resolve_login', { p_identifier: who })).data as string | null) || who
     const pre = await checkLockout(email)
     if (pre) {
       set({ authError: pre })

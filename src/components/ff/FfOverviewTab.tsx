@@ -32,19 +32,20 @@ const Fact = ({ label, value }: { label: string; value: string | null | undefine
 
 /** Spec I2: replaces the old Credit hold. A warning only: the customer has an overdue tax invoice. */
 function OverdueChip({ partyId }: { partyId: string | null }) {
-  const [info, setInfo] = useState<{ count: number; amount: number; invoices: string } | null>(null)
+  const [info, setInfo] = useState<{ count: number | null; amount: number; invoices: string } | null>(null)
   useEffect(() => {
     if (!partyId) return
     void supabase.rpc('customer_overdue', { p_party: partyId }).then(({ data }) => {
-      const d = data as { count?: number; amount?: number; invoices?: string } | null
-      setInfo(d && (d.count ?? 0) > 0 ? { count: d.count ?? 0, amount: d.amount ?? 0, invoices: d.invoices ?? '' } : null)
+      // SQL 3331 (F20): someone without booking or invoice rights only learns that there is something overdue
+      const d = data as { overdue?: boolean; count?: number; amount?: number; invoices?: string } | null
+      setInfo(d && ((d.count ?? 0) > 0 || d.overdue) ? { count: d.count ?? null, amount: d.amount ?? 0, invoices: d.invoices ?? '' } : null)
     })
   }, [partyId])
   return (
     <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Overdue</p>
       <p className="mt-0.5 text-sm">
-        {info ? <span title={info.invoices} className="rounded-badge bg-ers px-2 py-0.5 text-xs font-semibold text-er">{info.count} overdue · {info.amount.toLocaleString()}</span> : <span className="text-heading">None</span>}
+        {info ? <span title={info.invoices} className="rounded-badge bg-ers px-2 py-0.5 text-xs font-semibold text-er">{info.count === null ? 'Has overdue invoices' : `${info.count} overdue · ${info.amount.toLocaleString()}`}</span> : <span className="text-heading">None</span>}
       </p>
     </div>
   )

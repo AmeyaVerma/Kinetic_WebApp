@@ -33,6 +33,24 @@ export const ADMIN_ONLY_FIXED = [
   'SOA reopen and statement reopen (approval types soa_reopen, statement_reopen and the reopen buttons)',
 ] as const
 
+/**
+ * SQL 3333 (F189): no screen and no database rule reads these keys, so the Permissions page no longer offers them (access_catalogue.retired).
+ * To use one again, make something read it and clear `retired` in the same change. tests/access/run.mjs keeps this list and the code in step.
+ */
+export const RETIRED_KEYS: readonly string[] = [
+  'home.page.view', 'home.export.use', 'home.card.fx.view', 'tracker.mark_milestone.use',
+  'tracker.export.use', 'detention.export.use', 'rb.shipment.key_change_request.use', 'rb.shipment.cha.use',
+  'rb.invoicing.amounts.view', 'rb.invoicing.amounts.use', 'rb.documents.download.use', 'rb.documents.generate_pdf.use',
+  'rb.documents.generate_word.use', 'rb.on_soa_chip.use', 'acc.invoice.pdf.use', 'acc.receipts.mark_paid_request.use',
+  'acc.payables.decide.use', 'acc.invoice_amounts.use', 'cust.statement.export.use', 'cust.credit_limit.view',
+  'cust.credit_limit.use', 'cust.sanctions.view', 'cust.sanctions.use', 'cust.portal.view',
+  'cust.audit.view', 'cust.notifications.view', 'cust.notifications.use', 'agents.reports.export.use',
+  'rep.shipments.export.use', 'rep.profit_agent.view', 'appr.export.use', 'master.containers.export.use',
+  'master.invoice_items.export.use', 'master.hub.view', 'master.parties.history.use', 'master.cfs.mail.use',
+  'settings.page.view', 'settings.restricted_lanes.view', 'search.global.view', 'comments.record.view',
+  'comments.record.use', 'notifications.bell.view',
+]
+
 const out: CatalogueKey[] = []
 let sort = 0
 const split = (x: R | null | undefined): [string, string] => (x == null ? ['-', '-'] : typeof x === 'string' ? [x, x] : [x.r ?? '-', x.k ?? '-'])
