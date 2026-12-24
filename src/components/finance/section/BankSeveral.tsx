@@ -5,6 +5,10 @@ import { containerShort } from '../../../lib/containerLabel'
 import { fmtDate } from '../../../lib/dates'
 import { amountIn } from '../shared'
 import { Button } from '../../ui/Button'
+import { useAuthStore } from '../../../store/useAuthStore'
+import { companyKindOf } from '../../../lib/companyKind'
+import { payRpc } from '../../../lib/payRpc'
+import { PayReason } from '../../invoicing/PayReason'
 import { fitsWithTds, planOf, type OpenDoc, type RowPick } from './bankSeveral'
 
 /**
@@ -12,14 +16,15 @@ import { fitsWithTds, planOf, type OpenDoc, type RowPick } from './bankSeveral'
  * first. Tick what the payment covers; the amounts fill in and can be changed. All are saved in one step or none. Less than is due leaves the rest
  * due; more than the ticked ones leaves the extra on the payment, not matched.
  */
-export function BankSeveral({ txnId, isIn, currency, left, preTick, onSaved }: {
-  txnId: string; isIn: boolean; currency: string; left: number; /** an invoice ticked from the start (opened from its Paid panel) */ preTick?: string; onSaved: (text: string) => void
+export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onSaved }: {
+  txnId: string; isAdmin: boolean; isIn: boolean; currency: string; left: number; /** an invoice ticked from the start (opened from its Paid panel) */ preTick?: string; onSaved: (text: string) => void
 }) {
+  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks') // the round-off without TDS is RKS only (SQL 3302)
   const [q, setQ] = useState('')
   const [docs, setDocs] = useState<OpenDoc[] | null>(null)
   const [kept, setKept] = useState<OpenDoc[]>([]) // ticked rows stay on the list while another name is searched
   const [picks, setPicks] = useState<Record<string, RowPick>>({})
-  const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('')
   const word = isIn ? 'invoice' : 'bill'
 
   const load = useCallback(async (term: string) => {
@@ -31,18 +36,18 @@ export function BankSeveral({ txnId, isIn, currency, left, preTick, onSaved }: {
   useEffect(() => { if (preTick && docs?.some((d) => d.id === preTick)) setPicks((p) => (Object.keys(p).length ? p : { [preTick]: { rate: 0 } })) }, [preTick, docs])
 
   const list = useMemo(() => { const here = new Set((docs ?? []).map((d) => d.id)); return [...kept.filter((d) => picks[d.id] && !here.has(d.id)), ...(docs ?? [])] }, [docs, kept, picks])
-  const plan = useMemo(() => planOf(list, picks, left), [list, picks, left])
+  const plan = useMemo(() => planOf(list, picks, left, isIn && rks && (currency || 'INR') === 'INR'), [list, picks, left, isIn, rks, currency])
   const row = useMemo(() => new Map(plan.rows.map((r) => [r.doc.id, r])), [plan])
-  const toggle = (d: OpenDoc) => { setErr(''); setKept((k) => (k.some((x) => x.id === d.id) ? k : [...k, d])); setPicks((p) => { const n = { ...p }; if (n[d.id]) delete n[d.id]; else n[d.id] = { rate: 0 }; return n }) }
-  const patch = (id: string, x: Partial<RowPick>) => { setErr(''); setPicks((p) => ({ ...p, [id]: { ...p[id], ...x } })) }
-  const n = plan.rows.length, needLetter = plan.rows.filter((r) => r.tds > 0 && !r.doc.letter_in)
+  const toggle = (d: OpenDoc) => { setErr(''); setAsk(''); setKept((k) => (k.some((x) => x.id === d.id) ? k : [...k, d])); setPicks((p) => { const n = { ...p }; if (n[d.id]) delete n[d.id]; else n[d.id] = { rate: 0 }; return n }) }
+  const patch = (id: string, x: Partial<RowPick>) => { setErr(''); setAsk(''); setPicks((p) => ({ ...p, [id]: { ...p[id], ...x } })) }
+  const n = plan.rows.length, needLetter = plan.rows.filter((r) => r.tds > 0 && !r.doc.letter_in), short = plan.rows.filter((r) => !r.bad && r.short > 0.005), rounded = plan.rows.reduce((a, r) => a + r.round, 0)
 
-  const save = async () => {
-    setBusy(true); setErr('')
+  const save = async (reason = '') => {
+    setBusy(true); setErr(''); setAsk('')
     const items = plan.rows.map((r) => (isIn ? { invoice_id: r.doc.id, amount: r.amount, tds: r.tds } : { bill_source: r.doc.bill_source, bill_ref: r.doc.bill_ref, doc_no: r.doc.doc_no, amount: r.amount }))
-    const { data, error } = await supabase.rpc('bank_match_many', { p_txn: txnId, p_items: items })
+    const { data, error, ask: who } = await payRpc('bank_match_many', { p_txn: txnId, p_items: items }, reason)
     setBusy(false)
-    if (error) { setErr(error.message); return }
+    if (error) { setErr(error); setAsk(who); return }
     const d = data as { saved: number; amount: number; tds: number; pending: string[]; left: number }
     setPicks({}); setKept([])
     onSaved(`${amountIn(currency, d.amount)} ${isIn ? 'recorded on' : 'matched to'} ${d.saved} ${word}${d.saved === 1 ? '' : 's'}${d.tds > 0 ? `, with TDS ${amountIn(currency, d.tds)}` : ''}.${d.pending.length ? ` TDS declaration not received yet: ${d.pending.join(', ')}.` : ''}${d.left > 0.005 ? ` ${amountIn(currency, d.left)} of the payment is not matched yet.` : ''}`)
@@ -89,7 +94,9 @@ export function BankSeveral({ txnId, isIn, currency, left, preTick, onSaved }: {
                     <label className="ml-auto flex items-center gap-2 text-[12px] text-text-muted">{isIn ? 'Received' : 'Paid'}
                       <input type="number" min="0" step="any" className={`${input} w-32 text-right font-mono ${r.bad ? '!border-danger' : ''}`} aria-label={`Amount for ${d.doc_no}`} value={p.typed ?? String(r.amount)} onChange={(e) => patch(d.id, { typed: e.target.value })} />
                     </label>
-                    {r.bad && <p className="basis-full text-right text-[11.5px] text-danger">{r.bad}.</p>}
+                    {r.bad ? <p className="basis-full text-right text-[11.5px] text-danger">{r.bad}.</p>
+                      : r.short > 0.005 ? <p className="basis-full text-right text-[11.5px] font-medium text-wa" data-testid="bank-several-short">{amountIn(currency, r.short)} stays unpaid on it.</p>
+                        : r.round > 0 ? <p className="basis-full text-right text-[11.5px] text-text-muted">Round-off {amountIn(currency, r.round)}</p> : null}
                   </div>
                 )}
               </li>
@@ -101,13 +108,15 @@ export function BankSeveral({ txnId, isIn, currency, left, preTick, onSaved }: {
         <p className="mt-2 flex flex-wrap items-center gap-2 rounded-btn border border-accent px-3 py-2 text-[12.5px] text-text" data-testid="bank-several-tds">It is short by just the 2% TDS on these.
           <Button size="sm" variant="secondary" onClick={() => setPicks((p) => Object.fromEntries(Object.keys(p).map((k) => [k, { rate: 2 }])))}>TDS 2% on all of them</Button></p>
       )}
-      {err && <p role="alert" className="mt-2 text-[12.5px] text-danger">{err}</p>}
+      {err && (ask ? <div className="mt-2"><PayReason text={err} ask={ask} isAdmin={isAdmin} onGo={(w) => save(w)} onCancel={() => { setErr(''); setAsk('') }} /></div> : <p role="alert" className="mt-2 text-[12.5px] text-danger">{err}</p>)}
       {n > 0 && (
         <div className="sticky bottom-0 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-btn border border-border bg-surface px-3 py-3 shadow-card">
           <div className="min-w-0 text-[12.5px]">
             <p className="text-text">{n} ticked · <b className="font-mono tabular-nums">{amountIn(currency, plan.total)}</b>{plan.tds > 0 ? ` · TDS ${amountIn(currency, plan.tds)}` : ''}</p>
             <p className={plan.rest < -0.005 ? 'font-medium text-danger' : plan.rest > 0.005 ? 'text-text-muted' : 'text-success'} data-testid="bank-several-rest">
               {plan.rest < -0.005 ? `${amountIn(currency, -plan.rest)} more than the payment has` : plan.rest > 0.005 ? `${amountIn(currency, plan.rest)} of the payment stays not matched` : 'Adds up to the payment exactly'}</p>
+            {short.length > 0 && <p className="font-medium text-wa" data-testid="bank-several-stays">Not fully paid after this: {short.map((r) => `${r.doc.doc_no} (${amountIn(currency, r.short)})`).join(', ')}</p>}
+            {rounded > 0 && <p className="text-text-muted">Round-off {amountIn(currency, rounded)}, up to ₹1 an invoice.</p>}
             {needLetter.length > 0 && <p className="text-text-muted">TDS declaration not received for {needLetter.length}. You can add it later.</p>}
           </div>
           <Button size="sm" disabled={busy || !plan.ok} onClick={() => void save()} data-testid="bank-several-save">{busy ? 'Saving…' : `${isIn ? 'Record on' : 'Match'} ${n} ${word}${n === 1 ? '' : 's'}`}</Button>

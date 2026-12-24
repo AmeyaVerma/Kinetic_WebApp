@@ -92,6 +92,15 @@ const toLate = (r: Rec): ZohoLate => ({
   booking_ref: strOrNull(r.booking_ref), ff_shipment_id: strOrNull(r.ff_shipment_id), currency: strOrNull(r.currency), total: numOrNull(r.total),
   total_inr: numOrNull(r.total_inr), note: str(r.note),
 })
+/** One invoice Paid here with money still open in Zoho (SQL 3304, F138). */
+export interface ZohoOpen { invoice_id: string; number: string; party: string; invoice_date: string | null; total: number; currency: string; paid_on: string | null; payment_ref: string; zoho_status: string; zoho_open: number; zoho_open_inr: number; booking_ref: string | null }
+/** Largest first, from one rupee up. Null when this person may not see Zoho, or the SQL is not there yet. */
+export async function zohoOpenButPaid(): Promise<ZohoOpen[] | null> {
+  const r = await rows('zoho_open_but_paid', {})
+  if (r.error) return null
+  return (r.data ?? []).map((x) => ({ invoice_id: str(x.invoice_id), number: str(x.number), party: str(x.party), invoice_date: strOrNull(x.invoice_date), total: num(x.total), currency: str(x.currency) || 'INR', paid_on: strOrNull(x.paid_on),
+    payment_ref: str(x.payment_ref), zoho_status: str(x.zoho_status), zoho_open: num(x.zoho_open), zoho_open_inr: num(x.zoho_open_inr), booking_ref: strOrNull(x.booking_ref) }))
+}
 /** Invoices not in Zoho, and billed bookings with no Zoho bill, with their deadline (15 days or the month's end, whichever first). */
 export async function zohoLate(): Promise<Feed<ZohoLate[]>> {
   const r = await rows('fin_zoho_late', {})

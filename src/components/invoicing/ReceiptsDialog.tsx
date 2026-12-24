@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type ClipboardEvent } from 'react'
 import { useAccess } from '../../lib/access'
 import { Modal } from '../ui/Modal'
+import { payRpc } from '../../lib/payRpc'
+import { PayReason } from './PayReason'
 import { Button } from '../ui/Button'
 import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
@@ -62,6 +64,7 @@ function ReceiptsModal({ invoice, onClose, onChanged }: { invoice: ReceiptInvoic
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('') // SQL 3302: the payment was stopped, a reason passes it
   const [voiding, setVoiding] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [hint, setHint] = useState<TdsHint | null>(null)
@@ -69,7 +72,7 @@ function ReceiptsModal({ invoice, onClose, onChanged }: { invoice: ReceiptInvoic
   const [prefilled, setPrefilled] = useState(false)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, tds_auto, currency, mode, reference, tds_cert_ref, proof_path, proof_name, note, created_by_name, voided_at, void_reason, voided_by_name').eq('invoice_id', invoice.id).order('received_on').order('created_at')
+    const { data } = await supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, round_off, tds_auto, currency, mode, reference, tds_cert_ref, proof_path, proof_name, note, created_by_name, voided_at, void_reason, voided_by_name').eq('invoice_id', invoice.id).order('received_on').order('created_at')
     setRows((data as Receipt[]) ?? [])
   }, [invoice.id])
   useEffect(() => { void load() }, [load])
@@ -121,8 +124,8 @@ function ReceiptsModal({ invoice, onClose, onChanged }: { invoice: ReceiptInvoic
     return () => { live = false; clearTimeout(t) }
   }, [amount, tds, balance, invoice.id])
 
-  const record = async () => {
-    setMsg('')
+  const record = async (reason = '') => {
+    setMsg(''); setAsk('')
     if (file) { const p = uploadProblem(file); if (p) { setMsg(p); return } }
     if (needsAdvice && !reference.trim()) { setMsg('Enter the UTR / reference no. of the payment.'); return }
     if (needsAdvice && !file) { setMsg('Attach the payment advice: paste a screenshot (Ctrl+V) or pick a PDF, JPG or PNG.'); return }
@@ -135,9 +138,9 @@ function ReceiptsModal({ invoice, onClose, onChanged }: { invoice: ReceiptInvoic
       const up = await supabase.storage.from('ff-doc-files').upload(path, file, { upsert: false })
       if (up.error) { setBusy(false); setMsg(up.error.message); return }
     }
-    const { data: res, error } = await supabase.rpc('record_receipt', { p_invoice: invoice.id, p_on: on, p_amount: Number(amount || 0), p_mode: mode, p_reference: reference, p_tds: Number(tds || 0), p_tds_cert: tdsCert, p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note })
+    const { data: res, error, ask: who } = await payRpc('record_receipt', { p_invoice: invoice.id, p_on: on, p_amount: Number(amount || 0), p_mode: mode, p_reference: reference, p_tds: Number(tds || 0), p_tds_cert: tdsCert, p_proof_path: path, p_proof_name: file?.name ?? null, p_note: note }, reason)
     setBusy(false)
-    if (error) { setMsg(error.message); return }
+    if (error) { setMsg(error); setAsk(who); return }
     setAmount(''); setReference(''); setTds(''); setTdsCert(''); setNote(''); setFile(null); setDupes(0)
     await load()
     onChanged()
@@ -230,7 +233,7 @@ function ReceiptsModal({ invoice, onClose, onChanged }: { invoice: ReceiptInvoic
             </div>
           )}
           {!canRecord && <p className="text-xs text-muted">Only Finance and Admin record receipts.</p>}
-          {msg && <p className={`text-xs ${msg === 'Receipt recorded.' || msg === 'Marked paid.' ? 'text-primary' : 'text-accent-coral'}`}>{msg}</p>}
+          {ask ? <PayReason text={msg} ask={ask} isAdmin={isAdmin} onGo={(w) => record(w)} onCancel={() => { setAsk(''); setMsg('') }} /> : msg && <p className={`text-xs ${msg === 'Receipt recorded.' || msg === 'Marked paid.' ? 'text-primary' : 'text-accent-coral'}`}>{msg}</p>}
         </div>
       )}
     </Modal>

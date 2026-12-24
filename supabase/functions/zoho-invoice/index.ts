@@ -473,6 +473,44 @@ Deno.serve(async (req) => {
       }
     }
 
+    // F153 (SQL 3305, NOT TRIED AGAINST THE REAL ZOHO YET). A payment already recorded here is put into Zoho too, on a person's press: the bank line, with every
+    // invoice it paid and the TDS on each. Zoho is asked again first; if the line or an invoice differs, nothing is written.
+    if (action === 'payment_write') {
+      const { data: w, error: werr } = await asUser.rpc('zoho_payment_begin', { p_receipt: body.receipt_id })
+      if (werr) return fail(409, werr.message)
+      const x = w as { id: string; txn_id: string; date: string; amount: number; reference: string | null; items: { invoice_id: string; invoice_no: string; amount: number; tds: number }[] }
+      const done = (pid: string | null, err: string | null) => svc.rpc('zoho_payment_done', { p_id: x.id, p_payment_id: pid, p_error: err })
+      const stop = async (msg: string) => { await done(null, msg); return fail(409, msg) }
+      let asked = false
+      try {
+        const txn = (await zoho(c, tok, 'GET', `/banktransactions/${x.txn_id}`)).banktransaction as Record<string, unknown> | undefined
+        const tst = String(txn?.status ?? '').toLowerCase()
+        if (!txn || (tst && tst !== 'uncategorized') || Math.abs(Number(txn.amount ?? 0) - Number(x.amount)) > 0.005) return await stop('Zoho no longer shows this bank line as open. Nothing was written.')
+        let customer = ''
+        for (const it of x.items) {
+          const inv = (await zoho(c, tok, 'GET', `/invoices/${it.invoice_id}`)).invoice as Record<string, unknown> | undefined
+          const st = String(inv?.status ?? '').toLowerCase()
+          if (!inv || ['draft', 'void'].includes(st)) return await stop(`Zoho shows ${it.invoice_no} as "${st || 'missing'}". Nothing was written.`)
+          if (Number(inv.balance) + 0.005 < Number(it.amount) + Number(it.tds)) return await stop(`Zoho shows only ${inv.balance} open on ${it.invoice_no}, less than this payment. It may be entered there already. Nothing was written.`)
+          if (customer && customer !== String(inv.customer_id)) return await stop('These invoices are for more than one customer in Zoho. Enter this payment there by hand. Nothing was written.')
+          customer = String(inv.customer_id)
+        }
+        asked = true
+        const r = await zoho(c, tok, 'POST', `/banktransactions/uncategorized/${x.txn_id}/categorize/customerpayments`, {}, {
+          customer_id: customer, date: x.date, amount: x.amount, payment_mode: 'banktransfer', reference_number: x.reference || undefined,
+          invoices: x.items.map((it) => ({ invoice_id: it.invoice_id, amount_applied: it.amount, ...(Number(it.tds) > 0 ? { tax_amount_withheld: it.tds } : {}) })),
+        })
+        const pay = ((r as { payment?: { payment_id?: string } }).payment ?? (r as { customerpayment?: { payment_id?: string } }).customerpayment)?.payment_id
+        await done(String(pay ?? x.txn_id), null)
+        return json({ message: `Recorded in Zoho: ${x.amount} on ${x.items.map((i) => i.invoice_no).join(', ')}.` })
+      } catch (e) {
+        const m = e instanceof Error ? e.message : 'Zoho call failed'
+        // Zoho answered with a refusal: nothing was written. No answer after asking: it may have been written, so it stays "being put in Zoho" and is not sent twice.
+        if (!asked || (/^Zoho/i.test(m) && !/^Zoho: 5\d\d$/.test(m))) { await done(null, m); return fail(502, m) }
+        return fail(502, 'Zoho did not answer. Look in Zoho whether the payment is there before anything else.')
+      }
+    }
+
     if (action === 'refresh') {
       const { data: inv } = await asUser.from('invoices').select('id, zoho_invoice_id').eq('id', body.invoice_id).maybeSingle()
       if (!inv?.zoho_invoice_id) return fail(404, 'That invoice is not in Zoho.')
@@ -501,6 +539,18 @@ Deno.serve(async (req) => {
       } else {
         const found = await zoho(c, tok, 'GET', '/invoices', { reference_number: erpRef })
         z = (found.invoices ?? [])[0] as Record<string, string> | undefined
+        // F58: an invoice made in Zoho by hand has no reference; one with our own number is the same invoice when customer and amount agree, else nothing is sent
+        if (!z) {
+          const byNo = await zoho(c, tok, 'GET', '/invoices', { invoice_number: erpRef })
+          const same = ((byNo.invoices ?? []) as Record<string, unknown>[]).find((x) => String(x.invoice_number ?? '').trim().toUpperCase() === erpRef.trim().toUpperCase() && String(x.status) !== 'void')
+          if (same) {
+            const want = Number(inv.ff_shipment_id ? inv.total_inr ?? inv.grand_total : inv.grand_total)
+            if (String(same.customer_id) !== String((ctx as { zoho_contact_id: string }).zoho_contact_id) || Math.abs(Number(same.total) - want) > 1) {
+              return fail(409, `Zoho already has ${erpRef}, for ${same.customer_name ?? 'another customer'} and ${same.total}. Correct it in Zoho first. Nothing was sent.`)
+            }
+            z = same as unknown as Record<string, string>
+          }
+        }
       }
       if (!z) {
         const { data: maps } = await svc.from('zoho_mappings').select('kind, key, zoho_id').eq('tenant_id', tenantId)
@@ -561,7 +611,7 @@ Deno.serve(async (req) => {
       }
       const { data: me } = await asUser.from('profiles').select('name').eq('id', (await asUser.auth.getUser()).data.user?.id ?? '').maybeSingle()
       await svc.rpc('record_zoho_push', { p_id: body.invoice_id, p_zoho_id: z!.invoice_id, p_zoho_number: z!.invoice_number, p_status: STATUS[String(z!.status)] ?? 'Draft', p_by: me?.name ?? null })
-      return json({ message: mode === 'update' ? `Zoho draft ${z!.invoice_number} updated.` : `Saved as a draft in Zoho (${z!.invoice_number}).` })
+      return json({ message: mode === 'update' ? `Zoho draft ${z!.invoice_number} updated.` : `${STATUS[String(z!.status)] === 'Draft' || !z!.status ? 'Saved as a draft in' : 'Linked to the invoice already in'} Zoho (${z!.invoice_number}).` })
     }
 
     // Z3 (UNTESTED LIVE): a DRAFT BILL for an approved vendor / line / CFS bill, only on the user's click. Reference = the booking number. One draft per bill.

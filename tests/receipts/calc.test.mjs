@@ -22,6 +22,8 @@ assert.equal(r.balanceOf(810.1, rec), 0)
 assert.equal(r.balanceOf(1180, []), 1180)
 // 0.1 + 0.2 style drift never shows up
 assert.equal(r.settledOf([{ amount: 0.1, tds_amount: 0 }, { amount: 0.2, tds_amount: 0 }]), 0.3)
+// up to a rupee given up settles the invoice (3302)
+assert.equal(r.balanceOf(341476, [{ amount: 341475.4, tds_amount: 0, round_off: 0.6 }]), 0)
 assert.equal(r.maxNextReceipt(-5), 0)
 
 // ageing per customer and currency; currencies are never added together

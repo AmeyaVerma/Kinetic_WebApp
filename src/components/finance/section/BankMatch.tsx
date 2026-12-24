@@ -6,6 +6,8 @@ import { isMissingInDb } from '../../../lib/zohoErrors'
 import { amountIn } from '../shared'
 import { Button } from '../../ui/Button'
 import { BankSeveral } from './BankSeveral'
+import { payRpc } from '../../../lib/payRpc'
+import { PayReason } from '../../invoicing/PayReason'
 import { linkLabel, matchChip, round2, type BankLink, type BankSuggestion, type LineMatch } from './bankMatchText'
 
 /**
@@ -61,6 +63,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
   const links = m?.links ?? []
   const sugs = m?.suggestions ?? []
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [stopped, setStopped] = useState<{ text: string; ask: '' | 'anyone' | 'admin'; go: (reason: string) => Promise<void> } | null>(null) // SQL 3302: another payer; a reason passes it
   const [removing, setRemoving] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [amounts, setAmounts] = useState<Record<string, string>>({})
@@ -95,17 +98,18 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
   }, [q, mode, line.currency])
 
   const amountOf = (key: string, dflt: number) => Number(amounts[key] ?? round2(dflt))
-  const done = (text: string) => { setMsg({ ok: true, text }); setQ(''); setPick(null); setNote(''); setAmounts({}); onChanged() }
+  const done = (text: string) => { setStopped(null); setMsg({ ok: true, text }); setQ(''); setPick(null); setNote(''); setAmounts({}); onChanged() }
 
-  const payInvoice = async (invoiceId: string, amount: number, docNo: string) => {
-    setMsg(null)
+  const payInvoice = async (invoiceId: string, amount: number, docNo: string, reason = ''): Promise<void> => {
+    setMsg(null); setStopped(null)
     if (!(amount > 0)) { setMsg({ ok: false, text: 'Enter an amount above zero.' }); return }
-    const { data, error } = await supabase.rpc('bank_record_receipt', {
+    const { data, error, ask } = await payRpc<{ tds?: number }>('bank_record_receipt', {
       p_txn: line.txn_id, p_invoice: invoiceId, p_amount: amount, p_on: null, p_mode: null, p_reference: null, p_tds: 0,
       p_proof_path: null, p_proof_name: null, p_note: null,
-    })
-    if (error) { setMsg({ ok: false, text: error.message }); return }
-    const tds = Number((data as { tds?: number } | null)?.tds ?? 0)
+    }, reason)
+    if (ask) { setStopped({ text: error, ask, go: (w) => payInvoice(invoiceId, amount, docNo, w) }); return }
+    if (error) { setMsg({ ok: false, text: error }); return }
+    const tds = Number(data?.tds ?? 0)
     done(`Payment of ${amountIn(line.currency, amount)} recorded on ${docNo}${tds > 0 ? `, with TDS ${amountIn(line.currency, tds)} worked out from the balance` : ''}.`)
   }
   const linkBooking = async (bookingId: string | null, bill: { bill_source: string; bill_ref: string } | null, amount: number, what: string) => {
@@ -151,6 +155,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
 
         <div className="flex-1 space-y-7 overflow-y-auto px-6 py-6 text-[13px]">
           {msg && <p className={`rounded-btn px-3 py-2 text-[12.5px] ${msg.ok ? 'bg-[color-mix(in_srgb,var(--success)_10%,transparent)] text-success' : 'bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] text-danger'}`} data-testid="bank-match-msg">{msg.text}</p>}
+          {stopped && <PayReason text={stopped.text} ask={stopped.ask} isAdmin={isAdmin} onGo={stopped.go} onCancel={() => setStopped(null)} />}
 
           <section>
             <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-text-muted">Matched in the ERP</h4>
@@ -224,7 +229,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                   ))}
                 </div>
               )}
-              {mode === 'several' && <BankSeveral txnId={line.txn_id} isIn={isIn} currency={line.currency || 'INR'} left={left} preTick={preTick} onSaved={(t) => done(t)} />}
+              {mode === 'several' && <BankSeveral txnId={line.txn_id} isIn={isIn} isAdmin={isAdmin} currency={line.currency || 'INR'} left={left} preTick={preTick} onSaved={(t) => done(t)} />}
               {mode !== 'several' && <label className="relative flex items-center">
                 <Search size={14} className="pointer-events-none absolute left-2.5 text-text-muted" aria-hidden="true" />
                 <input type="search" className={`${input} w-full pl-8`} value={q} onChange={(e) => { setQ(e.target.value); setPick(null) }} data-testid="bank-match-search"
