@@ -37,7 +37,7 @@ const Head = ({ title, sub }: { title: string; sub: string }) => (
 
 /* ── Customer ──────────────────────────────────────────────────────────── */
 interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; invoice_date: string; currency: string; grand_total: number | null; status: string; doc_kind: string }
-interface Rec { invoice_id: string; received_on: string; amount: number; tds_amount: number }
+interface Rec { invoice_id: string; received_on: string; amount: number; tds_amount: number; round_off: number | null }
 interface CMonth { month: string; status: Step; currency: string }
 /** Also shown inside the SOA page's customer panel (embedded: no back link or page title). */
 export function CustomerStatement({ id, embedded }: { id: string; embedded?: boolean }) {
@@ -60,7 +60,7 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
     setInv(list)
     setCm((c as unknown as CMonth[]) ?? [])
     if (list.length) {
-      const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount').in('invoice_id', list.map((x) => x.id)).is('voided_at', null)
+      const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, round_off').in('invoice_id', list.map((x) => x.id)).is('voided_at', null)
       setRec((r as Rec[]) ?? [])
     } else setRec([])
   }, [id])
@@ -74,7 +74,7 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
     let run = 0
     const out = yms.map((ym) => {
       const raised = mine.filter((i) => i.invoice_date.startsWith(ym)).reduce((a, i) => a + Number(i.grand_total ?? 0), 0)
-      const got = rec.filter((r) => ids.has(r.invoice_id) && r.received_on.startsWith(ym)).reduce((a, r) => a + Number(r.amount) + Number(r.tds_amount), 0)
+      const got = rec.filter((r) => ids.has(r.invoice_id) && r.received_on.startsWith(ym)).reduce((a, r) => a + Number(r.amount) + Number(r.tds_amount) + Number(r.round_off ?? 0), 0)
       const opening = run
       run = run + raised - got
       const step: Step = cm.find((c) => c.month.slice(0, 7) === ym && c.currency === cur)?.status ?? 'Draft'
@@ -93,7 +93,7 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
   const detail = (ym: string) => {
     const mine = (inv ?? []).filter((i) => i.currency === cur && i.invoice_date.slice(0, 7) <= ym)
     return mine.map((i) => {
-      const got = rec.filter((r) => r.invoice_id === i.id && r.received_on.slice(0, 7) <= ym).reduce((a, r) => a + Number(r.amount) + Number(r.tds_amount), 0)
+      const got = rec.filter((r) => r.invoice_id === i.id && r.received_on.slice(0, 7) <= ym).reduce((a, r) => a + Number(r.amount) + Number(r.tds_amount) + Number(r.round_off ?? 0), 0)
       return { i, got, bal: Number(i.grand_total ?? 0) - got }
     }).filter((x) => x.bal > 0.005 || x.i.invoice_date.startsWith(ym))
   }

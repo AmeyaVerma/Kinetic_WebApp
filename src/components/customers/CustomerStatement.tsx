@@ -27,8 +27,8 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
     if (error) return setMsg(error.message)
     const invs = ((data as (StInvoice & { is_test?: boolean | null })[]) ?? [])
       .filter((i) => !sameAsLedger || (!i.is_test && !['Draft', 'Cancelled', 'Void'].includes(String(i.status ?? ''))))
-    const { data: rc } = invs.length ? await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, reference, is_test').in('invoice_id', invs.map((i) => i.id)).is('voided_at', null) : { data: [] }
-    setTables(buildStatement(invs, from, to, ((rc as (StReceipt & { is_test?: boolean | null })[]) ?? []).filter((r) => !sameAsLedger || !r.is_test)))
+    const { data: rc } = invs.length ? await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, round_off, reference, is_test').in('invoice_id', invs.map((i) => i.id)).is('voided_at', null) : { data: [] }
+    setTables(buildStatement(invs, from, to, ((rc as (StReceipt & { is_test?: boolean | null; round_off?: number | null })[]) ?? []).filter((r) => !sameAsLedger || !r.is_test).map((r) => ({ ...r, tds_amount: Number(r.tds_amount ?? 0) + Number(r.round_off ?? 0) }))))
   }
   const csv = async () => {
     if (!tables) return
