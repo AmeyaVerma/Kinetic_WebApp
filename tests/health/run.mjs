@@ -24,7 +24,7 @@ const U = 'https://x.supabase.co'
 const rpc = (f) => isActionCall(`${U}/rest/v1/rpc/${f}`, 'POST')
 
 await check("a person's actions are told from readings and from the app's own calls", () => {
-  for (const f of ['tick_ff_step', 'save_invoice', 'rks_invoice_approval_decide', 'rks_invoice_approval_take_back', 'rks_invoice_approval_comment', 'pay_with_reason', 'decide_bank_match', 'rks_new_booking', 'set_grant', 'work_set_status', 'undo_ff_tick', 'purchase_doc_pay', 'void_receipt', 'rks_do_credit_yes', 'set_ff_container_dates'])
+  for (const f of ['tick_ff_step', 'save_invoice', 'rks_invoice_approval_decide', 'rks_invoice_approval_take_back', 'rks_invoice_approval_comment', 'pay_with_reason', 'decide_bank_match', 'rks_new_booking', 'set_grant', 'work_set_status', 'undo_ff_tick', 'purchase_doc_pay', 'void_receipt', 'rks_do_credit_yes', 'set_ff_container_dates', 'bl_learned_place_off', 'mfa_make_backup_codes'])
     assert.ok(rpc(f), f)
   for (const f of ['ff_steps_for', 'rks_do_release_block', 'rks_release_hold', 'rks_alerts', 'record_history', 'rks_invoice_approval_list', 'rks_invoice_approval_count', 'link_suggestions', 'unpaid_release_invoices', 'maintenance_status', 'claim_invoice_edit', 'release_invoice_edit', 'notifications_mark_read', 'record_login', 'invoice_check'])
     assert.ok(!rpc(f), f)
@@ -45,6 +45,28 @@ await check('a page refreshes itself only when idle, saved and with no window op
   assert.ok(!mayRefresh({ ...idle, saving: 1 }))
   assert.ok(!mayRefresh({ ...idle, unsaved: true }))
   assert.ok(!mayRefresh({ ...idle, windowOpen: true }))
+})
+
+await check('text in a box that left the page still counts, until another page is opened; an old side panel counts as a window', async () => {
+  // a small stand-in for the page: only what busyPage.ts touches
+  const on = {}
+  class El { constructor(v = '') { this.value = v; this.isConnected = true; this.placeholder = ''; this.type = 'text' } getAttribute() { return null } }
+  let panels = []
+  const listen = (n, f) => { (on[n] ??= []).push(f) }
+  Object.assign(globalThis, { HTMLElement: El, HTMLInputElement: El, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, window: { addEventListener: listen, dispatchEvent: () => true },
+    document: { addEventListener: listen, querySelector: () => null, querySelectorAll: () => panels, visibilityState: 'visible' }, getComputedStyle: (e) => e.style })
+  const m = await load('src/lib/busyPage.ts', '/* page */\n')
+  m.watchPage()
+  const box = new El('a')
+  on.focusin.forEach((f) => f({ target: box }))
+  assert.ok(!m.typedHere())
+  box.value = 'ab'; assert.ok(m.typedHere())
+  box.isConnected = false; assert.ok(m.typedHere()); assert.ok(m.pageState().unsaved)
+  m.newPage(); assert.ok(!m.typedHere())
+  assert.ok(!m.windowOpen())
+  panels = [{ style: { pointerEvents: 'none' }, getClientRects: () => [1] }]; assert.ok(!m.windowOpen())
+  panels = [{ style: { pointerEvents: 'auto' }, getClientRects: () => [1] }]; assert.ok(m.windowOpen())
+  for (const k of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'getComputedStyle']) delete globalThis[k]
 })
 
 await check('the connection bar says what is certain and what is not', async () => {
@@ -68,14 +90,15 @@ await check('the error log keeps the reason, and no values from the address', ()
 await check('a test run or data fix is not put on the person', () => {
   const l = { actor_id: 'u', action: 'UPDATE', changed_at: '2026-12-20T10:00:00Z', old_data: {}, new_data: {} }
   assert.equal(historyWho({ ...l, device: 'Mozilla/5.0 (Windows NT 10.0)' }, 'Asha'), 'Asha')
-  assert.equal(historyWho({ ...l, device: 'Mozilla/5.0 HeadlessChrome Claude-Agent/1.0' }, 'Asha'), "By system (Asha's login)")
+  assert.equal(historyWho({ ...l, device: 'Mozilla/5.0 HeadlessChrome Test-Agent/1.0' }, 'Asha'), "By system (Asha's login)")
   assert.equal(historyWho({ ...l, device: null }, 'Asha'), "By system (Asha's login)")
   assert.equal(historyWho({ ...l, device: 'By system: 3400 fix' }, 'Asha'), "By system (Asha's login)")
   assert.ok(!bySystem({ ...l, device: 'Deno/2.1 (SupabaseEdgeRuntime)' })) // the person's own press of a Zoho button
   assert.ok(!bySystem({ ...l, device: null, new_data: { event: 'Customer PO set' } }))
-  assert.ok(!bySystem({ ...l, device: null, changed_at: '2026-12-08T10:00:00Z' })) // not noted yet in those days
+  assert.ok(!bySystem({ ...l, device: null, changed_at: '2026-12-13T05:00:00Z' })) // not noted yet on every line
+  assert.ok(!bySystem({ ...l, action: 'DELETE', device: null, old_data: null, new_data: { reason: 'x' } })) // one of our own functions
   assert.equal(historyWho({ ...l, actor_id: null }, undefined), 'By system')
-  assert.ok(testBrowser('x Claude-Agent/1.0')); assert.ok(!testBrowser(null))
+  assert.ok(testBrowser('x Test-Agent/1.0')); assert.ok(!testBrowser(null))
 })
 
 await check('the Zoho note', () => {

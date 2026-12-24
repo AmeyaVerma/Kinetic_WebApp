@@ -23,6 +23,7 @@ export const writeEnded = () => { saving = Math.max(0, saving - 1) }
 
 let lastTouch = Date.now()
 let picked = false // a choice made in a list, tick box, switch or file box since this page was opened
+let typedGone = false // text typed in a box that has left the page since: another tab of a form may still hold it unsaved
 const typed = new Map<HTMLElement, string>() // box -> what it held when it was first used
 
 type Box = HTMLInputElement | HTMLTextAreaElement
@@ -34,7 +35,7 @@ const isSearch = (el: HTMLElement) => el instanceof HTMLInputElement && (el.type
 let asking = false
 /** True while mayRefresh asks: a listener that only wants to know the page really goes away leaves this event alone. */
 export const isAskingUnsaved = () => asking
-function guarded(): boolean {
+export function guarded(): boolean {
   asking = true
   try {
     const e = new Event('beforeunload', { cancelable: true })
@@ -43,17 +44,19 @@ function guarded(): boolean {
   } finally { asking = false }
 }
 
-/** Text typed in a box that is still on the page. */
+/** Text was typed on this page. A box that has gone (another tab or step of the same form) counts too, until another page is opened. */
 export function typedHere(): boolean {
   for (const [el, was] of typed) {
-    if (!el.isConnected) typed.delete(el)
-    else if (valueOf(el) !== was) return true
+    const changed = valueOf(el) !== was
+    if (el.isConnected) { if (changed) return true } else { typed.delete(el); if (changed) typedGone = true }
   }
-  return false
+  return typedGone
 }
 const unsaved = () => typedHere() || picked || guarded()
 
+/** A window or side panel over the page. Several older ones (bank match, Paid, the SOA windows) carry no role, but all of them cover the screen. */
 export const windowOpen = (): boolean => !!document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]')
+  || [...document.querySelectorAll('.fixed.inset-0')].some((e) => e.getClientRects().length > 0 && getComputedStyle(e).pointerEvents !== 'none')
 
 export function pageState(now = Date.now()): PageState {
   return {
@@ -79,4 +82,4 @@ export function watchPage() {
   document.addEventListener('click', (e) => { if ((e.target as Element | null)?.closest?.('[role="option"], [role="listbox"], [role="combobox"], [role="switch"], [role="checkbox"], [role="radio"]')) picked = true }, true)
 }
 /** Another page of the app was opened: what was chosen on the page before is gone with it. */
-export const newPage = () => { picked = false }
+export const newPage = () => { typedHere(); picked = false; typedGone = false }

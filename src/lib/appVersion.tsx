@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
-import { mayRefresh, newPage, pageState, typedHere, watchPage, windowOpen } from './busyPage'
+import { guarded, mayRefresh, newPage, pageState, typedHere, watchPage, windowOpen } from './busyPage'
 
 /**
  * Siddharth 154: the app notices a new deploy by itself.
@@ -75,20 +75,20 @@ export function NewVersionWatch() {
   const isStale = useStale()
   const { pathname } = useLocation()
   const [ask, setAsk] = useState(false)
-  // a form or window open over the page keeps its own buttons free: the bar waits until it is closed
+  // a window over the page, or a form with its own Save bar and unsaved changes, keeps its buttons free: the bar waits
   const [covered, setCovered] = useState(false)
   useEffect(() => { newPage(); setAsk(false) }, [pathname])
   useEffect(() => {
     if (!isStale) return
-    const look = () => setCovered(windowOpen())
+    const look = () => setCovered(windowOpen() || guarded())
     look()
     const t = window.setInterval(look, 1000)
     return () => window.clearInterval(t)
   }, [isStale])
   if (!isStale || covered) return null
   return (
-    <div role="status" data-testid="new-version" className="fixed bottom-4 left-1/2 z-[60] flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3 rounded-btn border border-border bg-surface py-1.5 pl-4 pr-1.5 text-fs-table text-text shadow-card print:hidden">
-      <span>{ask ? 'What you typed here is not saved yet.' : 'New version ready'}</span>
+    <div role="status" data-testid="new-version" className="fixed bottom-4 left-1/2 z-[60] max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3 rounded-btn border border-border bg-surface py-1.5 pl-4 pr-1.5 text-fs-table text-text shadow-card print:hidden">
+      <span>{ask ? 'What you typed here may not be saved.' : 'New version ready'}</span>
       {ask && <button type="button" onClick={() => setAsk(false)} className="press min-h-8 rounded-btn px-2 font-semibold text-link max-md:min-h-10">Not now</button>}
       <button type="button" onClick={() => { if (!ask && typedHere()) setAsk(true); else refresh() }} className={REFRESH_BTN}>{ask ? 'Refresh anyway' : 'Refresh'}</button>
     </div>
