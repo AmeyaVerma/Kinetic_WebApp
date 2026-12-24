@@ -11,7 +11,18 @@ export function ApprovalStrip({ state, onChanged }: { state: ApprovalState | nul
   const r = state?.request
   if (!r || r.status === 'Withdrawn') return null
   // Siddharth, 22 Dec: for staff an approved invoice is just the normal invoice, and there is no approvals list to open
-  if (!admin && r.status === 'Approved' && !r.final_error) return null
+  const mine = r.may_take_back ?? (r.status === 'Waiting' && r.sent_by_me)
+  const back = async () => {
+    if (r.status === 'Approved' && !window.confirm('This is approved. Take it back to change it? It then needs all the approvals again.')) return
+    const e = await takeBack(r.id); setErr(e ?? ''); onChanged()
+  }
+  if (!admin && r.status === 'Approved' && !r.final_error) return !mine ? null : (
+    <div data-testid="approval-strip" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-btn border border-line px-3 py-2 text-[13px]">
+      <p className="text-heading"><b className="font-semibold">Approved.</b> It is locked. To change it, take it back; it then needs the approvals again.</p>
+      <button type="button" data-testid="take-back" className="min-h-9 font-semibold text-link hover:underline" onClick={() => void back()}>Take back</button>
+      {err && <p role="alert" className="w-full text-danger">{err}</p>}
+    </div>
+  )
   const redo = toRedo(r)
   return (
     <div data-testid="approval-strip" className={`space-y-2 rounded-btn border px-3 py-2.5 ${redo ? 'border-danger' : 'border-line'}`}>
@@ -19,7 +30,7 @@ export function ApprovalStrip({ state, onChanged }: { state: ApprovalState | nul
         <p className={`text-[13px] font-semibold ${redo ? 'text-danger' : 'text-heading'}`}>{stateLine(r)}{r.status === 'Rejected' && redo ? '. Correct it and send it again.' : r.status === 'Changed' && redo ? '. Send it again.' : ''}</p>
         <ApprovalSteps r={r} />
         <span className="flex items-center gap-3 text-[13px] font-semibold">
-          {r.status === 'Waiting' && r.sent_by_me && <button type="button" className="text-link hover:underline" onClick={async () => { const e = await takeBack(r.id); setErr(e ?? ''); onChanged() }}>Take back</button>}
+          {mine && <button type="button" data-testid="take-back" className="min-h-9 text-link hover:underline" onClick={() => void back()}>Take back to change it</button>}
           {admin && <Link to={`${APPROVALS_PATH}?open=${r.id}`} className="text-link hover:underline">{r.for_me ? 'Approve or reject' : 'See it'}</Link>}
         </span>
       </div>

@@ -9,6 +9,7 @@ import { Loading } from '../../components/ui/Loading'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ApprovalNotes, ApprovalSteps } from '../../components/invoicing/ApprovalSteps'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
+import { CreditNotesForDoCard } from '../../components/invoicing/CreditNoteYes'
 import { KycRequestsCard } from '../../components/kyc/KycBlock'
 import { useWideReview } from './useWideReview'
 import { useBackState } from '../../lib/backState'
@@ -91,6 +92,7 @@ export function InvoiceApprovalsPage() {
       <PageHeader title="Invoice approvals" subtitle={setup ? `Proformas only. ${setup.people.slice(0, -1).join(' and ')} check in any order, then ${setup.people[setup.people.length - 1]} decides.` : 'Proformas only.'} />
       {said && <p role="status" data-testid="approval-said" className="m-drop flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-fs-body font-medium text-text shadow-card"><CheckCircle2 size={18} className="mt-px shrink-0 text-ok" aria-hidden="true" />{said}</p>}
       <KycRequestsCard />
+      <CreditNotesForDoCard />
       <Tabs tabs={[{ key: 'you', label: 'Needs you', badge: by.you.length }, { key: 'waiting', label: 'With others', badge: by.waiting.length }, { key: 'done', label: 'Done' }]} active={tab} onChange={(k) => { setTab(k as Tab); if (openId) close() }} />
       {rows === null ? <div className="py-16"><Loading /></div>
         : err ? <Card className="p-5"><p role="alert" className="text-fs-body text-danger">{/could not find|does not exist|schema cache/i.test(err) ? 'Invoice approvals are not switched on yet.' : err}</p></Card>

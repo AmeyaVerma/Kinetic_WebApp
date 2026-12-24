@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { PdfPages } from '../ui/PdfPages'
 import { PurchaseCompare } from './PurchaseCompare'
 import { ApprovalFaults } from './InvoiceFaults'
+import { WhatChanged } from './WhatChanged'
 import { buildInvoicePdf } from './InvoicePdfButton'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
 import { fmtDate } from '../../lib/dates'
@@ -98,6 +99,8 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide 
           <p className="shrink-0 font-bold tabular-nums text-text max-xl:ml-auto"><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
         </div>
       )}
+      {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so your yes is also the final yes once both checks are done.</p>}
+      {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
       {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}
       {r.status === 'Waiting' && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}
       <PurchaseCompare onSide={onWide} invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
@@ -139,7 +142,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="min-w-0 text-fs-body font-medium text-text">{stateLine(r)}{r.final_error ? `: ${r.final_error}` : r.status === 'Changed' && toRedo(r) ? `. ${r.sent_by_me ? 'Send it again from the invoice.' : `${shortName(r.sent_by ?? 'Accounts')} sends it again.`}` : ''}</p>
             <div className="flex gap-2">
-              {r.sent_by_me && r.status === 'Waiting' && <Button variant="secondary" disabled={!!busy} onClick={async () => { setBusy('back'); const e = await takeBack(r.id); setBusy(null); if (e) setErr(e); else onDone(`${r.doc_kind} ${r.ref ?? ''} is taken back.`) }}>Take back</Button>}
+              {(r.may_take_back ?? (r.sent_by_me && r.status === 'Waiting')) && <Button variant="secondary" disabled={!!busy} onClick={async () => { if (r.status === 'Approved' && !window.confirm('This is approved. Take it back to change it? It then needs all the approvals again.')) return; setBusy('back'); const e = await takeBack(r.id); setBusy(null); if (e) setErr(e); else onDone(`${r.doc_kind} ${r.ref ?? ''} is taken back.`) }}>Take back</Button>}
               {/* the approvers read the PDF here; only the person who made it goes on to the booking to correct it */}
               {(r.ff_id || !r.booking) && r.sent_by_me && <Button variant={toRedo(r) ? 'primary' : 'secondary'} onClick={openInvoice}>Open invoice</Button>}
             </div>

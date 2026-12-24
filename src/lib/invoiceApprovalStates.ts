@@ -12,6 +12,8 @@ export interface ApprovalRequest {
   final: boolean; final_error: string | null; for_me: boolean; latest: boolean; people: ApprovalPerson[]
   /** SQL 2840: the Final Checker (Capt. Khurana) while the two checkers are not done: may read and comment, not decide. */
   can_comment?: boolean; /** SQL 2930: he approved it ahead; final by itself once both checkers approve */ pre_at?: string | null; comments?: { name: string; comment: string; at: string }[]
+  /** SQL 3313: this person may take it back to change it, also once approved; it was sent before, so what changed can be shown; the Final Checker's name while a stand-in decides for him (admins) */
+  may_take_back?: boolean; resent?: boolean; stand_in_for?: string | null
 }
 /** hold: this document may not go out as it stands. needs_final: it needs the approvals before it can be made final. */
 export interface ApprovalState { invoice_id: string; hold: boolean; needs_final: boolean; request: ApprovalRequest | null }
