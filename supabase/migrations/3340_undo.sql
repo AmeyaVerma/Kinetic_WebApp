@@ -1,4 +1,4 @@
--- Undo 3340: every function as it was before it. Undo 3344 to 3341 first. A later migration that patched one of these is undone too.
+-- Undo 3340: every function as it was before it. Undo 3345 to 3341 first. A later migration that patched one of these is undone too.
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3340 loop execute r.body; end loop;
 end $u$;

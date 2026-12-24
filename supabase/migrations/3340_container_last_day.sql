@@ -2,7 +2,7 @@
 -- "DO valid up to", else its free days counted from its own arrival (at the ICD when the booking goes on to one), the arrival day being day 1.
 -- MNR, Home, Free days, the bell, the notices, the customer portal and the SOA all read _container_days. Kinetic keeps its rule: own date, else
 -- free days from the booking's "Arrived at FPOD" step. "Arrived at FPOD" is only used for an RKS container whose own arrival date is not typed yet.
--- the bodies replaced here are kept, so the undo puts back exactly what was live (used by 3340 to 3344)
+-- the bodies replaced here are kept, so the undo puts back exactly what was live (used by 3340 to 3345)
 create table if not exists public._functions_before (migration int not null, signature text not null, body text not null, kept_at timestamptz not null default now(), primary key (migration, signature));
 alter table public._functions_before enable row level security;
 revoke all on public._functions_before from public, anon, authenticated;
