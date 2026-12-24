@@ -13,7 +13,7 @@ import { Button } from '../ui/Button'
 import { UploadButton } from '../ui/UploadButton'
 import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
-import { useTdsLetter } from './TdsLetterStrip'
+import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 
 /**
@@ -98,6 +98,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [dupes, setDupes] = useState(0)
   const [busy, setBusy] = useState(false)
   const [letterBusy, setLetterBusy] = useState(false)
+  const [later, setLater] = useState(false) // the TDS declaration comes later (Sudarshan sir, 24 Dec)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [voiding, setVoiding] = useState<string | null>(null)
   const [why, setWhy] = useState('')
@@ -148,6 +149,14 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const canPaid = canRecord && !!how && cash > 0 && full && hasUtr && hasAdvice && confirmed && (!needLetter || letterIn)
   // Pending saves the payment only when it is confirmed (then only the TDS declaration can be left); otherwise it just closes and nothing is saved
   const pendingSaves = canRecord && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
+  // 24 Dec: Pending used to close the panel and lose what was typed when a step was not done. Now it says which step; it closes only when nothing was entered.
+  const stepsLeft = [cash > 0 ? '' : 'the amount received', hasUtr ? '' : mode === 'Cash' ? 'the cash receipt no.' : 'the UTR / reference no.', hasAdvice ? '' : 'the payment advice (or pick the bank line)', confirmed ? '' : 'the tick that the payment came in'].filter(Boolean)
+  const touched = hasUtr || !!file || confirmed || amountTouched || later
+  const savePending = () => {
+    if (pendingSaves) { void save(false); return }
+    if (!touched) { onClose(); return }
+    setMsg({ ok: false, text: `Not saved yet. Still needed: ${stepsLeft.join(', ')}.${needLetter && !letterIn ? ' The TDS declaration can come later.' : ''}` })
+  }
 
   // the live bank feed's money in that is not matched yet, best for this invoice first (SQL 2010; empty for people who cannot see bank lines)
   const loadLines = useCallback(async () => {
@@ -216,7 +225,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     if (!file && !fromBank) { setMsg({ ok: false, text: 'Attach the payment advice (paste a screenshot with Ctrl+V or pick a file), or pick the bank line it came in on.' }); return }
     if (file) { const p = uploadProblem(file); if (p) { setMsg({ ok: false, text: p }); return } }
     if (!confirmed) { setMsg({ ok: false, text: 'Confirm the payment came in: pick the matching bank line or tick it by hand.' }); return }
-    if (asPaid && needLetter && !letterIn) { setMsg({ ok: false, text: 'Upload the TDS declaration first, or press Pending.' }); return }
+    if (asPaid && needLetter && !letterIn) { setMsg({ ok: false, text: 'Upload the TDS declaration first, or press Add it later.' }); return }
     setBusy(true)
     const tenant = useAuthStore.getState().activeCompanyId
     let path: string | null = null
@@ -239,7 +248,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       : await supabase.rpc('record_receipt', { ...args, p_tds_cert: '' })
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
-    setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setDupes(0)
+    setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setDupes(0); setLater(false)
     await Promise.all([load(), reloadCheck(), reloadLetter(), loadLines()])
     onChanged()
     const { data } = await supabase.rpc('rks_tax_invoice_check', { p_invoice: invoice.id })
@@ -304,6 +313,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
               </p>
             )}
 
+            {/* the payment is in and only the declaration is left: it is uploaded here */}
+            {balance <= 0.005 && letter?.pending && inv.ff_shipment_id && <TdsLetterStrip ff={{ id: inv.ff_shipment_id }} state={letter} onChanged={() => { void load(); void reloadLetter(); void reloadCheck(); onChanged() }} />}
+
             {canRecord && balance > 0.005 && (
               <>
                 <div>
@@ -343,7 +355,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                     ) : (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter">Upload TDS declaration</UploadButton>
-                        <span className="text-muted">Form 16A or TDS certificate: PDF, JPG or PNG. Or press Pending and add it later.</span>
+                        <Button size="sm" variant="secondary" aria-pressed={later} className={later ? '!border-primary !text-primary' : ''} onClick={() => { setLater((v) => !v); setMsg(null) }} data-testid="paid-tds-later">{later ? '✓ Adding it later' : 'Add it later'}</Button>
+                        <span className="text-muted">{later ? 'Fill in the steps below and press Save. The payment is saved now; the Tax Invoice waits for the declaration, which you upload on this invoice.' : 'Form 16A or TDS certificate: PDF, JPG or PNG.'}</span>
                       </div>
                     )}
                   </div>
@@ -439,15 +452,16 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
               </div>
             )}
 
-            {msg && <p className={`text-xs ${msg.ok ? 'text-primary' : 'text-accent-coral'}`} data-testid="paid-msg">{msg.text}</p>}
+            {msg && !(canRecord && balance > 0.005 && how) && <p className={`text-xs ${msg.ok ? 'text-primary' : 'text-accent-coral'}`} data-testid="paid-msg">{msg.text}</p>}
           </div>
         )}
 
         {canRecord && balance > 0.005 && how && (
           <footer className="flex items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10 md:py-5">
-            <span className="mr-auto text-[12px] text-muted">{!canPaid ? (needLetter && !letterIn ? 'Paid needs the TDS declaration.' : !full && cash > 0 ? 'Part payment: use Pending.' : 'Paid needs every step.') : ''}</span>
-            <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" title={pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Close without saving; the job stays pending'} onClick={() => { if (pendingSaves) void save(false); else onClose() }} data-testid="paid-pending">Pending</Button>
-            <Button size="sm" disabled={busy || !canPaid} className={`${PAID_GREEN} disabled:opacity-50`} onClick={() => void save(true)} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>
+            {msg ? <span role="status" className={`mr-auto text-[12.5px] ${msg.ok ? 'text-primary' : 'font-medium text-accent-coral'}`} data-testid="paid-msg">{msg.text}</span> : <span className="mr-auto text-[12px] text-muted">{later && needLetter && !letterIn ? 'The TDS declaration will be added later.' : !canPaid ? (needLetter && !letterIn ? 'Paid needs the TDS declaration.' : !full && cash > 0 ? 'Part payment: use Pending.' : 'Paid needs every step.') : ''}</span>}
+            <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" title={pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Says what is still needed; closes if nothing was entered'} onClick={savePending} data-testid="paid-pending">Pending</Button>
+            {later && needLetter && !letterIn ? <Button size="sm" disabled={busy} className={`${PAID_GREEN} disabled:opacity-50`} onClick={savePending} data-testid="paid-save-later">{busy ? 'Saving…' : 'Save, declaration later'}</Button> :
+                        <Button size="sm" disabled={busy || !canPaid} className={`${PAID_GREEN} disabled:opacity-50`} onClick={() => void save(true)} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>}
           </footer>
         )}
       </aside>

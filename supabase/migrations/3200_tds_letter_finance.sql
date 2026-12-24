@@ -1,0 +1,5 @@
+/* Mark paid, "Upload TDS declaration" (Sudarshan sir, 24 Dec: "not working"). add_tds_letter checks who may upload (Finance: acc.receipts.use), then its own insert was refused by the Documents tab's guard
+   (rb.documents.use), which Finance does not have. The function's checks stay as they are; its one insert no longer needs the Documents tick as well. Other booking documents stay closed to Finance. */
+do $x$ declare d text := pg_get_functiondef('public.add_tds_letter(uuid,text,text,bigint,text)'::regprocedure); a text := '  insert into public.ff_doc_files (tenant_id,'; b text := 'auth.uid(), coalesce(v_me, ''Staff''));'; begin
+  if position(a in d) = 0 or position(b in d) = 0 then raise exception '3200: add_tds_letter is not as expected'; end if;
+  execute replace(replace(d, a, '  perform set_config(''app.key_change'', ''1'', true); -- 3200: who may do this was checked above; the Documents tab''s own tick is not needed as well' || chr(10) || a), b, b || chr(10) || '  perform set_config(''app.key_change'', '''', true);'); end $x$;
