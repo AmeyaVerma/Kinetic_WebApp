@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, Download } from 'lucide-react'
 import { readMnrBoxes } from '../../lib/mnrBoxes'
@@ -13,18 +13,27 @@ import { Card } from './ui'
 import { fmtDay, plural, todayIso } from './format'
 import { MnrButton, MnrEmpty, MnrPanel, MnrToolbar } from '../rks-booking/mnrUi'
 import { PhoneFold } from './HomeSections'
+import { useMnrDo } from '../rks-booking/mnrDo'
+
+/** The bookings whose "DO release to CHA" is ticked. undefined while it is read, null when it could not be. */
+export function useDoReleased(): Set<string> | null | undefined {
+  const dos = useMnrDo()
+  return useMemo(() => (dos ? new Set([...dos.values()].filter((d) => d.do_released_on).map((d) => d.ff_id)) : dos), [dos])
+}
 
 /** Empty offloading status (Siddharth, 23 Dec): in the Containers section of every RKS Home, on the MNR page (Capt. Khurana's too) and in Reports > MNR. Rules in lib/emptyOffload.ts. */
 export function useEmptyOffload(enabled = true): Offload | null | undefined {
-  const [data, setData] = useState<Offload | null | undefined>(undefined)
+  const [boxes, setBoxes] = useState<MnrBox[] | null | undefined>(undefined)
+  const released = useDoReleased()
   const [again, setAgain] = useState(0)
   useEffect(() => {
-    if (!enabled) { setData(null); return }
+    if (!enabled) return
     let live = true
-    void readMnrBoxes().then(({ data: b, error }) => { if (live) setData(error ? null : emptyOffload((b as MnrBox[] | null) ?? [], todayIso())) }, () => { if (live) setData(null) })
+    void readMnrBoxes().then(({ data: b, error }) => { if (live) setBoxes(error ? null : (b as MnrBox[] | null) ?? []) }, () => { if (live) setBoxes(null) })
     return () => { live = false }
   }, [enabled, again])
   useEffect(() => { const on = () => setAgain((n) => n + 1); window.addEventListener(CHANGED, on); return () => window.removeEventListener(CHANGED, on) }, [])
+  const data = useMemo(() => (boxes === null ? null : boxes === undefined || released === undefined ? undefined : emptyOffload(boxes, todayIso(), released)), [boxes, released])
   return enabled ? data : null
 }
 const CHANGED = 'mnr-return-dates'
@@ -63,13 +72,13 @@ const toneOf = (r: { left: number | null }) => (r.left === null ? 'text-text-mut
 const LastDay = ({ r }: { r: OffloadRow }) => <><span className="whitespace-nowrap font-semibold tabular-nums text-text">{r.lastDay ? fmtDay(r.lastDay) : '—'}</span><span className={`block text-[12px] font-medium ${toneOf(r)}`}>{leftWords(r.left)}</span></>
 
 export function EmptyOffloadTable({ data }: { data: Offload }) {
-  const { rows, noDates } = data
+  const { rows, noDates, noDo } = data
   const [openId, setOpenId] = useState('')
   const onSaved = () => window.dispatchEvent(new Event(CHANGED))
   const to = (r: { ffId: string }) => `/mnr-tracking/${r.ffId}`
   return (
     <div data-testid="empty-offload">
-      {!rows.length ? <p className="px-5 py-6 text-[13px] text-text-muted">No empty is waiting to be offloaded.</p> : <>
+      {!rows.length ? <p className="px-5 py-6 text-[13px] text-text-muted">No empty is waiting to be offloaded on a booking whose DO is released.</p> : <>
         <div className="overflow-x-auto max-md:hidden">
           <table className="w-full text-left text-[13px]">
             <thead>
@@ -107,6 +116,7 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
           ))}
         </ul>
       </>}
+      {noDo > 0 && <p className="border-t border-border px-4 py-2.5 text-[12px] text-text-muted" data-testid="offload-no-do">{plural(noDo, 'booking')} not shown: the DO is not released yet.</p>}
       {noDates.length > 0 && <p className="border-t border-border px-4 py-2.5 text-[12px] text-text-muted" data-testid="offload-no-dates">
         {plural(noDates.length, 'booking')} past ETA with no dates on MNR yet, so not counted: {noDates.map((b, i) => <span key={b.ffId}>{i > 0 && ', '}<Link to={to(b)} className="text-link hover:underline">{b.ref}</Link></span>)}
       </p>}
@@ -136,7 +146,8 @@ export function EmptyOffloadHome({ data, to }: { data: Offload | null | undefine
 /** Reports > MNR > Empty offloading status, with Excel in the columns of his sheet. */
 export function EmptyOffloadReport({ boxes, today, companyName, logo, picker }: { boxes: MnrBox[]; today: string; companyName: string; logo: string | null | undefined; picker?: ReactNode }) {
   const [msg, setMsg] = useState('')
-  const data = emptyOffload(boxes, today)
+  const released = useDoReleased()
+  const data = useMemo(() => emptyOffload(boxes, today, released ?? null), [boxes, today, released])
   const excel = async () => setMsg(await downloadXlsx({
     title: 'Empty offloading', ...sheetBrand(companyName, logo), heading: ['Empty offloading status', `As on ${fmtDay(today)}`], noGroups: true,
     cols: ['Sr no', 'Customer', 'Booking', 'Booking no.', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((label) => ({ label, group: 'MNR' })),
@@ -145,7 +156,7 @@ export function EmptyOffloadReport({ boxes, today, companyName, logo, picker }: 
   return (
     <div className="space-y-4">
       <MnrToolbar left={picker} right={<MnrButton onClick={() => void excel()} disabled={!data.rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>} />
-      <MnrPanel footer={<p className="text-[11.5px] text-text-muted" role="status">{msg ? `${msg} · ` : ''}Offloaded: the container has an Empty return date. Last day: the last free day of the containers still out. A booking leaves the list when every empty is back.</p>}>
+      <MnrPanel footer={<p className="text-[11.5px] text-text-muted" role="status">{msg ? `${msg} · ` : ''}Only bookings whose DO is released. Offloaded: the container has an Empty return date. Last day: the last free day of the containers still out. A booking leaves the list when every empty is back.</p>}>
         {data.rows.length || data.noDates.length ? <EmptyOffloadTable data={data} /> : <MnrEmpty title="No empty is waiting to be offloaded" />}
       </MnrPanel>
     </div>

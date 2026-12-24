@@ -18,4 +18,7 @@ const m = emptyOffload([...mk('m', 1, 1, { free_ends_on: '2026-12-01' }), ...mk(
 assert.deepEqual(m.due.map((d) => [d.day, d.left, d.nos.length, d.size]), [['2026-12-22', -1, 1, '1X40'], ['2026-12-28', 5, 1, '1X20']])
 assert.deepEqual([m.booked, m.balance, m.lastDay], ['2X20 + 1X40', '1X20 + 1X40', '2026-12-22'])
 assert.deepEqual([-1, -3, 0, 1, 6, null].map(leftWords), ['1 day over', '3 days over', 'Today', '1 day left', '6 days left', 'Free days not set'])
+// only bookings whose DO is released (24 Dec): ticked, or a container already out of the CFS / ICD or back empty; the rest are counted, not listed
+const d = emptyOffload([...mk('tick', 2, 0), ...mk('wait', 2, 0), ...mk('back', 3, 1), ...mk('cfs', 1, 0, { cfs_out_on: '2026-12-20' }), ...mk('icd', 1, 0, { fpod_out_on: '2026-12-20' }), ...mk('sea', 1, 0, { port_in_on: null })], today, new Set(['tick']))
+assert.deepEqual([d.rows.map((x) => x.ref).sort(), d.noDo, d.noDates.length], [['back', 'cfs', 'icd', 'tick'], 1, 0])
 console.log('emptyOffload: ok')

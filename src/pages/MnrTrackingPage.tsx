@@ -14,7 +14,7 @@ import { DoCell, useMnrDo } from '../components/rks-booking/mnrDo'
 import { Modal } from '../components/ui/Modal'
 import { shownNo } from '../lib/containerSlots'
 import { useInTab } from '../components/ui/inTab'
-import { EmptyOffloadHome } from '../components/ops/EmptyOffload'
+import { EmptyOffloadHome, useDoReleased } from '../components/ops/EmptyOffload'
 import { emptyOffload } from '../lib/emptyOffload'
 import { MnrPendencyReport } from '../components/rks-booking/MnrPendencyReport'
 import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
@@ -59,7 +59,8 @@ export function MnrTrackingPage() {
   const isRks = useCompanyKind() === 'rks'
   // Ameya (21 Dec): job orders to be sent for CFS imports, from 11 days before ETA at POD until ticked in Lifecycle (RKS only)
   const jobOrders = useJobOrders(isRks)
-  const offload = useMemo(() => (boxes ? emptyOffload(boxes, todayIst()) : undefined), [boxes])
+  const doReleased = useDoReleased()
+  const offload = useMemo(() => (boxes && doReleased !== undefined ? emptyOffload(boxes, todayIst(), doReleased) : undefined), [boxes, doReleased])
   const tabs: Tab[] = isRks ? [...TABS, 'Pendency', 'Repairs'] : TABS
   // As a tab of Kinetic's merged page the outer page owns ?tab=, so this list keeps its own choice in ?mtab= there.
   const tabKey = inTab ? 'mtab' : 'tab'
