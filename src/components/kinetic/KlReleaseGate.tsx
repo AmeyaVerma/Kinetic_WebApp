@@ -19,7 +19,7 @@ import { decideRelease, klRpc, loadReleaseGate, setSurrenderStep, type ReleaseGa
  * open, an issued House BL can be marked Released (1006 checks the gate again on the server).
  */
 export function KlReleaseGate({ bookingId, bookingRef, rule, isImport = false, onChanged }: {
-  /** an import booking: its DO also waits for every other invoice, not only the tax invoices (SQL 3170), so the gate shows that too */ isImport?: boolean
+  /** an import booking: its DO also waits for every other invoice, not only the tax invoices (SQL 3180), so the gate shows that too */ isImport?: boolean
   bookingId: string
   bookingRef: string
   /** Kinetic NVOCC (audit K-F51): the page's own rule from releaseGate(), which also locks the gate while no tax invoice
