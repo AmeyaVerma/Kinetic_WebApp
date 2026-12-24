@@ -163,7 +163,7 @@ export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
   const [pending, setPending] = useState('')
-  const noZoho = useNoZohoItem(open && side === 'Sales' ? rows.map((r) => r.name) : [])
+  const noZoho = useNoZohoItem(open && side === 'Sales' ? rows.map((r) => ({ name: r.name, item: r.id })) : [])
   const seq = useRef(0)
 
   useEffect(() => {

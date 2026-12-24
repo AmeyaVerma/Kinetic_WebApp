@@ -19,8 +19,10 @@ $a$],
   end if;
   return jsonb_build_object('faults',$b$, $a$  return jsonb_build_object('faults',$a$],
     array['public.invoice_check(uuid)', $b$jsonb_build_object('level', case when public.is_rks_tenant(i.tenant_id) and exists (select 1 from public.invoice_lines l where l.invoice_id = i.id and nullif(trim(l.sac_code), '') is null and l.gst_rate > 0) then 'fix' else 'check' end, 'topic', 'GST', 'text', format('No SAC code on %s.', v_list))$b$, $a$jsonb_build_object('level', 'check', 'topic', 'GST', 'text', format('No SAC code on %s.', v_list))$a$],
-    array['public.save_invoice(jsonb)', $b$    if it.id is null and v_kind = 'Proforma' and public.is_rks_tenant(v_ten) then -- 3314
-      select * into it from public.invoice_items where id = public._rks_item_named(v_ten, ln ->> 'particulars');
+    array['public.save_invoice(jsonb)', $b$    if v_kind = 'Proforma' and public.is_rks_tenant(v_ten) then -- 3314: also a charge renamed on the line to another charge of the list takes that one's SAC
+      if upper(btrim(coalesce(ln ->> 'particulars', ''))) is distinct from upper(btrim(coalesce(it.name, ''))) and public._rks_item_named(v_ten, ln ->> 'particulars') is not null then
+        select * into it from public.invoice_items where id = public._rks_item_named(v_ten, ln ->> 'particulars');
+      end if;
       if it.id is null and not (upper(btrim(coalesce(ln ->> 'particulars', ''))) = any (v_had)) then
         raise exception 'Line %: "%" is not in the Invoice items list. Pick the charge from the list, or add it to the list first.', i, coalesce(nullif(btrim(ln ->> 'particulars'), ''), 'no name') using errcode = 'restrict_violation';
       end if;
@@ -39,5 +41,5 @@ $a$],
     execute replace(d, e[2], e[3]);
   end loop;
 end $x$;
-drop function if exists public.rks_no_zoho_item(text[]);
+drop function if exists public.rks_no_zoho_item(text[], uuid[]);
 drop function if exists public._rks_item_named(uuid, text);

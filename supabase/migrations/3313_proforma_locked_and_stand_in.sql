@@ -98,7 +98,7 @@ $b$],
   if exists (select 1 from public._rks_appr_open_steps(a.id)) then
     -- step = $b$],
     array['public._rks_appr_json(uuid)', $a$ 'final', a.finalised_at$a$, $b$ 'may_take_back', public._rks_appr_may_take_back(a.id), 'resent', a.snap is not null and exists (select 1 from public.rks_invoice_approvals q where q.invoice_id = a.invoice_id and q.sent_at < a.sent_at and q.snap is not null),
-  'stand_in_for', case when a.status = 'Waiting' and public.is_admin() and public._rks_appr_away(a.tenant_id) then public._rks_appr_name((select r.third_user from public._rks_appr_rules(a.tenant_id) r)) end,
+  'stand_in_for', case when a.status = 'Waiting' and public.is_admin() and public._rks_appr_away(a.tenant_id) and auth.uid() = public._rks_appr_user(a.tenant_id, 3) then public._rks_appr_name((select r.third_user from public._rks_appr_rules(a.tenant_id) r)) end,
   'final', a.finalised_at$b$],
     array['public.rks_invoice_approval_setup()', $a$unnest(array[r.first_user, r.second_user, r.third_user])$a$, $b$unnest(array[r.first_user, r.second_user, public._rks_appr_user(r.tenant_id, 3)])$b$]
   ] loop
@@ -137,6 +137,9 @@ begin
   update public.rks_invoice_approval_rules set first_user = v_f, second_user = v_s, third_user = v_l, stand_in = v_i, third_away = v_away, third_away_until = case when v_away then v_until end, updated_at = now() where tenant_id = v_t;
   perform public.audit_event('UPDATE', 'rks_invoice_approval_rules', v_t, jsonb_build_object('was', jsonb_build_object('first', o.first_user, 'second', o.second_user, 'third', o.third_user, 'stand_in', o.stand_in, 'away', o.third_away, 'until', o.third_away_until),
     'now', jsonb_build_object('first', v_f, 'second', v_s, 'third', v_l, 'stand_in', v_i, 'away', v_away, 'until', case when v_away then v_until end)));
+  -- somebody who no longer decides a waiting proforma does not keep its notice
+  update public.notifications x set read_at = now() from public.rks_invoice_approvals a where a.tenant_id = v_t and a.status = 'Waiting' and x.type = 'invoice_approval' and x.link = '/invoice-approvals?open=' || a.id
+     and x.read_at is null and x.user_id = any (was) and not exists (select 1 from public._rks_appr_turn_steps(a.id) n where public._rks_appr_user(v_t, n) = x.user_id);
   -- whoever has to decide a waiting proforma now, and did not before, is told
   for r in select a.id, a.doc_kind, a.sent_ref, i.party_name, n, public._rks_appr_user(v_t, n) u from public.rks_invoice_approvals a join public.invoices i on i.id = a.invoice_id and i.deleted_at is null
             cross join lateral public._rks_appr_turn_steps(a.id) n where a.tenant_id = v_t and a.status = 'Waiting' and public._rks_appr_user(v_t, n) is distinct from was[n] loop

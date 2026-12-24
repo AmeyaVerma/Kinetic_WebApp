@@ -16,10 +16,16 @@ revoke all on function public._rks_note_open(uuid) from public, anon, authentica
 
 -- true when the invoice counts as settled only because of such a note
 create or replace function public._rks_credit_holds(p_inv uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
-  select coalesce((select w.sum > 0.005 and coalesce(i.grand_total, i.total_inr, 0) + public._note_adjust(i.id) + w.sum - public._invoice_settled(i.id) > 0.005
+  select coalesce((select w.sum > 0.005 and coalesce(i.grand_total, i.total_inr, 0) + public._note_adjust(i.id) + w.sum - public._invoice_settled(i.id) > 1 -- up to 1 is a round-off, which counts as paid
     from public.invoices i cross join lateral (select coalesce(sum(coalesce(n.grand_total, n.total_inr, 0)), 0) sum from public.invoices n
       where n.against_invoice_id = i.id and n.doc_kind = 'Credit Note' and public._rks_note_open(n.id)) w where i.id = p_inv), false) $$;
 revoke all on function public._rks_credit_holds(uuid) from public, anon, authenticated;
+
+-- a booking whose DO is still to go to the CHA
+create or replace function public._rks_do_to_go(p_ff uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from public.ff_shipments s where s.id = p_ff and s.deleted_at is null and coalesce(s.booking_type, '') <> 'Export'
+     and not exists (select 1 from public.ff_lifecycle_ticks t join public.lifecycle_steps l on l.id = t.step_id and l.code = 'imp_do_release_cha' where t.ff_shipment_id = s.id and t.unticked_at is null and not coalesce(t.skipped, false))) $$;
+revoke all on function public._rks_do_to_go(uuid) from public, anon, authenticated;
 
 do $x$
 declare e text[]; d text;
@@ -42,13 +48,11 @@ begin
   if v_t is null or not public.is_rks_tenant(v_t) or not public.is_staff() or not public.can_read_invoices() or (p_note is null and not public.is_admin()) then return '[]'::jsonb; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'ref', coalesce(n.erp_ref, n.invoice_no), 'against', coalesce(a.erp_ref, a.invoice_no), 'party', n.party_name, 'currency', n.currency,
       'total', coalesce(n.grand_total, n.total_inr), 'reason', concat_ws(': ', n.note_reason, n.note_reason_note), 'by', n.tax_invoice_by, 'on', n.locked_at, 'ff_id', a.ff_shipment_id, 'booking', s.ref,
-      'open', public._rks_note_open(n.id), 'holds', public._rks_credit_holds(a.id), 'yes_at', y.at, 'yes_by', case when public.is_admin() then y.by_name end) order by n.locked_at desc)
+      'open', public._rks_note_open(n.id), 'holds', public._rks_do_to_go(a.ff_shipment_id) and public._rks_credit_holds(a.id), 'yes_at', y.at, 'yes_by', case when public.is_admin() then y.by_name end) order by n.locked_at desc)
     from public.invoices n join public.invoices a on a.id = n.against_invoice_id and a.deleted_at is null left join public.ff_shipments s on s.id = a.ff_shipment_id
     left join public.rks_credit_note_yes y on y.note_id = n.id
    where n.tenant_id = v_t and n.doc_kind = 'Credit Note' and n.locked_at is not null and n.deleted_at is null
-     and (n.id = p_note or (p_note is null and a.ff_shipment_id is not null and s.deleted_at is null and coalesce(s.booking_type, '') <> 'Export' and public._rks_note_open(n.id) and public._rks_credit_holds(a.id)
-       and not exists (select 1 from public.ff_lifecycle_ticks t join public.lifecycle_steps l on l.id = t.step_id and l.code = 'imp_do_release_cha'
-                        where t.ff_shipment_id = a.ff_shipment_id and t.unticked_at is null and not coalesce(t.skipped, false))))), '[]'::jsonb);
+     and (n.id = p_note or (p_note is null and public._rks_note_open(n.id) and public._rks_do_to_go(a.ff_shipment_id) and public._rks_credit_holds(a.id)))), '[]'::jsonb);
 end $$;
 revoke all on function public.rks_credit_notes_for_do(uuid) from public, anon;
 grant execute on function public.rks_credit_notes_for_do(uuid) to authenticated;
@@ -77,7 +81,7 @@ create or replace function public.tg_rks_credit_note_tell() returns trigger lang
 begin
   if new.doc_kind = 'Credit Note' and old.locked_at is null and new.locked_at is not null and new.against_invoice_id is not null and public.is_rks_tenant(new.tenant_id)
      and public._rks_note_open(new.id) and public._rks_credit_holds(new.against_invoice_id)
-     and exists (select 1 from public.invoices a join public.ff_shipments s on s.id = a.ff_shipment_id where a.id = new.against_invoice_id and coalesce(s.booking_type, '') <> 'Export') then
+     and exists (select 1 from public.invoices a where a.id = new.against_invoice_id and public._rks_do_to_go(a.ff_shipment_id)) then
     perform public.notify_user(new.tenant_id, m.user_id, 'credit_note_do', 'Credit note ' || coalesce(new.erp_ref, new.invoice_no, '') || ': the DO needs your yes',
       coalesce(new.party_name, 'Customer') || ' · made by ' || coalesce(new.tax_invoice_by, 'Accounts'), '/invoice-approvals?note=' || new.id)
       from public.memberships m join public.profiles p on p.id = m.user_id and p.status = 'Active' where m.tenant_id = new.tenant_id and m.role = 'admin' and not coalesce(public._is_test_user(m.user_id), false);

@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
@@ -34,6 +35,7 @@ function Grid({ children }: { children: ReactNode }) {
  */
 export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const c = useRksEdit()
+  const rksCo = useCompanyKind() === 'rks'
   const kind = laneKindOf(c.val('mode') ?? f.mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const sea = kind === 'sea'
@@ -170,8 +172,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
 
       <BkCard title="Hazardous, customs and exceptions">
         <div className="space-y-6">
-          <RksHazardous shipment={f} editable={c.editing} draft={c} />
-          <RksCustoms shipment={f} editable={c.editing} draft={c} />
+          <RksHazardous shipment={f} editable={c.editing} draft={rksCo ? c : undefined} />
+          <RksCustoms shipment={f} editable={c.editing} draft={rksCo ? c : undefined} />
           <RksExceptions shipment={f} />
         </div>
       </BkCard>

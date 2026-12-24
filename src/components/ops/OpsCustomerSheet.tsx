@@ -262,11 +262,11 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
     return {
       title: 'Customer sheet', ...sheetBrand(companyName, brandLogo), heading: [heading, `Date: ${today}`],
       // F145: with no customer chosen this is every customer on one sheet, which must not go to a customer
-      subtitle: [`${customerName ? '' : 'INTERNAL, all customers: do not send to a customer · '}${customerName ? `Customer: ${customerName} · ` : ''}${f.type} · ${plural(total.ships, 'shipment')}, ${plural(total.conts, 'container')}${lane ? ` · ${lane}` : ''}`],
+      subtitle: [`${customerName || !rksCo ? '' : 'INTERNAL, all customers: do not send to a customer · '}${customerName ? `Customer: ${customerName} · ` : ''}${f.type} · ${plural(total.ships, 'shipment')}, ${plural(total.conts, 'container')}${lane ? ` · ${lane}` : ''}`],
       cols: cols.map((c) => ({ label: c.header, group: customerName })), rows: out, rowKinds: kinds, noGroups: true, theme: { head: '1F3A5F', band: '1F3A5F' }, repeatHead: true,
     }
   }
-  const fileName = (ext: string) => `${(customerName || 'INTERNAL_All_customers').replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}_${f.type}_Customer_sheet_${todayIso().replace(/-/g, '')}.${ext}`
+  const fileName = (ext: string) => `${(customerName || (rksCo ? 'INTERNAL_All_customers' : 'All_customers')).replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}_${f.type}_Customer_sheet_${todayIso().replace(/-/g, '')}.${ext}`
   const run = async (fn: typeof downloadXlsx, ext: string) => { setMsg(''); const m = await fn(spec(), fileName(ext)); if (m) setMsg(m) }
 
   const loading = !rows || !countries || !extra
@@ -325,7 +325,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
         </span>
       </div>
       {msg && <p className="ops-note">{msg}</p>}
-      {!f.customer && !loading && total.ships > 0 && <p className="ops-note" data-testid="sheet-internal"><b>Internal.</b> This sheet has every customer on it. Choose a customer above before you send it to one.</p>}
+      {rksCo && !f.customer && !loading && total.ships > 0 && <p className="ops-note" data-testid="sheet-internal"><b>Internal.</b> This sheet has every customer on it. Choose a customer above before you send it to one.</p>}
       {loading && <Card><p className="px-4 py-6 ops-cap">Loading the customer sheet…</p></Card>}
       {!loading && (
         <>

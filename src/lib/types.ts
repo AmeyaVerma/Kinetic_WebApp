@@ -1259,6 +1259,8 @@ export interface FfShipment {
   mblUploaded: boolean
   houseDocStatus: HouseDocStatus
   houseDocVersion: number
+  /** goes up with every save of the booking; tells whether somebody else saved it meanwhile. Read only. */
+  rowVersion?: number | null
   houseReleaseType: string | null
   // Flow 4 — export & transit
   brokerAssigned: boolean

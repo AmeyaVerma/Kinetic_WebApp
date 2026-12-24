@@ -118,6 +118,7 @@ export function InvoicingPanel({
   lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
   const isRksKind = useFfKind() === 'rks'
+  const rksOnly = useCompanyKind() === 'rks'
   const isRksPanel = isRksKind && !booking
   // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
   // answers for them (SQL 1750), so before that the tab looks as it does today. Never on RKS or Fedrex.
@@ -400,10 +401,10 @@ export function InvoicingPanel({
                         {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
-                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? 'Record payment' : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
+                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? (rksOnly ? 'Record payment' : `Paid · due ${money(bal.get(i.id) as number)}`) : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
                           </button>
                         )}
-                        {isRksKind && (bal.get(i.id) ?? 0) > 0.005 && <span className="whitespace-nowrap text-[12px] text-muted" data-testid="invoice-due">Due {i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{money(bal.get(i.id) as number)}</span>}
+                        {rksOnly && (bal.get(i.id) ?? 0) > 0.005 && <span className="whitespace-nowrap text-[12px] text-muted" data-testid="invoice-due">Due {i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{money(bal.get(i.id) as number)}</span>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid / Payments, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
                         {i.zoho_invoice_id

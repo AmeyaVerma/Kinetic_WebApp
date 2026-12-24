@@ -49,9 +49,9 @@ export function ApproversCard() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 flex-1 basis-60 text-[14px] text-text">{s.away_now
             ? <><b className="font-semibold">{shortName(nameOf(s.third))} is away{s.until ? ` until ${fmtDate(s.until)}` : ''}.</b> {shortName(nameOf(s.stand_in))} gives the final yes.</>
-            : <><b className="font-semibold">Is {shortName(nameOf(s.third))} away?</b> {shortName(nameOf(s.stand_in))} then gives the final yes until he is back.</>}</p>
+            : <><b className="font-semibold">Is {shortName(nameOf(s.third))} away?</b> {shortName(nameOf(s.stand_in))} then gives the final yes until {shortName(nameOf(s.third))} is back.</>}</p>
           {s.away_now
-            ? <Button disabled={busy} className="min-h-10" data-testid="approver-back" onClick={() => void send({ ...s, away: false, until: null }, `${shortName(nameOf(s.third))} is back and decides again.`)}>He is back</Button>
+            ? <Button disabled={busy} className="min-h-10" data-testid="approver-back" onClick={() => void send({ ...s, away: false, until: null }, `${shortName(nameOf(s.third))} is back and decides again.`)}>Back now</Button>
             : <div className="flex flex-wrap items-end gap-2">
               <label className="block"><span className={label}>Last day away (optional)</span><DateInput aria-label="Last day away" value={d.until ?? ''} onChange={(v) => setD({ ...d, until: v || null })} /></label>
               <Button variant="secondary" className="min-h-10" disabled={busy || !s.stand_in} data-testid="approver-mark-away" onClick={() => void send({ ...s, away: true, until: d.until }, `${shortName(nameOf(s.third))} is marked away. ${shortName(nameOf(s.stand_in))} gives the final yes${s.waiting ? ' and is told about what is waiting' : ''}.`)}>Mark away</Button>

@@ -8,11 +8,14 @@ create or replace function public._rks_item_named(p_tenant uuid, p_name text) re
    order by i.sac_hsn is null, i.created_at, i.id limit 1 $$;
 revoke all on function public._rks_item_named(uuid, text) from public, anon, authenticated;
 
-create or replace function public.rks_no_zoho_item(p_names text[]) returns text[] language sql stable security definer set search_path to 'public' as $$
-  select coalesce(array_agg(distinct n), '{}') from unnest(p_names[1:300]) n
-   where public.is_rks_tenant(public.auth_tenant_id()) and public.is_staff() and nullif(btrim(n), '') is not null and public._zoho_item_by_name(public.auth_tenant_id(), n) is null $$;
-revoke all on function public.rks_no_zoho_item(text[]) from public, anon;
-grant execute on function public.rks_no_zoho_item(text[]) to authenticated;
+-- p_items: the charge each name came from, in the same order (a renamed line still goes to Zoho as its own charge)
+create or replace function public.rks_no_zoho_item(p_names text[], p_items uuid[] default null) returns text[] language sql stable security definer set search_path to 'public' as $$
+  select coalesce(array_agg(distinct q.n), '{}') from unnest(p_names[1:300], p_items[1:300]) q(n, item)
+   where public.is_rks_tenant(public.auth_tenant_id()) and public.is_staff() and nullif(btrim(q.n), '') is not null
+     and not exists (select 1 from public.invoice_items x where x.id = q.item and x.tenant_id = public.auth_tenant_id() and x.zoho_item_id_rks is not null)
+     and public._zoho_item_by_name(public.auth_tenant_id(), q.n) is null $$;
+revoke all on function public.rks_no_zoho_item(text[], uuid[]) from public, anon;
+grant execute on function public.rks_no_zoho_item(text[], uuid[]) to authenticated;
 
 do $x$
 declare e text[]; d text;
@@ -24,8 +27,10 @@ $a$, $b$    select coalesce(array_agg(upper(btrim(l.particulars))), '{}') into v
     delete from public.invoice_lines where invoice_id = v_id;
 $b$],
     array['public.save_invoice(jsonb)', $a$    amt := round(q * r * fct, 2);
-$a$, $b$    if it.id is null and v_kind = 'Proforma' and public.is_rks_tenant(v_ten) then -- 3314
-      select * into it from public.invoice_items where id = public._rks_item_named(v_ten, ln ->> 'particulars');
+$a$, $b$    if v_kind = 'Proforma' and public.is_rks_tenant(v_ten) then -- 3314: also a charge renamed on the line to another charge of the list takes that one's SAC
+      if upper(btrim(coalesce(ln ->> 'particulars', ''))) is distinct from upper(btrim(coalesce(it.name, ''))) and public._rks_item_named(v_ten, ln ->> 'particulars') is not null then
+        select * into it from public.invoice_items where id = public._rks_item_named(v_ten, ln ->> 'particulars');
+      end if;
       if it.id is null and not (upper(btrim(coalesce(ln ->> 'particulars', ''))) = any (v_had)) then
         raise exception 'Line %: "%" is not in the Invoice items list. Pick the charge from the list, or add it to the list first.', i, coalesce(nullif(btrim(ln ->> 'particulars'), ''), 'no name') using errcode = 'restrict_violation';
       end if;

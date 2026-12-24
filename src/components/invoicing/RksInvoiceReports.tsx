@@ -8,6 +8,7 @@ import { Loading } from '../ui/Loading'
 import { Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { useIsAdmin } from '../finance/shared'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
@@ -69,6 +70,7 @@ const sumByCur = (items: { currency: string; v: number }[]) => {
 
 export function RksInvoiceReports() {
   const access = useAccess()
+  const rksOnly = useCompanyKind() === 'rks'
   const isAdmin = useIsAdmin()
   const mayPay = access.can('acc.receipts.use')
   const mayExport = isAdmin || access.can('acc.export.use')
@@ -236,7 +238,7 @@ export function RksInvoiceReports() {
   }, [gaps, onlyAllowed, doc, party, from, to, q, gapLaneOk])
 
   const pay = (id: string, ref: string | null, currency: string, total: number, partyName: string | null) =>
-    mayPay ? <Button size="sm" onClick={() => setPayFor({ id, ref: ref ?? 'Proforma', currency, total, party: partyName })}>Record payment</Button> : null
+    mayPay ? <Button size="sm" onClick={() => setPayFor({ id, ref: ref ?? 'Proforma', currency, total, party: partyName })}>{rksOnly ? 'Record payment' : 'Paid'}</Button> : null
 
   const filterLine = () => [party && `Customer: ${customers.find((c) => c[0] === party)?.[1] ?? ''}`, pol && `POL: ${pol}`, pod && `POD: ${pod}`,
     view === 'status' && status !== 'All' && `Status: ${status}`, (view === 'status' || view === 'nopay') && doc !== 'All' && `Type: ${doc}`,

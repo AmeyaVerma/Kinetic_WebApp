@@ -3,14 +3,15 @@ import { supabase } from './supabaseClient'
 import { useCompanyKind } from './company'
 
 /** RKS (audit F134, SQL 3314): which of these charges have no item in Zoho Books. Asked while the proforma is made, so it is not found after the tax invoice. */
-export function useNoZohoItem(names: string[]): Set<string> {
+/** item: the charge the line came from. A line renamed on the invoice still goes out as its own charge. */
+export function useNoZohoItem(lines: { name: string; item: string | null }[]): Set<string> {
   const rks = useCompanyKind() === 'rks'
   const [set, setSet] = useState<Set<string>>(new Set())
-  const key = [...new Set(names.map((n) => n.trim()).filter(Boolean))].sort().join('\n')
+  const key = [...new Set(lines.filter((l) => l.name.trim()).map((l) => `${l.name.trim()}\t${l.item ?? ''}`))].sort().join('\n')
   useEffect(() => {
     if (!rks || !key) { setSet(new Set()); return }
     let live = true
-    const t = setTimeout(() => void Promise.resolve(supabase.rpc('rks_no_zoho_item', { p_names: key.split('\n') })).then(({ data, error }) => {
+    const t = setTimeout(() => void Promise.resolve(supabase.rpc('rks_no_zoho_item', { p_names: key.split('\n').map((x) => x.split('\t')[0]), p_items: key.split('\n').map((x) => x.split('\t')[1] || null) })).then(({ data, error }) => {
       if (live) setSet(new Set(error || !Array.isArray(data) ? [] : (data as string[])))
     }, () => undefined), 300)
     return () => { live = false; clearTimeout(t) }

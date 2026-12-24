@@ -5,7 +5,7 @@ begin
   foreach e slice 1 in array array[
     array['public.rks_invoice_approval_setup()', $b$unnest(array[r.first_user, r.second_user, public._rks_appr_user(r.tenant_id, 3)])$b$, $a$unnest(array[r.first_user, r.second_user, r.third_user])$a$],
     array['public._rks_appr_json(uuid)', $b$ 'may_take_back', public._rks_appr_may_take_back(a.id), 'resent', a.snap is not null and exists (select 1 from public.rks_invoice_approvals q where q.invoice_id = a.invoice_id and q.sent_at < a.sent_at and q.snap is not null),
-  'stand_in_for', case when a.status = 'Waiting' and public.is_admin() and public._rks_appr_away(a.tenant_id) then public._rks_appr_name((select r.third_user from public._rks_appr_rules(a.tenant_id) r)) end,
+  'stand_in_for', case when a.status = 'Waiting' and public.is_admin() and public._rks_appr_away(a.tenant_id) and auth.uid() = public._rks_appr_user(a.tenant_id, 3) then public._rks_appr_name((select r.third_user from public._rks_appr_rules(a.tenant_id) r)) end,
   'final', a.finalised_at$b$, $a$ 'final', a.finalised_at$a$],
     array['public.rks_invoice_approval_decide(uuid,boolean,text,text)', $b$  if v_step < 3 and public._rks_appr_away(a.tenant_id) and auth.uid() = public._rks_appr_user(a.tenant_id, 3) and not exists (select 1 from public._rks_appr_open_steps(a.id) n where n < 3) then
     insert into public.rks_invoice_approval_steps (approval_id, tenant_id, step, decision, comment, decided_by, decided_by_name)

@@ -95,7 +95,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
   const rks1 = useCompanyKind() === 'rks'
   // F145: what the booking and its voyage said when Edit was pressed, so a change somebody else saved meanwhile is noticed
-  const opened = useRef<{ version: number | null; voyage: { id: string; dates: Record<string, string | null> } | null } | null>(null)
+  const opened = useRef<{ version: number | null; seen: FfShipment; voyage: { id: string; dates: Record<string, string | null> } | null } | null>(null)
   const noteOpened = async () => {
     opened.current = null
     if (!rks1 || !shipment.dbId) return
@@ -104,7 +104,13 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
       shipment.voyageId ? supabase.from('vessel_voyages').select('id, pol_eta, pol_etd, pod_eta').eq('id', shipment.voyageId).maybeSingle() : Promise.resolve({ data: null }),
     ])
     const day = (x: unknown) => (x ? String(x).slice(0, 10) : null)
-    opened.current = { version: (s as { version?: number } | null)?.version ?? null, voyage: v ? { id: v.id, dates: { pol_eta: day(v.pol_eta), pol_etd: day(v.pol_etd), pod_eta: day(v.pod_eta) } } : null }
+    // the page was older than the database when Edit was pressed: show today's values first, so nobody edits over a change he never saw
+    let seen = shipment
+    if (s && seen.rowVersion != null && Number((s as { version?: number }).version) !== seen.rowVersion) {
+      await fetchFfShipments()
+      seen = useDataStore.getState().ffShipments.find((x) => x.dbId === shipment.dbId) ?? shipment
+    }
+    opened.current = { version: seen.rowVersion ?? null, seen, voyage: v ? { id: v.id, dates: { pol_eta: day(v.pol_eta), pol_etd: day(v.pol_etd), pod_eta: day(v.pod_eta) } } : null }
   }
   const rksAdmin = rksCo && String(user?.role) === 'admin'
   const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLockedFor(shipment, rksAdmin)
@@ -244,7 +250,7 @@ Save these changes?`)
       const { data: cur } = await supabase.from('ff_shipments').select(['version', ...keys].join(', ')).eq('id', shipment.dbId).maybeSingle()
       const row = cur as Record<string, unknown> | null
       if (row && Number(row.version) !== opened.current.version) {
-        const clash = clashes(keys, (k) => (shipment as unknown as Record<string, unknown>)[k.replace(/_([a-z0-9])/g, (_, x: string) => x.toUpperCase())], row, patch)
+        const clash = clashes(keys, (k) => (opened.current!.seen as unknown as Record<string, unknown>)[k.replace(/_([a-z0-9])/g, (_, x: string) => x.toUpperCase())], row, patch)
         if (clash.length && !window.confirm(`Somebody else changed this booking while you were editing:\n\n${clash.map((c) => `${c.label}: now ${c.now}, you have ${c.mine}`).join('\n')}\n\nSave yours over it?`)) { setMsg('Not saved. Press Cancel to see the new values.'); return }
       }
     }
