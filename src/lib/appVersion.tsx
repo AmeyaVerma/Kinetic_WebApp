@@ -1,79 +1,109 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
+import { mayRefresh, newPage, pageState, typedHere, watchPage, windowOpen } from './busyPage'
 
 /**
  * Siddharth 154: the app notices a new deploy by itself.
  * - Every build writes /version.json with its own id (vite.config.ts) and bakes the same id into the code.
- * - The app checks that file every 5 minutes and when the tab is shown again. When the id differs, a new version is live:
- *   the next page change loads it (a full reload of the address being opened), and a small bar offers Reload now.
- * - A screen whose code file was replaced by a deploy ("Failed to fetch dynamically imported module") reloads once
- *   instead of showing an error. A guard stops a reload loop if the server itself is broken.
- *   Sweep 18 Dec: when the reload handler cancels Vite's preload error, the lazy screen gets no module and React fails with
- *   "reading 'default'"; that is the same deploy case, so it reloads too instead of showing as a page error.
- *   Test 20 Dec: Safari on an iPhone words the same error "undefined is not an object (evaluating 'e._result.default')", which the
- *   pattern missed, so an iPhone showed a page error after a deploy instead of reloading (client_errors, 19 Dec 19:40 UTC).
+ * - The app checks that file every 5 minutes and when the tab is shown again. When the id differs, a new version is live.
+ * F198 (25 Dec): a new version never interrupts anyone. A quiet bar says "New version ready" with a Refresh button. The page refreshes by itself only when
+ *   nobody has touched it for 5 minutes, no save is on its way, nothing typed or chosen is unsaved and no window is open (lib/busyPage.ts). Until then
+ *   changing pages does not reload, and a background download that fails does not either.
+ * - The files of the last day's versions stay on the site (scripts/keepOldAssets.ts), so an open screen keeps working. If a screen's file is missing all
+ *   the same, that place on the page shows "New version ready" with Refresh instead of an error.
+ *   Browsers word that failure differently, Safari on an iPhone too ("undefined is not an object (evaluating 'e._result.default')").
  */
 declare const __APP_BUILD__: string
 export const APP_BUILD: string = typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : 'dev'
 
-const RELOAD_KEY = 'app-chunk-reload-at'
+const REFRESHED_KEY = 'app-refreshed-for'
 const CHUNK_RE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|ChunkLoadError|Loading (CSS )?chunk [\w-]+ failed|is not a valid JavaScript MIME type|Cannot read properties of undefined \(reading 'default'\)|undefined is not an object \(evaluating '[\w$.]*\.default'\)/i
 
 export const isChunkError = (e: unknown): boolean => CHUNK_RE.test(String((e as { message?: unknown } | null)?.message ?? e ?? ''))
-
-/** Reloads the page, at most once in 30 seconds. Returns false when it just reloaded (so the error should show). */
-export function reloadForNewVersion(): boolean {
-  let last = 0
-  try { last = Number(sessionStorage.getItem(RELOAD_KEY) || 0) } catch { /* private mode */ }
-  if (Date.now() - last < 30_000) return false
-  try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())) } catch { /* private mode */ }
-  window.location.reload()
-  return true
-}
 
 let stale = false
 const subs = new Set<() => void>()
 const setStale = () => { if (!stale) { stale = true; subs.forEach((f) => f()) } }
 
-async function check() {
-  if (APP_BUILD === 'dev' || stale || !navigator.onLine) return
+let live = '' // the build id the site has now
+
+/** Asks the site which version is live. True when it is a newer one than this page. */
+export async function checkVersion(): Promise<boolean> {
+  if (APP_BUILD === 'dev' || !navigator.onLine) return stale
   try {
     const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
-    if (!res.ok) return
+    if (!res.ok) return stale
     const j = (await res.json()) as { build?: string }
-    if (j.build && j.build !== APP_BUILD) setStale()
+    if (j.build) { live = j.build; if (j.build !== APP_BUILD) setStale() }
   } catch { /* offline or blocked: try again later */ }
+  return stale
+}
+
+/** The page is idle: ask the site once more (it must answer, or the page would be left blank), look again, then refresh. Once per version in a tab, so never in a loop. */
+async function refreshIfIdle() {
+  if (!stale || !navigator.onLine || !mayRefresh(pageState())) return
+  live = ''
+  await checkVersion()
+  if (!live || live === APP_BUILD || !mayRefresh(pageState())) return
+  try {
+    if (sessionStorage.getItem(REFRESHED_KEY) === live) return
+    sessionStorage.setItem(REFRESHED_KEY, live)
+  } catch { return /* private mode: only the button */ }
+  window.location.reload()
 }
 
 let installed = false
 export function installVersionWatch() {
   if (installed || typeof window === 'undefined') return
   installed = true
-  // Vite fires this when a lazy screen's file is gone after a deploy.
-  window.addEventListener('vite:preloadError', (e) => { if (reloadForNewVersion()) e.preventDefault() })
-  window.addEventListener('unhandledrejection', (e) => { if (isChunkError(e.reason)) { setStale(); if (reloadForNewVersion()) e.preventDefault() } })
-  window.setInterval(() => void check(), 5 * 60_000)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check() })
-  window.setTimeout(() => void check(), 60_000)
+  watchPage()
+  // Vite fires this when a screen's file could not be fetched, also for one only fetched ahead: a new version, or the connection. Never a reason to reload by itself.
+  window.addEventListener('vite:preloadError', () => { void checkVersion() })
+  window.addEventListener('unhandledrejection', (e) => { if (isChunkError(e.reason)) { e.preventDefault(); void checkVersion() } })
+  window.setInterval(() => { if (!stale) void checkVersion() }, 5 * 60_000)
+  window.setInterval(() => void refreshIfIdle(), 30_000)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !stale) void checkVersion() })
+  window.setTimeout(() => void checkVersion(), 60_000)
 }
 
 const useStale = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => stale, () => false)
+const refresh = () => window.location.reload()
+const REFRESH_BTN = 'press min-h-8 rounded-btn bg-accent px-3 font-semibold text-accent-ink max-md:min-h-10'
 
-/** Inside the router: when a new version is live, the next page change loads it, and a small bar offers Reload now. */
+/** Inside the router: the quiet bar while a new version waits. */
 export function NewVersionWatch() {
   const isStale = useStale()
   const { pathname } = useLocation()
-  const first = useRef(pathname)
+  const [ask, setAsk] = useState(false)
+  // a form or window open over the page keeps its own buttons free: the bar waits until it is closed
+  const [covered, setCovered] = useState(false)
+  useEffect(() => { newPage(); setAsk(false) }, [pathname])
   useEffect(() => {
-    if (pathname === first.current) return
-    first.current = pathname
-    if (stale) window.location.reload()
-  }, [pathname])
-  if (!isStale) return null
+    if (!isStale) return
+    const look = () => setCovered(windowOpen())
+    look()
+    const t = window.setInterval(look, 1000)
+    return () => window.clearInterval(t)
+  }, [isStale])
+  if (!isStale || covered) return null
   return (
-    <div role="status" className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-3 rounded-btn border border-border bg-surface px-4 py-2 text-xs text-text shadow-card">
-      <span>A new version of the app is ready.</span>
-      <button type="button" onClick={() => window.location.reload()} className="press rounded-btn bg-accent px-3 py-1 font-semibold text-accent-ink">Reload now</button>
+    <div role="status" data-testid="new-version" className="fixed bottom-4 left-1/2 z-[60] flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3 rounded-btn border border-border bg-surface py-1.5 pl-4 pr-1.5 text-fs-table text-text shadow-card print:hidden">
+      <span>{ask ? 'What you typed here is not saved yet.' : 'New version ready'}</span>
+      {ask && <button type="button" onClick={() => setAsk(false)} className="press min-h-8 rounded-btn px-2 font-semibold text-link max-md:min-h-10">Not now</button>}
+      <button type="button" onClick={() => { if (!ask && typedHere()) setAsk(true); else refresh() }} className={REFRESH_BTN}>{ask ? 'Refresh anyway' : 'Refresh'}</button>
+    </div>
+  )
+}
+
+/** In place of a screen whose file could not be loaded (ErrorBoundary). */
+export function ScreenNotLoaded() {
+  const isStale = useStale()
+  useEffect(() => { void checkVersion() }, [])
+  return (
+    <div role="alert" className="rounded-card border border-border bg-surface p-5">
+      <p className="text-sm font-semibold text-heading">{isStale ? 'New version ready' : 'This screen could not be loaded'}</p>
+      <p className="mt-1 text-xs text-muted">{isStale ? 'Refresh to open this screen.' : 'Check the internet connection, then refresh.'}</p>
+      <button type="button" onClick={refresh} className={`${REFRESH_BTN} mt-3 text-fs-table`}>Refresh</button>
     </div>
   )
 }
