@@ -36,7 +36,14 @@ create function public._ff_tick_date(p_ff uuid, p_code text) returns date langua
 create table public.ff_containers (id uuid primary key default gen_random_uuid(), tenant_id uuid default public.auth_tenant_id(), ff_shipment_id uuid, container_no text, picked_up_on date, discharged_on date, port_in_on date, port_out_on date, fpod_in_on date, fpod_out_on date,
   cfs_in_on date, cfs_out_on date, empty_dropoff_on date, empty_pickup_on date, stuffed_on date, gate_in_on date, sailed_on date, empty_return_on date);
 create table public.invoices (id uuid primary key default gen_random_uuid(), tenant_id uuid default public.auth_tenant_id(), ff_shipment_id uuid, booking_id uuid, against_invoice_id uuid, type text default 'AR', doc_kind text, bill_type text, status text, zoho_status text,
-  erp_ref text, invoice_no text, invoice_date date default current_date, grand_total numeric, total_inr numeric, got numeric default 0, made_in_erp boolean default true, locked_at timestamptz default now(), deleted_at timestamptz, zoho_invoice_id text);
+  erp_ref text, invoice_no text, invoice_date date default current_date, grand_total numeric, total_inr numeric, got numeric default 0, made_in_erp boolean default true, locked_at timestamptz default now(), deleted_at timestamptz, zoho_invoice_id text,
+  currency text default 'INR', party_name text, note_reason text, note_reason_note text, tax_invoice_by text, note_approved_by uuid);
+create table public.memberships (user_id uuid, tenant_id uuid, role text);
+create table public.notifications (tenant_id uuid, type text, link text, read_at timestamptz);
+create function public.is_staff() returns boolean language sql stable as $$ select auth.uid() is not null $$;
+create function public.can_read_invoices() returns boolean language sql stable as $$ select auth.uid() is not null $$;
+create function public._is_test_user(p uuid) returns boolean language sql stable as $$ select false $$;
+create function public.notify_user(a uuid, b uuid, c text, d text, e text, f text) returns void language sql as $$ select $$;
 create table public.invoice_lines (invoice_id uuid, particulars text);
 create function public._invoice_settled(p uuid) returns numeric language sql stable as $$ select got from public.invoices where id = p $$;
 create function public._invoice_bill_type(p uuid) returns text language sql stable as $$ select bill_type from public.invoices where id = p $$;
@@ -98,7 +105,8 @@ create function pg_temp.why() returns text language sql as $$ select public._rks
 select pg_temp.is(pg_temp.why(), 'No invoice is raised on this booking yet.');
 insert into public.invoices (id, ff_shipment_id, doc_kind, bill_type, status, erp_ref, grand_total, got) values ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Tax Invoice', 'local', 'Paid', 'L1', 100, 100);
 select pg_temp.is(pg_temp.why(), 'The freight invoice is not made yet.');
-update public.ff_shipments set hbl_freight_terms = 'Prepaid' where ref = 'B1'; select pg_temp.is(pg_temp.why(), 'There is no freight invoice, because the HBL says Prepaid.'); update public.ff_shipments set hbl_freight_terms = 'Collect' where ref = 'B1';
+update public.ff_shipments set hbl_freight_terms = 'Prepaid' where ref = 'B1'; select pg_temp.is(pg_temp.why(), 'There is no freight invoice, because the HBL says Prepaid.');
+update public.invoices set deleted_at = now() where erp_ref = 'L1'; select pg_temp.is(pg_temp.why(), 'The local invoice is not made yet. There is no freight invoice, because the HBL says Prepaid.'); update public.invoices set deleted_at = null; update public.ff_shipments set hbl_freight_terms = 'Collect' where ref = 'B1';
 insert into public.invoices (id, ff_shipment_id, doc_kind, bill_type, status, erp_ref, grand_total) values ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Tax Invoice', 'freight', 'Approved', 'F1', 500);
 select pg_temp.is(pg_temp.why(), 'Payment is still pending on F1.');
 update public.invoices set deleted_at = now() where erp_ref = 'L1'; select pg_temp.is(pg_temp.why(), 'The local invoice is not made yet. Payment is still pending on F1.');
@@ -106,9 +114,9 @@ insert into public.invoice_lines values ('40000000-0000-0000-0000-000000000002',
 update public.invoices set deleted_at = null;
 insert into public.invoices (id, ff_shipment_id, against_invoice_id, doc_kind, status, erp_ref, grand_total) values ('40000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', 'Credit Note', 'Approved', 'CN1', 500);
 select pg_temp.is(pg_temp.why(), 'An Admin has to say yes to the credit note first: CN1 on F1.');
-set role authenticated; select pg_temp.no('select public.rks_do_credit_yes(''10000000-0000-0000-0000-000000000001'', ''ok'')', '%Only an Admin%');
+set role authenticated; select pg_temp.no('select public.rks_credit_note_say_yes(''40000000-0000-0000-0000-000000000003'')', '%Only an Admin%');
 select set_config('t.uid', '00000000-0000-0000-0000-000000000001', false);
-select pg_temp.ok('select public.rks_do_credit_yes(''10000000-0000-0000-0000-000000000001'', ''ok'')'); reset role;
+select pg_temp.ok('select public.rks_credit_note_say_yes(''40000000-0000-0000-0000-000000000003'')'); reset role;
 select pg_temp.is(pg_temp.why(), '');
 -- F157: waits for the Zoho link; closes only once the DO is released, and never on hold
 select pg_temp.is(public.rks_auto_close()::text, '0');

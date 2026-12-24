@@ -18,7 +18,7 @@ begin
     raise exception 'Release the DO on the booking''s Lifecycle, step "DO release to CHA", with your reason.' using errcode = 'restrict_violation';
   end if;
   if (p_booking is null) = (p_ff is null) then$b$, $a$  if (p_booking is null) = (p_ff is null) then$a$],
-    array['public.ff_do_payment_guard()', $b$The DO goes to the CHA once the freight and local invoices are made and paid; an Admin can release it with a reason.$b$, $a$The DO goes to the CHA once the booking is paid; an Admin can release it with a reason.$a$],
+    array['public.ff_do_payment_guard()', $b$Only an Admin can release it now, with a reason.$b$, $a$The DO goes to the CHA once the booking is paid; an Admin can release it with a reason.$a$],
     array['public.ff_do_payment_guard()', $b$  select code into v_code from public.lifecycle_steps where id = new.step_id;
   if v_code is distinct from 'imp_do_release_cha' then return new; end if;
   if new.skipped then -- 3321
@@ -35,7 +35,6 @@ $a$]
     execute replace(d, e[2], e[3]);
   end loop;
 end $x$;
-drop function if exists public.rks_do_credit_yes(uuid, text);
 -- put the old rule back before its helpers go
 CREATE OR REPLACE FUNCTION public._rks_do_block_reason(p_ff uuid) RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
 declare v_t uuid; v_n integer; v_open text;
@@ -59,4 +58,3 @@ end $function$;
 drop function if exists public._rks_do_credits_waiting(uuid);
 drop function if exists public._rks_sales_missing(uuid);
 drop function if exists public._rks_invoice_kinds(uuid);
--- the table do_credit_yes stays, so no Admin's yes is lost (nothing reads it any more)

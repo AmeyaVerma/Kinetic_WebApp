@@ -23,4 +23,12 @@ drop function if exists public._bank_line_of_utr(uuid, text, date);
 drop function if exists public._utr_on_line(text, text, text);
 drop function if exists public._payer_is(text, text, text);
 drop function if exists public._tds_fits(numeric, numeric, numeric, numeric, numeric);
--- round_off and check_reason stay, and round_off still counts as settled, so an invoice already settled with it does not open again.
+CREATE OR REPLACE FUNCTION public._invoice_settled(p_inv uuid)
+ RETURNS numeric
+ LANGUAGE sql
+ STABLE SECURITY DEFINER COST 1000
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(sum(amount + tds_amount), 0) from public.invoice_receipts where invoice_id = p_inv and voided_at is null
+$function$;
+-- the columns round_off and check_reason stay. An invoice settled with a round-off keeps its Paid mark; only its balance shows those paise again.

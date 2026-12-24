@@ -23,5 +23,5 @@ begin
   perform public.audit_event('UPDATE', 'security_settings', public.auth_tenant_id(), jsonb_build_object('phone_notifications', jsonb_build_object('on', coalesce(p_on, false), 'test_only', coalesce(p_test_only, true))));
 end $$;
 revoke all on function public.set_phone_notifications(boolean, boolean) from public, anon;
-grant execute on function public.set_phone_notifications(boolean, boolean) to authenticated;
+grant execute on function public.set_phone_notifications(boolean, boolean) to authenticated, service_role;
 update public.security_settings set value = value - 'approvals_only' where key = 'phone_notifications';

@@ -180,16 +180,23 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     if (s.code === 'imp_do_release_cha') {
       const { data: block, error: bErr } = await supabase.rpc('rks_do_release_block', { p_ff: f.dbId })
       const why = !bErr && typeof block === 'string' ? block : ''
-      // F6: a credit note lifts the block only after an Admin's yes. The Admin is asked for that first; nothing else in the way, the DO then releases as usual
+      // F6: a credit note lifts the block only after an Admin's yes. It is the same yes as on the note and on Invoice approvals (SQL 3311), asked here first
       if (admin && /credit note/i.test(why)) {
+        const { data: held } = await supabase.rpc('rks_credit_notes_for_do')
+        const mine = ((held as { id: string; ff_id: string | null }[] | null) ?? []).filter((n) => n.ff_id === f.dbId)
         setBusy(false)
-        const yes = await askText(`${why} Count it, so that this booking needs no more money for the DO?`, { label: 'Your note (kept in the history)', allowEmpty: true, okLabel: 'Yes, count the credit note' })
-        if (yes === null) { setMsg({ text: 'DO not released. The credit note still waits for an Admin.', bad: true }); return true }
-        const { error: yErr } = await supabase.rpc('rks_do_credit_yes', { p_ff: f.dbId, p_note: yes.trim() || null })
-        if (yErr) { refuse(yErr.message); return true }
-        return tick(s, on, note)
+        if (mine.length) {
+          const yes = await askText(`${why} Does the credit note count for the DO?`, { confirmOnly: true, okLabel: 'Yes, the DO may go' })
+          if (yes === null) { setMsg({ text: 'DO not released. The credit note still waits for an Admin.', bad: true }); return true }
+          for (const n of mine) {
+            const { error: yErr } = await supabase.rpc('rks_credit_note_say_yes', { p_note: n.id, p_on: true })
+            if (yErr) { refuse(yErr.message); return true }
+          }
+          return tick(s, on, note)
+        }
+        setBusy(true)
       }
-      if (why && !admin) { setBusy(false); refuse(`DO not released. ${why} The DO goes to the CHA once the freight and local invoices are made and paid; an Admin can release it with a reason.`); return true }
+      if (why && !admin) { setBusy(false); refuse(`DO not released. ${why} Only an Admin can release it now, with a reason.`); return true }
       if (why && admin && !(note ?? '').trim()) {
         setBusy(false)
         const reason = await askText(`${why} Release the DO anyway?`, { label: 'Reason for releasing without full payment, 10 letters or more (kept in the history)', okLabel: 'Release DO' })

@@ -6,6 +6,7 @@ import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { uploadProblem } from '../../lib/uploadRules'
 import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
+import { creditsAgainst } from '../../lib/creditNotes'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { signedUrl } from '../../lib/ffDocs'
@@ -90,6 +91,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const access = useAccess()
   const canRecord = access.can('acc.receipts.use')
   const [inv, setInv] = useState<InvRow | null>(null)
+  const [credits, setCredits] = useState(0) // issued credit notes against it (RKS)
   const [rows, setRows] = useState<Receipt[] | null>(null)
   const { check, reload: reloadCheck } = useRksTaxCheck(invoice.id)
   const { state: letter, reload: reloadLetter } = useTdsLetter(inv?.ff_shipment_id ?? null, inv?.ff_shipment_id ? null : inv?.booking_id ?? null)
@@ -121,13 +123,15 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [allowing, setAllowing] = useState(false)
 
   const load = useCallback(async () => {
-    const [{ data: i }, { data: r }] = await Promise.all([
+    const [{ data: i }, { data: r }, cr] = await Promise.all([
       supabase.from('invoices').select('id, subtotal, currency, doc_kind, ff_shipment_id, booking_id, tds_letter, locked_at, invoice_date').eq('id', invoice.id).maybeSingle(),
       supabase.from('invoice_receipts').select('id, received_on, amount, tds_amount, round_off, check_reason, tds_auto, currency, mode, reference, proof_path, proof_name, note, created_by_name, voided_at, void_reason').eq('invoice_id', invoice.id).order('received_on').order('created_at'),
+      rks ? creditsAgainst([invoice.id]) : null,
     ])
+    setCredits(cr?.get(invoice.id) ?? 0)
     setInv((i as InvRow | null) ?? null)
     setRows((r as Receipt[]) ?? [])
-  }, [invoice.id])
+  }, [invoice.id, rks])
   useEffect(() => { void load() }, [load])
   useEffect(() => { let on = true; void approvalStates([invoice.id]).then((m) => { if (on) setAppr(m.get(invoice.id) ?? null) }); return () => { on = false } }, [invoice.id])
 
@@ -139,7 +143,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   }, [onClose, many])
 
   const live = useMemo(() => (rows ?? []).filter((r) => !r.voided_at), [rows])
-  const balance = balanceOf(invoice.total, rows ?? [])
+  const balance = balanceOf(invoice.total, rows ?? [], credits)
   const settled = settledOf(rows ?? [])
   const tdsBefore = live.reduce((a, r) => a + Number(r.tds_amount || 0), 0)
   const taxable = Number(inv?.subtotal ?? 0)
@@ -325,7 +329,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
         {rows === null || !inv ? <div className="p-6 md:p-10"><Loading /></div> : (
           <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6 text-sm md:px-10 md:py-8">
             <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Invoice total</p><p className="mt-1 font-mono text-[15px] font-bold text-heading">{cur} {money(invoice.total)}</p></div>
+              <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Invoice total</p><p className="mt-1 font-mono text-[15px] font-bold text-heading">{cur} {money(invoice.total)}</p>{credits > 0 && <p className="mt-0.5 text-[11px] text-muted">less credit note {money(credits)}</p>}</div>
               <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Received + TDS</p><p className="mt-1 font-mono text-[15px] font-bold text-heading">{cur} {money(settled)}</p></div>
               <div className="rounded-btn border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-muted">Balance</p><p className={`mt-1 font-mono text-[15px] font-bold ${balance > 0.005 ? 'text-accent-coral' : 'text-primary'}`}>{cur} {money(balance)}</p></div>
             </div>

@@ -26,12 +26,17 @@ create or replace function public.is_admin() returns boolean language sql stable
      and exists (select 1 from public.profiles
                   where id = auth.uid() and status = 'Active')
 $$;
-create or replace function public.set_require_otp(p_on boolean) returns void language plpgsql security definer set search_path to 'public' as $$
+CREATE OR REPLACE FUNCTION public.set_require_otp(p_on boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
 begin
-  if public.auth_role() is distinct from 'admin' then raise exception 'Only an Admin can change this.' using errcode = 'insufficient_privilege'; end if;
+  if public.auth_role() <> 'admin' then raise exception 'Only an Admin can change this.' using errcode = 'insufficient_privilege'; end if;
   insert into public.security_settings (key, value, updated_at) values ('require_otp', to_jsonb(coalesce(p_on, false)), now())
   on conflict (key) do update set value = excluded.value, updated_at = now();
-end $$;
+end $function$;
 create or replace function public.otp_enabled() returns boolean language sql stable security definer set search_path to 'public' as $$
   select coalesce((select (value)::text = 'true' from public.security_settings where key = 'require_otp'), false)
 $$;

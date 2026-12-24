@@ -1,6 +1,6 @@
 -- 3311 (audit F6; the owner's answer: "Admin yes needed for DO"). A credit note is still issued without any approval, but it no longer lifts the DO block by
 -- itself: where an invoice is settled only because of a credit note, the DO waits until an admin has said yes to that note. A note an admin issued
--- himself is his yes. RKS only (the DO block itself is RKS only).
+-- himself is his yes. RKS only. The block itself is in 3321 (_rks_do_block_reason), which asks the functions made here: one table, one question, one yes.
 create table if not exists public.rks_credit_note_yes (
   note_id uuid primary key references public.invoices(id), tenant_id uuid not null, by_user uuid not null, by_name text not null, at timestamptz not null default now());
 alter table public.rks_credit_note_yes enable row level security; -- no policy: read and written only through the functions below
@@ -16,7 +16,7 @@ revoke all on function public._rks_note_open(uuid) from public, anon, authentica
 
 -- true when the invoice counts as settled only because of such a note
 create or replace function public._rks_credit_holds(p_inv uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
-  select coalesce((select w.sum > 0.005 and coalesce(i.grand_total, i.total_inr, 0) + public._note_adjust(i.id) + w.sum - public._invoice_settled(i.id) > 1 -- up to 1 is a round-off, which counts as paid
+  select coalesce((select w.sum > 0.005 and coalesce(i.grand_total, i.total_inr, 0) + public._note_adjust(i.id) + w.sum - public._invoice_settled(i.id) > case when coalesce(nullif(i.currency, ''), 'INR') = 'INR' then 1 else 0.005 end -- up to a rupee is a round-off, which counts as paid
     from public.invoices i cross join lateral (select coalesce(sum(coalesce(n.grand_total, n.total_inr, 0)), 0) sum from public.invoices n
       where n.against_invoice_id = i.id and n.doc_kind = 'Credit Note' and public._rks_note_open(n.id)) w where i.id = p_inv), false) $$;
 revoke all on function public._rks_credit_holds(uuid) from public, anon, authenticated;
@@ -26,20 +26,6 @@ create or replace function public._rks_do_to_go(p_ff uuid) returns boolean langu
   select exists (select 1 from public.ff_shipments s where s.id = p_ff and s.deleted_at is null and coalesce(s.booking_type, '') <> 'Export'
      and not exists (select 1 from public.ff_lifecycle_ticks t join public.lifecycle_steps l on l.id = t.step_id and l.code = 'imp_do_release_cha' where t.ff_shipment_id = s.id and t.unticked_at is null and not coalesce(t.skipped, false))) $$;
 revoke all on function public._rks_do_to_go(uuid) from public, anon, authenticated;
-
-do $x$
-declare e text[]; d text;
-begin
-  foreach e slice 1 in array array[
-    array['public._rks_do_block_reason(uuid)', $a$select coalesce(i.erp_ref, i.invoice_no, 'an invoice') as ref$a$,
-      $b$select coalesce(i.erp_ref, i.invoice_no, 'an invoice') || case when public._rks_credit_holds(i.id) then ' (its credit note needs an Admin''s yes)' else '' end as ref$b$],
-    array['public._rks_do_block_reason(uuid)', $a$i.booking_id))) as paid$a$, $b$i.booking_id))) and not public._rks_credit_holds(i.id) as paid$b$]
-  ] loop
-    d := pg_get_functiondef(e[1]::regprocedure);
-    if length(d) - length(replace(d, e[2], '')) <> length(e[2]) then raise exception '3311: % is not as expected near: %', e[1], left(e[2], 60); end if;
-    execute replace(d, e[2], e[3]);
-  end loop;
-end $x$;
 
 -- one note's state (anyone who may read invoices), or every note a DO is waiting for (admins)
 create or replace function public.rks_credit_notes_for_do(p_note uuid default null) returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
