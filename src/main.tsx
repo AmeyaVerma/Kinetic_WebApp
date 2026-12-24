@@ -33,6 +33,7 @@ import './styles/few-colours.css' // Fewer colours (Siddharth, 23 Dec): one page
 import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec); loaded last
 import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec); loaded last
 import './styles/phone-view.css' // Phone: short banner, folded Home, thumb-sized buttons; Bookings filter bar in fewer rows (Siddharth, 23 Dec); loaded last
+import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
 import App from './App'
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'
