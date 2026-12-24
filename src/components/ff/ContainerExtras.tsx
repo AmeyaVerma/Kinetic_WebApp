@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { saveContainer } from '../../lib/containerSlots'
 import { Select, TextInput } from '../ui/Field'
 import type { ContainerRow } from '../../lib/ffDocs'
 import type { FfShipment } from '../../lib/types'
@@ -26,8 +27,8 @@ export function ContainerExtras({ shipment, rows: allRows, canEdit, special = fa
   const haz = shipment.hazmatStatus === 'Haz'
   const save = async (id: string, patch: Record<string, string | number | null>) => {
     setMsg('')
-    const { error } = await supabase.from('ff_containers').update(patch).eq('id', id)
-    if (error) setMsg(error.message)
+    const bad = await saveContainer(id, patch)
+    if (bad) setMsg(bad)
     else setExtra((m) => new Map(m).set(id, { ...(m.get(id) as Extra), id, ...patch } as Extra))
   }
   const num = (v: string) => (v.trim() === '' ? null : Number(v))

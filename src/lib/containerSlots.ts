@@ -31,8 +31,8 @@ export async function fillContainerSlots(ffId: string, items: IncomingContainer[
     const i = t ? blanks.findIndex((b) => (b.size_type ?? '').trim() === t) : -1
     const slot = blanks.splice(i >= 0 ? i : 0, blanks.length ? 1 : 0)[0]
     if (slot) {
-      const { error } = await supabase.from('ff_containers').update({ container_no: no, ...(it.extra ?? {}) }).eq('id', slot.id)
-      if (error) return { filled, added, skipped, error: error.message }
+      const bad = await saveContainer(slot.id, { container_no: no, ...(it.extra ?? {}) })
+      if (bad) return { filled, added, skipped, error: bad }
       filled++
     } else {
       toInsert.push({ ff_shipment_id: ffId, container_no: no, ...(t ? { size_type: t } : {}), ...(it.extra ?? {}) })

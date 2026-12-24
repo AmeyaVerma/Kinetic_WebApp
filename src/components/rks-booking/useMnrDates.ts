@@ -64,27 +64,34 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
   const cols = imp ? (onward ? importColsFor((h.fpod ?? '').trim()) : IMPORT) : EXPORT
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  // what the last save replaced, so one press puts it back (many containers are set at once now)
+  const [last, setLast] = useState<{ c: Col; changes: { id: string; d: string | null; old: string | null }[] } | null>(null)
   const [nos, setNos] = useState<Record<string, string>>({})
 
   /** One date per container; RKS stops a date out of order or years away before it is sent. True when it was saved. */
-  const saveDates = async (c: Col, changes: { id: string; d: string | null; old: string | null }[]): Promise<boolean> => {
-    if (!changes.length) return false
+  const saveDates = async (c: Col, changes: { id: string; d: string | null; old: string | null }[], undoing = false): Promise<boolean> => {
+    if (!changes.length) { if (isRks) setMsg('Nothing to change: the date is there already.'); return false }
     const box = new Map(b.boxes.map((x) => [x.container_id as string, x]))
-    if (isRks) {
+    setLast(null)
+    if (isRks && !undoing) {
       const bad = changes.flatMap((h) => { const x = box.get(h.id), p = x && h.d ? dateProblem(x, cols, c, h.d, todayIst()) : null; return p ? [`${shownNo(x!.container_no) ?? 'A container'}: ${p}`] : [] })
       if (bad.length) { setMsg(`Not saved. ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? `; and ${bad.length - 3} more` : ''}.`); return false }
     }
     const isLast = c.field === LAST_DAY.field
     if (isLast && changes.some((h) => !shownNo(box.get(h.id)?.container_no))) { setMsg('Not saved. Type the container number first, then its last day.'); return false }
     setBusy(true); setMsg('')
-    const { error } = isLast ? await supabase.rpc('container_return_dates', { p_ff: b.ff_id, p_dates: changes.map((h) => ({ no: box.get(h.id)?.container_no, valid: h.d })) })
+    // the list shows the last day that counts, which may come from the DO or the free days; undo puts back what the container itself had
+    const own = isLast ? new Map(((await supabase.from('ff_containers').select('id, return_by').eq('ff_shipment_id', b.ff_id)).data ?? []).map((r) => [r.id as string, (r.return_by as string | null) ?? null])) : null
+    const { error } = isLast ? await supabase.rpc('container_return_dates', { p_ff: b.ff_id, p_dates: changes.map((h) => ({ no: box.get(h.id)?.container_no, valid: h.d, ...(h.d ? {} : { clear: true }) })) })
       : await supabase.rpc('set_ff_container_dates', { p_ff: b.ff_id, p_field: c.field, p_rows: changes })
-    setMsg(error ? `Not saved. ${error.message}` : isRks || changes.length > 1 ? `${c.label} saved on ${changes.length} container${changes.length === 1 ? '' : 's'}.` : '')
+    if (!error && isRks && !undoing) setLast({ c, changes: changes.map((h) => ({ id: h.id, d: own ? own.get(h.id) ?? null : h.old, old: h.d })) })
+    setMsg(error ? `Not saved. ${error.message}` : undoing ? `${c.label} put back on ${changes.length} container${changes.length === 1 ? '' : 's'}.` : isRks || changes.length > 1 ? `${c.label} saved on ${changes.length} container${changes.length === 1 ? '' : 's'}.` : '')
     await onSaved()
     bumpLifecycle(b.ff_id)
     setBusy(false)
     return !error
   }
+  const undo = last && (() => saveDates(last.c, last.changes, true))
 
   const saveNo = async (x: MnrBox) => {
     const id = x.container_id as string
@@ -114,5 +121,5 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
     const last = cols.reduce((m, c, i) => (val(x, c) ? i : m), -1)
     for (let i = 0; i < last; i++) if (!val(x, cols[i]) && !cols[i].field.startsWith('cfs_')) warnings.push(`${cols[i].label} is blank on ${name}.`)
   }
-  return { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings }
+  return { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, undo, saveNo, warnings }
 }

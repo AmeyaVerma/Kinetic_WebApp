@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { shownNo } from '../../lib/containerSlots'
 import { cleanContainerNo } from '../../lib/entryRules'
 import { LAST_DAY, readGateList, type GateLine, type GateState } from '../../lib/containerDates'
@@ -51,7 +51,7 @@ function LastDay({ x }: { x: MnrBox }) {
 const ALL_TICK = 'h-[18px] w-[18px] shrink-0 cursor-pointer accent-primary'
 
 export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () => Promise<void> }) {
-  const { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = useMnrDates(b, onSaved)
+  const { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, undo, saveNo, warnings } = useMnrDates(b, onSaved)
   const [allWarnings, setAllWarnings] = useState(false)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   // what the ticked containers and the pasted list are about; the empty return is what is entered most
@@ -100,6 +100,7 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
               <Button className="ml-auto max-md:w-full max-md:justify-center" disabled={busy || !picked.length} onClick={() => { if (!day) setNeedDay(true); else if (has.length) setAsk(true); else void saveTicked(picked) }} data-testid="mnr-bulk-save">
                 {busy ? 'Saving…' : picked.length ? `Save on ${plural(picked.length, 'container')}` : 'Save'}</Button>
             </div>
+            {col === LAST_DAY && picked.length > 0 && <button type="button" disabled={busy} className="mt-2 block text-left text-[13px] font-semibold text-link hover:underline max-md:min-h-[40px]" onClick={() => void saveDates(col, picked.map((x) => ({ id: x.container_id as string, d: null, old: null })))}>Take the typed last day off, and count from the DO or the free days</button>}
             {needDay && !day && <p className="mt-2 text-[13px] font-medium text-danger" role="alert">Type the date first.</p>}
             {ask && (
               <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[13px]" role="alertdialog" aria-label="Dates already there">
@@ -111,7 +112,7 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
             )}
           </div>
         )}
-        {(msg || busy) && <p className={`border-t border-border px-5 py-2.5 text-[13px] font-medium ${/^Not saved/.test(msg) ? 'text-danger' : 'text-ok'}`} role="status" aria-live="polite">{busy ? 'Saving…' : msg}</p>}
+        {(msg || busy) && <p className={`border-t border-border px-5 py-2.5 text-[13px] font-medium ${/^Not saved/.test(msg) ? 'text-danger' : 'text-ok'}`} role="status" aria-live="polite">{busy ? 'Saving…' : msg}{!busy && undo && <button type="button" className="ml-3 font-semibold text-link hover:underline max-md:min-h-[40px]" onClick={() => void undo()} data-testid="mnr-undo">Undo</button>}</p>}
 
         <div className="cd-scroll border-t border-border">
           <table className="cd-table cd-tight" style={{ minWidth }}>
@@ -197,6 +198,8 @@ function GateList({ b, cols, col, day, busy, saveDates }: { b: MnrBooking; day: 
   const [text, setText] = useState('')
   const [yes, setYes] = useState<Record<string, string>>({})
   const [doMsg, setDoMsg] = useState('')
+  // a yes was given for one date column and one date; it does not carry over to another
+  useEffect(() => setYes({}), [col.field, day])
   const lines = useMemo(() => readGateList(text, b.boxes, cols, col, todayIst(), day || null, yes), [text, b.boxes, cols, col, day, yes])
   const ready = lines.filter((l) => l.state === 'ready')
   const byDay = [...new Set(ready.map((l) => l.date as string))].sort()

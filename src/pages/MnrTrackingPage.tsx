@@ -41,6 +41,8 @@ const TABS: Tab[] = ['All', 'Import', 'Export']
 const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-muted' }
 /** RKS: the counts that need somebody today, above the list (filter id, words). */
 const URGENT: [string, string][] = [['over', 'Past the last day'], ['soon', 'Last day within 3 days'], ['notset', 'Free days not set'], ['missing', 'Dates to enter']]
+// RKS: free days not set is as urgent as being over them
+const rowTone = (b: MnrBooking): Tone => (b.nNotSet ? 'red' : b.tone)
 const DOT: Record<Tone, string> = { red: 'bg-red-500', amber: 'bg-amber-400', green: 'bg-emerald-500', grey: 'bg-slate-300' }
 /** RKS (19 Dec redesign): the same tones, readable in dark mode, and a soft pill behind the days left. */
 const TONE_RKS: Record<Tone, string> = { red: 'text-red-700 dark:text-red-300', amber: 'text-amber-700 dark:text-amber-300', green: 'text-emerald-700 dark:text-emerald-300', grey: 'text-text-muted' }
@@ -240,7 +242,7 @@ export function MnrTrackingPage() {
                 </MnrFilterBar></div>
               </>}
               footer={<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[11.5px] text-text-muted">
-                <MnrLegend items={[[DOT.red, 'Over free days'], [DOT.amber, '3 days or fewer left'], [DOT.green, 'More than 3 days'], [DOT.grey, 'Not started or done']]} />
+                <MnrLegend items={[[DOT.red, 'Over free days, or not set'], [DOT.amber, '3 days or fewer left'], [DOT.green, 'More than 3 days'], [DOT.grey, 'Not started or done']]} />
                 <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last{notYet && <span className="block" data-testid="mnr-not-yet">Not shown yet: {notYet}</span>}</span>
               </div>}>
               {boxes === null ? <MnrLoading /> : !rows.length ? (anyFilter || filter !== 'all' || tab !== 'All' ? <MnrEmpty title="No bookings match" hint="Try another quick filter, or clear the filters and search." /> : <MnrEmpty title="No open bookings on MNR" hint={`Bookings show here from 5 days before sailing until they are closed.${notYet ? ` Not shown yet: ${notYet}.` : ''}`} />) : (
@@ -396,7 +398,7 @@ function BookingRow({ b, dos, mixed, onOpen, today, q, arrow }: { b: MnrBooking;
   return (
       <tr className={rks ? 'cursor-pointer' : 'cursor-pointer hover:bg-surface-2/60'} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }} tabIndex={0} aria-label={`Open ${b.ref} on MNR`}>
         {arrow && <td className="w-6 text-muted"><ChevronRight size={14} /></td>}
-        <td><div className="flex items-center gap-2"><span className={`inline-block h-2 w-2 rounded-full ${DOT[b.tone]}`} />
+        <td><div className="flex items-center gap-2"><span className={`inline-block h-2 w-2 rounded-full ${DOT[rks ? rowTone(b) : b.tone]}`} />
           <div><div className="flex items-center gap-1.5"><span className={`font-semibold ${rks ? 'text-accent' : 'text-brand'}`}>{b.ref}</span>
             {mixed && <span className={rks ? `rounded-full px-2 py-px text-[10.5px] font-semibold ${imp ? 'bg-sky-50 text-sky-800 dark:bg-sky-300/10 dark:text-sky-200' : 'bg-violet-50 text-violet-800 dark:bg-violet-300/10 dark:text-violet-200'}` : `rounded px-1.5 text-[11px] font-semibold ${imp ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{imp ? 'Import' : 'Export'}</span>}</div>
             <div className="bk-caption">{b.route}</div>{/* a phone shows the first column only: the days left stand in it */}{rks && imp && (b.nNotSet > 0 || w) && <div className={`mt-0.5 text-[12.5px] font-semibold md:hidden ${b.nNotSet && !w ? 'text-red-700 dark:text-red-300' : TONES[b.tone]}`}>{w ? `${leftText(w)} · ${D(w.free_ends_on)}` : 'Free days not set'}</div>}{bl && <div className="bk-caption bk-mono text-brand">{bl}</div>}</div></div></td>

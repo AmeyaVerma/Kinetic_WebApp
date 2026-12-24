@@ -22,6 +22,7 @@ $function$;
 revoke all on function public.can_set_container_dates() from public, anon;
 grant execute on function public.can_set_container_dates() to authenticated;
 
+-- an entry with "clear": true takes the container's own last day off again, so it is counted from the DO or the free days (to undo a slip)
 create or replace function public.container_return_dates(p_ff uuid, p_dates jsonb) returns integer language plpgsql security definer set search_path to 'public' as $function$
 declare n int; v_bad text;
 begin
@@ -32,7 +33,7 @@ begin
   select string_agg(x ->> 'no', ', ') into v_bad from jsonb_array_elements(p_dates) x where x ->> 'valid' ~ '^\d{4}-\d{2}-\d{2}$' and (x ->> 'valid')::date not between current_date - 400 and current_date + 400;
   if v_bad is not null then raise exception 'The last day is more than a year away for %. Check the date.', v_bad using errcode = 'check_violation'; end if;
   perform set_config('app.container_dates', '1', true); -- the guard on ff_containers asks for another tick; the right was checked above
-  update public.ff_containers c set return_by = z.d from (select public._bl_tight(x ->> 'no') no, max((x ->> 'valid')::date) d from jsonb_array_elements(p_dates) x where x ->> 'valid' ~ '^\d{4}-\d{2}-\d{2}$' group by 1) z
+  update public.ff_containers c set return_by = z.d from (select public._bl_tight(x ->> 'no') no, max((x ->> 'valid')::date) d from jsonb_array_elements(p_dates) x where x ->> 'valid' ~ '^\d{4}-\d{2}-\d{2}$' or (x ->> 'clear')::boolean group by 1) z
    where c.ff_shipment_id = p_ff and public._bl_tight(c.container_no) = z.no and c.return_by is distinct from z.d;
   get diagnostics n = row_count;
   perform set_config('app.container_dates', '', true);

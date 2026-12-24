@@ -224,7 +224,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
               : undefined
           }
         />
-        {free?.started && (
+        {free?.started && free.free_days != null && (
           <p className={`mt-1 text-xs ${free.over ? 'font-semibold text-accent-coral' : free.warn ? 'font-semibold text-wa' : 'text-muted'}`}>
             Free days: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? ` · ${Math.abs(free.left ?? 0)} day(s) over, detention is running` : ` · ${free.left} left`}
           </p>

@@ -140,7 +140,7 @@ export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: Fi
 
 /** Read the booking's uploaded delivery order again and offer its dates (the pop-up of the upload). Returns why not, or null. */
 export async function readDoAgain(shipmentDbId: string): Promise<string | null> {
-  const list = (await listFiles(shipmentDbId)).filter((f) => f.slot === 'DO' && /pdf$/i.test(f.content_type ?? f.file_name))
+  const list = (await listFiles(shipmentDbId)).filter((f) => f.slot === 'DO' && (/pdf$/i.test(f.content_type ?? '') || /\.pdf$/i.test(f.file_name)))
   if (!list.length) return 'No delivery order PDF is uploaded on this booking.'
   const files: File[] = []
   for (const f of list) { const { data } = await supabase.storage.from('ff-doc-files').download(f.storage_path); if (data) files.push(new File([data], fileTitle(f), { type: 'application/pdf' })) }

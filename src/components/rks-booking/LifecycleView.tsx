@@ -58,7 +58,7 @@ interface Tick {
   source?: string | null; source_file?: string | null
 }
 interface Pay { invoices: number; total: number; received: number; balance: number; state: string }
-interface FreeDays { free_days: number; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null; from?: 'POD' | 'FPOD'; ends_on?: string }
+interface FreeDays { free_days: number | null; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null; from?: 'POD' | 'FPOD'; ends_on?: string }
 
 /**
  * 12 Lifecycle (T3). This booking's own list (import 27 / export 25, no stuffing or SI on an import), in three groups, each step with
@@ -276,7 +276,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
       >
         {free?.started && (
           <p className={`mt-2 text-[12px] ${free.over ? 'bk-danger font-semibold' : free.warn ? 'bk-warning font-semibold' : 'bk-muted'}`}>
-            Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}
+            {free.free_days == null ? `Last day to return the empties ${bkDate(free.ends_on)}${free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} ${Math.abs(free.left ?? 0) === 1 ? 'day' : 'days'} over` : `, ${free.left} ${free.left === 1 ? 'day' : 'days'} left`}` : <>Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}</>}
           </p>
         )}
         {/* final decisions 14 Dec: the help line "Each step has a date and a tick..." is gone */}

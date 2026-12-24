@@ -30,7 +30,8 @@ language sql stable security definer set search_path to 'public' as $function$
            coalesce(case when c.empty_dropoff_on <= t.d then c.empty_dropoff_on end, case when not t.rks or c.id is null then tk.ed end) ret,
            c.return_by, case when t.rks then f.do_valid_upto end do_day, f.mode = 'Sea FCL' fcl
       from f cross join t left join tk on tk.fid = f.id left join public.ff_containers c on c.ff_shipment_id = f.id),
-  e as (select b.*, case when b.fcl then b.st + b.free_days - 1 end clk from b where not (b.rks and b.shut and b.ret is null)),
+  -- only a full container (Sea FCL) has the line's free days: no clock on any other booking
+  e as (select b.id, b.cid, b.container_no, b.size_type, b.free_days, b.d, b.ret, b.return_by, b.do_day, b.fcl, case when b.fcl then b.st end st, case when b.fcl then b.st + b.free_days - 1 end clk from b where not (b.rks and b.shut and b.ret is null)),
   l as (select e.*, coalesce(e.return_by, case when e.fcl then e.do_day end, e.clk) ld from e)
   select l.id, l.cid, l.container_no, l.size_type, l.st, l.ret, l.free_days, l.ld, l.clk, coalesce(l.ret, l.d) - l.st + 1, l.ld - coalesce(l.ret, l.d), greatest(0, coalesce(l.ret, l.d) - l.ld) from l
 $function$;
@@ -73,22 +74,35 @@ language sql stable security definer set search_path to 'public' as $function$
   select id, ref, customer_name, line_name, last_day, l, count(*)::int, string_agg(no, ', ' order by no), sum(rate), min(cur) from o group by 1, 2, 3, 4, 5, 6
 $function$;
 
--- the booking's own line (Lifecycle, Overview): the container still out with the least time left
+-- the booking's own line (Lifecycle, Overview): the container still out with the least time left. Without free days it still tells the last day of the DO.
 create or replace function public.ff_free_days(p_ff uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$
 declare s public.ff_shipments%rowtype; r record; v_from text; n int; v_open int; v_back date;
 begin
   select * into s from public.ff_shipments where id = p_ff and tenant_id = public.auth_tenant_id();
-  if not found or s.free_days is null then return null; end if;
-  if s.booking_type is distinct from 'Import' then return jsonb_build_object('free_days', s.free_days, 'started', false); end if;
+  if not found or (s.free_days is null and not public.is_rks_tenant(s.tenant_id)) then return null; end if;
+  if s.booking_type is distinct from 'Import' then return case when s.free_days is not null then jsonb_build_object('free_days', s.free_days, 'started', false) end; end if;
   v_from := case when public.ff_fpod_differs(s.fpod, s.destination) and not coalesce(s.fpod_port_id = s.destination_port_id, false) then 'FPOD' else 'POD' end;
   select count(*), count(*) filter (where x.returned_on is null), max(x.returned_on) into n, v_open, v_back from public._container_days(s.tenant_id, true, p_ff) x;
   if n = 0 then return jsonb_build_object('free_days', s.free_days, 'started', false, 'from', v_from); end if; -- closed, or cancelled
   select x.* into r from public._container_days(s.tenant_id, true, p_ff) x where x.last_day is not null and (v_open = 0 or x.returned_on is null) order by x.days_left limit 1;
   if not found then return jsonb_build_object('free_days', s.free_days, 'started', false, 'from', v_from); end if;
-  -- start and used are counted back from the last day, so "used" and "left" always add up to the free days, also when the DO gave the date
-  return jsonb_build_object('free_days', s.free_days, 'started', true, 'start', r.last_day - s.free_days + 1, 'end', case when v_open = 0 then v_back end, 'used', s.free_days - r.days_left, 'left', r.days_left,
+  -- start and used are counted back from the last day, so "used" and "left" add up to the free days, also when the DO gave the date (a DO that gives more days than the booking shows 0 used)
+  return jsonb_build_object('free_days', s.free_days, 'started', true, 'start', r.last_day - s.free_days + 1, 'end', case when v_open = 0 then v_back end, 'used', case when s.free_days is not null then greatest(0, s.free_days - r.days_left) end, 'left', r.days_left,
     'warn', v_open > 0 and r.days_left in (1, 3), 'over', r.days_left < 0, 'from', v_from, 'ends_on', r.last_day);
 end $function$;
+
+-- RKS: when the booking's "DO valid up to" is changed (the line extends the DO), the containers that carried that same date follow it. A container
+-- with a different date of its own keeps it. Without this MNR and the bell went on counting to the old day.
+create or replace function public.do_valid_moves_containers() returns trigger language plpgsql security definer set search_path to 'public' as $function$
+begin
+  if old.do_valid_upto is not null and public.is_rks_tenant(new.tenant_id) then
+    update public.ff_containers set return_by = new.do_valid_upto where ff_shipment_id = new.id and return_by = old.do_valid_upto and empty_dropoff_on is null;
+  end if;
+  return null;
+end $function$;
+revoke all on function public.do_valid_moves_containers() from public, anon, authenticated;
+drop trigger if exists zz_do_valid_moves_containers on public.ff_shipments;
+create trigger zz_do_valid_moves_containers after update of do_valid_upto on public.ff_shipments for each row when (new.do_valid_upto is distinct from old.do_valid_upto) execute function public.do_valid_moves_containers();
 
 -- MNR reads the same rows, matched by the container itself (a container without a number took another one's days before)
 do $x$
