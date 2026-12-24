@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { canSetContainerDates } from '../../lib/rbac'
+import { useAuthStore } from '../../store/useAuthStore'
+import { useContainerRights } from '../../lib/containerRights'
 import { shownNo } from '../../lib/containerSlots'
 import type { MnrBooking } from '../../lib/rksMnr'
 import { REPAIR_STATUSES, STATUS_LABEL, SHOWN_LABEL, costNum, shownStatus, type RepairRow, type StoredFile } from '../../lib/rksRepairs'
@@ -21,8 +21,7 @@ const IMG_OK = /^image\/(png|jpeg|webp)$/
 const CURRENCIES = ['INR', 'USD', 'EUR', 'AED', 'SGD', 'GBP']
 
 export function MnrRepairs({ b }: { b: MnrBooking }) {
-  const user = useCurrentUser()
-  const canEdit = canSetContainerDates(user?.role)
+  const canEdit = useContainerRights().repairs // Dhananjay and the admins (3342)
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const [rows, setRows] = useState<RepairRow[] | null>(null)
   const [err, setErr] = useState('')
@@ -82,7 +81,7 @@ export function MnrRepairs({ b }: { b: MnrBooking }) {
           )}
         </>)}
         {msg && <p className="bk-caption" role="status">{msg}</p>}
-        <p className="bk-caption">{canEdit ? 'Each change saves as you make it. The damage cost is what the line or depot bills for the repair.' : 'Company staff change repairs.'}</p>
+        <p className="bk-caption">{canEdit ? 'Each change saves as you make it. The damage cost is what the line or depot bills for the repair. Settled needs the invoice number and the cost.' : 'You can see repairs here. Dhananjay or an Admin changes them.'}</p>
       </div>
     </BkCard>
   )

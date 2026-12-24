@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { canSetContainerDates } from '../../lib/rbac'
+import { useContainerRights } from '../../lib/containerRights'
+import { dateProblem, LAST_DAY, type DateCol } from '../../lib/containerDates'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
-import { clearContainerNo, shownNo } from '../../lib/containerSlots'
+import { clearContainerNo, saveContainer, shownNo } from '../../lib/containerSlots'
 import type { MnrBooking, MnrBox } from '../../lib/rksMnr'
 import { samePlace } from '../../lib/rksPendency'
 import { useCompanyKind } from '../../lib/company'
-import { bkDate } from './ui'
+import { bkDate, todayIst } from './ui'
 import { closedLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
 
@@ -19,7 +20,7 @@ import { useClosedDateGrant } from '../../lib/closedDateGrant'
  * like the Containers card does (the server still checks the format, duplicates and the Container info tab tick).
  * MNR names -> the stored column: Port in = discharged_on, Empty return = empty_dropoff_on (imports), Loaded = sailed_on (exports).
  */
-export interface Col { key: keyof MnrBox; field: string; label: string }
+export type Col = DateCol
 const IMPORT: Col[] = [
   { key: 'port_in_on', field: 'discharged_on', label: 'Port in' }, { key: 'port_out_on', field: 'port_out_on', label: 'Port out' },
   { key: 'cfs_in_on', field: 'cfs_in_on', label: 'CFS in' }, { key: 'cfs_out_on', field: 'cfs_out_on', label: 'CFS out' },
@@ -53,7 +54,9 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
   }, [b.ff_id])
   const grant = useClosedDateGrant() // SQL 1991: a time-limited grant lets a named login set dates on closed bookings
   const locked = !!closed && closedLockedFor(closed, String(user?.role) === 'admin') && !grant
-  const canEdit = canSetContainerDates(user?.role) && !!closed && !locked
+  const rights = useContainerRights()
+  const open = !!closed && !locked
+  const canEdit = rights.dates && open, canEditNo = rights.edit && open
   const imp = b.type === 'Import'
   const h = b.head
   const isRks = useCompanyKind() === 'rks' // Kinetic's screens stay as they were
@@ -63,14 +66,24 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
   const [msg, setMsg] = useState('')
   const [nos, setNos] = useState<Record<string, string>>({})
 
-  const saveDates = async (c: Col, changes: { id: string; d: string | null; old: string | null }[]) => {
-    if (!changes.length) return
+  /** One date per container; RKS stops a date out of order or years away before it is sent. True when it was saved. */
+  const saveDates = async (c: Col, changes: { id: string; d: string | null; old: string | null }[]): Promise<boolean> => {
+    if (!changes.length) return false
+    const box = new Map(b.boxes.map((x) => [x.container_id as string, x]))
+    if (isRks) {
+      const bad = changes.flatMap((h) => { const x = box.get(h.id), p = x && h.d ? dateProblem(x, cols, c, h.d, todayIst()) : null; return p ? [`${shownNo(x!.container_no) ?? 'A container'}: ${p}`] : [] })
+      if (bad.length) { setMsg(`Not saved. ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? `; and ${bad.length - 3} more` : ''}.`); return false }
+    }
+    const isLast = c.field === LAST_DAY.field
+    if (isLast && changes.some((h) => !shownNo(box.get(h.id)?.container_no))) { setMsg('Not saved. Type the container number first, then its last day.'); return false }
     setBusy(true); setMsg('')
-    const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: b.ff_id, p_field: c.field, p_rows: changes })
-    setMsg(error ? error.message : changes.length > 1 ? `${c.label} set on ${changes.length} containers.` : '')
+    const { error } = isLast ? await supabase.rpc('container_return_dates', { p_ff: b.ff_id, p_dates: changes.map((h) => ({ no: box.get(h.id)?.container_no, valid: h.d })) })
+      : await supabase.rpc('set_ff_container_dates', { p_ff: b.ff_id, p_field: c.field, p_rows: changes })
+    setMsg(error ? `Not saved. ${error.message}` : isRks || changes.length > 1 ? `${c.label} saved on ${changes.length} container${changes.length === 1 ? '' : 's'}.` : '')
     await onSaved()
     bumpLifecycle(b.ff_id)
     setBusy(false)
+    return !error
   }
 
   const saveNo = async (x: MnrBox) => {
@@ -84,7 +97,7 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
     }
     setBusy(true); setMsg('')
     // the server refuses a number already on another ongoing booking, and checks the Container info tab tick
-    const err = typed ? (await supabase.from('ff_containers').update({ container_no: typed }).eq('id', id)).error?.message ?? null : await clearContainerNo(id)
+    const err = typed ? await saveContainer(id, { container_no: typed }) : await clearContainerNo(id)
     if (err) setMsg(err)
     else setNos(({ [id]: _, ...rest }) => rest)
     await onSaved()
@@ -101,5 +114,5 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
     const last = cols.reduce((m, c, i) => (val(x, c) ? i : m), -1)
     for (let i = 0; i < last; i++) if (!val(x, cols[i]) && !cols[i].field.startsWith('cfs_')) warnings.push(`${cols[i].label} is blank on ${name}.`)
   }
-  return { canEdit, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings }
+  return { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings }
 }

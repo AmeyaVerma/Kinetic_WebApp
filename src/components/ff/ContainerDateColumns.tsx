@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
-import { canSetContainerDates } from '../../lib/rbac'
-import { useCurrentUser } from '../../store/useAuthStore'
+import { useContainerRights } from '../../lib/containerRights'
 import { TextInput } from '../ui/Field'
 import { DateBox } from '../ui/DateInput'
 import { Button } from '../ui/Button'
@@ -27,8 +26,7 @@ const PICKED_UP = { field: 'picked_up_on', label: 'Picked up' }
  * (columns on the container), so a date typed here shows on the step and the other way round. A date out of order is a warning, never a block.
  */
 export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: FfShipment; canEdit: boolean }) {
-  const user = useCurrentUser()
-  const canEdit = roleOk && canSetContainerDates(user?.role) // 1212: any staff login, no tick (the server decides the same way)
+  const canEdit = useContainerRights().dates && roleOk
   const dir = shipment.bookingType
   const cols = useMemo(() => (dir === 'Import' ? [...IMPORT_COLS, PICKED_UP] : dir === 'Export' ? EXPORT_COLS : []), [dir])
   const [rows, setRows] = useState<Row[]>([])

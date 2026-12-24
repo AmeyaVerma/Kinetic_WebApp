@@ -138,6 +138,17 @@ export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: Fi
   return null
 }
 
+/** Read the booking's uploaded delivery order again and offer its dates (the pop-up of the upload). Returns why not, or null. */
+export async function readDoAgain(shipmentDbId: string): Promise<string | null> {
+  const list = (await listFiles(shipmentDbId)).filter((f) => f.slot === 'DO' && /pdf$/i.test(f.content_type ?? f.file_name))
+  if (!list.length) return 'No delivery order PDF is uploaded on this booking.'
+  const files: File[] = []
+  for (const f of list) { const { data } = await supabase.storage.from('ff-doc-files').download(f.storage_path); if (data) files.push(new File([data], fileTitle(f), { type: 'application/pdf' })) }
+  if (!files.length) return 'The delivery order could not be opened. Try again.'
+  window.dispatchEvent(new CustomEvent('do-uploaded', { detail: { ffId: shipmentDbId, files, again: true } }))
+  return null
+}
+
 /** 1018 (RKS): add files to one lifecycle step (any number; each is kept, none replaces another). */
 export async function uploadStepFiles(shipmentDbId: string, stepCode: string, files: File[]): Promise<string | null> {
   for (const file of files) {
@@ -191,9 +202,9 @@ export async function loadParty(id: string | null | undefined): Promise<PartyRow
 export const addressOf = (p: PartyRow | null) => (p ? (p.address_raw || [p.address_line, p.city, p.state, p.country].filter(Boolean).join(', ')) : '')
 export const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.legal_name || p.display_name || '') : fallback ?? '')
 
-export interface ContainerRow { id: string; /** Blank until the number is known (12 Dec). */ container_no: string | null; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; description: string | null }
+export interface ContainerRow { id: string; /** Blank until the number is known (12 Dec). */ container_no: string | null; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; tare_kg?: number | null; description: string | null }
 export async function loadContainers(shipmentDbId: string): Promise<ContainerRow[]> {
-  const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, custom_seal_no, empty_yard_name, packages, gross_weight_kg, net_weight_kg, vgm_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
+  const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, custom_seal_no, empty_yard_name, packages, gross_weight_kg, net_weight_kg, vgm_kg, tare_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
   return blankStandIns((data as ContainerRow[]) ?? [])
 }
 

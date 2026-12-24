@@ -1,11 +1,12 @@
 import { iso6346Valid } from './docRead'
+import { cleanContainerNo } from './containerText'
 /** Data-entry rules shared by every booking and party form (spec D1). The server enforces the same rules; these give the message as the person types. */
 
 /** Upper case with no spaces: Agent booking no., MBL no., HBL no. */
 export const upperRef = (v: string): string => v.toUpperCase().replace(/\s+/g, '')
 
 /** Container number as typed: upper case, no spaces or dashes. */
-export const cleanContainerNo = (v: string): string => v.toUpperCase().replace(/[\s-]/g, '')
+export { cleanContainerNo }
 /** Spec A11: four letters then seven digits. */
 export const CONTAINER_NO_RE = /^[A-Z]{4}\d{7}$/
 export const CONTAINER_NO_MESSAGE = 'A container number is 4 letters then 7 digits, for example CSQU3054383.'

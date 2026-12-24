@@ -6,7 +6,7 @@ import type { MnrBox } from '../../lib/rksMnr'
 import { emptyOffload, leftWords, type Offload, type OffloadRow } from '../../lib/emptyOffload'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { supabase } from '../../lib/supabaseClient'
-import { useAccess } from '../../lib/access'
+import { useContainerRights } from '../../lib/containerRights'
 import { Button } from '../ui/Button'
 import { DateInput } from '../ui/DateInput'
 import { Card } from './ui'
@@ -40,8 +40,7 @@ const CHANGED = 'mnr-return-dates'
 
 /** The containers still out by their own last day (Siddharth, 24 Dec, "return countdown") and a way to correct the date. No detention cost: the lines' slabs are not known yet. */
 function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
-  const access = useAccess()
-  const may = access.can('rb.container.use')
+  const may = useContainerRights().dates
   const [edit, setEdit] = useState<number | null>(null)
   const [day, setDay] = useState('')
   const [err, setErr] = useState('')
@@ -50,7 +49,7 @@ function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
     setBusy(true); setErr('')
     const { error } = await supabase.rpc('container_return_dates', { p_ff: r.ffId, p_dates: nos.map((no) => ({ no, valid: day })) })
     setBusy(false)
-    if (error) setErr(error.message); else { setEdit(null); onSaved() }
+    if (error) setErr(`Not saved. ${error.message}`); else { setEdit(null); onSaved() }
   }
   return (
     <ul className="divide-y divide-border rounded-btn border border-border text-[13px]" data-testid="offload-due">

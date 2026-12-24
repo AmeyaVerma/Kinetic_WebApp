@@ -139,12 +139,12 @@ export function RksAdminHome(p: {
   const free = p.free
   const out = free?.filter((r) => !r.returned && r.discharged)
   const parts = free === undefined ? undefined : [
-    { key: 'in', label: 'Inside free days', value: out!.filter((r) => !(r.over > 0) && !(r.left !== null && r.left <= 3)).length, tone: 'a' as const, to: '/mnr-tracking' },
+    { key: 'in', label: 'Inside free days', value: out!.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: '/mnr-tracking' },
     { key: 'soon', label: 'Ending in 3 days', value: out!.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: '/detention?max=3' },
     { key: 'over', label: 'Over free days', value: out!.filter((r) => r.over > 0).length, tone: 'danger' as const, to: '/detention?view=over' },
     { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: '/mnr-tracking' },
   ]
-  const noFree = free?.filter((r) => !r.returned && r.discharged && r.freeDays == null).length ?? 0
+  const noFree = free?.filter((r) => !r.returned && r.discharged && r.left === null).length ?? 0
 
   // what is missing on open bookings
   const sea = live?.filter((b) => b.mode !== 'Air' && b.mode !== 'Road')
@@ -255,7 +255,7 @@ export function RksAdminHome(p: {
         offload !== null && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null,
           node: <EmptyOffloadCard data={offload} to={simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} /> },
         show('containers') && { key: 'containers', node: <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
-          <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} out with no free days set.` : undefined} />
+          <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} here with free days not set, so their last day cannot be counted.` : undefined} />
         </Card> },
         show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />

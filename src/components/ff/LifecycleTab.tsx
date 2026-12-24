@@ -2,7 +2,7 @@ import { useFfKind } from '../../lib/company'
 import { blankStandIns } from '../../lib/containerSlots'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
-import { canSetContainerDates } from '../../lib/rbac'
+import { useContainerRights } from '../../lib/containerRights'
 import { Check, Circle, FileText } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
@@ -52,7 +52,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const access = useAccess()
   const canTick = access.can('rb.lifecycle.use')
   // 1212: container dates need no tick, only a staff login
-  const canDates = canSetContainerDates(user?.role) && !shipment.lcClosed
+  const canDates = useContainerRights().dates && !shipment.lcClosed
   const canUntick = access.can('rb.lifecycle.untick.use')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [steps, setSteps] = useState<Step[]>([])

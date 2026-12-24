@@ -26,18 +26,18 @@ export function MnrChip({ on, onClick, label, count, tint, toneText }: { on: boo
 /** A select with its name inside the box on the left ("Line  All ▾"), so a row of filters reads as one tidy bar. */
 export function MnrSelect({ label, strong, className = '', children, ...rest }: { label: string; strong?: boolean } & SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <label className={`flex h-9 min-w-0 items-center rounded-md border border-border bg-surface pl-3 text-[13px] transition-colors focus-within:border-accent focus-within:ring-1 focus-within:ring-accent hover:border-accent/50 ${className}`}>
+    <label className={`flex h-9 min-w-0 items-center overflow-hidden rounded-md border border-border bg-surface pl-3 max-md:h-11 text-[13px] transition-colors focus-within:border-accent focus-within:ring-1 focus-within:ring-accent hover:border-accent/50 ${className}`}>
       <span className="shrink-0 text-[12px] text-text-muted">{label}</span>
-      <select aria-label={label} className={`h-full min-w-0 max-w-[16rem] cursor-pointer truncate bg-transparent pl-2 pr-7 text-[13px] text-text outline-none ${strong ? 'font-semibold' : ''}`} {...rest}>{children}</select>
+      <select aria-label={label} className={`mnr-sel h-full min-w-0 max-w-[16rem] flex-1 cursor-pointer truncate bg-transparent pl-2 pr-7 text-[13px] text-text outline-none max-md:max-w-none ${strong ? 'font-semibold' : ''}`} {...rest}>{children}</select>
     </label>
   )
 }
 
 export function MnrSearch({ value, onChange, placeholder, className = '' }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string }) {
   return (
-    <label className={`relative flex h-9 items-center ${className}`}>
+    <label className={`relative flex h-9 items-center max-md:h-11 ${className}`}>
       <Search size={15} className="pointer-events-none absolute left-3 text-text-muted" aria-hidden="true" />
-      <input aria-label="Search" type="search" className="bk-input !h-9 !pl-9" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input aria-label="Search" type="search" className="bk-input !h-9 !pl-9 max-md:!h-11" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   )
 }

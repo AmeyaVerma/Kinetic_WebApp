@@ -2,12 +2,12 @@ import { InHero } from '../components/ui/heroSlot'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useUrlSync } from '../lib/useUrlState'
-import { CalendarDays, ChevronRight, Download, ListChecks } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronRight, Download, ListChecks, SlidersHorizontal, X } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
+import { ALL_FILTERS, allBack, rksFilters, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
 import { Bk, BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../components/rks-booking/mnrUi'
 import { DoCell, useMnrDo } from '../components/rks-booking/mnrDo'
@@ -21,7 +21,7 @@ import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
 import { useCompanyKind } from '../lib/company'
 import { samePlace } from '../lib/rksPendency'
 import { useChangeClass } from '../components/ui/motionKit'
-import { HeroRoute } from '../components/ui/rksCards'
+import { HeroFigures, HeroRoute } from '../components/ui/rksCards'
 import { JobOrdersHero, useJobOrders } from '../components/ops/JobOrders'
 import { useBackState } from '../lib/backState'
 
@@ -39,6 +39,8 @@ export type Tab = 'All' | 'Import' | 'Export' | 'Pendency' | 'Repairs'
  *  Repairs (RKS, 19 Dec, SQL 1613): the Repair status report and the repairs per line and per customer. RKS only. */
 const TABS: Tab[] = ['All', 'Import', 'Export']
 const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-muted' }
+/** RKS: the counts that need somebody today, above the list (filter id, words). */
+const URGENT: [string, string][] = [['over', 'Past the last day'], ['soon', 'Last day within 3 days'], ['notset', 'Free days not set'], ['missing', 'Dates to enter']]
 const DOT: Record<Tone, string> = { red: 'bg-red-500', amber: 'bg-amber-400', green: 'bg-emerald-500', grey: 'bg-slate-300' }
 /** RKS (19 Dec redesign): the same tones, readable in dark mode, and a soft pill behind the days left. */
 const TONE_RKS: Record<Tone, string> = { red: 'text-red-700 dark:text-red-300', amber: 'text-amber-700 dark:text-amber-300', green: 'text-emerald-700 dark:text-emerald-300', grey: 'text-text-muted' }
@@ -102,13 +104,15 @@ export function MnrTrackingPage() {
   // Siddharth, 23 Dec: from 5 days before sailing until the booking is closed
   const shown = useMemo(() => all.filter((b) => stillOnPage(b, today)), [all, today])
   const notYet = useMemo(() => notYetText(all, today), [all, today])
-  const base = useMemo(() => shown.filter((b) => tab === 'All' || b.type === tab), [shown, tab])
-  const filters = tab === 'Import' ? IMPORT_FILTERS : tab === 'Export' ? EXPORT_FILTERS : ALL_FILTERS
+  // F183 (RKS): a booking whose every empty is back waits only to be closed; it sits folded at the foot of the list, not among the live ones
+  const mine = useMemo(() => shown.filter((b) => tab === 'All' || b.type === tab), [shown, tab])
+  const base = useMemo(() => (isRks ? mine.filter((b) => !allBack(b)) : mine), [mine, isRks])
+  const filters = isRks && (tab === 'All' || tab === 'Import' || tab === 'Export') ? rksFilters(tab) : tab === 'Import' ? IMPORT_FILTERS : tab === 'Export' ? EXPORT_FILTERS : ALL_FILTERS
   const counts = useMemo(() => Object.fromEntries(filters.map((f) => [f.id, base.filter((b) => f.test(b, today)).length])), [base, filters, today])
   // RKS route card (Ameya, 21 Dec): open import bookings by where their containers are, and the chips that need a hand
-  const imports = useMemo(() => shown.filter((b) => b.type === 'Import'), [shown])
+  const imports = useMemo(() => shown.filter((b) => b.type === 'Import' && !(isRks && allBack(b))), [shown, isRks])
   const impStage = useMemo(() => { const m: Record<string, number> = {}; for (const b of imports) m[b.stage] = (m[b.stage] ?? 0) + 1; return m }, [imports])
-  const impChip = useMemo(() => Object.fromEntries(IMPORT_FILTERS.map((f) => [f.id, imports.filter((b) => f.test(b, today)).length])), [imports, today])
+  const impChip = useMemo(() => Object.fromEntries((isRks ? rksFilters('Import') : IMPORT_FILTERS).map((f) => [f.id, imports.filter((b) => f.test(b, today)).length])), [imports, today, isRks])
   const customers = useMemo(() => [...new Set(base.map((b) => b.customer).filter(Boolean))].sort(), [base])
   const lines = useMemo(() => [...new Set(base.map((b) => b.line).filter(Boolean))].sort(), [base])
   const whereCounts = useMemo(() => { const m: Record<string, number> = {}; for (const b of base) m[b.stage] = (m[b.stage] ?? 0) + 1; return m }, [base])
@@ -116,7 +120,12 @@ export function MnrTrackingPage() {
     const f = filters.find((x) => x.id === filter) ?? filters[0]
     return base.filter((b) => f.test(b, today) && (!where || b.stage === where) && (!cust || b.customer === cust) && (!line || b.line === line) && mnrMatches(b, q))
   }, [base, filters, filter, where, cust, line, q, today])
-  const nOf: Record<Tab, number> = { All: shown.length, Import: shown.filter((b) => b.type === 'Import').length, Export: shown.filter((b) => b.type === 'Export').length, Pendency: 0, Repairs: 0 }
+  const back2 = useMemo(() => (isRks ? mine.filter((b) => allBack(b) && (!cust || b.customer === cust) && (!line || b.line === line) && mnrMatches(b, q)) : []), [isRks, mine, cust, line, q])
+  const [backOpen, setBackOpen] = useBackState('mnr-tracking.back-open', false)
+  const [routeOpen, setRouteOpen] = useBackState('mnr-tracking.route-open', false)
+  const [moreFilters, setMoreFilters] = useState(false)
+  const live = isRks ? shown.filter((b) => !allBack(b)) : shown
+  const nOf: Record<Tab, number> = { All: live.length, Import: live.filter((b) => b.type === 'Import').length, Export: shown.filter((b) => b.type === 'Export').length, Pendency: 0, Repairs: 0 }
   // SQL 1612 brings the FPOD columns; before it the report still runs, with every onward container shown at its port
   const fpodReady = !!boxes?.some((x) => 'fpod_in_on' in x)
 
@@ -143,7 +152,7 @@ export function MnrTrackingPage() {
         ? (label === `${f} in` ? d(x.fpod_in_on ?? null) : label === `${f} out` ? d(x.fpod_out_on ?? null) : '')
         : (label === 'CFS in' ? d(x.cfs_in_on) : label === 'CFS out' ? d(x.cfs_out_on) : ''))
     }
-    for (const b of rows) {
+    for (const b of [...rows, ...(filter === 'all' && !where ? back2 : [])]) {
       const imp = b.type === 'Import'
       const pol = b.polStopped ? 'Stopped' : b.polLeft === null ? '' : b.polLeft < 0 ? `${-b.polLeft} over` : `${b.polLeft} left`
       const side = (i: string[], e: string[]) => [...(tab !== 'Export' ? (imp ? i : impCols.map(() => '')) : []), ...(tab !== 'Import' ? (imp ? expCols.map(() => '') : e) : [])]
@@ -178,23 +187,25 @@ export function MnrTrackingPage() {
           <header className="page-header flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0 max-w-3xl">
               {!inTab && <h1 className="text-[22px] font-semibold tracking-[-0.01em] text-text">MNR</h1>}
-              <p className={`text-[13px] leading-relaxed text-text-muted ${inTab ? '' : 'mt-1'}`}>{desc}</p>
+              <p className={`text-[13px] leading-relaxed text-text-muted max-md:hidden ${inTab ? '' : 'mt-1'}`}>{desc}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex h-9 items-center gap-2 rounded-md bg-surface-head px-3 text-[12.5px] text-text-2"><CalendarDays size={14} aria-hidden="true" />Today <span className="font-semibold text-text">{bkDate(today)}</span></span>
+              <span className="inline-flex h-9 items-center gap-2 rounded-md bg-surface-head px-3 text-[12.5px] text-text-2 max-md:hidden"><CalendarDays size={14} aria-hidden="true" />Today <span className="font-semibold text-text">{bkDate(today)}</span></span>
               <MnrButton onClick={() => setDaily(true)} disabled={boxes === null}><ListChecks size={15} aria-hidden="true" /> Daily list</MnrButton>
               <MnrButton onClick={() => void excel()} disabled={!rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>
               <Link to="/reports?view=mnr" className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold text-link hover:underline" data-testid="mnr-reports-link">Reports <ChevronRight size={14} aria-hidden="true" /></Link>
             </div>
           </header>
+          {/* F172 (Siddharth, 24 Dec): only the urgent counts above the list; the route and the job orders open from one line, closed at first */}
+          {(tab === 'All' || tab === 'Import') && <HeroFigures testId="mnr-urgent" items={URGENT.map(([key, label]) => ({ label, value: boxes === null ? undefined : impChip[key], onClick: () => pickImport({ filter: key }) }))} />}
           {(tab === 'All' || tab === 'Import') && (
+            <button type="button" className="inline-flex min-h-[40px] items-center gap-2 text-[13px] font-semibold text-white/90 hover:text-white" aria-expanded={routeOpen} onClick={() => setRouteOpen(!routeOpen)} data-testid="mnr-route-toggle">
+              <ChevronDown size={16} aria-hidden="true" className={`transition-transform ${routeOpen ? 'rotate-180' : ''}`} />Where the containers are{jobOrders?.rows.length ? ` · ${jobOrders.rows.length} job order${jobOrders.rows.length === 1 ? '' : 's'} to send` : ''}
+            </button>
+          )}
+          {routeOpen && (tab === 'All' || tab === 'Import') && (
             <HeroRoute title="Import containers, where they are" note="Bookings at each stop; click to filter" testId="mnr-route"
               aside={jobOrders === null ? undefined : <JobOrdersHero data={jobOrders} />}
-              counts={{ title: 'Needs a hand', rows: [
-                { key: 'over', label: 'Over free days', n: boxes === null ? undefined : impChip.over, onClick: () => pickImport({ filter: 'over' }) },
-                { key: 'soon', label: 'Free days end in 3 days', n: boxes === null ? undefined : impChip.soon, onClick: () => pickImport({ filter: 'soon' }) },
-                { key: 'missing', label: 'Container dates to enter', n: boxes === null ? undefined : impChip.missing, onClick: () => pickImport({ filter: 'missing' }) },
-              ] }}
               stops={[
                 stop('sailed', 'Sailed', 'At sea', 'sailed'),
                 stop('port', 'In port', 'POD', 'in port'),
@@ -206,23 +217,27 @@ export function MnrTrackingPage() {
           )}
           </HeroOrHere>
 
-          {/* Siddharth, 23 Dec: the empty offloading table on the MNR page itself, from the same rows as the list below */}
-          {(tab === 'All' || tab === 'Import') && <EmptyOffloadHome data={offload} to="/reports?view=mnr&r=empty" />}
           {(
             <MnrPanel testId="mnr-tracking"
               top={<>
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Quick filters">
-                  {filters.map((f) => <MnrChip key={f.id} on={filter === f.id} onClick={() => setFilter(f.id)} label={f.label} count={boxes === null ? undefined : counts[f.id]} />)}
+                <div className="flex items-center gap-2">
+                  <MnrSearch className="min-w-0 flex-1 md:max-w-md" placeholder="Booking, container, HBL or MBL no." value={q} onChange={setQ} />
+                  <button type="button" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13px] font-medium text-text md:hidden" aria-expanded={moreFilters} onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal size={15} aria-hidden="true" />Filters{where || cust || line ? ' ·' : ''}</button>
                 </div>
-                <MnrFilterBar clear={anyFilter ? () => { setWhere(''); setCust(''); setLine(''); setQ('') } : undefined}
-                  search={<MnrSearch className="w-full sm:w-80" placeholder="Booking, container, HBL or MBL no." value={q} onChange={setQ} />}>
+                <div className="flex gap-2 max-md:-mx-5 max-md:overflow-x-auto max-md:px-5 max-md:[scrollbar-width:none] md:flex-wrap" role="group" aria-label="Quick filters">
+                  {/* a count shown above the list is not repeated here; once picked it stands here with a cross */}
+                  {filters.map((f) => (tab !== 'Export' && URGENT.some(([k]) => k === f.id)
+                    ? filter === f.id && <button key={f.id} type="button" className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent bg-accent-tint px-3 text-[12.5px] font-semibold text-accent" onClick={() => setFilter('all')} aria-label={`Clear ${f.label}`}>{f.label} {counts[f.id]}<X size={13} aria-hidden="true" /></button>
+                    : <MnrChip key={f.id} on={filter === f.id} onClick={() => setFilter(f.id)} label={f.label} count={boxes === null ? undefined : counts[f.id]} />))}
+                </div>
+                <div className={moreFilters ? '' : 'max-md:hidden'}><MnrFilterBar clear={anyFilter ? () => { setWhere(''); setCust(''); setLine(''); setQ('') } : undefined}>
                   <MnrSelect label="Type" strong value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
                     {TABS.map((t) => <option key={t} value={t}>{t === 'All' ? 'Imports and exports' : `${t}s`} · {nOf[t]}</option>)}
                   </MnrSelect>
                   {tab === 'Import' && <MnrSelect label="Where" value={where} onChange={(e) => setWhere(e.target.value)}><option value="">All</option>{IMPORT_STAGES.filter((s) => whereCounts[s]).map((s) => <option key={s} value={s}>{s} ({whereCounts[s]})</option>)}</MnrSelect>}
                   <MnrSelect label={custLabel} value={cust} onChange={(e) => setCust(e.target.value)}><option value="">All</option>{customers.map((c) => <option key={c} value={c}>{c}</option>)}</MnrSelect>
                   <MnrSelect label="Line" value={line} onChange={(e) => setLine(e.target.value)}><option value="">All</option>{lines.map((c) => <option key={c} value={c}>{c}</option>)}</MnrSelect>
-                </MnrFilterBar>
+                </MnrFilterBar></div>
               </>}
               footer={<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[11.5px] text-text-muted">
                 <MnrLegend items={[[DOT.red, 'Over free days'], [DOT.amber, '3 days or fewer left'], [DOT.green, 'More than 3 days'], [DOT.grey, 'Not started or done']]} />
@@ -231,7 +246,7 @@ export function MnrTrackingPage() {
               {boxes === null ? <MnrLoading /> : !rows.length ? (anyFilter || filter !== 'all' || tab !== 'All' ? <MnrEmpty title="No bookings match" hint="Try another quick filter, or clear the filters and search." /> : <MnrEmpty title="No open bookings on MNR" hint={`Bookings show here from 5 days before sailing until they are closed.${notYet ? ` Not shown yet: ${notYet}.` : ''}`} />) : (
                 <MnrTable minWidth={'68rem'}>
                   <thead>{tab === 'All'
-                    ? <tr><th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>DO to customer</th><th>Free days end · cut-off</th><th>Left</th></tr>
+                    ? <tr><th>Booking · route</th><th>Customer or shipper · line</th><th>Containers</th><th>Where they are</th><th>DO to customer</th><th>Last day · cut-off</th><th>Left</th></tr>
                     : tab === 'Import'
                     ? <tr><th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>DO to customer</th><th>Free days end</th><th>Left</th></tr>
                     : <tr><th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
@@ -240,9 +255,22 @@ export function MnrTrackingPage() {
                   </tbody>
                 </MnrTable>
               )}
+              {back2.length > 0 && filter === 'all' && !where && (
+                <div className="border-t border-border" data-testid="mnr-all-back">
+                  <button type="button" className="flex min-h-[44px] w-full items-center gap-2 px-5 text-left text-[13px] font-semibold text-text hover:bg-surface-head/60" aria-expanded={backOpen || !!q.trim()} onClick={() => setBackOpen(!backOpen)}>
+                    <ChevronDown size={16} aria-hidden="true" className={`text-text-muted transition-transform ${backOpen || q.trim() ? 'rotate-180' : ''}`} />All empties back · {back2.length} booking{back2.length === 1 ? '' : 's'}
+                    <span className="font-normal text-text-muted max-md:hidden">Only waiting to be closed</span>
+                  </button>
+                  {(backOpen || q.trim()) && <ul className="divide-y divide-border border-t border-border">{back2.map((b) => (
+                    <li key={b.ff_id}><button type="button" className="flex min-h-[44px] w-full flex-wrap items-center gap-x-4 gap-y-0.5 px-5 py-2.5 text-left text-[13px] hover:bg-surface-head/60" onClick={() => openBooking(b.ff_id)}>
+                      <b className="font-semibold text-accent">{b.ref}</b><span className="text-text">{b.customer}</span><span className="text-text-muted">{[b.line, b.sizes, `last one back ${bkDate(b.boxes.map((x) => x.empty_return_on as string).sort().pop(), true)}`].filter(Boolean).join(' · ')}</span></button></li>))}</ul>}
+                </div>
+              )}
             </MnrPanel>)}
+          {/* Siddharth, 23 Dec: the empty offloading table on the MNR page itself; 24 Dec (F172): under the list */}
+          {(tab === 'All' || tab === 'Import') && <EmptyOffloadHome data={offload} to="/reports?view=mnr&r=empty" />}
         </div>
-        {daily && <DailyModal bookings={shown} today={today} companyName={companyName} logo={logo} onClose={() => setDaily(false)} />}
+        {daily && <DailyModal bookings={shown} today={today} companyName={companyName} logo={logo} eir={false} onClose={() => setDaily(false)} />}
       </Bk>
     )
   }
@@ -316,8 +344,8 @@ export function MnrTrackingPage() {
 }
 
 /** The daily MNR list: what needs a look today. In the app, with Excel and PDF. No amounts. */
-function DailyModal({ bookings, today, companyName, logo, onClose }: { bookings: MnrBooking[]; today: string; companyName: string; logo: string | null | undefined; onClose: () => void }) {
-  const items = useMemo(() => dailyList(bookings, today), [bookings, today])
+function DailyModal({ bookings, today, companyName, logo, onClose, eir = true }: { eir?: boolean; bookings: MnrBooking[]; today: string; companyName: string; logo: string | null | undefined; onClose: () => void }) {
+  const items = useMemo(() => dailyList(bookings, today, eir), [bookings, today, eir])
   const sections = useMemo(() => { const m = new Map<string, typeof items>(); for (const i of items) m.set(i.section, [...(m.get(i.section) ?? []), i]); return [...m] }, [items])
   const [msg, setMsg] = useState('')
   const spec = () => ({ title: 'Daily MNR list', ...sheetBrand(companyName, logo), heading: ['Daily MNR list', `Date: ${bkDate(today)}`], noGroups: true,
@@ -371,7 +399,7 @@ function BookingRow({ b, dos, mixed, onOpen, today, q, arrow }: { b: MnrBooking;
         <td><div className="flex items-center gap-2"><span className={`inline-block h-2 w-2 rounded-full ${DOT[b.tone]}`} />
           <div><div className="flex items-center gap-1.5"><span className={`font-semibold ${rks ? 'text-accent' : 'text-brand'}`}>{b.ref}</span>
             {mixed && <span className={rks ? `rounded-full px-2 py-px text-[10.5px] font-semibold ${imp ? 'bg-sky-50 text-sky-800 dark:bg-sky-300/10 dark:text-sky-200' : 'bg-violet-50 text-violet-800 dark:bg-violet-300/10 dark:text-violet-200'}` : `rounded px-1.5 text-[11px] font-semibold ${imp ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{imp ? 'Import' : 'Export'}</span>}</div>
-            <div className="bk-caption">{b.route}</div>{bl && <div className="bk-caption bk-mono text-brand">{bl}</div>}</div></div></td>
+            <div className="bk-caption">{b.route}</div>{/* a phone shows the first column only: the days left stand in it */}{rks && imp && (b.nNotSet > 0 || w) && <div className={`mt-0.5 text-[12.5px] font-semibold md:hidden ${b.nNotSet && !w ? 'text-red-700 dark:text-red-300' : TONES[b.tone]}`}>{w ? `${leftText(w)} · ${D(w.free_ends_on)}` : 'Free days not set'}</div>}{bl && <div className="bk-caption bk-mono text-brand">{bl}</div>}</div></div></td>
         <td><div className={rks ? 'font-medium text-text' : ''}>{b.customer}</div><div className="bk-caption">{b.line}</div></td>
         <td><div>{b.sizes || <span className="bk-muted">–</span>}</div>{b.noBoxes && b.sizes && <div className="bk-caption">as booked</div>}</td>
         {imp ? (<>
@@ -379,7 +407,7 @@ function BookingRow({ b, dos, mixed, onOpen, today, q, arrow }: { b: MnrBooking;
             {b.datesMissing.length > 0 && <div className={`bk-caption text-amber-700${rks ? ' dark:text-amber-300' : ''}`}>⚠ {b.datesMissing.length} date{b.datesMissing.length > 1 ? 's' : ''} missing</div>}
             {b.notStarted && <div className="bk-caption">{b.stage === 'Sailed' ? `sailed ${D(b.head.sailed_on)}` : `ETD ${D(b.head.etd)}`}</div>}</>}</td>
           <td><DoCell d={dos?.get(b.ff_id)} failed={dos === null} /></td>
-          <td>{w ? <><div>{D(w.free_ends_on)}</div><div className="bk-caption">from port in {D(w.clock_from)}</div></> : <span className="bk-muted">{b.notStarted ? <>Starts at port in<div className="bk-caption">ETA {D(b.head.eta)}</div></> : '–'}</span>}</td>
+          <td>{w ? <><div>{D(w.free_ends_on)}</div><div className="bk-caption">from {rks ? (samePlace(b.head.pod, b.head.fpod, b.head.pod_port_id, b.head.fpod_port_id) ? 'port in' : `${(b.head.fpod ?? '').trim()} in`) : 'port in'} {D(w.clock_from)}</div></> : rks && b.nNotSet ? <span className="font-semibold text-red-700 dark:text-red-300">Free days not set<span className="bk-caption block font-normal">here since {D(b.boxes.find((x) => x.clock_from)?.clock_from ?? null)}</span></span> : <span className="bk-muted">{b.notStarted ? <>Starts at port in<div className="bk-caption">ETA {D(b.head.eta)}</div></> : '–'}</span>}</td>
           <td className={`font-semibold ${TONES[b.tone]}`}>{w ? left(leftText(w)) : '–'}</td>
         </>) : mixed ? (<>
           <td>{b.noBoxes ? noBox : <><div className={b.nLoaded === b.boxes.length ? 'font-semibold' : ''}>{b.exportText}</div><div className="bk-caption">ETD {D(b.head.etd)}</div></>}</td>
