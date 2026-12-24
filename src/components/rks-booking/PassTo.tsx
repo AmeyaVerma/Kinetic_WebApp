@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { finishPass } from '../../lib/quickSteps'
 import type { Pass } from '../../lib/myWork'
+import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { usePasses } from '../ops/useDeliveryOrders'
@@ -36,8 +37,8 @@ export function PassToDialog({ ffId, refNo, open, onClose }: { ffId: string; ref
   return (
     <Modal open={open} onClose={onClose} title="Pass to a colleague" subtitle={refNo}
       footer={<>
-        <button type="button" className="bk-btn min-h-10" onClick={onClose}>Cancel</button>
-        <button type="button" className="bk-btn bk-btn-primary min-h-10" disabled={!who || what.trim().length < 3 || late || busy} onClick={() => void send()} data-testid="pass-send">{busy ? 'Passing…' : 'Pass it on'}</button>
+        <Button variant="secondary" className="min-h-10" onClick={onClose}>Cancel</Button>
+        <Button className="min-h-10" disabled={!who || what.trim().length < 3 || late || busy} why="Choose who, and say what to do" onClick={() => void send()} data-testid="pass-send">{busy ? 'Passing…' : 'Pass it on'}</Button>
       </>}>
       <div className="space-y-3" data-testid="pass-form">
         <label className="block text-[13px] font-medium text-text-2">Who

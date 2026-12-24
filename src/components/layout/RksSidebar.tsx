@@ -99,7 +99,9 @@ export function useRksNav() {
   const staffRow = isRks && role !== 'admin'
   const visible = simple ? simpleNav(allowed) : allowed.filter((i) => i.path !== '/customer-summary')
     .filter((i) => !isRks || (i.path !== '/inbox' || inbox) && (i.path !== '/delivery-orders' || role === 'admin' || access.can('rb.lifecycle.view')))
-    .map((i) => (staffRow && (i.path === '/reports' || i.path === '/master') ? { ...i, group: 'main' as const } : i))
+    .map((i) => (staffRow && (i.path === '/reports' || i.path === '/master') ? { ...i, group: 'main' as const }
+      // documents staff: Invoicing alone would push Control off a 1280 wide screen, so it stands inside it
+      : staffRow && i.path === '/accounts' && allowed.filter((x) => x.group === 'finance').length === 1 ? { ...i, group: 'control' as const } : i))
   return { approvalsPending, user, viewAsRole, previewAs, role, overrides, kind, isRks, rksLook, access, financeOpen, staffSettings, visible }
 }
 
