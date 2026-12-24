@@ -1,17 +1,18 @@
 -- 3324 (RKS audit F71, F72).
 --  F72: an RKS export becomes Sailed by itself on the day after its ETD, and Arrived once its ETA has come, like imports already move by date. Nothing is written,
 --       so changing the ETD moves it back. "ETD has passed but Sailed is not ticked" therefore no longer shows for an RKS export.
+--       A booking on hold or cancelled stays where it is: a cancelled export never sailed.
 --       On an RKS import "On board / sailed" is ticked by the ERP when the on-board date has come, and unticked if that date is taken out or moved ahead.
 --  F71: the POD and FPOD are compared as ports, not as spellings: the same port written two ways is one place, so the free days start.
 do $x$
 declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
-    array['public.rks_booking_stages(uuid[])', $a$             when f.booking_type = 'Export' and f.fact_n between 1 and 2 and f.eta is not null$a$, $b$             when f.booking_type = 'Export' and f.fact_n = 0 and f.etd < (select d from today) and public.is_rks_tenant(public.auth_tenant_id()) then case when f.eta <= (select d from today) then 3 else 1 end -- 3324
+    array['public.rks_booking_stages(uuid[])', $a$             when f.booking_type = 'Export' and f.fact_n between 1 and 2 and f.eta is not null$a$, $b$             when f.booking_type = 'Export' and f.fact_n = 0 and f.etd < (select d from today) and public.is_rks_tenant(public.auth_tenant_id()) and not f.on_hold and f.workflow_status is distinct from 'Cancelled' then case when f.eta <= (select d from today) then 3 else 1 end -- 3324
              when f.booking_type = 'Export' and f.fact_n between 1 and 2 and f.eta is not null$b$],
     array['public.rks_booking_stages(uuid[])', $a$           (not f.closed and f.booking_type = 'Import' and f.fact_n = 0 and f.etd is not null and f.etd <= (select d from today)) as by_date$a$,
       $b$           (not f.closed and f.fact_n = 0 and f.etd is not null and (f.booking_type = 'Import' and f.etd <= (select d from today)
-              or f.booking_type = 'Export' and f.etd < (select d from today) and public.is_rks_tenant(public.auth_tenant_id()))) as by_date$b$],
+              or f.booking_type = 'Export' and f.etd < (select d from today) and public.is_rks_tenant(public.auth_tenant_id()) and not f.on_hold and f.workflow_status is distinct from 'Cancelled')) as by_date$b$],
     array['public.rks_booking_stages(uuid[])', $a$and x.fact_n < 1 and x.etd is not null and x.etd < (select d from today)),$a$, $b$and x.fact_n < 1 and x.etd is not null and x.etd < (select d from today) and not (x.booking_type = 'Export' and x.by_date)),$b$],
     array['public.ff_free_days(uuid)', $a$public.ff_fpod_differs(s.fpod, s.destination)$a$, $b$public.ff_fpod_differs(s.fpod, s.destination, s.fpod_port_id, s.destination_port_id)$b$],
     array['public.ff_steps_raw(uuid)', $a$public.ff_fpod_differs(s.fpod, s.destination)$a$, $b$public.ff_fpod_differs(s.fpod, s.destination, s.fpod_port_id, s.destination_port_id)$b$],
@@ -29,7 +30,7 @@ begin
   end loop;
 end $x$;
 grant execute on function public.ff_fpod_differs(text, text, uuid, uuid) to authenticated;
-revoke all on function public.ff_fpod_differs(text, text, uuid, uuid) from anon;
+revoke all on function public.ff_fpod_differs(text, text, uuid, uuid) from public, anon;
 
 create or replace function public.rks_auto_on_board() returns integer language plpgsql security definer set search_path to 'public' as $$
 declare r record; n int := 0; v_today date := (now() at time zone 'Asia/Kolkata')::date; v_by constant text := 'On-board date';

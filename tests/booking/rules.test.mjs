@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as dates from '../../src/lib/bookingDates'
 import * as all from '../../src/lib/applyAll'
 import * as hold from '../../src/lib/holdReasons'
+import { fpodDiffersFrom } from '../../src/lib/fpod'
 import { bookingStatus } from '../../src/lib/rksBookingStatus'
 import { freightNotRaised } from '../../src/lib/freightDue'
 const m = { ...dates, ...all, ...hold, bookingStatus, freightNotRaised }
@@ -32,4 +33,6 @@ assert.equal(m.bookingStatus({ onHold: true, holdReason: 'Cancelled by customer'
 // bookings with no ETA are named
 const r = m.freightNotRaised([{ id: 'x', ref: 'R1', type: 'Import', eta: null, hblTerms: 'Collect' }], new Set(), T)
 assert.equal(r.noEta, 1); assert.deepEqual(r.noEtaShips, [{ id: 'x', ref: 'R1' }])
+// one port under two spellings is one place (F71)
+assert.equal(fpodDiffersFrom('Jawaharlal Nehru (Nhava Sheva)', 'Nhava Sheva', 'p1', 'p1'), false); assert.equal(fpodDiffersFrom('ICD Tughlakabad', 'Nhava Sheva', 'p2', 'p1'), true); assert.equal(fpodDiffersFrom('ICD Tughlakabad', 'Nhava Sheva', null, null), true)
 console.log('booking rules ok')

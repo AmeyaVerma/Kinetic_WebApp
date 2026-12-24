@@ -179,7 +179,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
 
   // A container already on another open booking is a warning that names that booking (it is not refused: a box can be re-used after it is released).
   const checkElsewhere = async (no: string) => {
-    const { data } = await supabase.from('ff_containers').select('ff_shipment_id, ff_shipments!inner(ref, lc_closed, deleted_at)').eq('container_no', no).neq('ff_shipment_id', shipment.dbId ?? '')
+    const { data } = await supabase.from('ff_containers').select('ff_shipment_id, ff_shipments!inner(ref, lc_closed, closed_at, deleted_at)').eq('container_no', no).neq('ff_shipment_id', shipment.dbId ?? '')
     const open = ((data ?? []) as unknown as { ff_shipments: { ref: string; lc_closed: boolean | null; closed_at: string | null; deleted_at: string | null } }[]).filter((r) => !r.ff_shipments.lc_closed && !r.ff_shipments.closed_at && !r.ff_shipments.deleted_at)
     setNote(open.length ? `${no} is also on the open booking ${open.map((r) => r.ff_shipments.ref).join(', ')}.` : '')
   }

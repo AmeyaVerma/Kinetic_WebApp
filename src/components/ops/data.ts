@@ -7,6 +7,7 @@ import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
 import { onBoard } from '../../lib/onBoard'
 import { holdWord } from '../../lib/holdReasons'
+import { fpodDiffersFrom } from '../../lib/fpod'
 import { teuOfBooking } from '../reports/ops/teu'
 
 /**
@@ -21,7 +22,7 @@ const BOOKING_COLS = [
   'origin', 'destination', 'port_of_loading', 'port_of_loading_id', 'origin_port_id', 'destination_port_id',
   'line_name', 'vessel_name', 'voyage_no', 'pol_etd', 'pol_eta', 'pod_eta', 'eta', 'etd', 'number_of_containers',
   'lc_stage', 'lc_closed', 'lc_last_at', 'lc_last_step', 'lc_last_by', 'lc_done', 'lc_total', 'lc_next',
-  'on_hold', 'hold_reason', 'remark', 'created_at', 'closed_at', 'workflow_status', 'cfs_name', 'fpod', 'hbl_no',
+  'on_hold', 'hold_reason', 'remark', 'created_at', 'closed_at', 'workflow_status', 'cfs_name', 'fpod', 'fpod_port_id', 'hbl_no',
   'size_of_container', 'container_type',
 ].join(', ')
 
@@ -42,6 +43,7 @@ export interface OpsBooking {
   pod: string
   /** Final port of discharge, when the booking has one. */
   fpod: string
+  fpodId?: string | null
   polId: string | null
   podId: string | null
   line: string
@@ -115,7 +117,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
     customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
     agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no), lineBookingNo: s(r.line_booking_no).trim(),
-    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
+    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), fpodId: (r.fpod_port_id ?? null) as string | null, polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
     containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, teu: 0, unsized: 0, containerNos: [], sizeType: containerBreakdown({ count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }),
@@ -286,9 +288,9 @@ export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInv
  * Staff sweep 12 Dec: the booking page (ff_steps_raw) takes the steps of the booking's own mode when lc_v3 is on, else only the
  * steps with no mode. Mixing both lists made the Bookings list and Tracker say "Step 3 of 34" and "Next: Pre-alert received" while
  * the booking said "Step 3 of 28" and "Next: Booking request received". The same rule is used here when the flag is known. */
-export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null; fpod?: string; pod?: string }, steps: Step[]): Step[] {
+export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null; fpod?: string; pod?: string; fpodId?: string | null; podId?: string | null }, steps: Step[]): Step[] {
   // final decisions 14 Dec (SQL 1122): "Arrived at FPOD" belongs only to a booking whose FPOD differs from its POD, as on the booking page (ff_steps_raw)
-  const mine = ownSteps(steps.filter((x) => x.direction === b.type && (x.code !== 'imp_fpod_arrived' || fpodDiffersFrom(b.fpod, b.pod))), b.type)
+  const mine = ownSteps(steps.filter((x) => x.direction === b.type && (x.code !== 'imp_fpod_arrived' || fpodDiffersFrom(b.fpod, b.pod, b.fpodId, b.podId))), b.type)
   if (b.lcV3 != null) {
     const want = b.lcV3 ? (b.mode || null) : null
     const exact = mine.filter((x) => (x.mode || null) === want)
@@ -297,10 +299,6 @@ export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean
   const modeHit = mine.filter((x) => !x.mode || x.mode === b.mode)
   return (modeHit.length ? modeHit : mine).sort((a, c) => a.seq - c.seq)
 }
-
-const lowTrim = (v: string | null | undefined) => String(v ?? '').trim().toLowerCase()
-/** FPOD set and not the same port as POD. */
-export const fpodDiffersFrom = (fpod: string | null | undefined, pod: string | null | undefined) => !!lowTrim(fpod) && lowTrim(fpod) !== lowTrim(pod)
 
 /** Live ticks (ticked or skipped, not unticked) per booking: booking id → step id → whether it was marked Not applicable. */
 export type TickMap = Map<string, Map<string, ProgTick>>

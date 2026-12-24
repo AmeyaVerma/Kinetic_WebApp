@@ -4,7 +4,7 @@
 --       sailing; no year far off (older than 3 years, or more than 2 years ahead); 1 to 99 containers.
 --  F120 Lifecycle: a done date is not in the future, not more than a year before the booking was made, and an arrival step is not before the sailing. DO release is
 --       not before DO received. "Containers discharged at POD" comes from the container dates when the booking has containers.
---  F128 containers: a date is not before the stage ahead of it, not before the sailing and not more than 60 days ahead. Past dates stay allowed.
+--  F128 containers: a date is not before the stage ahead of it or after the stage behind it, not before the sailing and not more than 60 days ahead. Past dates stay allowed.
 create or replace function public._day(p date) returns text language sql immutable set search_path to 'public' as $$ select to_char(p, 'DD/MM/YYYY') $$;
 
 create or replace function public._far_date(p date) returns boolean language sql stable set search_path to 'public' as $$
@@ -125,6 +125,12 @@ begin
       ('Export', 1, 'empty_pickup_on', 'Empty picked up'), ('Export', 2, 'stuffed_on', 'Stuffed'), ('Export', 3, 'gate_in_on', 'Gated in')) y(dir, seq, col, label)
      where y.dir = r.dir and y.seq < r.seq and (n ->> y.col)::date > r.d order by y.seq desc limit 1;
     if found then raise exception '% on % is %, before % (%).', r.label, coalesce(new.container_no, 'this container'), public._day(r.d), p.label, public._day(p.d) using errcode = 'check_violation'; end if;
+    -- the other way round: a Port in moved past the Port out that is already there
+    select y.label, (n ->> y.col)::date as d into p from (values
+      ('Import', 2, 'port_out_on', 'Port out'), ('Import', 3, 'fpod_in_on', 'the ICD in'), ('Import', 3, 'cfs_in_on', 'CFS in'), ('Import', 4, 'fpod_out_on', 'the ICD out'), ('Import', 4, 'cfs_out_on', 'CFS out'), ('Import', 5, 'empty_dropoff_on', 'Empty return'),
+      ('Export', 2, 'stuffed_on', 'Stuffed'), ('Export', 3, 'gate_in_on', 'Gated in'), ('Export', 4, 'sailed_on', 'Loaded')) y(dir, seq, col, label)
+     where y.dir = r.dir and y.seq > r.seq and (n ->> y.col)::date < r.d order by y.seq limit 1;
+    if found then raise exception '% on % is %, after % (%). If that date is the wrong one, correct it first.', r.label, coalesce(new.container_no, 'this container'), public._day(r.d), p.label, public._day(p.d) using errcode = 'check_violation'; end if;
   end loop;
   return new;
 end $$;

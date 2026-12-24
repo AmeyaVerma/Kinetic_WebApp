@@ -26,7 +26,7 @@ const fromNv = (r: NvRow): Bk => ({
 export interface VoyageDates { id: string; voyage: string | null; pol_eta: string | null; pol_etd: string | null; pod_eta: string | null; pending_by: string | null }
 
 /** The same rule the database uses when a voyage's dates change: closed and cancelled bookings keep their own dates. */
-const follows = (b: Bk) => !b.lc_closed && !['Cancelled', 'Closed'].includes(b.workflow_status ?? '')
+const follows = (b: Bk) => !b.lc_closed && !b.closed_at && !['Cancelled', 'Closed'].includes(b.workflow_status ?? '')
 const d10 = (v: string | null | undefined) => String(v ?? '').slice(0, 10)
 const dash = <span className="text-muted">—</span>
 

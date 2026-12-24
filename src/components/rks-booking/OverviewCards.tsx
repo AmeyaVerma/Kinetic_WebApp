@@ -1,3 +1,4 @@
+import { fpodDiffersFrom } from '../../lib/fpod'
 import { useEffect, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { AlertTriangle, FileWarning } from 'lucide-react'
@@ -155,9 +156,7 @@ function RouteCard({ f }: { f: FfShipment }) {
 
 interface FreeDaysRow { free_days: number; started: boolean; start?: string; end?: string | null; left?: number; ends_on?: string }
 
-const low = (v: string | null | undefined) => String(v ?? '').trim().toLowerCase()
-/** FPOD set and not the same port as POD. */
-const fpodDiffers = (f: FfShipment) => !!low(f.fpod) && low(f.fpod) !== low(f.destination)
+const fpodDiffers = (f: FfShipment) => fpodDiffersFrom(f.fpod, f.destination, f.fpodPortId, f.destinationPortId)
 
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 

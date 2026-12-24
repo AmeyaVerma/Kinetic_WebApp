@@ -5,7 +5,9 @@
 --       invoice that was never made, or a DO not marked released, no longer passes silently: an Admin closes such a booking with a note.
 --  F157: a finished RKS booking closes by itself: freight and local invoices made, every invoice paid, DO released and every empty back (import), or sailed
 --       (export), and not on hold. History keeps the line; an Admin opens it again as before, and a booking opened again is never closed by itself.
+--       It waits until every tax invoice is linked to Zoho: only an Admin can touch the invoices of a closed booking, so Accounts would be shut out of that last job.
 --       rks_booking_upkeep() does it; 3327 runs it every 30 minutes.
+--  A voyage's new dates no longer go to its closed bookings: one closed booking on the vessel refused the whole change for staff.
 do $x$
 declare e text[]; d text;
 begin
@@ -24,6 +26,7 @@ begin
     select string_agg(coalesce(i.erp_ref, i.invoice_no, 'a proforma'), ', ' order by i.created_at) into v_unpaid from public.invoices i
      where i.ff_shipment_id = p_ff and i.type = 'AR' and i.deleted_at is null and i.made_in_erp and i.doc_kind = 'Proforma' and coalesce(i.status, '') not in ('Cancelled', 'Void');
   end if;$b$],
+    array['public.voyage_dates_to_bookings()', $a$and deleted_at is null and not coalesce(lc_closed, false)$a$, $b$and deleted_at is null and not coalesce(lc_closed, false) and not public.ff_booking_locked(id)$b$],
     array['public.request_booking_close(uuid,text)', $a$  select name into v_me from public.profiles where id = auth.uid();$a$, $b$  if public.is_rks_tenant(s.tenant_id) and length(trim(coalesce(p_note, ''))) < 3 then -- 3322
     b := public._rks_close_notes(p_ff);
     if array_length(b, 1) > 0 then raise exception 'Before closing: %. Write a note to close it anyway.', array_to_string(b, '; ') using errcode = 'restrict_violation'; end if;
@@ -56,7 +59,9 @@ begin
               and coalesce(s.workflow_status, '') <> 'Cancelled' and s.booking_type in ('Import', 'Export')
               and (s.booking_type = 'Import' or public._ff_tick_date(s.id, 'exp_sailed') is not null or least(s.dsr_on_board, public.rks_ist_date(coalesce(s.pol_etd, s.etd))) < v_today) loop
     begin
-      continue when cardinality(public.rks_close_blockers(r.id)) > 0 or cardinality(public._rks_close_notes(r.id)) > 0;
+      continue when cardinality(public.rks_close_blockers(r.id)) > 0 or cardinality(public._rks_close_notes(r.id)) > 0
+        or exists (select 1 from public.invoices i where i.ff_shipment_id = r.id and i.made_in_erp and i.type = 'AR' and i.doc_kind = 'Tax Invoice' and i.deleted_at is null
+                     and coalesce(i.status, '') not in ('Cancelled', 'Void') and i.zoho_invoice_id is null); -- Accounts still has to link it
       perform set_config('app.booking_close', '1', true);
       update public.ff_shipments set closed_at = now(), closed_by = 'the ERP (finished)', reopen_until = null where id = r.id;
       perform set_config('app.booking_close', '', true);

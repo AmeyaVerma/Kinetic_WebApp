@@ -1,6 +1,6 @@
 -- 3321 (RKS audit F6, F23, F78, F122). One DO release rule for RKS, in _rks_do_block_reason, asked at the Lifecycle step "DO release to CHA":
---  * blocked while the freight invoice or the local invoice is not made yet, or any invoice is not paid (F122). An import on Prepaid HBL terms has its
---    freight paid at origin, so it needs no freight invoice (the same rule as the card "Freight invoices not raised");
+--  * blocked while the freight invoice or the local invoice is not made yet, or any invoice is not paid (F122). An import on Prepaid HBL terms
+--    waits for an Admin too: staff type the terms, so the word Prepaid alone cannot open the DO. It does not keep such a booking from closing;
 --  * a credit note no longer counts as money by itself: it lifts the block only after an Admin says yes to it here (F6). The note itself needs no approval;
 --  * marking the step "Not applicable" is a release too: only an Admin, with a reason (F23);
 --  * an Admin still passes it with a reason, in that one place. The second button "Override release" (which never unlocked the step) is refused for RKS (F78);
@@ -32,8 +32,14 @@ $$;
 revoke all on function public._rks_do_credits_waiting(uuid) from public, anon, authenticated;
 
 -- which of the two sales invoices is not on the booking yet: 'freight', 'local'
+-- Exports are often billed on one invoice, freight and local charges together: one with terminal handling or DO charges on it counts as the local invoice too
+create or replace function public._rks_invoice_kinds(p_inv uuid) returns text[] language sql stable security definer set search_path to 'public' as $$
+  select array_remove(array[public._invoice_bill_type(p_inv), case when exists (select 1 from public.invoice_lines l where l.invoice_id = p_inv
+    and l.particulars ~* '(terminal handling|\mTHC\M|delivery order|\mDO fee)') then 'local' end], null)
+$$;
+revoke all on function public._rks_invoice_kinds(uuid) from public, anon, authenticated;
 create or replace function public._rks_sales_missing(p_ff uuid) returns text[] language sql stable security definer set search_path to 'public' as $$
-  with k as (select distinct public._invoice_bill_type(i.id) as kind from public.invoices i
+  with k as (select distinct unnest(public._rks_invoice_kinds(i.id)) as kind from public.invoices i
               where i.ff_shipment_id = p_ff and i.type = 'AR' and i.deleted_at is null
                 and ((i.doc_kind = 'Tax Invoice' and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft'))
                   or (i.doc_kind = 'Proforma' and i.made_in_erp and coalesce(i.status, '') not in ('Cancelled', 'Void'))))
@@ -50,6 +56,10 @@ begin
   select f.tenant_id into v_t from public.ff_shipments f where f.id = p_ff;
   if v_t is null or not public._rks_tenant(v_t) then return ''; end if;
   m := public._rks_sales_missing(p_ff);
+  if not 'freight' = any (m) and not exists (select 1 from public.invoices i where i.ff_shipment_id = p_ff and i.type = 'AR' and i.deleted_at is null and public._invoice_bill_type(i.id) = 'freight'
+        and ((i.doc_kind = 'Tax Invoice' and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft')) or (i.doc_kind = 'Proforma' and i.made_in_erp and coalesce(i.status, '') not in ('Cancelled', 'Void')))) then
+    if 'local' = any (m) then m := m || 'freight'::text; else v := v || 'There is no freight invoice, because the HBL says Prepaid.'::text; end if;
+  end if;
   if m @> array['freight', 'local'] then v := v || 'No invoice is raised on this booking yet.'::text;
   elsif 'freight' = any (m) then v := v || 'The freight invoice is not made yet.'::text;
   elsif 'local' = any (m) then v := v || 'The local invoice is not made yet.'::text; end if;
@@ -106,7 +116,7 @@ $b$],
     array['public.tick_ff_step(uuid,uuid,date,text)', $a$      if st.name ilike '%invoice raised%' and not v_inv and$a$, $b$      -- 3321: on RKS the issued invoice has to be of this step's own kind (freight or local)
       if v_inv and public.is_rks_tenant(s.tenant_id) and public._cust_step_kind(st.code) is not null then
         v_inv := exists (select 1 from public.invoices i where i.ff_shipment_id = p_ff and i.tenant_id = s.tenant_id and i.doc_kind = 'Tax Invoice' and i.locked_at is not null and i.deleted_at is null
-                           and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft') and public._invoice_bill_type(i.id) = public._cust_step_kind(st.code));
+                           and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft') and public._cust_step_kind(st.code) = any (public._rks_invoice_kinds(i.id)));
       end if;
       if st.name ilike '%invoice raised%' and not v_inv and$b$]
   ] loop

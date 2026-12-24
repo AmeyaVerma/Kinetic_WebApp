@@ -3,6 +3,7 @@ do $x$
 declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
+    array['public.voyage_dates_to_bookings()', $b$and deleted_at is null and not coalesce(lc_closed, false) and not public.ff_booking_locked(id)$b$, $a$and deleted_at is null and not coalesce(lc_closed, false)$a$],
     array['public.request_booking_close(uuid,text)', $b$  if public.is_rks_tenant(s.tenant_id) and length(trim(coalesce(p_note, ''))) < 3 then -- 3322
     b := public._rks_close_notes(p_ff);
     if array_length(b, 1) > 0 then raise exception 'Before closing: %. Write a note to close it anyway.', array_to_string(b, '; ') using errcode = 'restrict_violation'; end if;

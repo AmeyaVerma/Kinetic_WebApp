@@ -11,7 +11,7 @@ begin
     array['public.tick_ff_step(uuid,uuid,date,text)', $b$      -- 3321: on RKS the issued invoice has to be of this step's own kind (freight or local)
       if v_inv and public.is_rks_tenant(s.tenant_id) and public._cust_step_kind(st.code) is not null then
         v_inv := exists (select 1 from public.invoices i where i.ff_shipment_id = p_ff and i.tenant_id = s.tenant_id and i.doc_kind = 'Tax Invoice' and i.locked_at is not null and i.deleted_at is null
-                           and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft') and public._invoice_bill_type(i.id) = public._cust_step_kind(st.code));
+                           and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft') and public._cust_step_kind(st.code) = any (public._rks_invoice_kinds(i.id)));
       end if;
       if st.name ilike '%invoice raised%' and not v_inv and$b$, $a$      if st.name ilike '%invoice raised%' and not v_inv and$a$],
     array['public.override_release(uuid,uuid,text)', $b$  if p_ff is not null and public.is_rks_tenant(public.auth_tenant_id()) then -- 3321: one place to release
@@ -58,4 +58,5 @@ begin
 end $function$;
 drop function if exists public._rks_do_credits_waiting(uuid);
 drop function if exists public._rks_sales_missing(uuid);
+drop function if exists public._rks_invoice_kinds(uuid);
 -- the table do_credit_yes stays, so no Admin's yes is lost (nothing reads it any more)
