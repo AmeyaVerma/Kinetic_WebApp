@@ -4,9 +4,11 @@ import { ChevronRight, Sun } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
 import { useWeeklyReader } from '../../lib/weeklyCheck'
-import { MORNING_PATH, stateLine, useMorning } from '../../lib/morning'
+import { MORNING_PATH, stateLine, useMorning, useMorningFresh } from '../../lib/morning'
 
-let known: string | null = null // the reader, once the database has said so: the button is there at once the next time the box opens
+// the reader, once the database has said so: from then on the button is there at once, also without signal. Only a hint for drawing; the database decides what is read.
+const KEY = 'rks.morning.reader'
+const hint = (v?: string | null): string | null => { try { if (v !== undefined) { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY) } return localStorage.getItem(KEY) } catch { return null } }
 
 /**
  * "Morning summary" at the top of the reader's own to-do box and My page (M1). Always there, never ticked off: it opens today's list.
@@ -16,10 +18,10 @@ export function MorningButton({ card = false, onOpen }: { card?: boolean; onOpen
   const me = useAuthStore((s) => s.session?.user.id ?? null)
   const rks = useCompanyKind() === 'rks'
   const reader = useWeeklyReader()
-  const { report, rows, status, load } = useMorning()
-  if (reader && me) known = me
-  const show = rks && !!me && (reader || (reader === null && known === me))
-  useEffect(() => { if (reader) void load() }, [reader, load])
+  const { report, rows, status } = useMorning()
+  useEffect(() => { if (reader && me) hint(me); else if (reader === false && rks && me && hint() === me && !useAuthStore.getState().previewAs && !useAuthStore.getState().viewAsRole) hint(null) }, [reader, me, rks])
+  const show = rks && !!me && (reader || (reader === null && hint() === me))
+  useMorningFresh(!!reader)
   if (!show) return null
   const open = rows.filter((r) => r.state === 'open')
   const line = status === 'idle' ? 'Reading…' : status === 'error' && !report ? 'Could not be read. Open it to try again' : stateLine(report, open.length, open.filter((r) => r.is_today).length)

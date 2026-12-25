@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { byUrgency, clock, dayText, notToday, stateLine } from '../../src/lib/morning'
+import { byUrgency, clock, dayText, notToday, refreshText, stateLine } from '../../src/lib/morning'
 
 const rep = { for_day: '2026-12-25', made_at: '2026-12-25T02:28:00Z', checked_at: '2026-12-25T02:28:00Z', status: 'done' }
 // the line under the button
@@ -22,6 +22,10 @@ assert.equal(notToday('2026-12-25', new Date('2026-12-25T02:28:00Z')), '')
 assert.match(notToday('2026-12-25', new Date('2026-12-26T01:30:00Z')), /^This is the summary of Friday, 25 Dec\. Today's comes at 8:00 AM\./)
 assert.match(notToday('2026-12-26', new Date('2026-12-27T06:00:00Z')), /Saturday, 26 Dec\. There is none on a Sunday\./)
 assert.match(notToday('2026-12-25', new Date('2026-12-26T06:00:00Z')), /was not made/)
+
+// after a Refresh
+assert.equal(refreshText(new Set(['a', 'b']), new Set(['b', 'a'])), 'Checked again. Nothing has changed.')
+assert.equal(refreshText(new Set(['a', 'b', 'c']), new Set(['c', 'd'])), 'Checked again. 2 done or changed, 1 new.')
 
 // urgent first, then the line that has stood longer
 const r = (o) => ({ sort: 1100, first_seen: '2026-12-25', ref: 'B', ...o })

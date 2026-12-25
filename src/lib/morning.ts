@@ -2,6 +2,7 @@
  * The morning summary of RKS (M1, SQL 3440 and 3441). The database makes it Monday to Saturday just before 8:00 AM, for one reader; the same person
  * and the same tables as the weekly check. For everyone else every read comes back empty and Refresh is refused by the database.
  */
+import { useEffect } from 'react'
 import { create } from 'zustand'
 import { supabase } from './supabaseClient'
 import { istDay } from './dates'
@@ -53,6 +54,12 @@ export function dayText(firstSeen: string, forDay: string): string {
 /** Most urgent first: the database's order, then the older line, then the number. */
 export const byUrgency = (a: MorningRow, b: MorningRow) => a.sort - b.sort || a.first_seen.localeCompare(b.first_seen) || (a.ref ?? '').localeCompare(b.ref ?? '')
 
+/** What a Refresh found. A line also leaves when its date moved, so it says "done or changed". */
+export function refreshText(before: Set<string>, live: Set<string>): string {
+  const gone = [...before].filter((k) => !live.has(k)).length, fresh = [...live].filter((k) => !before.has(k)).length
+  return gone + fresh === 0 ? 'Checked again. Nothing has changed.' : `Checked again. ${[gone ? `${gone} done or changed` : '', fresh ? `${fresh} new` : ''].filter(Boolean).join(', ')}.`
+}
+
 /** Why the page does not show today's yet. Empty when it does. */
 export function notToday(forDay: string, now = new Date()): string {
   const today = istDay(now)
@@ -87,6 +94,19 @@ export const useMorning = create<MorningState>((set, get) => ({
     void supabase.rpc('rks_morning_opened', { p_report: rep.id })
   },
 }))
+
+/** Reads the summary, and again whenever the person comes back to the app: a phone keeps yesterday's page open overnight. */
+export function useMorningFresh(on: boolean): void {
+  const load = useMorning((s) => s.load)
+  useEffect(() => {
+    if (!on) return
+    void load()
+    const again = () => { if (document.visibilityState === 'visible') void load() }
+    const t = window.setInterval(again, 300000)
+    document.addEventListener('visibilitychange', again)
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', again) }
+  }, [on, load])
+}
 
 export async function listMorningFine(): Promise<MorningFine[]> {
   const { data, error } = await supabase.from('rks_check_fine').select('id, item_key, title, ref, what, said_at').is('undone_at', null).order('said_at', { ascending: false }).limit(500)

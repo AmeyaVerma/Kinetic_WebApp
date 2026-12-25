@@ -104,8 +104,15 @@ export function useWeeklyReader(): boolean | null {
     setIs(null)
     if (!me || !rks) { setIs(false); return }
     let live = true
-    void supabase.from('rks_check_settings').select('recipient').limit(1).then(({ data }) => { if (live) setIs(((data as { recipient: string }[] | null) ?? []).some((r) => r.recipient === me)) })
-    return () => { live = false }
+    let again: number | undefined
+    // a read that failed (no signal) is asked again, and is never taken for a no
+    const ask = () => void supabase.from('rks_check_settings').select('recipient').limit(1).then(({ data, error }) => {
+      if (!live) return
+      if (error) again = window.setTimeout(ask, 5000)
+      else setIs(((data as { recipient: string }[] | null) ?? []).some((r) => r.recipient === me))
+    })
+    ask()
+    return () => { live = false; window.clearTimeout(again) }
   }, [me, rks])
   return preview ? false : is
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { Lock, RefreshCw } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -12,7 +12,7 @@ import { Loading } from '../../components/ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { useWeeklyReader } from '../../lib/weeklyCheck'
-import { DEPTS, clock, dayText, listMorningFine, notToday, shortDay, useMorning, weekday, type MorningFine, type MorningRow } from '../../lib/morning'
+import { DEPTS, clock, dayText, listMorningFine, notToday, refreshText, shortDay, useMorning, useMorningFresh, weekday, type MorningFine, type MorningRow } from '../../lib/morning'
 
 const TONE: Record<string, ChipVariant> = { red: 'hold', amber: 'customs', blue: 'transit', green: 'delivered', grey: 'booked' }
 const deptId = (name: string) => `morning-${name.split(' ')[0].toLowerCase()}`
@@ -30,9 +30,10 @@ function Summary() {
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const readFine = useCallback(() => listMorningFine().then(setFine, () => undefined), [])
-  useEffect(() => { void load(); void readFine() }, [load, readFine])
+  useMorningFresh(true)
+  useEffect(() => { void readFine() }, [readFine])
   // the red dot on the to-do button goes when the page has shown it
-  useEffect(() => { if (status === 'ready') opened() }, [status, report?.id, opened])
+  useEffect(() => { if (status === 'ready') opened() }, [status, report?.id, report?.opened_at, opened])
 
   const open = useMemo(() => rows.filter((r) => r.state === 'open'), [rows])
   const done = rows.filter((r) => r.state === 'fixed')
@@ -46,11 +47,13 @@ function Summary() {
       await load()
       const now = useMorning.getState()
       const live = new Set(now.rows.filter((r) => r.state === 'open').map((r) => r.item_key))
-      const gone = [...before].filter((k) => !live.has(k)).length, fresh = [...live].filter((k) => !before.has(k)).length
-      setMsg({ text: day !== now.report?.for_day ? 'Today\'s summary is made.' : gone + fresh === 0 ? 'Checked again. Nothing has changed.' : `Checked again. ${[gone ? `${gone} done` : '', fresh ? `${fresh} new` : ''].filter(Boolean).join(', ')}.` })
+      setMsg({ text: day !== now.report?.for_day ? 'Today\'s summary is made.' : refreshText(before, live) })
     }
     setBusy(false)
   }
+  // the very first time there is nothing to show yet: make it now instead of an empty page
+  const first = useRef(false)
+  useEffect(() => { if (status === 'ready' && !report && !first.current) { first.current = true; void refresh() } })
   const sayFine = async (r: MorningRow) => {
     setMsg(null)
     const { error } = await supabase.rpc('rks_check_say_fine', { p_row: r.id })
@@ -65,7 +68,7 @@ function Summary() {
     await Promise.all([load(), readFine()])
   }
 
-  if (status === 'idle') return <Loading rows={8} />
+  if (status === 'idle' || (!report && busy)) return <Loading rows={8} />
   const failed = report?.status === 'failed'
   const late = report ? notToday(report.for_day) : ''
   const approvalsClear = !!report && !rows.some((r) => r.rule === 'm_approve' && r.state !== 'fixed') && !/Proformas waiting/.test(report.health ?? '')
@@ -98,8 +101,8 @@ function Summary() {
                 ))}
               </div>
             )}
-            <Done title="Done since the morning" rows={done.filter((r) => !r.done_before)} />
-            <Done title="Done since the last summary" rows={done.filter((r) => r.done_before)} />
+            <Done title="Done or changed since the morning" rows={done.filter((r) => !r.done_before)} />
+            <Done title="Done or changed since the last summary" rows={done.filter((r) => r.done_before)} />
             {fine.length > 0 && (
               <Fold title="Marked as fine" n={fine.length}>
                 {fine.map((f) => (

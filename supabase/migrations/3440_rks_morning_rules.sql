@@ -27,9 +27,9 @@ language sql stable security definer set search_path to 'public' as $$
     from public._rks_chk_open(p_tenant, p_day) o join public.ff_shipments s on s.id = o.id
     left join lateral (select string_agg(g.k || 'X' || g.z, ', ' order by g.z) boxes from (select count(*) k, left(btrim(x.size_type), 2) z from public.ff_containers x where x.ff_shipment_id = o.id group by 2) g where g.z ~ '^[0-9]{2}$') c on true
 $$;
--- steps ticked on a booking. "Not needed" counts as done.
-create or replace function public._rks_mng_steps(p_tenant uuid) returns table(id uuid, code text, day date) language sql stable security definer set search_path to 'public' as $$
-  select t.ff_shipment_id, l.code, max(t.done_on) from public.ff_lifecycle_ticks t join public.lifecycle_steps l on l.id = t.step_id and l.tenant_id = p_tenant
+-- steps ticked on a booking. "Not needed" (skipped) means nothing is left to do, not that the paper came or that the agent holds it.
+create or replace function public._rks_mng_steps(p_tenant uuid) returns table(id uuid, code text, day date, skipped boolean) language sql stable security definer set search_path to 'public' as $$
+  select t.ff_shipment_id, l.code, max(t.done_on), bool_and(coalesce(t.skipped, false)) from public.ff_lifecycle_ticks t join public.lifecycle_steps l on l.id = t.step_id and l.tenant_id = p_tenant
    where t.unticked_at is null and l.code in ('imp_job_order', 'imp_odex_filing', 'imp_obl_received', 'imp_agent_hold', 'imp_do_received', 'imp_do_release_cha', 'exp_si', 'exp_vgm', 'exp_gate_in') group by 1, 2
 $$;
 
@@ -40,7 +40,7 @@ language sql stable security definer set search_path to 'public' as $$
   with b as materialized (select * from public._rks_mng_bookings(p_tenant, p_day)),
   c as materialized (select x.ff_shipment_id id, count(*) n, count(x.empty_dropoff_on) back, count(*) filter (where x.port_out_on is not null and x.fpod_in_on is null and x.empty_dropoff_on is null) moving,
                             max(x.port_out_on) filter (where x.fpod_in_on is null) left_on, count(*) filter (where x.discharged_on is null) no_in
-                       from public.ff_containers x join public.ff_shipments s on s.id = x.ff_shipment_id where s.tenant_id = p_tenant and s.deleted_at is null and s.closed_at is null group by 1)
+                       from public.ff_containers x join public.ff_shipments s on s.id = x.ff_shipment_id where s.tenant_id = p_tenant and s.deleted_at is null group by 1)
   -- last free day: from 5 days before, until every container is back. A booking on hold stays here, because the line keeps counting.
   select 'm_free_end', 'm_free_end:' || r.ff_id || ':' || r.day, case when r.left_days < 0 then 'late' when r.left_days = 0 then 'today' else 'soon' end, r.ff_id, r.ref,
          concat_ws(', ', coalesce(b.boxes, public._rks_mng_n(c.n, 'container')), regexp_replace(btrim(r.customer), '\s+', ' ', 'g'), nullif(r.line, '')) || ': ' || public._rks_mng_n(r.n, 'container') || case when r.n = 1 then ' is' else ' are' end || ' still out'
@@ -50,9 +50,9 @@ language sql stable security definer set search_path to 'public' as $$
          case when r.left_days <= 0 then 'red' else 'amber' end, r.left_days <= 0, 100 + greatest(r.left_days, -99), '/mnr-tracking/' || r.ff_id
     from public._return_due(p_tenant, 5) r join c on c.id = r.ff_id left join b on b.id = r.ff_id
   union all
-  select 'm_free_days', 'free_days:' || z.ff_id, '', z.ff_id, z.ref, concat_ws(', ', b.boxes, b.customer, b.line) || ': ' || public._rks_mng_n(z.n, 'container') || case when z.n = 1 then ' is' else ' are' end || ' here since ' || public._rks_mng_day(z.since, p_day) || ' and free days are not set',
+  select 'm_free_days', 'free_days:' || z.ff_id, '', z.ff_id, z.ref, concat_ws(', ', b.boxes, coalesce(b.customer, regexp_replace(btrim(z.customer), '\s+', ' ', 'g')), b.line) || ': ' || public._rks_mng_n(z.n, 'container') || case when z.n = 1 then ' is' else ' are' end || ' here since ' || public._rks_mng_day(z.since, p_day) || ' and free days are not set',
          'The last day cannot be counted until they are typed or the DO comes.', 'No free days', 'red', false, 101, '/freight/' || z.ff_id || '?tab=shipment'
-    from public._free_days_not_set(p_tenant) z join b on b.id = z.ff_id
+    from public._free_days_not_set(p_tenant) z left join b on b.id = z.ff_id
   union all
   select 'm_icd_in', 'm_icd_in:' || b.id, c.moving::text, b.id, b.ref, concat_ws(', ', b.boxes, b.customer, b.line) || ': ' || c.moving || ' of ' || public._rks_mng_n(c.n, 'container') || case when c.moving = 1 then ' is' else ' are' end || ' not in at ' || b.onward,
          case when c.moving = 1 then 'Left' else 'Last left' end || ' the port on ' || public._rks_mng_day(c.left_on, p_day) || '.', 'To check', 'grey', false, 200, '/mnr-tracking/' || b.id
@@ -71,7 +71,7 @@ language sql stable security definer set search_path to 'public' as $$
   b as materialized (
     select x.*, concat_ws(', ', x.boxes, x.customer, x.line) head, coalesce(x.arrived_on, case when x.eta < p_day then x.eta end) here,
            exists (select 1 from k where k.id = x.id and k.code = 'imp_do_received') or exists (select 1 from public.ff_doc_files f where f.ff_shipment_id = x.id and f.slot = 'DO' and f.deleted_at is null and f.prev_use_id is null) do_in,
-           exists (select 1 from k where k.id = x.id and k.code = 'imp_obl_received') bl_in, exists (select 1 from k where k.id = x.id and k.code = 'imp_agent_hold') agent_hold,
+           exists (select 1 from k where k.id = x.id and k.code = 'imp_obl_received') bl_in, exists (select 1 from k where k.id = x.id and k.code = 'imp_obl_received' and k.skipped) bl_skip, exists (select 1 from k where k.id = x.id and k.code = 'imp_agent_hold' and not k.skipped) agent_hold,
            array_remove(array[case when not exists (select 1 from k where k.id = x.id and k.code = 'imp_odex_filing') then 'not filed on Odex' end,
              -- an ICD booking needs no job order
              case when x.onward is null and not exists (select 1 from k where k.id = x.id and k.code = 'imp_job_order') then 'job order not sent' end], null) undone
@@ -87,12 +87,12 @@ language sql stable security definer set search_path to 'public' as $$
          'Waiting', 'amber', false, 110, '/freight/' || d.id || '?tab=invoicing' from d left join owed o on o.id = d.id where d.do_in and d.why <> ''
   union all
   select 'm_do_none', 'm_do_none:' || d.id, '', d.id, d.ref, d.head || ': ' || case when d.arrived_on is not null then 'arrived ' else 'ETA was ' end || public._rks_mng_day(d.here, p_day)
-           || case when d.agent_hold then ', on hold by the agent, no DO received' when not d.bl_in then ', no release BL and no DO received' else ', release BL is here, no DO received' end,
+           || case when d.agent_hold then ', on hold by the agent, no DO received' when not d.bl_in then ', no release BL and no DO received' when d.bl_skip then ', no DO received' else ', release BL is here, no DO received' end,
          nullif(concat_ws(' ', nullif(d.why, ''), case when d.gone > 0 then public._rks_mng_n(d.gone, 'container') || case when d.gone = 1 then ' has' else ' have' end || ' already gone out.' end), ''),
-         case when d.here = p_day then 'Today' else public._rks_mng_n(p_day - d.here, 'day') end, case when d.here <= p_day - 3 then 'red' else 'amber' end, false, 200 - least(p_day - d.here, 80), '/freight/' || d.id || '?tab=lifecycle' from d where not d.do_in and d.here is not null
+         case when d.here = p_day then 'Today' else public._rks_mng_n(p_day - d.here, 'day') end, case when d.here <= p_day - 3 then 'red' else 'amber' end, d.here = p_day, 200 - least(p_day - d.here, 80), '/freight/' || d.id || '?tab=lifecycle' from d where not d.do_in and d.here is not null
   union all
   select 'm_file', 'm_file:' || b.id, array_to_string(b.undone, ','), b.id, b.ref, b.head || ': arrives ' || coalesce(b.pod || ' ', '') || public._rks_mng_day(b.eta, p_day) || ', ' || public._rks_mng_and(b.undone), null,
-         case b.eta - p_day when 0 then 'Today' when 1 then 'Tomorrow' else b.eta - p_day || ' days' end, case when b.eta - p_day <= 3 then 'red' else 'amber' end, false, 300 + b.eta - p_day, '/freight/' || b.id || '?tab=lifecycle'
+         case b.eta - p_day when 0 then 'Today' when 1 then 'Tomorrow' else b.eta - p_day || ' days' end, case when b.eta - p_day <= 3 then 'red' else 'amber' end, b.eta = p_day, 300 + b.eta - p_day, '/freight/' || b.id || '?tab=lifecycle'
     from b where b.arrived_on is null and b.eta between p_day and p_day + 14 and cardinality(b.undone) > 0
 $$;
 
@@ -139,15 +139,17 @@ language sql stable security definer set search_path to 'public' as $$
   i as materialized (
     select v.id, coalesce(nullif(v.erp_ref, ''), v.invoice_no) no, v.doc_kind, v.ff_shipment_id, v.invoice_date, public.rks_ist_date(v.created_at) made, coalesce(nullif(regexp_replace(btrim(v.party_name), '\s+', ' ', 'g'), ''), 'No customer') party,
            coalesce(v.grand_total, v.total_inr, 0) total, v.currency, a.back, coalesce(a.live, false) live, coalesce(a.yes, false) yes, 'For ' || s.ref || case when b.here is not null then case when b.arrived_on is not null then ', arrived ' else ', ETA was ' end || public._rks_mng_day(b.here, p_day)
-             when b.btype = 'Import' and b.eta is not null then ', arrives ' || public._rks_mng_day(b.eta, p_day) else '' end || '.' booking, b.here
+             when b.btype = 'Import' and b.eta is not null then ', arrives ' || public._rks_mng_day(b.eta, p_day)
+             when s.on_hold then case when s.hold_reason ~* '^cancelled by customer' then ', cancelled by the customer' else ', on hold' end else '' end || '.' booking, b.here
       from public.invoices v left join public.ff_shipments s on s.id = v.ff_shipment_id left join b on b.id = v.ff_shipment_id
       left join lateral (select max(public.rks_ist_date(coalesce(x.closed_at, x.sent_at))) back, bool_or(x.status in ('Waiting', 'Approved')) live, bool_or(x.status = 'Approved') yes from public.rks_invoice_approvals x where x.invoice_id = v.id) a on true
      where v.tenant_id = p_tenant and v.type = 'AR' and v.made_in_erp and v.deleted_at is null and v.cancelled_at is null and not coalesce(v.is_test, false) and v.doc_kind in ('Proforma', 'Tax Invoice') and coalesce(v.status, '') not in ('Cancelled', 'Void')),
   st as (select coalesce((select x.bank_from from public.rks_check_settings x where x.tenant_id = p_tenant), p_day) d),
+  pay as materialized (select * from public._rks_payable(p_tenant) q where q.due_date <= p_day + 3),
   bank as materialized (select t.*, public._bank_txn_left(p_tenant, t.txn_id) lft, left(upper(regexp_replace(coalesce(t.description, ''), '\s', '', 'g')), 30) said from public.zoho_bank_txns t cross join st where t.tenant_id = p_tenant and t.removed_at is null and t.direction = 'in' and t.date >= st.d - 7 and t.date <= p_day)
   -- money that came in and stands on no invoice. The second copy of one receipt is left out (the weekly check says it).
   select 'm_bank', 'bank_not_tied:' || ':' || t.txn_id, t.lft::text, null::uuid, coalesce(nullif(btrim(t.payee), ''), 'Bank line'), case when t.lft < t.amount then public._rks_chk_money(t.lft, t.currency) || ' of the ' else '' end || public._rks_chk_money(t.amount, t.currency) || ' that came in on ' || public._rks_mng_day(t.date, p_day) || ' is not matched',
-         (select string_agg(o.doc_no, ' and ' order by o.doc_no) || ' for the same amount is open.' from owed o where abs(o.balance - t.lft) <= 1), public._rks_mng_n(p_day - t.date, 'day'), case when t.date <= p_day - 2 then 'red' else 'amber' end, false, 100, '/finance/bank'
+         (select string_agg(o.doc_no, ' and ' order by o.doc_no) || ' for the same amount is open.' from owed o where abs(o.balance - t.lft) <= 1), public._rks_mng_n(p_day - t.date, 'day'), case when t.date <= p_day - 2 then 'red' else 'amber' end, false, 100, '/finance/bank?line=' || t.txn_id
     from bank t cross join st where t.date >= st.d and t.date < p_day and t.lft >= 1
      and not exists (select 1 from bank a where a.account_id = t.account_id and a.amount = t.amount and a.txn_id <> t.txn_id and t.date between a.date and a.date + 5 and a.said = t.said and t.description ~ '[0-9]{3}' and (t.date > a.date or t.txn_id > a.txn_id))
   union all
@@ -167,16 +169,21 @@ language sql stable security definer set search_path to 'public' as $$
          case when i.doc_kind = 'Tax Invoice' and p_day > i.invoice_date then public._rks_mng_n(p_day - i.invoice_date, 'day') else 'To collect' end, case when i.here is not null then 'red' else 'amber' end, false, case when i.here is not null then 150 else 160 end, '/accounts?invoice=' || i.id
     from i join owed o on o.doc_id = i.id::text where i.doc_kind = 'Tax Invoice' or i.yes
   union all
-  -- the vendors' own bills, the same list Finance shows
+  -- the vendors' own bills in Zoho, the same list and figures as Payables. The largest overdue first.
   select 'm_pay', 'm_pay:' || v.vendor, v.late_n || '/' || v.late || '/' || v.soon_n, null, v.vendor,
          case when v.late_n > 0 then public._rks_mng_n(v.late_n, 'bill') || ', ' || public._rks_chk_money(v.late) || case when v.late_n = 1 then ', was due on ' else ', were due ' || case when v.d1 = v.d2 then 'on ' else 'from ' || public._rks_mng_day(v.d1, p_day) || ' to ' end end || public._rks_mng_day(v.d2, p_day)
               else public._rks_mng_n(v.soon_n, 'bill') || ', ' || public._rks_chk_money(v.soon) || case when v.soon_n = 1 then ', is' else ', are' end || ' due by ' || public._rks_mng_day(v.d3, p_day) end,
-         nullif(concat_ws(' ', case when v.late_n > 0 and v.soon_n > 0 then v.soon_n || ' more, ' || public._rks_chk_money(v.soon) || ', due by ' || public._rks_mng_day(v.d3, p_day) || '.' end, case when v.unread > 0 then case when v.unread = v.late_n + v.soon_n then 'Not in Zoho yet.' else v.unread || ' not in Zoho yet.' end end), ''),
-         'To pay', case when v.late_n > 0 then 'red' else 'amber' end, v.due_now, case when v.late_n > 0 then 170 else 180 end,
-         '/finance/payables' || case when v.unread < v.late_n + v.soon_n then '?party=' || replace(replace(replace(replace(replace(v.raw, '%', '%25'), '&', '%26'), '+', '%2B'), '#', '%23'), ' ', '%20') else '' end
-    from (select regexp_replace(btrim(p.vendor), '\s+', ' ', 'g') vendor, min(p.vendor) filter (where p.src = 'zoho') raw, count(*) filter (where p.due_date < p_day) late_n, sum(p.inr) filter (where p.due_date < p_day) late, min(p.due_date) filter (where p.due_date < p_day) d1, max(p.due_date) filter (where p.due_date < p_day) d2,
-                 count(*) filter (where p.due_date >= p_day) soon_n, sum(p.inr) filter (where p.due_date >= p_day) soon, max(p.due_date) filter (where p.due_date >= p_day) d3, coalesce(bool_or(p.due_date = p_day), false) due_now, count(*) filter (where p.src = 'erp') unread
-            from public._rks_payable(p_tenant) p where p.due_date <= p_day + 3 group by 1) v
+         case when v.late_n > 0 and v.soon_n > 0 then v.soon_n || ' more, ' || public._rks_chk_money(v.soon) || ', due by ' || public._rks_mng_day(v.d3, p_day) || '.' end,
+         'To pay', case when v.late_n > 0 then 'red' else 'amber' end, v.due_now, (case when v.late_n > 0 then 200 else 600 end + least(row_number() over (partition by v.late_n > 0 order by coalesce(v.late, v.soon) desc), 300))::int,
+         '/finance/payables?party=' || replace(replace(replace(replace(replace(v.raw, '%', '%25'), '&', '%26'), '+', '%2B'), '#', '%23'), ' ', '%20')
+    from (select regexp_replace(btrim(p.vendor), '\s+', ' ', 'g') vendor, min(p.vendor) raw, count(*) filter (where p.due_date < p_day) late_n, sum(p.inr) filter (where p.due_date < p_day) late, min(p.due_date) filter (where p.due_date < p_day) d1, max(p.due_date) filter (where p.due_date < p_day) d2,
+                 count(*) filter (where p.due_date >= p_day) soon_n, sum(p.inr) filter (where p.due_date >= p_day) soon, max(p.due_date) filter (where p.due_date >= p_day) d3, coalesce(bool_or(p.due_date = p_day), false) due_now
+            from pay p where p.src = 'zoho' group by 1) v
+  union all
+  -- a line's invoice that stands only on the booking: Payables does not show it, so the line opens the booking
+  select 'm_pay', 'm_pay:doc:' || p.doc_id, p.inr::text, p.ff_shipment_id, coalesce(s.ref, 'No booking'), regexp_replace(btrim(p.vendor), '\s+', ' ', 'g') || ' invoice ' || coalesce(p.doc_no || ', ', '') || public._rks_chk_money(p.inr) || case when p.due_date < p_day then ', was due on ' else ', is due on ' end || public._rks_mng_day(p.due_date, p_day),
+         case when s.id is null then 'It is not in Zoho yet.' else 'It is on the booking, not in Zoho yet.' end, 'To pay', case when p.due_date < p_day then 'red' else 'amber' end, p.due_date = p_day, 550, coalesce('/freight/' || s.id || '?tab=invoicing', '/accounts')
+    from pay p left join public.ff_shipments s on s.id = p.ff_shipment_id where p.src = 'erp'
 $$;
 
 -- Rates and approvals (the summary has one reader) ----------------------------------------------------------------------------------------------------------
@@ -196,7 +203,7 @@ language sql stable security definer set search_path to 'public' as $$
   -- from 3 days before sailing until 3 days after it (later ones stand on the weekly check)
   select 'm_rates', 'm_rates:' || b.id, array_to_string(m.k, ','), b.id, b.ref, b.customer || ' ' || case b.etd - p_day when 0 then 'sails today' when 1 then 'sails tomorrow' else case when b.etd > p_day then 'sails ' else 'sailed ' end || public._rks_mng_day(b.etd, p_day) end || ', '
            || public._rks_mng_and(m.k) || case when cardinality(m.k) = 1 then ' is' else ' are' end || ' not entered', null,
-         case b.etd - p_day when 0 then 'Today' when 1 then 'Tomorrow' else case when b.etd > p_day then b.etd - p_day || ' days' else 'Sailed' end end, case when b.etd - p_day < 2 then 'red' else 'amber' end, false, case when b.etd >= p_day then 100 + b.etd - p_day else 110 end, '/freight/' || b.id || '?tab=rates'
+         case b.etd - p_day when 0 then 'Sails today' when 1 then 'Tomorrow' else case when b.etd > p_day then b.etd - p_day || ' days' else 'Sailed' end end, case when b.etd - p_day < 2 then 'red' else 'amber' end, b.etd = p_day, case when b.etd >= p_day then 100 + b.etd - p_day else 110 end, '/freight/' || b.id || '?tab=rates'
     from public._rks_mng_bookings(p_tenant, p_day) b
     left join lateral (select count(*) n, bool_and(coalesce(x.sell_rate, 0) > 0) sell, bool_and(coalesce(x.buy_rate, 0) > 0) buy from public.ff_agent_rates x where x.ff_shipment_id = b.id) r on true
     cross join lateral (select array_remove(array[case when r.n = 0 or not r.sell then 'sell' end, case when r.n = 0 or not r.buy then 'buy' end, case when b.terms is null then 'Collect or Prepaid' end], null) k) m
