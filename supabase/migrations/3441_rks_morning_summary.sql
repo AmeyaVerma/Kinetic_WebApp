@@ -27,7 +27,7 @@ end $$;
 
 -- makes the day's report, or checks it again. p_morning = the timed job: from here on "done" means done since this moment.
 create or replace function public._rks_morning_make(p_tenant uuid, p_day date, p_morning boolean) returns uuid language plpgsql security definer set search_path to 'public' as $$
-declare v_id uuid; v_user uuid; v_prev uuid; v_new boolean := false; v_bad text[]; f jsonb; g jsonb;
+declare v_id uuid; v_user uuid; v_prev uuid; v_new boolean := false; v_bad text[]; f jsonb; g jsonb; v_past text[];
 begin
   select s.recipient into v_user from public.rks_check_settings s where s.tenant_id = p_tenant;
   if v_user is null or not public.is_rks_tenant(p_tenant) then return null; end if;
@@ -60,13 +60,15 @@ begin
     from jsonb_populate_recordset(null::public.rks_check_rows, g) m where m.state = 'open' and not exists (select 1 from public.rks_check_rows w where w.report_id = v_id and w.item_key = m.item_key);
   -- open here a moment ago and no longer true: done. A department that could not be checked says nothing, so its lines stay open.
   update public.rks_check_rows w set state = 'fixed', done_at = now() where w.report_id = v_id and w.state = 'open' and w.rule <> all (v_bad) and not exists (select 1 from jsonb_populate_recordset(null::public.rks_check_rows, g) m where m.item_key = w.item_key);
-  -- the last summary's open lines that are gone this morning are said once
-  if v_new then
+  -- the last summary's open lines that are gone this morning are said once. A line that only fell out of a rule's days (it would still stand on that day) is not done, so it is not called done.
+  if v_new and v_prev is not null then
+    select coalesce(array_agg(x.item_key) filter (where x.failed is null), '{}') into v_past from public._rks_morning_facts(p_tenant, (select r.for_day from public.rks_check_reports r where r.id = v_prev)) x;
     insert into public.rks_check_rows (report_id, tenant_id, for_user, state, rule, grp, dept, who, title, fix, sort, item_key, mark, item, ref, what, note, tag, tone, is_today, link, first_seen, done_at, done_before)
     select v_id, p_tenant, v_user, case when p.rule = any (v_bad) then 'open' else 'fixed' end, p.rule, p.grp, p.dept, p.who, p.title, p.fix, p.sort, p.item_key, p.mark, p.item, p.ref, p.what, p.note, p.tag, p.tone, false, p.link, p.first_seen,
            case when p.rule = any (v_bad) then null else now() end, p.rule <> all (v_bad)
       from public.rks_check_rows p join public.rks_check_rules q on q.code = p.rule and q.active and 'morning' = any (q.reports) and not q.one_week
-     where p.report_id = v_prev and p.state = 'open' and not exists (select 1 from jsonb_populate_recordset(null::public.rks_check_rows, g) m where m.item_key = p.item_key);
+     where p.report_id = v_prev and p.state = 'open' and not exists (select 1 from jsonb_populate_recordset(null::public.rks_check_rows, g) m where m.item_key = p.item_key)
+       and (p.rule = any (v_bad) or p.item_key <> all (v_past));
   end if;
   update public.rks_check_reports set checked_at = now(), missing = (select count(*) from public.rks_check_rows where report_id = v_id and state = 'open'), to_correct = 0,
          health = (select 'Could not be checked: ' || string_agg(q.title, ', ' order by q.sort) || '.' from public.rks_check_rules q where q.code = any (v_bad)) where id = v_id;

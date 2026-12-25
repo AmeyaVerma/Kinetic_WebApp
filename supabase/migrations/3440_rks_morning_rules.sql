@@ -5,9 +5,9 @@
 --  * What customers owe, what vendors are owed, free days and the DO block come from the functions the screens use, so the figures agree.
 -- Nobody but the database itself can run any of this (3441 adds the one reader). RKS only.
 
--- "22 Dec"; the year is added only for a day more than half a year away
+-- "22 Dec"; the year is added only for a day more than 300 days away
 create or replace function public._rks_mng_day(p date, p_day date) returns text language sql immutable set search_path to 'public' as $$
-  select to_char(p, case when abs(p - p_day) <= 180 then 'FMDD Mon' else 'FMDD Mon YYYY' end)
+  select to_char(p, case when abs(p - p_day) <= 300 then 'FMDD Mon' else 'FMDD Mon YYYY' end)
 $$;
 -- "a, b and c"
 create or replace function public._rks_mng_and(p text[]) returns text language sql immutable set search_path to 'public' as $$
