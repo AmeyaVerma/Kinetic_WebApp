@@ -202,8 +202,9 @@ language sql stable security definer set search_path to 'public' as $$
          || coalesce('. Typed by hand from it: ' || (select string_agg(r.doc_no, ', ' order by r.doc_no) from public._bank_line_receipts(p_tenant, t.txn_id) r where r.by_hand), ''), null, '/finance/bank', t.lft::text
     from bank t cross join st where t.date >= st.bank_from and t.date <= p_day - 2 and t.lft >= 1 and not exists (select 1 from twin w where w.txn2 = t.txn_id)
   union all
-  select 'proforma_not_sent', i.id, '', i.no, coalesce(i.party_name || ', ', '') || public._rks_chk_money(coalesce(i.grand_total, i.total_inr), i.currency) || ', made ' || public._day(public.rks_ist_date(i.created_at)) || ', not sent', null, i.lnk, ''
-    from i where i.deleted_at is null and i.made_in_erp and i.doc_kind = 'Proforma' and i.status = 'Draft' and public.rks_ist_date(i.created_at) <= p_day - 3 and not exists (select 1 from public.rks_invoice_approvals a where a.invoice_id = i.id)
+  select 'proforma_not_sent', i.id, '', i.no, coalesce(i.party_name || ', ', '') || public._rks_chk_money(coalesce(i.grand_total, i.total_inr), i.currency) || ', made ' || public._day(public.rks_ist_date(i.created_at)) || case when a.d is null then ', not sent' else ', came back on ' || public._day(a.d) || ' and was not sent again' end, null, i.lnk, ''
+    from i left join lateral (select max(public.rks_ist_date(coalesce(x.closed_at, x.sent_at))) d, bool_or(x.status in ('Waiting', 'Approved')) live from public.rks_invoice_approvals x where x.invoice_id = i.id) a on true
+   where i.deleted_at is null and i.made_in_erp and i.doc_kind = 'Proforma' and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Paid') and coalesce(a.d, public.rks_ist_date(i.created_at)) <= p_day - 3 and a.live is not true
   union all
   -- the tax invoice is made once the proforma is paid
   select 'tax_invoice_due', i.id, '', i.no, coalesce(i.party_name || ', ', '') || public._rks_chk_money(coalesce(i.grand_total, i.total_inr), i.currency) || ', paid on ' || public._day(x.d), null, i.lnk, ''
@@ -285,7 +286,7 @@ insert into public.rks_check_rules (sort, code, grp, dept, who, title, fix, sour
   (180, 'steps_order', 'correct', 'Bookings', 'Chitra', 'Lifecycle dates out of order', 'Put the real date on the step that was ticked late.', 'public._rks_chk_bookings'),
   (190, 'hold_undecided', 'correct', 'Bookings', 'Chitra', 'On hold, and nobody has decided', 'Pick "Cancelled by customer" or "Number free to reuse", or take it off hold.', 'public._rks_chk_bookings'),
   (200, 'sales_invoice', 'missing', 'Accounts', 'Sudarshan', 'Arrived, customer not invoiced', 'Make the proforma.', 'public._rks_chk_accounts'),
-  (210, 'proforma_not_sent', 'missing', 'Accounts', 'Sudarshan', 'Proforma never sent for approval', 'Send it for approval, or delete it.', 'public._rks_chk_accounts'),
+  (210, 'proforma_not_sent', 'missing', 'Accounts', 'Sudarshan', 'Proforma not sent for approval', 'Send it for approval, or delete it.', 'public._rks_chk_accounts'),
   (215, 'tax_invoice_due', 'missing', 'Accounts', 'Sudarshan', 'Paid, but no tax invoice', 'Make the tax invoice from the proforma.', 'public._rks_chk_accounts'),
   (220, 'bank_not_tied', 'missing', 'Accounts', 'Sudarshan', 'Money received, not matched', 'Match it to its invoices in the bank feed.', 'public._rks_chk_accounts'),
   (230, 'not_in_zoho', 'missing', 'Accounts', 'Sudarshan', 'Not in Zoho', 'Press Link to Zoho.', 'public._rks_chk_accounts'),
