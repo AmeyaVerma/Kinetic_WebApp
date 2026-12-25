@@ -13,10 +13,14 @@ revoke all on public.bl_notice_people from public, anon, authenticated;
 insert into public.bl_notice_people (tenant_id, user_id) values ('1aca8f16-a17c-4a99-96a9-a67302d0a430', '594349ec-eea9-40e1-82c9-3cf75ec36ac2'),
   ('1aca8f16-a17c-4a99-96a9-a67302d0a430', '03fa248f-d9df-4be8-b43b-8e43d22c40e2') on conflict do nothing;
 
+create or replace function public._bl_bell_for(p_tenant uuid, p_user uuid) returns boolean language sql stable security definer set search_path to 'public' as $function$
+  select public.holds_staff(p_user, p_tenant, 'rb.documents.check_bl.use') or exists (select 1 from public.bl_notice_people b where b.tenant_id = p_tenant and b.user_id = p_user) $function$;
+revoke all on function public._bl_bell_for(uuid, uuid) from public, anon, authenticated;
+
 -- what the newest HBL and the newest MBL of a booking still disagree on, in one text; null when nothing does
 create or replace function public._bl_bell_text(p_ff uuid) returns text language sql stable security definer set search_path to 'public' as $function$
   with live as (select distinct on (f.slot) f.slot, f.id from public.ff_doc_files f where f.ff_shipment_id = p_ff and f.slot in ('HBL', 'MBL') and f.deleted_at is null and f.status <> 'Superseded' order by f.slot, f.version desc),
-       chk as (select l.slot, c.results, c.status from live l cross join lateral (select x.results, x.status from public.bl_checks x where x.doc_file_id = l.id and x.slot = l.slot order by x.created_at desc limit 1) c),
+       chk as (select l.slot, c.results, c.status from live l cross join lateral (select x.results, case when x.confirmed_at is null then x.status end as status from public.bl_checks x where x.doc_file_id = l.id and x.slot = l.slot order by x.created_at desc limit 1) c),
        t as (select k.slot, (select string_agg(x ->> 'label', ', ') from jsonb_array_elements(k.results) x where x ->> 'status' = 'differs'
                                 or (x ->> 'field' in ('delivery_agent', 'origin_agent') and x ->> 'status' <> 'match')) as what from chk k where k.status = 'mismatch')
   select 'Check ' || string_agg('on the ' || slot || ': ' || what, '; ' order by slot) || '.' from t where what is not null $function$;
@@ -30,8 +34,7 @@ begin
     return;
   end if;
   for u in select m.user_id from public.memberships m join public.profiles p on p.id = m.user_id
-            where m.tenant_id = p_tenant and coalesce(p.status, 'Active') = 'Active' and (public.holds_staff(m.user_id, p_tenant, 'rb.documents.check_bl.use')
-               or exists (select 1 from public.bl_notice_people b where b.tenant_id = p_tenant and b.user_id = m.user_id)) loop
+            where m.tenant_id = p_tenant and coalesce(p.status, 'Active') = 'Active' and public._bl_bell_for(p_tenant, m.user_id) loop
     select id, body, title, read_at into n from public.notifications where tenant_id = p_tenant and user_id = u and type = 'bl_check' and link = v_link order by created_at desc limit 1;
     if not found or (n.read_at is not null and (n.body, n.title) is distinct from (v_body, v_title)) then
       insert into public.notifications (tenant_id, user_id, type, title, body, link) values (p_tenant, u, 'bl_check', v_title, v_body, v_link);
@@ -41,6 +44,41 @@ begin
   end loop;
 end $function$;
 revoke all on function public._bl_bell(uuid, uuid, text) from public, anon, authenticated;
+
+-- the same without ringing: when a BL is moved or taken off, an unread bell says what still differs, or is read when nothing does
+-- or when it stands with somebody who no longer gets it
+create or replace function public._bl_bell_refresh(p_tenant uuid, p_ff uuid) returns void language plpgsql security definer set search_path to 'public' as $function$
+declare v_body text := public._bl_bell_text(p_ff); v_link text := '/freight/' || p_ff || '?tab=documents'; n record;
+begin
+  for n in select x.id, x.user_id, row_number() over (partition by x.user_id order by x.created_at desc, x.id) as rn from public.notifications x
+            where x.tenant_id = p_tenant and x.type = 'bl_check' and x.link = v_link and x.read_at is null loop
+    if v_body is null or n.rn > 1 or not public._bl_bell_for(p_tenant, n.user_id) then update public.notifications set read_at = now() where id = n.id;
+    else update public.notifications set body = v_body, title = 'BL check: ' || coalesce((select ref from public.ff_shipments where id = p_ff), '') || ' differs from the booking' where id = n.id; end if;
+  end loop;
+end $function$;
+revoke all on function public._bl_bell_refresh(uuid, uuid) from public, anon, authenticated;
+
+create or replace function public.tg_bl_file_moved() returns trigger language plpgsql security definer set search_path to 'public' as $function$
+begin
+  if public.is_rks_tenant(new.tenant_id) then perform public._bl_bell_refresh(new.tenant_id, new.ff_shipment_id); end if;
+  return null;
+exception when others then return null; -- a bell never stops the file
+end $function$;
+revoke all on function public.tg_bl_file_moved() from public, anon, authenticated;
+drop trigger if exists zz_bl_file_moved on public.ff_doc_files;
+create trigger zz_bl_file_moved after update of slot, deleted_at on public.ff_doc_files for each row
+  when ((new.slot is distinct from old.slot or new.deleted_at is distinct from old.deleted_at) and (old.slot in ('HBL', 'MBL') or new.slot in ('HBL', 'MBL')))
+  execute function public.tg_bl_file_moved();
+-- a difference that a person has confirmed with a reason is no longer asked about
+create or replace function public.tg_bl_check_confirmed() returns trigger language plpgsql security definer set search_path to 'public' as $function$
+begin
+  if public.is_rks_tenant(new.tenant_id) then perform public._bl_bell_refresh(new.tenant_id, new.ff_shipment_id); end if;
+  return null;
+exception when others then return null;
+end $function$;
+revoke all on function public.tg_bl_check_confirmed() from public, anon, authenticated;
+drop trigger if exists zz_bl_check_confirmed on public.bl_checks;
+create trigger zz_bl_check_confirmed after update of confirmed_at on public.bl_checks for each row when (new.confirmed_at is distinct from old.confirmed_at) execute function public.tg_bl_check_confirmed();
 
 do $x$
 declare d text := pg_get_functiondef('public.save_bl_check(uuid, jsonb, text)'::regprocedure); e text[];

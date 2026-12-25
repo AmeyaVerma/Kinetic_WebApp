@@ -12,7 +12,7 @@
 --   BOOKING_REQUEST_MAIL -> BOOKING_COPY, the line's Global_Booking_Confirmation_EBKG...: d35c20ca on 000019 · b262a28b on 000021 · a3459df9 on 000026 · aecf287a on 000027 · b7c8f4ad on 000044. Proof: the line's own file name, not typed by a person
 --   (OFFLOAD.pdf in the DO row of 000009 has a name typed by a person, so it is not proof; 000046; release order 580119 on both 000006 and 000007: a person decides.)
 -- F79, the newest stored check of each current MBL is scored again without the questions an MBL cannot answer; unread "MBL check ... delivery agent is not RKS" bells are
---   marked read; BL check mails still Queued (never sent, no sender) become Expired, so they do not go out one day. Old values are kept in public._data_before_3404.
+--   marked read, or say only what really differs; BL check mails still Queued (never sent, no sender) become Expired, so they do not go out one day. Old values are kept in public._data_before_3404.
 -- F104, "Payment received" comes off where an invoice is unpaid: 000008, 000010, 000011, 000012, 000040, 000042 (all ticked by Invoicing on 19 Dec). A booking paid since is left.
 create table if not exists public._data_before_3404 (kind text not null, id uuid not null, was jsonb not null, primary key (kind, id));
 alter table public._data_before_3404 enable row level security;
@@ -21,6 +21,8 @@ revoke all on public._data_before_3404 from public, anon, authenticated;
 do $x$
 declare c constant uuid := '1aca8f16-a17c-4a99-96a9-a67302d0a430'; e text[]; f public.ff_doc_files%rowtype; v_ref text; v_ok boolean; r record; v jsonb; v_cons text; v_rks boolean; d int; n int;
 begin
+  insert into public._data_before_3404 select 'bell', x.id, jsonb_build_object('title', x.title, 'body', x.body, 'at', now()) from public.notifications x
+   where x.tenant_id = c and x.type = 'bl_check' and x.read_at is null on conflict do nothing;
   foreach e slice 1 in array array[
     ['3c598137-c94e-4365-8469-38fabcde5f5e', 'RKSF2627000009', 'TDS_LETTER', 'PAYMENT_PROOF', 'name'], ['bdeb3465-8bd6-4c98-a228-8bcc8947f412', 'RKSF2627000011', 'TDS_LETTER', 'PAYMENT_PROOF', 'name'],
     ['ccb95331-9a85-4ea1-a757-33bd74cfaac4', 'RKSF2627000012', 'TDS_LETTER', 'PAYMENT_PROOF', 'name'], ['045f9cc7-9225-4738-9a03-0775db688ad7', 'RKSF2627000013', 'TDS_LETTER', 'PAYMENT_PROOF', 'name'],
@@ -39,7 +41,7 @@ begin
       when 'name' then f.storage_path ~ '(ADVICE_PAYMENT_SUCCESS|Global_Booking_Confirmation_EBKG\d+)\.pdf$'
       when 'same' then exists (select 1 from public.ff_doc_files o where o.ff_shipment_id = f.ff_shipment_id and o.slot = e[4] and o.deleted_at is null and o.id <> f.id and o.size_bytes = f.size_bytes
                                   and regexp_replace(o.storage_path, '^.*/\d+-', '') = regexp_replace(f.storage_path, '^.*/\d+-', ''))
-      else coalesce((select k.read ->> '_text' ~* '\mDRAFT\M' from public.bl_checks k where k.doc_file_id = f.id order by k.created_at desc limit 1), false) end;
+      else coalesce((select k.read ->> '_text' ~* '\mDRAFT\M(?!\s+SURVEY)' from public.bl_checks k where k.doc_file_id = f.id order by k.created_at desc limit 1), false) end;
     if not v_ok then raise notice '3404: % (% on %) is not as written, left alone', e[1], e[3], e[2]; continue; end if;
     insert into public._data_before_3404 values ('file', f.id, to_jsonb(f)) on conflict do nothing;
     perform public._doc_move(f.id, e[4], 'Filed under the wrong document (3404)', 'Correction');
@@ -60,8 +62,12 @@ begin
     insert into public._data_before_3404 values ('check', r.id, jsonb_build_object('results', r.results, 'mismatches', r.mismatches, 'unreadable', r.unreadable, 'delivery_agent_ok', r.delivery_agent_ok, 'status', r.status)) on conflict do nothing;
     update public.bl_checks set results = v, mismatches = d, unreadable = n, delivery_agent_ok = v_rks, status = case when d > 0 then 'mismatch' when n > 0 then 'unreadable' else 'ok' end where id = r.id;
   end loop;
-  insert into public._data_before_3404 select 'bell', x.id, '{}'::jsonb from public.notifications x where x.tenant_id = c and x.type = 'bl_check' and x.read_at is null and x.title like 'MBL check:%delivery agent is not RKS' on conflict do nothing;
-  update public.notifications set read_at = now() where id in (select b.id from public._data_before_3404 b where b.kind = 'bell') and read_at is null;
+  -- a false title may stand over a real difference (another vessel or port): those who get this bell keep one unread bell that says only that; the rest are read
+  for r in select distinct s.id from public.notifications x join public.ff_shipments s on x.link = '/freight/' || s.id || '?tab=documents'
+            where x.tenant_id = c and x.type = 'bl_check' and x.read_at is null and x.title like 'MBL check:%delivery agent is not RKS' loop
+    perform public._bl_bell_refresh(c, r.id);
+  end loop;
+  delete from public._data_before_3404 b using public.notifications x where b.kind = 'bell' and x.id = b.id and x.read_at is null and x.title = b.was ->> 'title' and x.body = b.was ->> 'body';
   insert into public._data_before_3404 select 'mail', x.id, jsonb_build_object('status', x.status) from public.notification_outbox x where x.tenant_id = c and x.event_type = 'bl_check' and x.status = 'Queued' on conflict do nothing;
   update public.notification_outbox set status = 'Expired' where id in (select b.id from public._data_before_3404 b where b.kind = 'mail') and status = 'Queued';
 
