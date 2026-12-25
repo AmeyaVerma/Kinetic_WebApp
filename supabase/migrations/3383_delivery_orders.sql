@@ -24,7 +24,7 @@ begin
       from public.ff_lifecycle_ticks k join public.lifecycle_steps l on l.id = k.step_id join f on f.id = k.ff_shipment_id
      where k.unticked_at is null and not coalesce(k.skipped, false) and l.code in ('imp_do_received', 'imp_do_release_cha', 'imp_discharged') group by 1)
   select jsonb_agg(jsonb_build_object('id', f.id, 'ref', f.ref, 'customer', f.customer_name, 'eta', f.eta, 'arrived_on', coalesce(c.landed, tk.landed), 'boxes', c.boxes,
-      'line_inv_on', p.local_on, 'line_freight_on', p.freight_on, 'missing', to_jsonb(m.missing), 'approval', a.waiting, 'unsent', a.unsent,
+      'line_inv_on', p.local_on, 'line_freight_on', p.freight_on, 'missing', to_jsonb(m.missing), 'prepaid', w.why like '%HBL says Prepaid%', 'approval', a.waiting, 'unsent', a.unsent,
       'paid', w.why = '' or (cardinality(m.missing) = 0 and w.why not like '%Payment is still pending%'), 'credit_wait', w.why like '%credit note%', 'may_release', w.why = '',
       'line_paid_on', public._line_paid_on(f.id), 'line_paid_mark', exists (select 1 from public.ff_line_paid z where z.ff_shipment_id = f.id),
       'do_in_on', coalesce(tk.do_in, dd.on_day), 'do_out_on', tk.do_out, 'last_free_day', f.last_day, 'started', f.started is not null, 'n', coalesce(f.n, 0), 'back', coalesce(f.back, 0),
@@ -35,7 +35,8 @@ begin
     cross join lateral (select min((x.created_at at time zone 'Asia/Kolkata')::date) filter (where x.kind = 'local') local_on, min((x.created_at at time zone 'Asia/Kolkata')::date) filter (where x.kind = 'freight') freight_on
                           from public.sales_purchase_docs x where x.ff_shipment_id = f.id and x.removed_at is null) p
     cross join lateral (select min((x.uploaded_at at time zone 'Asia/Kolkata')::date) on_day from public.ff_doc_files x where x.ff_shipment_id = f.id and x.slot = 'DO' and x.deleted_at is null) dd
-    cross join lateral (select public._rks_sales_missing(f.id) missing) m
+    -- a Prepaid HBL has no freight invoice to make: it only needs an admin's release
+    cross join lateral (select array_remove(public._rks_sales_missing(f.id), 'prepaid') missing) m
     cross join lateral (select public._rks_do_block_reason(f.id) why) w
     cross join lateral (select coalesce(bool_or(q.st = 'Waiting'), false) waiting, coalesce(bool_or(q.st is distinct from 'Waiting' and q.st is distinct from 'Approved' and public._rks_appr_on(v_t, 'Proforma') and q.after_rule), false) unsent
                           from (select (select r.status from public.rks_invoice_approvals r where r.invoice_id = i.id order by r.sent_at desc limit 1) st, i.created_at >= (select g.starts_at from public._rks_appr_rules(v_t) g) after_rule

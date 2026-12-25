@@ -15,6 +15,8 @@ export interface DoRow {
   /** our sales invoices that do not exist yet: freight, local */
   missing: string[]; approval: boolean; unsent: boolean
   paid: boolean; credit_wait: boolean; may_release: boolean
+  /** the HBL says Prepaid, so there is no freight invoice and only an admin releases this DO, with a reason */
+  prepaid?: boolean
   line_paid_on: string | null; line_paid_mark: boolean
   do_in_on: string | null; do_out_on: string | null
   last_free_day: string | null; started: boolean; n: number; back: number
@@ -44,6 +46,7 @@ export function doTurn(r: DoRow, today: string): DoTurn {
   if (!r.paid) return { who: 'customer', text: 'payment', act: 'open' }
   if (r.credit_wait) return { who: 'admin', text: 'yes to the credit note', act: 'open' }
   if (!r.do_in_on) return r.line_paid_on ? { who: 'documents', text: 'get the DO from the line', act: 'upload' } : { who: 'accounts', text: 'pay the line', act: 'line_paid' }
+  if (r.prepaid) return { who: 'admin', text: 'release, freight is Prepaid', act: 'open' }
   return { who: 'documents', text: 'release', act: 'release' }
 }
 

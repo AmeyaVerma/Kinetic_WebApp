@@ -115,7 +115,9 @@ export function myWork(f: WorkFacts): WorkRow[] {
   for (const c of f.counts) if (c.n > 0) out.push({ key: `n:${c.key}`, days: c.urgent ? 0 : null, title: c.title, sub: plural(c.n, c.one), button: 'Open', act: { kind: 'go', to: c.to } })
 
   // most urgent first; the lists' own order holds between equals. Lines with a day more than a week off stand with "This week"
-  const at = (r: WorkRow) => (r.days === null ? 8 : r.days)
+  // what is more than a week late is mostly a step nobody ticked: it stays, right after today's lines, so it does not bury a DO that can go or a container on its
+  // last day. A container past its free days costs money every day and always stands first
+  const at = (r: WorkRow) => (r.days === null ? 8 : r.days < -7 && !r.key.startsWith('free:') ? 0.5 : r.days)
   return out.map((r, i) => ({ r, i })).sort((a, b) => at(a.r) - at(b.r) || a.i - b.i).map((x) => x.r)
 }
 

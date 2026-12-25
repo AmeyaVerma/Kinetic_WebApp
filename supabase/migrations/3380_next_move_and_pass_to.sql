@@ -116,6 +116,8 @@ begin
   begin
     if tg_table_name = 'invoices' then v_ff := new.ff_shipment_id;
     elsif tg_table_name = 'invoice_receipts' then select i.ff_shipment_id into v_ff from public.invoices i where i.id = new.invoice_id;
+    elsif tg_table_name = 'rks_credit_note_yes' then
+      select a.ff_shipment_id into v_ff from public.invoices n join public.invoices a on a.id = n.against_invoice_id where n.id = case when tg_op = 'DELETE' then old.note_id else new.note_id end;
     elsif tg_table_name = 'bank_txn_links' then select d.ff_shipment_id into v_ff from public.sales_purchase_docs d where d.id = new.purchase_doc_id;
     elsif tg_table_name = 'zoho_books_docs' then select d.ff_shipment_id into v_ff from public.sales_purchase_docs d where d.tenant_id = new.tenant_id and d.zoho_bill_id = new.zoho_id and d.removed_at is null limit 1;
     else v_ff := new.ff_shipment_id; end if;
@@ -140,12 +142,27 @@ create constraint trigger zz_tell_next_invoice after update of status, zoho_stat
   when (new.ff_shipment_id is not null and new.type = 'AR' and (old.status, old.zoho_status, old.paid_at, old.deleted_at) is distinct from (new.status, new.zoho_status, new.paid_at, new.deleted_at)) execute function public.tg_tell_next_move();
 drop trigger if exists zz_tell_next_receipt on public.invoice_receipts;
 create constraint trigger zz_tell_next_receipt after insert or update on public.invoice_receipts deferrable initially deferred for each row execute function public.tg_tell_next_move();
-drop trigger if exists zz_tell_next_credit on public.do_credit_yes;
-create constraint trigger zz_tell_next_credit after insert on public.do_credit_yes deferrable initially deferred for each row execute function public.tg_tell_next_move();
+drop trigger if exists zz_tell_next_new_invoice on public.invoices;
+create constraint trigger zz_tell_next_new_invoice after insert on public.invoices deferrable initially deferred for each row when (new.ff_shipment_id is not null and new.type = 'AR') execute function public.tg_tell_next_move();
+-- an admin's yes to a credit note: rks_credit_note_yes since the joint check of round 1, do_credit_yes before it
+do $c$
+begin
+  if to_regclass('public.rks_credit_note_yes') is not null then
+    drop trigger if exists zz_tell_next_credit on public.rks_credit_note_yes;
+    create constraint trigger zz_tell_next_credit after insert or delete on public.rks_credit_note_yes deferrable initially deferred for each row execute function public.tg_tell_next_move();
+  end if;
+  if to_regclass('public.do_credit_yes') is not null then
+    drop trigger if exists zz_tell_next_credit on public.do_credit_yes;
+    create constraint trigger zz_tell_next_credit after insert on public.do_credit_yes deferrable initially deferred for each row execute function public.tg_tell_next_move();
+  end if;
+end $c$;
 drop trigger if exists zz_tell_next_bank on public.bank_txn_links;
-create constraint trigger zz_tell_next_bank after insert or update of purchase_doc_id on public.bank_txn_links deferrable initially deferred for each row when (new.purchase_doc_id is not null and new.removed_at is null) execute function public.tg_tell_next_move();
+create constraint trigger zz_tell_next_bank after insert or update of purchase_doc_id, removed_at on public.bank_txn_links deferrable initially deferred for each row when (new.purchase_doc_id is not null) execute function public.tg_tell_next_move();
 drop trigger if exists zz_tell_next_bill on public.zoho_books_docs;
-create constraint trigger zz_tell_next_bill after update of status on public.zoho_books_docs deferrable initially deferred for each row when (new.kind = 'bill' and lower(new.status) = 'paid' and lower(old.status) is distinct from 'paid') execute function public.tg_tell_next_move();
+create constraint trigger zz_tell_next_bill after update of status on public.zoho_books_docs deferrable initially deferred for each row when (new.kind = 'bill' and (lower(new.status) = 'paid') is distinct from (lower(old.status) = 'paid')) execute function public.tg_tell_next_move();
+-- a line invoice that comes in (the line is owed again), leaves, or is linked to a Zoho bill that is already paid
+drop trigger if exists zz_tell_next_line_doc on public.sales_purchase_docs;
+create constraint trigger zz_tell_next_line_doc after insert or update of zoho_bill_id, removed_at, kind on public.sales_purchase_docs deferrable initially deferred for each row when (new.ff_shipment_id is not null and new.kind in ('freight', 'local')) execute function public.tg_tell_next_move();
 drop trigger if exists zz_tell_next_mark on public.ff_line_paid;
 create constraint trigger zz_tell_next_mark after insert or update on public.ff_line_paid deferrable initially deferred for each row execute function public.tg_tell_next_move();
 drop trigger if exists zz_tell_next_tick on public.ff_lifecycle_ticks;

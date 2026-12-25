@@ -48,6 +48,11 @@ const keys = (me, o) => myWork(facts(me, o)).map((r) => r.key)
 
 // documents: containers, the release, Odex, release BL, job order, a passed job; no invoice and no payment
 assert.deepEqual(keys(DOCS), ['free:a', 'do:a', 'rbl:r', 'odex:o', 'job:j', 'unset:u', 'pass:p', 'n:line'])
+// more than a week late stands after today's lines; a container past its free days still stands first
+assert.deepEqual(keys(DOCS, { jobs: [{ id: 'j', ref: 'S-6', customer: 'Sample', eta: '2026-12-10', pod: 'Port A' }], boxes: [box({ left: -9 })], counts: [], passes: [] }), ['free:a', 'do:a', 'rbl:r', 'job:j', 'odex:o'])
+// a Prepaid HBL has no freight invoice to make: only an admin lets the DO go
+assert.deepEqual(turn({ prepaid: true, may_release: false }), ['admin', 'open'])
+assert.deepEqual(turn({ prepaid: true, may_release: false, missing: ['local'], paid: false }), ['accounts', 'invoice'])
 // containers: never an invoice, a payment, Odex or a DO
 assert.deepEqual(keys(BOX, { counts: [] }), ['free:a', 'job:j', 'unset:u', 'pass:p'])
 // accounts: invoices and the line's payment, one line per booking even when two lists name it

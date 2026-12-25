@@ -1,7 +1,7 @@
 -- 3382 (RKS audit F167, F182). Each person at RKS gets the live alerts, warnings and to-do lines of their own job in place of the same 120 for everyone:
 --   documents person: booking data, steps, papers. Containers person: containers. Accounts: invoices and Zoho. Admins: everything except the daily
 --   "did this step happen" questions. A person with none of these jobs still sees everything, so nothing is lost for a new login.
--- Also at RKS: no question about optional steps; a step done per container is asked only when every container has its date; an answered or read question
+-- Also at RKS: no question about optional steps, invoice steps or the job order of an ICD booking; a step done per container is asked only when every container has its date; an answered or read question
 -- does not come back the next day; "At risk" no longer marks a booking that is simply at sea. Kinetic sees what it sees today.
 insert into public._functions_before (migration, signature, body)
 select 3382, x, pg_get_functiondef(x::regprocedure) from unnest(array['public.rks_alerts()', 'public.rks_warnings()', 'public.rks_today_items()', 'public.rks_at_risk()']) x on conflict do nothing;
@@ -48,11 +48,11 @@ begin
   -- a question once read stays read: at RKS the key holds the planned day, not today
   b := replace(b, '''sc-'' || p.ff_id || ''-'' || p.code || ''-'' || ((now() at time zone ''Asia/Kolkata'')::date)', '''sc-'' || p.ff_id || ''-'' || p.code || ''-'' || case when v_rks then p.d else ((now() at time zone ''Asia/Kolkata'')::date) end');
   b := replace(b, '''su-'' || p.ff_id || ''-'' || p.code || ''-'' || ((now() at time zone ''Asia/Kolkata'')::date)', '''su-'' || p.ff_id || ''-'' || p.code || ''-'' || case when v_rks then p.d else ((now() at time zone ''Asia/Kolkata'')::date) end');
-  -- no optional steps
+  -- no optional steps; invoices stand on Accounts' own list, not in the documents person's questions; an ICD booking needs no job order (F76)
   t := 's.active and (not s.invoicing or v_inv)';
   n := (length(b) - length(replace(b, t, ''))) / length(t);
   if n <> 4 then raise exception '3382: rks_alerts step questions have changed (%)', n; end if;
-  b := replace(b, t, 's.active and not (v_rks and s.optional) and (not s.invoicing or v_inv)');
+  b := replace(b, t, 's.active and not (v_rks and (s.optional or s.invoicing or s.code = ''imp_job_order'' and public.ff_fpod_differs(f.fpod, f.destination))) and (not s.invoicing or v_inv)');
   -- a container step is asked only when the last container has its date too
   b := replace(b, '         group by f.id, f.ref, x.code, x.name
       ) p', '         group by f.id, f.ref, x.code, x.name, x.container_field

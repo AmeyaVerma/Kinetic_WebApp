@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Send } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { Button } from './Button'
 import { Textarea, TextInput } from './Field'
 import { supabase } from '../../lib/supabaseClient'
@@ -56,7 +57,8 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   return (
     <>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)} data-testid="send-button"><Send size={13} /> Send</Button>
-      {open && (
+      {/* on the page itself: inside the booking's glass header it stood in the header, under the tabs */}
+      {open && createPortal(
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label={`Send ${kind}`}>
           <div className="w-full max-w-lg space-y-3 rounded-card bg-surface p-5 shadow-xl">
             <p className="text-sm font-semibold text-heading">Send {kind} {refNo}{showEmail ? '' : ' by WhatsApp'}</p>
@@ -73,8 +75,7 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
               {showEmail && <Button size="sm" variant="secondary" disabled={!EMAIL_SENDER_READY} onClick={emailIt}>{EMAIL_SENDER_READY ? 'Send email' : 'Email not set up yet'}</Button>}
             </div>
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </>
   )
 }
