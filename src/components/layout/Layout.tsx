@@ -11,6 +11,7 @@ import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
+import { SceneHost } from '../rks-booking/SceneHost'
 import { Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { noteLocation } from '../../lib/arrival'
 import { trackEntry } from '../../lib/backState'
@@ -211,6 +212,7 @@ export function Layout() {
             </div>
             <UndoBar />
             <AskTextHost />
+            {kind === 'rks' && <SceneHost />}
             {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
             {/* RKS (Ameya, 21 Dec): the floating button covered cards; Report a problem stays in the profile menu */}
             {(rksLook || kind === 'fedrex') && <>{kind === 'fedrex' && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemButton /></>}</>}

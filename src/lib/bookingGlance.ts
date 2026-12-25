@@ -1,5 +1,5 @@
 /**
- * The top of the RKS booking page (mockup 5, RKS audit F176 and F185): seven stops, what is left, and the one next thing to do. The facts come from
+ * The top of the RKS booking page (mockup 5, RKS audit F176 and F185): what needs somebody, what is left, and the one next thing to do. The facts come from
  * rks_booking_glance (SQL 3395): words and dates, never an amount.
  */
 export interface Glance {
@@ -60,10 +60,12 @@ export function stopsOf(g: Glance, quiet = false): Stop[] {
   return list
 }
 
-/** Where the ship stands on the water above the stops, 0 to 1: on its way to the first stop that is not done; at the far port once all are done. */
-export function shipAt(list: Stop[]): number {
-  const i = list.findIndex((x) => x.state !== 'done')
-  return !list.length ? 0 : i < 0 ? 1 : i / list.length
+const NOT_YET: Record<string, string> = { sailed: 'Not sailed yet', arrived: 'Not arrived yet', do: 'DO not released' }
+/** What needs somebody now, in one short line under the phases: "Empties back: 10 of 13, by 25 Dec". Empty when nothing does. */
+export function alertLine(g: Glance, quiet = false): string {
+  // the first word goes small after the colon, but ETD, ETA and DO stay as they are
+  const small = (t: string) => (/^[A-Z][a-z]/.test(t) || /^No /.test(t) ? t[0].toLowerCase() + t.slice(1) : t)
+  return stopsOf(g, quiet).filter((x) => x.state === 'alert').map((x) => [NOT_YET[x.key] ?? x.label, x.key === 'do' ? 'it is here' : small(x.sub.replace(' · ', ', '))].filter(Boolean).join(': ')).join(' · ')
 }
 
 /** What each lifecycle step asks for, as a button of two to four words, and the tab it is done on. */

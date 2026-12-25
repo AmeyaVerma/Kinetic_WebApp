@@ -5,7 +5,8 @@ import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import { DateInput } from '../ui/DateInput'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
-import { bkDate } from './ui'
+import { bkDate, todayIst } from './ui'
+import { EMPTY_FIELD, playEmpties } from '../../lib/scenes'
 
 /** One stored file: { path, name, type, size } in the private bucket container-files (SQL 1220). */
 interface Stored { path: string; name: string; type?: string; size?: number }
@@ -47,8 +48,10 @@ export function ContainerPanel({ ffId, rows, cols, index, canEdit, onIndex, onCl
   }
   const saveDate = async (field: string, v: string) => {
     setBusy(true); setMsg('')
-    const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: ffId, p_field: field, p_rows: [{ id: r.id, d: v || null, old: (r[field] as string) ?? null }] })
+    const changes = [{ id: r.id, d: v || null, old: (r[field] as string) ?? null }]
+    const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: ffId, p_field: field, p_rows: changes })
     setBusy(false)
+    if (!error && field === EMPTY_FIELD) playEmpties(rows.map((x) => ({ id: x.id, back: (x[field] as string | null) ?? null })), changes, todayIst())
     setMsg(error ? error.message : '')
     await onChanged(); bumpLifecycle(ffId)
   }

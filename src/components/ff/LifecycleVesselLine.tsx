@@ -38,8 +38,10 @@ export interface LifecycleVesselLineProps {
   /** RKS booking page (PhaseVoyage): the ship moves by phase, but the words and the % give the booking's real step count. */
   countText?: string
   pctOverride?: number
-  /** RKS booking page top (25 Dec): only the water, the ports and the ship; the seven stops under it say the rest. */
+  /** RKS booking page top (25 Dec): only the water, the ports and the ship; the 8 phases under it say the rest. */
   bare?: boolean
+  /** With `bare`: the first time it shows, the ship sails in from the origin port (about 1.1 s) instead of standing at its place. */
+  sailIn?: boolean
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -87,6 +89,7 @@ export function LifecycleVesselLine({
   countText,
   pctOverride,
   bare = false,
+  sailIn = false,
 }: LifecycleVesselLineProps) {
   const storeReduce = useUiStore((s) => s.reduceMotion)
   const storeCelebrate = useUiStore((s) => s.celebrationsEnabled)
@@ -102,12 +105,14 @@ export function LifecycleVesselLine({
 
   const targetOf = (done: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, done / total)) : 0)
   const target = targetOf(stepsDone, totalSteps)
-  const [pos, setPos] = useState(target)
+  const [enters] = useState(() => sailIn && !effectiveReduce && target > 0 && status !== 'cancelled' && status !== 'hold')
+  const [pos, setPos] = useState(enters ? 0 : target)
   const [splash, setSplash] = useState<{ env: number; phase: number; dir: 1 | -1 }>({ env: 0, phase: 0, dir: 1 })
   const [tabHidden, setTabHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
 
-  const posRef = useRef(target)
-  const prevDoneRef = useRef(stepsDone)
+  const posRef = useRef(enters ? 0 : target)
+  const prevDoneRef = useRef(enters ? 0 : stepsDone)
+  const enteredRef = useRef(!enters)
   const celebratedRef = useRef(totalSteps > 0 && stepsDone >= totalSteps)
   const stageRef = useRef<HTMLDivElement>(null)
   const flagRef = useRef<HTMLSpanElement>(null)
@@ -121,7 +126,7 @@ export function LifecycleVesselLine({
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [])
-  useEffect(() => () => { if (rafRef.current !== null) cancelAnimationFrame(rafRef.current) }, [])
+  useEffect(() => () => { if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null } }, [])
 
   const fireConfetti = () => {
     const l = live.current
@@ -134,7 +139,7 @@ export function LifecycleVesselLine({
     const x0 = fr.left - hr.left + 2
     const y0 = fr.top - hr.top + 8
     const colors = ['#047857', '#34D399', '#0284C7', '#F59E0B']
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < (bare ? 9 : 16); i++) { // calmer on the RKS booking page
       const bit = document.createElement('span')
       bit.style.cssText = `position:absolute;left:${x0}px;top:${y0}px;width:6px;height:9px;border-radius:1px;background:${colors[i % colors.length]};pointer-events:none;z-index:20;`
       host.appendChild(bit)
@@ -172,7 +177,8 @@ export function LifecycleVesselLine({
       }
     }
     if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null }
-    const dur = live.current.reduce || live.current.status === 'cancelled' ? 0 : delta > 0 ? 1200 : 1600
+    const dur = live.current.reduce || live.current.status === 'cancelled' ? 0 : !enteredRef.current ? 1100 : delta > 0 ? 1200 : 1600
+    enteredRef.current = true
     if (dur === 0 || Math.abs(tgt - posRef.current) < 0.0001) {
       posRef.current = tgt
       setPos(tgt)
@@ -329,8 +335,9 @@ export function LifecycleVesselLine({
             <g stroke={craneStroke} strokeWidth="1.4" fill="none">
               {mode === 'air' ? <path d="M3,32 H15 M9,32 V18" /> : <><path d="M4,32 L7,10 L13,10 L16,32" /><line x1="2" y1="16" x2="17" y2="16" /></>}
             </g>
-            {complete && (
-              <g>
+            {/* on the RKS booking page the flag goes up once the ship is in; it rises only for the person who has just closed the booking */}
+            {complete && (!bare || pos > 0.999) && (
+              <g className={bare && effectiveCelebrate ? 'bkt-flag' : undefined}>
                 <line x1="9" y1="10" x2="9" y2="-2" stroke="var(--heading)" strokeWidth="1.6" />
                 <path d="M9,-2 L17,1 L9,4 Z" fill="var(--primary)" />
               </g>
@@ -348,9 +355,9 @@ export function LifecycleVesselLine({
           <div className={`fx-road-dash absolute ${dashPaused ? 'paused' : ''}`} style={{ left: END + 4, right: END + 4, bottom: 10.5, height: 1.5 }} />
         </>) : (<>
         {/* sea track with the sailed part filled */}
-        <div className="absolute bottom-[8px] rounded-full" style={{ left: END, right: END, height: 8, background: seaTop, boxShadow: `0 3px 0 ${seaSide}55` }}>
+        <div className={`absolute bottom-[8px] rounded-full ${bare ? 'overflow-hidden' : ''}`} style={{ left: END, right: END, height: 8, background: seaTop, boxShadow: `0 3px 0 ${seaSide}55` }}>
           {stepsDone > 0 && (
-            <div className="h-full rounded-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : G && mode !== 'air' ? G.fill : 'var(--primary)', opacity: status === 'cancelled' ? 0.35 : G ? 0.95 : 0.85 }} />
+            <div className={bare ? 'h-full origin-left' : 'h-full rounded-full'} style={{ ...(bare ? { transform: `scaleX(${pos.toFixed(4)})` } : { width: `${(pos * 100).toFixed(2)}%` }), background: status === 'cancelled' ? craneStroke : G && mode !== 'air' ? G.fill : 'var(--primary)', opacity: status === 'cancelled' ? 0.35 : G ? 0.95 : 0.85 }} />
           )}
         </div>
         {/* 7 Dec (Phase 34): rolling waves on the sea track instead of the dashed line */}
@@ -358,7 +365,8 @@ export function LifecycleVesselLine({
         </>)}
 
         {/* the ship (a fixed small size; only its position moves) */}
-        <div className="absolute bottom-[10px]" style={{ left: shipLeft, width: 0 }}>
+        <div className="absolute bottom-[10px]" style={bare ? { left: END, right: END, containerType: 'inline-size' } : { left: shipLeft, width: 0 }}>
+          <div className={bare ? 'absolute bottom-0 left-0 w-0' : 'contents'} style={bare ? { transform: `translateX(${(pos * 100).toFixed(2)}cqw)` } : undefined}>
           <svg className="absolute overflow-visible" style={{ left: -34, bottom: -4 }} width="68" height="40" viewBox="-34 -30 68 40">
             <title>{shipTitle}</title>
             <g className={status === 'cancelled' ? 'opacity-35 grayscale' : dashPaused ? '' : 'ship-bob'}>
@@ -448,7 +456,7 @@ export function LifecycleVesselLine({
                 <path d="M-5,-17 L5,-7 M5,-17 L-5,-7" stroke={danger} strokeWidth="2.4" strokeLinecap="round" />
               </g>
             )}
-          </svg>
+          </svg></div>
         </div>
 
         {/* overdue bubble, kept inside the line at both ends */}

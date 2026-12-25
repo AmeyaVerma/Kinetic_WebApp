@@ -33,6 +33,7 @@ import { loadRollovers, type Rollover } from '../../lib/rollovers'
 import { askText } from '../ui/askText'
 import { motionOn, replay } from '../../lib/motionKit'
 import { useChangeClass } from '../ui/motionKit'
+import { markClosedHere, playDoReleased } from '../../lib/scenes'
 
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
@@ -68,7 +69,7 @@ interface FreeDays { free_days: number | null; started: boolean; used?: number; 
  * see "Admin approves". Every tick goes through the same database functions as before (tick_ff_step, save_ff_step, untick_ff_step).
  * Ameya's ship line is used as it is.
  */
-export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
+export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: { shipment: FfShipment; /** RKS: a phase pressed at the top of the page, to open and bring into sight */ openPhase?: number | null; onPhaseOpened?: () => void }) {
   const access = useAccess()
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
@@ -155,6 +156,14 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   }, [f.dbId, type, access, admin, rks])
   useEffect(() => { void load() }, [load, version])
   const inv = useInvoiceSteps(f.dbId, rks && !!type)
+  useEffect(() => {
+    if (!openPhase || !ready) return
+    const key = `p${openPhase}`
+    setFolds((m) => new Map(m).set(key, true))
+    onPhaseOpened?.()
+    // after the tab's own scroll has started, or the page would stop at the tabs
+    window.setTimeout(() => document.getElementById(`lc-phase-${openPhase}`)?.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 80)
+  }, [openPhase, ready, onPhaseOpened])
 
   const live = useMemo(() => new Map(ticks.filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t])), [ticks, type])
   // own list: this direction only, no stuffing or SI on an import; a switched-off step this booking already ticked stays visible
@@ -212,6 +221,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     setBusy(false)
     if (error) { refuse(error.message); return false }
     setMsg({ text: `${cleanStepName(s.name)}: done.` })
+    if (s.code === 'imp_do_release_cha') playDoReleased()
+    if (s.is_closing) markClosedHere(f.dbId)
     setForm(null)
     if (motionOn()) setJustDone(s.id)
     await after()
@@ -339,7 +350,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         )
         if (!isOpen(sec)) {
           return (
-            <button key={g} type="button" className="bk-card flex w-full items-center gap-3 px-4 py-3 text-left" aria-expanded={false}
+            <button key={g} id={`lc-phase-${sec.n}`} type="button" className="bk-card flex w-full scroll-mt-16 items-center gap-3 px-4 py-3 text-left" aria-expanded={false}
               onClick={() => setFold(g, true)}>
               {finished ? <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span> : <span className="bk-step-open" />}
               <span className="bk-section min-w-0 flex-1 text-[13px]">{head}</span>
@@ -348,7 +359,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
           )
         }
         return (
-          <BkCard key={g} title={head} tag={facts} bodyClass="p-0"
+          <div key={g} id={`lc-phase-${sec.n}`} className="scroll-mt-16"><BkCard title={head} tag={facts} bodyClass="p-0"
             action={finished || phased ? <button type="button" className="bk-link text-[12px] font-semibold" onClick={() => setFold(g, false)}>Fold</button> : undefined}>
             <ol className="bk-divide">
               {list.flatMap((s) => {
@@ -466,7 +477,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                   <OtherInvoice key="others" scope={{ ffId: f.dbId }} data={inv.data} onChanged={(text) => { setMsg({ text }); void after() }} />] : [])]
               })}
             </ol>
-          </BkCard>
+          </BkCard></div>
         )
       })}
 

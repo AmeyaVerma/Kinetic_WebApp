@@ -4,6 +4,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useContainerRights } from '../../lib/containerRights'
 import { dateProblem, LAST_DAY, type DateCol } from '../../lib/containerDates'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
+import { EMPTY_FIELD, playEmpties } from '../../lib/scenes'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { clearContainerNo, saveContainer, shownNo } from '../../lib/containerSlots'
 import type { MnrBooking, MnrBox } from '../../lib/rksMnr'
@@ -84,6 +85,7 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
     const own = isLast ? new Map(((await supabase.from('ff_containers').select('id, return_by').eq('ff_shipment_id', b.ff_id)).data ?? []).map((r) => [r.id as string, (r.return_by as string | null) ?? null])) : null
     const { error } = isLast ? await supabase.rpc('container_return_dates', { p_ff: b.ff_id, p_dates: changes.map((h) => ({ no: box.get(h.id)?.container_no, valid: h.d, ...(h.d ? {} : { clear: true }) })) })
       : await supabase.rpc('set_ff_container_dates', { p_ff: b.ff_id, p_field: c.field, p_rows: changes })
+    if (!error && imp && !undoing && c.field === EMPTY_FIELD) playEmpties(b.boxes.map((x) => ({ id: x.container_id as string, back: val(x, c) })), changes, todayIst())
     if (!error && isRks && !undoing) setLast({ c, changes: changes.map((h) => ({ id: h.id, d: own ? own.get(h.id) ?? null : h.old, old: h.d })) })
     setMsg(error ? `Not saved. ${error.message}` : undoing ? `${c.label} put back on ${changes.length} container${changes.length === 1 ? '' : 's'}.` : isRks || changes.length > 1 ? `${c.label} saved on ${changes.length} container${changes.length === 1 ? '' : 's'}.` : '')
     await onSaved()

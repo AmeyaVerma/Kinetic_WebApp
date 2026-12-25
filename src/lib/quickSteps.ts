@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient'
 import { todayIso } from '../components/ops/format'
 import { useUndo } from '../components/ui/UndoBar'
+import { playDoReleased } from './scenes'
 
 /**
  * The few things My work today and Delivery orders do on the spot, by the same database functions the booking page uses, so every rule and block holds.
@@ -27,7 +28,9 @@ export async function releaseDo(ff: string, ref: string, onUndone?: () => void):
   const { data, error } = await supabase.rpc('rks_do_release_block', { p_ff: ff })
   if (error) return error.message
   if (typeof data === 'string' && data) return `DO not released. ${data}`
-  return tickStep(ff, ['imp_do_release_cha'], `${ref}: DO released.`, onUndone)
+  const why = await tickStep(ff, ['imp_do_release_cha'], `${ref}: DO released.`, onUndone)
+  if (!why) playDoReleased()
+  return why
 }
 export async function markLinePaid(ff: string, ref: string, onUndone?: () => void): Promise<string> {
   const { error } = await supabase.rpc('rks_line_paid_set', { p_ff: ff, p_on: todayIso(), p_off: false })

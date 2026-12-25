@@ -9,6 +9,7 @@ import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { bookingLocked } from '../../lib/bookingLock'
+import { markClosedHere } from '../../lib/scenes'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
@@ -219,6 +220,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setAsking(null); setNote('')
     setMsg({ ok: true, text: data === 'closed' ? 'Booking closed. It is read-only now.' : 'Close request sent to an Admin.' })
+    if (data === 'closed') markClosedHere(shipment.dbId)
     await fetchFfShipments()
   }
   const requestEdit = async () => {

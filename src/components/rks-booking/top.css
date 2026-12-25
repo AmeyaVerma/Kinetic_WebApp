@@ -2,27 +2,18 @@
 /* above the tabs and cards under it, or the More menu opens behind them; below the top bar */
 .bkt { position: relative; z-index: 20; padding: 14px 18px 12px; }
 .bkt-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--bk-text); }
-.bkt-stops { display: flex; margin-top: 12px; }
-.bkt-stop { position: relative; flex: 1 1 0; min-width: 0; text-align: center; padding: 0 4px; }
-/* the thin line that joins the stops: behind us in green, ahead in grey */
-.bkt-stop + .bkt-stop::before { content: ''; position: absolute; top: 10px; right: calc(50% + 15px); left: calc(-50% + 15px); height: 2px; border-radius: 2px; background: var(--bk-row); }
-.bkt-stop.is-done + .bkt-stop.is-done::before { background: color-mix(in srgb, var(--bk-success) 45%, transparent); }
-/* with the ship, the water is the line that joins the stops */
 .bkt-sea { margin-top: 4px; }
-.bkt-stops.has-ship { margin-top: 2px; }
-.bkt-stops.has-ship .bkt-stop + .bkt-stop::before { display: none; }
-/* top: an empty dot sits as high as one with a mark, so all names stand on one line */
-.bkt-dot { display: inline-grid; vertical-align: top; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 800; }
-.is-done .bkt-dot { background: var(--bk-success); }
-.is-alert .bkt-dot { background: var(--bk-danger); }
-.is-now .bkt-dot { background: transparent; border: 2px solid var(--bk-accent); }
-.is-now .bkt-dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--bk-accent); }
-.is-todo .bkt-dot { background: transparent; border: 2px dashed color-mix(in srgb, var(--bk-muted) 55%, transparent); }
-.dark .is-done .bkt-dot, .dark .is-alert .bkt-dot { color: #0b1220; }
-.bkt-name { margin-top: 4px; font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--bk-text); }
-.is-todo .bkt-name { font-weight: 600; color: var(--bk-text-2); }
-.bkt-sub { font-size: 12px; line-height: 1.35; color: var(--bk-muted); overflow-wrap: anywhere; }
-.is-alert .bkt-sub { color: var(--bk-danger); font-weight: 600; }
+/* a phase is a button: it opens the Lifecycle at that phase */
+/* more exact than the phone rule for header buttons (index.css), which would lay the three parts side by side */
+html .bkt .bkt-phase.bkt-phase { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 4px 0 2px; border-radius: 6px; text-align: left; cursor: pointer; }
+.bkt-phase:hover { background: var(--bk-tint); }
+.bkt-bar { transform-origin: left center; transition: transform 500ms ease-out; }
+/* the harbour flag, for the person who has just closed the booking */
+.bkt-flag { transform-box: fill-box; transform-origin: 50% 100%; animation: bkt-flag 700ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes bkt-flag { from { opacity: 0; transform: translateY(12px) scaleY(0.4) } }
+@media (prefers-reduced-motion: reduce) { .bkt-flag { animation: none; } .bkt-bar { transition: none; } }
+html.reduce-motion .bkt-flag { animation: none; }
+html.reduce-motion .bkt-bar { transition: none; }
 .bkt-row { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-top: 1px solid var(--bk-row); }
 .bkt-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 .bkt-pair .v { font-size: 13px; font-weight: 600; color: var(--bk-text); overflow-wrap: anywhere; }
@@ -32,10 +23,6 @@
   .bkt { padding: 12px 14px; }
   .bkt .bk-menu { left: 0; right: auto; }
   .bkt-title { font-size: 18px !important; }
-  /* seven stops on a phone: the dots stay in one line, and only the stop that needs somebody says more */
-  .bkt-stop { padding: 0 1px; }
-  .bkt-name { font-size: 10.5px; line-height: 1.2; }
-  .bkt-stop .bkt-sub { display: none; }
   /* the tab row stays at the top of the screen, so a tapped tab always shows its content */
   .bkt-tabs { position: sticky; top: 0; z-index: 15; margin: 0 -16px; padding: 0 16px; background: var(--bg); }
   /* the page area hides what is too wide by scrolling inside itself, and a row inside such a box cannot stay at the top of the screen; clip hides the same without that */

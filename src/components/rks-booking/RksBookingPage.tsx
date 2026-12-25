@@ -83,7 +83,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const admin = useIsAdmin()
   const kind = useCompanyKind()
   const kinetic = kind === 'kinetic'
-  // mockup 5 (F176, F185): RKS has the short top with seven stops and the three-card Overview; Kinetic and Fedrex keep the page they have
+  // mockup 5 (F176, F185): RKS has the short top with the ship over its 8 phases and the three-card Overview; Kinetic and Fedrex keep the page they have
   const rks = kind === 'rks'
   const edit = useRksEdit()
   const sailing = useSailingDates()
@@ -178,6 +178,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   // audit F190: pass a job on this booking to a colleague (RKS; whoever sees the Lifecycle)
   const rksCo = useCompanyKind() === 'rks'
   const [passing, setPassing] = useState(false)
+  const [openPhase, setOpenPhase] = useState<number | null>(null) // a phase pressed at the top
+  const phaseOpened = useCallback(() => setOpenPhase(null), [])
   // the rates form under the three cards: closed until Edit is pressed, open for a link that asks for it (?tab=rates)
   const [ratesOpen, setRatesOpen] = useState(asked === 'rates')
   const ratesBox = useRef<HTMLDivElement>(null)
@@ -240,6 +242,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
       {rks ? (
         <BookingTop
           shipment={f} steps={steps} glance={glance} risk={f.dbId ? atRisk.get(f.dbId) : undefined} more={more} noEdit={slim} blWords={blWords} may={may} go={setTab}
+          onPhase={tabs.some((t) => t.key === 'lifecycle') ? (n) => { setOpenPhase(n); setTab('lifecycle') } : undefined}
           below={<>{hold.node}{reuse.node}</>}
           extra={<BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />}
           notes={notes}
@@ -301,11 +304,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           )}
           {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
           {tab === 'lifecycle' && (
-            <div className="space-y-4">
-              {/* the 8 phases; the ship itself sails at the top of the page */}
-              {rks && f.workflowStatus !== 'Cancelled' && <BkCard><PhaseVoyage bare shipment={f} steps={steps} fallback={null} /></BkCard>}
-              <LifecycleView shipment={f} />
-            </div>
+            <LifecycleView shipment={f} openPhase={openPhase} onPhaseOpened={phaseOpened} />
           )}
           {tab === 'invoicing' && (
             // 19 Dec (Ameya): Rates left Invoicing; it lives on the Overview (Admin only). Invoicing keeps the money line, invoices and costing.

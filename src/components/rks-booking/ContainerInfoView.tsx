@@ -19,6 +19,7 @@ import { useClosedDateGrant } from '../../lib/closedDateGrant'
 import { checkCutoff, cutoffWarning } from '../../lib/rksCutoff'
 import { todayIst } from './ui'
 import { applyAll } from '../../lib/applyAll'
+import { EMPTY_FIELD, playEmpties } from '../../lib/scenes'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -107,6 +108,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
     setBusy(true); setMsg('')
     const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: f.dbId, p_field: field, p_rows: changes })
     setBusy(false)
+    if (!error && field === EMPTY_FIELD) playEmpties((rows ?? []).map((r) => ({ id: r.id, back: r[field] ?? null })), changes, todayIst())
     setMsg(error ? error.message : changes.length > 1 ? `${label} set on ${changes.length} containers.` : '')
     await load()
     bumpLifecycle(f.dbId)
