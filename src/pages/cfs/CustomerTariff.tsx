@@ -6,7 +6,7 @@ import { toast } from '../../components/ui/Toast'
 import { useCfsTenant, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Pick } from '../../components/cfs/Pickers'
 import { ErrorLine, Input, Lab, Note, Table, Td, Tr } from '../../components/cfs/ui'
-import { NewVersion, type TAddon, type TLine, type Tariff } from './CfsTariffs'
+import { NewVersion, dropTariff, type TAddon, type TLine, type Tariff } from './CfsTariffs'
 
 /**
  * Change 7 (Siddharth 21 Dec): the customer's own tariff inside its master. One tariff per CFS (MSWC, DRT), with versions.
@@ -32,7 +32,8 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
     setErr(null)
     const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: customer.id, customer_name: customer.name, partner_code: code, name: `${customer.name} · ${code}`, free_days: null, storage_rate: null, source: 'Created in the customer master' }).select('*').single()
     if (error) { setErr(error.message); return }
-    await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => ['20', '40'].map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null })))))
+    const l = await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => ['20', '40'].map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null })))))
+    if (l.error) { const kept = await dropTariff(data.id); setErr(`The tariff was not created: ${l.error.message}${kept}`); return }
     toast(`Tariff for ${code} made: enter the rates`); reload(); setCfs(code); setEditing(data as Tariff)
   }
 

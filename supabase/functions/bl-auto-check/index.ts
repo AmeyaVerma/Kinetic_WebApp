@@ -32,6 +32,14 @@ interface FileTodo { doc_file_id: string; ff_shipment_id: string; slot: 'HBL' | 
 interface OneDocTodo { ff_shipment_id: string; tenant_id: string; hbl_check_id: string | null; mbl_check_id: string | null; hbl_draft_read_id: string | null; mbl_draft_read_id: string | null; source_key: string }
 interface BookingTodo { ff_shipment_id: string; tenant_id: string; hbl_check_id: string; second_slot: 'MBL' | 'SI'; mbl_check_id: string | null; si_read_id: string | null; pair_key: string }
 
+/** Compares two keys in constant time, so a wrong key cannot be narrowed down by timing. */
+function same(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false
+  let d = 0
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return d === 0
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
@@ -40,7 +48,7 @@ Deno.serve(async (req) => {
   if (!local) {
     const { data: k } = await db.from('bl_auto_config').select('value').eq('key', 'cron_key').maybeSingle()
     const given = req.headers.get('x-bl-key') ?? ''
-    if (!k?.value || given.length !== k.value.length || given !== k.value) return json({ error: 'Not allowed' }, 401)
+    if (!same(given, k?.value ?? '')) return json({ error: 'Not allowed' }, 401)
   }
   // a check that the deployed code is the code in the repo: its own SHA-256 and a fixed reading, compared with the same run locally
   if (body.selftest) return json(await selftest())

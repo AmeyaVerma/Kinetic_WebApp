@@ -15,7 +15,7 @@ async function openPdf(data: ArrayBuffer): Promise<PdfDoc> {
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
   // 18 Dec: pdf.js takes over (detaches) the buffer it is given, so it always gets its own copy; a scan read twice
   // (text first, then OCR) used to fail with "Cannot perform Construct on a detached ArrayBuffer"
-  return (await pdfjs.getDocument({ data: data.slice(0) }).promise) as unknown as PdfDoc
+  return (await pdfjs.getDocument({ data: data.slice(0), isEvalSupported: false }).promise) as unknown as PdfDoc
 }
 
 /**

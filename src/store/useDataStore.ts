@@ -91,7 +91,9 @@ import { mockFleet } from '../mocks/mnrSeed'
 import { endAccessFor } from '../lib/endAccess'
 import type { FfLegDraft } from '../lib/types'
 import { CREDIT_LIMIT_USD, buyTotal, overTolerance } from '../lib/ff'
+import { readAll } from '../lib/readAll'
 import { balanceFor, daysBetween } from '../lib/hr'
+import { toastError } from '../components/ui/Toast'
 import {
   mockAgents,
   mockCustomers,
@@ -607,6 +609,12 @@ function bookingToInsertRow(b: Booking) {
    thrown — a failed background sync shouldn't break the UI action
    that already completed locally. */
 
+/** A background save that failed is said on screen; before, it was only written to the console and the change looked saved. */
+function saveFailed(label: string, error: unknown) {
+  console.error(label, error)
+  toastError('Your last change was not saved. Reload the page to see what is saved, then try again.')
+}
+
 function findDbId(bookings: Booking[], bookingId: string): string | undefined {
   return bookings.find((b) => b.id === bookingId)?.dbId
 }
@@ -615,7 +623,7 @@ function persistBookingUpdate(dbId: string | undefined, patch: Record<string, un
   if (!dbId) return
   ;(async () => {
     const { error } = await supabase.from('bookings').update(patch).eq('id', dbId)
-    if (error) console.error(`${label}: failed to persist`, error)
+    if (error) saveFailed(`${label}: failed to persist`, error)
   })()
 }
 
@@ -630,7 +638,7 @@ function persistMilestoneUpsert(
     const { error } = await supabase
       .from('booking_milestones')
       .upsert({ booking_id: dbId, key, completed_at: completedAt, completed_by: completedBy }, { onConflict: 'booking_id,key' })
-    if (error) console.error('markMilestone: failed to persist', error)
+    if (error) saveFailed('markMilestone: failed to persist', error)
   })()
 }
 
@@ -642,7 +650,7 @@ function persistContainerActivityUpsert(dbId: string | undefined, key: string, c
       { booking_id: dbId, key, completed_at: completedAt, label: def?.label ?? null, section: def?.section ?? null },
       { onConflict: 'booking_id,key' },
     )
-    if (error) console.error('markContainerActivity: failed to persist', error)
+    if (error) saveFailed('markContainerActivity: failed to persist', error)
   })()
 }
 
@@ -659,7 +667,7 @@ function persistContainerActivityMarkUpsert(
       { booking_id: dbId, key, container_no: containerNo, completed_at: completedAt, marked_by: markedBy ?? null },
       { onConflict: 'booking_id,key,container_no' },
     )
-    if (error) console.error('markContainerActivityForContainer: failed to persist', error)
+    if (error) saveFailed('markContainerActivityForContainer: failed to persist', error)
   })()
 }
 
@@ -674,7 +682,7 @@ function persistBlVersionInsert(dbId: string | undefined, version: BlVersion) {
       edited_by_role: version.editedByRole,
       amendment: version.amendment,
     })
-    if (error) console.error('saveBl: failed to persist version', error)
+    if (error) saveFailed('saveBl: failed to persist version', error)
   })()
 }
 
@@ -704,7 +712,7 @@ function persistBlStateUpsert(
       .from('bls')
       .update({ lifecycle, release_type: releaseType, current_fields: currentFields })
       .eq('id', (house as { id: string }).id)
-    if (error) console.error('saveBl: failed to persist the house BL', error)
+    if (error) saveFailed('saveBl: failed to persist the house BL', error)
   })()
 }
 
@@ -716,7 +724,7 @@ function persistBlStatePatch(dbId: string | undefined, patch: Record<string, unk
       .update(patch)
       .eq('booking_id', dbId)
       .eq('role', 'House')
-    if (error) console.error(`${label}: failed to persist the house BL`, error)
+    if (error) saveFailed(`${label}: failed to persist the house BL`, error)
   })()
 }
 
@@ -726,11 +734,11 @@ function persistCroInsert(dbId: string | undefined, validUntil: string | null) {
     const { error } = await supabase
       .from('cro_documents')
       .insert({ booking_id: dbId, status: 'Issued', container_no: null, issued_at: now(), valid_until: validUntil })
-    if (error) console.error('generateCro: failed to persist', error)
+    if (error) saveFailed('generateCro: failed to persist', error)
     const { error: docErr } = await supabase
       .from('booking_documents')
       .insert({ booking_id: dbId, doc_type: 'CRO', status: 'uploaded', uploaded_by: 'MNR', uploaded_at: now() })
-    if (docErr) console.error('generateCro: failed to persist CRO document row', docErr)
+    if (docErr) saveFailed('generateCro: failed to persist CRO document row', docErr)
   })()
 }
 
@@ -741,7 +749,7 @@ function persistCroUpdate(dbId: string | undefined, status: string, containerNo:
       .from('cro_documents')
       .update({ status, container_no: containerNo })
       .eq('booking_id', dbId)
-    if (error) console.error('croPickup: failed to persist', error)
+    if (error) saveFailed('croPickup: failed to persist', error)
   })()
 }
 
@@ -752,7 +760,7 @@ function persistCroValidity(dbId: string | undefined, validUntil: string | null)
       .from('cro_documents')
       .update({ valid_until: validUntil })
       .eq('booking_id', dbId)
-    if (error) console.error('updateCroValidity: failed to persist', error)
+    if (error) saveFailed('updateCroValidity: failed to persist', error)
   })()
 }
 
@@ -762,7 +770,7 @@ function persistDocumentInsert(dbId: string | undefined, docType: string, upload
     const { error } = await supabase
       .from('booking_documents')
       .insert({ booking_id: dbId, doc_type: docType, status: 'uploaded', uploaded_by: uploadedBy, uploaded_at: now() })
-    if (error) console.error('uploadDocument: failed to persist', error)
+    if (error) saveFailed('uploadDocument: failed to persist', error)
   })()
 }
 
@@ -1055,7 +1063,7 @@ function persistFfUpdate(dbId: string | undefined, patch: Record<string, unknown
   if (!dbId) return
   ;(async () => {
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', dbId)
-    if (error) console.error(`${label}: failed to persist`, error)
+    if (error) saveFailed(`${label}: failed to persist`, error)
   })()
 }
 
@@ -1063,7 +1071,7 @@ function persistFfVendorLineUpdate(dbId: string | undefined, patch: Record<strin
   if (!dbId) return
   ;(async () => {
     const { error } = await supabase.from('ff_vendor_lines').update(patch).eq('id', dbId)
-    if (error) console.error(`${label}: failed to persist`, error)
+    if (error) saveFailed(`${label}: failed to persist`, error)
   })()
 }
 
@@ -1788,10 +1796,10 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchBookings: async () => {
-    const { data, error } = await forCompany(supabase
+    const { data, error } = await readAll((from, to) => forCompany(supabase
       .from('bookings')
       .select('*'))
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).order('id').range(from, to))
     if (error || !data) { set({ bookingsLoaded: true }); return }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fetched = (data as any[]).map(rowToBooking)
@@ -1805,20 +1813,20 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchParties: async () => {
-    const { data, error } = await forCompany(supabase
+    const { data, error } = await readAll((from, to) => forCompany(supabase
       .from('parties')
       .select('*'))
-      .order('legal_name', { ascending: true })
+      .order('legal_name', { ascending: true }).order('id').range(from, to))
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     set({ parties: (data as any[]).map(rowToParty) })
   },
 
   fetchContainers: async () => {
-    const { data, error } = await forCompany(supabase
+    const { data, error } = await readAll((from, to) => forCompany(supabase
       .from('containers')
       .select('*'))
-      .order('container_no', { ascending: true })
+      .order('container_no', { ascending: true }).order('id').range(from, to))
     if (error || !data) return
     // P1 (Kinetic money): per diem is a lease cost, Admin only. A staff session never keeps it in the store (the screens and exports read from here).
     const a = useAuthStore.getState()
@@ -1829,9 +1837,10 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   fetchCharges: async () => {
     // K1: the money lock. Only an Admin may read the table; everyone else reads this view (Admin all lines, Accounts sell lines, others none).
-    const { data, error } = await supabase
+    const { data, error } = await readAll((from, to) => supabase
       .from('booking_charge_lines')
       .select('id, booking_id, charge_code_id, charge_name, type, amount, currency, vendor_id')
+      .order('id').range(from, to))
     if (error || !data) return
     set((s) => {
       // booking_charges is keyed by the booking's database id; the store
@@ -2301,7 +2310,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         .select()
         .single()
       if (error || !data) {
-        console.error('createBooking: failed to persist to Supabase', error)
+        saveFailed('createBooking: failed to persist to Supabase', error)
         return
       }
       const dbId = data.id as string
@@ -2320,7 +2329,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           vendor_id: c.vendorId,
         }))
         const { error: chargeErr } = await supabase.from('booking_charges').insert(rows)
-        if (chargeErr) console.error('createBooking: failed to persist charges', chargeErr)
+        if (chargeErr) saveFailed('createBooking: failed to persist charges', chargeErr)
       }
     })()
 
@@ -3142,7 +3151,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           .select()
           .single()
         if (error || !data) {
-          console.error('addCharge: failed to persist', error)
+          saveFailed('addCharge: failed to persist', error)
           return
         }
         set((s) => ({
@@ -3158,7 +3167,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (charge?.dbId) {
       ;(async () => {
         const { error } = await supabase.from('booking_charges').delete().eq('id', charge.dbId)
-        if (error) console.error('removeCharge: failed to persist', error)
+        if (error) saveFailed('removeCharge: failed to persist', error)
       })()
     }
   },
@@ -3836,7 +3845,7 @@ export const useDataStore = create<DataState>((set, get) => ({
             carrier: l.carrier || null, vessel_or_flight: l.vesselOrFlight || null, etd: l.etd || null, eta: l.eta || null,
           })),
         )
-        if (legErr) console.error('createFfShipment: failed to persist the legs', legErr)
+        if (legErr) saveFailed('createFfShipment: failed to persist the legs', legErr)
       }
       // Inserted one at a time (not a batch) so each real row's id can be
       // matched back to its local line — needed later by ffMatchVendorBill.
@@ -3855,7 +3864,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           .select()
           .single()
         if (vErr || !vRow) {
-          console.error('createFfShipment: failed to persist a vendor line', vErr)
+          saveFailed('createFfShipment: failed to persist a vendor line', vErr)
           continue
         }
         const vendorDbId = vRow.id as string
@@ -3906,7 +3915,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           .select('id, ref')
           .single()
         if (error || !data) {
-          console.error('addChildHbl: failed to persist to Supabase', error)
+          saveFailed('addChildHbl: failed to persist to Supabase', error)
           return
         }
         const dbId = data.id as string
@@ -3961,7 +3970,7 @@ export const useDataStore = create<DataState>((set, get) => ({
                   .select()
                   .single()
                 if (error || !data) {
-                  console.error('closeConsolRun: failed to persist apportioned vendor line', error)
+                  saveFailed('closeConsolRun: failed to persist apportioned vendor line', error)
                   return
                 }
                 const vendorDbId = data.id as string
@@ -4382,7 +4391,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           const { error } = await supabase
             .from('customer_accounts')
             .upsert({ party_id: id, ...columns }, { onConflict: 'tenant_id,party_id' })
-          if (error) console.error('updateCustomer: failed to persist', error)
+          if (error) saveFailed('updateCustomer: failed to persist', error)
         })()
       }
       return { customers: next, activities: acts }
@@ -4965,7 +4974,7 @@ export const useDataStore = create<DataState>((set, get) => ({
                 vendor_id: c.vendorId,
               }))
               const { error } = await supabase.from('booking_charges').insert(rows)
-              if (error) console.error('decideApproval:booking_costing failed to persist', error)
+              if (error) saveFailed('decideApproval:booking_costing failed to persist', error)
             })()
           }
           patch = { charges: [...s.charges, ...newCharges] }

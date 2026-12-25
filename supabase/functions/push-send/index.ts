@@ -16,12 +16,20 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 interface QRow { id: string; tenant_id: string; user_id: string; ref_key: string; kind: string; title: string; body: string | null; url: string; attempts: number }
 interface Sub { id: string; user_id: string; endpoint: string; p256dh: string; auth: string }
 
+/** Compares two keys in constant time, so a wrong key cannot be narrowed down by timing. */
+function same(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false
+  let d = 0
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return d === 0
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
   const { data: k } = await db.from('push_config').select('value').eq('key', 'cron_key').maybeSingle()
   const given = req.headers.get('x-push-key') ?? ''
-  if (!k?.value || given.length !== k.value.length || given !== k.value) return json({ error: 'Not allowed' }, 401)
+  if (!same(given, k?.value ?? '')) return json({ error: 'Not allowed' }, 401)
 
   const priv = Deno.env.get('VAPID_PRIVATE_KEY')
   if (!priv) return json({ error: 'VAPID_PRIVATE_KEY is not set' }, 500)

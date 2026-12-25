@@ -160,10 +160,8 @@ export function BookingDetailPage() {
   } = useDataStore()
 
   useEffect(() => {
-    fetchBookings()
-    fetchContainerActivities()
-    fetchContainerActivityMarks()
-    fetchBlStates()
+    // these three are matched to bookings, so bookings come first
+    void fetchBookings().then(() => { void fetchContainerActivities(); void fetchContainerActivityMarks(); void fetchBlStates() })
   }, [fetchBookings, fetchContainerActivities, fetchContainerActivityMarks, fetchBlStates])
 
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'

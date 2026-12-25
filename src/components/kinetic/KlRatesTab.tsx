@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Booking } from '../../lib/types'
-import { useDataStore } from '../../store/useDataStore'
+import { supabase } from '../../lib/supabaseClient'
+import { toastError } from '../ui/Toast'
 import { useKlMoney } from '../../lib/klMoney'
 import { loadCostLines, type KlCostLine } from '../../pages/kinetic/klBookings'
 import { BkCard, amount } from '../rks-booking/ui'
@@ -24,7 +25,7 @@ const usdEq = (n: number, cur: string) => (cur === 'INR' ? n / 84 : n)
  */
 export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill?: (p: Prefill) => void }) {
   const { seesProfit: admin, seesAmounts } = useKlMoney()
-  const { addCharge, removeCharge } = useDataStore()
+  const [busy, setBusy] = useState(false)
   const [data, setData] = useState<{ lines: KlCostLine[]; fromTable: boolean; error: string | null } | null>(null)
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((n) => n + 1), [])
@@ -41,6 +42,24 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
   const [cur, setCur] = useState<'USD' | 'INR'>('USD')
   const [side, setSide] = useState<'sell' | 'buy'>('sell')
   const [picked, setPicked] = useState<string[]>([])
+
+  // Saved straight to the database and read back: the store may not hold this booking's charges, and then Remove did nothing.
+  const add = async () => {
+    if (!item || !amt || !booking.dbId || busy) return
+    setBusy(true)
+    const { error } = await supabase.from('booking_charges').insert({ booking_id: booking.dbId, charge_code_id: item.id, item_id: item.id, charge_name: item.name, type: side, amount: amt, currency: cur, vendor_id: null })
+    setBusy(false)
+    if (error) { toastError(`The charge was not saved. ${error.message}`); return }
+    setItem(null); setAmt(0); setAdding(false); reload()
+  }
+  const remove = async (id: string) => {
+    if (busy) return
+    setBusy(true)
+    const { data: gone, error } = await supabase.from('booking_charges').delete().eq('id', id).select('id')
+    setBusy(false)
+    if (error || !gone?.length) { toastError(`The charge was not removed. ${error?.message ?? 'Reload and try again.'}`); return }
+    reload()
+  }
 
   const lines = useMemo(() => (data?.lines ?? []).filter((l) => admin || l.type === 'sell'), [data, admin])
   const totals = useMemo(() => {
@@ -91,12 +110,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
             </div>
             <TextInput type="number" placeholder="Amount" value={amt || ''} onChange={(e) => setAmt(+e.target.value)} aria-label="Amount" />
             <Select value={cur} onChange={(e) => setCur(e.target.value as 'USD' | 'INR')} aria-label="Currency"><option>USD</option><option>INR</option></Select>
-            <Button size="sm" disabled={!item || !amt} onClick={() => {
-              if (!item || !amt) return
-              addCharge({ bookingId: booking.id, chargeCodeId: item.id, chargeName: item.name, type: side, amount: amt, currency: cur, vendorId: null })
-              setItem(null); setAmt(0); setAdding(false)
-              window.setTimeout(reload, 800)
-            }}>Add</Button>
+            <Button size="sm" disabled={!item || !amt || busy} onClick={() => void add()}>Add</Button>
           </div>
         )}
         <div className="overflow-x-auto">
@@ -115,7 +129,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
                   {admin && <td className="py-2 pr-3 text-text-2">{l.type === 'buy' ? 'Buy' : 'Sell'}</td>}
                   <td className="py-2 pr-3 text-right text-text">{l.amount.toLocaleString('en-IN')}</td>
                   <td className="py-2 pr-3 text-text-2">{l.currency}</td>
-                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" onClick={() => { removeCharge(l.id); window.setTimeout(reload, 800) }}><Trash2 size={14} /></button>}</td>}
+                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" disabled={busy} onClick={() => void remove(l.id)}><Trash2 size={14} /></button>}</td>}
                 </tr>
               ))}
               {!lines.length && <tr><td colSpan={6} className="py-6 text-center text-text-muted">No charges on this booking yet.</td></tr>}

@@ -30,6 +30,10 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
+// The untyped client: createClient's own return type no longer matches itself between calls in the current library.
+// deno-lint-ignore no-explicit-any
+type Db = any
+
 const MAX_ATTEMPTS = 5
 const LOCKOUT_MINUTES = 15
 const PBKDF2_ITERATIONS = 210_000
@@ -94,11 +98,14 @@ Deno.serve(async (req) => {
           await audit(admin, profile, user.id, 'SIGNING_LOCKED_OUT', { action: 'set_pin' })
           return fail(429, 'Too many failed attempts. Try again later.')
         }
+        const attempts = await countAttempt(admin, user.id)
+        if (attempts === null) {
+          await audit(admin, profile, user.id, 'SIGNING_LOCKED_OUT', { action: 'set_pin' })
+          return fail(429, 'Too many failed attempts. Try again later.')
+        }
         if (!(await verifyPin(String(body.currentPin ?? ''), existing.pin_hash))) {
-          const attempts = (existing.failed_attempts ?? 0) + 1
-          const lockedUntil = attempts >= MAX_ATTEMPTS ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000).toISOString() : null
-          await admin.from('signing_pins').update({ failed_attempts: attempts, locked_until: lockedUntil }).eq('user_id', user.id)
-          await audit(admin, profile, user.id, 'SIGNING_PIN_FAILED', { action: 'set_pin', attempts, locked: Boolean(lockedUntil) })
+          const lockedUntil = attempts >= MAX_ATTEMPTS
+          await audit(admin, profile, user.id, 'SIGNING_PIN_FAILED', { action: 'set_pin', attempts, locked: lockedUntil })
           return fail(401, lockedUntil ? 'Too many failed attempts. Locked for 15 minutes.' : 'Current PIN is incorrect')
         }
       }
@@ -152,24 +159,22 @@ Deno.serve(async (req) => {
       return fail(429, 'Too many failed attempts. Try again later.')
     }
 
+    const attempts = await countAttempt(admin, user.id)
+    if (attempts === null) {
+      await audit(admin, profile, user.id, 'SIGNING_LOCKED_OUT', { option })
+      return fail(429, 'Too many failed attempts. Try again later.')
+    }
+
     const supplied = String(body.pin ?? '')
     const valid = await verifyPin(supplied, pinRow.pin_hash)
 
     if (!valid) {
-      const attempts = (pinRow.failed_attempts ?? 0) + 1
-      const locked =
-        attempts >= MAX_ATTEMPTS
-          ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000).toISOString()
-          : null
-      await admin
-        .from('signing_pins')
-        .update({ failed_attempts: attempts, locked_until: locked })
-        .eq('user_id', user.id)
+      const locked = attempts >= MAX_ATTEMPTS
 
       await audit(admin, profile, user.id, 'SIGNING_PIN_FAILED', {
         option,
         attempts,
-        locked: Boolean(locked),
+        locked,
       })
       return fail(401, locked ? 'Too many failed attempts. Locked for 15 minutes.' : 'Incorrect PIN')
     }
@@ -315,6 +320,9 @@ Deno.serve(async (req) => {
       scan,
       front_sheets: frontSheets,
       signed_by: profile.name ?? null,
+      // Fingerprints of the file that came in and the file that went out, so any signed PDF can be traced to this record.
+      sha256_in: await sha256(pdfBytes),
+      sha256_out: await sha256(out),
     })
     if (auditError) {
       return fail(
@@ -355,7 +363,7 @@ async function derive(pin: string, salt: Uint8Array, iterations: number): Promis
     'deriveBits',
   ])
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
     key,
     256,
   )
@@ -372,8 +380,21 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
 
+/** Counts this PIN try in the database BEFORE the PIN is checked, in one statement (3450), so tries sent at the same moment
+    are all counted. Null = locked. An error stops the signing. */
+async function countAttempt(admin: Db, userId: string): Promise<number | null> {
+  const { data, error } = await admin.rpc('signing_pin_attempt', { p_user: userId, p_max: MAX_ATTEMPTS, p_minutes: LOCKOUT_MINUTES })
+  if (error) throw new Error('The PIN could not be checked. Try again.')
+  return (data as number | null) ?? null
+}
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource))
+  return Array.from(h, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 async function audit(
-  admin: ReturnType<typeof createClient>,
+  admin: Db,
   profile: { role: string; tenant_id: string },
   userId: string,
   action: string,
