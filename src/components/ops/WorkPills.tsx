@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
+import { DrawnTick } from '../ui/doneMotion'
 
 /** The small parts My work today and Delivery orders share (mockups 3 and 4). */
 const TONE = {
@@ -13,9 +14,9 @@ export function WorkPill({ tone, children, title }: { tone: WorkPillTone; childr
 }
 
 /** Done (green tick), missing and ours to chase (red mark), or not yet (dashed ring). */
-export function StepDot({ on, alert, label }: { on: boolean; alert?: boolean; label: string }) {
+export function StepDot({ on, alert, label, fresh }: { on: boolean; alert?: boolean; label: string; /** done by the press just made: the tick draws itself */ fresh?: boolean }) {
   const cls = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full'
-  if (on) return <span role="img" aria-label={label} title={label} className={`${cls} bg-ok text-white`}><Check size={14} strokeWidth={3} aria-hidden="true" /></span>
+  if (on) return <span role="img" aria-label={label} title={label} className={`${cls} bg-ok text-white ${fresh ? 'dm-pop' : ''}`}>{fresh ? <DrawnTick /> : <Check size={14} strokeWidth={3} aria-hidden="true" />}</span>
   if (alert) return <span role="img" aria-label={label} title={label} className={`${cls} bg-er text-[13px] font-bold text-white`}>!</span>
   return <span role="img" aria-label={label} title={label} className={`${cls} border-2 border-dashed border-[color-mix(in_srgb,var(--text)_32%,transparent)]`} />
 }
