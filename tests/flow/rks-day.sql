@@ -241,6 +241,7 @@ select flow.zoho('ilo'); select flow.zoho('iad');
 select flow.refused('Chitra', 'release the DO of a Prepaid booking, all paid', flow.tick('icd', 'imp_do_release_cha', flow.val('today')), 'DO not released. There is no freight invoice, because the HBL says Prepaid. Only an Admin can release it now, with a reason.');
 select flow.refused('Capt', 'pass it without a reason', flow.tick('icd', 'imp_do_release_cha', flow.val('today')), 'DO not released. There is no freight invoice, because the HBL says Prepaid. Give a reason of 10 letters or more to release it anyway.');
 select flow.does('Capt', 'passes it with a reason', flow.tick('icd', 'imp_do_release_cha', flow.val('today'), 'Freight was paid at Shanghai, checked with the agent'));
+select flow.does('Chitra', 'reads that reason in the History', $$select after ~ '[.] Released without full payment: Freight was paid at Shanghai' from public.rks_booking_history_detail('{icd}') where what ilike 'DO release%' limit 1$$, null, 'true');
 select flow.does('Dhananjay', 'types Out of the ICD', flow.boxes('icd', 'fpod_out_on', flow.val('d1'))); select flow.does('Dhananjay', 'types the empties back', flow.boxes('icd', 'empty_dropoff_on', flow.val('today')), null, '2');
 select public.rks_booking_upkeep()\g /dev/null
 select flow.look('Closed by the ERP, no job order asked', $$select closed_by from public.ff_shipments where id = '{icd}'$$, 'the ERP (finished)');
