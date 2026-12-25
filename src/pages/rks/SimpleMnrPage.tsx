@@ -67,7 +67,7 @@ export function SimpleMnrPage() {
           <TeuCard title="Nhava Sheva" g={teu?.nhava} />
           <TeuCard title="ICD" g={teu?.icd} icd />
           {!!teu?.onward.containers && <TeuCard title={teu.onward.places.length === 1 ? teu.onward.places[0].name : 'Other final ports'} g={teu.onward} icd words={{ podonly: 'At port, not yet there', atfinal: 'There, not out' }} />}
-          <CustomerTeuCard className="lg:col-span-2 xl:col-span-1" />
+          <CustomerTeuCard className={teu?.onward.containers ? 'xl:col-span-3' : 'lg:col-span-2 xl:col-span-1'} />
         </div>
         <h2 className="pt-1 text-[16px] font-semibold text-text">Empty offloading status</h2>
         {boxes === null ? <MnrPanel><MnrLoading /></MnrPanel> : <EmptyOffloadReport boxes={boxes} today={today} companyName={companyName} logo={logo} />}
