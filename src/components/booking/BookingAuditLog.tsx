@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { hideMoneyDiffs } from '../../lib/moneyRedact'
+import { bySystem, historyWho } from '../../lib/historyWho'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { BOOKING_FIELD_LABEL } from '../../store/useDataStore'
 import { DATE_ONLY_COLUMNS, HISTORY_LABEL } from '../kinetic/klBookingRules'
@@ -25,6 +26,7 @@ type Row = {
   changed_at: string
   old_data: Record<string, unknown> | null
   new_data: Record<string, unknown> | null
+  device?: string | null
 }
 
 /** Columns that move on their own and would drown the real changes. */
@@ -140,7 +142,7 @@ export function BookingAuditLog({ dbId, pageSize }: { dbId: string | undefined; 
     Promise.all([
       supabase
         .from('audit_log')
-        .select('id, table_name, action, actor_id, actor_role, changed_at, old_data, new_data')
+        .select('id, table_name, action, actor_id, actor_role, changed_at, old_data, new_data, device')
         .eq('record_id', dbId)
         .order('changed_at', { ascending: false })
         .limit(200),
@@ -180,7 +182,7 @@ export function BookingAuditLog({ dbId, pageSize }: { dbId: string | undefined; 
       {/* bug 23: a save that changed no field tells the reader nothing, so it is left out */}
       {collapse(rows).filter((r) => r.action !== 'UPDATE' || r._changes.length > 0).slice(0, shown).map((r) => {
         const changes = r._changes
-        const who = (r.actor_id && people[r.actor_id]) || (r.actor_id ? 'A team member' : 'System (automatic)')
+        const who = bySystem(r) ? historyWho(r, r.actor_id ? people[r.actor_id] : undefined) : (r.actor_id && people[r.actor_id]) || (r.actor_id ? 'A team member' : 'System (automatic)')
         return (
           <div key={r.id} className="flex items-start gap-3 border-b border-line py-2.5 text-xs last:border-0">
             <span className="w-36 shrink-0 font-mono text-muted">

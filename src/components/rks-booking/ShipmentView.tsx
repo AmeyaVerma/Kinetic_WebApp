@@ -1,6 +1,5 @@
 import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState, type ReactNode } from 'react'
-import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
 import { netWeightWarning, containerCount } from '../../lib/entryRules'
 import { laneKindOf } from '../ff/LanePortField'
@@ -15,6 +14,8 @@ import { bkDate, BkCard } from './ui'
 import { VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
 import { useShipmentRollOver } from './useShipmentRollOver'
+import { readStepsAndTicks } from '../../lib/bookingSteps'
+import { useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { LineBookingNoWarning } from './LineBookingNoWarning'
 import { DoValidNote } from './ContainerInfoView'
 import { DateInput } from '../ui/DateInput'
@@ -188,16 +189,13 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
 /** The dates the "Discharged at POD" and "Arrived at FPOD" lifecycle steps were ticked. fpodStep: this booking's list has the FPOD step (only when FPOD differs from POD). */
 function useArrivalTicks(ffId: string | undefined): { pod: string | null; fpod: string | null; fpodStep: boolean } {
   const [out, setOut] = useState<{ pod: string | null; fpod: string | null; fpodStep: boolean }>({ pod: null, fpod: null, fpodStep: false })
+  const version = useLifecycleVersion(ffId)
   useEffect(() => {
     if (!ffId) { setOut({ pod: null, fpod: null, fpodStep: false }); return }
     let live = true
-    void Promise.all([
-      supabase.rpc('ff_steps_for', { p_ff: ffId }),
-      supabase.from('ff_lifecycle_ticks').select('step_id, done_on, skipped, unticked_at').eq('ff_shipment_id', ffId).is('unticked_at', null),
-    ]).then(([st, tk]) => {
+    void readStepsAndTicks(ffId, version).then(({ steps: list, ticks }) => {
       if (!live) return
-      const steps = (st.data as { id: string; code?: string | null }[] | null) ?? []
-      const ticks = (tk.data as { step_id: string; done_on: string | null; skipped: boolean | null }[] | null) ?? []
+      const steps = list as { id: string; code?: string | null }[]
       const dateOf = (code: string) => {
         const id = steps.find((s) => s.code === code)?.id
         const t = id ? ticks.find((x) => x.step_id === id && !x.skipped) : undefined
@@ -206,7 +204,7 @@ function useArrivalTicks(ffId: string | undefined): { pod: string | null; fpod: 
       setOut({ pod: dateOf('imp_discharged'), fpod: dateOf('imp_fpod_arrived'), fpodStep: steps.some((s) => s.code === 'imp_fpod_arrived') })
     })
     return () => { live = false }
-  }, [ffId])
+  }, [ffId, version])
   return out
 }
 

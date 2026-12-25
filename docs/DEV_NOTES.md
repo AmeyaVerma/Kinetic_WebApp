@@ -169,3 +169,9 @@ Built on the Phase 11 base. 12b (costing sheet, statement, send, tasks, comments
 ### Login page and "Stay signed in" (3 Dec 2026)
 - Login page: removed the RK badge and company name row, the sign-in subtitle and the username placeholder (dd52f98).
 - "Stay signed in" only records a remembered device. The idle sign-out is 8 hours (`useIdleSignOut.ts`) whatever the box says. Waiting for Ameya's decision on tying the limit to the box.
+
+## Health rules (25 Dec 2026, F196 to F202)
+- **History:** `audit_row_change` writes nothing when only a mark, counter or time stamp moved (`_audit_core`, SQL 3410). Add a new "nobody sees this" column there, not in each screen.
+- **Data fixes and test runs say who they are:** begin the transaction with `select set_config('app.by_system', '<number and what it is>', true);`. The history then shows "By system (X's login)". Tests that sign in through a browser use the TEST logins, never a real person's.
+- **New version:** the page refreshes itself only when `mayRefresh` (`src/lib/busyPage.ts`) says so; text typed in a box that has left the page counts until another page is opened, so do a pick from a search list, a calendar date and a button pressed on a page with a form, and any `fixed inset-0` layer counts as an open window. `/build-files.json` lists the files a release carries; `scripts/keepOldAssets.ts` brings along those of the last 24 hours on a production build.
+- **Connection:** `actionLost` shows the bar; nothing is ever sent again by itself. A new function that saves something should have a verb in its name, or be added to `src/lib/actionCalls.ts`.

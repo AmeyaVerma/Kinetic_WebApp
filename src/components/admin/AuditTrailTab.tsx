@@ -7,6 +7,7 @@ import { CsvButton } from '../ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../ui/Loading'
 import { DateBox } from '../ui/DateInput'
+import { historyWho } from '../../lib/historyWho'
 import { dateTimeAt } from '../../lib/klClock'
 
 /**
@@ -33,6 +34,8 @@ type Row = {
   actor_tenant_id: string | null
   changed_at: string
   device: string | null
+  /** The record's id in the old values: null when a function of ours wrote the line itself. */
+  old_id?: string | null
   new_data: Record<string, unknown> | null
 }
 
@@ -75,7 +78,7 @@ export function AuditTrailTab() {
 
     let q = supabase
       .from('audit_log')
-      .select('id, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, changed_at, device, new_data')
+      .select('id, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, changed_at, device, new_data, old_id:old_data->>id')
       .order('changed_at', { ascending: false })
       .limit(limit)
 
@@ -117,11 +120,7 @@ export function AuditTrailTab() {
 
   const companyOf = (r: Row) => (r.actor_tenant_id ? (companies[r.actor_tenant_id] ?? 'Unknown company') : '—')
 
-  const actorOf = (r: Row) => {
-    if (!r.actor_id) return 'System'
-    const p = people[r.actor_id]
-    return p ? p.name : 'A person outside this company view'
-  }
+  const actorOf = (r: Row) => historyWho({ ...r, old_data: r.old_id }, r.actor_id ? people[r.actor_id]?.name : undefined)
 
   /** Plain-English description of what the row records. */
   const describe = (r: Row): string => {
@@ -146,12 +145,16 @@ export function AuditTrailTab() {
         )
       case 'SIGNING_LOCKED_OUT':
         return 'Blocked while locked out after repeated failed PINs'
+      case 'APPROVAL_SENT': case 'APPROVAL_APPROVED': case 'APPROVAL_REJECTED': case 'APPROVAL_COMMENT': case 'APPROVAL_TAKEN_BACK': case 'APPROVAL_CHANGED': case 'APPROVAL_PRE_APPROVED': case 'APPROVAL_PRE_UNDONE': {
+        const did = { SENT: 'Sent for approval:', APPROVED: 'Approved', REJECTED: 'Rejected', COMMENT: 'Commented on', TAKEN_BACK: 'Took back', CHANGED: 'Changed after sending:', PRE_APPROVED: 'Approved ahead of the checkers:', PRE_UNDONE: 'Took back the early approval of' }[r.action.slice(9)]
+        return `${did} ${String(d.document ?? 'invoice').toLowerCase()} ${String(d.number ?? '')}${d.as ? ` as ${String(d.as)}` : ''}${d.comment ? `: “${String(d.comment)}”` : ''}`
+      }
       case 'INSERT':
-        return 'Created a ' + humanTable(r.table_name)
+        return 'Created ' + withA(humanTable(r.table_name))
       case 'UPDATE':
-        return 'Updated a ' + humanTable(r.table_name)
+        return 'Updated ' + withA(humanTable(r.table_name))
       case 'DELETE':
-        return 'Deleted a ' + humanTable(r.table_name)
+        return 'Deleted ' + withA(humanTable(r.table_name))
       case 'BIN_RESTORED':
         return 'Restored a record from the Bin'
       case 'BIN_PURGED':
@@ -230,7 +233,7 @@ export function AuditTrailTab() {
           <label className="text-[11px] font-semibold text-muted">Record type
             <Select value={recType} onChange={(e) => setRecType(e.target.value)} className="mt-0.5 max-w-[12rem]">
               <option value="">All records</option>
-              {[['ff_shipments', 'Booking'], ['invoices', 'Invoice'], ['quotations', 'Quote'], ['parties', 'Customer / party'], ['approvals', 'Approval'], ['soa_months', 'SOA'], ['period_closes', 'Period close']].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              {[['ff_shipments', 'Booking'], ['invoices', 'Invoice'], ['quotations', 'Quote'], ['parties', 'Customer / party'], ['approvals', 'Approval'], ['rks_invoice_approvals', 'Invoice approval'], ['soa_months', 'SOA'], ['period_closes', 'Period close']].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </Select>
           </label>
           {(who || from || to || recType) && <Button size="sm" variant="ghost" onClick={() => { setWho(''); setFrom(''); setTo(''); setRecType('') }}>Clear filters</Button>}
@@ -285,9 +288,20 @@ export function AuditTrailTab() {
   )
 }
 
+const withA = (w: string) => `${/^[aeio]/i.test(w) ? 'an' : 'a'} ${w}`
+
 function humanTable(table: string): string {
   const names: Record<string, string> = {
     bookings: 'booking',
+    ff_shipments: 'booking',
+    ff_containers: 'container',
+    ff_doc_files: 'document file',
+    ff_lifecycle_ticks: 'lifecycle tick',
+    ff_step_dates: 'lifecycle date',
+    access_grants: 'person\'s access right',
+    invoice_receipts: 'payment',
+    invoices: 'invoice',
+    invoice_lines: 'invoice line',
     bl_state: 'BL',
     bl_versions: 'BL version',
     document_versions: 'generated document',

@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
+import { keepOldAssets } from './scripts/keepOldAssets.ts'
 
 // Sentry source maps (docs/SENTRY_SETUP.md): only when all three build settings exist in Vercel. The maps are uploaded
 // to Sentry and then deleted from dist, so they are never served. Without these settings the build is unchanged.
@@ -16,13 +17,23 @@ const versionFile = (): Plugin => ({
     this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD_ID }) })
   },
 })
+// F198: open screens keep working after a release: the last day's files come along (scripts/keepOldAssets.ts). Only a live build on Vercel fetches them.
+const liveSite = process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : (process.env.KEEP_ASSETS_FROM ?? null)
+const oldAssets = (): Plugin => ({
+  name: 'app-old-assets',
+  apply: 'build',
+  async closeBundle() {
+    try { const r = await keepOldAssets('dist', liveSite); console.log(`old files kept: ${r.kept} (${r.note})`) } catch (e) { console.warn('old files not kept:', (e as Error).message) }
+  },
+})
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
-  define: { __APP_BUILD__: JSON.stringify(command === 'build' ? BUILD_ID : 'dev') },
+  define: { __APP_BUILD__: JSON.stringify(command === 'build' ? BUILD_ID : (process.env.PREVIEW_BUILD_ID ?? 'dev')) },
   plugins: [
     react(),
     versionFile(),
+    oldAssets(),
     ...(sentryUpload
       ? [
           sentryVitePlugin({

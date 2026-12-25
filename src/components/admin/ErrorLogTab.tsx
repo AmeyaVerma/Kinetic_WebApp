@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Card } from '../ui/Card'
 import { supabase } from '../../lib/supabaseClient'
+import { fmtDateTime } from '../../lib/dates'
 
 interface Row {
   id: string
@@ -13,12 +15,20 @@ interface Row {
   profiles?: { name: string | null } | null
 }
 
+/** SQL 3412: the same refusal three times or more in 14 days. */
+interface Repeat { message: string; times: number; people: string; last_at: string; page: string | null }
+
+const KIND: Record<string, string> = { error: 'Screen error', unhandled_rejection: 'Screen error', request_failed: 'Request failed', refused: 'Refused by a rule' }
+
 /** Browser errors and failed requests captured by src/lib/errorTracking.ts. Admin only (RLS). */
 export function ErrorLogTab() {
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
+  const [repeats, setRepeats] = useState<Repeat[]>([])
 
   useEffect(() => {
+    // before SQL 3412 is on the database there is no such list
+    void Promise.resolve(supabase.rpc('repeated_refusals', { p_days: 14 })).then(({ data }) => setRepeats((data as Repeat[] | null) ?? []), () => undefined)
     void (async () => {
       // No embedded join: user_id has no relationship to profiles in the schema cache, so asking for one is a 400.
       // The names are read in a second, plain request instead.
@@ -40,10 +50,25 @@ export function ErrorLogTab() {
   }, [])
 
   return (
+    <div className="space-y-4">
+    {repeats.length > 0 && (
+      <Card className="p-5" data-testid="repeated-refusals">
+        <h3 className="text-[15px] font-semibold">Refused three times or more</h3>
+        <p className="mt-1 max-w-2xl text-xs text-muted">What the ERP kept answering in the last 14 days when someone tried a step. The person may need help, or the rule may need a look.</p>
+        <ul className="mt-3 divide-y divide-line">
+          {repeats.map((r) => (
+            <li key={`${r.message}${r.last_at}`} className="py-2.5 text-sm">
+              <span className="block break-words text-body">{r.message}</span>
+                <span className="block text-xs text-muted"><b className="font-semibold tabular-nums text-heading">{r.times} times</b> · {r.people} · last {fmtDateTime(r.last_at)}{r.page ? <> · <Link className="text-link hover:underline" to={r.page}>Open the page</Link></> : null}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    )}
     <Card className="space-y-3 p-5">
       <h3 className="text-[15px] font-semibold">Errors</h3>
       <p className="max-w-2xl text-xs text-muted">
-        Unhandled browser errors and failed server requests, newest first. Each is recorded once per page load.
+        Screens that failed, requests that failed and steps the ERP refused, newest first, with the reason the person saw.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
@@ -61,9 +86,12 @@ export function ErrorLogTab() {
               <tr key={r.id} className="border-b border-line align-top last:border-0">
                 <td className="whitespace-nowrap px-3 py-2 text-xs">{new Date(r.created_at).toLocaleString('en-GB')}</td>
                 <td className="px-3 py-2 text-xs">{r.profiles?.name ?? '—'}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-xs">{r.kind.replace('_', ' ')}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-xs">{KIND[r.kind] ?? r.kind}</td>
                 <td className="px-3 py-2 font-mono text-xs">{r.url ?? '—'}</td>
-                <td className="max-w-md px-3 py-2 text-xs" title={r.detail ?? ''}>{r.message}</td>
+                <td className="min-w-[240px] max-w-md px-3 py-2 text-xs">
+                  {r.detail && r.status !== null ? <><span className="block break-words text-body">{r.detail}</span><span className="block break-all text-[11px] text-muted">{r.message}</span></>
+                    : <span className="break-words" title={r.detail ?? ''}>{r.message}</span>}
+                </td>
               </tr>
             ))}
             {!loading && rows.length === 0 && (
@@ -75,5 +103,6 @@ export function ErrorLogTab() {
         </table>
       </div>
     </Card>
+    </div>
   )
 }
