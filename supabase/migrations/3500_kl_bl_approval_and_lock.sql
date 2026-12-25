@@ -114,7 +114,7 @@ begin
   if not public.kl_tenant(old.tenant_id) or old.status not in ('Issued', 'Released') then return case when tg_op = 'DELETE' then old else new end; end if;
   if tg_op = 'DELETE' then
     if pg_trigger_depth() > 1 then return old; end if; -- the whole booking is being removed
-    raise exception 'BL % is issued, so it is kept. Cancel it with a reason instead.', old.bl_number using errcode = 'restrict_violation';
+    raise exception 'BL % is issued, so it is kept.', old.bl_number using errcode = 'restrict_violation';
   end if;
   if new.current_fields is distinct from old.current_fields or new.bl_type is distinct from old.bl_type then
     raise exception 'BL % is issued, so it no longer changes. Use an amendment.', old.bl_number using errcode = 'restrict_violation';

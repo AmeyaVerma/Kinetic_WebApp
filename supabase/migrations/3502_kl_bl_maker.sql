@@ -19,7 +19,7 @@ begin
       if k = 'boxes' then
         if jsonb_typeof(v) <> 'array' or jsonb_array_length(v) > 500 then raise exception 'The container list could not be read.'; end if;
         for r in select * from jsonb_array_elements(v) loop
-          if jsonb_typeof(r) <> 'object' or exists (select 1 from jsonb_each(r) x where x.key not in ('no', 'sizeType', 'seal', 'gross', 'pkgs', 'net') or jsonb_typeof(x.value) <> 'string' or length(x.value #>> '{}') > 60) then raise exception 'The container list could not be read.'; end if;
+          if jsonb_typeof(r) <> 'object' or exists (select 1 from jsonb_each(r) x where x.key not in ('no', 'sizeType', 'seal', 'gross', 'pkgs') or jsonb_typeof(x.value) <> 'string' or length(x.value #>> '{}') > 60) then raise exception 'The container list could not be read.'; end if;
         end loop;
       elsif jsonb_typeof(v) <> 'string' or length(v #>> '{}') > 20000 then raise exception 'This text is too long for a BL.';
       elsif k = 'shippedOnBoard' and v #>> '{}' <> '' then
