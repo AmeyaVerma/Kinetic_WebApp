@@ -25,6 +25,7 @@ const SimpleMnrPage = lazy(() => import('./pages/rks/SimpleMnrPage').then((m) =>
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })))
 const HelpTopicPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpTopicPage })))
 const PersonalPage = lazy(() => import('./pages/PersonalPage').then((m) => ({ default: m.PersonalPage })))
+const WeeklyCheckPage = lazy(() => import('./pages/rks/WeeklyCheckPage').then((m) => ({ default: m.WeeklyCheckPage })))
 const MyRequestsPage = lazy(() => import('./pages/MyRequestsPage').then((m) => ({ default: m.MyRequestsPage })))
 const AdminDatabasePage = lazy(() => import('./pages/AdminDatabasePage').then((m) => ({ default: m.AdminDatabasePage })))
 const FinanceSection = lazy(() => import('./components/finance/section/FinancePage').then((m) => ({ default: m.FinanceSection })))
@@ -478,6 +479,8 @@ export default function App() {
           {/* Siddharth 35: the KYC form as a normal page, so staff upload without being locked out (RKS only) */}
           <Route path="/my-kyc" element={rksLook ? <KycScreen inApp /> : <Navigate to="/home" replace />} />
           <Route path="/my-requests" element={rksLook ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
+          {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else) */}
+          <Route path="/weekly-check" element={kind === 'rks' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />

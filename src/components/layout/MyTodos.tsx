@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
 import { reducedMotion } from '../ui/motion'
+import { WeeklyTodoButtons } from './WeeklyTodoButtons'
 import { byOrder, dueLabel, localDay, useMyTodos, type Todo } from '../../lib/myTodos'
 
 /**
@@ -122,6 +123,7 @@ function Row({ t, index, total, onTick, onDelete, onMove, onDragStart, completin
   const [draft, setDraft] = useState(t.title)
   const [dueOpen, setDueOpen] = useState(false)
   const done = !!t.done_at || completing
+  const fromErp = t.kind === 'weekly_check' // its words are the report's own, so they are not edited
   const due = dueLabel(t.due_on, done)
   const commit = () => { update(t.id, { title: draft }); setEditing(false) }
   const key = (e: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -146,7 +148,7 @@ function Row({ t, index, total, onTick, onDelete, onMove, onDragStart, completin
             <input autoFocus value={draft} maxLength={300} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={key} aria-label="Edit to-do"
               className="w-full rounded-input border border-accent bg-surface px-1.5 py-0.5 text-fs-body text-text outline-none" />
           ) : (
-            <button type="button" onDoubleClick={() => { if (!done) { setDraft(t.title); setEditing(true) } }} title={done ? undefined : 'Double-click to edit'}
+            <button type="button" onDoubleClick={() => { if (!done && !fromErp) { setDraft(t.title); setEditing(true) } }} title={done || fromErp ? undefined : 'Double-click to edit'}
               className={`td-title block w-full break-words text-left text-fs-body ${done ? 'is-struck text-text-muted' : 'text-text'}`}><span className="td-title-text">{t.title}</span></button>
           )}
           {(due || dueOpen) && !editing && (
@@ -159,8 +161,8 @@ function Row({ t, index, total, onTick, onDelete, onMove, onDragStart, completin
         <div className="flex shrink-0 items-center gap-0.5">
           {!done && !editing && (
             <span className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-              <button type="button" aria-label="Edit" onClick={() => { setDraft(t.title); setEditing(true) }} className="rounded-btn p-1 text-text-muted hover:bg-accent-tint hover:text-accent"><Pencil size={13} /></button>
-              <button type="button" aria-label={dueOpen ? 'Close due day' : 'Set a due day'} onClick={() => setDueOpen((v) => !v)} className="rounded-btn p-1 text-text-muted hover:bg-accent-tint hover:text-accent">{dueOpen ? <X size={13} /> : <CalendarDays size={13} />}</button>
+              {!fromErp && <button type="button" aria-label="Edit" onClick={() => { setDraft(t.title); setEditing(true) }} className="rounded-btn p-1 text-text-muted hover:bg-accent-tint hover:text-accent"><Pencil size={13} /></button>}
+              {!fromErp && <button type="button" aria-label={dueOpen ? 'Close due day' : 'Set a due day'} onClick={() => setDueOpen((v) => !v)} className="rounded-btn p-1 text-text-muted hover:bg-accent-tint hover:text-accent">{dueOpen ? <X size={13} /> : <CalendarDays size={13} />}</button>}
             </span>
           )}
           {!done && (
@@ -173,6 +175,7 @@ function Row({ t, index, total, onTick, onDelete, onMove, onDragStart, completin
             className="rounded-btn p-1 text-text-muted opacity-100 hover:bg-[color:var(--ers,#fdecec)] hover:text-[color:var(--er,#b91c1c)] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"><Trash2 size={13} /></button>
         </div>
       </div>
+      {fromErp && t.ref_id && <div className="-mt-1 pb-2.5 pl-[62px] pr-3 max-sm:pl-[72px]"><WeeklyTodoButtons id={t.ref_id} /></div>}
     </li>
   )
 }

@@ -15,6 +15,9 @@ export interface Todo {
   done_at: string | null
   position: number
   created_at: string
+  /** an item the ERP put there: 'weekly_check' opens the report in ref_id (SQL 3421) */
+  kind?: string | null
+  ref_id?: string | null
 }
 
 type Status = 'idle' | 'loading' | 'ready' | 'missing' | 'error'
@@ -38,7 +41,8 @@ interface TodoState {
   setMessage: (m: string | null) => void
 }
 
-const COLS = 'id, title, due_on, starred, done_at, position, created_at'
+/** kind and ref_id are sent back only when an item has them, so an undo keeps its buttons */
+const madeBy = (t: Todo) => (t.kind ? { kind: t.kind, ref_id: t.ref_id ?? null } : {})
 /** ids with a save still on its way: a live echo of an older save is not applied over a newer change made here */
 const pending = new Map<string, number>()
 const hold = (id: string) => pending.set(id, (pending.get(id) ?? 0) + 1)
@@ -79,7 +83,7 @@ export const useMyTodos = create<TodoState>((set, get) => {
     load: async (userId) => {
       if (get().userId !== userId) set({ userId, items: [], status: 'loading', message: null })
       else if (get().status !== 'ready') set({ status: 'loading' })
-      const { data, error } = await supabase.from('my_todos').select(COLS).order('position', { ascending: true }).limit(1000)
+      const { data, error } = await supabase.from('my_todos').select('*').order('position', { ascending: true }).limit(1000)
       if (get().userId !== userId) return // signed out or switched person while loading
       if (error) { set({ status: isMissing(error) ? 'missing' : 'error' }); return }
       set({ items: ((data as Todo[]) ?? []).sort(byOrder), status: 'ready' })
@@ -127,7 +131,7 @@ export const useMyTodos = create<TodoState>((set, get) => {
     restore: (t) => {
       if (get().items.some((x) => x.id === t.id)) return
       set((s) => ({ items: [...s.items, t].sort(byOrder) }))
-      void save(t.id, () => supabase.from('my_todos').insert({ id: t.id, title: t.title, due_on: t.due_on, starred: t.starred, done_at: t.done_at, position: t.position, created_at: t.created_at }), () => set((s) => ({ items: s.items.filter((x) => x.id !== t.id) })))
+      void save(t.id, () => supabase.from('my_todos').insert({ id: t.id, title: t.title, due_on: t.due_on, starred: t.starred, done_at: t.done_at, position: t.position, created_at: t.created_at, ...madeBy(t) }), () => set((s) => ({ items: s.items.filter((x) => x.id !== t.id) })))
     },
 
     clearDone: () => {
@@ -154,7 +158,7 @@ export const useMyTodos = create<TodoState>((set, get) => {
       back.forEach((t) => hold(t.id))
       void (async () => {
         try {
-          const { error } = await supabase.from('my_todos').insert(back.map((t) => ({ id: t.id, title: t.title, due_on: t.due_on, starred: t.starred, done_at: t.done_at, position: t.position, created_at: t.created_at })))
+          const { error } = await supabase.from('my_todos').insert(back.map((t) => ({ id: t.id, title: t.title, due_on: t.due_on, starred: t.starred, done_at: t.done_at, position: t.position, created_at: t.created_at, ...madeBy(t) })))
           if (error) set((s) => ({ items: s.items.filter((x) => !back.some((b) => b.id === x.id)), message: plainError(error) }))
         } catch (e) { set((s) => ({ items: s.items.filter((x) => !back.some((b) => b.id === x.id)), message: plainError(e as Error) })) }
         finally { back.forEach((t) => release(t.id)) }

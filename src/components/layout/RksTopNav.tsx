@@ -22,6 +22,7 @@ import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprov
 import { useMdView, useSimpleBookings, useSimpleView } from '../../lib/simpleView'
 import { mdReportOf } from '../../lib/simplePages'
 import { slideTo, useMoreHint } from '../../lib/slideRow'
+import { WEEKLY_PATH, useWeeklyReader } from '../../lib/weeklyCheck'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
 type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
@@ -79,6 +80,7 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   const nav = useNavigate()
   const { pathname } = useLocation()
   const simple = useSimpleView() // no My page (tasks, quick booking) and no My requests (staff ask an Admin) for the MD
+  const weekly = useWeeklyReader() // the one person the weekly check is made for
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
@@ -104,6 +106,7 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
             </button>
           )}
           {!simple && <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>}
+          {weekly && <button role="menuitem" onClick={() => go(WEEKLY_PATH)} className={item} data-testid="menu-weekly-check">Weekly check</button>}
           <button role="menuitem" onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
           <button role="menuitem" onClick={() => go('/help')} className={item}>Help</button>
           <button role="menuitem" onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
