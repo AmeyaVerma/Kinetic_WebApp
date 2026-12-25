@@ -19,3 +19,9 @@ export function whatsappLink(phone: string | null | undefined, text: string): st
 }
 
 export const splitContacts = (s: string): string[] => s.split(/[;,\s]+/).map((x) => x.trim()).filter(Boolean)
+
+/** Change 8: the message with the "Approved by system" line as its last line (once). */
+export function withCheckLine(body: string, line: string | null): string {
+  if (!line || body.includes(line)) return body
+  return `${body.trimEnd()}\n\n${line}`
+}

@@ -1,0 +1,36 @@
+/* RKS motion kit, more (Siddharth, 20 Dec): 64, 65, 72, 73 (and the tab dot 63 uses .m-popin from motion.css).
+   Same rules as motion.css: every rule under html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']), transform and opacity only; index.css cuts animation
+   and transition under "Reduce motion". Closing classes take the id-strength :is(#m-x) like motion-shell.css. */
+
+@keyframes m-top-in { from { opacity: 0; transform: translateY(calc(-100% - .5rem)) } }
+@keyframes m-top-out { to { opacity: 0; transform: translateY(calc(-100% - .5rem)) } }
+
+/* 72, 73: the sign-out warning and the connection banner slide down from the top, and back up when they go */
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-topbanner-in { animation: m-top-in 220ms cubic-bezier(.2, .8, .2, 1) backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) :is(.m-x-topbanner, #m-x) { animation: m-top-out 200ms ease-in forwards; }
+
+/* 64: Back to top fades and rises in, and sinks out */
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-totop-in { animation: m-rise 200ms ease-out backwards; }
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) :is(.m-x-totop, #m-x) { animation: m-fade-out 150ms ease-in forwards; }
+
+/* 65: a sticky table header gets a soft shadow once its box is scrolled (MotionExtras.useStickyHeadShadow sets .m-sh-on).
+   The shadow is a pseudo-element under the header whose opacity changes; the header cell or the header itself is sticky,
+   so it holds the pseudo-element. */
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) thead[data-m-sh='th'] > tr:last-child > th::after,
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) thead[data-m-sh='head'] > tr:last-child > th:first-child::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -8px;
+  height: 8px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(15, 23, 42, .12), rgba(15, 23, 42, 0));
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']).dark thead[data-m-sh] > tr:last-child > th::after { background: linear-gradient(to bottom, rgba(0, 0, 0, .4), rgba(0, 0, 0, 0)); }
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) thead[data-m-sh].m-sh-on > tr:last-child > th::after { opacity: 1; }
+
+/* 75: a Home figure that changed since the last visit pops once; the line under it is quiet */
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-since { display: block; margin-top: 2px; font-size: 11px; color: var(--text-muted); animation: m-fade 200ms ease-out backwards; }

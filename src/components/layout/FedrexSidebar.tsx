@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, FileText, ArrowRight, Anchor, Warehouse, ShieldCheck, LogOut as Out, Receipt, ShoppingBag, BarChart3, Database, Check, User, Landmark, Settings, LogOut, ChevronUp, type LucideIcon } from 'lucide-react'
+import { Home, FileText, ArrowRight, Anchor, Warehouse, ShieldCheck, LogOut as Out, Receipt, ShoppingBag, BarChart3, Database, Check, User, Landmark, Settings, LogOut, ChevronUp, Table2, Wallet, Ship, type LucideIcon } from 'lucide-react'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -8,22 +8,27 @@ import { useYard } from '../../lib/cfs/yard'
 import { useRows } from '../../lib/cfs/core'
 import { useDismiss } from '../../lib/useDismiss'
 
-interface Item { label: string; path: string; icon: LucideIcon; key?: string; any?: string[]; admin?: boolean; badge?: 'jo' | 'pipeline' | 'port' | 'incfs' | 'appr' }
-const GROUPS: { title?: string; items: Item[] }[] = [
+export interface FxItem { label: string; path: string; icon: LucideIcon; key?: string; any?: string[]; admin?: boolean; badge?: 'jo' | 'pipeline' | 'port' | 'incfs' | 'appr' }
+type Item = FxItem
+/** Fedrex menu (20 Dec, the RKS model): the top bar shows groups with a title as dropdowns, the rest as links; the phone drawer lists them all. */
+export const GROUPS: { title?: string; items: Item[] }[] = [
   { items: [{ label: 'Home', path: '/home', icon: Home, key: 'cfs.home.view' }] },
-  { title: 'Intake', items: [{ label: 'Job orders', path: '/cfs/job-orders', icon: FileText, key: 'cfs.jo.view', badge: 'jo' }] },
-  { title: 'In the yard', items: [
+  { items: [{ label: 'Job orders', path: '/cfs/job-orders', icon: FileText, key: 'cfs.jo.view', badge: 'jo' }] },
+  { items: [{ label: 'DSR', path: '/cfs/dsr', icon: Table2, any: ['cfs.jo.view', 'cfs.reports.view'] }] },
+  { title: 'Ops', items: [
     { label: 'Pipeline', path: '/cfs/pipeline', icon: ArrowRight, key: 'cfs.pipeline.view', badge: 'pipeline' },
     { label: 'Port pendency', path: '/cfs/port', icon: Anchor, key: 'cfs.port.view', badge: 'port' },
     { label: 'In CFS', path: '/cfs/in-cfs', icon: Warehouse, key: 'cfs.incfs.view', badge: 'incfs' },
-    { label: 'Customs status', path: '/cfs/customs', icon: ShieldCheck, key: 'cfs.customs.view' }] },
-  { title: 'Delivery', items: [{ label: 'CFS OUT', path: '/cfs/out', icon: Out, key: 'cfs.out.view' }] },
+    { label: 'Customs status', path: '/cfs/customs', icon: ShieldCheck, key: 'cfs.customs.view' },
+    { label: 'CFS OUT', path: '/cfs/out', icon: Out, key: 'cfs.out.view' }] },
   { title: 'Billing', items: [
     { label: 'Sales invoices', path: '/cfs/invoices', icon: Receipt, any: ['cfs.invoices.view', 'cfs.notes.view'] },
     { label: 'Purchase bills', path: '/cfs/bills', icon: ShoppingBag, key: 'cfs.bills.view' }] },
-  { title: 'Insights', items: [{ label: 'Reports', path: '/cfs/reports', icon: BarChart3, any: ['cfs.reports.view', 'cfs.unbilled.view'] }] },
-  { title: 'Setup', items: [
-    { label: 'Masters and tariffs', path: '/cfs/masters', icon: Database, any: ['cfs.masters.view', 'cfs.tariffs.view'] },
+  { items: [{ label: 'Finance', path: '/cfs/finance', icon: Wallet, any: ['cfs.invoices.view', 'cfs.bills.view', 'cfs.bank.view'] }] },
+  { items: [{ label: 'Reports', path: '/cfs/reports', icon: BarChart3, any: ['cfs.reports.view', 'cfs.unbilled.view'] }] },
+  { title: 'Control', items: [
+    { label: 'Masters and tariffs', path: '/cfs/masters', icon: Database, key: 'cfs.masters.view' },
+    { label: 'Vessels and voyages', path: '/cfs/vessels', icon: Ship, key: 'cfs.masters.view' },
     { label: 'Approvals', path: '/cfs/approvals', icon: Check, key: 'cfs.approvals.view', badge: 'appr' },
     { label: 'Users and roles', path: '/cfs/users', icon: User, admin: true },
     { label: 'Bank (view only)', path: '/cfs/bank', icon: Landmark, key: 'cfs.bank.view' },
@@ -46,9 +51,9 @@ export function FedrexSidebarContent() {
   const show = (i: Item) => (i.admin ? user?.role === 'admin' : i.key ? access.can(i.key) : i.any ? i.any.some((k) => access.can(k)) : true)
   return (
     <div className="flex h-full flex-col bg-side px-3 py-4 text-sidei">
-      <div className="flex items-center gap-2.5 px-2 pb-[18px] pt-1.5">
-        <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-white"><img src="/brand/fedrex.png" alt="FedReX" className="h-[22px] w-[28px] object-contain" /></div>
-        <div className="min-w-0 leading-tight"><b className="block truncate text-[13.5px] font-bold text-white">Fedrex Terminals</b><span className="text-[11.5px] text-[#7c8aa3]">CFS operations</span></div>
+      {/* RKS rule (FINAL_A): the header is the logo alone, on a white tile */}
+      <div className="flex items-center px-2 pb-[18px] pt-1.5">
+        <div className="fx-logo-tile inline-flex items-center rounded-[8px] bg-white px-2.5 py-1.5"><img src="/brand/fedrex-mark.png" alt="Fedrex Terminals" className="h-[20px] w-auto object-contain" /></div>
       </div>
       <nav className="-mx-3 flex-1 overflow-y-auto px-3" aria-label="Main">
         {GROUPS.map((g, gi) => {
@@ -93,13 +98,13 @@ export function FedrexSidebarContent() {
   )
 }
 
-export function FedrexSidebar() {
+export function FedrexSidebar({ drawerOnly = false }: { drawerOnly?: boolean } = {}) {
   const { sidebarOpen, closeSidebar } = useUiStore()
   useEffect(() => { if (!sidebarOpen) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSidebar() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [sidebarOpen, closeSidebar])
   return (<>
-    <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 lg:block print:hidden"><FedrexSidebarContent /></aside>
+    {!drawerOnly && <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 lg:block print:hidden"><FedrexSidebarContent /></aside>}
     {sidebarOpen && (
-      <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="Menu">
+      <div className={`fixed inset-0 z-40 ${drawerOnly ? 'xl:hidden' : 'lg:hidden'}`} role="dialog" aria-label="Menu">
         <div className="absolute inset-0 bg-black/40" onClick={closeSidebar} />
         <aside className="absolute left-0 top-0 h-full w-[260px] max-w-[85vw] shadow-xl"><FedrexSidebarContent /></aside>
       </div>

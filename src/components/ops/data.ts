@@ -5,6 +5,8 @@ import { checklistFor } from '../../lib/docChecklist'
 import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
 import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
+import { onBoard } from '../../lib/onBoard'
+import { teuOfBooking } from '../reports/ops/teu'
 
 /**
  * T2 data: the rows behind Home, Bookings, Tracker, Free days and DSR. No money column is ever selected here
@@ -24,6 +26,8 @@ const BOOKING_COLS = [
 
 export interface OpsBooking {
   id: string
+  /** 1610 (RKS): Paid, Pending or Not invoiced, filled in by the DSR and Customer sheet from rks_booking_pay_status. Never an amount. */
+  payStatus?: string
   ref: string
   type: 'Import' | 'Export' | ''
   mode: string
@@ -31,6 +35,8 @@ export interface OpsBooking {
   customerKey: string
   agent: string
   theirRef: string
+  /** The shipping line's booking number as typed on the booking (blank when not entered yet). Drives Bookings > Booking pending. */
+  lineBookingNo: string
   pol: string
   pod: string
   /** Final port of discharge, when the booking has one. */
@@ -43,6 +49,9 @@ export interface OpsBooking {
   etd: string | null
   eta: string | null
   containers: number
+  /** TEU by the rule Reports uses (reports/ops/teu.ts), and the containers left out of it because no size is known anywhere. */
+  teu: number
+  unsized: number
   containerNos: string[]
   /** Siddharth 56: "8 × 40'RF, 2 × 20'GP" from the container rows, else the booking's own size and type (one shared formatter). */
   sizeType: string
@@ -72,6 +81,8 @@ export interface OpsBooking {
   consignee: string
   /** Which lifecycle list the booking follows: true = its mode's own list, false = the old list for every mode, null = not read. */
   lcV3: boolean | null
+  /** An import whose every container has its Empty return date in (Siddharth, 24 Dec): it is finished for the customer, so the Customer sheet leaves it out. */
+  emptiesBack?: boolean
   /** M6 40/53/152: the database stage (rks_booking_stages, migration 0800). Null until 0800 is applied; screens then use their old rule. */
   engine: OpsEngine | null
   /** The booking party (the customer: one field on the booking) by its Parties id, and the name the Parties master gives it. */
@@ -93,34 +104,20 @@ export interface OpsEngine {
 
 const s = (v: unknown): string => (v == null ? '' : String(v))
 
-/**
- * 177: read every page of a list. The database hands back at most 1000 rows per request whatever .limit() asks for, so a single read
- * quietly dropped rows once a list passed 1000 (bookings, containers, ticks, document files), and Home, Bookings and Reports disagreed.
- * The query must have a stable order (the caller adds .order(...)). Stops at `max` rows as a guard.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function readAll<T = Record<string, unknown>>(build: (from: number, to: number) => any, max = 200000): Promise<{ data: T[]; error: { message: string } | null }> {
-  const out: T[] = []
-  for (let from = 0; from < max; from += 1000) {
-    const { data, error } = await build(from, from + 999)
-    if (error) return { data: out, error }
-    const chunk = (data as T[] | null) ?? []
-    out.push(...chunk)
-    if (chunk.length < 1000) break
-  }
-  return { data: out, error: null }
-}
+import { readAll } from '../../lib/readAll'
+import { allEmptiesBack } from '../../lib/emptyOffload'
+export { readAll }
 
 function toBooking(r: Record<string, unknown>): OpsBooking {
   const type = r.booking_type === 'Import' ? 'Import' : r.booking_type === 'Export' ? 'Export' : ''
   return {
     id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
     customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
-    agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no),
+    agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no), lineBookingNo: s(r.line_booking_no).trim(),
     pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
-    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, containerNos: [], sizeType: containerBreakdown({ count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }),
+    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, teu: 0, unsized: 0, containerNos: [], sizeType: containerBreakdown({ count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }),
     stage: plainStepName(s(r.lc_stage)), closed: !!r.lc_closed || !!r.closed_at, lastAt: (r.lc_last_at ?? null) as string | null, lastStep: r.lc_last_step ? plainStepName(s(r.lc_last_step)) : null,
     lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: r.lc_next ? plainStepName(s(r.lc_next)) : null,
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
@@ -156,7 +153,7 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   if (res.error) throw new Error(res.error.message)
   const raws = (res.data as unknown as Record<string, unknown>[]) ?? []
   const rows = raws.map(toBooking)
-  const rawRow = new Map(raws.map((r) => [s(r.id), { size: s(r.size_of_container), type: s(r.container_type) }]))
+  const rawRow = new Map(raws.map((r) => [s(r.id), { count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }]))
   // one spelling per customer (section 10: the same name in different capitals shows once)
   const spell = new Map<string, string>()
   for (const b of rows) if (b.customerKey) spell.set(b.customerKey, spell.has(b.customerKey) ? pickSpelling(spell.get(b.customerKey)!, b.customer) : b.customer)
@@ -179,9 +176,10 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
   const contRead = (cols: string) => readAll((from, to) => supabase.from('ff_containers').select(cols).order('id').range(from, to))
-  const [contFirst, stages] = await Promise.all([contRead('ff_shipment_id, container_no, size_type'), loadStages()])
+  const [contFirst, stages] = await Promise.all([contRead('ff_shipment_id, container_no, size_type, empty_dropoff_on'), loadStages()])
   let cont = contFirst
   if (cont.error) cont = await contRead('ff_shipment_id, container_no')
+  const back = new Map<string, number>()
   // M6 40/53/152: one read of the database stage for every booking. Before 0800 the read fails and every row keeps engine: null.
   for (const b of rows) {
     const e = stages.get(b.id)
@@ -192,17 +190,21 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   }
   const byId = new Map<string, string[]>()
   const typesById = new Map<string, (string | null)[]>()
-  for (const c of (cont.data as unknown as { ff_shipment_id: string; container_no: string | null; size_type?: string | null }[] | null) ?? []) {
+  for (const c of (cont.data as unknown as { ff_shipment_id: string; container_no: string | null; size_type?: string | null; empty_dropoff_on?: string | null }[] | null) ?? []) {
+    if (c.empty_dropoff_on) back.set(c.ff_shipment_id, (back.get(c.ff_shipment_id) ?? 0) + 1)
     if (!byId.has(c.ff_shipment_id)) { byId.set(c.ff_shipment_id, []); typesById.set(c.ff_shipment_id, []) }
     byId.get(c.ff_shipment_id)!.push(c.container_no || '')
     typesById.get(c.ff_shipment_id)!.push(c.size_type ?? null)
   }
   void ids
   for (const b of rows) {
-    const list = byId.get(b.id)
+    const list = byId.get(b.id), raw = rawRow.get(b.id)
+    const t = teuOfBooking({ rows: (typesById.get(b.id) ?? []).map((x) => ({ t: x ?? '', n: 1 })), count: raw?.count, size: raw?.size, type: raw?.type })
+    b.teu = t.teu; b.unsized = t.unsized
     if (list) {
+      // every container entered is back, and none of the booked ones is still missing from the list
+      b.emptiesBack = b.type === 'Import' && allEmptiesBack(back.get(b.id) ?? 0, list.length, b.containers)
       b.containerNos = list.filter(Boolean); b.containers = list.length || b.containers
-      const raw = rawRow.get(b.id)
       b.sizeType = containerBreakdown({ count: b.containers, types: groupTypes(typesById.get(b.id) ?? []), size: raw?.size, type: raw?.type })
     }
   }
@@ -220,7 +222,7 @@ async function loadStages(): Promise<Map<string, { engine: OpsEngine; etd: strin
     const chip = CHIP_KINDS.includes(r.chip as ChipKind) ? (r.chip as ChipKind) : 'booked'
     out.set(s(r.ff_id), {
       engine: {
-        stageNo: Number(r.stage_no) || 0, status: s(r.status), chip, chipLabel: s(r.chip_label) || s(r.status),
+        stageNo: Number(r.stage_no) || 0, status: onBoard(s(r.status)), chip, chipLabel: onBoard(s(r.chip_label) || s(r.status)),
         onWater: !!r.on_water, byDate: !!r.by_date, etdPassedNotSailed: !!r.etd_passed_not_sailed, etaPassedNotArrived: !!r.eta_passed_not_arrived,
       },
       etd: (r.etd ?? null) as string | null, eta: (r.eta ?? null) as string | null,
@@ -257,19 +259,21 @@ export function portCode(codes: Map<string, string>, id: string | null | undefin
   return /^[A-Za-z]{2}\s?-?[A-Za-z0-9]{3}$/.test(t) ? cleanLocode(t) : ''
 }
 
-export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean; invoicing: boolean }
+export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean; invoicing: boolean; phase?: number | null }
 
 /**
  * The lifecycle step lists (section 7). T4 replaces the rows with the 27 import and 25 export steps; this reads whatever the master holds,
  * so the counts follow automatically.
  */
 export async function loadSteps(): Promise<Step[]> {
-  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing, invoicing').eq('active', true).order('seq')
+  // SQL 2215: phase picks the next step on RKS's lists (the select without it is the fallback until 2215 is applied)
+  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing, invoicing, phase').eq('active', true).order('seq')
+  if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing, invoicing').eq('active', true).order('seq') as typeof res
   if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing').eq('active', true).order('seq') as typeof res
   if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code').eq('active', true).order('seq') as typeof res
   return ((res.data as Record<string, unknown>[] | null) ?? []).map((r) => ({
     id: s(r.id), direction: s(r.direction), mode: (r.mode ?? null) as string | null, seq: Number(r.seq) || 0, name: s(r.name), code: (r.code ?? null) as string | null,
-    optional: !!r.optional, closing: !!r.is_closing, invoicing: !!r.invoicing,
+    optional: !!r.optional, closing: !!r.is_closing, invoicing: !!r.invoicing, phase: r.phase == null ? null : Number(r.phase),
   }))
 }
 
@@ -368,7 +372,7 @@ export function chipOf(b: OpsBooking): { kind: ChipKind; label: string } {
   if (has(t, 'customs', 'bill of entry', 'shipping bill', 'leo', 'out of charge', 'examination')) return { kind: 'customs', label: 'At customs' }
   if (has(t, 'delivered', 'empty container returned', 'empty returned', 'job closed', 'delivery')) return { kind: 'delivered', label: 'Delivered' }
   if (has(t, 'discharged', 'arrived', 'arrival', 'cfs', 'do received', 'port out', 'igm')) return { kind: 'arrived', label: 'Arrived' }
-  if (has(t, 'sailed', 'on board', 'in transit', 'pre-alert', 'bl released', 'transhipment')) return { kind: 'transit', label: 'On the water' }
+  if (has(t, 'sailed', 'on board', 'in transit', 'pre-alert', 'bl released', 'transhipment')) return { kind: 'transit', label: 'On board' }
   return { kind: 'booked', label: 'Booked' }
 }
 
@@ -411,12 +415,23 @@ export async function loadFreeDays(moneyAllowed: boolean): Promise<{ rows: FreeR
 
 /* ── Helpers for views ─────────────────────────────────────── */
 export const isLive = (b: OpsBooking) => !b.closed && !b.cancelled
+/**
+ * Bookings > Booking pending (Ameya, 19 Dec: "a Booking pending list for those bookings who's line Booking number isnt put yet").
+ * Live sea bookings (not closed, not cancelled) with no line booking number. Air and road bookings have no line booking number field,
+ * so they never show. Delivered and on-hold bookings never show either (21 Dec).
+ */
+export const lineBookingPending = (b: OpsBooking) =>
+  isLive(b) && b.mode !== 'Air' && b.mode !== 'Road' && !b.lineBookingNo
+  // 21 Dec (Siddharth, "remove this from booking pending" ... "Both"): delivered bookings and on-hold bookings leave the list
+  && !b.onHold && chipOf(b).kind !== 'delivered'
 /** Monday and Sunday of the week that holds `today` (IST calendar days, yyyy-mm-dd). */
 export function weekOf(today = todayIso()): { from: string; to: string } {
   const dow = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7 // Monday 0 ... Sunday 6
   const from = addDays(today, -dow)
   return { from, to: addDays(from, 6) }
 }
+/** Siddharth, 23 Dec: the Arriving and Sailing cards and lists look 15 days ahead (was 11). */
+export const AHEAD_DAYS = 15
 /**
  * Siddharth 47, the Arriving rule: an Import booking that is still open, not yet arrived (or later), whose POD ETA falls in this
  * calendar week, Monday to Sunday. An ETA earlier this week that has not been marked arrived still counts; exports never do.
@@ -426,8 +441,32 @@ export const arrivingThisWeek = (b: OpsBooking, today = todayIso()) => {
   if (!isLive(b) || b.type !== 'Import' || !e) return false
   const k = chipOf(b).kind
   if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
-  const w = weekOf(today)
-  return e >= w.from && e <= w.to
+  return e >= weekOf(today).from && e <= addDays(today, AHEAD_DAYS)
+}
+/**
+ * Siddharth, 22 Dec ("make the arriving/sailing card for everyone for 11 days"; 15 since 23 Dec): Arriving and Sailing look 15 days ahead for every role
+ * (was Monday to Sunday). An ETA/ETD earlier this week that has not moved on still counts, so a late ship does not drop off.
+ * Older note: ("show only arriving in the next 11 days for capt. khurana"): the same Import rule as Arriving this week, but the window is
+ * today up to 15 days ahead (the same 15 days as Freight invoices not raised, lib/freightDue.ts). An ETA earlier this week that has not been
+ * marked arrived still counts, so a late ship does not drop off his list.
+ */
+export const arrivingNextDays = (b: OpsBooking, today = todayIso(), days = AHEAD_DAYS) => {
+  const e = isoDay(b.eta)
+  if (!isLive(b) || b.type !== 'Import' || !e) return false
+  const k = chipOf(b).kind
+  if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
+  return e >= weekOf(today).from && e <= addDays(today, days)
+}
+/**
+ * Ameya, 21 Dec ("Add sailing this week"): an Import booking that is still open and not yet arrived (or later), whose POL ETD
+ * (the day the vessel leaves the origin port) falls in this calendar week, Monday to Sunday. Same week as Arriving this week.
+ */
+export const sailingThisWeek = (b: OpsBooking, today = todayIso()) => {
+  const d = isoDay(b.etd)
+  if (!isLive(b) || b.type !== 'Import' || !d) return false
+  const k = chipOf(b).kind
+  if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
+  return d >= weekOf(today).from && d <= addDays(today, AHEAD_DAYS)
 }
 export const notUpdated7 = (b: OpsBooking, today = todayIso()) => isLive(b) && (isoDay(b.lastAt ?? b.created) ?? today) < addDays(today, -7)
 

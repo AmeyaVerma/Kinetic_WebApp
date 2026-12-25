@@ -1,0 +1,47 @@
+/* Festive look, 23 Dec 2026 to 1 Jan 2027 (Season.tsx, lib/season.ts; Siddharth, 23 Dec). Only transform and opacity move. */
+.sx { --sx-snow: rgba(255, 255, 255, 0.62); --sx-a: #FFD15C; --sx-c: #FFFFFF; position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.sx-snow { position: absolute; left: 0; right: 0; top: -220px; bottom: 0; background: var(--sx-snow); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Ccircle cx='18' cy='30' r='1.3'/%3E%3Ccircle cx='70' cy='96' r='1'/%3E%3Ccircle cx='120' cy='20' r='1.5'/%3E%3Ccircle cx='176' cy='70' r='1.1'/%3E%3Ccircle cx='204' cy='150' r='1.4'/%3E%3Ccircle cx='40' cy='170' r='1.2'/%3E%3Ccircle cx='104' cy='140' r='1'/%3E%3Ccircle cx='150' cy='196' r='1.3'/%3E%3C/svg%3E") 0 0 / 220px 220px; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Ccircle cx='18' cy='30' r='1.3'/%3E%3Ccircle cx='70' cy='96' r='1'/%3E%3Ccircle cx='120' cy='20' r='1.5'/%3E%3Ccircle cx='176' cy='70' r='1.1'/%3E%3Ccircle cx='204' cy='150' r='1.4'/%3E%3Ccircle cx='40' cy='170' r='1.2'/%3E%3Ccircle cx='104' cy='140' r='1'/%3E%3Ccircle cx='150' cy='196' r='1.3'/%3E%3C/svg%3E") 0 0 / 220px 220px; animation: sx-fall-far 15s linear infinite; }
+.sx-snow-near { top: -330px; opacity: 0.8; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='330' height='330'%3E%3Ccircle cx='40' cy='60' r='2.4'/%3E%3Ccircle cx='150' cy='30' r='1.9'/%3E%3Ccircle cx='262' cy='110' r='2.6'/%3E%3Ccircle cx='92' cy='210' r='2'/%3E%3Ccircle cx='210' cy='250' r='2.3'/%3E%3Ccircle cx='310' cy='300' r='1.8'/%3E%3C/svg%3E") 0 0 / 330px 330px; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='330' height='330'%3E%3Ccircle cx='40' cy='60' r='2.4'/%3E%3Ccircle cx='150' cy='30' r='1.9'/%3E%3Ccircle cx='262' cy='110' r='2.6'/%3E%3Ccircle cx='92' cy='210' r='2'/%3E%3Ccircle cx='210' cy='250' r='2.3'/%3E%3Ccircle cx='310' cy='300' r='1.8'/%3E%3C/svg%3E") 0 0 / 330px 330px; animation: sx-fall-near 13s linear infinite; }
+@keyframes sx-fall-far { to { transform: translateY(220px) } }
+@keyframes sx-fall-near { to { transform: translateY(330px) } }
+
+/* the string of lights: two sets of bulbs that take turns */
+.sx-lights { position: absolute; left: 0; right: 0; height: 24px; }
+.sx-lights i { position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='24' viewBox='0 0 120 24'%3E%3Cpath d='M0 3 Q60 17 120 3' fill='none' stroke='white' stroke-opacity='.45' stroke-width='1.2'/%3E%3Crect x='10.5' y='5.5' width='3' height='3' fill='white' fill-opacity='.7'/%3E%3Cellipse cx='12' cy='11.5' rx='3' ry='4.2' fill='%23FF5A52'/%3E%3Crect x='74.5' y='9.5' width='3' height='3' fill='white' fill-opacity='.7'/%3E%3Cellipse cx='76' cy='15.5' rx='3' ry='4.2' fill='%234CD08A'/%3E%3C/svg%3E") 0 0 / 120px 24px repeat-x; animation: sx-twinkle 2.8s ease-in-out infinite; }
+.sx-lights i + i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='24' viewBox='0 0 120 24'%3E%3Crect x='42.5' y='9.5' width='3' height='3' fill='white' fill-opacity='.7'/%3E%3Cellipse cx='44' cy='15.5' rx='3' ry='4.2' fill='%23FFD15C'/%3E%3Crect x='106.5' y='5.5' width='3' height='3' fill='white' fill-opacity='.7'/%3E%3Cellipse cx='108' cy='11.5' rx='3' ry='4.2' fill='%23FFFFFF'/%3E%3C/svg%3E"); animation-delay: -1.4s; }
+.sx-newyear .sx-lights i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='24' viewBox='0 0 120 24'%3E%3Cpath d='M0 3 Q60 17 120 3' fill='none' stroke='white' stroke-opacity='.45' stroke-width='1.2'/%3E%3Crect x='10.5' y='5.5' width='3' height='3' fill='white' fill-opacity='.7'/%3E%3Cellipse cx='12' cy='11.5' rx='3' ry='4.2' fill='%23FFD15C'/%3E%3Crect x='74.5' y='9.5' width='3' height='3' fill='white' fill-opacity='.7'/%3E%3Cellipse cx='76' cy='15.5' rx='3' ry='4.2' fill='%23FFC23D'/%3E%3C/svg%3E"); }
+.sx-newyear .sx-lights i + i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='24' viewBox='0 0 120 24'%3E%3Crect x='42.5' y='9.5' width='3' height='3' fill='white' fill-opacity='.7'/%3E%3Cellipse cx='44' cy='15.5' rx='3' ry='4.2' fill='%23FFFFFF'/%3E%3Crect x='106.5' y='5.5' width='3' height='3' fill='white' fill-opacity='.7'/%3E%3Cellipse cx='108' cy='11.5' rx='3' ry='4.2' fill='%23FFE9A8'/%3E%3C/svg%3E"); }
+@keyframes sx-twinkle { 0%, 100% { opacity: 1 } 50% { opacity: 0.72 } }
+
+/* New Year: small bursts, one after another */
+.sx-burst { position: absolute; animation: sx-burst 4.4s ease-out var(--d) infinite both; }
+.sx-burst line { stroke: var(--sx-a); stroke-width: 1.3; stroke-linecap: round; }
+.sx-burst circle { fill: var(--sx-c); }
+.sx-burst-1 line { stroke: var(--sx-c); } .sx-burst-1 circle { fill: var(--sx-a); }
+@keyframes sx-burst { 0% { opacity: 0; transform: scale(0.12) } 12% { opacity: 0.85 } 45% { opacity: 0.6; transform: scale(1) } 70%, 100% { opacity: 0; transform: scale(1.08) translateY(4px) } }
+
+/* the banner: words and buttons stay clear, so everything there is fainter */
+.rks-hero .sx { --sx-snow: rgba(255, 255, 255, 0.42); }
+.rks-hero .sx-burst { filter: opacity(0.75); }
+/* between the greeting and the buttons, never behind the menu; !important over the inline places the full screens use */
+.rks-hero .sx-burst { top: calc(var(--rks-bar-h, 56px) + 44px) !important; }
+.rks-hero .sx-burst:nth-child(1) { left: 36% !important; } .rks-hero .sx-burst:nth-child(2) { left: 64% !important; } .rks-hero .sx-burst:nth-child(3) { left: 50% !important; } .rks-hero .sx-burst:nth-child(4) { left: 74% !important; }
+.rks-hero .sx-burst { width: 84px !important; height: 84px !important; margin: -42px !important; }
+@media (max-width: 767px) { .rks-hero .sx-burst:nth-child(n) { left: 86% !important; } .rks-hero .sx-burst:nth-child(even) { display: none; } }
+/* the pale page before the company is known */
+.ss-boot .sx { --sx-snow: rgba(60, 104, 200, 0.34); --sx-a: #C98A00; --sx-c: #2457D6; }
+.dark .ss-boot .sx { --sx-snow: rgba(255, 255, 255, 0.55); --sx-a: #FFD15C; --sx-c: #FFFFFF; }
+
+.sx-hat { position: absolute; top: calc(50% - 20px); width: 17px; height: 13px; transform: rotate(-12deg); pointer-events: none; }
+@media (max-width: 1023px) { .sx-hat { width: 14px; height: 11px; top: calc(50% - 14px) !important; } }
+
+html[data-tenant='fedrex'] .sx-hat { top: calc(50% - 17px); }
+.sx-wire { fill: none; stroke: var(--ss-hull); stroke-width: 0.7; opacity: 0.7; }
+.sx-b0 { fill: #FF5A52 } .sx-b1 { fill: #FFD15C } .sx-b2 { fill: #35C27A } .sx-b3 { fill: #FFFFFF } .sx-star { fill: #FFD15C }
+.sx-newyear :is(.sx-b0, .sx-b2) { fill: #FFC23D }
+.sx-b { stroke: rgba(20, 35, 79, 0.25); stroke-width: 0.3; animation: sx-twinkle 1.8s ease-in-out infinite; }
+.sx-b:nth-child(odd) { animation-delay: -0.9s; }
+
+@media (prefers-reduced-motion: reduce) { .sx *, .sx-b { animation: none !important; } }
+html.reduce-motion :is(.sx *, .sx-b) { animation: none !important; }
+@media print { .sx, .sx-hat { display: none; } }

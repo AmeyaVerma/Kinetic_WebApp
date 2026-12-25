@@ -11,13 +11,24 @@ export interface KlBookingStatus { status: string; allocated: number; picked: nu
 export async function loadBookingStatuses(ids: string[]): Promise<{ map: Map<string, KlBookingStatus>; missing: boolean }> {
   const map = new Map<string, KlBookingStatus>()
   if (!ids.length) return { map, missing: false }
-  const { data, error } = await supabase.rpc('kl_booking_statuses', { p_ids: ids })
+  const [{ data, error }, closed] = await Promise.all([supabase.rpc('kl_booking_statuses', { p_ids: ids }), closedBookingIds(ids)])
   if (isMissing(error)) return { map, missing: true }
   for (const r of (data ?? []) as { booking_id: string; status: string; allocated: number; picked: number; at_port: number; returned: number }[]) {
-    map.set(r.booking_id, { status: r.status, allocated: r.allocated, picked: r.picked, atPort: r.at_port, returned: r.returned })
+    map.set(r.booking_id, { status: withClosed(r.status, closed.has(r.booking_id)), allocated: r.allocated, picked: r.picked, atPort: r.at_port, returned: r.returned })
   }
   return { map, missing: false }
 }
+
+/**
+ * Sweep items 21 and 28: a booking whose Lifecycle "Close" step (lc_close) has a date is Closed. The database status learns this with
+ * SQL 1400; until that is applied the screens read the step themselves. Cancelled stays Cancelled.
+ */
+export async function closedBookingIds(ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set()
+  const { data } = await supabase.from('booking_milestones').select('booking_id').eq('key', 'lc_close').not('completed_at', 'is', null).in('booking_id', ids)
+  return new Set(((data ?? []) as { booking_id: string }[]).map((x) => x.booking_id))
+}
+export const withClosed = (status: string | null, closed: boolean): string => (closed && status !== 'Cancelled' ? 'Closed' : status ?? '')
 
 /**
  * Admin only: sell minus buy per currency (K-F22). Reads the same costing source as the booking's Overview and Rates
@@ -123,7 +134,8 @@ export function bookingSizeGroup(size: string | null | undefined, type: string |
  * release gate) is klNextStep in src/components/kinetic/klBookingRules.ts, which this calls.
  */
 export function nextStepFor(status: string, direction: string, s: KlBookingStatus | undefined, qty: number): string {
-  if (!status || status === 'Cancelled') return '—'
+  // sweep item 21: a closed booking has no next step
+  if (!status || status === 'Cancelled' || status === 'Closed') return '—'
   if (status === 'Hold') return 'Admin: release the hold'
   return klNextStep({ status, direction, qty, allocated: s?.allocated, atPort: s?.atPort, hasSurveyor: true, hasEmptyYard: true,
     cro: status === 'CRO issued' ? { state: 'Live', validUntil: null } : null }).label

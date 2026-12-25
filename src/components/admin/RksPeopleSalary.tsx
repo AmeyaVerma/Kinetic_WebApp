@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Download, Plus } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ArrowLeft, Download, Landmark, Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore } from '../../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { askText } from '../ui/askText'
+import { companyKindOf } from '../../lib/companyKind'
 import { fmtDateTime } from '../../lib/dates'
 import { downloadPayslip, monthLabel } from './payslipPdf'
 
@@ -31,7 +34,13 @@ const ROLE_HINTS = ['Driver', 'Office staff', 'Accounts', 'Operations', 'Documen
 const DOC_KINDS: [string, string][] = [['PAN', 'PAN card'], ['AADHAAR', 'Aadhaar card'], ['DRIVING_LICENCE', 'Driving licence'], ['BANK', 'Bank proof (cheque or passbook)'], ['PHOTO', 'Photo'], ['OTHER', 'Other']]
 
 export async function loadEmployees(): Promise<EmpRow[] | null> {
-  const { data, error } = await supabase.from('employees').select('id, code, name, email, status, data').order('name').limit(2000)
+  // Kinetic (sweep 18 Dec): ask for this company's people only, so the list never borrows another company's rows
+  // when the same login is open on another company somewhere else.
+  const { companies, activeCompanyId } = useAuthStore.getState()
+  const kl = companyKindOf(companies.find((c) => c.id === activeCompanyId)?.name) === 'kinetic'
+  let q = supabase.from('employees').select('id, code, name, email, status, data')
+  if (kl && activeCompanyId) q = q.eq('tenant_id', activeCompanyId)
+  const { data, error } = await q.order('name').limit(2000)
   return error ? null : ((data as EmpRow[] | null) ?? [])
 }
 
@@ -97,7 +106,7 @@ export function AddPersonButton({ onAdded }: { onAdded: (id: string) => void }) 
 }
 
 /* ── A person without an ERP login ───────────────────── */
-export function NoLoginPersonPage({ emp, onBack, reload }: { emp: EmpRow; onBack: () => void; reload: () => Promise<void> }) {
+export function NoLoginPersonPage({ emp, onBack, reload, extra }: { emp: EmpRow; onBack: () => void; reload: () => Promise<void>; extra?: ReactNode }) {
   const [f, setF] = useState({ name: emp.name ?? '', role: designationOf(emp), phone: str(emp.data?.phone), joined: str(emp.data?.dateOfJoining), licence: str(emp.data?.licenceExpiry) })
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const active = (emp.status ?? 'Active') === 'Active'
@@ -133,6 +142,7 @@ export function NoLoginPersonPage({ emp, onBack, reload }: { emp: EmpRow; onBack
       </Card>
       <PeopleDocsCard employeeId={emp.id} />
       <SalaryCard employeeId={emp.id} />
+      {extra}
       <Card className="space-y-2 p-5">
         <p className="text-sm font-semibold text-heading">Status <span className="ml-1 text-xs font-normal text-muted">{emp.status ?? 'Active'}</span></p>
         <p className="text-xs text-muted">People are never deleted. Marking someone as left keeps their record, salary runs and payslips.</p>
@@ -192,7 +202,7 @@ function PeopleDocsCard({ employeeId }: { employeeId: string }) {
         </div>
       )}
       {msg && <p className="text-xs text-muted">{msg}</p>}
-      <p className="text-[11px] text-muted">Files are private to the company's Admins. An older file stays when a newer one is uploaded.</p>
+      <p className="text-[11px] text-muted">Files are private to the company's Admins and HR. An older file stays when a newer one is uploaded.</p>
     </Card>
   )
 }
@@ -236,7 +246,7 @@ export function SalaryCard({ employeeId }: { employeeId: string }) {
   return (
     <Card className="space-y-4 p-5" data-testid="salary-card">
       <div>
-        <p className="text-sm font-semibold text-heading">Salary <span className="ml-1 text-xs font-normal text-muted">Admin only</span></p>
+        <p className="text-sm font-semibold text-heading">Salary <span className="ml-1 text-xs font-normal text-muted">Admin and HR</span></p>
         <p className="text-xs text-muted">Recorded here only. No money moves from the ERP.</p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -270,7 +280,11 @@ export function SalaryCard({ employeeId }: { employeeId: string }) {
 }
 
 /* ── Salary runs ────────────────────────────────────── */
-interface Line { id: string; employee_id: string; gross_inr: number; leave_days: number; leave_deduct_inr: number; advance_deduct_inr: number; net_inr: number; paid_at: string | null }
+interface Line { id: string; employee_id: string; gross_inr: number; leave_days: number; leave_deduct_inr: number; advance_deduct_inr: number; net_inr: number; paid_at: string | null
+  /** SQL 2050: unpaid days from the Attendance calendar, and how the line was paid (by hand, or by bank lines matched to it) */
+  absent_days?: number; half_days?: number; from_attendance?: boolean; paid_via?: 'hand' | 'bank' | null }
+/** A bank line (or part of one) matched to a salary line (SQL 2050). The bank's payee and reference come only to people who see bank lines. */
+interface SalaryLink { id: string; line_id: string; amount: number; date: string | null; txn_id: string | null; payee: string | null; reference: string | null; by: string | null; at: string }
 export function SalaryRunsTab() {
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? 'RKS Global Logistics')
@@ -282,6 +296,13 @@ export function SalaryRunsTab() {
   const [banks, setBanks] = useState<Record<string, string>>({})
   const [missing, setMissing] = useState(false)
   const [msg, setMsg] = useState('')
+  const [links, setLinks] = useState<SalaryLink[]>([])
+  const [matching, setMatching] = useState<Line | null>(null)
+  // matching needs the bank lines too (an Admin, or the staff bank box); HR alone sees that a line was paid via bank, not the bank line
+  const user = useCurrentUser()
+  const previewAs = useAuthStore((s) => s.previewAs)
+  const access = useAccess()
+  const canBank = (user?.role === 'admin' && !previewAs) || access.can('fin.bank.view')
 
   const load = useCallback(async () => {
     setMsg('')
@@ -292,9 +313,14 @@ export function SalaryRunsTab() {
     setEmps(e ?? [])
     setBanks(Object.fromEntries(((p.data as { employee_id: string; bank_name: string | null; account_no: string | null }[] | null) ?? []).filter((x) => x.bank_name || x.account_no).map((x) => [x.employee_id, `${x.bank_name ?? 'Bank'}${x.account_no ? ' account ending ' + x.account_no.slice(-4) : ''}`])))
     if (r.data) {
-      const { data } = await supabase.from('rks_salary_lines').select('id, employee_id, gross_inr, leave_days, leave_deduct_inr, advance_deduct_inr, net_inr, paid_at').eq('run_id', (r.data as { id: string }).id)
+      const runId = (r.data as { id: string }).id
+      const [{ data }, lk] = await Promise.all([
+        supabase.from('rks_salary_lines').select('*').eq('run_id', runId),
+        supabase.rpc('rks_salary_bank_links', { p_run: runId }),
+      ])
       setLines((data as Line[] | null) ?? [])
-    } else setLines([])
+      setLinks(lk.error ? [] : ((lk.data as SalaryLink[] | null) ?? []))
+    } else { setLines([]); setLinks([]) }
   }, [month])
   useEffect(() => { void load() }, [load])
 
@@ -315,7 +341,18 @@ export function SalaryRunsTab() {
     await refresh(run.id)
   }
   const markPaid = async (l: Line, paid: boolean) => {
-    const { error } = await supabase.from('rks_salary_lines').update({ paid_at: paid ? new Date().toISOString() : null, paid_by: paid ? me : null, updated_at: new Date().toISOString() }).eq('id', l.id)
+    if (!paid && l.paid_via === 'bank') { setMsg('This salary is paid through a bank match. Remove the bank match to take "paid" off.'); return }
+    if (paid && links.some((k) => k.line_id === l.id)) { setMsg('Part of this salary is matched to the bank. Match the rest, or remove the match, instead of marking it paid by hand.'); return }
+    const patch: Record<string, unknown> = { paid_at: paid ? new Date().toISOString() : null, paid_by: paid ? me : null, updated_at: new Date().toISOString() }
+    if ('paid_via' in l) patch.paid_via = paid ? 'hand' : null
+    const { error } = await supabase.from('rks_salary_lines').update(patch).eq('id', l.id)
+    if (error) setMsg(error.message)
+    await load()
+  }
+  const unmatch = async (k: SalaryLink) => {
+    const why = await askText('Reason for removing the bank match', { label: 'The bank line is free again and the salary is no longer paid via bank.' })
+    if (!why) return
+    const { error } = await supabase.rpc('bank_unlink', { p_link: k.id, p_reason: why })
     if (error) setMsg(error.message)
     await load()
   }
@@ -327,7 +364,7 @@ export function SalaryRunsTab() {
   return (
     <Card className="overflow-x-auto" data-testid="salary-runs">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
-        <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-heading">Salary run</p><p className="text-xs text-muted">Everyone with a monthly salary on record. Leave days cut a day's pay each; open advances come out. "Mark paid" records the payment; no money moves from the ERP.</p></div>
+        <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-heading">Salary run</p><p className="text-xs text-muted">Everyone with a monthly salary on record. Unpaid days come from the Attendance calendar (absent = a day's pay, half day = half); someone with no marks this month keeps the days typed here. Open advances come out. A salary is paid once a money-out bank line is matched to it, or by hand with "Mark paid"; no money moves from the ERP.</p></div>
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} className="rounded-input border border-line bg-surface px-2 py-1 text-sm" />
         {run && <Button size="sm" variant="secondary" onClick={() => void refresh(run.id)}>Recalculate</Button>}
       </div>
@@ -340,8 +377,8 @@ export function SalaryRunsTab() {
       ) : (
         <table className="w-full min-w-[52rem] text-left text-sm">
           <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
-            <th className="px-5 py-3 font-medium">Person</th><th className="px-3 py-3 text-right font-medium">Salary</th><th className="px-3 py-3 font-medium">Leave days</th>
-            <th className="px-3 py-3 text-right font-medium">Leave cut</th><th className="px-3 py-3 text-right font-medium">Advance</th><th className="px-3 py-3 text-right font-medium">Net pay</th>
+            <th className="px-5 py-3 font-medium">Person</th><th className="px-3 py-3 text-right font-medium">Salary</th><th className="px-3 py-3 font-medium">Unpaid days</th>
+            <th className="px-3 py-3 text-right font-medium">Cut</th><th className="px-3 py-3 text-right font-medium">Advance</th><th className="px-3 py-3 text-right font-medium">Net pay</th>
             <th className="px-3 py-3 font-medium">Paid</th><th className="px-3 py-3 font-medium">Payslip</th>
           </tr></thead>
           <tbody>
@@ -351,11 +388,21 @@ export function SalaryRunsTab() {
                 <tr key={l.id} className="border-b border-line last:border-0">
                   <td className="px-5 py-2.5"><p className="text-[13px] font-medium text-heading">{e?.name ?? 'Unknown'}</p><p className="text-[11px] text-muted">{e ? designationOf(e) || (e.code ?? '') : ''}</p></td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{inr(Number(l.gross_inr))}</td>
-                  <td className="px-3 py-2.5"><input type="number" min={0} step={0.5} disabled={!!l.paid_at} defaultValue={Number(l.leave_days)} key={`${l.id}-${l.leave_days}`} className="w-20 rounded-input border border-line bg-surface px-2 py-1 text-sm" onBlur={(ev) => { const v = Number(ev.target.value); if (v !== Number(l.leave_days)) void setLeave(l, v) }} /></td>
+                  <td className="px-3 py-2.5">{l.from_attendance
+                    ? <div data-testid="from-attendance"><p className="tabular-nums">{Number(l.leave_days)}</p><p className="text-[11px] text-muted">Attendance: {Number(l.absent_days ?? 0)} absent, {Number(l.half_days ?? 0)} half</p></div>
+                    : <input type="number" min={0} step={0.5} disabled={!!l.paid_at} defaultValue={Number(l.leave_days)} key={`${l.id}-${l.leave_days}`} className="w-20 rounded-input border border-line bg-surface px-2 py-1 text-sm" onBlur={(ev) => { const v = Number(ev.target.value); if (v !== Number(l.leave_days)) void setLeave(l, v) }} />}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{Number(l.leave_deduct_inr) ? `- ${inr(Number(l.leave_deduct_inr))}` : '-'}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{Number(l.advance_deduct_inr) ? `- ${inr(Number(l.advance_deduct_inr))}` : '-'}</td>
                   <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{inr(Number(l.net_inr))}</td>
-                  <td className="px-3 py-2.5"><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={!!l.paid_at} onChange={(ev) => void markPaid(l, ev.target.checked)} />{l.paid_at ? fmtDateTime(l.paid_at) : 'Mark paid'}</label></td>
+                  <td className="px-3 py-2.5 text-xs">
+                    {l.paid_via === 'bank'
+                      ? <p className="font-semibold text-primary" data-testid="paid-via-bank">Paid via bank<span className="block text-[11px] font-normal text-muted">{l.paid_at ? fmtDateTime(l.paid_at) : ''}</span></p>
+                      : <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!l.paid_at} onChange={(ev) => void markPaid(l, ev.target.checked)} />{l.paid_at ? fmtDateTime(l.paid_at) : 'Mark paid'}</label>}
+                    {links.filter((k) => k.line_id === l.id).map((k) => (
+                      <p key={k.id} className="mt-1 text-[11px] text-muted">{inr(Number(k.amount))} on {k.date ?? '-'}{k.payee ? ` to ${k.payee}` : ''}{canBank && <button type="button" className="ml-1 text-accent-coral hover:underline" onClick={() => void unmatch(k)}>Remove</button>}</p>
+                    ))}
+                    {!l.paid_at && canBank && Number(l.net_inr) > 0 && <button type="button" className="mt-1 flex items-center gap-1 text-link hover:underline" onClick={() => setMatching(l)} data-testid="match-bank"><Landmark size={12} /> Match bank line</button>}
+                  </td>
                   <td className="px-3 py-2.5"><button type="button" className="flex items-center gap-1 text-xs text-link hover:underline" onClick={() => void downloadPayslip({ company, month, name: e?.name ?? 'Unknown', code: e?.code ?? null, role: e ? designationOf(e) : '', gross: Number(l.gross_inr), leaveDays: Number(l.leave_days), leaveDeduct: Number(l.leave_deduct_inr), advanceDeduct: Number(l.advance_deduct_inr), net: Number(l.net_inr), paidAt: l.paid_at, bank: banks[l.employee_id] ?? null })}><Download size={12} /> PDF</button></td>
                 </tr>
               )
@@ -373,6 +420,59 @@ export function SalaryRunsTab() {
           </tbody>
         </table>
       )}
+      {matching && <MatchSalaryBank line={matching} name={byId.get(matching.employee_id)?.name ?? 'this person'} month={month} onClose={() => setMatching(null)} onDone={() => { setMatching(null); void load() }} />}
     </Card>
+  )
+}
+
+/* ── Match a money-out bank line to a salary (SQL 2050) ─── */
+interface BankOut { txn_id: string; date: string; amount: number; left: number; payee: string; description: string; reference: string; score: number; reasons: string }
+function MatchSalaryBank({ line, name, month, onClose, onDone }: { line: Line; name: string; month: string; onClose: () => void; onDone: () => void }) {
+  const [data, setData] = useState<{ left: number; lines: BankOut[] } | null>(null)
+  const [pick, setPick] = useState<string | null>(null)
+  const [amount, setAmount] = useState('')
+  const [q, setQ] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    void supabase.rpc('rks_salary_bank_lines', { p_line: line.id }).then(({ data: d, error }) => {
+      if (error) { setErr(missingTable(error.message) ? 'Bank matching for salary opens once the database update for the HR tab (SQL 2050) is applied.' : error.message); setData({ left: 0, lines: [] }); return }
+      setData(d as { left: number; lines: BankOut[] })
+    })
+  }, [line.id])
+  const choose = (b: BankOut) => { setPick(b.txn_id); setAmount(String(Math.min(Number(b.left), Number(data?.left ?? 0)))) }
+  const match = async () => {
+    const amt = Number(amount)
+    if (!pick || !(amt > 0)) { setErr('Pick a bank line and enter the amount.'); return }
+    setBusy(true); setErr('')
+    const { error } = await supabase.rpc('rks_salary_match_bank', { p_line: line.id, p_txn: pick, p_amount: amt })
+    setBusy(false)
+    if (error) { setErr(error.message); return }
+    onDone()
+  }
+  const shown = (data?.lines ?? []).filter((b) => !q.trim() || `${b.payee} ${b.description} ${b.reference} ${b.amount}`.toLowerCase().includes(q.trim().toLowerCase()))
+  return (
+    <Modal open onClose={onClose} wide title={`Match ${name}'s ${monthLabel(month)} salary to the bank`} subtitle={data ? `Left to match: ${inr(Number(data.left))}. Money-out lines from the last 120 days, best first.` : undefined}
+      footer={<div className="flex items-center justify-end gap-2">
+        <label className="text-xs text-body">Amount (₹)<input type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className="ml-2 w-32 rounded-input border border-line bg-surface px-2 py-1 text-sm" /></label>
+        <Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void match()} disabled={busy || !pick}>Match</Button></div>}>
+      <input className="mb-3 w-full rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search payee, text, reference or amount" value={q} onChange={(e) => setQ(e.target.value)} />
+      {!data ? <p className="text-sm text-muted">Loading…</p> : (
+        <div className="max-h-[50vh] space-y-1 overflow-y-auto">
+          {shown.map((b) => (
+            <label key={b.txn_id} className={`flex cursor-pointer items-start gap-2 rounded-btn border px-3 py-2 text-sm ${pick === b.txn_id ? 'border-accent bg-primary/5' : 'border-line'}`}>
+              <input type="radio" name="salary-bank" className="mt-1" checked={pick === b.txn_id} onChange={() => choose(b)} />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap justify-between gap-2"><b className="text-heading">{b.payee || b.description || 'Bank line'}</b><span className="tabular-nums">{inr(Number(b.amount))}{Number(b.left) < Number(b.amount) ? ` (${inr(Number(b.left))} free)` : ''}</span></span>
+                <span className="block text-[11px] text-muted">{b.date}{b.description && b.payee ? ` · ${b.description}` : ''}{b.reference ? ` · ${b.reference}` : ''}</span>
+                {b.reasons && <span className="block text-[11px] font-semibold text-primary">{b.reasons}</span>}
+              </span>
+            </label>
+          ))}
+          {shown.length === 0 && <p className="py-6 text-center text-sm text-muted">No money-out bank line with anything left to match.</p>}
+        </div>
+      )}
+      {err && <p className="mt-3 text-sm text-accent-coral">{err}</p>}
+    </Modal>
   )
 }

@@ -243,9 +243,11 @@ export function MasterDataPage() {
       {(() => {
         // 138: at RKS the Company card is the one Company page (tax details, LUT, invoice details, artwork)
         const MISC_SPLIT: Record<string, string> = { uom: 'uom', 'package-types': 'package_types', currencies: 'currencies' }
-        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) }))
+        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(kind === 'rks' && t.key === 'parties' ? { label: 'Customers' } : {}), ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) }))
           // Part E: at the RKS company Banks moves into the Company screen and Miscellaneous is split into Units, Package types and Currencies
           .filter((t) => rksFinal ? t.key !== 'banks' && t.key !== 'misc' : !MISC_SPLIT[t.key])
+          // 20 Dec (page plan): at RKS Company and Lifecycle steps are Settings tabs, so they leave Master data
+          .filter((t) => kind !== 'rks' || (t.key !== 'company' && t.key !== 'lifecycle-steps'))
           .filter((t) => (!rk || role === 'admin' || (MISC_SPLIT[t.key] ? access.can('master.' + MISC_SPLIT[t.key] + '.view') : (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view')))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (rk || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
         if (rk) {
           // A16: the flat tiles fold into group cards; each opens to show its sections. No master section is removed.

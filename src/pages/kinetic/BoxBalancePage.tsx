@@ -14,6 +14,10 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import { inr, money, sizeWord, suggest, type BalanceRow, type EmptyMove, type Lease } from './klBalance'
+import { lastMoveGroup, loadFleet } from './klFleet'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
+import { BoxForecast } from './BoxForecast'
 
 /**
  * K11 Box balance and leasing (Kinetic, SQL 1011). Admin only.
@@ -58,7 +62,8 @@ export function BoxBalancePage() {
   const [leases, setLeases] = useState<Lease[]>([])
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'plan' | 'leases'>('plan')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<'plan' | 'forecast' | 'leases'>(useInTab() ? 'sub' : 'tab', 'plan', (v) => v === 'leases' || v === 'forecast')
   const [size, setSize] = useState('all')
   const [selMove, setSelMove] = useState<string | null>(null)
   const [selLease, setSelLease] = useState<string | null>(null)
@@ -66,10 +71,30 @@ export function BoxBalancePage() {
   const [moveFrom, setMoveFrom] = useState({ from: '', to: '' })
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
 
+  // sweep item 17: while no box move is recorded the database plan has no rows; the plan then counts the available boxes per port
+  // from the box list itself (the same reading as Fleet and Home), and says that due back and booked out wait for box moves
+  const [fromFleet, setFromFleet] = useState(false)
   const reload = useCallback(async () => {
     const r = await loadBalance(14)
     setMissing(r.missing); setError(r.missing ? null : r.error)
-    setRows(r.rows); setMoves(r.moves); setLeases(r.leases)
+    let plan = r.rows
+    let fleetRead = false
+    if (!r.missing && !r.error && plan.length === 0) {
+      const f = await loadFleet()
+      const m = new Map<string, BalanceRow>()
+      for (const b of f.boxes) {
+        const g = lastMoveGroup(b)
+        if (!b.port || g === 'Out of fleet') continue
+        const k = `${b.port}|${b.sizeGroup}`
+        const row = m.get(k) ?? { port: b.port, size_group: b.sizeGroup, available: 0, due_back: 0, booked_out: 0, balance: 0 }
+        if (g === 'Available') { row.available += 1; row.balance += 1 }
+        m.set(k, row)
+      }
+      plan = [...m.values()]
+      fleetRead = plan.length > 0
+    }
+    setFromFleet(fleetRead)
+    setRows(plan); setMoves(r.moves); setLeases(r.leases)
   }, [])
   useEffect(() => { if (admin) void reload() }, [admin, reload])
 
@@ -116,11 +141,11 @@ export function BoxBalancePage() {
           <Button variant="secondary" onClick={() => setModal('lease')}>New lease</Button>
           <Button onClick={() => { setMoveFrom({ from: '', to: '' }); setModal('move') }}>Record empty move</Button>
         </div>} />
-      <Tabs tabs={[{ key: 'plan', label: 'Plan', badge: actionCount || undefined }, { key: 'leases', label: 'Leases', badge: activeLeases.length || undefined }]} active={tab} onChange={(k) => setTab(k as 'plan' | 'leases')} />
+      <Tabs tabs={[{ key: 'plan', label: 'Plan', badge: actionCount || undefined }, { key: 'forecast', label: 'Forecast 7 and 14 days' }, { key: 'leases', label: 'Leases', badge: activeLeases.length || undefined }]} active={tab} onChange={(k) => setTab(k as 'plan' | 'forecast' | 'leases')} />
       {error && <p className="text-fs-body text-chip-hold-fg">{error}</p>}
       {msg && <p role="status" className={`text-fs-body ${msg.ok ? 'text-chip-delivered-fg' : 'text-chip-hold-fg'}`}>{msg.text}</p>}
 
-      {tab === 'plan' ? (
+      {tab === 'forecast' ? <BoxForecast /> : tab === 'plan' ? (
         <>
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -157,6 +182,7 @@ export function BoxBalancePage() {
                 </tbody>
               </table>
             </div>
+            {fromFleet && <p className="border-t border-border px-4 py-2.5 text-fs-caption text-text-2">No box moves are recorded yet, so this plan counts the boxes available per port from the box list. Due back and booked out fill in once box moves are recorded.</p>}
             <p className="border-t border-border px-4 py-2.5 text-fs-caption text-text-muted">Balance = available + due back − booked out. Due back counts empties waiting survey, import boxes at or past the port, empty moves arriving and leases ending in the 14 days. Counts only on this table.</p>
           </Card>
 
@@ -222,7 +248,7 @@ function MoveCard({ move, moves, onPick, onSail, onArrive, onCancel }: { move: E
         action={moves.length > 1 ? <select className="rounded-input border border-border bg-surface px-2 py-1 text-fs-caption text-text" value={move.id} onChange={(e) => onPick(e.target.value)} aria-label="Choose a move">
           {moves.map((m) => <option key={m.id} value={m.id}>{m.from_port} → {m.to_port} · {MOVE_WORD[m.status]} · {dayText(m.sailed_at ?? m.planned_sail_on ?? m.created_at)}</option>)}
         </select> : undefined} />
-      <p className="-mt-2 px-5 text-fs-caption text-text-muted">Recorded as depot moves on each box. No booking, no number.</p>
+      <p className="-mt-2 px-5 text-fs-caption text-text-muted">Recorded as a box move on each box. No booking, no number.</p>
       <dl className="grid grid-cols-[110px_1fr] gap-y-2 px-5 text-fs-body">
         <dt className="text-text-muted">Status</dt><dd><Chip variant={MOVE_CHIP[move.status]}>{MOVE_WORD[move.status]}</Chip></dd>
         <dt className="text-text-muted">Moves</dt><dd className="font-mono text-text">{move.sailed_at ? `Out ${dayText(move.sailed_at)}` : move.planned_sail_on ? `Planned ${dayText(move.planned_sail_on)}` : 'Not sailed'}{move.arrived_at ? ` · in ${dayText(move.arrived_at)}` : move.eta ? ` · ETA ${dayText(move.eta)}` : ''}</dd>
@@ -313,7 +339,7 @@ function MoveModal({ open, ports, initial, onClose, onSave }: { open: boolean; p
       p_fx_rate: f.slot && f.cur !== 'INR' ? Number(f.fx) : null, p_local_cost_inr: f.local ? Number(f.local) : null, p_note: f.note || null })
   }
   return (
-    <Modal open={open} onClose={onClose} title="Record empty move" subtitle="Each box gets a depot move; no booking is made" wide
+    <Modal open={open} onClose={onClose} title="Record empty move" subtitle="Each box gets a box move; no booking is made" wide
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save move</Button></>}>
       <datalist id="kl-ports">{ports.map((p) => <option key={p} value={p} />)}</datalist>
       <div className="grid gap-3 sm:grid-cols-2">

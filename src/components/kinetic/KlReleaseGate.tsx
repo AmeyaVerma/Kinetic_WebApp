@@ -10,7 +10,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { NotSwitchedOn } from '../../pages/kinetic/KlState'
-import { decideRelease, klRpc, loadReleaseGate, type ReleaseGate } from '../../pages/kinetic/klRelease'
+import { decideRelease, klRpc, loadReleaseGate, setSurrenderStep, type ReleaseGate } from '../../pages/kinetic/klRelease'
 
 /**
  * K06 on the booking's Documents tab (Kinetic NVOCC): the release gate. Original BLs and the DO stay locked until every
@@ -18,7 +18,8 @@ import { decideRelease, klRpc, loadReleaseGate, type ReleaseGate } from '../../p
  * approves with a reason or declines. The request and who decided it are kept here and in Approvals. Once the gate is
  * open, an issued House BL can be marked Released (1006 checks the gate again on the server).
  */
-export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
+export function KlReleaseGate({ bookingId, bookingRef, rule, isImport = false, onChanged }: {
+  /** an import booking: its DO also waits for every other invoice, not only the tax invoices (SQL 3180), so the gate shows that too */ isImport?: boolean
   bookingId: string
   bookingRef: string
   /** Kinetic NVOCC (audit K-F51): the page's own rule from releaseGate(), which also locks the gate while no tax invoice
@@ -33,8 +34,11 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
   const mayAsk = admin || can('kl.do_desk.use') || can('kb.documents.use')
   const [gate, setGate] = useState<ReleaseGate | null>(null)
   const [hbls, setHbls] = useState<{ id: string; blNumber: string | null; status: string; blType: string }[]>([])
+  // 2460 surrender steps per HBL (null when 2460 is not run yet: the lines are just not shown)
+  const [surr, setSurr] = useState<Record<string, { oblAt: string | null; sentAt: string | null; confirmedAt: string | null }> | null>(null)
   const [modal, setModal] = useState<'ask' | 'approve' | 'decline' | null>(null)
   const [reason, setReason] = useState('')
+  const [doProblem, setDoProblem] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -44,8 +48,12 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
       supabase.from('bls').select('id, bl_number, status, bl_type').eq('booking_id', bookingId).eq('role', 'House').neq('status', 'Cancelled'),
     ])
     setGate(g)
+    if (isImport) { const d = await supabase.rpc('kl_do_payment_problem', { p_booking: bookingId }); setDoProblem(d.error ? null : (d.data as string | null) ?? null) }
     setHbls(((b.data ?? []) as { id: string; bl_number: string | null; status: string; bl_type: string }[]).map((x) => ({ id: x.id, blNumber: x.bl_number, status: x.status, blType: x.bl_type })))
-  }, [bookingId, seesAmounts])
+    const sr = await supabase.from('kl_bl_surrenders').select('bl_id, obl_returned_at, sent_at, confirmed_at').eq('booking_id', bookingId)
+    type S = { bl_id: string; obl_returned_at: string | null; sent_at: string | null; confirmed_at: string | null }
+    setSurr(sr.error ? null : Object.fromEntries(((sr.data ?? []) as S[]).map((x) => [x.bl_id, { oblAt: x.obl_returned_at, sentAt: x.sent_at, confirmedAt: x.confirmed_at }])))
+  }, [bookingId, seesAmounts, isImport])
   useEffect(() => { void load() }, [load])
 
   if (!gate) return null
@@ -54,8 +62,9 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
   const pending = gate.requests.find((r) => r.status === 'Pending') ?? null
   const last = gate.requests[0] ?? null
   // An Admin override always opens it; otherwise both the server's answer and the page's rule must say open
-  const open = !!gate.override || (gate.problem === null && (rule?.open ?? true))
-  const holding = gate.problem ?? (rule && !rule.open ? rule.reason : null)
+  const blOpen = !!gate.override || (gate.problem === null && (rule?.open ?? true))
+  const open = blOpen && !doProblem
+  const holding = doProblem ?? gate.problem ?? (rule && !rule.open ? rule.reason : null)
 
   const act = async () => {
     setBusy(true); setMsg('')
@@ -66,10 +75,27 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
     else if (modal === 'decline' && pending) err = await decideRelease(pending.id, false, me?.name ?? 'Admin', reason)
     setBusy(false)
     if (err) { setMsg(err); return }
+    window.dispatchEvent(new Event('kl-release-changed'))
     setMsg(modal === 'ask' ? 'Sent to an Admin.' : modal === 'decline' ? 'Declined. The person who asked sees your reason.' : 'Released. The BL and the DO can go out.')
     setModal(null); setReason('')
     void load()
     onChanged?.()
+  }
+  const originalsBack = async (id: string) => {
+    setMsg('')
+    const err = await setSurrenderStep(id, 'obl_returned', true)
+    setMsg(err ?? 'Originals back. The BL is now on the Surrendered list.')
+    void load()
+  }
+  /** Where a surrendered HBL stands, in a few words (2460). */
+  const surrenderLine = (h: { id: string; blType: string; status: string }) => {
+    if (!surr || (h.status !== 'Issued' && h.status !== 'Released')) return null
+    const s = surr[h.id]
+    if (h.blType === 'Original' && !s?.oblAt) return null
+    if (h.blType !== 'Original' && h.blType !== 'Surrender') return null
+    if (s?.confirmedAt) return `Surrender confirmed by agent ${fmtDateTime(s.confirmedAt)}`
+    if (s?.sentAt) return `Surrender sent to agent ${fmtDateTime(s.sentAt)}`
+    return 'Surrendered, not sent to the agent yet'
   }
   const releaseBl = async (id: string) => {
     setMsg('')
@@ -88,7 +114,7 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-fs-section font-semibold text-text">Release gate</p>
-          <p className="text-fs-caption text-text-muted">Original BLs and DOs stay locked until the invoice is paid</p>
+          <p className="text-fs-caption text-text-muted">Original and telex release BLs, and import DOs, stay locked until the charges are paid</p>
         </div>
         <Chip variant={open ? 'delivered' : 'hold'}>{open ? 'Open' : 'Locked'}</Chip>
       </div>
@@ -96,7 +122,7 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
       <div className="mt-3 text-fs-body">
         {!open && row('Holding it', holding)}
         {gate.unpaid && gate.unpaid.length > 0 && row('Unpaid', gate.unpaid.map((u) => `${u.ref} · ${u.currency} ${u.total.toLocaleString('en-IN')}`).join(', '))}
-        {open && !gate.override && row('Why open', rule ? 'The tax invoice is raised and paid' : 'Every Tax Invoice is paid, or none is raised yet')}
+        {open && !gate.override && row('Why open', rule ? 'The tax invoice is raised and paid' : 'Nothing unpaid is holding it')}
         {gate.override && row('Released by', `${gate.override.approvedBy} · ${fmtDateTime(gate.override.approvedAt)}`)}
         {gate.override && row('Reason given', gate.override.reason)}
         {pending && row('Requested by', `${pending.requestedBy} · ${fmtDateTime(pending.requestedAt)}`)}
@@ -105,7 +131,11 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
         {hbls.map((h) => row(`HBL ${h.blNumber ?? ''}`, (
           <span className="flex flex-wrap items-center gap-2">
             <span>{h.status}{h.blType !== 'Draft' ? ` · ${h.blType}` : ''}</span>
-            {h.status === 'Issued' && open && mayAsk && <button className="text-fs-caption text-accent hover:underline" onClick={() => void releaseBl(h.id)}>Mark released</button>}
+            {h.status === 'Issued' && blOpen && mayAsk && <button className="text-fs-caption text-accent hover:underline" onClick={() => void releaseBl(h.id)}>Mark released</button>}
+            {surr && h.blType === 'Original' && (h.status === 'Issued' || h.status === 'Released') && !surr[h.id]?.oblAt && blOpen && mayAsk && (
+              <button className="text-fs-caption text-accent hover:underline" onClick={() => void originalsBack(h.id)}>Originals back 3/3</button>
+            )}
+            {surrenderLine(h) && <Link to="/documents?tab=bl&sub=surrendered" className="text-fs-caption text-text-2 hover:underline">{surrenderLine(h)}</Link>}
           </span>
         )))}
       </div>

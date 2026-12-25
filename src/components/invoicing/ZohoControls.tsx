@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { invokeZohoPush } from '../finance/zohoPush'
 import { Button } from '../ui/Button'
 import type { InvoiceRow } from './InvoiceEditor'
 import { useFfKind } from '../../lib/company'
@@ -27,7 +28,7 @@ export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice
   const call = async (action: 'push' | 'refresh') => {
     setBusy(true)
     setMsg('')
-    const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { invoice_id: invoice.id, action } })
+    const { data, error } = action === 'push' ? await invokeZohoPush(invoice.id) : await supabase.functions.invoke('zoho-invoice', { body: { invoice_id: invoice.id, action } })
     setBusy(false)
     if (error) {
       let text = error.message
@@ -55,12 +56,11 @@ export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice
     )
   }
 
-  if (!canPush) return null
-  // RKS: a proforma never goes to Zoho and shows no Zoho button, not even the Admin exception. Ameya 14 Dec: say where the
-  // button comes from, so a draft does not look as if the Zoho link is broken.
-  if (isRks && invoice.doc_kind !== 'Tax Invoice') {
-    return invoice.locked_at ? null : <span data-testid="zoho-after-tax" className="max-w-xs text-right text-[11px] text-muted">Zoho: press Create Tax Invoice first. Link to Zoho shows after that.</span>
-  }
+  // 21 Dec (Sudarshan Sir via Siddharth): on RKS linking to Zoho is Admin-only (SQL 0833); staff see why instead of nothing
+  if (!canPush) return isRks && created ? <span className="text-[11px] text-muted" data-testid="zoho-admin-only">Not in Zoho yet. An Admin links it.</span> : null
+  // RKS: a proforma never goes to Zoho and shows no Zoho button, not even the Admin exception. 19 Dec (Ameya): the hint line
+  // "Zoho: press Create Tax Invoice first..." is removed; the Zoho link simply appears once the Tax Invoice is made.
+  if (isRks && invoice.doc_kind !== 'Tax Invoice') return null
   // A draft shows no Zoho button. Only an Admin sees the way to allow one with a reason (logged); everybody else sees nothing here.
   if (!allowed && !isAdmin) return null
   return (

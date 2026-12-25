@@ -1,0 +1,299 @@
+name: Nightly backup to AWS S3
+
+# Copies three things to our own AWS S3 bucket (ap-south-1) every night:
+#   1. every uploaded file in Supabase Storage  -> storage/<bucket>/...
+#   2. a full dump of the database              -> db/YYYY-MM-DD/
+#   3. the code (all branches and tags)         -> code/YYYY-MM-DD.bundle
+# Nothing is ever deleted: the backup user has no delete right and the
+# bucket keeps old versions. See docs/BACKUP_RESTORE.md.
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 20:30 UTC = 02:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  AWS_PAGER: ""
+  SUPABASE_S3_ENDPOINT: https://llfakrxybqhrgeszicoa.storage.supabase.co/storage/v1/s3
+  PG_BIN: /usr/lib/postgresql/17/bin
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check secrets and set up AWS profiles
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_BUCKET: ${{ secrets.AWS_BUCKET }}
+          SUPABASE_S3_ACCESS_KEY_ID: ${{ secrets.SUPABASE_S3_ACCESS_KEY_ID }}
+          SUPABASE_S3_SECRET_ACCESS_KEY: ${{ secrets.SUPABASE_S3_SECRET_ACCESS_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_BUCKET \
+                      SUPABASE_S3_ACCESS_KEY_ID SUPABASE_S3_SECRET_ACCESS_KEY SUPABASE_DB_URL; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Secret $name is missing or empty"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
+          # A pasted secret often carries a hidden space or line break at the end,
+          # which breaks the signature. Strip all whitespace from the key values.
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_BUCKET \
+                      SUPABASE_S3_ACCESS_KEY_ID SUPABASE_S3_SECRET_ACCESS_KEY; do
+            clean=$(printf '%s' "${!name}" | tr -d '[:space:]')
+            if [ "$clean" != "${!name}" ]; then
+              echo "::warning::Secret $name had hidden spaces or line breaks; they were removed. Please re-paste it cleanly."
+            fi
+            printf -v "$name" '%s' "$clean"
+          done
+
+          # Belt and braces: GitHub already masks secrets, mask the bucket name too.
+          echo "::add-mask::$AWS_BUCKET"
+
+          # Two separate profiles so the two sets of keys can never be mixed up.
+          # "backup"   = our own AWS bucket
+          # "supabase" = Supabase Storage's S3-compatible endpoint
+          aws configure set region "$AWS_REGION" --profile backup
+          aws configure set aws_access_key_id "$AWS_ACCESS_KEY_ID" --profile backup
+          aws configure set aws_secret_access_key "$AWS_SECRET_ACCESS_KEY" --profile backup
+
+          aws configure set region "$AWS_REGION" --profile supabase
+          aws configure set aws_access_key_id "$SUPABASE_S3_ACCESS_KEY_ID" --profile supabase
+          aws configure set aws_secret_access_key "$SUPABASE_S3_SECRET_ACCESS_KEY" --profile supabase
+          aws configure set s3.addressing_style path --profile supabase
+          # Newer aws cli adds checksums that S3-compatible servers may refuse.
+          aws configure set request_checksum_calculation when_required --profile supabase
+          aws configure set response_checksum_validation when_required --profile supabase
+
+          # Backup date in India time, so "2:00 AM on the 22nd" is called the 22nd.
+          echo "BACKUP_DATE=$(TZ=Asia/Kolkata date +%F)" >> "$GITHUB_ENV"
+
+          # Prove the backup keys work before doing any heavy work.
+          aws s3 ls "s3://$AWS_BUCKET/" --profile backup > /dev/null
+
+          {
+            echo "## Nightly backup"
+            echo
+            echo "Date (India time): $(TZ=Asia/Kolkata date +%F)"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------
+      # 1. DOCUMENTS
+      # ---------------------------------------------------------------
+      - name: Back up Supabase Storage files
+        env:
+          AWS_BUCKET: ${{ secrets.AWS_BUCKET }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/storage"
+          cd "$RUNNER_TEMP/storage"
+
+          AWS_BUCKET=$(printf '%s' "$AWS_BUCKET" | tr -d '[:space:]')
+
+          # Find the buckets now, so new ones are picked up automatically.
+          if ! buckets=$(aws s3api list-buckets --profile supabase \
+            --endpoint-url "$SUPABASE_S3_ENDPOINT" \
+            --query 'Buckets[].Name' --output text | tr '\t' '\n' | sed '/^$/d'); then
+            echo "::error::Supabase refused the storage keys (SUPABASE_S3_ACCESS_KEY_ID / SUPABASE_S3_SECRET_ACCESS_KEY). Create a new S3 access key in Supabase > Project Settings > Storage > S3 Connection and paste both values again."
+            exit 1
+          fi
+          if [ -z "$buckets" ]; then
+            echo "::error::No storage buckets were found. Refusing to continue."
+            exit 1
+          fi
+
+          {
+            echo "### Documents (Supabase Storage)"
+            echo
+            echo "| Bucket | Files | Size |"
+            echo "|---|---|---|"
+          } > "$RUNNER_TEMP/storage-summary.md"
+
+          total_files=0
+          total_bytes=0
+          while IFS= read -r b; do
+            [ -n "$b" ] || continue
+            mkdir -p "$b"
+            # Step 1: copy from Supabase to this runner.
+            aws s3 sync "s3://$b" "./$b" --profile supabase \
+              --endpoint-url "$SUPABASE_S3_ENDPOINT" --only-show-errors
+            # Step 2: copy to our AWS bucket. No --delete, ever.
+            aws s3 sync "./$b" "s3://$AWS_BUCKET/storage/$b/" --profile backup \
+              --only-show-errors
+            files=$(find "./$b" -type f | wc -l)
+            bytes=$(find "./$b" -type f -printf '%s\n' | awk '{s+=$1} END {print s+0}')
+            total_files=$((total_files + files))
+            total_bytes=$((total_bytes + bytes))
+            echo "| $b | $files | $(numfmt --to=iec --suffix=B "$bytes") |" >> "$RUNNER_TEMP/storage-summary.md"
+          done <<< "$buckets"
+
+          echo "| **Total** | **$total_files** | **$(numfmt --to=iec --suffix=B "$total_bytes")** |" >> "$RUNNER_TEMP/storage-summary.md"
+          echo >> "$RUNNER_TEMP/storage-summary.md"
+          cat "$RUNNER_TEMP/storage-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+          # Sanity check: the backup bucket must hold at least as many files as we just mirrored.
+          in_s3=$(aws s3 ls "s3://$AWS_BUCKET/storage/" --recursive --profile backup | wc -l)
+          if [ "$in_s3" -lt "$total_files" ]; then
+            echo "::error::Only $in_s3 files found in the backup bucket, expected at least $total_files"
+            exit 1
+          fi
+
+      # ---------------------------------------------------------------
+      # 2. DATABASE
+      # ---------------------------------------------------------------
+      - name: Install Postgres 17 client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          "$PG_BIN/pg_dump" --version
+
+      - name: Back up the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AWS_BUCKET: ${{ secrets.AWS_BUCKET }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/db"
+          mkdir -p "$out"
+          dump="$out/shippingdesk-$BACKUP_DATE.dump"
+
+          # Custom format = already compressed (level 9), and lets pg_restore pick
+          # parts later (e.g. only "public"). Owners are dropped so it restores
+          # into a new Supabase project; permissions (grants) and RLS are kept.
+          "$PG_BIN/pg_dump" "$SUPABASE_DB_URL" \
+            --format=custom --compress=9 \
+            --schema=public --schema=auth --schema=storage \
+            --no-owner \
+            --file="$dump"
+
+          # Fail on an empty or tiny dump (a real one is far bigger than 100 KB).
+          size=$(stat -c %s "$dump")
+          if [ "$size" -lt 102400 ]; then
+            echo "::error::Database dump is only $size bytes. Something is wrong."
+            exit 1
+          fi
+
+          # The archive must be readable and contain our main schemas.
+          "$PG_BIN/pg_restore" --list "$dump" > "$out/contents.txt"
+          tables=$(grep -c ' TABLE DATA ' "$out/contents.txt" || true)
+          if [ "$tables" -lt 5 ]; then
+            echo "::error::Dump lists only $tables tables with data. Something is wrong."
+            exit 1
+          fi
+          for s in public auth storage; do
+            if ! grep -q " TABLE DATA $s " "$out/contents.txt"; then
+              echo "::error::Dump has no table data for schema $s"
+              exit 1
+            fi
+          done
+
+          # Also save the list of installed extensions (needed when rebuilding).
+          "$PG_BIN/psql" "$SUPABASE_DB_URL" -X -A -t -F ' ' \
+            -c "select extname, extversion from pg_extension order by 1" \
+            > "$out/extensions.txt"
+          "$PG_BIN/psql" "$SUPABASE_DB_URL" -X -A -t \
+            -c "select version()" > "$out/server-version.txt"
+
+          # Also keep a gzipped contents list: handy for browsing without restoring.
+          gzip -9 "$out/contents.txt"
+
+          aws s3 cp "$out/" "s3://$AWS_BUCKET/db/$BACKUP_DATE/" --recursive \
+            --profile backup --only-show-errors
+
+          {
+            echo "### Database"
+            echo
+            echo "| File | Size |"
+            echo "|---|---|"
+            for f in "$out"/*; do
+              echo "| db/$BACKUP_DATE/$(basename "$f") | $(numfmt --to=iec --suffix=B "$(stat -c %s "$f")") |"
+            done
+            echo
+            echo "Tables with data in the dump: $tables"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------
+      # 3. CODE
+      # ---------------------------------------------------------------
+      - name: Back up the code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWS_BUCKET: ${{ secrets.AWS_BUCKET }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          # The token goes in a header (not in the web address), and is masked.
+          header=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$header"
+          git -c "http.extraheader=AUTHORIZATION: basic $header" \
+            clone --mirror --quiet \
+            "https://github.com/$GITHUB_REPOSITORY.git" code-mirror.git
+
+          bundle="$RUNNER_TEMP/$BACKUP_DATE.bundle"
+          git -C code-mirror.git bundle create "$bundle" --all
+          git -C code-mirror.git bundle verify "$bundle" > /dev/null
+
+          size=$(stat -c %s "$bundle")
+          if [ "$size" -lt 10240 ]; then
+            echo "::error::Code bundle is only $size bytes. Something is wrong."
+            exit 1
+          fi
+
+          aws s3 cp "$bundle" "s3://$AWS_BUCKET/code/$BACKUP_DATE.bundle" \
+            --profile backup --only-show-errors
+
+          {
+            echo "### Code"
+            echo
+            echo "code/$BACKUP_DATE.bundle: $(numfmt --to=iec --suffix=B "$size")"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------
+      # Summary of what is in the bucket now
+      # ---------------------------------------------------------------
+      - name: Final check and summary
+        env:
+          AWS_BUCKET: ${{ secrets.AWS_BUCKET }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### In the backup bucket now"
+            echo
+            echo '```'
+            for p in storage db code; do
+              printf '%-8s' "$p/"
+              aws s3 ls "s3://$AWS_BUCKET/$p/" --recursive --summarize --profile backup \
+                | tail -n 2 | tr '\n' ' '
+              echo
+            done
+            echo '```'
+            echo
+            echo "All three parts finished."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Make sure today's database and code files really are there.
+          aws s3 ls "s3://$AWS_BUCKET/db/$BACKUP_DATE/shippingdesk-$BACKUP_DATE.dump" --profile backup > /dev/null
+          aws s3 ls "s3://$AWS_BUCKET/code/$BACKUP_DATE.bundle" --profile backup > /dev/null

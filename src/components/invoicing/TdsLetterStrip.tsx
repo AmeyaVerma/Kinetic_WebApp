@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { useAccess } from '../../lib/access'
+import { useAuthStore } from '../../store/useAuthStore'
+import { uploadProblem } from '../../lib/uploadRules'
+import { signedUrl } from '../../lib/ffDocs'
+import { openInTab } from '../../lib/openFile'
+import { money } from '../../lib/invoiceCalc'
+import { fmtDate } from '../../lib/dates'
+import { UploadButton } from '../ui/UploadButton'
+import { docsMissingChanged } from '../../lib/docsMissing'
+import { useCompanyKind } from '../../lib/company'
+
+/**
+ * Change 2 (19 Dec 2026, SQL 1520). His approved rule: when the customer's receipt is short by about the TDS rate on the taxable amount,
+ * the booking shows "TDS deducted · Waiting for TDS letter", and the Tax Invoice cannot be made, viewed or downloaded until the
+ * customer's TDS letter is uploaded on that booking. This strip shows that state on the booking's Invoicing tab (and on a held invoice)
+ * with the upload. 24 Dec (Siddharth, SQL 3220): on RKS and Kinetic it is optional and holds nothing back; the strip is then a note, "TDS declaration not received".
+ * Nothing shows when no TDS was cut. Amounts show only to people who read invoices (the database leaves them out).
+ */
+export interface TdsLetterState {
+  cut: boolean
+  pending: boolean
+  letter: { id: string; name: string; path: string; at: string; by: string | null } | null
+  receipts: { invoice: string; kind: string; currency: string; tds: number; on: string; auto: boolean }[] | null
+}
+
+/** Reads the TDS letter state of one booking (ff = RKS/Kinetic freight booking, booking = Kinetic NVOCC booking). */
+export function useTdsLetter(ff?: string | null, booking?: string | null) {
+  const [state, setState] = useState<TdsLetterState | null>(null)
+  const load = useCallback(async () => {
+    if (!ff && !booking) { setState(null); return }
+    const { data } = await supabase.rpc('tds_letter_status', { p_ff: ff ?? null, p_booking: booking ?? null })
+    setState((data as TdsLetterState | null) ?? null)
+  }, [ff, booking])
+  useEffect(() => { void load() }, [load])
+  return { state, reload: load }
+}
+
+const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
+/** A Kinetic NVOCC booking's letter sits in booking-documents (the Document centre's bucket), not in ff-doc-files. */
+async function nvSignedUrl(path: string): Promise<string | null> {
+  const { data } = await supabase.storage.from('booking-documents').createSignedUrl(path, 120)
+  return data?.signedUrl ?? null
+}
+
+export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
+  ff?: { id: string } | null; booking?: { id: string } | null; state: TdsLetterState | null; onChanged: () => void
+  /** Kinetic NVOCC status-only readers: the letter states the amounts, so they see that it is in but cannot open it */
+  noView?: boolean
+}) {
+  const access = useAccess()
+  const finance = access.can('acc.receipts.use')
+  const docs = access.can('rb.documents.upload.use')
+  // Kinetic NVOCC booking (19 Dec, change 2 at Kinetic): the letter is a booking_documents row of type TDS_LETTER, the type the
+  // database reads (_tds_letter_in). The file goes to the booking's own folder in booking-documents, so the person needs what any
+  // NVOCC document upload needs: the documents tick and the NVOCC write tick (Admin has both). The database checks the same.
+  const nvBooking = !ff?.id && booking?.id ? booking.id : null
+  const nvDocs = access.can('kb.documents.use') && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
+  const optional = useCompanyKind() !== 'fedrex'
+  const doc = optional ? 'TDS declaration' : 'TDS letter'
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  if (!state || !state.cut) return null
+
+  const uploadNv = async (file: File, bookingId: string) => {
+    setBusy(true)
+    const path = `${bookingId}/TDS_LETTER/${Date.now()}_${safeName(file.name)}`
+    const up = await supabase.storage.from('booking-documents').upload(path, file, { contentType: file.type, upsert: false })
+    if (up.error) { setBusy(false); setMsg(up.error.message); return }
+    const me = useAuthStore.getState().profile?.name ?? null
+    const { error } = await supabase.from('booking_documents').insert({ booking_id: bookingId, doc_type: 'TDS_LETTER', status: 'uploaded', storage_path: path, uploaded_by: me, uploaded_at: new Date().toISOString() })
+    if (error) { await supabase.storage.from('booking-documents').remove([path]); setBusy(false); setMsg(`The letter could not be filed on the booking: ${error.message}`); return }
+    setBusy(false)
+    setMsg(optional ? 'TDS declaration uploaded.' : 'TDS letter uploaded. The Tax Invoice can now be made, viewed and downloaded.')
+    onChanged()
+  }
+
+  const upload = async (file: File | null) => {
+    if (!file || (!ff?.id && !nvBooking)) return
+    setMsg('')
+    const p = uploadProblem(file); if (p) { setMsg(p); return }
+    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) { setMsg('Only PDF, JPG or PNG files can be uploaded.'); return }
+    if (nvBooking) { await uploadNv(file, nvBooking); return }
+    if (!ff?.id) return
+    setBusy(true)
+    const tenant = useAuthStore.getState().activeCompanyId
+    // Finance keeps it with the receipts; anyone else who uploads booking documents keeps it in the booking's folder (the database checks which)
+    const path = finance ? `${tenant}/receipts/tds-letters/${ff.id}/${Date.now()}-${safeName(file.name)}` : `${tenant}/${ff.id}/TDS_LETTER/${Date.now()}-${safeName(file.name)}`
+    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
+    if (up.error) { setBusy(false); setMsg(up.error.message); return }
+    const { error } = await supabase.rpc('add_tds_letter', { p_ff: ff.id, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type })
+    setBusy(false)
+    if (error) { setMsg(error.message); return }
+    setMsg(optional ? 'TDS declaration uploaded.' : 'TDS letter uploaded. The Tax Invoice can now be made, viewed and downloaded.')
+    docsMissingChanged()
+    onChanged()
+  }
+
+  const totals = new Map<string, number>()
+  for (const r of state.receipts ?? []) totals.set(r.currency, (totals.get(r.currency) ?? 0) + Number(r.tds))
+  const amount = [...totals].map(([c, v]) => `${c} ${money(v)}`).join(' + ')
+
+  if (!state.pending) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 px-3 py-2 text-xs" data-testid="tds-letter-in">
+        <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-bold text-ok">{doc.toUpperCase()} IN</span>
+        <span className="text-body">TDS deducted{amount ? ` (${amount})` : ''}. Letter uploaded{state.letter?.at ? ` on ${fmtDate(state.letter.at)}` : ''}{state.letter?.by ? ` by ${state.letter.by}` : ''}.</span>
+        {state.letter?.path && !noView && <button className="font-semibold text-link hover:underline" onClick={async () => { if (!(await openInTab(() => (nvBooking && !state.letter?.path.includes('/receipts/') ? nvSignedUrl(state.letter?.path as string) : signedUrl(state.letter?.path as string))))) setMsg('You cannot open this file.') }}>View letter</button>}
+        {msg && <span className="text-primary">{msg}</span>}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-2 rounded-btn border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="tds-letter-pending">
+      <p className="text-[13px] font-semibold">{optional ? 'TDS declaration not received' : 'TDS deducted · Waiting for TDS letter'}</p>
+      <p>
+        The customer cut TDS{amount ? ` of ${amount}` : ''} on this booking
+        {(state.receipts ?? []).length ? ` (${(state.receipts ?? []).map((r) => `${r.invoice}, ${fmtDate(r.on)}${r.auto ? ', found from the short payment' : ''}`).join('; ')})` : ''}.
+        {optional ? 'It is optional and holds nothing back. Upload it here when it comes; this note goes away then.' : 'The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.'}
+      </p>
+      {(ff?.id && (finance || docs)) || (nvBooking && nvDocs) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload {doc}</UploadButton>
+          <span className="text-muted">PDF, JPG or PNG, up to 15 MB</span>
+        </div>
+      ) : (
+        <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
+      )}
+      {msg && <p className={/uploaded\./.test(msg) ? 'text-primary' : 'text-red-600'}>{msg}</p>}
+    </div>
+  )
+}

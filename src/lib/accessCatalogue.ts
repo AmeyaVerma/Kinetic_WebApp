@@ -56,6 +56,20 @@ const MONEYR = 'roles:admin,finance' // money roles of the policies (vendor_bill
 // ───────────────────────── Home ─────────────────────────
 E('Home', 'home.page', 'Home page', 'mx:home', null)
 V('Home', 'home.cards.money', 'Money cards on Home (receivables, overdue)', { r: 'roles:admin,finance', k: 'mx:home' })
+// SQL 2430 (Ameya, 21 Dec): one tick per RKS Home card. A staff login holding any of them gets the Admin Home with only those cards.
+V('Home', 'home.card.todo', 'Home card: Needs you today', { r: 'admin', k: '-' })
+V('Home', 'home.card.week', 'Home card: Arriving and sailing this week', { r: 'admin', k: '-' })
+V('Home', 'home.card.freight', 'Home card: Freight invoices not raised', { r: 'admin', k: '-' })
+V('Home', 'home.card.odex', 'Home card: Shipments to be filed on Odex', { r: 'admin', k: '-' })
+V('Home', 'home.card.joborders', 'Home card: Job orders to be sent', { r: 'admin', k: '-' })
+V('Home', 'home.card.containers', 'Home card: Containers at destination', { r: 'admin', k: '-' })
+V('Home', 'home.card.pendency', 'Home card: ICD pendency', { r: 'admin', k: '-' })
+V('Home', 'home.card.money', 'Home card: Money (customers owe us, proformas, unbilled, collected)', { r: 'admin', k: '-' })
+V('Home', 'home.card.zoho', 'Home card: Not booked in Zoho yet', { r: 'admin', k: '-' })
+V('Home', 'home.card.fx', 'Exchange rate card on Home (no longer shown; see the top bar button)', { r: 'admin', k: '-' })
+// SQL 2950: not a home.card tick, so it does not switch a staff login to the Admin Home
+V('Home', 'topbar.fx', 'Exchange rate button in the top bar', { r: 'admin', k: '-' })
+V('Home', 'home.card.missing', 'Home card: Missing on open bookings', { r: 'admin', k: '-' })
 E('Home', 'home.fx_rate', 'Daily exchange rate card (and entering the rate with its proof)', { r: 'sens:home_fx_rate', k: '-' }, { r: 'sensE:home_fx_rate', k: '-' })
 U('Home', 'mail.arrival', 'Queue arrival notices to customers (sending is off)', { r: 'admin', k: '-' }, 'home.page.view')
 V('Home', 'mail.inbox', 'Mail inbox (forwarded mails and document reader)', { r: 'admin', k: '-' })
@@ -110,6 +124,8 @@ U(RB, 'rb.rates.prefill', 'Prefill a sales invoice from the rates', { r: 'mxF:ac
 E(RB, 'rb.costing', 'Costing sheet (review)', { r: 'roles:admin', k: '-' }, { r: 'roles:admin', k: '-' })
 E(RB, 'rb.invoicing', 'Invoicing tab (invoices of this booking)', { r: 'mx:accounts&fn:can_read_accounts&tabV:accounts', k: '-' }, { r: 'mxF:accounts&fn:can_write_accounts&tabE:accounts', k: '-' })
 E(RB, 'rb.invoicing.amounts', 'Invoicing tab: invoice amounts, payment proof and UTR', { r: 'sens:invoicing_amounts', k: '-' }, { r: 'sensE:invoicing_amounts', k: '-' })
+// SQL 2760 (Siddharth, 22 Dec): only Sudarshan sir among staff; a new sales invoice starts with Ocean Freight at the agent sell rate
+V(RB, 'rb.invoicing.freight_sell', 'Invoicing tab: new sales invoice starts with Ocean Freight at the sell rate (shows the sell rate)', { r: 'admin', k: '-' })
 E(RB, 'rb.documents', 'Documents tab (the 13 import / 10 export lists)', { r: 'fn:can_read_ff&tabV:documents', k: '-' }, { r: 'fn:can_write_documents&tabE:documents', k: '-' })
 U(RB, 'rb.documents.upload', 'Upload a document file', { r: 'fn:can_write_documents&tabE:documents', k: '-' }, 'rb.documents.view')
 U(RB, 'rb.documents.download', 'Open or download a document file', { r: 'fn:can_read_ff&tabV:documents', k: '-' }, 'rb.documents.view')
@@ -278,7 +294,7 @@ U(RP, 'rep.receivables.export', 'Export receivables ageing', { r: 'sens:reports_
 E(RP, 'rep.overdue', 'Reports: Overdue invoices', { r: 'sens:reports_finance', k: '-' }, null)
 E(RP, 'rep.exceptions', 'Reports: Open exceptions', { r: 'sens:reports_finance', k: '-' }, null)
 E(RP, 'rep.freedays_k', 'Reports: Free days', { r: '-', k: 'mx:reports' }, null)
-E(RP, 'rep.more_k', 'Reports: Payables, MNR, fleet', { r: '-', k: 'mx:reports' }, null)
+E(RP, 'rep.more_k', 'Reports: Payables, M&R, fleet', { r: '-', k: 'mx:reports' }, null)
 E(RP, 'rep.kreports', 'Reports: Volume, profit, BL, cut-offs, SOA', { r: '-', k: 'mx:reports' }, null)
 U(RP, 'rep.export_k', 'Export a Kinetic report (payables, MNR, CSC, volume and others)', { r: '-', k: 'mx:reports' }, 'rep.more_k.view')
 
@@ -368,15 +384,15 @@ U(HR, 'hr.payroll.export', 'Export payroll', { r: '-', k: 'mx:hr&roles:admin,hr'
 E(HR, 'hr.audit', 'Employee audit log tab', { r: '-', k: 'admin' }, null)
 
 // ───────────────────────── MNR (Kinetic) ─────────────────────────
-const MN = 'MNR (containers)'
-E(MN, 'mnr.fleet', 'MNR: Fleet', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
-E(MN, 'mnr.jobs', 'MNR: Repair jobs', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
+const MN = 'M&R (repairs)' // 18 Dec: M&R is repairs; MNR is box tracking
+E(MN, 'mnr.fleet', 'M&R: Fleet', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
+E(MN, 'mnr.jobs', 'M&R: Repair jobs', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
 U(MN, 'mnr.jobs.photos', 'Upload gate-in and damage photos', { r: '-', k: 'mxF:mnr&fn:can_write_mnr' }, 'mnr.jobs.view')
 U(MN, 'mnr.jobs.estimate', 'Raise a repair estimate for approval', { r: '-', k: 'mxF:mnr&fn:can_write_mnr' }, 'mnr.jobs.view')
-E(MN, 'mnr.alerts', 'MNR: Alerts (CSC expiry, idle containers)', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
-E(MN, 'mnr.cost', 'MNR: Repair cost sheet', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, null)
+E(MN, 'mnr.alerts', 'M&R: Alerts (CSC expiry, idle containers)', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
+E(MN, 'mnr.cost', 'M&R: Repair cost sheet', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, null)
 E(MN, 'mnr.position', 'Container position report', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, null)
-U(MN, 'mnr.export', 'Export an MNR list or report', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, 'mnr.fleet.view')
+U(MN, 'mnr.export', 'Export an M&R list or report', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, 'mnr.fleet.view')
 
 // ───────────────────────── Everywhere ─────────────────────────
 // ───────────────────────── Finance (RKS, 12 Dec, SQL 0940): one View and one Use box per Finance page and report. Today: Admin only; all start unticked. ─────────────────────────
@@ -412,9 +428,9 @@ const FX: [string, string, string][] = [
   ['cfs.home.view', 'Home', 'Home page: see'],
   ['cfs.jo.view', 'Job orders', 'Job orders: see'], ['cfs.jo.use', 'Job orders', 'Job orders: create and edit'], ['cfs.jo.change_type.use', 'Job orders', 'Change a job order type (with reason)'],
   ['cfs.jo.mail.use', 'Job orders', 'Send the job order to the CFS'], ['cfs.jo.hold.use', 'Job orders', 'Put a job order on hold or release it'],
-  ['cfs.pipeline.view', 'Yard', 'Pipeline (pending): see'], ['cfs.port.view', 'Yard', 'Port pendency: see'], ['cfs.port.use', 'Yard', 'Port pendency: record port-in date'],
-  ['cfs.incfs.view', 'Yard', 'In CFS: see'], ['cfs.incfs.use', 'Yard', 'In CFS: record CFS IN date'], ['cfs.docs.view', 'Yard', 'Delivery documents: see'], ['cfs.docs.use', 'Yard', 'Delivery documents: tick'],
-  ['cfs.customs.view', 'Yard', 'Customs status: see'], ['cfs.customs.use', 'Yard', 'Customs status: tick examination and scanning'],
+  ['cfs.pipeline.view', 'Ops', 'Pipeline (pending): see'], ['cfs.port.view', 'Ops', 'Port pendency: see'], ['cfs.port.use', 'Ops', 'Port pendency: record port-in date'],
+  ['cfs.incfs.view', 'Ops', 'In CFS: see'], ['cfs.incfs.use', 'Ops', 'In CFS: record CFS IN date'], ['cfs.docs.view', 'Ops', 'Delivery documents: see'], ['cfs.docs.use', 'Ops', 'Delivery documents: tick'],
+  ['cfs.customs.view', 'Ops', 'Customs status: see'], ['cfs.customs.use', 'Ops', 'Customs status: tick examination and scanning'],
   ['cfs.noc.view', 'Delivery', 'NOC for gate pass: see'], ['cfs.noc.use', 'Delivery', 'NOC for gate pass: create and edit'],
   ['cfs.out.view', 'Delivery', 'CFS OUT: see'], ['cfs.out.use', 'Delivery', 'CFS OUT: record'], ['cfs.out.override.use', 'Delivery', 'CFS OUT: override missing steps with a reason'],
   ['cfs.reports.view', 'Reports', 'Reports: see'], ['cfs.reports.use', 'Reports', 'Reports: export to Excel and PDF'], ['cfs.reports.revenue.view', 'Reports', 'Customer reports: revenue columns'], ['cfs.unbilled.view', 'Reports', 'Unbilled cargo list'],

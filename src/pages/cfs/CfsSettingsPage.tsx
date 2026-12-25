@@ -9,6 +9,8 @@ import { useCfsTenant, useConfig, usePartners, useRows, type Partner } from '../
 import { Card, Chip, ErrorLine, Input, Lab, Area, Note, NoAccess } from '../../components/cfs/ui'
 import { CfsZohoPanel } from './CfsF9'
 import { CfsReadinessPanel } from './CfsF9'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 /** Company paper numbers live ONLY here (cfs_config rows typed by an Admin): never in code, documents or test data (build plan rule 7). */
 const COMPANY_FIELDS: { key: string; label: string; area?: boolean; secret?: boolean }[] = [
@@ -102,7 +104,8 @@ function PartnerCard({ p, canEdit, onSaved }: { p: Partner; canEdit: boolean; on
 export function CfsSettingsPage() {
   const a = useAccess()
   const partners = usePartners()
-  const [tab, setTab] = useState('company')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'company')
   const tabs = [
     ...(a.can('cfs.settings.view') ? [{ key: 'company', label: 'Company' }, { key: 'partners', label: 'CFS partners' }] : []),
     ...(a.can('cfs.zoho.view') ? [{ key: 'zoho', label: 'Zoho' }] : []),
@@ -112,7 +115,7 @@ export function CfsSettingsPage() {
   if (!tabs.length) return <NoAccess what="settings" />
   return (
     <>
-      <PageHeader title="Settings" subtitle="Company details, the two CFS partners, Zoho and go-live readiness. Admin changes these." />
+      <PageHeader title="Settings" subtitle="Company, CFS partners, Zoho and go-live. Admin only." />
       <div className="mb-5"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>
       {active === 'company' && <Company canEdit={a.can('cfs.settings.use')} />}
       {active === 'partners' && <div className="space-y-5">{partners.rows.map((p) => <PartnerCard key={p.id + p.code} p={p} canEdit={a.can('cfs.settings.use')} onSaved={partners.reload} />)}</div>}

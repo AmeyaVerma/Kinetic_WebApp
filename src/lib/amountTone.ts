@@ -8,4 +8,5 @@ export const AMT = {
   buy: 'amt-buy',
   paid: 'amt-line',
   rebate: 'amt-rebate',
+  incentive: 'amt-incentive',
 } as const

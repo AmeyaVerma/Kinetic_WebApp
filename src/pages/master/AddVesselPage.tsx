@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -9,6 +9,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { VoyageSection } from '../../components/masters/VoyageSection'
 import type { VesselRecord } from '../../lib/types'
+import { BackLink } from '../../components/ui/BackLink'
 
 type VesselFields = {
   name: string
@@ -144,9 +145,9 @@ export function AddVesselPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Vessels
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">{vessel ? vessel.name : 'Add New Vessel'}</h1>
         <p className="mt-1 text-sm text-muted">
           {vessel

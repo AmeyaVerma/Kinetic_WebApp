@@ -3,6 +3,8 @@ import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Trash2 } from 'lucide-react'
+import { replay } from '../../lib/motionKit'
+import { RollFigure } from '../ff/RollFigure'
 import { supabase } from '../../lib/supabaseClient'
 import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -10,12 +12,16 @@ import type { FfMode, FfShipment } from '../../lib/types'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
+import { VoyageModal, VoyageSelect, draftFromBooking, useVesselVoyages, type VoyageRow } from '../masters/VoyagePick'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } from './ui'
-import { agentProfit, agentRebate, buyMismatch } from '../../lib/agentRates'
+import { agentProfit, agentRebate, buyMismatch, rebateLabel, type RebateDir } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 import { AMT } from '../../lib/amountTone'
 import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
+import { usePartyGate } from '../../lib/kycBlock'
+import { PartyKycBlockLine } from '../kyc/KycBlock'
+import { cutoffToSave } from '../../lib/rksCutoff'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -23,7 +29,7 @@ const NONE: Pick = { id: null, name: '' }
 interface ContRow { type: string; no: string }
 // 16 Dec: every figure is typed: Sell, Buy, Payable to line, Rebate from agent. Buy should equal Payable to line − Rebate; a row that does not
 // is flagged, never blocked (lib/agentRates). rebate is optional so an older draft still opens.
-interface RateRow { type: string; sell: string; buy: string; paid: string; rebate?: string }
+interface RateRow { type: string; sell: string; buy: string; paid: string; rebate?: string; /** 2270: incentive per container */ incentive?: string }
 const optNum = (v: string | undefined) => (v === '' || v === undefined ? null : Number(v) || 0)
 type Mode = 'Sea FCL' | 'Sea LCL' | 'Air'
 
@@ -41,18 +47,28 @@ interface Form {
   line: Pick
   vessel: Pick
   voyage: string
+  /** Ameya 20 Dec: the voyage picked from the vessel's voyages in master data (or added in the pop-up). Optional so an older draft still opens. */
+  voyageId?: string | null
   polEtd: string
   podEta: string
+  /** Siddharth, 23 Dec: which of the two dates were typed here over the picked voyage's own; only those are saved to the voyage on Confirm. */
+  datesTyped?: { polEtd?: boolean; podEta?: boolean }
+  /** Ameya 20 Dec: the gate-in cut-off, exports only, entered with the vessel. Optional so an older draft still opens. */
+  cutoff?: string
   commodity: string
   packages: string
   grossWeight: string
   cons: ContRow[]
   rates: RateRow[]
+  /** 19 Dec (Ameya, SQL 1975): the rebate's direction and party (any party in the master); no party on From = the agent. Optional so an older draft still opens. */
+  rebate?: { dir: RebateDir; party: Pick }
+  /** RKS change 6 (19 Dec): set when the form was opened by an enquiry's Convert to booking; the booking is linked back on Confirm. */
+  enquiryId: string
 }
 const empty = (): Form => ({
   bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), customerRef: '', notes: '',
-  loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', polEtd: '', podEta: '',
-  commodity: '', packages: '', grossWeight: '', cons: [], rates: [],
+  loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', voyageId: null, polEtd: '', podEta: '', datesTyped: {},
+  commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '',
 })
 /** A draft saved by the older form keeps working: its keys are read where they match. */
 function fromDraft(p: Record<string, unknown>): Form {
@@ -93,6 +109,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const dirty = useRef(false)
   const steps = useMemo(() => STEPS.filter((s) => s !== 'Rates' || admin), [admin])
   const name = steps[step]
+  // RKS motion 36: the step's content slides in sideways when the step changes (replay checks motionOn)
+  const stepBody = useRef<HTMLDivElement>(null)
+  const shownStep = useRef(step)
+  useEffect(() => {
+    if (shownStep.current === step) return
+    shownStep.current = step
+    replay(stepBody.current, 'm-slide-r', 260)
+  }, [step])
   const set = useCallback(<K extends keyof Form>(k: K, v: Form[K]) => { dirty.current = true; setForm((f) => ({ ...f, [k]: v })) }, [])
 
   // open: from a draft, or fresh (with the agent from an agent's page)
@@ -111,6 +135,34 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const fcl = form.mode === 'Sea FCL'
   const portMaster = form.mode === 'Air' ? 'air_port' : 'sea_port'
   const podIsPol = same(form.loading, form.destination)
+  // Ameya 20 Dec: the voyage comes from the vessel's voyages in master data, or is added in a pop-up; its dates fill ETD and ETA
+  const { rows: voyages, loaded: voyagesLoaded, reload: reloadVoyages } = useVesselVoyages(sea ? form.vessel.id : null)
+  const [voyageModal, setVoyageModal] = useState<{ id: string; name: string } | null>(null)
+  const pickVoyage = (v: VoyageRow | null) => {
+    dirty.current = true
+    setForm((f) => ({ ...f, voyageId: v?.id ?? null, voyage: v?.voyage ?? '', datesTyped: {}, ...(v ? { polEtd: String(v.pol_etd ?? '').slice(0, 10), podEta: String(v.pod_eta ?? '').slice(0, 10) } : {}) }))
+  }
+  const pickedVoyage = voyages.find((v) => v.id === form.voyageId)
+  // Siddharth, 23 Dec (Chitra could not enter ETD and ETA once a voyage was picked): the dates can be typed here too. A date not typed here
+  // always shows the voyage's own, so a draft opened later never carries an old date; a typed one goes to the voyage on Confirm.
+  const voyEtd = String(pickedVoyage?.pol_etd ?? '').slice(0, 10), voyEta = String(pickedVoyage?.pod_eta ?? '').slice(0, 10)
+  useEffect(() => {
+    if (!pickedVoyage) return
+    setForm((f) => {
+      if (f.voyageId !== pickedVoyage.id) return f
+      const polEtd = f.datesTyped?.polEtd ? f.polEtd : voyEtd, podEta = f.datesTyped?.podEta ? f.podEta : voyEta
+      return polEtd === f.polEtd && podEta === f.podEta ? f : { ...f, polEtd, podEta }
+    })
+  }, [pickedVoyage, voyEtd, voyEta])
+  const typeDate = (k: 'polEtd' | 'podEta', v: string) => {
+    dirty.current = true
+    // cleared or typed back to the voyage's own date: the voyage's date stands
+    const own = k === 'polEtd' ? voyEtd : voyEta
+    setForm((f) => (f.voyageId && (!v || v === own) ? { ...f, [k]: own, datesTyped: { ...f.datesTyped, [k]: false } } : { ...f, [k]: v, datesTyped: { ...f.datesTyped, [k]: !!f.voyageId } }))
+  }
+  const datesChanged = !!form.voyageId && !!(form.datesTyped?.polEtd || form.datesTyped?.podEta)
+  // 1510 (change 5): a customer with Partial or No KYC cannot get a new booking while the company's KYC block is on
+  const kycGate = usePartyGate(form.customer.id)
 
   // The draft saves itself every few seconds while something changed (never the money: rates are kept out of a draft for staff)
   const saveDraft = useCallback(async () => {
@@ -138,8 +190,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   // what each step still needs
   const need = (s: string): string[] => {
     const m: string[] = []
-    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer') }
-    if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL') }
+    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer'); else if (kycGate?.blocked) m.push(`full KYC for ${form.customer.name} (KYC ${kycGate.status})`) }
+    if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL'); if (datesChanged && form.polEtd && form.podEta && form.podEta < form.polEtd) m.push('an ETA that is not before the ETD') }
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
       // 41 / 73 / 80: an FCL booking needs its containers with a size and type (Quick add: Qty × type)
@@ -170,6 +222,15 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     setBusy(true); setError('')
     // 153: no spaces at the start or end of any text that is saved (names picked or typed, numbers, notes)
     const form = trimForm(typed)
+    // dates typed over a picked voyage are saved on the voyage first: the database fills every booking's dates from its voyage
+    if (form.mode.startsWith('Sea') && form.voyageId && (form.datesTyped?.polEtd || form.datesTyped?.podEta)) {
+      const now = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', form.voyageId).maybeSingle()
+      const at = now.data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
+      const res = now.error || !at ? { error: now.error ?? { message: 'the voyage could not be read' } } : await supabase.rpc('set_voyage_dates', {
+        p_voyage: form.voyageId, p_pol_eta: at.pol_eta, p_pol_etd: form.datesTyped.polEtd ? form.polEtd : at.pol_etd, p_pod_eta: form.datesTyped.podEta ? form.podEta : at.pod_eta,
+      })
+      if (res.error) { setBusy(false); setError(`The booking is not made yet: the ETD and ETA could not be saved on voyage ${form.voyage}. ${res.error.message}`); return }
+    }
     const ref = createFfShipment({
       mode: form.mode as FfMode, bookingType: form.bookingType,
       customerId: form.customer.id ?? undefined, customerName: form.customer.name, bookingPartyId: form.customer.id,
@@ -177,7 +238,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       destination: form.destination.name, destinationPortId: form.destination.id, fpod: form.fpod.name || undefined, fpodPortId: form.fpod.id,
       commodity: form.commodity.trim(), packages: form.packages.trim(),
       netWeightKg: form.grossWeight.trim() && Number.isFinite(Number(form.grossWeight)) ? Number(form.grossWeight) : null,
-      vesselName: sea ? form.vessel.name || undefined : undefined, vesselId: sea ? form.vessel.id : null, voyageNo: sea ? form.voyage.trim().toUpperCase() || undefined : undefined,
+      vesselName: sea ? form.vessel.name || undefined : undefined, vesselId: sea ? form.vessel.id : null, voyageId: sea ? form.voyageId ?? null : null, voyageNo: sea ? form.voyage.trim().toUpperCase() || undefined : undefined,
       polEtd: sea ? form.polEtd || null : null, podEta: sea ? form.podEta || null : null,
       lineId: form.line.id, lineName: form.line.name || null,
       agentRef: form.agent.id, agentName: form.agent.name || null,
@@ -207,6 +268,12 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
         const r = await supabase.rpc('save_ff_step', { p_ff: dbId, p_code: form.bookingType === 'Import' ? 'imp_request' : 'exp_request', p_date: form.receivedOn, p_note: null, p_expected: 0, p_extra: {} })
         if (r.error) warn.push(`booking received on: ${r.error.message}`)
       }
+      // Ameya 20 Dec: the export gate-in cut-off (end of that day, India time)
+      const cut = sea && form.bookingType === 'Export' ? cutoffToSave(form.cutoff ?? '') : null
+      if (cut) {
+        const r = await supabase.from('ff_shipments').update({ planned_cy_cutoff: cut }).eq('id', dbId)
+        if (r.error) warn.push(`gate-in cut-off: ${r.error.message}`)
+      }
       let note = form.notes.trim()
       if (form.customerRef.trim()) {
         // needs 0623 (ff_shipments.customer_reference); until it is applied the reference goes into the first comment
@@ -218,12 +285,18 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
         if (r.error) warn.push(`notes: ${r.error.message}`)
       }
       if (admin) {
-        const rates = form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate)))
+        const rates = form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate) || Number(r.incentive)))
         if (rates.length) {
-          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid) })), p_expected: null })
+          const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
+          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), incentive_rate: Math.max(Number(x.incentive) || 0, 0), rebate_direction: rb.dir, rebate_party_id: rb.party.id })), p_expected: null })
           if (r.error) warn.push(`rates: ${r.error.message}`)
         }
       }
+    }
+    // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won (Admin only: the table refuses staff)
+    if (dbId && form.enquiryId && admin) {
+      const r = await supabase.from('enquiries').update({ status: 'Won', booking_id: dbId, decided_by_name: me?.name ?? null }).eq('id', form.enquiryId)
+      if (r.error) warn.push(`link to the enquiry: ${r.error.message}`)
     }
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false
@@ -257,18 +330,18 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       }
     >
       <div className="bk space-y-4">
-        <ol className="flex flex-wrap gap-4" aria-label="Steps">
+        <ol className="bk-wizard-steps flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
               <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => need(x).length > 0)} onClick={() => go(i)} aria-current={i === step ? 'step' : undefined}>
-                <span className="bk-wizard-num">{i < step ? <Check size={12} aria-hidden="true" /> : i + 1}</span>{s}
+                <span className="bk-wizard-num">{i < step ? <Check size={12} className="m-tick" aria-hidden="true" /> : i + 1}</span>{s}
               </button>
             </li>
           ))}
         </ol>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
-          <div className="space-y-4">
+          <div ref={stepBody} className="space-y-4">
             {name === 'Basics' && (
               <BkCard title="Basics">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -287,6 +360,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   <Field label="Customer *" pending={form.customer.pending}>
                     <PartySearchField value={form.customer.name} roles={[]} commercialRole="Customer" placeholder="Search or add a customer" allowAdd onSelect={(p) => set('customer', { id: p.id, name: p.name })} onClear={() => set('customer', NONE)} />
                     <CustomerMissingNote partyId={form.customer.id} />
+                    <div className="mt-1.5"><PartyKycBlockLine partyId={form.customer.id} partyName={form.customer.name} what="A new booking for this customer is" /></div>
                   </Field>
                   <Field label="Overseas agent" pending={form.agent.pending}>
                     <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />
@@ -317,13 +391,42 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   )}
                   {sea && (<>
                     <Field label="Vessel" pending={form.vessel.pending}>
-                      <MasterPicker master="vessel" value={form.vessel.name} onPick={(p) => set('vessel', pick(p))} onClear={() => set('vessel', NONE)} placeholder="Vessel" />
+                      <MasterPicker master="vessel" value={form.vessel.name}
+                        onPick={(p) => { dirty.current = true; setForm((f) => ({ ...f, vessel: pick(p), voyageId: null, voyage: '' })) }}
+                        onClear={() => { dirty.current = true; setForm((f) => ({ ...f, vessel: NONE, voyageId: null, voyage: '' })) }}
+                        onAdded={(p) => { if (p.id) setVoyageModal({ id: p.id, name: p.name }) }}
+                        placeholder="Vessel" />
                     </Field>
-                    <Field label="Voyage"><input className="bk-input bk-mono" value={form.voyage} onChange={(e) => set('voyage', e.target.value.toUpperCase())} /></Field>
-                    <Field label="ETD at POL"><DateInput value={form.polEtd} onChange={(v) => set('polEtd', v)} aria-label="ETD at POL" /></Field>
-                    <Field label="ETA at POD" error={form.polEtd && form.podEta && form.podEta < form.polEtd ? 'ETA is before ETD.' : undefined}><DateInput value={form.podEta} onChange={(v) => set('podEta', v)} aria-label="ETA at POD" /></Field>
+                    <Field label="Voyage">
+                      <VoyageSelect vesselId={form.vessel.id} voyageId={form.voyageId ?? null} typed={form.voyage} rows={voyages} loaded={voyagesLoaded}
+                        route={{ pol: form.loading.name, polId: form.loading.id, pod: form.destination.name, podId: form.destination.id }}
+                        onPick={pickVoyage} onAdd={() => { if (form.vessel.id) setVoyageModal({ id: form.vessel.id, name: form.vessel.name }) }} />
+                    </Field>
+                    <Field label="ETD at POL"><DateInput value={form.polEtd} onChange={(v) => typeDate('polEtd', v)} aria-label="ETD at POL" /></Field>
+                    <Field label="ETA at POD" error={form.polEtd && form.podEta && form.podEta < form.polEtd ? 'ETA is before ETD.' : undefined}><DateInput value={form.podEta} onChange={(v) => typeDate('podEta', v)} aria-label="ETA at POD" /></Field>
+                    {form.voyageId && (
+                      <p className="bk-caption sm:col-span-2">
+                        {datesChanged
+                          ? `When you confirm, voyage ${form.voyage} gets these dates too${pickedVoyage?.bookings ? `, and so ${pickedVoyage.bookings === 1 ? 'does the other booking' : `do the other ${pickedVoyage.bookings} bookings`} on it` : ''}.`
+                          : `ETD and ETA come from voyage ${form.voyage}${pickedVoyage?.bookings ? `, the same as the other ${pickedVoyage.bookings === 1 ? 'booking' : `${pickedVoyage.bookings} bookings`} on it` : ''}. Type here to add or change them.`}
+                      </p>
+                    )}
+                    {form.bookingType === 'Export' && (
+                      <Field label="Gate-in cut-off" error={form.cutoff && form.polEtd && form.cutoff > form.polEtd ? 'Cut-off is after ETD.' : undefined}>
+                        <DateInput value={form.cutoff ?? ''} onChange={(v) => set('cutoff', v)} aria-label="Gate-in cut-off" />
+                      </Field>
+                    )}
                   </>)}
                 </div>
+                <VoyageModal
+                  open={!!voyageModal}
+                  vesselId={voyageModal?.id ?? null}
+                  vesselName={voyageModal?.name ?? ''}
+                  start={draftFromBooking({ voyage: form.voyageId ? '' : form.voyage, pol: form.loading.name, polId: form.loading.id, pod: form.destination.name, podId: form.destination.id, polEtd: form.polEtd, podEta: form.podEta })}
+                  existing={voyageModal?.id === form.vessel.id ? voyages : []}
+                  onClose={() => setVoyageModal(null)}
+                  onSaved={(v) => { setVoyageModal(null); reloadVoyages(); pickVoyage(v) }}
+                />
               </BkCard>
             )}
 
@@ -354,6 +457,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       </div>
                     </div>
                     {form.cons.some((c) => !c.type.trim()) && <p className="bk-danger mb-2 text-[11px]" role="alert">Every container needs a size and type before the booking can be saved.</p>}
+                    <div className="overflow-x-auto">
                     <table className="bk-table">
                       <thead><tr><th>Type *</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
                       <tbody>
@@ -366,6 +470,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                         ))}
                       </tbody>
                     </table>
+                    </div>
                     <div className="mt-2 flex gap-2">
                       <span className="bk-caption self-center">{form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Add the containers as quantity × type: one row is made for each.'}</span>
                     </div>
@@ -422,26 +527,44 @@ function Field({ label, children, pending, error, wide }: { label: string; child
 
 function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K, v: Form[K]) => void }) {
   const types = [...new Set(form.cons.map((c) => c.type.trim()).filter(Boolean))]
-  const rows: RateRow[] = types.map((t) => form.rates.find((r) => r.type === t) ?? { type: t, sell: '', buy: '', paid: '', rebate: '' })
+  const rows: RateRow[] = types.map((t) => form.rates.find((r) => r.type === t) ?? { type: t, sell: '', buy: '', paid: '', rebate: '', incentive: '' })
   const qty = (t: string) => form.cons.filter((c) => c.type.trim() === t).length
-  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.]/g, '') } : r)))
-  const tot = (k: 'sell' | 'buy' | 'paid' | 'rebate') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
-  const expected = (r: RateRow) => buyMismatch(optNum(r.buy), optNum(r.paid), optNum(r.rebate), false)
+  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.]/g, '') } : r)))
+  const tot = (k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
+  const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
+  const expected = (r: RateRow) => buyMismatch(optNum(r.buy), optNum(r.paid), optNum(r.rebate), false, rb.dir)
+  const rebHead = rebateLabel(rb.dir, rb.party.name || (rb.dir === 'from' ? form.agent.name || 'agent' : ''))
+  const sign = rb.dir === 'to' ? '+' : '−'
   return (
     <BkCard title="Rates" tag={<AdminOnlyTag />}>
       {!rows.length ? <p className="bk-muted text-[13px]">Add containers first, or set the rates on the booking's Rates tab after saving.</p> : (
         <>
-          <table className="bk-table">
-            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">Rebate from agent (USD)</th></tr></thead>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <span className="bk-label">Rebate</span>
+            <div className="inline-flex overflow-hidden rounded-btn border border-line" role="radiogroup" aria-label="Rebate direction">
+              {(['from', 'to'] as const).map((d) => (
+                <button key={d} type="button" role="radio" aria-checked={rb.dir === d}
+                  className={`px-3 py-1 text-[12px] font-semibold transition-colors ${rb.dir === d ? 'bg-primary text-white' : 'text-muted hover:text-heading'}`}
+                  onClick={() => set('rebate', { ...rb, dir: d })}>{d === 'from' ? 'From' : 'To'}</button>
+              ))}
+            </div>
+            <div className="min-w-[16rem] flex-1 sm:max-w-sm">
+              <PartySearchField value={rb.party.name} roles={[]} placeholder={rb.dir === 'from' ? `${form.agent.name || 'The agent'} (the agent)` : 'Pick who gets the rebate'}
+                onSelect={(p) => set('rebate', { ...rb, party: { id: p.id, name: p.name } })} onClear={() => set('rebate', { ...rb, party: NONE })} />
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+          <table className="min-w-[46rem] bk-table">
+            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">{rebHead} (USD)</th><th className="text-right">Incentive (USD)</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.type}>
                   <td className="bk-mono">{r.type}</td>
                   <td className="bk-mono text-right">{qty(r.type)}</td>
-                  {(['sell', 'buy', 'paid', 'rebate'] as const).map((k) => {
+                  {(['sell', 'buy', 'paid', 'rebate', 'incentive'] as const).map((k) => {
                     const off = k === 'buy' ? expected(r) : null
                     return (
-                      <td key={k} className="w-[18%]">
+                      <td key={k} className="w-[15%]">
                         <input className={`bk-input bk-mono text-right ${AMT[k]} ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
                         {off !== null && <p className="mt-1 text-right text-[10px] font-semibold text-warn">Should be {usd(off)}</p>}
                       </td>
@@ -451,7 +574,8 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
               ))}
             </tbody>
           </table>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell">{usd(tot('sell'))}</b>, buy <b className="amt-buy">{usd(tot('buy'))}</b>, payable to line <b className="amt-line">{usd(tot('paid'))}</b>, rebate from agent <b className="amt-rebate">{usd(tot('rebate'))}</b>, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only.</p>
+          </div>
+          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell"><RollFigure value={usd(tot('sell'))} /></b>, buy <b className="amt-buy"><RollFigure value={usd(tot('buy'))} /></b>, payable to line <b className="amt-line"><RollFigure value={usd(tot('paid'))} /></b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate"><RollFigure value={usd(tot('rebate'))} /></b>, incentive <b className="amt-incentive"><RollFigure value={usd(tot('incentive'))} /></b>, profit (sell − buy − incentive) <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy'), tot('incentive')))}`}><RollFigure value={usd(agentProfit(tot('sell'), tot('buy'), tot('incentive')))} /></b>. Buy should equal payable to line {sign} rebate (collect); a prepaid booking uses sell and buy only.</p>
         </>
       )}
     </BkCard>
@@ -469,6 +593,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     ['Line', form.line.name],
     ['Vessel', form.vessel.name ? `${form.vessel.name}${form.voyage ? ` / ${form.voyage}` : ''}` : ''],
     ['ETD / ETA', form.polEtd || form.podEta ? `${bkDate(form.polEtd) || '-'} / ${bkDate(form.podEta) || '-'}` : ''],
+    ...(form.bookingType === 'Export' && form.mode !== 'Air' ? [['Gate-in cut-off', bkDate(form.cutoff ?? '')] as [string, ReactNode]] : []),
     ['Cargo', [form.commodity, form.packages && `${form.packages} packages`, form.grossWeight && `${form.grossWeight} kg`].filter(Boolean).join(', ')],
     ['Containers', form.cons.length ? mixSummary(groupInOrder(form.cons.map((c) => c.type || '?'))) : ''],
     ['Notes', form.notes],
@@ -513,7 +638,7 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
             {rows.map((r) => (
               <li key={r.ff_id} className="py-2">
                 <Link to={`/freight/${r.ref}`} className="bk-link bk-mono text-[12px]">{r.ref}</Link> <span className="bk-caption">{bkDate(r.created_on, true)}</span>
-                <p className="bk-mono text-[11px] bk-text-2">Sell <b className="amt-sell">{usd(r.sell_usd)}</b> · Buy <b className="amt-buy">{usd(r.buy_usd)}</b> · Rebate from agent <b className="amt-rebate">{usd(r.rebate_usd ?? 0)}</b></p>
+                <p className="bk-mono text-[11px] bk-text-2">Sell <b className="amt-sell">{usd(r.sell_usd)}</b> · Buy <b className="amt-buy">{usd(r.buy_usd)}</b> · Rebate <b className="amt-rebate">{usd(r.rebate_usd ?? 0)}</b></p>
               </li>
             ))}
           </ul>

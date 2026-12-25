@@ -1,5 +1,6 @@
-import { SalaryRunsTab } from '../../components/admin/RksPeopleSalary'
-import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { replay } from '../../lib/motionKit'
 import { UserPlus, ShieldCheck, KeyRound, Trash2, Eye, Check, X, UserCheck } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { supabase } from '../../lib/supabaseClient'
@@ -38,17 +39,26 @@ import type { Access } from '../../lib/rbac'
 import type { Role } from '../../lib/types'
 import type { AppUser } from '../../store/useAuthStore'
 import { USER_TONE as STATUS_TONE } from '../../lib/statusTone'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
 
 const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 
+function popTick(e: FormEvent<HTMLDivElement>) {
+  const t = e.target
+  if (t instanceof HTMLInputElement && t.type === 'checkbox' && t.checked) replay(t, 'm-pop', 320)
+}
+
 export function UsersRolesPage() {
-  const [tab, setTab] = useState('people2')
+  // RKS (19 Dec, Ameya: "change people and permissions to permissions only"): People, Salary and Add people and KYC moved to the HR page
+  // (/hr, SQL 2050); this page is Permissions, and opens on the Permissions tab (an old link to a moved tab opens Permissions too).
+  const rksCo = useCompanyKind() === 'rks'
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', rksCo ? 'roles2' : 'people2', (v) => !rksCo || !['people2', 'salary', 'access'].includes(v))
   const rks = useRksLook() // P0: Kinetic uses the RKS people and ticks pages
   const ticks = useTicksOn()
   const kineticCo = useCompanyKind() === 'kinetic'
-  // RKS final (People and salary): the page is "People and Permissions" at RKS, with a Salary tab (Admin only, SQL 1103)
-  const rksCo = useCompanyKind() === 'rks'
-  const title = rks ? 'People and Permissions' : 'Users and Roles' // KR1 (PM answer 4): Kinetic reads 'People and Permissions' too. P11 K20: Kinetic adds its role matrix under Permissions
+  const title = rksCo ? 'Permissions' : rks ? 'People and Permissions' : 'Users and Roles' // KR1 (PM answer 4): Kinetic reads 'People and Permissions' too. P11 K20: Kinetic adds its role matrix under Permissions
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
   const isAdmin = useCurrentUser()?.role === 'admin'
   // bug 41: the page is Admin only, so show Overview from the start while the server check runs, instead of popping it in late
@@ -60,39 +70,41 @@ export function UsersRolesPage() {
 
   if (!isAdmin) return rks ? <AdminLock title={title} what={title} /> : <AdminLock />
   return (
-    <div className="space-y-5">
-      <PageHeader title={title} subtitle={rksCo ? 'Everyone who works for the company, with or without an ERP login: their profile, KYC, ticks, salary and sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : rks ? 'Each person, their own ticks and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : 'Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.'} actions={<Badge tone="info" label="Admin only" />} />
+    // RKS animation 57: a permission tick pops the moment it is ticked (nothing for other companies or under reduce motion)
+    <div className="space-y-5" onChangeCapture={popTick}>
+      <PageHeader title={title} subtitle={rksCo ? 'What each person may see and do, portal logins and sign-in history. Changes take effect at once and are recorded in the audit trail. People, KYC and salary are on HR.' : rks ? 'Each person, their own ticks and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : 'Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.'} actions={<Badge tone="info" label="Admin only" />} />
 
       <Tabs
         tabs={[
-          { key: 'people2', label: 'People' },
+          ...(rksCo ? [] : [{ key: 'people2', label: 'People' }]),
           { key: 'roles2', label: 'Permissions' },
-          ...(rksCo ? [{ key: 'salary', label: 'Salary' }] : []),
           ...(rks ? (overviewOk ? [{ key: 'overview', label: 'Overview' }] : []) : [{ key: 'compare2', label: 'Compare roles' }]),
-          { key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined },
+          // 20 Dec (page plan, Ameya "Build it"): at RKS sign-up approvals are on HR (with Add people), and Audit trail and Notification outbox
+          // are in Settings > Logs. Permissions keeps ticks, portal logins and sign-in history.
+          ...(rksCo ? [] : [{ key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined }]),
           { key: 'portal', label: 'Portal logins' },
           { key: 'logins', label: 'Login history' },
           ...(rks ? [] : [{ key: 'security', label: 'Security' }]),
           ...(rks ? [] : [{ key: 'users', label: 'Older: Users', badge: users.length }]),
           // Siddharth 143: on RKS the tabs are what is still used; adding people, maintenance and KYC checks are in use, so they lose the "Older" label.
-          ...(rks ? [{ key: 'access', label: 'Add people and KYC' }] : []),
+          ...(rks && !rksCo ? [{ key: 'access', label: 'Add people and KYC' }] : []),
           ...(rks ? [] : [{ key: 'roles', label: 'Older: Roles & permissions' }]),
           ...(ticks && !rks ? [{ key: 'detailed', label: 'Older: Detailed access' }] : []),
-          { key: 'audit', label: 'Audit trail', badge: undefined },
-          { key: 'outbox', label: 'Notification outbox' },
+          ...(rksCo ? [] : [{ key: 'audit', label: 'Audit trail', badge: undefined }, { key: 'outbox', label: 'Notification outbox' }]),
         ]}
         active={tab}
         onChange={setTab}
       />
 
-      {tab === 'pending' && <PendingApprovalsTab />}
-      {tab === 'salary' && rksCo && <SalaryRunsTab />}
-      {tab === 'people2' && (rks ? <RksEmployees /> : <PeopleRoles />)}
+      {tab === 'pending' && !rksCo && <PendingApprovalsTab />}
+      {rksCo && tab === 'pending' && <Navigate to="/hr?tab=signups" replace />}
+      {rksCo && (tab === 'audit' || tab === 'outbox') && <Navigate to="/settings?tab=logs" replace />}
+      {tab === 'people2' && !rksCo && (rks ? <RksEmployees /> : <PeopleRoles />)}
       {tab === 'roles2' && (rks ? <div className="space-y-5"><RksPermissions />{kineticCo && <KlRoleMatrix />}</div> : <RolesEditor />)}
       {tab === 'compare2' && !rks && <CompareRoles />}
       {tab === 'overview' && rks && overviewOk && <RksPermissions view="overview" />}
       {tab === 'users' && !rks && <UsersTab />}
-      {tab === 'access' && rks && <AccessTab />}
+      {tab === 'access' && rks && !rksCo && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
       {tab === 'roles' && !rks && <RolesTab />}
       {tab === 'detailed' && ticks && !rks && <KineticDetailedAccess />}
@@ -143,7 +155,7 @@ function KineticDetailedAccess() {
 
 /* ── Pending approvals (real, Supabase-backed) ───────────────── */
 
-function PendingApprovalsTab() {
+export function PendingApprovalsTab() {
   const { pendingSignups, approveSignup, rejectSignup } = useAuthStore()
   const [roleChoice, setRoleChoice] = useState<Record<string, Role>>({})
 

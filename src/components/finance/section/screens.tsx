@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../../lib/supabaseClient'
 import { Link, useNavigate } from 'react-router-dom'
 import { ExternalLink, FileSpreadsheet } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
@@ -10,7 +11,9 @@ import {
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
+import { Form16aPanel } from './Form16aPanel'
 import { FeedNote, FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { useUrlParam } from '../../../lib/useUrlState'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
 
@@ -73,7 +76,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <div className="space-y-4" data-testid="finance-overview">
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid scroll-mt-20 gap-3 lg:grid-cols-3" id="zoho-statements">
         {([['Profit and Loss', 'pnl'], ['Balance Sheet', 'balancesheet'], ['Cash Flow', 'cashflow']] as [string, ZohoReportKind][]).map(([t, kind], i) => (
           <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 2] }} />{t}</span>}>
             <ZohoReportBody kind={kind} />
@@ -109,7 +112,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
 export function BookingProfit() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
-  const [view, setView] = useState<'booking' | 'month'>('booking')
+  const [view, setView] = useUrlParam<'booking' | 'month'>('view', 'booking', (v) => v === 'month')
   const rows = useFeed(() => bookingProfit(f.query), [f.query.company, f.query.from, f.query.to])
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
   const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`
@@ -392,14 +395,14 @@ export function Agents() {
                   { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
                   { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                   profitCol<AgentProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
-                  moneyCol<AgentProfitRow>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
+                  moneyCol<AgentProfitRow>('reb', 'Rebate received', (r) => r.rebate, f.showIn),
                 ]} />
             </div>
           )}
         </FeedView>
       </Section>
       <Section title="Rebate by booking">
-        <RuleNote>Rebate from agent as typed per container on the booking, × containers, from the profit engine.</RuleNote>
+        <RuleNote>Rebate as typed per container on the booking, × containers, from the profit engine. Each booking's rebate is from or to a party (from the agent unless another party is picked).</RuleNote>
         <FeedView feed={lines}>
           {(data) => <FinTable title="Rebate by booking" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
             cols={[
@@ -409,7 +412,8 @@ export function Agents() {
               moneyCol<RebateLine>('paid', 'Paid to line', (r) => r.paidToLine, f.showIn),
               moneyCol<RebateLine>('buy', 'Buy', (r) => r.buy, f.showIn),
               { key: 'cont', label: 'Containers', num: true, value: (r) => r.containers },
-              moneyCol<RebateLine>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
+              { key: 'who', label: 'From / to', value: (r) => r.rebateWho ?? '' },
+              moneyCol<RebateLine>('reb', 'Rebate', (r) => r.rebate, f.showIn),
             ]} />}
         </FeedView>
       </Section>
@@ -426,8 +430,12 @@ export function Taxes() {
     { t: 'TDS deducted and payable', where: 'Reports, then TDS or Taxes, then TDS' },
   ], [])
   return (
-    <div className="grid gap-3 lg:grid-cols-3" data-testid="finance-taxes">
-      {items.map(({ t, where }, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><OpenInZoho what={t} where={where} /></Panel>)}
+    <div className="space-y-4">
+      <div className="grid gap-3 lg:grid-cols-3" data-testid="finance-taxes">
+        {items.map(({ t, where }, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><OpenInZoho what={t} where={where} /></Panel>)}
+      </div>
+      {/* 1520 (change 2): Form 16A from customers who cut TDS, tracked each quarter */}
+      <Form16aPanel />
     </div>
   )
 }
@@ -438,11 +446,19 @@ export function UnmatchedBillsList() {
   const f = useFinanceFilters()
   const nav = useNavigate()
   const bills = useFeed(() => unmatchedBills({ ...f.query, from: '2000-01-01', to: f.today }), [f.query.company, f.today])
+  // sweep item 11: with Zoho not connected nothing can be matched, so the empty list says that instead of "everything is matched"
+  const [zohoOn, setZohoOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    void Promise.resolve(supabase.from('zoho_connections').select('connected').maybeSingle())
+      .then(({ data }) => { if (live) setZohoOn(!!(data as { connected: boolean | null } | null)?.connected) }, () => undefined)
+    return () => { live = false }
+  }, [f.query.company])
   return (
     <FeedView feed={bills}>
       {(rows) => (
         <FinTable title="Bills not yet matched in Zoho" subtitle={['Left out of actual cost until matched in Zoho', 'All dates']} rows={rows} initialSort={{ col: 'date', desc: false }}
-          empty="Every vendor bill is matched in Zoho."
+          empty={zohoOn === false ? 'Zoho is not connected for this company, so no bill is matched yet.' : 'Every vendor bill is matched in Zoho.'}
           toolbar={<RuleNote>Cost counts only from bills matched in Zoho. Each line opens the bill on its booking.</RuleNote>}
           onRow={(b) => b.bookingRef && nav(`/freight/${encodeURIComponent(b.bookingRef)}?tab=invoicing`)}
           cols={[

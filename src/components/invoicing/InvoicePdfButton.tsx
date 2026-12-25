@@ -15,7 +15,7 @@ const fileStem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
  * more pages when the lines do not fit on one; Kinetic documents keep their own layouts. `purchase`: an RKS purchase invoice
  * (a vendor bill), on the same RKS format.
  */
-async function build(id: string, purchase = false): Promise<{ blob: Blob; name: string }> {
+export async function buildInvoicePdf(id: string, purchase = false, asTax = false): Promise<{ blob: Blob; name: string }> {
   const [{ pdf }, { createElement }, { loadInvoiceFonts }] = await Promise.all([
     import('@react-pdf/renderer'),
     import('react'),
@@ -29,13 +29,14 @@ async function build(id: string, purchase = false): Promise<{ blob: Blob; name: 
     return { blob, name: `Purchase-${fileStem(d.docNo || 'invoice')}.pdf` }
   }
   const { loadInvoiceSnapshot } = await import('../../lib/pdf/invoiceSnapshot')
-  const snap = await loadInvoiceSnapshot(id)
+  const snap = await loadInvoiceSnapshot(id, { asTax })
   const isNote = snap.title === 'CREDIT NOTE' || snap.title === 'DEBIT NOTE'
   if (snap.rks) {
     const [{ rksDocFromInvoice }, { rksPdfBlob }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
     const note = isNote ? await (await import('../../lib/pdf/noteSnapshot')).loadNoteSnapshot(id) : null
     const blob = await rksPdfBlob(rksDocFromInvoice(snap, note), fonts)
-    return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
+    // a draft shown as the Tax Invoice it will become has no number yet, so the file is named after the booking
+    return { blob, name: `${fileStem(asTax ? `Tax-Invoice-${snap.details.booking || 'draft'}-for-approval` : snap.details.number || snap.title)}.pdf` }
   }
   // F2: a credit or debit note has its own layout (two copies); the invoice PDF below is unchanged
   if (isNote) {
@@ -66,13 +67,15 @@ export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, un
     // the tab is opened first, in the click, so a pop-up blocker does not stop it while the PDF is built
     const tab = mode === 'view' ? window.open('', '_blank') : null
     try {
-      const { blob, name } = await build(invoiceId, purchase)
+      const { blob, name } = await buildInvoicePdf(invoiceId, purchase)
       logExport('pdf', name)
       const url = URL.createObjectURL(blob)
       if (mode === 'view') { if (tab) tab.location.href = url; else window.open(url, '_blank') }
       else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000) }
     } catch (e) {
       tab?.close()
+      // 1520: a Tax Invoice waiting for the customer's TDS letter is held back on purpose; say why instead of logging an error
+      if (e instanceof Error && e.name === 'TdsLetterBlock') { setErr(e.message); setBusy(null); return }
       // a clear message with a retry, and the failure is logged with the invoice id
       reportRenderError(e instanceof Error ? e : new Error(String(e)), `${purchase ? 'Purchase' : 'Invoice'} PDF ${invoiceId}`)
       setErr('The PDF could not be made. Press the button again to retry; if it keeps failing, tell your Admin (it has been logged).')

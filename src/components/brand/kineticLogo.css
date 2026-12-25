@@ -14,8 +14,14 @@
 @keyframes kl-word-in { from { opacity: 0; transform: translateX(-1.2%) } to { opacity: 1; transform: none } }
 
 /* Loading screen (row 001): the logo, then a quiet line saying what is loading */
-.kl-boot { position: fixed; inset: 0; z-index: 150; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--bg, #F4F6FA); }
-.kl-boot-text { margin: 0; font-size: 13px; color: var(--text-muted, #64748B); animation: kl-word-in 400ms ease-out 1300ms both; }
+.kl-boot { position: fixed; inset: 0; z-index: 150; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: linear-gradient(180deg, #DCF0EC 0%, #F3F9F8 60%); }
+.dark .kl-boot { background: linear-gradient(180deg, #08231F 0%, #081514 60%); }
+/* the ship sails across the foot of the screen (Siddharth, 23 Dec), in Kinetic's teal, coral and lavender */
+.kl-boot { justify-content: flex-start; padding-top: 24vh; }
+.kl-boot > :not(.ss) { position: relative; z-index: 2; }
+.kl-boot .ss { --ss-0: #14A08E; --ss-1: #F0705F; --ss-2: #8E97C9; --ss-hull: #0B4A47; --ss-window: #BFEDE4; --ss-sea-1: #A9DDD3; --ss-sea-2: rgba(38, 160, 143, 0.55); --ss-far: rgba(11, 74, 71, 0.10); }
+.dark .kl-boot .ss { --ss-0: #3FCDBB; --ss-hull: #E9FBF8; --ss-window: #0F4F4A; --ss-sea-1: #0E3B36; --ss-sea-2: rgba(30, 120, 107, 0.60); --ss-far: rgba(233, 251, 248, 0.07); }
+.kl-boot-text { margin: 0; font: 600 16px/24px 'Inter', 'Segoe UI', system-ui, sans-serif; color: var(--text, #0B3B38); animation: kl-word-in 400ms ease-out 200ms both; }
 
 /* Inside the 2 s company intro the logo appears once the shockwave has hit (about 0.3 s in), so the steps start later and run quicker */
 .intro-kl .kl-logo-play .kl-logo-a1 { animation-duration: 420ms; animation-delay: 320ms; }

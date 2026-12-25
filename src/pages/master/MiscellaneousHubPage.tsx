@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Ruler, Package, Coins, ChevronRight, type LucideIcon } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
+import { BackLink } from '../../components/ui/BackLink'
 
 interface Tile {
   key: string
@@ -40,9 +41,9 @@ export function MiscellaneousHubPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Master Data
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">Miscellaneous</h1>
         <p className="mt-1 text-sm text-muted">Reference lists shared across the modules.</p>
       </div>

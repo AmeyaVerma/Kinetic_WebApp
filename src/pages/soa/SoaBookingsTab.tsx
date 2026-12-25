@@ -5,7 +5,7 @@ import { money } from '../../lib/invoiceCalc'
 import { todayIst } from '../../lib/kpi'
 import { fmtDate } from '../../lib/dates'
 import { monthTitle, saveCsv, type SoaMonth } from '../../lib/soa'
-import { agentProfit, isPrepaidTerms, savedAgentRate } from '../../lib/agentRates'
+import { agentProfit, agentSideRebate, freightKind, isPrepaidTerms, loadAgentRateRows, savedAgentRate, type FreightKind } from '../../lib/agentRates'
 import { useIsAdmin } from '../../components/finance/shared'
 import { profitTone } from '../../lib/profitTone'
 
@@ -43,14 +43,16 @@ export function useSoaBookings(agentId: string, monthStart: string): { rows: Soa
       if (e1) { setError(e1.message); setRows([]); return }
       const ships = (ss as { id: string; ref: string; hbl_no: string | null; mbl_no: string | null; port_of_loading: string | null; origin: string | null; destination: string | null; vessel_name: string | null; voyage_no: string | null; mbl_freight_terms: string | null; freight_terms: string | null }[]) ?? []
       const ids = ships.map((s) => s.id)
-      const [{ data: cn }, { data: ar }] = ids.length
+      const [{ data: cn }, ars, { data: ag }] = ids.length
         ? await Promise.all([
           supabase.from('ff_containers').select('ff_shipment_id, size_type').in('ff_shipment_id', ids),
           // R2: agent sell, buy and rebate per container type (Admin only on the server)
-          supabase.from('ff_agent_rates').select('ff_shipment_id, container_type, currency, sell_rate, buy_rate, rebate_rate, line_paid_rate').in('ff_shipment_id', ids),
+          loadAgentRateRows(ids),
+          supabase.from('agents').select('party_id').eq('id', agentId).maybeSingle(),
         ])
-        : [{ data: [] }, { data: [] }]
-      const ars = (ar as { ff_shipment_id: string; container_type: string; currency: string; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null }[]) ?? []
+        : [{ data: [] }, [], { data: null }]
+      // 19 Dec (SQL 1975): the agent's statement only counts a rebate the agent owes us (From, no party or the agent's own party)
+      const agentPartyId = (ag as { party_id: string | null } | null)?.party_id ?? null
       if (!live) return
       const out: SoaBookingRow[] = ships.map((s) => {
         const sizes = new Map<string, number>()
@@ -61,7 +63,7 @@ export function useSoaBookings(agentId: string, monthStart: string): { rows: Soa
           const q = sizes.get(r.container_type) ?? 0
           if (r.currency !== 'USD') { inrLines++; continue }
           const u = savedAgentRate(r, prepaid)   // 16 Dec: every figure as typed; rebate 0 on prepaid
-          sell += q * u.sell; buy += q * u.buy; rebate += q * u.rebate
+          sell += q * u.sell; buy += q * u.buy; rebate += q * agentSideRebate(u.rebate, r.rebate_direction, r.rebate_party_id, agentPartyId)
         }
         return {
           id: s.id, ref: s.ref, bl: [s.hbl_no, s.mbl_no].filter(Boolean).join(' / '), pol: s.port_of_loading || s.origin || '', pod: s.destination || '',
@@ -206,6 +208,26 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
   const others = totals.filter((t) => t.currency !== 'USD' && (t.debitNote || t.paidToAgent))
   const bookings = useMemo(() => rows.filter((r) => r.kind === 'Booking' || r.kind === 'Prepaid booking'), [rows])
 
+  // 20 Dec (Ameya): every booking shows Prepaid or Collect, and the month counts them (HBL and MBL collect = Collect; MBL prepaid = Prepaid)
+  const [terms, setTerms] = useState<Map<string, FreightKind>>(new Map())
+  const bookingIds = useMemo(() => [...new Set(bookings.map((b) => b.bookingId).filter((x): x is string => !!x))].sort().join(','), [bookings])
+  useEffect(() => {
+    if (!bookingIds) { setTerms(new Map()); return }
+    let live = true
+    void supabase.from('ff_shipments').select('id, hbl_freight_terms, mbl_freight_terms, freight_terms').in('id', bookingIds.split(',')).then(({ data }) => {
+      if (live) setTerms(new Map(((data as { id: string; hbl_freight_terms: string | null; mbl_freight_terms: string | null; freight_terms: string | null }[] | null) ?? []).map((t) => [t.id, freightKind(t)])))
+    })
+    return () => { live = false }
+  }, [bookingIds])
+  const kindOf = (r: AgentSoaRow): FreightKind => (r.kind === 'Prepaid booking' ? 'Prepaid' : (r.bookingId && terms.get(r.bookingId)) || 'Collect')
+  const termCount = (cur: string) => {
+    const seen = new Map<string, FreightKind>()
+    for (const r of bookings) if (r.currency === cur) seen.set(r.bookingId ?? r.ref, kindOf(r))
+    const v = [...seen.values()]
+    return [v.filter((k) => k === 'Collect').length && `${v.filter((k) => k === 'Collect').length} collect`, v.filter((k) => k === 'Prepaid').length && `${v.filter((k) => k === 'Prepaid').length} prepaid`, v.filter((k) => k === 'Not set').length && `${v.filter((k) => k === 'Not set').length} terms not set`].filter(Boolean).join(', ')
+  }
+  const tagCls: Record<FreightKind, string> = { Collect: 'bg-chip-transit-bg text-chip-transit-fg', Prepaid: 'bg-chip-customs-bg text-chip-customs-fg', 'Not set': 'bg-chip-booked-bg text-chip-booked-fg' }
+
   const dnId = month?.debit_note_id ?? null
   useEffect(() => {
     if (!dnId) { setDn(null); return }
@@ -277,7 +299,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
               <tr key={r.lineNo} className="border-b border-line last:border-0">
                 <td className="px-4 py-2.5 font-mono text-xs">
                   {r.bookingId ? <Link className="text-link hover:underline" to={`/freight/${open(r.bookingId)}`}>{r.ref}</Link> : r.ref}
-                  {r.kind === 'Prepaid booking' && <span className="ml-2 rounded-full border border-line px-2 py-0.5 font-sans text-[11px] text-muted">Prepaid</span>}
+                  <span className={`ml-2 rounded-full px-2 py-0.5 font-sans text-[11px] font-semibold ${tagCls[kindOf(r)]}`} title={kindOf(r) === 'Not set' ? 'MBL freight terms not filled: counted as collect' : undefined}>{kindOf(r) === 'Not set' ? 'Terms not set' : kindOf(r)}</span>
                 </td>
                 <td className={`${td} font-mono text-xs`}>{r.bl || '—'}</td>
                 <td className={`${td} text-xs`}>{r.lane || '—'}</td>
@@ -310,7 +332,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
           {totals.length > 0 && (
             <tfoot>{totals.map((t) => (
               <tr key={t.currency} className="border-t-2 border-line font-semibold">
-                <td className="px-4 py-3" colSpan={3}>Total {t.currency}: {t.bookings} booking{t.bookings === 1 ? '' : 's'}</td><td className="px-3 py-3 text-xs">{t.containers} containers</td><td className="px-3 py-3 text-xs">{t.currency}</td>
+                <td className="px-4 py-3" colSpan={3}>Total {t.currency}: {t.bookings} booking{t.bookings === 1 ? '' : 's'}{termCount(t.currency) ? <span className="ml-1 font-normal text-muted">({termCount(t.currency)})</span> : null}</td><td className="px-3 py-3 text-xs">{t.containers} containers</td><td className="px-3 py-3 text-xs">{t.currency}</td>
                 <td className="px-3 py-3 text-right font-mono amt-sell">{t.sell === null ? '—' : money(t.sell)}</td><td className="px-3 py-3 text-right font-mono amt-buy">{money(t.buy)}</td><td className={`px-3 py-3 text-right font-mono ${profitTone(t.profit)}`}>{t.profit === null ? '—' : money(t.profit)}</td>
                 <td className="px-3 py-3 text-right font-mono amt-line">{money(t.paidToLine)}</td><td className="px-3 py-3 text-right font-mono amt-rebate">{money(t.rebate)}</td>
                 <td className="px-3 py-3 text-right font-mono amt-buy">{money(t.paidToAgent)}</td><td className="px-3 py-3 text-right font-mono amt-rebate">{money(t.debitNote)}</td><td />

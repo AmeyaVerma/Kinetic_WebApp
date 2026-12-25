@@ -11,10 +11,14 @@ import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { isUuid } from '../../lib/uuid'
+import { useCompanyKind } from '../../lib/company'
+import { usePartyGate } from '../../lib/kycBlock'
+import { PartyKycBlockLine } from '../kyc/KycBlock'
+import { linkEnquiryToNvocc } from '../kinetic/klEnquiries'
 import type { Booking, ChargeLine, ContainerLineItem } from '../../lib/types'
 import {
   FREE_DAYS_DEFAULT, NO_PICK, boxLineProblems, boxRowsFromLines, emptyNvForm, laneProblem, nvAllNeeded, nvNeed, nvSteps,
-  orderPackageTypes, packageLabel, partyTexts, podIsPol, pricedLine, sailedBeforeBooking, transitDays, wholeNumber,
+  partyTexts, podIsPol, pricedLine, sailedBeforeBooking, transitDays, wholeNumber,
   type NvForm, type NvPick, type NvStep,
 } from './nvoccRules'
 
@@ -22,6 +26,11 @@ interface Props {
   open: boolean
   onClose: () => void
   onCreated: (bookingId: string) => void
+  /** A saved draft to carry on with (rks_booking_drafts, payload.kind 'nvocc'). */
+  draft?: { id: string; step: number; payload: Record<string, unknown> } | null
+  /** Change 6 at Kinetic (19 Dec): opened by an enquiry's Convert to NVOCC booking (Admin only). The form starts filled from it, and
+   *  the booking, once confirmed, is linked back to the enquiry (klEnquiries.linkEnquiryToNvocc). */
+  fromEnquiry?: { id: string; no: string; form: Partial<NvForm> } | null
 }
 
 const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.pending, country: (p.row?.raw?.country as string | null | undefined) ?? null })
@@ -29,10 +38,12 @@ const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.
 /**
  * New NVOCC booking (Kinetic, audit rows 008 and 009). The same layout as RKS's New booking (rks-booking/NewBooking): steps
  * Basics, Route and vessel, Containers and cargo, Rates (Admin only) and Review, the shared pickers with Add to master, and a
- * footer that says what each step still needs. NVOCC has no drafts, so nothing is saved until Confirm booking; closing the form
- * (Esc, the cross, outside) asks once when something was typed and saves nothing.
+ * footer that says what each step still needs. Plan part 2 (18 Dec): Save draft keeps the form, as on the freight list, in the same
+ * drafts table (rks_booking_drafts, marked kind 'nvocc' so it lists only on the NVOCC page). A draft has no booking number; Confirm
+ * booking makes the booking and removes the draft. Rates are never kept in a draft, and an MSDS file is not kept in
+ * any draft. Closing the form asks once when something was typed since the last save.
  */
-export function NewBookingWizard({ open, onClose, onCreated }: Props) {
+export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry }: Props) {
   const admin = useIsAdmin()
   const me = useCurrentUser()
   const createBooking = useDataStore((s) => s.createBooking)
@@ -43,22 +54,56 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   const [error, setError] = useState('')
   const [msds, setMsds] = useState<File | null>(null)
   const dirty = useRef(false)
+  const [draftId, setDraftId] = useState<string | null>(null)
+  const [draftMsg, setDraftMsg] = useState('')
+  const [enquiry, setEnquiry] = useState<{ id: string; no: string } | null>(null)
   const today = todayIst()
   const steps = useMemo(() => nvSteps(admin), [admin])
   const name: NvStep = steps[Math.min(step, steps.length - 1)]
-  const set = useCallback(<K extends keyof NvForm>(k: K, v: NvForm[K]) => { dirty.current = true; setForm((f) => ({ ...f, [k]: v })) }, [])
+  const set = useCallback(<K extends keyof NvForm>(k: K, v: NvForm[K]) => { dirty.current = true; setDraftMsg(''); setForm((f) => ({ ...f, [k]: v })) }, [])
 
   useEffect(() => {
     if (!open) return
-    setForm(emptyNvForm(todayIst())); setStep(0); setError(''); setMsds(null); setBusy(false); dirty.current = false
-  }, [open])
+    const saved = draft?.payload?.kind === 'nvocc' && draft.payload.form && typeof draft.payload.form === 'object' ? draft.payload.form as Partial<NvForm> : null
+    setForm(saved ? { ...emptyNvForm(todayIst()), ...saved } : fromEnquiry ? { ...emptyNvForm(todayIst()), ...fromEnquiry.form } : emptyNvForm(todayIst()))
+    setStep(saved ? Math.max(0, Math.min((draft?.step ?? 1) - 1, steps.length - 1)) : 0)
+    setDraftId(saved && draft ? draft.id : null); setDraftMsg('')
+    // a draft made from an enquiry keeps the enquiry, so the booking is still linked when the draft is confirmed later
+    const dEnq = saved && typeof draft?.payload?.enquiryId === 'string' ? { id: draft.payload.enquiryId as string, no: String(draft.payload.enquiryNo ?? '') } : null
+    setEnquiry(dEnq ?? (!saved && fromEnquiry ? { id: fromEnquiry.id, no: fromEnquiry.no } : null))
+    setError(''); setMsds(null); setBusy(false); dirty.current = !saved && !!fromEnquiry
+  }, [open, draft, fromEnquiry]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const stepNeeded = nvNeed(name, form, today)
-  const allNeeded = nvAllNeeded(form, admin, today)
+  // Save draft (plan part 2): the form as typed, no booking number. Rates are never kept in a draft: a draft row can be
+  // read by the staff member who started it, so buy and sell must not land there (Admin re-enters them on confirm)
+  const saveDraft = async () => {
+    if (busy) return
+    const f: NvForm = { ...form, charges: [] }
+    const row = {
+      title: `${f.customer.name.trim() || 'New NVOCC booking'}${f.loading.name || f.destination.name ? `: ${f.loading.name || '?'} to ${f.destination.name || '?'}` : ''}`.slice(0, 160),
+      step: step + 1, payload: { kind: 'nvocc', form: f, ...(enquiry ? { enquiryId: enquiry.id, enquiryNo: enquiry.no } : {}) }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
+    }
+    const res = draftId
+      ? await supabase.from('rks_booking_drafts').update(row).eq('id', draftId)
+      : await supabase.from('rks_booking_drafts').insert(row).select('id').single()
+    if (res.error) { setDraftMsg(`Draft not saved: ${res.error.message}`); return }
+    if (!draftId && res.data) setDraftId((res.data as { id: string }).id)
+    dirty.current = false
+    setDraftMsg(`Draft saved. It shows on NVOCC bookings as Not yet confirmed and has no booking number yet.${f.hazardous && msds ? ' The MSDS file is not kept in a draft: attach it again before you confirm.' : ''}`)
+  }
+
+  // 1730 (change 5): while Kinetic's KYC block is on, a customer with Partial or No KYC cannot get a new booking. Basics names it,
+  // Next and Confirm booking stay grey, and a red line shows under the customer. Nothing changes while the block is off.
+  const kinetic = useCompanyKind() === 'kinetic'
+  const kycGate = usePartyGate(kinetic ? form.customer.id : null)
+  const kycNeed = kycGate?.blocked && form.customer.id ? [`full KYC for ${form.customer.name.trim() || 'this customer'} (KYC ${kycGate.status})`] : []
+  const needOf = (s: NvStep) => (s === 'Basics' ? [...nvNeed(s, form, today), ...kycNeed] : nvNeed(s, form, today))
+  const stepNeeded = needOf(name)
+  const allNeeded = [...nvAllNeeded(form, admin, today), ...kycNeed]
 
   const close = () => {
     if (busy) return
-    if (dirty.current && !window.confirm('Close this form? What you typed is not kept and no booking is made.')) return
+    if (dirty.current && !window.confirm(draftId ? 'Close this form? Changes since you last saved the draft are not kept.' : 'Close this form? What you typed is not kept and no booking is made. Save draft keeps it.')) return
     dirty.current = false
     onClose()
   }
@@ -148,6 +193,14 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
         if (r.error) { warn.push(`MSDS (${r.error.message})`); await supabase.storage.from('booking-documents').remove([p]) }
       }
     }
+    // change 6 at Kinetic: a booking made from an enquiry is linked back to it and the enquiry marked Won (Admin only: the table refuses staff)
+    if (enquiry && admin) {
+      const l = await linkEnquiryToNvocc(enquiry.id, dbId, me?.name ?? null)
+      const which = enquiry.no ? `enquiry ${enquiry.no}` : 'the enquiry'
+      if (l.error) warn.push(`the link to ${which} (${l.error})`)
+      else if (!l.linked) warn.push(`the link to ${which} (it is marked Won; the link needs a database update first)`)
+    }
+    if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false
     setBusy(false)
     if (warn.length) window.alert(`Booking ${ref} is saved. Not saved: ${warn.join('; ')}. Add them on the booking.`)
@@ -168,15 +221,16 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
       open={open}
       onClose={close}
       title="New NVOCC booking"
-      subtitle="Fields with * are needed to save. The booking number is given when you confirm; nothing is saved before that."
+      subtitle={`${enquiry ? `${enquiry.no ? `From enquiry ${enquiry.no}` : 'From an enquiry'}: customer, ports, boxes and agent are filled in. ` : ''}Fields with * are needed to confirm. The booking number is given when you confirm; Save draft keeps the form without one.`}
       wide
       footer={
         <div className="bk flex w-full flex-wrap items-center justify-between gap-3">
           <p className={`text-[12px] ${error ? 'bk-danger' : 'bk-muted'}`} role="status">
-            {error || (stepNeeded.length ? `Still needed: ${stepNeeded.join(', ')}.` : name === 'Review' && allNeeded.length ? `Still needed: ${allNeeded.join(', ')}.` : '')}
+            {error || draftMsg || (stepNeeded.length ? `Still needed: ${stepNeeded.join(', ')}.` : name === 'Review' && allNeeded.length ? `Still needed: ${allNeeded.join(', ')}.` : '')}
           </p>
           <div className="flex items-center gap-2">
             <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={close}>Cancel</button>
+            <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
             {step > 0 && <button type="button" className="bk-btn" disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
             {step < steps.length - 1
               ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => setStep(step + 1)}>Next</button>
@@ -189,7 +243,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
         <ol className="flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
-              <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => nvNeed(x, form, today).length > 0)} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
+              <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => needOf(x).length > 0)} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
                 <span className="bk-wizard-num">{i < step ? <Check size={12} aria-hidden="true" /> : i + 1}</span>{s}
               </button>
             </li>
@@ -198,7 +252,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
           <div className="space-y-4">
-            {name === 'Basics' && <BasicsStep form={form} set={set} today={today} />}
+            {name === 'Basics' && <BasicsStep form={form} set={set} today={today} kycCheck={kinetic} />}
             {name === 'Route and vessel' && <RouteStep form={form} set={set} />}
             {name === 'Containers and cargo' && <ContainersStep form={form} set={set} msds={msds} setMsds={setMsds} />}
             {name === 'Rates' && admin && <RatesStep form={form} set={set} />}
@@ -236,7 +290,7 @@ function Tick({ checked, onChange, label }: { checked: boolean; onChange: (v: bo
   )
 }
 
-function BasicsStep({ form, set, today }: { form: NvForm; set: SetFn; today: string }) {
+function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; today: string; kycCheck: boolean }) {
   return (
     <>
       <BkCard title="Basics">
@@ -255,6 +309,7 @@ function BasicsStep({ form, set, today }: { form: NvForm; set: SetFn; today: str
           <Field label="Customer *">
             <PartySearchField value={form.customer.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search or add a customer" allowAdd
               onSelect={(p) => set('customer', { id: p.id, name: p.name })} onClear={() => set('customer', NO_PICK)} />
+            {kycCheck && <div className="mt-1.5"><PartyKycBlockLine partyId={form.customer.id} partyName={form.customer.name} what="A new booking for this customer is" /></div>}
           </Field>
           <Field label="Booking date *" error={form.bookingDate > today ? 'The booking date cannot be in the future.' : undefined}>
             <DateInput value={form.bookingDate} onChange={(v) => set('bookingDate', v)} max={today} aria-label="Booking date" />
@@ -370,22 +425,13 @@ function RouteStep({ form, set }: { form: NvForm; set: SetFn }) {
   )
 }
 
-interface PkgRow { code: string; name: string | null; common: boolean | null }
 
 function ContainersStep({ form, set, msds, setMsds }: { form: NvForm; set: SetFn; msds: File | null; setMsds: (f: File | null) => void }) {
-  const [pkgs, setPkgs] = useState<{ common: PkgRow[]; rest: PkgRow[] }>({ common: [], rest: [] })
-  useEffect(() => {
-    let live = true
-    void supabase.from('package_types').select('code, name, common, active').neq('active', false).order('name').limit(1000)
-      .then(({ data }) => { if (live) setPkgs(orderPackageTypes(((data as PkgRow[] | null) ?? []))) })
-    return () => { live = false }
-  }, [])
   const lines = form.boxes
   const upd = (i: number, patch: Partial<{ type: string; count: string }>) => set('boxes', lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const problems = boxLineProblems(lines)
   const total = lines.reduce((s, l) => s + (wholeNumber(l.count) ?? 0), 0)
   const dupe = (i: number) => !!lines[i].type.trim() && lines.findIndex((l) => l.type.trim() === lines[i].type.trim()) !== i
-  const known = new Set([...pkgs.common, ...pkgs.rest].map((p) => p.code))
   return (
     <>
       <BkCard title="Containers">
@@ -436,12 +482,8 @@ function ContainersStep({ form, set, msds, setMsds }: { form: NvForm; set: SetFn
             <input className="bk-input" inputMode="numeric" value={form.packages} onChange={(e) => set('packages', e.target.value.replace(/[^0-9]/g, ''))} />
           </Field>
           <Field label="Package type">
-            <select className="bk-input" value={form.packageType} onChange={(e) => set('packageType', e.target.value)}>
-              <option value="">Choose a package type</option>
-              {form.packageType && !known.has(form.packageType) && <option value={form.packageType}>{form.packageType}</option>}
-              {pkgs.common.length > 0 && <optgroup label="Common">{pkgs.common.map((p) => <option key={p.code} value={p.code}>{packageLabel(p)}</option>)}</optgroup>}
-              {pkgs.rest.length > 0 && <optgroup label="All other types">{pkgs.rest.map((p) => <option key={p.code} value={p.code}>{packageLabel(p)}</option>)}</optgroup>}
-            </select>
+            {/* Siddharth, 21 Dec (match RKS): type-ahead, common types first, "Add to master" when it is not there */}
+            <MasterPicker master="package_type" value={form.packageType} onPick={(p) => set('packageType', p.name)} onClear={() => set('packageType', '')} placeholder="Bundles, cartons, pallets" />
           </Field>
           <Field label="Gross weight (kg)"><input className="bk-input" inputMode="decimal" value={form.grossWeight} onChange={(e) => set('grossWeight', e.target.value.replace(/[^0-9.]/g, ''))} /></Field>
           <Field label="Hazardous cargo" wide>

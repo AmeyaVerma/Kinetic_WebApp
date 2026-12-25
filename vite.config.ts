@@ -36,5 +36,14 @@ export default defineConfig(({ command }) => ({
         ]
       : []),
   ],
-  build: sentryUpload ? { sourcemap: 'hidden' } : undefined,
+  build: {
+    ...(sentryUpload ? { sourcemap: 'hidden' as const } : {}),
+    // Speed (Siddharth, 23 Dec). Library code sits in its own files, whose names only change when a library does, so a release no longer makes every
+    // phone download it again. The many small files of a screen are fetched ahead instead (src/lib/warmPages.ts).
+    // Do not group our own shared code here: tried 23 Dec, it pulled 600 kB of page code into the start-up download.
+    rolldownOptions: { output: { codeSplitting: { groups: [
+      { name: 'lib-react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|zustand|use-sync-external-store|cookie|set-cookie-parser)[\\/]/, priority: 40 },
+      { name: 'lib-data', test: /node_modules[\\/](@supabase|iceberg-js|tslib)[\\/]/, priority: 39 },
+    ] } } },
+  },
 }))

@@ -34,7 +34,7 @@ export function ExtraReports() {
       <Tabs
         tabs={[
           { key: 'payables', label: 'Payables ageing' },
-          { key: 'mnrcost', label: 'MNR cost per container' },
+          { key: 'mnrcost', label: 'M&R cost per container' },
           { key: 'fleet', label: 'Utilisation and CSC' },
         ]}
         active={tab}

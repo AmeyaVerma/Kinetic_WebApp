@@ -8,12 +8,16 @@ import { useLocation } from 'react-router-dom'
  *   the next page change loads it (a full reload of the address being opened), and a small bar offers Reload now.
  * - A screen whose code file was replaced by a deploy ("Failed to fetch dynamically imported module") reloads once
  *   instead of showing an error. A guard stops a reload loop if the server itself is broken.
+ *   Sweep 18 Dec: when the reload handler cancels Vite's preload error, the lazy screen gets no module and React fails with
+ *   "reading 'default'"; that is the same deploy case, so it reloads too instead of showing as a page error.
+ *   Test 20 Dec: Safari on an iPhone words the same error "undefined is not an object (evaluating 'e._result.default')", which the
+ *   pattern missed, so an iPhone showed a page error after a deploy instead of reloading (client_errors, 19 Dec 19:40 UTC).
  */
 declare const __APP_BUILD__: string
 export const APP_BUILD: string = typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : 'dev'
 
 const RELOAD_KEY = 'app-chunk-reload-at'
-const CHUNK_RE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|ChunkLoadError|Loading (CSS )?chunk [\w-]+ failed|is not a valid JavaScript MIME type/i
+const CHUNK_RE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|ChunkLoadError|Loading (CSS )?chunk [\w-]+ failed|is not a valid JavaScript MIME type|Cannot read properties of undefined \(reading 'default'\)|undefined is not an object \(evaluating '[\w$.]*\.default'\)/i
 
 export const isChunkError = (e: unknown): boolean => CHUNK_RE.test(String((e as { message?: unknown } | null)?.message ?? e ?? ''))
 

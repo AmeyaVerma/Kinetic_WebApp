@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom'
+import { InHero } from '../components/ui/heroSlot'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { ActualProfit } from '../components/reports/ActualProfit'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
@@ -24,6 +24,8 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import * as R from '../components/reports/reportData'
 import { profitTone } from '../lib/profitTone'
+import { useUrlParam } from '../lib/useUrlState'
+import { useBackState } from '../lib/backState'
 
 const inr = (n: number) =>
   new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n))
@@ -68,8 +70,7 @@ function LegacyReportsPage() {
   // A6: at RKS each report tab opens by its own key; Kinetic keeps its old rules.
   const may = (key: string) => !ticks || access.can(key)
   const financeOk = may('rep.receivables.view')
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState(params.get('tab') ?? 'bookings')
+  const [tab, setTab] = useUrlParam('tab', 'bookings')
   const firstRksTab = ['bookings:rep.bookings.view', 'gp:rep.gp.view', 'ageing:rep.receivables.view', 'shipments:rep.shipments.view', 'overdue:rep.overdue.view', 'exceptions:rep.exceptions.view'].map((x) => x.split(':')).find(([t, k]) => access.can(k) && !((rksStaff || !seesProfit) && t === 'gp'))?.[0]
   useEffect(() => {
     if (kind !== 'rks' || !access.loaded || !firstRksTab) return
@@ -114,7 +115,7 @@ function LegacyReportsPage() {
   // about how many bookings there were.
   const rksBase = useMemo(() => R.rksReportableBookings(ffShipments), [ffShipments])
   // bug 45 (RKS): a Customer filter over the booking reports; empty means all customers
-  const [custFilter, setCustFilter] = useState('')
+  const [custFilter, setCustFilter] = useBackState('reports.custFilter', '')
   const customerNames = useMemo(() => [...new Set(rksBase.rows.map((r) => r.bookingPartyName).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b)), [rksBase])
   const base = useMemo(() => (kind === 'rks' ? (custFilter ? rksBase.rows.filter((r) => r.bookingPartyName === custFilter) : rksBase.rows) : R.reportableBookings(bookings)), [kind, rksBase, bookings, custFilter])
 
@@ -216,7 +217,8 @@ function LegacyReportsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <InHero>
+      <div className="page-header flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <BarChart3 size={20} className="text-primary" />
@@ -238,6 +240,7 @@ function LegacyReportsPage() {
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
         </Button>
       </div>
+      </InHero>
 
       <Tabs
         tabs={[
@@ -253,7 +256,7 @@ function LegacyReportsPage() {
           ] : []),
           ...(kind !== 'rks' ? [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
-            { key: 'more', label: 'Payables, MNR, fleet' },
+            { key: 'more', label: 'Payables, M&R, fleet' },
             { key: 'kreports', label: seesProfit ? 'Volume, profit, BL, cut-offs, SOA' : 'Volume, BL, cut-offs' },
           ] : []),
         ]}

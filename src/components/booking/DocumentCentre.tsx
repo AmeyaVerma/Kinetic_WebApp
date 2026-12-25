@@ -3,6 +3,7 @@ import { Card } from '../ui/Card'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { openInTab } from '../../lib/openFile'
+import { useKlMoney } from '../../lib/klMoney'
 
 interface Row {
   key: string
@@ -24,6 +25,9 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // Change 2 at Kinetic (19 Dec): the customer's TDS letter states invoice and TDS amounts, so it is listed only to people who see amounts
+  // (it is uploaded and shown on the Invoicing tab)
+  const { seesAmounts } = useKlMoney()
 
   useEffect(() => {
     if (!bookingDbId) return
@@ -41,6 +45,7 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
       }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const r of (d.data as any[]) ?? []) {
+        if (r.doc_type === 'TDS_LETTER' && !seesAmounts) continue
         out.push({ key: 'd' + r.id, source: 'Document record', type: String(r.doc_type ?? 'Document'), version: String(r.status ?? ''), who: String(r.uploaded_by ?? ''), at: r.uploaded_at ?? null, path: r.file_path ?? r.storage_path ?? null, bucket: 'booking-documents' })
       }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,7 +58,7 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
       setRows(out)
       setLoading(false)
     })()
-  }, [bookingDbId])
+  }, [bookingDbId, seesAmounts])
 
   const open = async (r: Row) => {
     setError('')

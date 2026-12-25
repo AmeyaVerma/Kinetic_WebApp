@@ -1,3 +1,4 @@
+import { MTick } from '../ui/motionKit'
 import { fmtDateTime } from '../../lib/dates'
 import { logExport } from '../../lib/exportLog'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -13,6 +14,8 @@ import { DOC_TITLE, buildGenericBody, changedFields, specOfCan, specOfFc, specOf
 import type { CanContainer, CanPayload, FcPayload } from '../../lib/pdf/templates/RksDocuments'
 import type { CompanyBlock } from '../../lib/pdf/templates/docKit'
 import type { FfShipment } from '../../lib/types'
+import { blockReason, useFfGate } from '../../lib/kycBlock'
+import { KycBlockedLine } from '../kyc/KycBlock'
 
 type CanBody = Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
 type FcBody = Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
@@ -32,6 +35,8 @@ const Field = ({ label, value, onChange, wide, hint, base }: { label: string; va
  * Issue. A correction after issue keeps the number and becomes the next revision; the earlier PDF stays in the slot.
  */
 export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kind: DocKind; shipment: FfShipment; onClose: () => void; onIssued: () => void }) {
+  // 1510 (change 5): no document is issued for a customer with Partial or No KYC (unless the booking is a running one)
+  const kyc = useFfGate(shipment.dbId)
   const [company, setCompany] = useState<{ block: CompanyBlock; logoUrl: string | null } | null>(null)
   const [ns, setNs] = useState<NumberState | null>(null)
   const [can, setCan] = useState<CanBody | null>(null)
@@ -289,9 +294,10 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
           <div className="min-w-0 text-xs">
+            {kyc?.blocked && <div className="mb-1.5"><KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing documents on this booking is" /></div>}
             {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot. Neither document is signed; both say so.</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
-            {note && !err && <p className="mt-1 text-muted">{note}</p>}
+            {note && !err && <p key={note} className="m-fade mt-1 text-muted">{note === 'Text copied to the clipboard.' && <MTick className="mr-1 inline text-success" />}{note}</p>}
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="ghost" disabled title="Sending by email comes later (no mail provider yet)">Send by email · Later</Button>
@@ -301,7 +307,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
             <Button size="sm" variant="ghost" onClick={() => void discard()} title="Throw away the saved draft">Discard draft</Button>
             <Button size="sm" variant="secondary" disabled={busy || !full} onClick={() => void saveAsDraft()}><Save size={13} /> Save as draft</Button>
             <Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button size="sm" disabled={busy || missing.length > 0 || !full} className="disabled:opacity-50" onClick={() => void issue()}>{busy ? 'Working…' : ns?.existing ? `Issue v${ns.revision + 1}` : 'Issue'}</Button>
+            <Button size="sm" disabled={busy || missing.length > 0 || !full || !!kyc?.blocked} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : undefined} className="disabled:opacity-50" onClick={() => void issue()}>{busy ? 'Working…' : ns?.existing ? `Issue v${ns.revision + 1}` : 'Issue'}</Button>
           </div>
         </div>
       </div>

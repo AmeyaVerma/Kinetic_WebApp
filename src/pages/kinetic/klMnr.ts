@@ -8,7 +8,7 @@ import { klRpc } from './klRelease'
  */
 export type MnrStage = 'estimate_received' | 'waiting_approval' | 'in_repair' | 'to_recover' | 'closed' | 'rejected'
 export const STAGE_LABEL: Record<MnrStage, string> = {
-  estimate_received: 'Estimate received', waiting_approval: 'Waiting approval', in_repair: 'In repair',
+  estimate_received: 'Estimate received', waiting_approval: 'Waiting for Admin', in_repair: 'In repair',
   to_recover: 'To recover', closed: 'Closed', rejected: 'Rejected',
 }
 export type ChargeTo = 'customer' | 'agent' | 'kinetic'

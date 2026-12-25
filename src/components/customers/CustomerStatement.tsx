@@ -7,9 +7,12 @@ import { downloadCsv } from '../../lib/csv'
 import { logExport } from '../../lib/exportLog'
 import { fmtDate } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
+import { useCompanyKind } from '../../lib/company'
 
 /** E1.6: the customer statement for a period, as PDF (laid out like the SOA) and Excel (CSV). Finance and Admin only: it holds money, and invoices are read through the Accounts tab rules. */
 export function CustomerStatement({ partyId, partyName }: { partyId: string; partyName: string }) {
+  // Kinetic (21 Dec, Siddharth): the statement follows the party's Ledger, so drafts, cancelled, void and test documents stay off it, as they do on the Ledger tab.
+  const sameAsLedger = useCompanyKind() === 'kinetic'
   const today = new Date().toISOString().slice(0, 10)
   const [from, setFrom] = useState(`${today.slice(0, 4)}-04-01`)
   const [to, setTo] = useState(today)
@@ -19,12 +22,13 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
 
   const run = async () => {
     setBusy(true); setMsg('')
-    const { data, error } = await supabase.from('invoices').select('id, doc_kind, invoice_no, erp_ref, invoice_date, created_at, currency, grand_total, paid_at, status').eq('party_id', partyId).is('deleted_at', null).in('doc_kind', ['Tax Invoice', 'Credit Note', 'Debit Note'])
+    const { data, error } = await supabase.from('invoices').select('id, doc_kind, invoice_no, erp_ref, invoice_date, created_at, currency, grand_total, paid_at, status, is_test').eq('party_id', partyId).is('deleted_at', null).in('doc_kind', ['Tax Invoice', 'Credit Note', 'Debit Note'])
     setBusy(false)
     if (error) return setMsg(error.message)
-    const invs = (data as StInvoice[]) ?? []
-    const { data: rc } = invs.length ? await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, reference').in('invoice_id', invs.map((i) => i.id)).is('voided_at', null) : { data: [] }
-    setTables(buildStatement(invs, from, to, (rc as StReceipt[]) ?? []))
+    const invs = ((data as (StInvoice & { is_test?: boolean | null })[]) ?? [])
+      .filter((i) => !sameAsLedger || (!i.is_test && !['Draft', 'Cancelled', 'Void'].includes(String(i.status ?? ''))))
+    const { data: rc } = invs.length ? await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, reference, is_test').in('invoice_id', invs.map((i) => i.id)).is('voided_at', null) : { data: [] }
+    setTables(buildStatement(invs, from, to, ((rc as (StReceipt & { is_test?: boolean | null })[]) ?? []).filter((r) => !sameAsLedger || !r.is_test)))
   }
   const csv = async () => {
     if (!tables) return

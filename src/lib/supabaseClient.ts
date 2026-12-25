@@ -1,8 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 import { trackedFetch } from './errorTracking'
+import { withTimeout } from './fetchTimeout'
 import { previewBlocks, PREVIEW_MESSAGE } from './previewGuard'
 import { withCompanyHeader } from './portalHost'
 import { watchedFetch } from './saveFeedback'
+import { cookieStorage, moveLocalSessionToCookie, sharedSessionOn } from './sharedSession'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -13,10 +15,23 @@ if (!supabaseUrl || !supabaseAnonKey) {
   )
 }
 
+/** Supabase's own name for the saved session (sb-<project ref>-auth-token), set explicitly so the cookie and the old
+    localStorage copy use the same key. */
+export const AUTH_STORAGE_KEY = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
+
+/** S1: on *.shippingdesk.in with VITE_SHARED_SESSION=1 the session lives in a cookie shared by every company address
+    (sharedSession.ts); everywhere else in localStorage, as before. */
+export const SHARED_SESSION = sharedSessionOn()
+if (SHARED_SESSION) moveLocalSessionToCookie(AUTH_STORAGE_KEY)
+
+/** Every request through the tracked fetch, with a time limit so a quiet connection cannot hang a screen (fetchTimeout.ts). */
+const timedFetch = withTimeout(trackedFetch)
+
 /** Single Supabase client. Session persistence + refresh is handled
-    automatically (localStorage), which is what keeps a user signed in
+    automatically (localStorage, or the shared cookie above), which is what keeps a user signed in
     across navigation and page reloads. */
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: SHARED_SESSION ? { storageKey: AUTH_STORAGE_KEY, storage: cookieStorage } : { storageKey: AUTH_STORAGE_KEY },
   global: {
     fetch: (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url
@@ -24,7 +39,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
       if (previewBlocks(url, method)) return Promise.resolve(new Response(JSON.stringify({ message: PREVIEW_MESSAGE, code: 'PREVIEW_VIEW_ONLY' }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
       // Portal pack: a portal user on a company subdomain sends that company with every database call (SQL 1200 reads it).
       // A write made right after a Save press shows "Saved" or the reason it failed (saveFeedback.ts).
-      return watchedFetch(url, method, () => trackedFetch(input, withCompanyHeader(url, init)))
+      return watchedFetch(url, method, () => timedFetch(input, withCompanyHeader(url, init)))
     },
   },
 })

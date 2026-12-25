@@ -72,6 +72,8 @@ export const BL_TYPE_LABEL = {
   Surrender: 'SURRENDER BL',
   Seaway: 'SEAWAY BL',
   RFS: 'RFS BL',
+  // 21 Dec (Siddharth): an Express BL beside Seaway, Draft, Original and Surrender. Kinetic only for now.
+  Express: 'EXPRESS BL',
 } as const
 
 export type BlType = keyof typeof BL_TYPE_LABEL

@@ -11,7 +11,17 @@ const COLS = 'id, ref, customer_name, booking_type, pol_eta, pol_etd, pod_eta, l
 interface Bk {
   id: string; ref: string | null; customer_name: string | null; booking_type: string | null
   pol_eta: string | null; pol_etd: string | null; pod_eta: string | null; lc_closed: boolean | null; closed_at: string | null; workflow_status: string | null
+  /** 2470: Kinetic NVOCC bookings on the voyage are listed too (they follow its dates since 2470). */
+  nvocc?: boolean
 }
+/** Kinetic NVOCC booking columns read here, named (no money columns). */
+const NV_COLS = 'id, booking_ref, booking_party_name, direction, etd, eta, cancelled, voided, workflow_status'
+interface NvRow { id: string; booking_ref: string | null; booking_party_name: string | null; direction: string | null; etd: string | null; eta: string | null; cancelled: boolean | null; voided: boolean | null; workflow_status: string | null }
+const fromNv = (r: NvRow): Bk => ({
+  id: r.id, ref: r.booking_ref, customer_name: r.booking_party_name, booking_type: `NVOCC ${r.direction ?? ''}`.trim(),
+  pol_eta: null, pol_etd: r.etd, pod_eta: r.eta, lc_closed: false, closed_at: null,
+  workflow_status: r.cancelled || r.voided ? 'Cancelled' : r.workflow_status, nvocc: true,
+})
 export interface VoyageDates { id: string; voyage: string | null; pol_eta: string | null; pol_etd: string | null; pod_eta: string | null; pending_by: string | null }
 
 /** The same rule the database uses when a voyage's dates change: closed and cancelled bookings keep their own dates. */
@@ -35,7 +45,9 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
     const { data, error } = await supabase.from('ff_shipments').select(COLS).eq('voyage_id', voyage.id).is('deleted_at', null).eq('is_test', false)
       .order('created_at', { ascending: false }).limit(1000)
     if (error) { setErr('Could not read the bookings on this voyage.'); setRows([]); return }
-    setRows((data as Bk[]) ?? [])
+    // NVOCC bookings: only where this company has them; a read error here leaves the freight list as it is.
+    const nv = await supabase.from('bookings').select(NV_COLS).eq('voyage_id', voyage.id).eq('is_test', false).order('created_at', { ascending: false }).limit(1000)
+    setRows([...((data as Bk[]) ?? []), ...(nv.error ? [] : ((nv.data as NvRow[] | null) ?? []).map(fromNv))])
   }, [voyage.id])
   useEffect(() => { void load() }, [load])
 
@@ -69,7 +81,7 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
       <tbody>
         {list.map((b) => (
           <tr key={b.id} className="border-b border-line last:border-0">
-            <td className="px-2 py-1.5 font-mono"><Link to={`/freight/${b.id}`} className="text-link hover:underline">{b.ref || 'Booking'}</Link></td>
+            <td className="px-2 py-1.5 font-mono"><Link to={b.nvocc ? `/nvocc/${encodeURIComponent(b.ref ?? b.id)}` : `/freight/${b.id}`} className="text-link hover:underline">{b.ref || 'Booking'}</Link></td>
             <td className="px-2 py-1.5">{b.customer_name || dash}</td>
             <td className="px-2 py-1.5">{b.booking_type || dash}</td>
             <td className="px-2 py-1.5">{b.pol_etd ? fmtDate(b.pol_etd) : dash}</td>

@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabaseClient'
 import type { IcdRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToIcd(row: any): IcdRecord {
@@ -47,9 +48,9 @@ export function IcdsMasterPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master/ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Ports / ICDs / Terminals
-        </Link>
+        </BackLink>
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">ICDs</h1>

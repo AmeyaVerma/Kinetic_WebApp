@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -7,6 +6,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
+import { BackLink } from '../../components/ui/BackLink'
 
 interface PartyOpt { id: string; name: string; is_test: boolean }
 interface Preview { keep: { id: string; name: string; roles: string[]; is_test: boolean }; drops: { id: string; name: string; roles: string[]; is_test: boolean; bookings: number; invoices: number; linked_rows: number; mixed_test: boolean }[] }
@@ -175,7 +175,7 @@ export function PartyMergePage() {
 
   return (
     <div className="space-y-4">
-      <Link to="/master/parties" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Parties</Link>
+      <BackLink to="/master/parties" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Parties</BackLink>
       <div>
         <h1 className="text-2xl font-bold">Duplicate parties</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">The system only proposes pairs. Open each pair, choose the record to keep and write the reason. Nothing is merged on its own and nothing is deleted.</p>

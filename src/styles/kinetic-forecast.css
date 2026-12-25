@@ -1,0 +1,4 @@
+/* Box forecast day strip (SQL 2490): each day cell rises in one after another when a port is opened. */
+@keyframes kl-forecast-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.kl-forecast-day { animation: kl-forecast-in 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .kl-forecast-day { animation: none; } }

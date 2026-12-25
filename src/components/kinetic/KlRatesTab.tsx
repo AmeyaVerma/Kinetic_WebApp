@@ -8,6 +8,8 @@ import { BkCard, amount } from '../rks-booking/ui'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { ItemPickField } from '../invoicing/ItemSearch'
+import { KlSlotCostCard } from './KlSlotCostCard'
+import { isSlotLine, realMargin, slotBoxCounts } from '../../pages/kinetic/klSlotRules'
 
 type Prefill = { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number }
 
@@ -46,6 +48,9 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
     const buy = lines.filter((l) => l.type === 'buy').reduce((a, l) => a + usdEq(l.amount, l.currency), 0)
     return { sell, buy, profit: sell - buy }
   }, [lines])
+  // 2510: the real margin splits the slot cost out of the buy side (Admin only)
+  const boxes = useMemo(() => slotBoxCounts(booking).reduce((a, c) => a + c.boxes, 0), [booking])
+  const real = useMemo(() => realMargin(lines, usdEq, boxes), [lines, boxes])
 
   if (!seesAmounts) return <BkCard><p className="text-[13px] text-text-2">Rates are open to Admins, and to staff an Admin has given the amounts tick. Ask an Admin if you need something from them.</p></BkCard>
   if (!booking.dbId) return <p className="text-[13px] text-text-muted">Save the booking first.</p>
@@ -53,11 +58,24 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
 
   return (
     <div className="space-y-4">
-      <div className={`grid grid-cols-1 gap-4 ${admin ? 'sm:grid-cols-3' : 'sm:grid-cols-1'}`}>
-        <BkCard><p className="text-[12px] text-text-muted">Sell (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(totals.sell), 'USD')}</p></BkCard>
-        {admin && <BkCard><p className="text-[12px] text-text-muted">Buy (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(totals.buy), 'USD')}</p></BkCard>}
-        {admin && <BkCard><p className="text-[12px] text-text-muted">Profit (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(totals.profit), 'USD')}</p></BkCard>}
-      </div>
+      {admin ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <BkCard><p className="text-[12px] text-text-muted">Sell (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(real.sell), 'USD')}</p></BkCard>
+          <BkCard><p className="text-[12px] text-text-muted">Slot cost (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{real.slotSaved ? amount(Math.round(real.slot), 'USD') : 'Not set'}</p></BkCard>
+          <BkCard><p className="text-[12px] text-text-muted">Other buy (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(real.otherBuy), 'USD')}</p></BkCard>
+          <BkCard>
+            <p className="text-[12px] text-text-muted">{real.slotSaved ? 'Real margin' : 'Margin without slot'} (USD equivalent)</p>
+            <p className={`mt-1 text-xl font-semibold ${real.margin < 0 ? 'text-chip-hold-fg' : 'text-text'}`}>{amount(Math.round(real.margin), 'USD')}</p>
+            <p className="text-[11px] text-text-muted">{[real.perBox != null ? `${amount(Math.round(real.perBox), 'USD')} a box` : null, real.pct != null ? `${real.pct.toFixed(1)}% of sell` : null].filter(Boolean).join(' · ')}</p>
+          </BkCard>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          <BkCard><p className="text-[12px] text-text-muted">Sell (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(totals.sell), 'USD')}</p></BkCard>
+        </div>
+      )}
+      {admin && !real.slotSaved && real.sell > 0 && <p className="bk-note bk-note-warn">No slot cost on this booking yet, so this margin is higher than the real one. Add it in Slot cost below.</p>}
+      {admin && <KlSlotCostCard booking={booking} onSaved={reload} />}
       {data.fromTable && <p className="bk-note bk-note-warn">Read from the older charges table because the costing view could not be read. The figures are the same lines.</p>}
       {data.error && <p className="bk-note bk-note-danger">{data.error}</p>}
 
@@ -97,7 +115,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
                   {admin && <td className="py-2 pr-3 text-text-2">{l.type === 'buy' ? 'Buy' : 'Sell'}</td>}
                   <td className="py-2 pr-3 text-right text-text">{l.amount.toLocaleString('en-IN')}</td>
                   <td className="py-2 pr-3 text-text-2">{l.currency}</td>
-                  {admin && <td className="py-2 text-right"><button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" onClick={() => { removeCharge(l.id); window.setTimeout(reload, 800) }}><Trash2 size={14} /></button></td>}
+                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" onClick={() => { removeCharge(l.id); window.setTimeout(reload, 800) }}><Trash2 size={14} /></button>}</td>}
                 </tr>
               ))}
               {!lines.length && <tr><td colSpan={6} className="py-6 text-center text-text-muted">No charges on this booking yet.</td></tr>}

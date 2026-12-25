@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FileCheck2, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { DEFAULT_RULES, type BlRule, type RuleKind } from '../../lib/blCompare'
+import { defaultRulesFor, type BlRule, type RuleKind } from '../../lib/blCompare'
+import { useCompanyKind } from '../../lib/company'
 import { NEEDS_1140 } from '../../lib/blRules'
 import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -25,6 +26,9 @@ const FIELDS = [
 const needsField = (k: RuleKind) => k === 'party_contains' || k === 'matches_booking'
 
 export function BlCheckRulesSection() {
+  const kind = useCompanyKind()
+  const defaults = useMemo(() => defaultRulesFor(kind), [kind])
+  const example = kind === 'rks' ? 'RKS GLOBAL' : kind === 'kinetic' ? 'KINETIC' : 'COMPANY NAME'
   const [rows, setRows] = useState<BlRule[] | null>(null)
   const [stored, setStored] = useState(true)
   const [msg, setMsg] = useState('')
@@ -32,9 +36,9 @@ export function BlCheckRulesSection() {
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('bl_check_rules').select('id, label, kind, applies_to, booking_type, field, value, active, sort').order('sort').order('label')
-    if (error) { setStored(false); setRows(DEFAULT_RULES); return }
+    if (error) { setStored(false); setRows(defaults); return }
     setStored(true); setRows((data as BlRule[]) ?? [])
-  }, [])
+  }, [defaults])
   useEffect(() => { void load() }, [load])
 
   const run = async (p: PromiseLike<{ error: { message: string } | null }>) => {
@@ -54,7 +58,7 @@ export function BlCheckRulesSection() {
   const reset = async () => {
     const t = await tenant()
     if (!t) return
-    await run(supabase.from('bl_check_rules').insert(DEFAULT_RULES.map((r) => ({ tenant_id: t, label: r.label, kind: r.kind, applies_to: r.applies_to, booking_type: r.booking_type, field: r.field ?? null, value: r.value ?? null, active: r.active, sort: r.sort }))))
+    await run(supabase.from('bl_check_rules').insert(defaults.map((r) => ({ tenant_id: t, label: r.label, kind: r.kind, applies_to: r.applies_to, booking_type: r.booking_type, field: r.field ?? null, value: r.value ?? null, active: r.active, sort: r.sort }))))
   }
 
   const cls = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
@@ -91,7 +95,7 @@ export function BlCheckRulesSection() {
                 {FIELDS.filter((x) => draft.kind === 'party_contains' || !x.key.endsWith('agent')).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
               </select>
             )}
-            {draft.kind === 'party_contains' && <input className={`${cls} w-40`} placeholder="Text, e.g. RKS GLOBAL" value={draft.value ?? ''} onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }))} />}
+            {draft.kind === 'party_contains' && <input className={`${cls} w-40`} placeholder={`Text, e.g. ${example}`} value={draft.value ?? ''} onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }))} />}
             <select className={cls} value={draft.applies_to} onChange={(e) => setDraft((d) => ({ ...d, applies_to: e.target.value as BlRule['applies_to'] }))}>
               <option value="HBL">on the HBL</option><option value="MBL">on the MBL</option><option value="both">on both</option>
             </select>

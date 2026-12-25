@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +9,7 @@ import { supabase } from '../../lib/supabaseClient'
 import type { PackageTypeRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToPackageType(row: any): PackageTypeRecord {
@@ -81,9 +81,9 @@ export function PackageTypesMasterPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master/misc" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/misc" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Miscellaneous
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">Package types</h1>
           <MasterTableExcel title={"Package types"} table={'package_types'} className="mt-2" />
         <p className="mt-1 text-sm text-muted">

@@ -1,5 +1,7 @@
-import { useEffect, useState, lazy, Suspense } from 'react'
+import { fmtDateTime } from '../lib/dates'
+import { useCallback, useEffect, useState, lazy, Suspense } from 'react'
 import { useParams, Link, useSearchParams } from 'react-router-dom'
+import { useTabStep } from '../lib/historyStep'
 import { ArrowLeft, Check, Container as ContainerIcon } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -9,6 +11,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { FieldPill, TextInput, Select } from '../components/ui/Field'
 import { DocumentsTab } from '../components/booking/DocumentsTab'
 import { CutoffFlag } from '../components/booking/CutoffFlag'
+import { KlCutoffStrip } from '../components/kinetic/KlCutoffStrip'
 import { VgmPanel } from '../components/booking/VgmPanel'
 import { RollCargoPanel } from '../components/booking/RollCargoPanel'
 import { ManifestPanel } from '../components/booking/ManifestPanel'
@@ -22,9 +25,9 @@ import { DepotPicker } from '../components/booking/DepotPicker'
 import { PodAgentPicker } from '../components/booking/PodAgentPicker'
 import { HsLines } from '../components/booking/HsLines'
 import { useHasIssuedBl } from '../components/booking/useHasIssuedBl'
-import { containerNoProblem } from '../lib/containerNo'
+import { ContainerNoCell } from '../components/booking/ContainerNoCell'
 import { HoldControl } from '../components/booking/HoldControl'
-import { PortSearchField } from '../components/nvocc/PortSearchField'
+import { MasterPicker } from '../components/masters/MasterPicker'
 // Lazy: these pull in @react-pdf/renderer, which is ~470 kB gzipped. Loading
 // it eagerly would charge every user of every module for a document engine
 // most of them never open. Split out, it arrives only when a BL or Document
@@ -36,9 +39,14 @@ import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
 import { KlReleaseGate } from '../components/kinetic/KlReleaseGate'
 import { KlHazGate } from '../components/kinetic/KlHazGate'
+import { KlSendMenu } from '../components/kinetic/KlSendMenu'
 import { useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
-import { BkCard, Skel } from '../components/rks-booking/ui'
-import { KlBoxDatesGrid, KlHeaderShip, KlLifecycleView } from '../components/kinetic/KlLifecycle'
+import { Bk, BkCard, Skel } from '../components/rks-booking/ui'
+import { CommentsView } from '../components/rks-booking/CommentsView'
+import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
+import { KlRolloverCard } from '../components/kinetic/KlRollover'
+import { KlContainerInfo } from '../components/kinetic/KlContainerInfo'
+import { KlHeaderShip, KlLifecycleView } from '../components/kinetic/KlLifecycle'
 import { useAllocatedNos } from '../components/kinetic/klLifecycleSteps'
 import { KlAgentsDepotCard } from '../components/kinetic/KlAgentsDepotCard'
 import { useCompanyKind } from '../lib/company'
@@ -51,6 +59,7 @@ import { ContainerActivitiesTab } from '../components/booking/ContainerActivitie
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { useAccess, bookingListOpen } from '../lib/access'
 import { supabase } from '../lib/supabaseClient'
 import { CloneBookingButton } from '../components/booking/CloneBookingButton'
 import { DocumentCentre } from '../components/booking/DocumentCentre'
@@ -71,6 +80,8 @@ import {
 } from '../lib/bookingStatus'
 import { HAZMAT_FIELD_LABELS } from '../lib/types'
 import type { BookingWorkflowStatus, HazmatDetails, HazmatStatus } from '../lib/types'
+import { useUrlParam } from '../lib/useUrlState'
+import { BackLink } from '../components/ui/BackLink'
 
 /** Which operational tab each milestone-sequence key is marked from —
     the Ops mapping of "which section marks which field". Import direction
@@ -122,13 +133,13 @@ const TABS = [
 
 /** Kinetic NVOCC booking (Siddharth 18 Dec): the RKS tabs and order. Containers & CRO, Container info and Container yard are one
     Container info tab; Parties and Product info sit on Shipment; Rates is Admin only; the activity log is History. */
-const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', yard: 'container', activities: 'container', rates: 'rates' }
+const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', containers: 'container', yard: 'container', activities: 'container', rates: 'rates', comment: 'comments' }
 
 export function BookingDetailPage() {
   const { id } = useParams<{ id: string }>()
   // Kinetic K13 "Raise selected" links here with ?tab=invoicing so Accounts lands on the bills to put on a KLINV
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState(() => params.get('tab') || 'overview')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
+  const [tab, setTab] = useUrlParam('tab', 'overview')
   const kinetic = useCompanyKind() === 'kinetic'
   const [boxCount, setBoxCount] = useState<number | undefined>(undefined)
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
@@ -156,7 +167,9 @@ export function BookingDetailPage() {
   }, [fetchBookings, fetchContainerActivities, fetchContainerActivityMarks, fetchBlStates])
 
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
-  const booking = bookings.find((b) => b.id === id)
+  // sweep items 1, 2 and 25: a link may carry the booking number or the database id; until the first read comes back the page says so
+  const booking = bookings.find((b) => b.id === id) ?? bookings.find((b) => !!b.dbId && b.dbId === id)
+  const bookingsLoaded = useDataStore((s) => s.bookingsLoaded)
   const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc')
   const klOn = kinetic && !!kl.status
   // bug 19 and 22: a Kinetic NVOCC booking waits for its box-based status instead of showing the old status and roadmap first
@@ -164,6 +177,9 @@ export function BookingDetailPage() {
   const klNvocc = kinetic && booking?.module === 'nvocc'
   // box numbers allocated to the booking: the Lifecycle, the box dates and the header ship count these with the typed ones
   const allocated = useAllocatedNos(klNvocc ? booking?.dbId : undefined, boxCount ?? 0)
+  if (!booking && !bookingsLoaded) {
+    return <div className="py-16 text-center text-sm text-muted">Loading booking…</div>
+  }
   if (!booking) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -186,6 +202,16 @@ export function BookingDetailPage() {
   const lifecycleStatus = deriveStatus(booking.direction, entries, booking.cancelled)
   const roadmapIndex = roadmap.indexOf(lifecycleStatus)
 
+  // Part 3 (18 Dec): a Kinetic NVOCC booking has its own RKS-style page (header, More menu, tabs); every other booking keeps this one
+  if (klNvocc) {
+    return (
+      <BookingEditProvider booking={booking}>
+        <KlNvoccBody booking={booking} klStatus={kl.status} klWait={klWait} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
+          entries={entries} activitiesCount={activities.length} />
+      </BookingEditProvider>
+    )
+  }
+
   return (
     <BookingEditProvider booking={booking}>
     <div className="space-y-5">
@@ -196,7 +222,10 @@ export function BookingDetailPage() {
             <BackToListLink />
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-mono text-xl font-bold">{booking.bookingRef}</h1>
-              {klWait ? <span className="inline-block w-24"><Skel h={22} /></span> : klOn ? <Badge tone={kl.status === 'Hold' || kl.status === 'Cancelled' ? 'danger' : 'info'} label={kl.status ?? ''} /> : (
+              {klWait ? <span className="inline-block w-24"><Skel h={22} /></span> : klOn ? <Badge tone={kl.status === 'Hold' || kl.status === 'Cancelled' ? 'danger' : 'info'} label={kl.status ?? ''} /> : klNvocc ? (
+                // sweep 27 (L20): a Kinetic NVOCC booking's status follows its lifecycle, so no hand-set status here
+                <Badge tone={WORKFLOW_STATUS_TONE[workflowStatus]} label={workflowStatus} />
+              ) : (
               <div className="flex items-center gap-2">
                 <Badge tone={WORKFLOW_STATUS_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
@@ -255,7 +284,7 @@ export function BookingDetailPage() {
             <>
               <span className="text-body">{latestActivity.action}</span>
               {' · '}
-              {new Date(latestActivity.at).toLocaleString()}
+              {fmtDateTime(latestActivity.at)}
             </>
           ) : (
             '—'
@@ -292,10 +321,7 @@ export function BookingDetailPage() {
         <CloneBookingButton booking={booking} />
       </div>
       {kinetic && booking.module === 'nvocc' && booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
-      {klNvocc ? (
-        <KlNvoccTabs booking={booking} tab={tab} setTab={setTab} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
-          entries={entries} activitiesCount={activities.length} />
-      ) : (<>
+      <>
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
       <Card className="p-5">
@@ -320,7 +346,7 @@ export function BookingDetailPage() {
           </div>
         )}
         {tab === 'boxes' && <KlBoxesTabWired booking={booking} onCount={setBoxCount} />}
-        {tab === 'rates' && <KlRatesTab booking={booking} />}
+        {tab === 'rates' && isAdmin && <KlRatesTab booking={booking} />}
         {tab === 'container' && <ContainerInfoTab booking={booking} />}
         {tab === 'product' && (
           <div className="space-y-5">
@@ -381,7 +407,7 @@ export function BookingDetailPage() {
         {tab === 'documents' && (
           <div className="space-y-6">
             {/* Kinetic NVOCC (1006): the release gate for the Original BL and the DO, K06 */}
-            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
+            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} isImport={booking.direction === 'Import'} />}
             {kinetic && booking.module === 'nvocc' && booking.dbId && <KlDocChecklistWired booking={booking} />}
             {/* Documents this booking can produce, from the booking's own
                 data. The BL is created here too — there is no separate BL
@@ -413,23 +439,81 @@ export function BookingDetailPage() {
         )}
        </ErrorBoundary>
       </Card>
-      </>)}
+      </>
     </div>
     </BookingEditProvider>
   )
 }
 
 /**
- * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Documents, Lifecycle,
- * Rates (Admin), Invoicing, History. Old tab names in links (?tab=boxes, agents, product, yard) open the tab that holds them now.
+ * Part 3 (18 Dec): the Kinetic NVOCC booking page in the RKS pattern. The header (KlBookingHeader) holds the number, status, Edit and the
+ * More menu (Print, Copy booking no., Hold or Resume, Reuse booking, Copy link) with the small lifecycle ship under it; the tab is kept
+ * in the address (?tab=...) like RKS, so a copied link opens the same tab.
  */
-function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount }: {
-  booking: import('../lib/types').Booking; tab: string; setTab: (t: string) => void; isAdmin: boolean; allocated: string[]
+function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount }: {
+  booking: import('../lib/types').Booking; klStatus: string | null; klWait: boolean; isAdmin: boolean; allocated: string[]
+  boxCount: number | undefined; setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
+}) {
+  const [params] = useSearchParams()
+  const tab = params.get('tab') || 'overview'
+  const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
+  const setTab = useCallback((k: string) => {
+    const next = new URLSearchParams(params)
+    if (k === 'overview') next.delete('tab'); else next.set('tab', k)
+    next.delete('invoice')
+    goTab(next)
+  }, [params, goTab])
+  const workflowStatus = workflowStatusOf(booking)
+  const onHold = klStatus === 'Hold' || workflowStatus === 'Hold'
+  return (
+    <Bk className="space-y-4 pb-10">
+      <KlBookingHeader
+        booking={booking}
+        status={klStatus ?? workflowStatus}
+        statusWaiting={klWait}
+        onHold={onHold}
+        isAdmin={isAdmin}
+        ship={<KlHeaderShip booking={booking} allocated={allocated} onHold={onHold} />}
+        notes={<>
+          {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
+          {/* 21 Dec: SI, VGM and gate cut-offs, missed or within 3 days, read with Kinetic's own step ticks; reread when the tab changes */}
+          <KlCutoffStrip bookingId={booking.dbId} version={`${tab}:${entries.length}:${allocated.length}`} />
+        </>}
+      />
+      {!booking.demo && <KlSendMenu booking={booking} />}
+      {booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
+      <KlNvoccTabs booking={booking} tab={tab} setTab={setTab} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
+        entries={entries} activitiesCount={activitiesCount}
+        locked={!!booking.cancelled || klStatus === 'Closed' || klStatus === 'Cancelled'} />
+    </Bk>
+  )
+}
+
+/**
+ * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Documents, Lifecycle,
+ * Rates (Admin), Invoicing, Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard) open the tab that holds them now.
+ */
+function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount, locked = false }: {
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string) => void; isAdmin: boolean; allocated: string[]; locked?: boolean
   boxCount: number | undefined; setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
 }) {
   const { markMilestone, updateShipmentPorts, updateVesselLegs, updateMilestoneDate } = useDataStore()
   const currentUser = useCurrentUser()
-  const tabs = [
+  // Part 3: "Comments 2" only when there are comments, as on RKS
+  const [commentCount, setCommentCount] = useState(0)
+  useEffect(() => {
+    if (!booking.dbId) return
+    let live = true
+    void Promise.resolve(supabase.from('record_comments').select('id', { count: 'exact', head: true }).eq('table_name', 'bookings').eq('record_id', booking.dbId))
+      .then(({ count }) => { if (live) setCommentCount(count ?? 0) }, () => undefined)
+    return () => { live = false }
+  }, [booking.dbId])
+  // Access plan (Siddharth, 22 Dec): staff without the NVOCC bookings list (Dhananjay, Sudarshan) get a slim booking, as on RKS: the
+  // Overview, then only their own tabs (Container info for those who work the containers, Invoicing for Accounts, Documents, Lifecycle).
+  const access = useAccess()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const slim = !isAdmin && access.loaded && !bookingListOpen('nvocc', String(viewAs ?? currentUser?.role ?? ''), access)
+  const all = [
     { key: 'overview', label: 'Overview' },
     { key: 'shipment', label: 'Shipment' },
     { key: 'container', label: 'Container info', badge: boxCount },
@@ -437,16 +521,12 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
     { key: 'lifecycle', label: 'Lifecycle' },
     ...(isAdmin ? [{ key: 'rates', label: 'Rates' }] : []),
     { key: 'invoicing', label: 'Invoicing' },
+    { key: 'comments', label: commentCount ? `Comments ${commentCount}` : 'Comments' },
     { key: 'history', label: 'History' },
   ]
+  const tabs = all.filter((t) => !slim || (t.key === 'container' ? access.can('kb.container.use') : t.key === 'invoicing' ? access.can('kb.invoicing.view') : !['shipment', 'comments', 'history'].includes(t.key)))
   const aliased = KL_TAB_ALIAS[raw] ?? raw
   const tab = tabs.some((t) => t.key === aliased) ? aliased : 'overview'
-  const docMilestones = {
-    defs: milestoneDefs(booking.direction).filter((d) => MILESTONE_TAB_MAP[d.key] === 'documents'),
-    entries,
-    onMark: (key: string, completedAt: string) => markMilestone(booking.id, key, 'Ops', completedAt),
-    onEditDate: (key: string, completedAt: string) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin'),
-  }
   return (
     <>
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
@@ -458,40 +538,41 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
           </div>
         )}
         {tab === 'shipment' && (
+          // Part 3: each party and detail once. The document fields sit inside the card they belong to (no separate "...for documents" cards).
           <div className="space-y-4">
             <KlPartiesCard booking={booking} />
-            <DocumentFieldsSection booking={booking} section="agents" title="Depot, surveyor and CHA" />
-            <BkCard title="Shipment details (O+D)">
+            <BkCard title="Depot, surveyor and CHA"><DocumentFieldsSection booking={booking} section="agents" bare /></BkCard>
+            <BkCard title="Shipment details">
               <ShipmentDetailsTab
                 booking={booking}
                 onPortsChange={(fields) => updateShipmentPorts(booking.id, fields, 'Ops')}
                 onVesselLegsChange={(legs) => updateVesselLegs(booking.id, legs, 'Ops')}
               />
+              <p className="bk-label mb-2 mt-6">Printed on the documents</p>
+              <DocumentFieldsSection booking={booking} section="shipment" bare />
             </BkCard>
-            <DocumentFieldsSection booking={booking} section="shipment" />
-            <BkCard title="Product info"><ProductInfoTab booking={booking} /></BkCard>
-            <DocumentFieldsSection booking={booking} section="product" />
+            {/* change 7: every roll-over on the booking, with the Roll over button */}
+            <KlRolloverCard booking={booking} />
+            <BkCard title="Product info">
+              <ProductInfoTab booking={booking} />
+              <p className="bk-label mb-2 mt-6">Printed on the documents</p>
+              <DocumentFieldsSection booking={booking} section="product" bare />
+            </BkCard>
           </div>
         )}
         {tab === 'container' && (
-          <div className="space-y-4">
-            <Card className="p-5"><KlBoxesTabWired booking={booking} onCount={setBoxCount} /></Card>
-            <BkCard title="Boxes: numbers, seals and weights"><ContainerInfoTab booking={booking} /></BkCard>
-            <BkCard title="Box activity dates">
-              <p className="bk-caption mb-3">The same dates as the Lifecycle's container steps and MNR tracking. Set one box in its cell, or the whole lot or chosen boxes with the bar.</p>
-              <KlBoxDatesGrid booking={booking} allocated={allocated} />
-            </BkCard>
-          </div>
+          // sweep 23: a closed or cancelled booking is read only here; its boxes cannot be added, swapped or released
+          <KlContainerInfo booking={booking} allocated={allocated} onCount={setBoxCount} locked={locked} />
         )}
         {tab === 'documents' && (
           <Card className="p-5">
             <div className="space-y-6">
-              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
+              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} isImport={booking.direction === 'Import'} />}
               {booking.dbId && <KlDocChecklistWired booking={booking} />}
+              {/* sweep 24: one checklist (the one above; the old 13-row list is gone here) and only this booking's direction's cards */}
               <Suspense fallback={<p className="p-4 text-sm text-muted">Loading document engine…</p>}>
-                <DocumentMakerTab booking={booking} />
+                <DocumentMakerTab booking={booking} onlyOwnDirection />
               </Suspense>
-              <DocumentsTab booking={booking} showBlPanel={false} milestones={docMilestones} />
               <div>
                 <h3 className="mb-2 text-[15px] font-semibold">File register</h3>
                 <DocumentCentre bookingDbId={booking.dbId} />
@@ -500,7 +581,12 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
           </Card>
         )}
         {tab === 'lifecycle' && <KlLifecycleView booking={booking} allocated={allocated} />}
-        {tab === 'rates' && isAdmin && <Card className="p-5"><KlRatesTab booking={booking} /></Card>}
+        {tab === 'rates' && isAdmin && (
+          <fieldset disabled={locked} className="min-w-0 space-y-4">
+            {locked && <LockedNote />}
+            <Card className="p-5"><KlRatesTab booking={booking} /></Card>
+          </fieldset>
+        )}
         {tab === 'invoicing' && (
           <Card className="p-5">
             <InvoicingTab
@@ -514,6 +600,9 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
             />
           </Card>
         )}
+        {tab === 'comments' && (booking.dbId
+          ? <CommentsView record={{ table: 'bookings', id: booking.dbId }} onCount={setCommentCount} />
+          : <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>)}
         {tab === 'history' && (
           <BkCard title="History">
             <p className="bk-caption mb-2">Every save on this booking, with the old and new value and who made it.</p>
@@ -522,6 +611,15 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
         )}
       </ErrorBoundary>
     </>
+  )
+}
+
+/** sweep 23: why the buttons on a closed or cancelled Kinetic NVOCC booking are greyed out. */
+function LockedNote() {
+  return (
+    <p className="rounded-card border border-line bg-surface-2/60 px-3 py-2 text-sm text-muted">
+      This booking is closed or cancelled, so its boxes and rates are read only.
+    </p>
   )
 }
 
@@ -538,17 +636,14 @@ function PortPill({
   onSelect: (v: string) => void
 }) {
   return (
-    <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+    <div className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}</p>
       <div className="-mx-1 mt-0.5">
-        <PortSearchField
-          value={value}
-          placeholder={disabled ? '—' : 'Search port…'}
-          disabled={disabled}
-          onSelect={onSelect}
-        />
+        {/* Siddharth, 21 Dec (match RKS): the RKS port picker, with "Add to master" when the port is not there */}
+        <MasterPicker master="sea_port" value={value} placeholder={disabled ? '—' : 'Search or add a port'} disabled={disabled}
+          onPick={(p) => onSelect(p.name)} onClear={() => onSelect('')} />
       </div>
-    </label>
+    </div>
   )
 }
 
@@ -571,7 +666,7 @@ function KlDocChecklistWired({ booking }: { booking: import('../lib/types').Book
 function BackToListLink() {
   const { dirtyCount } = useBookingEdit()
   return (
-    <Link
+    <BackLink
       to="/nvocc"
       onClick={(e) => {
         if (dirtyCount > 0 && !window.confirm(
@@ -583,7 +678,7 @@ function BackToListLink() {
       className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"
     >
       <ArrowLeft size={13} /> NVOCC bookings
-    </Link>
+    </BackLink>
   )
 }
 
@@ -861,73 +956,6 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
   )
 }
 
-/** Container No cell — search-and-select only, sourced from the Containers
-    master (never free text). Matches on substring anywhere in the number. */
-function ContainerNoCell({
-  value,
-  placeholder,
-  containers,
-  onChange,
-  disabled,
-}: {
-  value: string
-  placeholder: string
-  containers: import('../lib/types').ContainerRecord[]
-  onChange: (v: string) => void
-  disabled?: boolean
-}) {
-  const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
-
-  const results = query.trim()
-    ? containers
-        .filter((c) => c.containerNo.toUpperCase().includes(query.trim().toUpperCase()))
-        .slice(0, 8)
-    : []
-
-  return (
-    <div className="relative">
-      <input
-        type="text"
-        value={open ? query : value}
-        placeholder={placeholder}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => {
-          setQuery('')
-          setOpen(true)
-        }}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        disabled={disabled}
-        className={`${cellInputCls} disabled:cursor-not-allowed disabled:opacity-60`}
-      />
-      {!open && containerNoProblem(value) && (
-        <p className="mt-0.5 text-[10px] leading-tight text-amber-600">{containerNoProblem(value)}</p>
-      )}
-      {open && results.length > 0 && (
-        <div className="absolute z-10 mt-1 w-full min-w-[160px] overflow-hidden rounded-btn border border-line bg-surface shadow-lg">
-          {results.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onMouseDown={() => {
-                onChange(c.containerNo)
-                setQuery('')
-                setOpen(false)
-              }}
-              className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2"
-            >
-              {c.containerNo}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /* ── Tab: Product info ───────────────────────────────────────── */
 
 function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }) {
@@ -969,14 +997,6 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
       ? setField('hazmatDetails' as never, { ...details, [field]: v } as never)
       : updateHazmatDetail(booking.id, field, v, actor)
 
-  const [packageTypeOptions, setPackageTypeOptions] = useState<string[]>([])
-  useEffect(() => {
-    supabase
-      .from('package_types')
-      .select('code')
-      .order('code', { ascending: true })
-      .then(({ data }) => setPackageTypeOptions((data ?? []).map((r) => r.code as string)))
-  }, [])
 
   const pendingFor = (field: string) =>
     approvals.find((a) => a.bookingId === booking.id && a.status === 'Pending' && a.fieldChange?.field === field)
@@ -1010,7 +1030,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
           hint={hintFor('hsCode')}
           onChange={editField('hsCode', 'HS code')}
         />
-        <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+        <div className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
           <p className="font-mono text-[10px] uppercase tracking-wide text-muted">No. of packages / Type</p>
           <div className="mt-0.5 flex items-center gap-1.5">
             <input
@@ -1025,26 +1045,17 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
               className="w-12 shrink-0 bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
             />
             <span className="text-muted">/</span>
-            <select
-              value={binding.value('packageType')}
-              disabled={!!pendingFor('packageType') || !binding.canType}
-              onChange={(e) => editField('packageType', 'Package type')(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {!packageTypeOptions.includes(binding.value('packageType')) && binding.value('packageType') && (
-                <option value={binding.value('packageType')} className="bg-white text-[#0F172A]">
-                  {binding.value('packageType')}
-                </option>
-              )}
-              {packageTypeOptions.map((t) => (
-                <option key={t} value={t} className="bg-white text-[#0F172A]">{t}</option>
-              ))}
-            </select>
+            {/* Siddharth, 21 Dec (match RKS): type-ahead from the Package types master, "Add to master" when it is not there */}
+            <div className="min-w-0 flex-1">
+              <MasterPicker master="package_type" value={binding.value('packageType')} placeholder="Type"
+                disabled={!!pendingFor('packageType') || !binding.canType}
+                onPick={(p) => editField('packageType', 'Package type')(p.name)} onClear={() => editField('packageType', 'Package type')('')} />
+            </div>
           </div>
           {(hintFor('packages') || hintFor('packageType')) && (
             <p className="mt-1 text-[11px] text-accent-orange">{hintFor('packages') ?? hintFor('packageType')}</p>
           )}
-        </label>
+        </div>
         <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
           <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Cargo weight</p>
           <WeightCell

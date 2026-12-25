@@ -33,8 +33,19 @@ export interface BlRead {
   _method?: 'text' | 'ocr'
   /** 18 Dec: each line's y and its cells' x, so a check can be read again exactly as the browser read it (support only) */
   _layout?: string
+  /** 19 Dec: the reader's version (a read made by an older reader is read again by itself), and the BL layout (the issuer's heading) */
+  _v?: number
+  _layout_key?: string
+  _layout_name?: string
+  /** 19 Dec: values a person showed on the page, or read at a place a person showed on an earlier BL of the same layout */
+  _taught?: { field: string; text: string; hint?: string }[]
+  /** 19 Dec: places kept for this layout that were tried on this read (so a place with nothing printed in it is not read again and again) */
+  _hints_seen?: string[]
 }
-export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
+
+/** 19 Dec: raise by one whenever the reading changes, so every booking's HBL and MBL are read again by the new reader on their own. */
+export const READER_VERSION = 8 // 8 (22 Dec): headings run together, charge lines as ports, terms text as a party
+export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | '_v' | '_layout_key' | '_layout_name' | '_taught' | '_hints_seen' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
 /** Every field the reader looks for, in the order the BL check card lists them. */
 export const BL_FIELDS: { key: BlField; label: string }[] = [
   { key: 'bl_no', label: 'BL number' }, { key: 'bl_date', label: 'BL date' }, { key: 'shipper', label: 'Shipper' }, { key: 'consignee', label: 'Consignee' },
@@ -67,6 +78,23 @@ const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package
   origin_agent: ['ORIGIN AGENT', 'AGENT AT ORIGIN', 'AGENT AT PORT OF LOADING', 'FORWARDING AGENT', 'FORWARDER', 'FREIGHT FORWARDER'],
 }
 
+/**
+ * The BL's layout: the letters of its top printed lines on page 1 (the carrier's or forwarder's own heading), words with a digit left out
+ * (BL numbers, dates). The same issuer prints the same heading on every BL.
+ */
+export function layoutKeyOf(lines: Line[]): { key: string; name: string } {
+  const first = lines.filter((l) => l.y > -20000)
+  const words: string[] = []
+  const shown: string[] = []
+  for (const l of first) {
+    const w = l.text.split(/\s+/).filter((t) => t && !/\d/.test(t)).map((t) => t.toUpperCase().replace(/[^A-Z]/g, '')).filter((t) => t.length >= 2)
+    if (!w.length) continue
+    words.push(...w); shown.push(l.text.trim())
+    if (words.join('').length >= 28) break
+  }
+  return { key: words.join('').slice(0, 40), name: shown.join(' / ').slice(0, 120) }
+}
+
 export interface Cell { x: number; text: string }
 export interface Line { y: number; cells: Cell[]; text: string }
 
@@ -90,6 +118,39 @@ export function fold(s: string): string {
   return out
 }
 const up = fold
+/** "Place ofDelivery", "PORT OFDISCHARGE", "Port ofLoading" (OCR and some PDFs drop the space): spaced again. */
+export const spaceHeadings = (t: string): string => t.replace(/\b(of)(?=(delivery|discharge|loading|receipt|issue|lading|origin|destination)\b)/gi, '$1 ')
+/** A port read as a port: never a charge line ("Destination Terminal Handling/LCL Service Charge" under "DESTINATION"). */
+const notPort = (v: string) => /\b(CHARGES?|HANDLING|HAULAGE|SERVICE|FREIGHT|TARIFF|SURCHARGE|THC)\b/i.test(v)
+/** Terms and conditions text read as a party ("DEFINITIONS" under an empty "For delivery of goods please apply to:" box). */
+const termsWord = (v: string) => /^(DEFINITIONS?|TERMS( AND CONDITIONS)?|CONDITIONS( OF CARRIAGE)?|CLAUSES?|GENERAL( TERMS)?|INTERPRETATION)\b/i.test(fold(v.trim()))
+
+/**
+ * 22 Dec (Siddharth: "yes", apply the new rules to old reads): a read made by an older reader (a scan read by OCR in a browser before
+ * reader 8) keeps its stored values until a browser reads it again. The checks clean such a read with the reader's current rules first,
+ * so a heading or a charge line is never compared as a port and terms text never as a party. A value a person showed (_taught) is kept.
+ */
+export function cleanRead<T extends BlRead | null | undefined>(r: T): T {
+  if (!r) return r
+  const taught = new Set((r._taught ?? []).map((x) => x.field))
+  const out: BlRead = { ...r }
+  const keep = (f: string) => taught.has(f)
+  for (const f of ['pol', 'pod', 'fpod'] as const) {
+    const v = out[f]
+    if (v && !keep(f) && (notPort(v) || junk(spaceHeadings(v)))) out[f] = null
+  }
+  for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent'] as const) {
+    const v = out[f]
+    if (v && !keep(f) && (termsWord(v) || /\bINSERT NAME\b/i.test(v))) out[f] = null
+  }
+  if (out.vessel && !keep('vessel') && junk(out.vessel)) out.vessel = null
+  const blockOf = { consignee_block: 'consignee', delivery_agent_block: 'delivery_agent', shipper_block: 'shipper', notify_block: 'notify_party' } as const
+  for (const [f, owner] of Object.entries(blockOf) as [keyof typeof blockOf, string][]) {
+    const v = out[f]
+    if (v && !keep(owner) && !keep('own') && termsWord(v)) out[f] = null
+  }
+  return out as T
+}
 const meaningful = (s: string) => (s.match(/[A-Za-z0-9]/g) ?? []).length >= 3
 /**
  * 18 Dec: printed form text that is not a value (seen on real MSC MBLs): "AND VOYAGE NO(see Clause 8 & 9)", "AGENT:", "NEGOTIABLE",
@@ -105,6 +166,9 @@ export function junk(v: string | null | undefined): boolean {
     || headingWords(t)
     || /^NO\.?\s*(&|AND)\s*KIND|KIND OF PACKAGES|DESCRIPTION OF (PACKAGES|GOODS)/i.test(t)
     // terms text run together without spaces (a Turkish heading read as one word), or "OR ORDER" left from "CONSIGNEE OR ORDER"
+    // 24 Dec: the heading's own small print taken as the port (0033 MBL: "PLACE OF DELIVERY (if other than the Port of Discharge.)", 0057 HBL:
+    // "PLACE OF FINAL DELIVERY BY ON CARRIERS (*)", "Combined Trans. only)"), and an unfilled form's prompt taken as a party (0018 MBL)
+    || /\bOTHER THAN\b|\bPLACE OF (FINAL )?(DELIVERY|RECEIPT)\b|\bPORT OF (LOADING|DISCHARGE)\b|\bCOMBINED TRANS|\bON[- ]CARRIERS?\b|\bINSERT NAME\b|^&?\s*VOY(AGE)?\.?\s*NO\b/i.test(t)
     || /[A-Z]{32,}/i.test(t)
     || /^(OR )?(TO )?ORDER( OF)?:?$/i.test(t)
     // a heading or a clause, not a box's value ("(1) SHIPPER/EXPORTER" leaving "EXPORTER"; "SHIPPER'S LOAD STOW AND COUNT SAID TO CONTAIN")
@@ -241,6 +305,17 @@ export function iso6346Ok(no: string): boolean {
   for (let i = 0; i < 10; i++) sum += (i < 4 ? val(s[i]) : Number(s[i])) * 2 ** i
   return (sum % 11) % 10 === Number(s[10])
 }
+/**
+ * 19 Dec (Ameya: "add containers found anywhere on both BLs"): every valid container number printed anywhere on the document, the
+ * container table's rows and any other line the reader kept (a description, an attached list, a remark). Only numbers that pass the
+ * ISO 6346 check digit count, so a reference that only looks like a container number is left out.
+ */
+export function containersAnywhere(read: Pick<BlRead, 'containers' | '_text'> | null | undefined): string[] {
+  const out = new Set<string>()
+  for (const c of read?.containers ?? []) { const n = String(c.no ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (iso6346Ok(n)) out.add(n) }
+  for (const m of String(read?._text ?? '').toUpperCase().matchAll(CONTAINER)) { const n = m[1] + m[2] + m[3]; if (iso6346Ok(n)) out.add(n) }
+  return [...out]
+}
 /** Container size and type as printed: 20GP, 40HC, 40'HC, 20' DV, 45G1, 22G1, 40 HIGH CUBE. */
 const CTYPE = /\b(20|40|45)\s?'?\s?(?:FT\.?\s?)?(GP|DV|DC|HC|HQ|HCRF|RF|RH|OT|FR|TK|HD|ST|STD|DRY|HIGH CUBE|REEFER|G1|R1|U1|P1|T1)\b|\b(22|25|42|45|L5)(G1|R1|U1|P1|T1)\b/i
 /**
@@ -326,6 +401,12 @@ function leftBoxes(lines: Line[]): string[][] {
 
 /** hints.blNo: the booking's own HBL/MBL number; when no label is printed as text, the BL number is taken if it appears anywhere. */
 export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, string[]>> = {}, hints: { blNo?: string | null } = {}): { read: BlRead; used: Partial<Record<BlField, string>> } {
+  // 22 Dec (Siddharth: "the BL checker ... runs itself without any manual adjustment"; scanned HBL on RKSF2627000010 printed
+  // "Place ofDelivery"): a heading whose "of" is run into the next word is spaced again, so it is known as a heading, not read as a value
+  lines = lines.map((l) => {
+    const cells = l.cells.map((c) => ({ ...c, text: spaceHeadings(c.text) }))
+    return { ...l, cells, text: cells.map((c) => c.text).join('  ') }
+  })
   const read: BlRead = { containers: [] }
   const used: Partial<Record<BlField, string>> = {}
   const front = lines.filter((l) => l.y > -20000)   // labels: page 1 only (later pages are terms and container riders)
@@ -379,6 +460,9 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   // OCR reads the I of an MSC voyage as 1 ("1S645R" for IS645R)
   if (read.voyage && /^[1l][A-Z]\d{3}[A-Z]$/i.test(read.voyage)) read.voyage = `I${read.voyage.slice(1)}`.toUpperCase()
   for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent', 'vessel', 'voyage', 'pol', 'pod', 'fpod'] as const) if (read[f] && junk(read[f])) read[f] = null
+  for (const f of ['pol', 'pod', 'fpod'] as const) if (read[f] && notPort(read[f]!)) read[f] = null
+  for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent'] as const) if (read[f] && termsWord(read[f]!)) read[f] = null
+  for (const f of ['consignee_block', 'delivery_agent_block', 'shipper_block', 'notify_block'] as const) if (read[f] && termsWord(read[f]!)) read[f] = null
   // 18 Dec (Gemline HBL on RKSF2627000009: "Vessel | Voyage No." over "AL SEEF  0004", the vessel printed under the voyage heading):
   // a port is not a vessel, and a voyage has a digit. A voyage with no digit is the vessel; the voyage is then the short token with a
   // digit printed beside the vessel on the row under the vessel heading.
@@ -587,6 +671,8 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   }
   // 18 Dec: the whole BL as read, and every number on it, so a weight or a detail printed anywhere is found
   read._text = lines.map((l) => l.text).join('\n').slice(0, 40000)
+  read._v = READER_VERSION
+  { const lk = layoutKeyOf(lines); read._layout_key = lk.key; read._layout_name = lk.name }
   read._layout = lines.map((l) => `${Math.round(l.y)}|${l.cells.map((c) => `${Math.round(c.x)}:${c.text}`).join('\t')}`).join('\n').slice(0, 60000)
   // a BL with one container: the BL's own packages and weights are that container's
   if (read.containers.length === 1) {

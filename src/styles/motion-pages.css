@@ -1,0 +1,4 @@
+/* RKS motion kit, pages part. Same rules as motion.css: every rule under html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']), transform and opacity only. */
+
+/* 58: KYC progress bar (KycProgress): fills by scaleX, 500 ms, and grows in from 0 the first time (m-scale-x) */
+html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-kyc-fill { transform-origin: left center; transition: transform 500ms cubic-bezier(.2, .8, .2, 1); }

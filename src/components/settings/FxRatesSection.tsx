@@ -8,6 +8,8 @@ import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { DateBox } from '../ui/DateInput'
 import { fxSisterName } from '../../lib/fxShared'
+// RKS motion 71: a replaced rate rolls to its new figure
+import { RollFigure } from '../ff/RollFigure'
 
 interface Rate {
   id: string
@@ -38,7 +40,8 @@ export function FxRatesSection() {
   const sister = fxSisterName(tenant)
   const proofs = rks || !!sister
   const access = useAccess()
-  const canEdit = access.can(rks ? 'home.fx_rate.use' : 'acc.fx_rate_k.use')
+  // 22 Dec: at RKS every staff login can enter a rate and its proof (SQL 1101), so no tick is needed there
+  const canEdit = rks || access.can('acc.fx_rate_k.use')
   const [rows, setRows] = useState<Rate[]>([])
   const [changes, setChanges] = useState<Change[]>([])
   const [date, setDate] = useState(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))
@@ -145,7 +148,7 @@ export function FxRatesSection() {
               <tr key={r.id} className="border-b border-line last:border-0">
                 <td className="py-1.5 pr-4 text-muted">{fmtDate(r.rate_date)}</td>
                 <td className="pr-4 font-medium text-heading">{r.currency}</td>
-                <td className="pr-4 font-mono">{Number(r.rate_inr)}</td>
+                <td className="pr-4 font-mono"><RollFigure value={Number(r.rate_inr)} /></td>
                 <td className="pr-4 text-muted">{r.entered_by ?? '—'}{r.proof_uploaded_at ? <span className="block text-[10px]">proof {r.proof_uploaded_by ?? ''} · {fmtDateTime(r.proof_uploaded_at)}</span> : null}</td>
                 {proofs && <td>{r.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(r.proof_path as string, r.proof_name)}>View proof</button> : <span className="text-muted">none (before 7 Dec)</span>}</td>}
               </tr>

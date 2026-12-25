@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { MetricCard } from '../../ui/MetricCard'
 import { ArrowDown, ArrowUp, FileSpreadsheet, FileText, FileDown, Hourglass, Plug, Building2, AlertTriangle, ExternalLink } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
@@ -9,6 +10,7 @@ import { amountIn } from '../shared'
 import { useFinStem, useFinanceAccess } from './financeAccess'
 import { COMPANY_LABEL, type Feed, type Money, type ShowIn, type Split } from './financeApi'
 import { profitTone } from '../../../lib/profitTone'
+import { CountUp } from '../../ui/motionKit'
 
 /* ── Loading a feed ──────────────────────────────────────────────────────────── */
 
@@ -91,12 +93,12 @@ export const fmtInr = (v: number) => '₹' + Math.round(v).toLocaleString('en-IN
 export const fmtUsd = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
 
 /** An engine amount: the INR (or USD) total, with the USD part beside it and a flag for lines with no rate. */
-export function MoneyText({ m, showIn, profit }: { m: Money | null | undefined; showIn: ShowIn; profit?: boolean }) {
+export function MoneyText({ m, showIn, profit, count }: { m: Money | null | undefined; showIn: ShowIn; profit?: boolean; /** RKS animation 49: the figure counts up from 0 (header tiles only) */ count?: boolean }) {
   if (!m) return <span className="text-text-muted">—</span>
   return (
     <span className="whitespace-nowrap">
       {/* A profit, GP or margin amount: green above 0, red at 0 or below (lib/profitTone). Any other amount: red only below 0. */}
-      <span className={profit ? profitTone(showIn === 'USD' ? m.usd : m.inr) : m.inr < 0 ? 'text-danger' : ''}>{showIn === 'USD' ? fmtUsd(m.usd) : fmtInr(m.inr)}</span>
+      <span className={profit ? profitTone(showIn === 'USD' ? m.usd : m.inr) : m.inr < 0 ? 'text-danger' : ''}>{count ? <CountUp value={showIn === 'USD' ? fmtUsd(m.usd) : fmtInr(m.inr)} /> : showIn === 'USD' ? fmtUsd(m.usd) : fmtInr(m.inr)}</span>
       {showIn === 'INR' && m.usdPart !== 0 && <span className="ml-1 text-[11px] text-text-muted">incl. {fmtUsd(m.usdPart)}</span>}
       {m.noRate > 0 && <span className="ml-1 rounded bg-surface-head px-1 text-[10px] text-danger" title="Lines left out because that day has no exchange rate">{m.noRate} no rate</span>}
     </span>
@@ -105,10 +107,10 @@ export function MoneyText({ m, showIn, profit }: { m: Money | null | undefined; 
 export const moneyRaw = (m: Money | null | undefined, showIn: ShowIn): number => (m ? Math.round(showIn === 'USD' ? m.usd : m.inr) : 0)
 
 /** A plain amount kept per currency: "₹12,000 + $3,400". Never added across currencies. */
-export function SplitText({ split, profit }: { split: Split; profit?: boolean }) {
+export function SplitText({ split, profit, count }: { split: Split; profit?: boolean; /** RKS animation 49: each amount counts up from 0 (header tiles only) */ count?: boolean }) {
   const parts = Object.entries(split).filter(([, v]) => v !== 0).sort(([a], [b]) => (a === 'INR' ? -1 : b === 'INR' ? 1 : a.localeCompare(b)))
   if (!parts.length) return <span>None</span>
-  return <span className="whitespace-nowrap">{parts.map(([c, v], i) => <span key={c}>{i > 0 && <span className="mx-1 text-text-muted">+</span>}<span className={profit ? profitTone(v) : undefined}>{amountIn(c, v, 0)}</span></span>)}</span>
+  return <span className="whitespace-nowrap">{parts.map(([c, v], i) => <span key={c}>{i > 0 && <span className="mx-1 text-text-muted">+</span>}<span className={profit ? profitTone(v) : undefined}>{count ? <CountUp value={amountIn(c, v, 0)} /> : amountIn(c, v, 0)}</span></span>)}</span>
 }
 export const splitLabel = (split: Split): string => Object.entries(split).filter(([, v]) => v !== 0).map(([c, v]) => amountIn(c, v, 0)).join(' + ') || 'None'
 
@@ -124,16 +126,16 @@ export function FigureTile({ label, hint, feed, showIn, color, onOpen, profit }:
     const { now, before } = feed.data
     let main: ReactNode, change: ReactNode = null
     if (isMoney(now)) {
-      main = <MoneyText m={now} showIn={showIn} profit={profit} />
+      main = <MoneyText m={now} showIn={showIn} profit={profit} count />
       if (isMoney(before) && (moneyRaw(now, showIn) || moneyRaw(before, showIn))) {
         const a = moneyRaw(now, showIn), b = moneyRaw(before, showIn)
         change = <Delta now={a} before={b} text={showIn === 'USD' ? fmtUsd(Math.abs(a - b)) : fmtInr(Math.abs(a - b))} />
       }
     } else if (typeof now === 'number') {
-      main = now.toLocaleString('en-IN')
+      main = <CountUp value={now.toLocaleString('en-IN')} />
       if (typeof before === 'number' && (now || before)) change = <Delta now={now} before={before} text={Math.abs(now - before).toLocaleString('en-IN')} />
     } else {
-      main = <SplitText split={now} profit={profit} />
+      main = <SplitText split={now} profit={profit} count />
       if (before && typeof before === 'object' && !isMoney(before)) {
         const cs = [...new Set([...Object.keys(now), ...Object.keys(before)])].filter((c) => (now[c] ?? 0) || ((before as Split)[c] ?? 0))
         if (cs.length) change = <span className="flex flex-wrap gap-x-2">{cs.map((c) => { const a = now[c] ?? 0, b = (before as Split)[c] ?? 0; return <Delta key={c} now={a} before={b} text={amountIn(c, Math.abs(a - b), 0)} /> })}</span>
@@ -141,20 +143,14 @@ export function FigureTile({ label, hint, feed, showIn, color, onOpen, profit }:
     }
     return (
       <>
-        <div className="mt-1 font-mono text-[20px] font-semibold leading-7 text-text">{main}</div>
+        <div className="mt-2.5 text-[24px] font-semibold leading-8 tracking-tight tabular-nums text-text">{main}</div>
         {/* final decisions: no "against last month" line when there is no figure to compare (no data yet) */}
-        {change && <div className="mt-0.5 text-[11px] text-text-2">{change}<span className="text-text-muted"> against last month</span></div>}
+        {change && <div className="mt-1 text-[12px] text-text-2">{change}<span className="text-text-muted"> against last month</span></div>}
       </>
     )
   })()
-  return (
-    <div className={`relative overflow-hidden rounded-card border border-border bg-surface px-4 py-3 ${onOpen && feed?.state === 'ready' ? 'cursor-pointer hover:bg-surface-head' : ''}`}
-      onClick={onOpen && feed?.state === 'ready' ? onOpen : undefined} title={hint} role={onOpen ? 'button' : undefined}>
-      <span className="absolute inset-y-0 left-0 w-1" style={{ background: color }} />
-      <div className="text-[11px] font-medium uppercase tracking-wide text-text-muted">{label}</div>
-      {body}
-    </div>
-  )
+  // card review (20 Dec): the one card style; the whole card opens its page once the figure has arrived
+  return <MetricCard label={label} color={color} title={hint} onOpen={onOpen && feed?.state === 'ready' ? onOpen : undefined}>{body}</MetricCard>
 }
 
 function Delta({ now, before, text }: { now: number; before: number; text: string }) {

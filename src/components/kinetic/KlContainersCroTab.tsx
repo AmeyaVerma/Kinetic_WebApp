@@ -4,6 +4,7 @@ import { Card, CardHeader } from '../ui/Card'
 import { Chip, type ChipVariant } from '../ui/Chip'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
+import { MasterPicker } from '../masters/MasterPicker'
 import { DateInput } from '../ui/DateInput'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { useAccess } from '../../lib/access'
@@ -14,7 +15,10 @@ import { NotSwitchedOn } from '../../pages/kinetic/KlState'
 import { loadFleet, type KlBox } from '../../pages/kinetic/klFleet'
 import { bookingSizeGroup, klRpc, loadBookingBoxes, type KlBookingBox, type KlCro } from '../../pages/kinetic/klBookings'
 import type { Booking } from '../../lib/types'
+import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
+import { KycBlockedLine } from '../kyc/KycBlock'
 import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, freeDaysOf, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
+import { useBackState } from '../../lib/backState'
 
 /**
  * K05 CRO and box allocation on a Kinetic NVOCC booking (inside Container info since 17 Dec). Allocation, CRO versions and pick-up all go through the 1004 functions,
@@ -23,7 +27,7 @@ import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, fre
  */
 const cls = 'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text focus:border-accent focus:outline-none'
 
-function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } {
+export function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } {
   if (b.releaseReason === 'swapped') return { label: 'Swapped', tone: 'hold' }
   if (b.releaseReason === 'unallocated') return { label: 'Taken off', tone: 'booked' }
   if (b.releaseReason === 'handed_to_import') return { label: 'Handed to import', tone: 'booked' }
@@ -31,7 +35,7 @@ function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } {
   if (!b.pickedAt) return { label: 'Allocated', tone: 'booked' }
   switch (b.fleetStatus) {
     case 'full_in': return { label: 'Gated in', tone: 'arrived' }
-    case 'on_vessel': case 'in_transshipment': return { label: 'On water', tone: 'transit' }
+    case 'on_vessel': case 'in_transshipment': return { label: 'On board', tone: 'transit' }
     case 'discharged': return { label: 'At POD', tone: 'arrived' }
     case 'full_out': return { label: 'With consignee', tone: 'transit' }
     default: return { label: 'Empty out', tone: 'transit' }
@@ -39,8 +43,10 @@ function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } {
 }
 const GATED = new Set(['full_in', 'on_vessel', 'in_transshipment', 'discharged', 'full_out'])
 
-export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged }: {
+export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged, hideBoxTable = false }: {
   booking: Booking
+  /** Part 3 (18 Dec): the booking page shows the boxes in its one Containers table (KlContainerInfo), so this keeps only the CRO and the buttons */
+  hideBoxTable?: boolean
   onCount?: (n: number) => void
   /** K-F35: every control stays locked until Edit is pressed */
   editing: boolean
@@ -70,6 +76,9 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
   const oldCros = useMemo(() => (data?.cros ?? []).filter((c) => c.id !== cro?.id), [data, cro])
   const [modal, setModal] = useState<'' | 'cro' | 'allocate' | 'attach'>('')
   const [msg, setMsg] = useState<string | null>(null)
+  // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, Issue CRO is grey with the reason (running bookings carry on)
+  const kyc = useKlBookingGate(id)
+  const kycBlocked = !!kyc?.blocked
 
   if (!id) return <p className="text-fs-body text-text-muted">Save the booking first.</p>
   if (data?.missing) return <NotSwitchedOn what="Containers and CRO" file="1004_kl_booking_boxes_cro_status.sql" />
@@ -90,9 +99,12 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
         <div className="flex flex-wrap justify-end gap-2">
           {isImport ? <Button onClick={() => setModal('attach')}>Attach box from manifest</Button> : <>
             <Button variant="secondary" onClick={() => setModal('allocate')}>Allocate boxes</Button>
-            <Button onClick={() => setModal('cro')}>{cro ? 'Re-issue CRO' : 'Issue CRO'}</Button>
+            <Button onClick={() => setModal('cro')} disabled={kycBlocked} why={kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined}>{cro ? 'Re-issue CRO' : 'Issue CRO'}</Button>
           </>}
         </div>
+      )}
+      {live && !isImport && kycBlocked && kyc && (
+        <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing the CRO is" />
       )}
       {msg && <p role="alert" className="rounded-card bg-chip-hold-bg px-3 py-2 text-fs-body text-chip-hold-fg">{msg}</p>}
       {data.error && <p role="alert" className="text-fs-body text-chip-hold-fg">{data.error}</p>}
@@ -112,7 +124,7 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
         </Card>
       )}
 
-      <Card className="overflow-hidden">
+      {!hideBoxTable && <Card className="overflow-hidden">
         <CardHeader title={isImport ? 'Boxes on this booking' : 'Box allocation'} tag={<span className="text-fs-caption text-text-muted">{allocated} of {qty || '—'}</span>} />
         <div className="overflow-x-auto">
           <table className="w-full text-left text-fs-body">
@@ -149,7 +161,7 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
           {isImport ? 'Import boxes are attached from the manifest or arrival notice; discharge and the other box dates are set in Box activity dates below or on the Lifecycle.'
             : 'Box dates (empty pickup, gate-in and the rest) are set in Box activity dates below or on the Lifecycle. The VGM is declared once, in the VGM section below.'}
         </p>
-      </Card>
+      </Card>}
 
       <Modal open={modal === 'cro'} onClose={() => setModal('')} title={cro ? 'Re-issue CRO' : 'Issue CRO'} subtitle={booking.bookingRef}>
         <CroForm booking={booking} existing={cro ?? undefined} facts={facts} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
@@ -182,7 +194,8 @@ function CroBlock({ c }: { c: KlCro }) {
 
 function CroForm({ booking, existing, facts, onDone }: { booking: Booking; existing?: KlCro; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
   const [depots, setDepots] = useState<{ id: string; name: string }[]>([])
-  useEffect(() => { void supabase.from('empty_depots').select('id, name').order('name').then(({ data }) => setDepots((data as { id: string; name: string }[] | null) ?? [])) }, [])
+  const [depotsTick, setDepotsTick] = useState(0) // a depot added from the picker is read back
+  useEffect(() => { void supabase.from('empty_depots').select('id, name').order('name').then(({ data }) => setDepots((data as { id: string; name: string }[] | null) ?? [])) }, [depotsTick])
   const defSize = existing?.sizeGroup ?? (sizeGroupOf(null, booking.containerType) || bookingSizeGroup(booking.sizeOfContainer ?? null, booking.containerType))
   const [size, setSize] = useState(defSize)
   const [qty, setQty] = useState(String(existing?.qty ?? (boxCountOf(booking.numberOfContainers, booking.containerQty) || '')))
@@ -214,11 +227,14 @@ function CroForm({ booking, existing, facts, onDone }: { booking: Booking; exist
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
-        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Size *</span><input className={`${cls} uppercase`} value={size} onChange={(e) => setSize(e.target.value)} aria-label="Size" /></label>
+        <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Size *</span><MasterPicker master="container_type" value={size} placeholder="20GP, 40HC" onPick={(p) => setSize(p.name)} onClear={() => setSize('')} /></div>
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">How many *</span><input className={cls} value={qty} inputMode="numeric" onChange={(e) => setQty(e.target.value)} aria-label="How many boxes" /></label>
       </div>
-      <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Depot *</span>
-        <select className={cls} value={depot} onChange={(e) => setDepot(e.target.value)} aria-label="Depot"><option value="">Choose a depot</option>{depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      {/* Siddharth, 21 Dec (match RKS): the yard picker with "Add to master" */}
+      <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Depot *</span>
+        <MasterPicker master="empty_yard" value={depots.find((d) => d.id === depot)?.name ?? ''} placeholder="Search or add a depot"
+          onPick={(p) => { if (p.id) { setErr(null); setDepot(p.id) } else setErr(`${p.name} waits for an Admin's approval in the master. Pick it once it is approved.`) }}
+          onClear={() => setDepot('')} onAdded={() => setDepotsTick((n) => n + 1)} /></div>
       <div className="grid grid-cols-2 gap-3">
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Valid till *</span><DateInput value={valid} onChange={setValid} aria-label="Valid till" /></label>
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Free days printed</span><input className={cls} value={free} inputMode="numeric" onChange={(e) => setFree(e.target.value)} aria-label="Free days" /></label>
@@ -237,7 +253,7 @@ function AllocateForm({ booking, depotId, room, onDone }: { booking: Booking; de
   const want = sizeGroupOf(null, booking.containerType) || bookingSizeGroup(booking.sizeOfContainer ?? null, booking.containerType)
   const [boxes, setBoxes] = useState<KlBox[] | null>(null)
   const [mnr, setMnr] = useState<Set<string>>(new Set())
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('kl-cro.q', '')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -290,7 +306,7 @@ function AttachForm({ booking, onDone }: { booking: Booking; onDone: (err: strin
   return (
     <div className="space-y-3">
       <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Container *</span><input className={`${cls} uppercase`} value={no} onChange={(e) => setNo(e.target.value)} aria-label="Container" /></label>
-      <p className="text-fs-caption text-text-muted">The box must be on the water (loaded abroad under the agent's export).</p>
+      <p className="text-fs-caption text-text-muted">The box must be on board (loaded abroad under the agent's export).</p>
       {no.trim() && isoContainerProblem(no) && <p className="text-fs-caption text-chip-hold-fg">{isoContainerProblem(no)}</p>}
       <div className="flex justify-end"><Button disabled={busy || !no.trim() || !!isoContainerProblem(no)} onClick={async () => { setBusy(true); const e = await klRpc('kl_attach_import_box', { p_booking: booking.dbId, p_container_no: no }); setBusy(false); onDone(e) }}>Attach</Button></div>
     </div>

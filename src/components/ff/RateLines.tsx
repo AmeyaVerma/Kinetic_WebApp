@@ -5,6 +5,7 @@ import { Select, TextInput } from '../ui/Field'
 import { ItemSearch } from '../invoicing/ItemSearch'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
+import { RollFigure } from './RollFigure'
 import { Loading } from '../ui/Loading'
 import { AgentRatesSection } from './AgentRatesSection'
 import { fitWidth } from '../../lib/fitWidth'
@@ -36,8 +37,8 @@ const INR_PER_USD = 84 // only used for the credit-limit figure, never for an in
 export const rateTotalUsd = (lines: RateLine[]) =>
   lines.reduce((a, l) => a + (l.currency === 'USD' ? l.quantity * l.sellRate : (l.quantity * l.sellRate) / INR_PER_USD), 0)
 
-/** Profit of one line or a set of lines: Sell − Buy (Siddharth, 15 Dec; the rebate is not added on top). Same as lib/agentRates agentProfit. */
-export const rateProfit = (sell: number, buy: number) => sell - buy
+/** Profit of one line or a set of lines: Sell − Buy − Incentive (Siddharth, 15 Dec; incentive Ameya 20 Dec, SQL 2270; the rebate is not added on top). Same as lib/agentRates agentProfit. */
+export const rateProfit = (sell: number, buy: number, incentive = 0) => sell - buy - incentive
 
 export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: RateLine[]; onChange: (l: RateLine[]) => void; readOnly?: boolean; /** The booking's containers by type, so a size as Unit fills the quantity */ sizes?: { name: string; count: number }[] }) {
   const patch = (key: string, p: Partial<RateLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...p } : l)))
@@ -73,7 +74,7 @@ export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: R
                   </Select>
                 </td>
                 <td className="px-3 py-2 text-right"><TextInput type="number" min={0} className="text-right amt-sell" style={fitWidth(l.sellRate, 8)} disabled={readOnly} value={l.sellRate || ''} onChange={(e) => patch(l.key, { sellRate: Math.max(0, +e.target.value) })} /></td>
-                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-[13px] amt-sell">{money(l.quantity * l.sellRate)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-[13px] amt-sell"><RollFigure value={money(l.quantity * l.sellRate)} /></td>
                 <td className="px-2 py-2 text-right">
                   {!readOnly && <button type="button" onClick={() => onChange(lines.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral" title="Remove"><Trash2 size={14} /></button>}
                 </td>

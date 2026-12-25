@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { StatementsPanel } from '../../pages/soa/Statements'
@@ -26,6 +26,12 @@ import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { Bars, VIZ } from '../reports/ops/Charts'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useBackState } from '../../lib/backState'
+
+// Kinetic only (Siddharth 18 Dec, Q7): the NVOCC agency agreement is a tab on the agent's page; the separate page goes
+const KlAgreementTab = lazy(() => import('../../pages/kinetic/AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const ROLES = ['Operations', 'Documentation', 'Accounts', 'Management']
@@ -52,17 +58,22 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
   const canContacts = access.can('agents.contacts.use')
   const canSeeInvoices = access.can('agents.invoices.view')
   const financeOnly = !access.can('agents.profile.view') && canSeeInvoices
-  const canAgreement = access.can('agents.agreement.view')
+  // 20 Dec (page plan, Ameya "Build it"): at RKS the rebate terms are Admin only (staff never see rebate); Kinetic keeps the box
+  const canAgreement = useCompanyKind() === 'rks' ? isAdmin : access.can('agents.agreement.view')
   const canAskCharge = access.can('agents.agreement.request_change.use')
   const canDocs = access.can('agents.documents.view')
   const canDocsUse = access.can('agents.documents.use')
   const canReports = access.can('agents.reports.view')
   const canSoaTab = access.can('agents.soa_tab.view')
+  // Kinetic NVOCC agency agreement: Admins only (staff never get the tab; the table returns nothing to them either). RKS: never.
+  const adminView = useIsAdminView()
+  const klAgreement = klParty && rksFinal && isAdmin && adminView
   const tabs = useMemo(() => {
     if (rksFinal) {
       const money = canSeeInvoices || canSoaTab || canAgreement
       if (financeOnly) return [{ key: 'money', label: 'Money' }]
       return [{ key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(money ? [{ key: 'money', label: 'Money' }] : []),
+        ...(klAgreement ? [{ key: 'agreement', label: 'Agreement' }] : []),
         ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), { key: 'history', label: 'History' }]
     }
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
@@ -72,11 +83,13 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Rebate terms' }] : []), { key: 'activity', label: 'Activity' },
       ...(canSoaTab ? [{ key: 'soa', label: 'SOA' }] : []), ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
-  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal])
+  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal, klAgreement])
   const firstTab = (initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0].key)
-  const [tab, setTab] = useState(firstTab)
+  // Ameya (19 Dec): the open tab stays in the address (?tab=), so a reload keeps it
+  const [asked, setTab] = useUrlParam<string>('tab', '')
+  const tab = tabs.some((t) => t.key === asked) ? asked : firstTab
   const [editing, setEditing] = useState(false)
-  useEffect(() => { setTab(firstTab); setEditing(false) }, [agent.id, tabs, firstTab])
+  useEffect(() => { setEditing(false) }, [agent.id])
 
   // the header figures come from the same rows as the Bookings tab
   const [bookings, setBookings] = useState<AgentBooking[] | null>(null)
@@ -147,7 +160,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
         <div className="space-y-6">
           {canSeeInvoices && <Section title="Invoices and bills"><InvoicesTab agentId={agent.id} linked={!!agent.party_id} /></Section>}
           {canSoaTab && <Section title="SOA"><div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div></Section>}
-          {canAgreement && <Section title="Rebate terms"><AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} /></Section>}
+          {canAgreement && <Section title={klParty ? 'Freight job rebate terms' : 'Rebate terms'}><AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} /></Section>}
         </div>
       )}
       {tab === 'history' && rksFinal && (
@@ -158,7 +171,8 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       )}
       {tab === 'reports' && canReports && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
-      {tab === 'agreement' && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
+      {tab === 'agreement' && rksFinal && klAgreement && <Suspense fallback={<Loading />}><KlAgreementTab agentId={agent.id} /></Suspense>}
+      {tab === 'agreement' && !rksFinal && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
       {tab === 'documents' && canDocs && <DocumentsTab agentId={agent.id} canUpload={canDocsUse} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
       {tab === 'soa' && canSoaTab && <div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div>}
@@ -402,9 +416,9 @@ function ContactsTab({ agentId, canEdit, tags }: { agentId: string; canEdit: boo
 function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
-  const [type, setType] = useState('')
-  const [status, setStatus] = useState('')
-  const [stage, setStage] = useState('')
+  const [type, setType] = useBackState('agent-bookings.type', '')
+  const [status, setStatus] = useBackState('agent-bookings.status', '')
+  const [stage, setStage] = useBackState('agent-bookings.stage', '')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const open = (dbId: string) => ffShipments.find((f) => f.dbId === dbId)?.id ?? dbId
@@ -593,7 +607,7 @@ interface Event { at: string; text: string; kind: string }
 function ActivityTab({ agent, bookings, canSeeInvoices }: { agent: AgentRow; bookings: AgentBooking[]; canSeeInvoices: boolean }) {
   const [events, setEvents] = useState<Event[] | null>(null)
   const [note, setNote] = useState('')
-  const [page, setPage] = useState(0)
+  const [page, setPage] = useBackState('agent-activity.page', 0)
   const [msg, setMsg] = useState('')
   const load = useCallback(async () => {
     const ev: Event[] = bookings.map((b) => ({ at: b.created, kind: 'Booking', text: `Booking ${b.ref} created with this agent` }))

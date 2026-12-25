@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useCompanyKind } from '../../lib/company'
 import { KineticLogo } from '../brand/KineticLogo'
+import { reducedMotion } from './motion'
 
 /** The start screen: shown once per browser session, on the first screen after sign-in, for at most 1.5 s (Launch kit A). Never on later page changes. */
 const KEY = 'kinetic.startShown'
@@ -16,6 +17,9 @@ export function StartScreen() {
   if (!show) return null
   // 18 Dec (Sidd): each company shows only its own start screen. Fedrex has none of its own, so it shows neither Kinetic's nor RKS's.
   if (kind === 'fedrex') return null
+  // Siddharth 20 Dec (smoother company opening): RKS opens behind its colour screen (CompanyIntro), which lifted straight onto this
+  // plain screen for a moment. It now shows only where that screen does not play (reduce motion).
+  if (kind === 'rks' && !reducedMotion()) return null
   // Row 001 (Kinetic audit): Kinetic Line shows its own logo here (the loading screen before it already played the reveal), never the RKS name
   if (kind === 'kinetic') return (
     <div className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-bg" role="status" aria-label="Starting">

@@ -10,12 +10,13 @@ export interface BookingDraft { id: string; title: string; step: number; payload
  * no count, report or other list. Confirm in the wizard turns it into the real booking and removes the draft. Discarding a draft
  * removes only the unsaved form, never a booking.
  */
-export function DraftBookings({ reloadKey, onOpen }: { reloadKey: number; onOpen: (d: BookingDraft) => void }) {
+export function DraftBookings({ reloadKey, onOpen, kind }: { reloadKey: number; onOpen: (d: BookingDraft) => void; /** Kinetic NVOCC drafts carry payload.kind 'nvocc' and list only on the NVOCC page; every other list leaves them out. */ kind?: 'nvocc' }) {
   const [rows, setRows] = useState<BookingDraft[]>([])
   const load = useCallback(async () => {
     const { data } = await supabase.from('rks_booking_drafts').select('id, title, step, payload, created_by_name, updated_at').order('updated_at', { ascending: false })
-    setRows((data as BookingDraft[]) ?? [])
-  }, [])
+    const all = (data as BookingDraft[]) ?? []
+    setRows(all.filter((d) => (d.payload?.kind === 'nvocc') === (kind === 'nvocc')))
+  }, [kind])
   useEffect(() => { void load() }, [load, reloadKey])
   if (rows.length === 0) return null
   return (
@@ -25,7 +26,7 @@ export function DraftBookings({ reloadKey, onOpen }: { reloadKey: number; onOpen
         {rows.map((d) => (
           <li key={d.id} className="flex flex-wrap items-center gap-3 py-1.5 text-sm">
             <span className="font-medium text-heading">{d.title}</span>
-            <span className="text-xs text-muted">Step {d.step} of 3 · saved {fmtDateTime(d.updated_at)}{d.created_by_name ? ` by ${d.created_by_name}` : ''} · no booking number yet</span>
+            <span className="text-xs text-muted">Stopped at step {d.step} · saved {fmtDateTime(d.updated_at)}{d.created_by_name ? ` by ${d.created_by_name}` : ''} · no booking number yet</span>
             <span className="ml-auto flex gap-2">
               <Button size="sm" onClick={() => onOpen(d)}>Continue</Button>
               <Button size="sm" variant="ghost" onClick={async () => { if (window.confirm('Discard this unsaved draft? No booking is affected.')) { await supabase.from('rks_booking_drafts').delete().eq('id', d.id); void load() } }}>Discard</Button>

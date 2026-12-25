@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { serverReachable, setUnreachable, useUnreachable } from '../../lib/maintenance'
+import { timeAt } from '../../lib/klClock'
 
 /** The two down pages from the Launch kit: the planned upgrade (switched on by an Admin) and the automatic "can't reach the ERP" page. Plain words, no error codes. */
 const card = 'w-full max-w-lg rounded-[20px] border border-line bg-surface p-8 text-center shadow-[0_8px_30px_rgba(15,23,42,0.08)]'
@@ -14,7 +15,7 @@ function useCountdown(endsAt: string | null) {
 
 export function PlannedDownPage({ message, endsAt }: { message: string | null; endsAt: string | null }) {
   const cd = useCountdown(endsAt)
-  const back = endsAt ? new Date(endsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST' : null
+  const back = endsAt ? timeAt(endsAt, () => new Date(endsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })) + ' IST' : null
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-6" role="status">
       <div className={card}>

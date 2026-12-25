@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { fmtDate } from '../../lib/dates'
+import { MTick } from '../ui/motionKit'
+import { motionOn } from '../../lib/motionKit'
 
 const money = (cur: string | null, v: number | null) => `${cur || 'INR'} ${Number(v ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const edgeErr = async (error: unknown) => {
@@ -22,6 +24,8 @@ export function ZohoPaymentQueue() {
   const [rows, setRows] = useState<Pay[] | null>(null)
   const [ref, setRef] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState('')
+  // RKS animation 53: a confirmed payment's row flashes and shows a tick before it leaves the list
+  const [done, setDone] = useState<string | null>(null)
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('zoho_payment_suggestions_all')
     setRows(error ? null : ((data as Pay[]) ?? []))
@@ -29,7 +33,9 @@ export function ZohoPaymentQueue() {
   useEffect(() => { void load() }, [load])
   const confirm = async (s: Pay) => {
     const { error } = await supabase.rpc('confirm_zoho_payment', { p_suggestion: s.id, p_reference: ref[s.id] ?? null, p_mode: 'Bank transfer' })
-    setMsg(error ? error.message : `Receipt recorded on ${s.invoice_no ?? 'the invoice'}.`); await load()
+    setMsg(error ? error.message : `Receipt recorded on ${s.invoice_no ?? 'the invoice'}.`)
+    if (!error && motionOn()) { setDone(s.id); await new Promise((r) => window.setTimeout(r, 900)); setDone(null) }
+    await load()
   }
   const dismiss = async (s: Pay) => {
     const { error } = await supabase.rpc('dismiss_zoho_payment', { p_suggestion: s.id })
@@ -43,15 +49,17 @@ export function ZohoPaymentQueue() {
       {rows.length === 0 && <p className="text-[13px] text-muted">Nothing waiting.</p>}
       <ul className="divide-y divide-line">
         {rows.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-2 py-1.5 text-[13px]">
+          <li key={s.id} className={`flex flex-wrap items-center gap-2 py-1.5 text-[13px] ${done === s.id ? 'm-flash' : ''}`}>
             <span className="min-w-0 flex-1">
               {s.ff_shipment_id ? <Link className="font-mono text-link hover:underline" to={`/freight/${s.ff_shipment_id}?tab=invoicing&invoice=${s.invoice_id}`}>{s.invoice_no}</Link> : <b className="font-mono">{s.invoice_no}</b>}
               {' · '}{s.party_name ?? 'Customer'} · <b>{money('INR', s.amount)}</b>{s.paid_on ? ` on ${fmtDate(s.paid_on)}` : ''}{s.reference ? ` (ref ${s.reference})` : ''}
               {s.balance != null && <span className="text-muted"> · balance {money('INR', s.balance)}</span>}
             </span>
             {!s.reference && <input value={ref[s.id] ?? ''} onChange={(e) => setRef({ ...ref, [s.id]: e.target.value })} placeholder="UTR / reference" aria-label="UTR or reference" className="w-36 rounded-input border border-line bg-surface px-2 py-1 text-[12px]" />}
-            <Button size="sm" onClick={() => void confirm(s)}>Mark paid</Button>
-            <Button size="sm" variant="ghost" onClick={() => void dismiss(s)}>Not this one</Button>
+            {done === s.id ? <span className="m-pop inline-flex items-center gap-1 font-semibold text-success"><MTick size={13} />Paid</span> : <>
+              <Button size="sm" onClick={() => void confirm(s)}>Mark paid</Button>
+              <Button size="sm" variant="ghost" onClick={() => void dismiss(s)}>Not this one</Button>
+            </>}
           </li>
         ))}
       </ul>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useOpsRole } from './role'
@@ -8,6 +8,14 @@ import { DataTable, type Column } from '../ui/DataTable'
 import { Card, OpsPage, Stat, Tabs } from './ui'
 import { loadFreeDays, readAll, type FreeRow } from './data'
 import { addDays, fmtDay, fmtDayTime, plural, todayIso, usd } from './format'
+import { useChangeClass } from '../ui/motionKit'
+import { useBackState } from '../../lib/backState'
+
+/** RKS motion 61: the days-left figure pops once when it moves into a new band (fine, 3 days or fewer, over). */
+function LeftBand({ band, className, children }: { band: string; className: string; children: ReactNode }) {
+  const pop = useChangeClass(band, 'm-pop', 320)
+  return <span className={`inline-block ${className} ${pop}`}>{children}</span>
+}
 
 /**
  * 06 Free days (T2). Per container: free days, the actual last free date, days left, and the latest Chase or Plan on it.
@@ -24,8 +32,8 @@ export function OpsFreeDays() {
   // Admin and Accounts only (the same rule as database file 0614); see ./role.ts
   const { money } = useOpsRole()
   const [sp] = useSearchParams()
-  const [view, setView] = useState<View>(sp.get('view') === 'over' ? 'over' : sp.get('max') ? 'ending' : 'running') // final decisions (Home): the Containers under detention tile opens the Over list
-  const [q, setQ] = useState('')
+  const [view, setView] = useBackState<View>('t2-freedays.view', sp.get('view') === 'over' ? 'over' : sp.get('max') ? 'ending' : 'running') // final decisions (Home): the Containers under detention tile opens the Over list
+  const [q, setQ] = useBackState('t2-freedays.q', '')
 
   const [rows, setRows] = useState<FreeRow[] | undefined>(undefined)
   const [picked, setPicked] = useState<Map<string, string>>(new Map())
@@ -100,9 +108,9 @@ export function OpsFreeDays() {
 
   const leftCell = (r: FreeRow) => {
     if (r.returned) return <span className="ops-success">Returned {fmtDay(r.returned, true)}</span>
-    if (r.over > 0) return <span className="ops-danger">{plural(r.over, 'day')} over</span>
+    if (r.over > 0) return <LeftBand band="over" className="ops-danger">{plural(r.over, 'day')} over</LeftBand>
     if (r.left == null) return '—'
-    return <span className={r.left <= 3 ? 'ops-warn' : ''}>{plural(r.left, 'day')}</span>
+    return <LeftBand band={r.left <= 3 ? 'warn' : 'ok'} className={r.left <= 3 ? 'ops-warn' : ''}>{plural(r.left, 'day')}</LeftBand>
   }
   const lastAct = (r: FreeRow) => {
     const a = acts.get(keyOf(r.ffId, r.container))
@@ -132,12 +140,12 @@ export function OpsFreeDays() {
     <OpsPage title="Free days" sub="Every import container from discharge to empty return, the closest to detention first."
       actions={<input className="ops-input w-56" placeholder="Search container, booking, customer" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />}>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="Ending in 3 days" value={rows ? counts.ending : undefined} tone={counts.ending ? 'warn' : undefined} note="Containers, not yet returned" />
-        <Stat label="In detention" value={rows ? counts.over : undefined} tone={counts.over ? 'danger' : undefined} note="Past the last free day" />
+        <Stat label="Ending in 3 days" value={rows ? counts.ending : undefined} tone={counts.ending ? 'warn' : undefined} note="Containers, not yet returned" onClick={() => setView('ending')} />
+        <Stat label="In detention" value={rows ? counts.over : undefined} tone={counts.over ? 'danger' : undefined} note="Past the last free day" onClick={() => setView('over')} />
         {money
-          ? <Stat label="Detention exposure" value={rows ? usd(counts.exposure) : undefined} tone={counts.exposure ? 'danger' : undefined} note="Expected, at the line's rates" adminOnly />
-          : <Stat label="Picked up today" value={rows ? counts.pickedToday : undefined} note="Containers" />}
-        <Stat label="Returned this week" value={rows ? counts.returned : undefined} tone="accent" note="Empty returned in the last 7 days" />
+          ? <Stat label="Detention exposure" value={rows ? usd(counts.exposure) : undefined} tone={counts.exposure ? 'danger' : undefined} note="Expected, at the line's rates" adminOnly onClick={() => setView('over')} />
+          : <Stat label="Picked up today" value={rows ? counts.pickedToday : undefined} note="Containers" onClick={() => setView('running')} />}
+        <Stat label="Returned this week" value={rows ? counts.returned : undefined} tone="accent" note="Empty returned in the last 7 days" onClick={() => setView('returned')} />
       </div>
       <Tabs tabs={[
         { id: 'ending' as View, label: 'Ending in 3 days', n: rows ? counts.ending : undefined },

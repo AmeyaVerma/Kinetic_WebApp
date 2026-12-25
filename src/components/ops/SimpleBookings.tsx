@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react'
+import { Card, OpsPage, Skel } from './ui'
+import { DataTable, type Column } from '../ui/DataTable'
+import { Modal } from '../ui/Modal'
+import { AgentRatesSection } from '../ff/AgentRatesSection'
+import { arrivingNextDays, arrivingThisWeek, chipOf, isLive, lineBookingPending, loadAtRisk, loadBookings, loadDocsIncomplete, notUpdated7, sailingThisWeek, type OpsBooking } from './data'
+import { fmtDay, isoDay, plural } from './format'
+import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
+import { NO_FILTERS, SIMPLE_SORTS, bookingDate, countFilters, countsForTeu, filterBookings, findsBooking, monthName, sortBookings, type SimpleFilters, type SimpleSort } from '../../lib/simpleBookings'
+import { entrySet, useBackState } from '../../lib/backState'
+import { loadBlPending } from '../../lib/blPending'
+import { loadReleaseHold } from '../../lib/releaseHold'
+import { loadExportBlRelease } from '../../lib/exportBlRelease'
+import { readReportIds } from '../reports/ops/openBookings'
+import { loadFreightDue } from '../finance/FreightNotRaised'
+import { SimpleArrivalSheet } from './SimpleArrivalSheet'
+import { useAccess } from '../../lib/access'
+import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
+
+/**
+ * Bookings for a person on the simple view (Siddharth, 22 Dec, for the MD): "his bookings should only have a list of bookings, rows - Booking
+ * date, Customer, shipper, line, agent, POL ETD, POD ETA and at last a button for Rates ( he should be able to add/see the existing Buy Sell And
+ * incentive), he doesnt need to see anthing else in the bookings". The booking number sits under the date so a row can be told apart.
+ * One search box finds a booking by any of its numbers or names. A row does not open anything; Rates is the only button. Nothing
+ * else stands over the list: he took the cards off ("no need to show. recent bookings in bookings"). Sort and the filters (SimpleBookingFilters,
+ * Siddharth, 22 Dec) work together with the search, and Back returns to the list as it was left.
+ *
+ * Links from Home and Reports (?view=, ?stage=, ?kpi=report) still open exactly the bookings they counted, and a link to one booking
+ * (?booking=, from search, a report or a notification) opens the list on it. Both show a line with a way back to every booking.
+ */
+type Row = OpsBooking & { bookedOn: string }
+
+const VIEW_LABEL: Record<string, string> = {
+  open: 'Open bookings', arriving: 'Arriving, next 15 days', arriving30: 'Arriving, next 30 days', sailing: 'Sailing, next 15 days', line: 'Line booking no. missing', hold: 'On hold', closed: 'Closed', stale: 'Not updated in 7 days',
+  risk: 'At risk', docs: 'Documents pending', bl: 'BL pending', release: 'Release BL not received', exprelease: 'Export BL: awaiting customer release',
+  freightdue: 'Freight invoices not sent',
+}
+/** The ids a link's list holds, by the same rules the full Bookings list uses. Null = could not be read, so the whole list shows. */
+async function idsFor(view: string, rows: OpsBooking[]): Promise<Set<string> | null> {
+  const pick = (f: (b: OpsBooking) => boolean) => new Set(rows.filter(f).map((b) => b.id))
+  const from = async (p: Promise<{ rows: { ff_id: string }[]; error: string | null }>) => { const r = await p; return r.error ? null : new Set(r.rows.map((x) => x.ff_id)) }
+  switch (view) {
+    case 'open': return pick(isLive)
+    case 'arriving': return pick((b) => arrivingThisWeek(b))
+    case 'arriving30': return pick((b) => arrivingNextDays(b, undefined, 30))
+    case 'sailing': return pick((b) => sailingThisWeek(b))
+    case 'line': return pick(lineBookingPending)
+    case 'hold': return pick((b) => b.onHold && !b.closed)
+    case 'closed': return pick((b) => b.closed)
+    case 'stale': return pick((b) => notUpdated7(b))
+    case 'risk': { const m = await loadAtRisk(); return pick((b) => isLive(b) && m.has(b.id)) }
+    case 'docs': { const live = rows.filter(isLive); return loadDocsIncomplete(live) }
+    case 'bl': return from(loadBlPending())
+    case 'release': return from(loadReleaseHold())
+    case 'exprelease': return from(loadExportBlRelease())
+    case 'freightdue': { const d = await loadFreightDue(); return d && new Set(d.rows.map((r) => r.id)) }
+    default: return null
+  }
+}
+
+export function SimpleBookings() {
+  const [params, setParams] = useSearchParams()
+  const access = useAccess()
+  const [rows, setRows] = useState<Row[] | undefined>(undefined)
+  const [err, setErr] = useState('')
+  const [q, setQ] = useBackState('simple-bookings.q', '')
+  const [filters, setFilters] = useBackState<SimpleFilters>('simple-bookings.filters', NO_FILTERS)
+  const [sort, setSort] = useBackState<SimpleSort>('simple-bookings.sort', 'newest')
+  const [showFilters, setShowFilters] = useBackState('simple-bookings.showFilters', false) // a phone only; a computer always shows them
+  const [tableKey, setTableKey] = useState(0)
+  const [rates, setRates] = useState<Row | null>(null)
+  const [dirty, setDirty] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const [b, dates] = await Promise.all([loadBookings(), loadRequestDates()])
+        if (!live) return
+        const withDate = b.map((x) => ({ ...x, bookedOn: bookingDate(dates.get(x.id), x.created), requestDate: dates.get(x.id) ?? null, createdAt: x.created }))
+        setRows(sortNewestFirst(withDate))
+      } catch (e) { if (live) setErr(e instanceof Error ? e.message : String(e)) }
+    })()
+    return () => { live = false }
+  }, [])
+
+  // where the person came from: one booking, or a list a number on Home or Reports counted
+  const one = params.get('booking')
+  const stage = params.get('stage')
+  const customer = params.get('customer') // from TEUs per customer on MNR: the bookings it counted for that customer, of one month or overall
+  const month = params.get('month') ?? ''
+  const view = params.get('kpi') === 'report' ? 'report' : params.get('view') ?? ''
+  const [ids, setIds] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    setIds(null)
+    if (!rows || one) return
+    if (view === 'report') { setIds(new Set(readReportIds()?.ids ?? [])); return }
+    if (!VIEW_LABEL[view]) return
+    let live = true
+    void idsFor(view, rows).then((s) => { if (live) setIds(s) }, () => undefined)
+    return () => { live = false }
+  }, [rows, view, one])
+  const scoped = useMemo(() => {
+    let out = rows ?? []
+    if (one) { const hit = out.filter((b) => b.id === one || b.ref === one); return hit }
+    if (ids) out = out.filter((b) => ids.has(b.id))
+    if (stage) out = out.filter((b) => isLive(b) && chipOf(b).kind === stage)
+    if (customer !== null) out = out.filter((b) => b.customerKey === customer && countsForTeu({ cancelled: b.cancelled, month: isoDay(b.bookedOn)?.slice(0, 7) ?? '' }, month))
+    return out
+  }, [rows, one, ids, stage, customer, month])
+  const found = useMemo(() => scoped.filter((b) => findsBooking(b, q)), [scoped, q])
+  const list = useMemo(() => sortBookings(filterBookings(found, filters), sort), [found, filters, sort])
+  const nFilters = countFilters(filters)
+  const pickFilters = (f: SimpleFilters) => { setFilters(f); if (one) setParams({}, { replace: true }) }
+  // a heading pressed on a computer sorts over this, so a pick here lets go of the heading first
+  const pickSort = (v: SimpleSort) => { entrySet('sort.simple-bookings', null); setTableKey((k) => k + 1); setSort(v) }
+  const scopeText = !rows ? '' : one ? (scoped.length ? `Showing booking ${scoped[0].ref}` : 'That booking is not on this list')
+    : ids ? `Showing: ${view === 'report' ? readReportIds()?.label ?? 'From Reports' : VIEW_LABEL[view]}` : stage ? 'Showing the bookings at one stage'
+      : customer !== null ? `Showing: bookings of ${scoped[0]?.customer || 'this customer'}${month ? `, ${monthName(month)}` : ''}` : ''
+  const showAll = () => { setParams({}, { replace: true }); setQ(''); setFilters(NO_FILTERS) }
+
+  const open = (b: Row) => { setDirty(false); setRates(b) }
+  const close = useCallback(() => {
+    if (dirty && !window.confirm('Close without saving the rates you changed?')) return
+    setRates(null); setDirty(false)
+  }, [dirty])
+
+  const place = (day: string | null, port: string) => <><span className="block whitespace-nowrap tabular-nums">{fmtDay(day)}</span><span className="ops-cap block">{port || '—'}</span></>
+  const text = (v: string) => <span className="block" title={v || undefined}>{v || '—'}</span>
+  const columns: Column<Row>[] = [
+    { key: 'booked', header: 'Booking date', sortValue: (b) => isoDay(b.bookedOn), render: (b) => <>
+      <span className="block whitespace-nowrap tabular-nums">{fmtDay(b.bookedOn)}</span>
+      <span className="ops-cap mono block font-normal">{b.ref}{b.cancelled ? ' · Cancelled' : ''}</span></> },
+    { key: 'customer', header: 'Customer', sortValue: (b) => b.customer, render: (b) => text(b.customer) },
+    { key: 'shipper', header: 'Shipper', sortValue: (b) => b.shipper, render: (b) => text(b.shipper) },
+    { key: 'line', header: 'Line', sortValue: (b) => b.line, render: (b) => text(b.line) },
+    { key: 'agent', header: 'Agent', sortValue: (b) => b.agent, render: (b) => text(b.agent) },
+    { key: 'etd', header: 'POL ETD', sortValue: (b) => isoDay(b.etd), render: (b) => place(b.etd, b.pol) },
+    { key: 'eta', header: 'POD ETA', sortValue: (b) => isoDay(b.eta), render: (b) => place(b.eta, b.pod) },
+    { key: 'rates', header: 'Rates', width: '6rem', render: (b) => <button type="button" className="ops-btn" aria-label={`Rates for ${b.ref}`} onClick={() => open(b)}>Rates</button> },
+  ]
+
+  // a phone (Siddharth, 22 Dec: "you can make the mobile version a little more organised"): one short card per booking
+  const stop = (what: string, day: string | null, port: string, end = false) => (
+    <div className={`min-w-0 flex-1 basis-0 ${end ? 'text-right' : ''}`}>
+      <p className="truncate text-[12px] leading-4 text-text-muted">{port || '—'}</p>
+      <p className="whitespace-nowrap text-[13.5px] font-semibold leading-5 tabular-nums text-text"><span className="mr-1 text-[11px] font-medium text-text-muted">{what}</span>{fmtDay(day)}</p>
+    </div>
+  )
+  const phoneCard = (b: Row) => (
+    <>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12px] leading-4 text-text-muted"><span className="mono font-semibold text-text">{b.ref}</span><span className="ml-2 tabular-nums">{fmtDay(b.bookedOn)}</span>{b.cancelled && <span className="ml-2 font-semibold text-danger">Cancelled</span>}</p>
+          <p className="mt-1 truncate text-[15px] font-semibold leading-5 text-text">{b.customer || '—'}</p>
+          <p className="truncate text-[12.5px] leading-[18px] text-text-muted">Shipper: <span className="text-text">{b.shipper || '—'}</span></p>
+        </div>
+        <button type="button" className="ops-btn shrink-0" aria-label={`Rates for ${b.ref}`} onClick={() => open(b)}>Rates</button>
+      </div>
+      <div className="mt-2 flex items-center gap-2 border-t border-border pt-2">
+        {stop('ETD', b.etd, b.pol)}<ArrowRight size={14} className="shrink-0 text-text-muted" aria-hidden="true" />{stop('ETA', b.eta, b.pod, true)}
+      </div>
+      <p className="mt-1.5 truncate text-[12px] leading-4 text-text-muted">{b.line || 'No line'} · {b.agent || 'No agent'}</p>
+    </>
+  )
+
+  // the arrival sheet stands in the address (?view=sheet), so Back returns to the list as it was left
+  if (view === 'sheet' && access.can('dsr.sheets.view')) return <SimpleArrivalSheet rows={rows} err={err} onBack={() => setParams({})} />
+  return (
+    <OpsPage title="Bookings" actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
+      {err && <p className="ops-err">{err}</p>}
+      <div className="flex gap-2">
+        <label className="relative block min-w-0 flex-1">
+          <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+          <input type="search" aria-label="Search bookings" value={q} onChange={(e) => { setQ(e.target.value); if (one) setParams({}, { replace: true }) }}
+            placeholder="Booking, BL, customer, shipper, line or port"
+            className="h-12 w-full rounded-card border border-border bg-surface pl-11 pr-4 text-[15px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
+        </label>
+        <FiltersButton open={showFilters} n={nFilters} onClick={() => setShowFilters((v) => !v)} />
+      </div>
+      <SimpleBookingFilters rows={found} value={filters} onChange={pickFilters} sort={sort} onSort={pickSort} open={showFilters} />
+      {nFilters > 0 && rows && (
+        <p className="flex items-center gap-3 px-1 text-[13px] text-text-muted" data-testid="simple-filtered">{plural(list.length, 'booking')} with {plural(nFilters, 'filter')}
+          <button type="button" className="ops-link ml-auto md:hidden" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button></p>
+      )}
+      {scopeText && (
+        <p className="ops-note flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="simple-scope">{scopeText}{!one && ` (${scoped.length})`}
+          <button type="button" className="ops-link ml-auto" onClick={showAll}>Show all bookings</button></p>
+      )}
+      <Card className="max-md:!overflow-visible max-md:!rounded-none max-md:!border-0 max-md:!bg-transparent max-md:!shadow-none max-md:before:hidden max-md:after:hidden max-md:![backdrop-filter:none]">
+        <DataTable<Row> key={tableKey} screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={!rows && !err} rows={list} rowKey={(b) => b.id} columns={columns}
+          empty={{ title: q.trim() || nFilters ? 'No booking matches' : 'No bookings here', hint: nFilters ? 'Clear a filter to see more.' : q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
+      </Card>
+
+      <Modal open={!!rates} onClose={close} wide title={rates ? `Rates · ${rates.ref}` : 'Rates'}
+        subtitle={rates ? [rates.customer, `${rates.pol || '—'} to ${rates.pod || '—'}`, rates.sizeType].filter(Boolean).join(' · ') : undefined}>
+        {rates && <AgentRatesSection simple shipmentDbId={rates.id} onDirty={setDirty} />}
+      </Modal>
+    </OpsPage>
+  )
+}

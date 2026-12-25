@@ -1,34 +1,14 @@
-import { useState } from 'react'
-import { supabase } from '../../lib/supabaseClient'
-import { useCurrentUser } from '../../store/useAuthStore'
-import { canSetContainerDates } from '../../lib/rbac'
-import { bumpLifecycle } from '../../lib/lifecycleProgress'
-import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
-import { clearContainerNo, shownNo } from '../../lib/containerSlots'
+import { shownNo } from '../../lib/containerSlots'
+import { cleanContainerNo } from '../../lib/entryRules'
+import { ContainerNoTick } from '../ui/ContainerNoTick'
 import { leftText, leftTone, type MnrBooking, type MnrBox, type Tone } from '../../lib/rksMnr'
 import { DateInput } from '../ui/DateInput'
 import { bkDate } from './ui'
+import { useMnrDates, val } from './useMnrDates'
+import { CLOSED_DATES_NOTE } from '../../lib/bookingLock'
 
-/**
- * MNR page (16 Dec, Siddharth: "i want it to be edited in mnr and sync in lifecycle"): the container dates and numbers of one booking,
- * editable right on MNR. Nothing is copied: dates save through set_ff_container_dates, the same call the booking's Container info tab
- * and the Lifecycle container steps use, so the step ticks and the free-days clock move the same way. Numbers save to ff_containers
- * like the Containers card does (the server still checks the format, duplicates and the Container info tab tick).
- * MNR names -> the stored column: Port in = discharged_on, Empty return = empty_dropoff_on (imports), Loaded = sailed_on (exports).
- */
-interface Col { key: keyof MnrBox; field: string; label: string }
-const IMPORT: Col[] = [
-  { key: 'port_in_on', field: 'discharged_on', label: 'Port in' }, { key: 'port_out_on', field: 'port_out_on', label: 'Port out' },
-  { key: 'cfs_in_on', field: 'cfs_in_on', label: 'CFS in' }, { key: 'cfs_out_on', field: 'cfs_out_on', label: 'CFS out' },
-  { key: 'empty_return_on', field: 'empty_dropoff_on', label: 'Empty return' },
-]
-const EXPORT: Col[] = [
-  { key: 'empty_pickup_on', field: 'empty_pickup_on', label: 'Empty picked up' }, { key: 'stuffed_on', field: 'stuffed_on', label: 'Stuffed' },
-  { key: 'gate_in_on', field: 'gate_in_on', label: 'Gated in' }, { key: 'loaded_on', field: 'sailed_on', label: 'Loaded' },
-]
+/** Kinetic's container dates table on the MNR booking page (RKS uses MnrContainerDates). Saves and checks live in useMnrDates. */
 const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-muted' }
-const val = (x: MnrBox, c: Col) => (x[c.key] as string | null) ?? null
-
 /** 18 Dec: each container's own info under its number on the MNR booking page (seal, packages, weight, depot, transporter, EIR). No amounts. */
 function infoLine(x: MnrBox, imp: boolean): string {
   const kg = x.gross_weight_kg === null || x.gross_weight_kg === undefined || x.gross_weight_kg === '' ? null : Number(x.gross_weight_kg)
@@ -41,55 +21,11 @@ function infoLine(x: MnrBox, imp: boolean): string {
 }
 
 export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; onSaved: () => Promise<void>; info?: boolean }) {
-  const user = useCurrentUser()
-  const canEdit = canSetContainerDates(user?.role)
-  const imp = b.type === 'Import'
-  const cols = imp ? IMPORT : EXPORT
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
-  const [nos, setNos] = useState<Record<string, string>>({})
-
-  const saveDates = async (c: Col, changes: { id: string; d: string | null; old: string | null }[]) => {
-    if (!changes.length) return
-    setBusy(true); setMsg('')
-    const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: b.ff_id, p_field: c.field, p_rows: changes })
-    setMsg(error ? error.message : changes.length > 1 ? `${c.label} set on ${changes.length} containers.` : '')
-    await onSaved()
-    bumpLifecycle(b.ff_id)
-    setBusy(false)
-  }
-
-  const saveNo = async (x: MnrBox) => {
-    const id = x.container_id as string
-    const typed = cleanContainerNo(nos[id] ?? '')
-    const before = shownNo(x.container_no)
-    if ((typed || null) === before) { setNos(({ [id]: _, ...rest }) => rest); return }
-    if (typed) {
-      const p = containerNoFormatProblem(typed); if (p) { setMsg(p); return }
-      if (b.boxes.some((o) => o.container_id !== id && o.container_no === typed)) { setMsg(`${typed} is already on ${b.ref}.`); return }
-    }
-    setBusy(true); setMsg('')
-    // the server refuses a number already on another ongoing booking, and checks the Container info tab tick
-    const err = typed ? (await supabase.from('ff_containers').update({ container_no: typed }).eq('id', id)).error?.message ?? null : await clearContainerNo(id)
-    if (err) setMsg(err)
-    else setNos(({ [id]: _, ...rest }) => rest)
-    await onSaved()
-    bumpLifecycle(b.ff_id)
-    setBusy(false)
-  }
-
-  // the same checks the booking shows: a date before an earlier one, and a blank date before a filled later one (warnings only)
-  const warnings: string[] = []
-  for (const x of b.boxes) {
-    const name = shownNo(x.container_no) ?? 'a container'
-    const dated = cols.filter((c) => val(x, c))
-    for (let i = 1; i < dated.length; i++) if (val(x, dated[i])! < val(x, dated[i - 1])!) warnings.push(`${name}: ${dated[i].label} (${bkDate(val(x, dated[i]))}) is before ${dated[i - 1].label} (${bkDate(val(x, dated[i - 1]))}).`)
-    const last = cols.reduce((m, c, i) => (val(x, c) ? i : m), -1)
-    for (let i = 0; i < last; i++) if (!val(x, cols[i]) && !cols[i].field.startsWith('cfs_')) warnings.push(`${cols[i].label} is blank on ${name}.`)
-  }
+  const { canEdit, locked, imp, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = useMnrDates(b, onSaved)
 
   return (
     <div data-testid="mnr-edit">
+      <div className="overflow-x-auto">
       <table className="bk-table w-full">
         <thead><tr><th>Container</th>{cols.map((c) => <th key={c.field}>{c.label}<span className="bk-caption block font-normal normal-case">{b.boxes.filter((x) => val(x, c)).length} of {b.boxes.length}</span></th>)}{imp && <th>Left</th>}</tr></thead>
         <tbody>
@@ -112,11 +48,14 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
                 <td className="whitespace-nowrap py-1.5">
                   {canEdit ? (
                     <span className="flex items-center gap-1.5">
-                      <input aria-label={`Container number, ${shown ?? 'no number yet'}`} className="bk-input bk-mono !w-36 uppercase" maxLength={11} disabled={busy}
-                        placeholder="No number yet" value={nos[id] ?? shown ?? ''}
-                        onChange={(e) => setNos({ ...nos, [id]: cleanContainerNo(e.target.value) })}
-                        onKeyDown={(e) => { if (e.key === 'Enter') void saveNo(x); if (e.key === 'Escape') setNos(({ [id]: _, ...rest }) => rest) }}
-                        onBlur={() => { if (nos[id] !== undefined) void saveNo(x) }} />
+                      <span className="relative inline-flex">
+                        <input aria-label={`Container number, ${shown ?? 'no number yet'}`} className="bk-input bk-mono !w-36 uppercase" maxLength={11} disabled={busy}
+                          placeholder="No number yet" value={nos[id] ?? shown ?? ''}
+                          onChange={(e) => setNos({ ...nos, [id]: cleanContainerNo(e.target.value) })}
+                          onKeyDown={(e) => { if (e.key === 'Enter') void saveNo(x); if (e.key === 'Escape') setNos(({ [id]: _, ...rest }) => rest) }}
+                          onBlur={() => { if (nos[id] !== undefined) void saveNo(x) }} />
+                        {nos[id] !== undefined && <ContainerNoTick value={nos[id]} />}
+                      </span>
                       <span className="bk-caption">{x.size_type}</span>
                     </span>
                   ) : <span className="bk-mono">{shown ?? 'No number yet'} <span className="bk-caption">{x.size_type}</span></span>}
@@ -137,9 +76,10 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
           })}
         </tbody>
       </table>
+      </div>
       {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w} It does not stop the save.</p>)}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
-      <p className="bk-caption mt-1">{canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : 'Company staff change container dates.'}</p>
+      <p className="bk-caption mt-1">{canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { motionOn } from '../../lib/motionKit'
 import { Paperclip, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { staffLabel } from '../../lib/rbac'
@@ -24,7 +25,13 @@ const MAX_FILES = 5
 const MAX_BYTES = 10 * 1024 * 1024
 const safeName = (n: string) => n.replace(/[^\w.\-]+/g, '_').slice(-120)
 
-export function CommentsView({ shipment: f, onCount }: { shipment: FfShipment; onCount?: (n: number) => void }) {
+/**
+ * Kinetic NVOCC (18 Dec): the same thread on a Kinetic NVOCC booking (public.bookings) with `record`. Its comments are saved under
+ * table_name 'bookings' (SQL 1430), read with kl_booking_comments, and the people card lists who has commented. RKS passes `shipment` only, unchanged.
+ */
+export function CommentsView({ shipment, record, onCount }: { shipment?: FfShipment; record?: { table: 'bookings'; id: string | undefined }; onCount?: (n: number) => void }) {
+  const table = record ? record.table : 'ff_shipments'
+  const f = { dbId: record ? record.id : shipment?.dbId }
   const [rows, setRows] = useState<Comment[] | null>(null)
   const [people, setPeople] = useState<Person[] | null>(null)
   const [peopleMissing, setPeopleMissing] = useState(false)
@@ -42,20 +49,36 @@ export function CommentsView({ shipment: f, onCount }: { shipment: FfShipment; o
     setFiles((cur) => [...cur, ...add.filter((x) => x.size <= MAX_BYTES)].slice(0, MAX_FILES))
   }
 
+  // RKS motion 44: a comment that arrives after the first load (one just posted) rises into place; nothing moves on first load
+  const knownIds = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set())
+  const take = useCallback((list: Comment[]) => {
+    const before = knownIds.current
+    knownIds.current = new Set(list.map((c) => c.id))
+    setFresh(before && motionOn() ? new Set(list.filter((c) => !before.has(c.id)).map((c) => c.id)) : new Set())
+    setRows(list); onCount?.(list.length)
+  }, [onCount])
   const load = useCallback(async () => {
     if (!f.dbId) return
-    const r = await supabase.rpc('rks_booking_comments', { p_ff: f.dbId })
-    if (!r.error) { const list = (r.data as Comment[]) ?? []; setRows(list); onCount?.(list.length); return }
-    const { data } = await supabase.from('record_comments').select('id, author_id, author_name, body, created_at').eq('table_name', 'ff_shipments').eq('record_id', f.dbId).order('created_at')
-    const list = ((data as Omit<Comment, 'author_role'>[]) ?? []).map((c) => ({ ...c, author_role: null }))
-    setRows(list); onCount?.(list.length)
-  }, [f.dbId, onCount])
+    const r = table === 'bookings' ? await supabase.rpc('kl_booking_comments', { p_booking: f.dbId }) : await supabase.rpc('rks_booking_comments', { p_ff: f.dbId })
+    if (!r.error) { take((r.data as Comment[]) ?? []); return }
+    const cols: string = table === 'bookings' ? 'id, author_id, author_name, body, created_at, files' : 'id, author_id, author_name, body, created_at'
+    const { data } = await supabase.from('record_comments').select(cols).eq('table_name', table).eq('record_id', f.dbId).order('created_at')
+    take(((data as unknown as Omit<Comment, 'author_role'>[]) ?? []).map((c) => ({ ...c, author_role: null })))
+  }, [f.dbId, take, table])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     if (!f.dbId) return
-    void Promise.resolve(supabase.rpc('rks_booking_people', { p_ff: f.dbId })).then(({ data, error }) => { if (error) setPeopleMissing(true); else setPeople((data as Person[]) ?? []) })
+    if (table === 'ff_shipments') void Promise.resolve(supabase.rpc('rks_booking_people', { p_ff: f.dbId })).then(({ data, error }) => { if (error) setPeopleMissing(true); else setPeople((data as Person[]) ?? []) })
     void Promise.resolve(supabase.rpc('mention_members')).then(({ data }) => setMembers((data as Member[]) ?? []), () => undefined)
-  }, [f.dbId])
+  }, [f.dbId, table])
+  // Kinetic NVOCC: the people card lists everyone who has commented on the booking
+  useEffect(() => {
+    if (table !== 'bookings' || !rows) return
+    const seen = new Map<string, Person>()
+    for (const c of rows) { const k = c.author_id ?? c.author_name ?? ''; if (k && !seen.has(k)) seen.set(k, { user_id: k, name: c.author_name ?? 'Staff', role: c.author_role, why: 'Commented' }) }
+    setPeople([...seen.values()])
+  }, [rows, table])
 
   const tail = MENTION_TAIL.exec(text)
   const suggestions = useMemo(() => (tail ? members.filter((m) => m.name.toLowerCase().startsWith(tail[1].toLowerCase()) && m.name.toLowerCase() !== tail[1].toLowerCase()).slice(0, 5) : []), [tail, members])
@@ -70,18 +93,18 @@ export function CommentsView({ shipment: f, onCount }: { shipment: FfShipment; o
       const tenant = (await supabase.rpc('auth_tenant_id')).data as string | null
       const stored: CFile[] = []
       for (const x of files) {
-        const path = `${tenant}/ff_shipments/${f.dbId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName(x.name)}`
+        const path = `${tenant}/${table}/${f.dbId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName(x.name)}`
         const up = await supabase.storage.from('comment-files').upload(path, x, { contentType: x.type || undefined, upsert: false })
         if (up.error) { error = { message: /bucket|not found/i.test(up.error.message) ? 'Attaching files needs the database update SQL 1142. Post the comment without the file for now.' : up.error.message }; break }
         stored.push({ path, name: x.name, type: x.type, size: x.size })
       }
       if (!error) {
-        const r = await supabase.rpc('add_record_comment_files', { p_table: 'ff_shipments', p_record: f.dbId, p_body: text.trim(), p_mentions: mentioned.map((m) => m.user_id), p_files: stored })
+        const r = await supabase.rpc('add_record_comment_files', { p_table: table, p_record: f.dbId, p_body: text.trim(), p_mentions: mentioned.map((m) => m.user_id), p_files: stored })
         if (r.error) error = { message: /add_record_comment_files|schema cache/i.test(r.error.message) ? 'Attaching files needs the database update SQL 1142. Post the comment without the file for now.' : r.error.message }
       }
     } else {
-      const r = await supabase.rpc('add_record_comment', { p_table: 'ff_shipments', p_record: f.dbId, p_body: text.trim(), p_mentions: mentioned.map((m) => m.user_id) })
-      error = r.error
+      const r = await supabase.rpc('add_record_comment', { p_table: table, p_record: f.dbId, p_body: text.trim(), p_mentions: mentioned.map((m) => m.user_id) })
+      error = r.error && table === 'bookings' && /not available here|table_name_check/i.test(r.error.message) ? { message: 'Comments on NVOCC bookings need the database update SQL 1430. Nothing was posted.' } : r.error
     }
     setBusy(false)
     if (error) { setMsg(error.message); return }
@@ -101,7 +124,7 @@ export function CommentsView({ shipment: f, onCount }: { shipment: FfShipment; o
         {rows === null ? <p className="bk-caption">Loading</p> : rows.length === 0 ? <p className="bk-muted text-[13px]">No comments yet.</p> : (
           <ul className="bk-divide" data-testid="record-comments">
             {rows.map((c) => (
-              <li key={c.id} className="flex gap-3 py-3">
+              <li key={c.id} className={`flex gap-3 py-3 ${fresh.has(c.id) ? 'm-rise' : ''}`}>
                 <span className="bk-avatar" aria-hidden="true">{initials(c.author_name ?? 'S')}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px]">

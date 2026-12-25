@@ -16,6 +16,7 @@ import {
   loadAgents, loadSettlement, loadSettlements, money, plain, totals,
   type AgentLite, type SettlementDetail, type SettlementLine, type SettlementRow, type SettlementStatus,
 } from './klAgency'
+import { useBackState } from '../../lib/backState'
 
 /**
  * K17 Agent settlement (Kinetic, 1009). Admin only. One statement per NVOCC agent and month, built from the bookings and the
@@ -50,7 +51,7 @@ export function SettlementListPage() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <PageHeader title="NVOCC agent settlement" subtitle="One statement per NVOCC agent and month, built from the bookings and the agency agreements" />
         {!missing && <div className="flex gap-2">
-          <CsvButton filename="kinetic-agent-settlement" rows={(rows ?? []).map((r) => ({ Statement: r.ref, Agent: r.agentName, Month: monthText(r.month), Status: STATUS_LABEL[r.status], Currency: r.currency, 'Kinetic due': r.kineticDue, 'Agent due': r.agentDue, Net: r.net, Paid: r.paidAmount ?? '' }))} />
+          <CsvButton filename="kinetic-agent-settlement" label="Download agent settlement (CSV)" rows={(rows ?? []).map((r) => ({ Statement: r.ref, Agent: r.agentName, Month: monthText(r.month), Status: STATUS_LABEL[r.status], Currency: r.currency, 'Kinetic due': r.kineticDue, 'Agent due': r.agentDue, Net: r.net, Paid: r.paidAmount ?? '' }))} />
           <Button onClick={() => setStart(true)}>Start a month</Button>
         </div>}
       </div>
@@ -93,7 +94,7 @@ export function SettlementListPage() {
 function StartModal({ agents, onClose, onDone }: { agents: AgentLite[]; onClose: () => void; onDone: (id: string) => void }) {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1)
   const [agent, setAgent] = useState('')
-  const [month, setMonth] = useState(d.toISOString().slice(0, 7))
+  const [month, setMonth] = useBackState('kl-settlement.month', d.toISOString().slice(0, 7))
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const go = async () => {

@@ -2,7 +2,7 @@ import { gstinProblem } from '../../lib/gstin'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { useRksLook } from '../../lib/company'
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -15,6 +15,7 @@ import { PartyDocumentsSection } from '../../components/master/PartyDocumentsSec
 import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { Party, PartyType, PartyRole } from '../../lib/types'
+import { BackLink } from '../../components/ui/BackLink'
 
 const PARTY_TYPES: readonly PartyType[] = ['Local', 'Overseas', 'Control']
 const EXPORTER_IMPORTER_CLASS = ['Exporter', 'Importer', 'Both']
@@ -173,9 +174,9 @@ export function AddPartyPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Parties
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">{party ? party.legalName : 'Add Party'}</h1>
         <p className="mt-1 text-sm text-muted">
           {party

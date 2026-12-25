@@ -19,6 +19,10 @@ import {
   BL_STAGE_LABEL, blStage, decideRelease, igmRows, klRpc, loadKlBls, loadPendingChanges, printLabel,
   type BlChange, type BlStage, type KlBl,
 } from './klRelease'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
+import { useBackState } from '../../lib/backState'
+import { KlSurrenderTracker } from '../../components/kinetic/KlSurrenderTracker'
 
 /**
  * K14 BL and manifest. Every House BL of Kinetic's NVOCC bookings in one place, by where it stands: drafts, with the
@@ -26,9 +30,10 @@ import {
  * booking's Documents tab (main's document engine); this page lists them, takes agent change requests to a decision,
  * and tracks the house IGM. Release waits for payment or an Admin approval (1006).
  */
-type Tab = Exclude<BlStage, 'cancelled'> | 'manifests'
+type Tab = Exclude<BlStage, 'cancelled'> | 'surrendered' | 'manifests'
 const STAGE_CHIP: Record<BlStage, ChipVariant> = { draft: 'booked', customer: 'hold', change: 'transit', approved: 'delivered', released: 'arrived', cancelled: 'arrived' }
-const TABS: Tab[] = ['draft', 'customer', 'change', 'approved', 'released', 'manifests']
+// 2460: Surrendered sits after Released (Siddharth 21 Dec, the surrender tracker)
+const TABS: Tab[] = ['draft', 'customer', 'change', 'approved', 'released', 'surrendered', 'manifests']
 
 export function BlManifestPage() {
   const admin = useIsAdminView()
@@ -38,8 +43,9 @@ export function BlManifestPage() {
   const [error, setError] = useState<string | null>(null)
   const [changes, setChanges] = useState<BlChange[]>([])
   const [gate, setGate] = useState<Record<string, string | null>>({})
-  const [tab, setTab] = useState<Tab>('draft')
-  const [q, setQ] = useState('')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<Tab>(useInTab() ? 'sub' : 'tab', 'draft', (v) => (TABS as string[]).includes(v))
+  const [q, setQ] = useBackState('kl-bl.q', '')
   const [pick, setPick] = useState<string | null>(null)
   const [draftOpen, setDraftOpen] = useState(false)
 
@@ -49,7 +55,7 @@ export function BlManifestPage() {
     // The Release column: ask the server once per booking with an approved HBL
     const ids = [...new Set(b.bls.filter((x) => x.role === 'House' && x.status === 'Issued').map((x) => x.bookingId))]
     const out: Record<string, string | null> = {}
-    await Promise.all(ids.map(async (id) => { const r = await klRpc('kl_release_problem', { p_booking: id }); out[id] = r.missing ? 'not on' : (r.data as string | null) }))
+    await Promise.all(ids.map(async (id) => { const r = await klRpc('kl_release_problem', { p_booking: id }); out[id] = r.missing || r.error ? 'unknown' : (r.data as string | null) }))
     setGate(out)
   }, [])
   useEffect(() => { void load() }, [load])
@@ -73,9 +79,11 @@ export function BlManifestPage() {
     }
     return [...m.entries()].map(([k, list]) => ({ key: k, vessel: k.split('|')[0], pod: k.split('|')[1], eta: list[0].eta, bls: list }))
   }, [house])
+  // Badge on Surrendered: telex release BLs issued or released (Originals collected back show inside the tracker)
+  const surrenderedCount = useMemo(() => house.filter((b) => b.blType === 'Surrender' && (b.status === 'Issued' || b.status === 'Released')).length, [house])
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return staged.filter((x) => x.stage === tab && (!s || [x.b.blNumber ?? '', x.b.bookingRef, x.b.customer ?? '', x.b.vessel ?? ''].some((v) => v.toLowerCase().includes(s))))
+    return staged.filter((x) => (x.stage as string) === tab && (!s || [x.b.blNumber ?? '', x.b.bookingRef, x.b.customer ?? '', x.b.vessel ?? ''].some((v) => v.toLowerCase().includes(s))))
   }, [staged, tab, q])
 
   const release = (b: KlBl, stage: BlStage) => {
@@ -83,6 +91,8 @@ export function BlManifestPage() {
     if (stage !== 'approved') return 'Locked'
     const g = gate[b.bookingId]
     if (g === undefined) return '…'
+    // sweep 33: when the server cannot say (check not switched on, or it failed) the column says so instead of 'Waits payment'
+    if (g === 'unknown') return 'Unknown'
     return g === null ? 'Ready to release' : 'Waits payment'
   }
   const pickedChange = changes.find((c) => c.id === pick) ?? (tab === 'change' ? changes[0] : undefined) ?? null
@@ -95,10 +105,12 @@ export function BlManifestPage() {
       <PageHeader title="BL and manifest" subtitle="Every HBL is issued from Mumbai · agents ask for changes, Kinetic issues the new version"
         actions={mayEdit ? <Button onClick={() => setDraftOpen(true)}>New HBL draft</Button> : undefined} />
       <NewDraftDialog open={draftOpen} onClose={() => setDraftOpen(false)} withHbl={withHbl} />
-      <Tabs tabs={TABS.map((t) => ({ key: t, label: t === 'manifests' ? 'Manifests' : BL_STAGE_LABEL[t], badge: t === 'manifests' ? manifests.length : counts[t] ?? 0 }))} active={tab} onChange={(k) => setTab(k as Tab)} />
+      <Tabs tabs={TABS.map((t) => ({ key: t, label: t === 'manifests' ? 'Manifests' : t === 'surrendered' ? 'Surrendered' : BL_STAGE_LABEL[t], badge: t === 'manifests' ? manifests.length : t === 'surrendered' ? surrenderedCount : counts[t] ?? 0 }))} active={tab} onChange={(k) => setTab(k as Tab)} />
       {error && <p className="text-fs-body text-chip-hold-fg">{error}</p>}
 
-      {tab !== 'manifests' && (
+      {tab === 'surrendered' && <KlSurrenderTracker />}
+
+      {tab !== 'manifests' && tab !== 'surrendered' && (
         <Card className="overflow-x-auto">
           <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
             <label className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-input border border-border bg-surface px-3 py-1.5">
@@ -135,7 +147,7 @@ export function BlManifestPage() {
         </Card>
       )}
 
-      {tab !== 'manifests' && (
+      {tab !== 'manifests' && tab !== 'surrendered' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <ChangeCard change={pickedChange} bl={pickedChange ? house.find((b) => b.id === pickedChange.blId) ?? null : null} admin={admin} onDone={() => { setPick(null); void load() }} />
           {manifests[0] ? <ManifestCard m={manifests[0]} mayEdit={mayEdit} onDone={load} /> : <Card><CardHeader title="House manifest" /><p className="px-5 pb-5 text-fs-body text-text-muted">No import HBL is issued yet.</p></Card>}
@@ -160,7 +172,7 @@ function ChangeCard({ change, bl, admin, onDone }: { change: BlChange | null; bl
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   if (!change) {
-    return <Card><CardHeader title="Agent change asked" /><p className="px-5 pb-5 text-fs-body text-text-muted">No agent has asked for a change.</p></Card>
+    return <Card><CardHeader title="Change to decide" /><p className="px-5 pb-5 text-fs-body text-text-muted">No agent has asked for a change.</p></Card>
   }
   const next = (bl?.version ?? 1) + 1
   const decide = async (approve: boolean) => {
@@ -171,7 +183,7 @@ function ChangeCard({ change, bl, admin, onDone }: { change: BlChange | null; bl
   }
   return (
     <Card>
-      <CardHeader title={`Agent change asked · v${next}`} />
+      <CardHeader title={`Change to decide · becomes v${next}`} />
       <div className="px-5 pb-5 text-fs-body">
         <p className="-mt-2 mb-3 text-fs-caption text-text-muted">{change.requestedBy ?? 'Agent'} asked · {fmtDateTime(change.requestedAt)} · {bl?.blNumber ?? ''}</p>
         <div className="overflow-x-auto rounded-card border border-border">

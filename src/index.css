@@ -129,14 +129,15 @@ main h1 { font-family: var(--font-sans); letter-spacing: -0.01em; }
 .intro-logo { display: flex; height: 84px; min-width: 84px; max-width: 260px; align-items: center; justify-content: center; border-radius: 20px; background: #fff; padding: 14px; font: 800 28px var(--font-display, inherit); color: #0B1220; opacity: 0; transform: scale(.5); }
 .intro-logo img { max-height: 100%; max-width: 100%; object-fit: contain; }
 .intro-go .intro-logo { animation: intro-zoom 560ms cubic-bezier(.2, .8, .3, 1.25) 60ms both; }
-.intro-line { height: 3px; width: 0; border-radius: 3px; }
+/* grows with scaleX, not width (stability check 20 Dec): width changes re-lay the page every frame */
+.intro-line { height: 3px; width: 180px; border-radius: 3px; transform: scaleX(0); transform-origin: left center; }
 .intro-line-rks { background: #EC3501; }
 .intro-line-kl { background: #10B981; }
 .intro-go .intro-line { animation: intro-sweep 420ms ease-out 480ms both; }
 .intro-name { margin: 0; font: 700 15px/1 var(--font-display, inherit); letter-spacing: .18em; color: #E2E8F0; opacity: 0; }
 .intro-go .intro-name { animation: intro-fade-in 300ms ease-out 700ms both; }
 @keyframes intro-zoom { 0% { opacity: 0; transform: scale(.5) } 70% { opacity: 1; transform: scale(1.08) } 100% { opacity: 1; transform: scale(1) } }
-@keyframes intro-sweep { from { width: 0 } to { width: 180px } }
+@keyframes intro-sweep { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 @keyframes intro-fade-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
 @keyframes intro-out { 0%, 82% { opacity: 1 } 100% { opacity: 0 } }
 
@@ -167,28 +168,7 @@ main h1 { font-family: var(--font-sans); letter-spacing: -0.01em; }
 @keyframes intro-kl-core { 0%, 16% { opacity: 0; transform: scale(.6) } 30% { opacity: 1; transform: scale(1.04) } 78% { opacity: 1; transform: scale(1) } 100% { opacity: 0; transform: scale(1.12) } }
 @keyframes intro-kl-out { 0%, 84% { opacity: 1 } 100% { opacity: 0 } }
 
-/* RKS Global Logistics: Dual Ember Ribbon Trace & Pillar Flash (2.1 s) */
-.intro-rks { background: #050810; }
-.intro-rks.intro-go { animation: intro-rks-out 2100ms linear both; }
-.intro-rks-stage { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.intro-rks-svg { position: absolute; width: 560px; height: 320px; overflow: visible; pointer-events: none; }
-.intro-rks-path { stroke-dasharray: 460; stroke-dashoffset: 460; }
-.intro-rks.intro-go .intro-rks-path-o { animation: intro-rks-trace 950ms cubic-bezier(.25, .9, .3, 1) 0ms forwards; }
-.intro-rks.intro-go .intro-rks-path-t { animation: intro-rks-trace 950ms cubic-bezier(.25, .9, .3, 1) 60ms forwards; }
-.intro-rks-pillar { position: absolute; width: 3px; height: 280px; background: linear-gradient(180deg, transparent, #EC3501 35%, #FFFFFF 50%, #0A3FB4 65%, transparent); opacity: 0; filter: blur(.5px); pointer-events: none; }
-.intro-rks.intro-go .intro-rks-pillar { animation: intro-rks-pillar 2100ms ease-out both; }
-.intro-rks-core { position: relative; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 12px; opacity: 0; }
-.intro-rks.intro-go .intro-rks-core { animation: intro-rks-core 2100ms ease both; }
-.intro-rks-name { margin: 0; font-family: var(--font-display, 'Inter', sans-serif); font-size: 30px; font-weight: 900; line-height: 1; letter-spacing: .22em; color: #FFFFFF; }
-.intro-rks-name span { color: #EC3501; }
-/* Final decisions (Shell): the original RKS logo on a white tile, never recoloured */
-.intro-rks-logo { display: flex; height: 76px; max-width: 300px; align-items: center; justify-content: center; border-radius: 16px; background: #FFFFFF; padding: 12px 18px; }
-.intro-rks-logo img { max-height: 100%; max-width: 100%; object-fit: contain; }
-.intro-rks-line { width: 190px; height: 3px; border-radius: 99px; background: linear-gradient(90deg, #0A3FB4, #EC3501); }
-@keyframes intro-rks-trace { 0% { stroke-dashoffset: 460; opacity: .2 } 60% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: -380; opacity: 0 } }
-@keyframes intro-rks-pillar { 0%, 22% { opacity: 0; transform: scaleY(.1) } 34% { opacity: .95; transform: scaleY(1.1) } 65% { opacity: 0; transform: scaleY(1.3) } 100% { opacity: 0 } }
-@keyframes intro-rks-core { 0%, 26% { opacity: 0; transform: scale(.7) } 42%, 80% { opacity: 1; transform: scale(1) } 100% { opacity: 0; transform: scale(1.12) } }
-@keyframes intro-rks-out { 0%, 84% { opacity: 1 } 100% { opacity: 0 } }
+/* RKS Global Logistics: its intro is now the company veil (styles/company-handoff.css, Siddharth 20 Dec); Fedrex uses it too */
 @media (prefers-reduced-motion: reduce) { .intro-screen { display: none; } }
 
 /* Page description line (under each page title): smaller and quiet */
@@ -223,16 +203,24 @@ html[data-company='rks'] .bg-primary { color: var(--primary-ink); }
 @media (max-width: 767px) {
   html[data-company='rks'] main { overflow-x: hidden; max-width: 100vw; }
   html[data-company='rks'] main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  /* mobile pass 20 Dec: a table whose box already scrolls (overflow-x-auto wrapper, or a fit-list with its sticky header) stays a real
+     table, so it fills its card and its header stays put */
+  html[data-company='rks'] main :is(.overflow-x-auto, .overflow-auto, .sd-fit-list) > table { display: table; overflow: visible; }
 }
 
 /* E1.14 mobile: bookings, lifecycle ticking, approvals and document view work with a thumb. Bigger tap targets, dialogs fit the screen, rows wrap. */
 @media (max-width: 767px) {
   html[data-company='rks'] main button, html[data-company='rks'] main [role='button'], html[data-company='rks'] main select, html[data-company='rks'] main input:not([type='checkbox']):not([type='radio']) { min-height: 44px; }
   html[data-company='rks'] main input[type='checkbox'] { width: 22px; height: 22px; }
-  html[data-company='rks'] [role='dialog'] > div { max-height: 92vh; overflow-y: auto; width: 100%; }
+  html[data-company='rks'] [role='dialog'] > div:not(.absolute.inset-0) { max-height: 92dvh; overflow-y: auto; width: 100%; }
   html[data-company='rks'] main ol > li, html[data-company='rks'] main ul > li { flex-wrap: wrap; }
-  html[data-company='rks'] main .grid { grid-template-columns: minmax(0, 1fr); }
-  html[data-company='rks'] main .grid.grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-company='rks'] main .grid:not(.keep-grid) { grid-template-columns: minmax(0, 1fr); }
+  html[data-company='rks'] main .grid.grid-cols-2:not(.keep-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* mobile pass 20 Dec: a grid that must keep its columns on a phone (calendar weeks, step bars, small counts) opts out with keep-grid.
+     Test fix 20 Dec: it used to be `grid-template-columns: revert-layer`, which with Tailwind 3 (no cascade layers) reverts to the
+     browser default `none`, so every keep-grid fell to one column; the rules above now simply skip it and its own grid-cols-* applies. */
+  /* buttons and fields inside a table row or a segmented toggle stay compact (44px made rows very tall) */
+  html[data-company='rks'] main :is(table, [role='tablist'], [role='radiogroup'], .seg) :is(button, [role='button'], select, input:not([type='checkbox']):not([type='radio'])) { min-height: 36px; }
   html[data-company='rks'] main h1 { font-size: 1.4rem; }
   html[data-company='rks'] main iframe, html[data-company='rks'] main img { max-width: 100%; height: auto; }
 }
@@ -245,9 +233,12 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   html[data-company='rks'] :is(.text-xs, .text-\[10px\], .text-\[11px\], .text-\[12px\]) { font-size: 13px; }
   html[data-company='rks'] :is(input, select, textarea) { font-size: 16px; }
   html[data-company='rks'] header :is(button, [role='button'], a) { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  /* ...but the rows of a menu that opens from the bar stay one under the other, starting at the left (22 Dec: they ran side by side) */
+  html[data-company='rks'] header :is([role='menu'], [role='listbox']) :is(button, a) { display: flex; justify-content: flex-start; }
   /* the first data column stays put; when the first cell is only a tick box, the second one does */
   html[data-company='rks'] main table :is(th, td):first-child:not(:has(input[type='checkbox'])),
   html[data-company='rks'] main table :is(th, td):first-child:has(input[type='checkbox']) + :is(th, td) { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+  html[data-company='rks'] main table th:first-child { background: var(--surface-head, var(--surface)); }
 }
 
 /* ── Login glass card (AuthShell). Solid colour first; glass only where backdrop-filter works. ── */
@@ -432,6 +423,8 @@ html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
 
 /* P3 screen-fit: a long list scrolls inside its own area under a fixed header, so the page itself does not scroll for it. */
 .sd-fit-list { max-height: calc(100vh - 340px); min-height: 12rem; overflow: auto; }
+/* mobile pass 20 Dec: on a phone the list is part of the page (a 300px box inside a scrolling page was hard to use) */
+@media (max-width: 767px) { .sd-fit-list { max-height: none !important; } }
 .sd-fit-list thead th { position: sticky; top: 0; z-index: 20; background: var(--surface); }
 @media (max-height: 800px) { .sd-fit-list { max-height: calc(100vh - 300px); } }
 
@@ -449,21 +442,40 @@ html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
    other amount on the same line is bold in its own colour. One set of classes so every page matches:
    amt-sell  Sell (green)                amt-buy    Buy / cost / vendor bills (amber)
    amt-line  Payable to line (blue)      amt-rebate Rebate from agent (purple)
+   amt-incentive Incentive (pink, 20 Dec, SQL 2270)
    Profit keeps profitTone (green above 0, red at 0 or below) and is made bold with amt-profit. ── */
 :root {
   --amt-sell: #067647;
   --amt-buy: #B54708;
   --amt-line: #1D4ED8;
   --amt-rebate: #7C3AED;
+  --amt-incentive: #C11574;
 }
 .dark {
   --amt-sell: #6CE9A6;
   --amt-buy: #FDB45C;
   --amt-line: #8AB4FF;
   --amt-rebate: #C9B2FF;
+  --amt-incentive: #FAA7E0;
 }
-.amt-sell, .amt-buy, .amt-line, .amt-rebate, .amt-profit { font-weight: 700 !important; }
+.amt-sell, .amt-buy, .amt-line, .amt-rebate, .amt-incentive, .amt-profit { font-weight: 700 !important; }
 .amt-sell { color: var(--amt-sell) !important; }
 .amt-buy { color: var(--amt-buy) !important; }
 .amt-line { color: var(--amt-line) !important; }
 .amt-rebate { color: var(--amt-rebate) !important; }
+.amt-incentive { color: var(--amt-incentive) !important; }
+
+/* RKS pop-ups and side panels: no dimmed or hazy backdrop behind them and no soft glow around them. A plain border and a slim shadow mark the edge. */
+html:is([data-tenant='rks'],[data-tenant='kinetic']) :is(.fixed.inset-0, .fixed.inset-0 > .absolute.inset-0):is(.bg-black\/30, .bg-black\/40, .bg-black\/50, .bg-black\/60) { background-color: transparent !important; backdrop-filter: none !important; }
+html:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: 0 2px 8px rgba(11, 23, 38, 0.10) !important; }
+html:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 > :is(.rounded-card, .rounded-xl, .rounded-2xl, aside):not(.absolute.inset-0),
+html:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 > .relative { border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(11, 23, 38, 0.10); }
+/* 19 Dec (Ameya): the Paid sidebar has no glow at all, only a plain line on its left edge. !important because the general rule above is more specific. */
+html:is([data-tenant='rks'],[data-tenant='kinetic']) [data-testid='rks-paid-sidebar'] > aside { border-width: 0 0 0 1px !important; box-shadow: none !important; }
+html.dark:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl, .rounded-card, aside, .relative) { box-shadow: none !important; }
+
+/* Test fix 20 Dec: the "Report a problem" button sat on top of the Save bar's Save button (Settings > Company and every page with a
+   Save bar). While a Save bar is on the page the button moves up, clear of it. A phone already keeps it higher (max-md:bottom-24). */
+@media (min-width: 768px) {
+  body:has([data-save-bar]) [data-testid='report-problem-fab'] { bottom: 4.75rem; }
+}

@@ -9,7 +9,7 @@
  * containerAgreement() says, per container, whether the HBL and MBL agree, which is what fills Container info by itself.
  */
 import type { BlContainer, BlField, BlRead } from './blParse'
-import { blNumbers, weightNum } from './blParse.ts'
+import { blNumbers, containersAnywhere, weightNum } from './blParse.ts'
 
 export type RowStatus = 'match' | 'differs' | 'could not read' | 'not on booking'
 export interface CompareRow { key: string; label: string; bl: string | null; other: string | null; status: RowStatus }
@@ -49,6 +49,29 @@ export const DEFAULT_RULES: BlRule[] = [
   { label: 'Seal numbers match Container info', kind: 'seals_match', applies_to: 'both', booking_type: 'any', field: null, value: null, active: true, sort: 70 },
   { label: 'HBL and MBL agree (vessel, ports, containers, seals, packages, weights)', kind: 'hbl_mbl_agree', applies_to: 'both', booking_type: 'any', field: null, value: null, active: true, sort: 80 },
   { label: 'RKS Global Logistics is the consignee on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'consignee', value: 'RKS GLOBAL', active: true, sort: 90 },
+]
+
+/**
+ * Sweep 18 Dec: the default rules name RKS Global as the agent and consignee. Another company (Kinetic, Fedrex) with no
+ * rules of its own would have every BL fail those three; it gets the rules that name no company until it adds its own.
+ */
+export function defaultRulesFor(kind: string | null | undefined): BlRule[] {
+  if (kind === 'rks') return DEFAULT_RULES
+  const plain = DEFAULT_RULES.filter((r) => !(r.kind === 'party_contains' && r.value === 'RKS GLOBAL'))
+  return kind === 'kinetic' ? [...plain, ...KINETIC_NAME_RULES].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)) : plain
+}
+
+/**
+ * 18 Dec tidy-up (Kinetic only): the same company-name rules RKS has, naming Kinetic. The three RKS ones have a Kinetic twin and are on;
+ * Kinetic as shipper on export MBLs and as notify party on import MBLs are listed but off, for an Admin to switch on in Settings once
+ * Kinetic's own BLs show they always hold. Used only when Kinetic has no rules of its own in bl_check_rules.
+ */
+export const KINETIC_NAME_RULES: BlRule[] = [
+  { label: 'Kinetic is the delivery agent on import HBLs', kind: 'party_contains', applies_to: 'HBL', booking_type: 'Import', field: 'delivery_agent', value: 'KINETIC', active: true, sort: 10 },
+  { label: 'Kinetic is the origin agent on export HBLs', kind: 'party_contains', applies_to: 'HBL', booking_type: 'Export', field: 'origin_agent', value: 'KINETIC', active: true, sort: 20 },
+  { label: 'Kinetic is the consignee on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'consignee', value: 'KINETIC', active: true, sort: 90 },
+  { label: 'Kinetic is the shipper on export MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Export', field: 'shipper', value: 'KINETIC', active: false, sort: 92 },
+  { label: 'Kinetic is the notify party on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'notify_party', value: 'KINETIC', active: false, sort: 94 },
 ]
 
 const STOP = /\b(M S|MS|PVT|PRIVATE|LTD|LIMITED|LLC|CO|COMPANY|THE|AND|INC|CORP|CORPORATION|PORT|OF|INDIA|LLP|GMBH|SA|BV|PTE)\b/g
@@ -120,6 +143,25 @@ export function agreedText(h: BlRead, hv: string | null | undefined, m: BlRead, 
     if (printedOn(m, hv) && !printedOn(h, mv)) return s(hv)
   }
   return s(hv) ?? s(mv)
+}
+/**
+ * 22 Dec: a voyage as OCR reads it: "I1S645R" for IS645R (a look-alike printed twice), "1S645R" or "IS64SR" (a look-alike for the
+ * letter or digit). Only look-alike slips count: IS645R and IS647E (another voyage) still differ.
+ */
+export function sameVoyage(a: unknown, b: unknown): boolean {
+  const A = tight(a); const B = tight(b)
+  if (!A || !B) return false
+  if (A === B) return true
+  const look = (c: string) => ({ '0': 'O', Q: 'O', D: 'O', '1': 'I', L: 'I', '5': 'S', '8': 'B', '2': 'Z', '6': 'G' } as Record<string, string>)[c] ?? c
+  const f = (v: string) => [...v].map(look).join('')
+  if (f(A) === f(B)) return true
+  if (Math.abs(A.length - B.length) !== 1 || Math.min(A.length, B.length) < 4) return false
+  const [lo, sh] = A.length > B.length ? [A, B] : [B, A]
+  for (let i = 0; i < lo.length; i++) {
+    const nb = (i > 0 && look(lo[i - 1]) === look(lo[i])) || (i + 1 < lo.length && look(lo[i + 1]) === look(lo[i]))
+    if (nb && f(lo.slice(0, i) + lo.slice(i + 1)) === f(sh)) return true
+  }
+  return false
 }
 /** A port name: the first word that names the place ("NHAVA SHEVA, INDIA" and "Nhava Sheva (INNSA)"), or the UN code. */
 export function samePort(a: unknown, b: unknown): boolean {
@@ -198,7 +240,7 @@ export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: Booking
       row('notify_party', 'Notify party', read.notify_party, b.notifyParty, (x, y) => sameParty(x, y) || (/SAME AS CONSIGNEE/i.test(String(x)) && (/SAME AS CONSIGNEE/i.test(String(y)) || sameParty(y, b.consignee) || sameParty(read.consignee, y))) || (/SAME AS CONSIGNEE/i.test(String(y)) && sameParty(x, b.consignee))),
     ] : []),
     row('vessel', 'Vessel', read.vessel, b.vessel, (x, y) => near(x, y) || printedOn(read, y, 4)),
-    row('voyage', 'Voyage', read.voyage, b.voyage, (x, y) => eqTight(x, y) || printedOn(read, y)),
+    row('voyage', 'Voyage', read.voyage, b.voyage, (x, y) => eqTight(x, y) || sameVoyage(x, y) || printedOn(read, y)),
     row('pol', 'POL', read.pol ?? portOnBl(read, b.pol), b.pol, samePort),
     row('pod', 'POD', read.pod ?? portOnBl(read, b.pod), b.pod, samePort),
     row('fpod', 'FPOD', read.fpod, b.fpod, samePort),
@@ -227,7 +269,7 @@ export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: Booking
 export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
   const rows: CompareRow[] = [
     row('vessel', 'Vessel', h.vessel, m.vessel, (x, y) => near(x, y) || printedOn(h, y, 4) || printedOn(m, x, 4)),
-    row('voyage', 'Voyage', h.voyage, m.voyage, (x, y) => eqTight(x, y) || printedOn(h, y) || printedOn(m, x)),
+    row('voyage', 'Voyage', h.voyage, m.voyage, (x, y) => eqTight(x, y) || sameVoyage(x, y) || printedOn(h, y) || printedOn(m, x)),
     row('pol', 'POL', h.pol ?? portOnBl(h, m.pol), m.pol ?? portOnBl(m, h.pol), samePort),
     row('pod', 'POD', h.pod ?? portOnBl(h, m.pod), m.pod ?? portOnBl(m, h.pod), samePort),
     row('packages', 'Packages', h.packages, m.packages, eqNum),
@@ -237,6 +279,35 @@ export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
   if (hn.length || mn.length) rows.push({ key: 'containers', label: 'Containers', bl: hn.join(', ') || null, other: mn.join(', ') || null,
     status: !hn.length || !mn.length ? 'could not read' : hn.length === mn.length && hn.every((n) => mn.includes(n)) ? 'match' : 'differs' })
   for (const a of containerAgreement(h, m)) if (a.diffs.length) rows.push({ key: `c:${a.no}`, label: a.no, bl: a.diffs.map((d) => `${d.field} ${d.hbl ?? '-'}`).join(', '), other: a.diffs.map((d) => `${d.field} ${d.mbl ?? '-'}`).join(', '), status: 'differs' })
+  return rows
+}
+
+/**
+ * 19 Dec (Ameya: "when we have SI draft, thaat means only HBL will be uploaded, so check the HBL agaisnt the SI draft"): a booking with an SI
+ * and no MBL has its HBL checked against the SI: shipper, consignee, notify party, containers (any valid number printed anywhere on either),
+ * each container's seal, packages and weights where both print them, and the total packages and weights.
+ */
+export function compareHblSi(h: BlRead, si: BlRead): CompareRow[] {
+  const party = (x: unknown, y: unknown) => sameParty(x, y) || (/SAME AS CONSIGNEE/i.test(String(x)) && /SAME AS CONSIGNEE/i.test(String(y)))
+  const rows: CompareRow[] = [
+    row('shipper', 'Shipper', h.shipper, si.shipper, party),
+    row('consignee', 'Consignee', h.consignee, si.consignee, party),
+    row('notify_party', 'Notify party', h.notify_party, si.notify_party, (x, y) => party(x, y)
+      || (/SAME AS CONSIGNEE/i.test(String(x)) && sameParty(y, h.consignee ?? si.consignee)) || (/SAME AS CONSIGNEE/i.test(String(y)) && sameParty(x, si.consignee ?? h.consignee))),
+    row('packages', 'Packages', h.packages, si.packages, eqNum),
+    row('gross_weight_kg', 'Gross kg', h.gross_weight_kg, si.gross_weight_kg, (x, y) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(si, x)),
+    row('net_weight_kg', 'Net kg', h.net_weight_kg, si.net_weight_kg, (x, y) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(si, x)),
+  ]
+  const hn = containersAnywhere(h); const sn = containersAnywhere(si)
+  if (hn.length || sn.length) {
+    const onlyH = hn.filter((n) => !sn.includes(n)); const onlyS = sn.filter((n) => !hn.includes(n))
+    rows.push({ key: 'containers', label: 'Containers', bl: hn.join(', ') || null, other: sn.join(', ') || null,
+      status: !hn.length || !sn.length ? 'could not read' : !onlyH.length && !onlyS.length ? 'match' : 'differs' })
+  }
+  for (const a of containerAgreement(h, si)) {
+    const d = a.diffs.filter((x) => x.field !== 'on the BL' && x.field !== 'type')
+    if (d.length) rows.push({ key: `c:${a.no}`, label: a.no, bl: d.map((x) => `${x.field} ${x.hbl ?? '-'}`).join(', '), other: d.map((x) => `${x.field} ${x.mbl ?? '-'}`).join(', '), status: 'differs' })
+  }
   return rows
 }
 

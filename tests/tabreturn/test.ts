@@ -1,5 +1,6 @@
 import { useAuthStore, guardCompanyWall } from '../../src/store/useAuthStore'
 import { trackedFetch } from '../../src/lib/errorTracking'
+import { gateRead, startGateReads, forgetGateReads } from '../../src/lib/gateReads'
 import { fire, mkSession, calls, db } from './fakeSupabase'
 const tick = () => new Promise((r) => setTimeout(r, 30))
 const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1 }
@@ -9,6 +10,16 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m)
   await tick(); await tick()
   let st = useAuthStore.getState()
   ok(!!st.profile && st.activeCompanyId === 'T1' && st.companies.length === 2, 'signed in, RKS open')
+  // Opening (Siddharth, 23 Dec, speed): asked twice at once, each list is read once
+  const n = (k: string) => calls.filter((c) => c === k).length
+  ok(n('memberships') === 2 && n('tenants') === 1, `opening reads each company list once: memberships ${n('memberships')} (roles, simple view), tenants ${n('tenants')}`)
+  ok(n('rpc:login_otp_needed') === 1 && n('rpc:otp_needed') === 1, 'both sign-in checks are asked while the companies load')
+  ok(n('rpc:data_use_needed') === 0, 'www: the data-use rule waits until the company is known')
+  // each gate still gets an answer from the server, and an early answer is used once and only for the same person
+  await gateRead('otp_needed', 'U1'); ok(n('rpc:otp_needed') === 1, 'the gate uses the answer already asked for')
+  await gateRead('otp_needed', 'U1'); ok(n('rpc:otp_needed') === 2, 'a second look asks the server again')
+  forgetGateReads(); startGateReads('U1', true); const early = n('rpc:data_use_needed')
+  await gateRead('data_use_needed', 'U2'); ok(n('rpc:data_use_needed') === early + 1, "one person's answer is never used for another")
   const before = { session: st.session, profile: st.profile, companies: st.companies }
   let renders = 0; useAuthStore.subscribe(() => renders++)
   // Tab shown again: Supabase re-announces SIGNED_IN with an equal but new session object

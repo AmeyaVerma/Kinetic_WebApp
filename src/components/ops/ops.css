@@ -78,3 +78,7 @@ textarea.ops-input { height: auto; padding: 8px 10px; }
 .ops-sheet-table tbody tr:nth-child(even) td { background: var(--surface-head); }
 .ops-sheet-table tbody tr:hover td { background: var(--accent-tint); }
 .ops-sheet-table tbody tr.ops-click { cursor: pointer; }
+/* test fix 20 Dec: a search box with an icon (pl-7) lost its left room to the padding above, so the text ran under the icon (Enquiries) */
+.ops-input.pl-7 { padding-left: 1.75rem; }
+/* customer sheet: a long column wraps instead of pushing Status and Remarks off the screen (24 Dec) */
+.ops-sheet-table td.ops-sheet-wrap { white-space: normal; min-width: 104px; max-width: 168px; }

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ExternalLink } from 'lucide-react'
 import { Panel, VIZ } from '../../reports/ops/Charts'
@@ -5,7 +6,11 @@ import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import { bookingDocs, bookingProfitOne, bookingsByIds, sumSplit, type BillLite, type InvoiceLite, type Money } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
-import { FeedView, FinTable, MoneyText, RuleNote, splitLabel, useFeed } from './ui'
+import { FeedView, FinTable, MoneyText, RuleNote, fmtInr, splitLabel, useFeed } from './ui'
+import { supabase } from '../../../lib/supabaseClient'
+import { useZohoBooksAccess } from '../../../lib/zohoBooks'
+import { ZohoBooksCard } from '../../rks-booking/ZohoBooksCard'
+import { docStatusLabel, matchLabel, type BooksDoc } from './zohoBooksText'
 
 /** The bookings behind a total (opened from any total or chart in Finance). */
 export function BookingsBehind() {
@@ -63,14 +68,14 @@ export function BookingMoney() {
               </div>
               {booking?.ref && <Link to={`/freight/${encodeURIComponent(booking.ref)}?tab=invoicing`} className="ml-auto inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-accent hover:bg-surface-head">Open booking <ExternalLink size={12} /></Link>}
             </div>
-            <Panel title="Profit: estimated against actual" note="Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts only bills matched in Zoho.">
+            <Panel title="Profit: estimated against actual" note="Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts bills matched in Zoho and the Zoho bills that name this booking in their Order Number.">
               <FeedView feed={profit}>
                 {(p) => (!p ? <p className="px-1 py-2 text-[12px] text-text-muted">The profit engine has no line for this booking yet.</p> : (
                   <div className="space-y-2">
                     <p className="text-[12px] text-text-muted">Profit month {monthShort(p.profitMonth)} · Customer {p.customer}{p.unmatchedBills ? ` · ${p.unmatchedBills} bill(s) not yet matched in Zoho, left out of cost` : ''}</p>
                     <div className="grid gap-2 sm:grid-cols-3">
                       <Figure label="Estimated revenue" m={p.estimated.revenue} color={VIZ[0]} />
-                      <Figure label="Estimated cost" m={p.estimated.cost} color={VIZ[1]} />
+                      <Figure label="Estimated cost (buy + incentive)" m={p.estimated.cost} color={VIZ[1]} />
                       <Figure label="Estimated GP" m={p.estimated.gp} color={VIZ[2]} profit />
                       <Figure label="Actual revenue" m={p.actual?.revenue} color={VIZ[0]} />
                       <Figure label="Actual cost" m={p.actual?.cost} color={VIZ[1]} />
@@ -84,6 +89,10 @@ export function BookingMoney() {
               </FeedView>
             </Panel>
             <DocTables invoices={invoices} bills={bills} />
+            {/* card review (20 Dec): the Zoho sales and purchases card moved here from the booking page (Zoho only on Finance) */}
+            <ZohoBooksOnFinance id={id} />
+            <ZohoBillsOfBooking id={id} />
+            <BankOfBooking id={id} />
           </div>
         )}
       </FeedView>
@@ -118,5 +127,72 @@ function DocTables({ invoices, bills }: { invoices: InvoiceLite[]; bills: BillLi
           { key: 'zoho', label: 'Matched in Zoho', value: (b) => (b.zohoBillNo ? `${b.zohoBillNo} (${b.zohoStatus || 'no status'})` : 'Not yet') },
         ]} />
     </div>
+  )
+}
+
+/**
+ * 1960 (19 Dec, Ameya): the purchase bills entered straight in Zoho that name this booking (booking no., HBL or MBL in their Order
+ * Number) or that someone linked to it. They are part of this booking's actual cost above. Admins and Sudarshan only (SQL 1950).
+ */
+/** Drawn only for an Admin or a listed Zoho viewer (the server refuses everyone else too). */
+function ZohoBooksOnFinance({ id }: { id: string }) {
+  const { show } = useZohoBooksAccess()
+  return show && id ? <ZohoBooksCard ffId={id} /> : null
+}
+
+function ZohoBillsOfBooking({ id }: { id: string }) {
+  const { show } = useZohoBooksAccess()
+  const [rows, setRows] = useState<BooksDoc[] | null>(null)
+  useEffect(() => {
+    if (!show || !id) return
+    void supabase.rpc('zoho_books_for_booking', { p_ff: id }).then(({ data, error }) => {
+      setRows(error ? [] : ((data as { docs?: BooksDoc[] } | null)?.docs ?? []).filter((d) => d.kind === 'bill'))
+    })
+  }, [show, id])
+  if (!show || !rows) return null
+  const counted = rows.filter((r) => r.counts && r.match_on !== 'ERP')
+  return (
+    <FinTable title="Purchase bills from Zoho" subtitle={['Matched by the Order Number (booking no., HBL or MBL) or linked by hand. Before tax.']} rows={rows}
+      initialSort={{ col: 'date', desc: true }} empty="No Zoho bill names this booking yet."
+      total={{ no: 'Counted in cost', inr: fmtInr(counted.reduce((t, r) => t + r.inr, 0)) }}
+      cols={[
+        { key: 'no', label: 'Bill', value: (r) => r.number },
+        { key: 'vendor', label: 'Vendor', value: (r) => r.party },
+        { key: 'date', label: 'Bill date', value: (r) => r.date ?? '' },
+        { key: 'order', label: 'Order Number', value: (r) => r.reference },
+        { key: 'amount', label: 'Amount', num: true, value: (r) => r.sub_total ?? r.total, render: (r) => amountIn(r.currency, r.sub_total ?? r.total, 0) },
+        { key: 'inr', label: 'In INR', num: true, value: (r) => r.inr, render: (r) => fmtInr(r.inr) },
+        { key: 'status', label: 'Status', value: (r) => docStatusLabel(r.status) },
+        { key: 'how', label: 'Matched', value: (r) => (r.counts ? matchLabel(r) : `${matchLabel(r)} (not counted)`) },
+      ]} />
+  )
+}
+
+/**
+ * 2010 (19 Dec, Ameya): the bank lines matched to this booking or its invoices (money in and out), for people who can see bank lines.
+ * They show what was paid; profit above does not change (it counts the invoices and bills).
+ */
+interface BankRow { id: string; kind: 'receipt' | 'booking' | 'bill'; direction: 'in' | 'out'; amount: number; doc_no: string | null; party: string | null; date: string; payee: string; reference: string; note: string | null; by: string | null }
+function BankOfBooking({ id }: { id: string }) {
+  const [rows, setRows] = useState<BankRow[] | null>(null)
+  useEffect(() => {
+    if (!id) return
+    void supabase.rpc('bank_links_for_booking', { p_booking: id }).then(({ data, error }) => setRows(error || data == null ? null : (data as BankRow[])))
+  }, [id])
+  if (!rows) return null
+  const net = rows.reduce((t, r) => t + (r.direction === 'in' ? 1 : -1) * Number(r.amount), 0)
+  return (
+    <FinTable title="Bank lines matched to this booking" subtitle={['From the live bank feed. Shows what was paid; profit does not change.']} rows={rows}
+      initialSort={{ col: 'date', desc: true }} empty="No bank line is matched to this booking yet."
+      total={{ date: 'Net in', amount: fmtInr(net) }}
+      cols={[
+        { key: 'date', label: 'Date', value: (r) => r.date },
+        { key: 'dir', label: 'In / out', value: (r) => (r.direction === 'in' ? 'In' : 'Out') },
+        { key: 'what', label: 'Matched to', value: (r) => (r.kind === 'receipt' ? `Payment on ${r.doc_no ?? ''}` : r.kind === 'bill' ? `Bill ${r.doc_no ?? ''}` : (r.note || 'Booking')) },
+        { key: 'payee', label: 'Payee', value: (r) => r.payee || r.party || '' },
+        { key: 'ref', label: 'Reference', value: (r) => r.reference },
+        { key: 'amount', label: 'Amount', num: true, value: (r) => (r.direction === 'in' ? 1 : -1) * Number(r.amount), render: (r) => fmtInr((r.direction === 'in' ? 1 : -1) * Number(r.amount)) },
+        { key: 'by', label: 'Matched by', value: (r) => r.by ?? '' },
+      ]} />
   )
 }

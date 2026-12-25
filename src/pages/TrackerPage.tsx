@@ -16,6 +16,7 @@ import { SavedFilters } from '../components/list/SavedFilters'
 import { useLineTracking } from '../lib/lineTracking'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { ColumnChooser } from '../components/list/ColumnChooser'
+import { useBackState } from '../lib/backState'
 
 /**
  * Tracker (REQ-148, 149, 047): every live booking (Kinetic) or shipment (RKS)
@@ -131,7 +132,7 @@ function TrackerToBookings() {
 
 function LegacyTrackerPage() {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
-  const [type, setType] = useState<'NVOCC' | 'Freight forwarding'>('NVOCC')
+  const [type, setType] = useBackState<'NVOCC' | 'Freight forwarding'>('tracker.type', 'NVOCC')
   if (/rks/i.test(company?.name ?? '')) return <TrackerInner />
   return (
     <div className="space-y-4">
@@ -156,10 +157,10 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road'] : ['Export', 'Import']
   // RKS stages are the lifecycle steps themselves (Export and Import lists), loaded from the step master.
   const [rksSteps, setRksSteps] = useState<{ direction: string; mode: string | null; seq: number; name: string; code?: string | null }[]>([])
-  const [group, setGroup] = useState<Group | ''>('')
+  const [group, setGroup] = useBackState<Group | ''>('tracker.group', '')
   const [tracking, setTracking] = useState<string | null>(null)
   // F5 (K15): the stage chips follow the direction chosen, and near-duplicate names show once.
-  const [dir, setDir] = useState<'' | 'Export' | 'Import'>('')
+  const [dir, setDir] = useBackState<'' | 'Export' | 'Import'>('tracker.dir', '')
   useEffect(() => {
     if (!isRks) return
     void supabase.from('lifecycle_steps').select('direction, mode, seq, name, code').eq('active', true).order('direction').order('seq').then(({ data }) => {
@@ -199,9 +200,9 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const allKeys = COLUMNS.map((c) => c.key)
   const [visible, setVisible] = useSavedColumns(screen, allKeys, allKeys.filter((k) => !['cargo', 'last', 'carrier', 'owner'].includes(k))) // SF: the columns that fit at 1366 show first, the rest sit behind Columns
 
-  const [f, setF] = useState<Filter>(EMPTY)
-  const [applied, setApplied] = useState<Filter>(EMPTY)
-  const [page, setPage] = useState(0)
+  const [f, setF] = useBackState<Filter>('tracker.f', EMPTY)
+  const [applied, setApplied] = useBackState<Filter>('tracker.applied', EMPTY)
+  const [page, setPage] = useBackState('tracker.page', 0)
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [counts, setCounts] = useState<Record<string, number>>({})
@@ -217,13 +218,15 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
 
   // Search and filters apply a moment after typing stops.
+  // (Back brings the search back already applied, on the page it was on: nothing to re-apply then)
   useEffect(() => {
+    if (JSON.stringify(f) === JSON.stringify(applied)) return
     const t = window.setTimeout(() => {
       setApplied(f)
       setPage(0)
     }, 250)
     return () => window.clearTimeout(t)
-  }, [f])
+  }, [f]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const build = useCallback((q: any, flt: Filter, withStages: boolean) => {

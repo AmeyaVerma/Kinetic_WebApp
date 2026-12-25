@@ -1,12 +1,42 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, Mail } from 'lucide-react'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
-import { markSignedIn } from '../lib/authTransition'
+import { clearSignedIn, markSignedIn } from '../lib/authTransition'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
-import { setStayIn, stayIn } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
+import { brandedLoginKind } from '../lib/companyAddress'
 import { isAgentLoginPath, isNotRecognised, pickerUrl } from '../lib/portalHost'
+import { loginKind } from '../lib/loginBrand'
+import { reducedMotion } from '../components/ui/motion'
+
+/**
+ * RKS animation 60: after a successful sign-in the Sign in button shows a tick that draws itself, for a moment, while the app opens.
+ * The sign-in is not held back at all: a copy of the button is laid over the page for ~450 ms and fades away (the page under it moves on
+ * as before, so the globe and the login-out fade are untouched). RKS sign-in page only; nothing under reduce motion.
+ */
+function signedInTick(btn: HTMLButtonElement | null) {
+  if (!btn || !btn.isConnected || loginKind() !== 'rks' || reducedMotion() || typeof btn.animate !== 'function') return
+  const r = btn.getBoundingClientRect()
+  const ghost = btn.cloneNode(false) as HTMLElement
+  ghost.removeAttribute('type')
+  ghost.removeAttribute('disabled')
+  ghost.setAttribute('aria-hidden', 'true')
+  Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0', zIndex: '9999', pointerEvents: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', opacity: '1' })
+  ghost.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="30" stroke-dashoffset="30"/></svg>Signed in'
+  document.body.appendChild(ghost)
+  ghost.querySelector('path')?.animate([{ strokeDashoffset: 30 }, { strokeDashoffset: 0 }], { duration: 280, easing: 'ease-out', fill: 'forwards' })
+  ghost.animate([{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }], { duration: 450, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove()
+  window.setTimeout(() => ghost.remove(), 800)
+}
+
+/* 20 Dec (Ameya): after signing in, everyone starts on Home. The login form shows at whatever address the browser
+   was on (a sign-out or an expired session on Finance left /finance/overview there), and the app used to open that
+   page. Resetting the address to / sends staff to their landing page (LANDING, Home for most roles) and portal
+   users to their portal home. A reload while signed in still keeps the page; this runs only on a real sign-in. */
+function openHomeAfterSignIn() {
+  try { if (window.location.pathname !== '/') window.history.replaceState(null, '', '/') } catch { /* old browser: leave the address */ }
+}
 
 /**
  * Sign in. There is no public sign-up: an Admin adds people (Users & Roles, Add member) and they set their own password from the link they are sent.
@@ -15,6 +45,8 @@ import { isAgentLoginPath, isNotRecognised, pickerUrl } from '../lib/portalHost'
 type Mode = 'signin' | 'forgot'
 
 export function LoginPage() {
+  // Siddharth 20 Dec: the company chooser's code is fetched while the sign-in is open, so nothing blank sits between sign-in and the cards
+  useEffect(() => { void import('./CompanyChooserPage') }, [])
   const { signIn, sendPasswordReset } = useAuthStore()
   const [mode, setMode] = useState<Mode>('signin')
   const [who, setWho] = useState('')
@@ -23,7 +55,7 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [stay, setStay] = useState(stayIn())
+  const submitBtn = useRef<HTMLButtonElement>(null)
   // Set by the idle timeout when it ends a session, so the person is told why they are back at the sign-in screen.
   const idleNotice = useAuthStore((st) => st.authError)
 
@@ -44,10 +76,12 @@ export function LoginPage() {
     try {
       const email = await emailFor(who)
       if (mode === 'signin') {
-        setStayIn(stay)
+        // Siddharth 20 Dec "the screen goes white": the app switches screens as soon as the session arrives, which can be before signIn
+        // returns, so the flag is set first (and cleared on a failed sign-in) and the sign-in screen stays up instead of a white loader.
+        markSignedIn()
         const { error } = await signIn(email, password)
-        if (error) setError(error)
-        else markSignedIn()
+        if (error) { clearSignedIn(); setError(error) }
+        else { signedInTick(submitBtn.current); markSignedIn(); openHomeAfterSignIn() }
       } else {
         const { error } = await sendPasswordReset(email)
         if (error) setError(error)
@@ -69,6 +103,8 @@ export function LoginPage() {
   }
 
   const forgot = mode === 'forgot'
+  // Every address says "Sign in", staff and customers alike (Siddharth, 22 Dec: "we will obviously use the company login, not the customer login").
+  const own = brandedLoginKind()
   return (
     <AuthShell
       title={forgot ? 'Reset your password' : agentPage ? 'Agent sign in' : 'Sign in'}
@@ -118,15 +154,11 @@ export function LoginPage() {
         )}
         {error && <p className="mt-3 text-xs text-danger" role="alert">{error}</p>}
         {!error && idleNotice && <p className={`mt-3 text-xs ${isNotRecognised(idleNotice) ? 'text-danger' : 'text-text-muted'}`} role={isNotRecognised(idleNotice) ? 'alert' : undefined}>{idleNotice}</p>}
-        <button type="submit" disabled={busy} className={authButton}>
+        <button ref={submitBtn} type="submit" disabled={busy} className={authButton}>
           {busy ? 'Please wait…' : forgot ? 'Send reset link' : 'Sign in'}
         </button>
         {!forgot && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <label className="flex cursor-pointer items-center gap-2 text-text-muted">
-              <input type="checkbox" className="accent-[color:var(--accent)]" checked={stay} onChange={(e) => setStay(e.target.checked)} />
-              Stay signed in (7 days)
-            </label>
+          <div className="mt-4 flex justify-end text-xs">
             <button type="button" onClick={() => switchMode('forgot')} className="font-semibold text-accent hover:underline">
               Forgot password?
             </button>
@@ -145,7 +177,7 @@ export function LoginPage() {
         <p className="mt-5 text-center text-xs text-text-muted">Agent office? Sign in on the <a href="/agent/login" className="font-semibold text-accent hover:underline">agent page</a>.</p>
       )}
       {/* Portal pack 2.1: on a company address, a way back to the company cards. Never says where else an email exists. */}
-      {hostCompanyKind() && (
+      {hostCompanyKind() && !own && (
         <p className="mt-5 text-center text-xs text-text-muted" data-testid="choose-company">
           Booking with another company? <a href={pickerUrl(window.location.hostname)} className="font-semibold text-accent hover:underline">Choose company</a>
         </p>

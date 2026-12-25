@@ -1,0 +1,66 @@
+/* Phone view and the Bookings filter bar (Siddharth, 23 Dec: "fix all"). RKS, Kinetic and Fedrex. Loaded last. */
+
+/* ── Computer: Columns stays on the first row beside the filters, so the bar is one or two rows, not three ── */
+@media (min-width: 768px) {
+  html[data-tenant] .dt-bar { flex-wrap: nowrap; align-items: flex-start; }
+  html[data-tenant] .dt-bar > :first-child { flex: 1 1 0; }
+  html[data-tenant] .dt-bar [data-testid='show-pick'] { max-width: 11rem; text-overflow: ellipsis; }
+}
+
+@media (max-width: 767px) {
+  /* ── The banner: numbers and names only, in short rows, so the list shows on the first screen ── */
+  html[data-tenant] .rks-hero .bkj-right { padding: 8px 10px 10px; }
+  html[data-tenant] .rks-hero .bkj-right > .bkj-label { margin-bottom: 6px; }
+  html[data-tenant] .rks-hero .bkj-right > .bkj-label .rkc-route-note { display: none; }
+  html[data-tenant] .rks-hero .bkj .bkj-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0; }
+  html[data-tenant] .rks-hero .bkj .bkj-route:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-tenant] .rks-hero .bkj .bkj-route::before, html[data-tenant] .rks-hero .bkj .bkj-route > li::after { display: none; }
+  html[data-tenant] .rks-hero .bkj .bkj-stop { min-height: 56px; height: 100%; padding: 8px 10px; }
+  html[data-tenant] .rks-hero .bkj .bkj-stop :is(.bkj-stage, .bkj-sub, .bkj-tag) { display: none; }
+  html[data-tenant] .rks-hero .bkj .bkj-main { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin: 0; }
+  html[data-tenant] .rks-hero .bkj .bkj-route:has(> :nth-child(4)) .bkj-main { flex-direction: row; align-items: baseline; gap: 8px; }
+  html[data-tenant] .rks-hero .bkj .bkj-route:has(> :nth-child(4)) .bkj-stop { min-height: 44px; }
+  html[data-tenant][data-tenant] .rks-hero .bkj :is(.bkj-big, .bkj-row .bkj-num) { font-size: 20px; line-height: 24px; }
+  html[data-tenant] .rks-hero .bkj :is(.bkj-name, .bkj-row-label) { font-size: 12px; line-height: 16px; font-weight: 500; white-space: normal; }
+  html[data-tenant] .rks-hero .bkj .bkj-row { min-height: 0; padding: 8px 10px; }
+  /* Bookings: its fourth stop (Odex) is a count above on a phone, so three stops sit in one row */
+  html[data-tenant][data-tenant] .rks-hero .bkj.bkj-odex-on .bkj-route { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html[data-tenant][data-tenant] .rks-hero .bkj.bkj-odex-on .bkj-route .bkj-main { flex-direction: column; align-items: flex-start; gap: 0; }
+  /* a late stop has no line of its own here, so its number carries the colour */
+  html[data-tenant] .rks-hero .bkj .bkj-warn .bkj-big { color: #FFB4AE; }
+
+  /* View and Sort share a row; their words are read out, not drawn */
+  html[data-tenant] .dt-bar > :first-child:has([data-testid='show-pick']) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  html[data-tenant][data-tenant] .dt-bar > :first-child:has([data-testid='show-pick']) > label { font-size: 0; gap: 0; }
+  html[data-tenant] .dt-bar > :first-child:has([data-testid='show-pick']) > label select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+  html[data-tenant] .dt-bar > :first-child:has([data-testid='show-pick']) > :not(label) { grid-column: 1 / -1; justify-self: start; }
+  /* page buttons keep their words on one line and wrap to a second row instead */
+  html[data-tenant] .rks-hero .page-header > div:last-child, html[data-tenant] .rks-hero .page-header > div:last-child > div { flex-wrap: wrap; }
+  html[data-tenant] .rks-hero .page-header > div:last-child :is(a, button) { display: inline-flex; align-items: center; white-space: nowrap; flex-shrink: 0; min-height: 44px; }
+  /* Columns sits beside All / Import / Export while the filters are closed */
+  html[data-tenant] .dt-bar:has([data-testid='show-pick']):not(:has([data-testid='filter-row'])) > :last-child { margin-top: -48px; }
+
+  /* ── Thumb-sized buttons ── */
+  html[data-tenant][data-tenant] :is(.ops-btn, .rkc-btn, .bk-btn) { min-height: 44px; }
+  html[data-tenant][data-tenant] main :is(a, button).ops-link { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; white-space: nowrap; }
+
+  /* ── The Kinetic header on one row: a smaller logo and closer icons ── */
+  html[data-tenant='kinetic'] .rks-topnav { column-gap: 4px; }
+  html[data-tenant='kinetic'] .rks-topnav > :first-child { flex: 0 1 auto; min-width: 0; gap: 6px; }
+  html[data-tenant='kinetic'] .rks-topnav .kl-topnav-logo { height: 15px; max-width: none; }
+  html[data-tenant='kinetic'] .rks-topnav .shell-tools-left button { padding-inline: 8px; min-width: 0; }
+  html[data-tenant='kinetic'] .rks-topnav > .rks-topnav-tools { gap: 0; }
+
+  /* ── Folded Home blocks ── */
+  html[data-tenant] .sd-fold {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 16px; border-radius: 16px;
+    background: var(--cg-card); border: 1px solid var(--cg-edge); box-shadow: var(--cg-shadow); color: var(--text);
+    font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.011em;
+  }
+  html[data-tenant] .sd-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+@media (max-width: 384px) {
+  html[data-tenant='kinetic'] .rks-topnav .kl-topnav-logo { height: 13px; }
+  html[data-tenant='kinetic'] .rks-topnav .shell-tools-left button > svg:first-child { display: none; }
+}
+@media (min-width: 768px) { .sd-fold { display: none !important; } }

@@ -19,7 +19,14 @@ export interface MnrBox {
   /** SQL 1292 (18 Dec): the booking's HBL and MBL numbers (MNR search) and vessel; each container's own info for the MNR booking view. Absent before 1292. */
   hbl_no?: string | null; mbl_no?: string | null; vessel_name?: string | null; voyage_no?: string | null
   seal_no?: string | null; custom_seal_no?: string | null; gross_weight_kg?: number | string | null; packages?: string | null; return_depot?: string | null; transporter?: string | null
+  /** SQL 1612 (19 Dec, pendency report): the booking's FPOD name and port ids, and each container's FPOD in / out dates. Absent before 1612. */
+  fpod?: string | null; pod_port_id?: string | null; fpod_port_id?: string | null; fpod_in_on?: string | null; fpod_out_on?: string | null
 }
+
+/** The DO of an import booking (SQL 2940), from its Lifecycle steps "DO received" and "DO release to CHA". */
+export interface MnrDo { ff_id: string; do_received_on: string | null; do_released_on: string | null }
+/** "DO released to customer or not" (Siddharth, 23 Dec), in words. */
+export const doText = (d: MnrDo): string => (d.do_released_on ? 'Released' : d.do_received_on ? 'Not released, DO is with us' : 'Not released')
 
 /** 18 Dec (Siddharth): the MNR search finds a booking by its number, a container number, the HBL number or the MBL number. Spaces and case are ignored. */
 export function mnrMatches(b: Pick<MnrBooking, 'ref' | 'boxes' | 'head'>, query: string): boolean {
@@ -37,6 +44,7 @@ export function boxStage(b: MnrBox): Stage {
   if (b.empty_return_on) return 'Empty back'
   if (b.cfs_out_on) return 'Out of CFS'
   if (b.cfs_in_on) return 'At CFS'
+  if (b.fpod_in_on || b.fpod_out_on) return 'At FPOD' // 1612: the container reached a final place that is not the POD (an ICD)
   if (b.port_out_on) return 'Out of port'
   if (b.arrived_fpod_on) return 'At FPOD'
   if (b.port_in_on) return 'In port'
@@ -167,9 +175,17 @@ export const ALL_FILTERS: FilterDef[] = [
   { id: 'eir', label: 'EIR missing', test: (b) => b.eirMissing },
   { id: 'nobox', label: 'No containers added', test: (b) => b.noBoxes },
 ]
-/** Exports stay on the page until every box is loaded, and for a week after. Imports stay until the booking is closed. */
-export const stillOnPage = (b: MnrBooking, today: string) => b.type === 'Import' || b.noBoxes
-  || !(b.nLoaded === b.boxes.length && b.boxes.every((x) => x.loaded_on && daysBetween(x.loaded_on, today) > 7))
+/** Siddharth, 23 Dec: "show mnr only bookings once they have 5 days left for sailing till they are closed, not before". rks_mnr_boxes() leaves out
+ *  closed bookings. One already moving (sailed, or any container date in) shows whatever its ETD says; with no ETD and nothing moving it waits. */
+export const SAIL_DAYS = 5
+const moving = (b: MnrBooking) => !!(b.head.sailed_on || b.head.arrived_fpod_on) || b.boxes.some((x) => x.port_in_on || x.port_out_on || x.cfs_in_on || x.cfs_out_on
+  || x.fpod_in_on || x.fpod_out_on || x.empty_return_on || x.empty_pickup_on || x.stuffed_on || x.gate_in_on || x.loaded_on)
+export const stillOnPage = (b: MnrBooking, today: string) => moving(b) || (!!b.head.etd && daysBetween(today, b.head.etd) <= SAIL_DAYS)
+/** What the list leaves out, in words, so a booking without a sailing date is not lost. Blank when nothing is left out. */
+export function notYetText(all: MnrBooking[], today: string): string {
+  const out = all.filter((b) => !stillOnPage(b, today)), noEtd = out.filter((b) => !b.head.etd).length, later = out.length - noEtd
+  return [later ? `${later} sail${later === 1 ? 's' : ''} in more than ${SAIL_DAYS} days` : '', noEtd ? `${noEtd} ${noEtd === 1 ? 'has' : 'have'} no sailing date yet` : ''].filter(Boolean).join(', ')
+}
 
 /** The daily MNR list (M4): what needs a look today, booking by booking. Same rules as the page filters. */
 export interface DailyItem { section: string; ref: string; ffId: string; party: string; detail: string }

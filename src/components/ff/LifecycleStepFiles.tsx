@@ -1,11 +1,14 @@
 import { useRef, useState } from 'react'
 import { Download, Trash2, Upload } from 'lucide-react'
+import { askForSale } from '../finance/SaleDuePrompt'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
-import { deleteFile, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
+import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const STEP_KEY = '__step__'
+/** One freight invoice per booking from the line and one to the customer; local ones can be many (Siddharth, 23 Dec; SQL 2920 and 2960 refuse a second one). */
+const ONE_FILE = new Set(['LINE_FREIGHT_INV', 'CUST_FREIGHT_INV'])
 
 /**
  * R5e: the documents of an upload step. They are the same rows as on the Documents tab (one shared store): a file added here shows there with the
@@ -28,6 +31,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
     const e = key === STEP_KEY && stepCode ? await uploadStepFiles(ffId, stepCode, list) : await uploadFiles(ffId, key as SlotKey, list)
     setBusy('')
     if (e) setErr(e)
+    else if (key === 'LINE_LOCAL_INV' || key === 'LINE_FREIGHT_INV') { window.dispatchEvent(new Event('purchase-docs-changed')); askForSale({ ffId, kind: key === 'LINE_LOCAL_INV' ? 'local' : 'freight', files: list.length }) }
     onChanged()
   }
   const open = async (f: DocFile) => {
@@ -51,13 +55,14 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
     onChanged()
   }
   const stepFiles = stepCode ? files.filter((f) => f.slot === 'STEP_FILE' && f.status !== 'Superseded' && (f.payload as { step_code?: string } | null)?.step_code === stepCode) : []
+  // each file on its own line, by the name it was uploaded with (Siddharth, 23 Dec: every file must be visible)
   const row = (key: string, label: string, live: DocFile[], empty: string) => (
-    <div key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
-      <span className="font-medium text-body">{label}:</span>
+    <div key={key} className={`flex gap-x-2 gap-y-1 text-[11px] text-muted ${live.length > 1 ? 'flex-col items-start' : 'flex-wrap items-center'}`}>
+      <span className="font-medium text-body">{label}{live.length > 1 ? ` (${live.length} files)` : ''}:</span>
       {live.length === 0 && <span className={key === STEP_KEY ? '' : 'text-wa'}>{empty}</span>}
       {live.map((f) => (
         <span key={f.id} className="inline-flex flex-wrap items-center gap-1">
-          <button type="button" className="text-link hover:underline" onClick={() => void open(f)}>{f.file_name}</button>
+          <button type="button" className="text-link hover:underline" title={f.file_name} onClick={() => void open(f)}>{fileTitle(f)}</button>
           <span>({f.uploaded_by_name ?? '—'} · {fmtDateTime(f.uploaded_at)})</span>
           {canRemove && (
             <>
@@ -78,9 +83,10 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
           )}
         </span>
       ))}
-      {canUpload && (
+      {canUpload && ONE_FILE.has(key) && live.length > 0 && <span>Only one is allowed. {canRemove ? 'Remove it to upload another.' : ''}</span>}
+      {canUpload && !(ONE_FILE.has(key) && live.length > 0) && (
         <>
-          <input ref={(el) => { inputs.current[key] = el }} type="file" multiple className="hidden" accept={ACCEPT}
+          <input ref={(el) => { inputs.current[key] = el }} type="file" multiple={!ONE_FILE.has(key)} className="hidden" accept={ACCEPT}
             onChange={(e) => { void upload(key, Array.from(e.target.files ?? [])); e.target.value = '' }} />
           <Button size="sm" variant="ghost" disabled={busy === key} onClick={() => inputs.current[key]?.click()}>
             <Upload size={12} /> {busy === key ? 'Uploading…' : live.length ? 'Add files' : 'Upload files'}

@@ -10,13 +10,19 @@
 import { setPreviewGuard } from '../lib/previewGuard'
 import { holdDataCalls, setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
+import { logoutScope } from '../lib/signInLimit'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { forgetOpenCompany } from '../lib/loadingBrand'
-import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setTabCompany, signInErrorFor, type LoginCheck } from '../lib/portalHost'
+import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setStaffCompany, setTabCompany, signInErrorFor, tabCompanyKind, type LoginCheck } from '../lib/portalHost'
+import { addressMovesOn, companyAddressKind, homeAddressFor, keptPath, movePath, switchAddressFor, companyAddressUrl } from '../lib/companyAddress'
+import { companyKindOf, type CompanyKind } from '../lib/companyKind'
+import { startHandoff, withHandoffParam } from '../lib/companyHandoff'
+import { cookieStorage } from '../lib/sharedSession'
 import { disablePush } from '../lib/push'
+import { startGateReads } from '../lib/gateReads'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
-import { supabase } from '../lib/supabaseClient'
+import { AUTH_STORAGE_KEY, SHARED_SESSION, supabase } from '../lib/supabaseClient'
 import type { Role } from '../lib/types'
 import type { Access, ModuleKey, Override } from '../lib/rbac'
 
@@ -104,6 +110,8 @@ export async function assertActiveCompany(opts?: { throttleMs?: number }): Promi
 // the saved company back to this browser's choice (true when it had to) and then tries the call once more.
 setCompanyRealigner(async () => {
   const { session, activeCompanyId } = useAuthStore.getState()
+  // S2: on a company address every call carries x-sd-company, so the saved company cannot have moved this tab's reads.
+  if (tabCompanyKind()) return false
   if (!session || !activeCompanyId) return false
   return realignTenant(session.user.id, activeCompanyId)
 })
@@ -114,6 +122,8 @@ setCompanyRealigner(async () => {
     it was: no reload (Siddharth 18 Dec: switching tabs must not reload the page). */
 export function guardCompanyWall(): Promise<void> {
   const { session, activeCompanyId } = useAuthStore.getState()
+  // S2: a company address speaks for its company on every call (x-sd-company): nothing to put back, nothing to hold.
+  if (tabCompanyKind()) return Promise.resolve()
   if (!session || !activeCompanyId) return Promise.resolve()
   const p = realignTenant(session.user.id, activeCompanyId).then(() => undefined, () => undefined)
   holdDataCalls(p)
@@ -142,6 +152,10 @@ export interface Company {
   ffRules?: boolean
   /** KP1: this company answers access checks by ticks (tenants.ticks_on) before its booking rules switch. Always true where ffRules is. */
   ticksOn?: boolean
+  /** SQL 2650: this person uses the simple view here (RKS Admins only, see lib/simpleView.ts). */
+  simpleView?: boolean
+  /** Which of the three companies this is (from its name, as everywhere else). */
+  kind?: CompanyKind
 }
 
 interface AuthState {
@@ -151,9 +165,15 @@ interface AuthState {
   /** The company whose data the whole session is scoped to. Null means the
       chooser has not been answered yet. */
   activeCompanyId: string | null
+  /** S3 (4): this is a company address (kinetic.shippingdesk.in) for a company the person does not belong to. */
+  wrongAddress: CompanyKind | null
+  /** Subdomains v2: a one-company person who signed in on www; the app shows "Continue at <their address>" instead of moving them silently. */
+  continueAt: CompanyKind | null
   /** False until the signed-in person's profile has been read once: until then "awaiting approval" must not be shown. */
   profileLoaded: boolean
   companiesLoading: boolean
+  /** 18 Dec (shared): set when the company list could not be read (network or server error), as opposed to a list that loaded empty. */
+  companiesError: string | null
   loadCompanies: () => Promise<void>
   /** The real signed-up accounts, read from `profiles` with each person's
       company memberships. Replaces the ten invented rows the Users screen
@@ -228,10 +248,28 @@ function logAudit(list: AuditEntry[], actor: string, action: string): AuditEntry
   return [{ id: uid(), at: now(), actor, action }, ...list]
 }
 
-async function fetchProfileRow(userId: string): Promise<ProfileRow | null> {
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single()
-  if (error || !data) return null
-  return data as ProfileRow
+/** Start-up asks for the profile and the companies twice at the same moment (the saved session, then Supabase's own event); the second asker gets the
+    first one's answer while it is still on its way. A later read is always a new one. */
+const underWay = new Map<string, Promise<unknown>>()
+function shareWhileLoading<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const hit = underWay.get(key) as Promise<T> | undefined
+  if (hit) return hit
+  const p = run().finally(() => underWay.delete(key))
+  underWay.set(key, p)
+  return p
+}
+const fetchProfileRow = (userId: string) => shareWhileLoading(`profile:${userId}`, () => readProfileRow(userId))
+
+async function readProfileRow(userId: string): Promise<ProfileRow | null> {
+  // Stability check 20 Dec: a dropped connection here used to show "Awaiting Admin approval" to an approved user.
+  // A network or server error is tried twice more; only "no profile row" (PGRST116) or a third failure gives null.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single()
+    if (!error && data) return data as ProfileRow
+    if (error?.code === 'PGRST116' || (!error && !data)) return null
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 500 * (attempt + 1) ** 2))
+  }
+  return null
 }
 
 interface LockState { locked?: boolean; retry_after_seconds?: number }
@@ -259,6 +297,9 @@ async function portalGate(row: ProfileRow | null): Promise<boolean> {
   // also starts with "kinetic-", and a customer of either company who signs in there must keep working as before.
   const onCompanySite = typeof window !== 'undefined' && window.location.hostname.toLowerCase().endsWith('.shippingdesk.in')
   const hostKind = onCompanySite ? hostCompanyKind() : null
+  // S2 (plan 18 Dec): staff and Admins on a company address send that company too, so this tab never reads another
+  // company's rows whatever another tab or device has picked. No sign-in check for them: "No access" covers it (S3).
+  if (row && hostKind && row.role !== 'customer' && row.role !== 'agent') { setTabCompany(hostKind); return true }
   if (!row || !hostKind || (row.role !== 'customer' && row.role !== 'agent')) { setTabCompany(null); return true }
   setTabCompany(hostKind)
   const { data, error } = await supabase.rpc('portal_login_check', { p_company: hostKind })
@@ -321,7 +362,7 @@ async function endSession(forget: boolean) {
   await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)
   if (forget) { await disablePush(); await forgetThisDevice() }
   else await Promise.resolve(supabase.rpc('log_security_event', { p_event: 'logout' })).catch(() => undefined)
-  await supabase.auth.signOut()
+  await supabase.auth.signOut({ scope: logoutScope() })
 }
 
 // Reset links must land on one canonical, allow-listed origin. www.shippingdesk.in and
@@ -352,11 +393,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   accountCount: null,
   companies: [],
   activeCompanyId: null,
+  wrongAddress: null,
+  continueAt: null,
   profileLoaded: false,
   companiesLoading: true,
+  companiesError: null,
   usersLoading: true,
 
   initAuth: () => {
+    // S2: on a company address the header goes on from the very first call (the profile read included); it is the
+    // same company a portal login there is fenced to, and portalGate settles it once the person is known.
+    setTabCompany(companyAddressKind())
     const applyRow = async (row: ProfileRow | null) => {
       if (!(await portalGate(row))) {
         // Not a login of this company: same words as a wrong password, then back to the login page.
@@ -414,7 +461,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         forgetOpenCompany() // signed out (or the session ended): no company is open in this tab any more
         set({
           profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null,
-          companies: [], activeCompanyId: null, companiesLoading: false,
+          companies: [], activeCompanyId: null, wrongAddress: null, continueAt: null, companiesLoading: false,
         })
       }
     })
@@ -492,50 +539,105 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await get().fetchUsers()
   },
 
-  loadCompanies: async () => {
-    const { data: auth } = await supabase.auth.getUser()
-    const uid = auth.user?.id
-    if (!uid) {
-      set({ companies: [], activeCompanyId: null, companiesLoading: false })
-      return
-    }
-    const memberships = await supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', uid)
-    const rows = (memberships.data ?? []) as unknown as {
-      tenant_id: string
-      role: Role
-      is_approver: boolean
-      tenants: { id: string; name: string; ff_rks_rules?: boolean } | null
-    }[]
-    const companies: Company[] = rows
-      .filter((r) => r.tenants)
-      .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver, ffRules: !!r.tenants!.ff_rks_rules }))
-      .sort((a, b) => a.name.localeCompare(b.name))
-    // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
-    const tk = await supabase.from('tenants').select('id, ticks_on')
-    if (!tk.error) {
-      const on = new Set(((tk.data as { id: string; ticks_on: boolean }[]) ?? []).filter((t) => t.ticks_on).map((t) => t.id))
-      companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
-    }
+  loadCompanies: () => shareWhileLoading(`companies:${get().session?.user.id ?? ''}`, async () => {
+    // 18 Dec (shared): a list that failed to load says so with a Retry (App.tsx), never "No company access"
+    // a quiet re-read (tab shown again) that fails keeps the list already loaded
+    const failed = (msg: string) => get().companies.length
+      ? set({ companiesLoading: false })
+      : set({ companies: [], activeCompanyId: null, companiesLoading: false, companiesError: msg || 'Could not load your companies.' })
+    try {
+      // sweep 39: a saved session that has ended (expired, or signed out elsewhere) goes back to sign-in instead of
+      // showing "No company access". Only a clear auth answer counts; a network hiccup keeps the person signed in.
+      const sessionEnded = async () => {
+        forgetOpenCompany()
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+        set({ session: null, profile: null, profileStatus: null, profileLoaded: false, companies: [], activeCompanyId: null, companiesLoading: false })
+      }
+      const isEnded = (e: { status?: number; message?: string; code?: string } | null | undefined) =>
+        !!e && (e.status === 401 || e.status === 403 || e.code === 'PGRST301' || /jwt|session (missing|not found|expired)|auth session missing/i.test(e.message ?? ''))
+      // Speed (23 Dec): the check that the session is still good and the three lists it guards are asked together. The lists are only used once the
+      // check has answered, and only when it names the same person; otherwise they are asked again for that person.
+      const readLists = (id: string) => Promise.all([
+        supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', id),
+        // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
+        // SQL 2650: the simple view switch is read the same way (before 2650 the read fails and everyone keeps the usual screens).
+        supabase.from('tenants').select('id, ticks_on'),
+        supabase.from('memberships').select('tenant_id, simple_view').eq('user_id', id),
+      ])
+      const guess = get().session?.user.id
+      if (guess && !get().companies.length) startGateReads(guess, !!tabCompanyKind()) // opening the app, not a tab shown again
+      const early = guess ? readLists(guess) : null
+      early?.catch(() => undefined)
+      const { data: auth, error: authErr } = await supabase.auth.getUser()
+      const uid = auth.user?.id
+      if (!uid) {
+        if (get().session && isEnded(authErr)) { await sessionEnded(); return }
+        if (get().session && authErr) { failed(authErr.message); return }
+        set({ companies: [], activeCompanyId: null, companiesLoading: false, companiesError: null })
+        return
+      }
+      const [memberships, tk, sv] = await (early && guess === uid ? early : readLists(uid))
+      if (isEnded(memberships.error)) { await sessionEnded(); return }
+      if (memberships.error) { failed(memberships.error.message); return }
+      const rows = (memberships.data ?? []) as unknown as {
+        tenant_id: string
+        role: Role
+        is_approver: boolean
+        tenants: { id: string; name: string; ff_rks_rules?: boolean } | null
+      }[]
+      const companies: Company[] = rows
+        .filter((r) => r.tenants)
+        .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver, ffRules: !!r.tenants!.ff_rks_rules, kind: companyKindOf(r.tenants!.name) }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+      if (!tk.error) {
+        const on = new Set(((tk.data as { id: string; ticks_on: boolean }[]) ?? []).filter((t) => t.ticks_on).map((t) => t.id))
+        companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
+      }
+      if (!sv.error) {
+        const on = new Set(((sv.data as { tenant_id: string; simple_view: boolean }[]) ?? []).filter((m) => m.simple_view).map((m) => m.tenant_id))
+        companies.forEach((c) => { if (on.has(c.id)) c.simpleView = true })
+      }
 
-    const hostKind = hostCompanyKind()
-    // Only one company means there is nothing to choose: go straight in.
-    const active =
-      companies.length === 1
-        ? companies[0].id
-        : // Two companies: the choice is made each sign-in (REQ-009). This browser session
-          // remembers it across the reload the switch itself causes, nothing longer.
-          companies.some((c) => c.id === pickedThisSession())
-          ? pickedThisSession()
-          : // Final decisions (Company picker): rks.shippingdesk.in opens straight into RKS (any company address into its company); the picker stays on shippingdesk.in
-            (hostKind ? companies.find((c) => (/^rks/i.test(c.name) ? 'rks' : /^fedrex/i.test(c.name) ? 'fedrex' : 'kinetic') === hostKind)?.id ?? null : null)
-    // The database decides what the rules return (auth_tenant_id reads profiles.active_tenant_id), and that
-    // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
-    // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).
-    if (active) await realignTenant(uid, active)
-    // Same list as before (a quiet re-read when the tab is shown again): keep the same array so nothing re-renders.
-    const cur = get().companies
-    set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, companiesLoading: false })
-  },
+      const hostKind = hostCompanyKind()
+      const addrKind = companyAddressKind()
+      // S3 (1): on www, a person with exactly one company is moved to that company's address, same path. The loader
+      // stays up while the browser moves (companiesLoading is left true).
+      const home = homeAddressFor(window.location.hostname, companies.map((c) => c.kind!), addressMovesOn())
+      if (home) {
+        // Subdomains v2 (22 Dec): one-company staff sign in at their own address. Signing in on www is not refused; it ends on a
+        // "Continue at rks.shippingdesk.in" step (App.tsx) and the shared session goes with them, so there is no second sign-in.
+        set({ companies, activeCompanyId: null, wrongAddress: null, continueAt: home, companiesLoading: false, companiesError: null })
+        return
+      }
+      // S3 (4): a company address opens only its own company. Someone who does not belong to it gets "No access" with a
+      // link to their own address (App.tsx), never another company's data under this address.
+      const addrCompany = addrKind ? companies.find((c) => c.kind === addrKind) ?? null : null
+      const wrongAddress = addrKind && !addrCompany && companies.length > 0 ? addrKind : null
+      // Only one company means there is nothing to choose: go straight in.
+      const active =
+        addrKind
+          ? addrCompany?.id ?? null
+          : companies.length === 1
+          ? companies[0].id
+          : // Two companies: the choice is made each sign-in (REQ-009). This browser session
+            // remembers it across the reload the switch itself causes, nothing longer.
+            companies.some((c) => c.id === pickedThisSession())
+            ? pickedThisSession()
+            : // Final decisions (Company picker): rks.shippingdesk.in opens straight into RKS (any company address into its company); the picker stays on shippingdesk.in
+              (hostKind ? companies.find((c) => (/^rks/i.test(c.name) ? 'rks' : /^fedrex/i.test(c.name) ? 'fedrex' : 'kinetic') === hostKind)?.id ?? null : null)
+      // The database decides what the rules return (auth_tenant_id reads profiles.active_tenant_id), and that
+      // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
+      // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).
+      // On a company's own address every call already names its company (x-sd-company, S2), so the app does not wait for this there.
+      if (active && addrKind && tabCompanyKind()) void realignTenant(uid, active).catch(() => undefined)
+      else if (active) await realignTenant(uid, active)
+      // Same list as before (a quiet re-read when the tab is shown again): keep the same array so nothing re-renders.
+      const cur = get().companies
+      set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, wrongAddress, continueAt: null, companiesLoading: false, companiesError: null })
+    } catch (e) {
+      failed(e instanceof Error ? e.message : '')
+    }
+  }),
 
   setActiveCompany: async (companyId) => {
     const { data: auth } = await supabase.auth.getUser()
@@ -559,12 +661,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       /* private window: the chooser simply shows again */
     }
 
+    // S3 (2, 3): on shippingdesk.in a picked company opens on its own address (picker card on www, top-bar switch on
+    // rks.). The session is shared by every address (S1), so the person arrives signed in.
+    // Ameya (19 Dec): when the chooser came up in front of a page (a reload or a link opened in a new tab, where this tab
+    // had no company picked yet), the picked company opens that same page, not Home. A switch from the top bar still
+    // starts at Home, since the page on screen belongs to the other company.
+    const keep = !get().activeCompanyId ? keptPath(window.location.pathname, window.location.search, window.location.hash) : '/'
+    const picked = get().companies.find((c) => c.id === companyId)
+    // Siddharth 20 Dec: RKS and Fedrex open behind their own colour screen, carried across the reload (lib/companyHandoff.ts)
+    const handoff = startHandoff(picked?.kind ?? companyKindOf(picked?.name))
+    const target = switchAddressFor(window.location.hostname, picked?.kind ?? null, addressMovesOn())
+    if (target) {
+      window.location.assign(withHandoffParam(companyAddressUrl(target, movePath(keep)), handoff))
+      return
+    }
+
     /* Every store slice was loaded under the previous company. Clearing them
        one by one would be a list someone forgets to update, and a single
        stale booking shown under the wrong company is a GST problem, not a
        cosmetic one. So the session restarts outright (without mutating
        activeCompanyId on the unloading page, so the fresh load plays the intro). */
-    if (typeof window !== 'undefined') window.location.assign('/')
+    if (typeof window !== 'undefined') window.location.assign(keep)
     else set({ activeCompanyId: companyId, viewAsRole: null, previewAs: null })
   },
 
@@ -797,5 +914,29 @@ export function useIsApprover(): boolean {
 // Registered when this file loads, so it runs before any screen's own "tab shown again" refresh and those refreshes wait
 // for the company to be put back (they used to read first, and the page was then reloaded to be safe).
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void guardCompanyWall() })
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkSharedSession(); void guardCompanyWall() } })
 }
+
+/**
+ * S1: the session cookie is shared by every *.shippingdesk.in address, but each open tab also holds the session in
+ * memory. When the tab is shown again: signed out on another address → sign out here too (local only: the server
+ * already ended that session); a different person signed in on another address → start this tab again as them.
+ */
+function checkSharedSession() {
+  if (!SHARED_SESSION) return
+  const mine = useAuthStore.getState().session
+  if (!mine) return
+  const raw = cookieStorage.getItem(AUTH_STORAGE_KEY)
+  if (raw == null) { void supabase.auth.signOut({ scope: 'local' }); return }
+  try {
+    const theirs = (JSON.parse(raw) as { user?: { id?: string } } | null)?.user?.id
+    if (theirs && theirs !== mine.user.id) window.location.reload()
+  } catch { /* unreadable cookie: Supabase itself will treat it as signed out */ }
+}
+
+// Kinetic two-device fix (sweep 18 Dec): while a staff member has Kinetic open, every database call says Kinetic.
+// Only companies the person is a staff member of are in `companies`, so portal logins never reach this.
+useAuthStore.subscribe((s) => {
+  const active = s.session ? s.companies.find((c) => c.id === s.activeCompanyId) : undefined
+  setStaffCompany(active && companyKindOf(active.name) === 'kinetic' ? 'kinetic' : null)
+})

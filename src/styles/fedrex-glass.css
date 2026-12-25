@@ -1,0 +1,319 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Fedrex glass design (Siddharth 20 Dec: "make sure the theme follows the logo just like rks's follow its logo").
+   The RKS glass layout (glass.css) in the colours of the FedReX logo: coral #FA6058 and amber #FAD068.
+   The accent is the logo coral darkened to #C4372F so white text on it reads (5.6:1); amber is the second colour of the band.
+   Every rule is under html[data-tenant='fedrex'], which Layout sets for Fedrex alone. Generated from glass.css: keep the two in step.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* ── Tokens: light ── */
+html[data-tenant='fedrex'] {
+  --bg: #F6F3F1;
+  --surface: #FFFFFF;
+  --surface-head: #FAF7F5;
+  --border: #E9E2DE;
+  --row-line: #F1EBE8;
+  --accent-tint: #FCEBE9;
+  --text: #1A1312;
+  --text-2: #2E2523;
+  --text-muted: #6B5F5B;
+  --accent: #C4372F;
+  --accent-hover: #A32C25;
+  --accent-ink: #FFFFFF;
+  --info: #C4372F;
+  --danger: #B42318;
+  --warning: #9A6406;
+  --success: #067647;
+  --fx-coral: #C4372F;
+  --fx-amber: #C98512;
+  --chip-transit-bg: #EEF4FF;   --chip-transit-fg: #1D4ED8;
+  --chip-arrived-bg: #FCEBE9;   --chip-arrived-fg: #A32C25;
+  --chip-hold-bg: #FDE8E7;      --chip-hold-fg: #A11D14;
+  --chip-booked-bg: #F3EEEB;    --chip-booked-fg: #4A3F3C;
+  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --fs-title: 20px; --fs-section: 14px; --fs-body: 13px; --fs-table: 13px; --fs-caption: 12px;
+  --r-card: 12px; --r-btn: 8px; --r-input: 8px; --r-chip: 6px;
+  --sh: 0 1px 2px rgba(42, 14, 12, 0.04), 0 8px 24px rgba(42, 14, 12, 0.05);
+  --overlay: rgba(20, 8, 7, 0.45);
+  /* the amber end is the logo amber deepened (Siddharth 20 Dec, cards readable): white text on the band holds 4.5:1 */
+  --glass-hero: radial-gradient(680px 320px at 88% -15%, rgba(201, 120, 18, 0.55), transparent 68%),
+    radial-gradient(620px 340px at 12% 110%, rgba(196, 55, 47, 0.90), transparent 72%),
+    linear-gradient(125deg, #2A0E0C 0%, #B8322B 55%, #96500E 100%);
+  --glass-bar: linear-gradient(90deg, #C4372F, #C98512);
+  /* the aliases below follow the tokens above on the same element */
+  --link: #C4372F;
+}
+
+/* ── Tokens: dark ── */
+html[data-tenant='fedrex'].dark {
+  --bg: #110A09;
+  --surface: #1A1211;        /* solid, for menus, pop-ups and dialogs */
+  --surface-head: #221816;
+  --border: #3A2C29;
+  --row-line: #2A1F1D;
+  --accent-tint: #3A1A17;
+  --text: #FBF8F6;
+  --text-2: #D9CDC8;
+  --text-muted: #BDAFA8; /* was #A8988F: 4.5:1 or better on the glass cards over the glow */
+  --accent: #F0675F;
+  --accent-hover: #F4857E;
+  --accent-ink: #2A0E0C; /* dark text on the light coral reads 6:1; white would not */
+  --info: #FF9C94;
+  --danger: #FF8A80;
+  --warning: #FDB45C;
+  --success: #6CE9A6;
+  --fx-coral: #F0675F;
+  --fx-amber: #E9A23B;
+  --chip-transit-bg: #14254A;   --chip-transit-fg: #93B4FF;
+  --chip-arrived-bg: #3A1A17;   --chip-arrived-fg: #FF9C94;
+  --chip-hold-bg: #3D1716;      --chip-hold-fg: #FF8A80;
+  --chip-booked-bg: #2A201E;    --chip-booked-fg: #D9CDC8;
+  --sh: none;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --glass-bar: linear-gradient(90deg, #F0675F, #E9A23B);
+  --link: #FF9C94;
+}
+
+/* ── The page: light grey in light; the blue and red aurora in dark ── */
+html[data-tenant='fedrex'] body { background: var(--bg); }
+html[data-tenant='fedrex'] .rks-app { background: var(--bg); }
+html[data-tenant='fedrex'].dark .rks-app {
+  background:
+    radial-gradient(780px 440px at 10% 0%, rgba(196, 55, 47, 0.52), transparent 70%),
+    radial-gradient(700px 420px at 92% 8%, rgba(232, 160, 40, 0.38), transparent 70%),
+    radial-gradient(760px 460px at 80% 95%, rgba(196, 55, 47, 0.32), transparent 70%),
+    radial-gradient(640px 420px at 15% 88%, rgba(232, 160, 40, 0.22), transparent 70%),
+    #110A09;
+  background-attachment: fixed;
+}
+
+/* ── Links read on dark ── */
+html[data-tenant='fedrex'].dark :is(.text-accent, .text-primary, .text-link, .bk-link, .bk-accent, .ops-link, .ops-accent):not(.bg-accent):not(.bg-primary) { color: #FF9C94; }
+html[data-tenant='fedrex'].dark :is(.bk-link, .ops-link):hover { color: #FFC1BB; }
+
+/* ── Cards: 12 px corners; glass in dark ── */
+html[data-tenant='fedrex'] :is(.bk-card, .ops-card) { border-radius: var(--r-card); }
+html[data-tenant='fedrex'] :is(.bk-btn, .ops-btn) { border-radius: var(--r-btn); }
+html[data-tenant='fedrex'] :is(.bk-chip, .ops-chip, .ops-tag, .bk-role, .bk-admin-tag) { border-radius: var(--r-chip); }
+html[data-tenant='fedrex'] .metric-card { border-radius: var(--r-card); }
+html[data-tenant='fedrex']:not(.dark) main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):not(.absolute):not(.fixed) { box-shadow: var(--sh); }
+html[data-tenant='fedrex'].dark main :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface):not(.absolute):not(.fixed):not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) {
+  /* RKS glass (white 0.04, edge 0.13) over a dark warm tint: the coral and amber glow is much lighter than RKS's navy, so without
+     the tint grey text fell under 4.5:1 where a card sat on the glow (Siddharth 20 Dec: "its barely readable") */
+  background: linear-gradient(var(--glass-tint), var(--glass-tint)), rgba(20, 11, 10, 0.6);
+  border-color: var(--glass-edge);
+}
+html[data-tenant='fedrex'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *):hover { background: linear-gradient(var(--glass-tint-hover), var(--glass-tint-hover)), rgba(20, 11, 10, 0.6); }
+html[data-tenant='fedrex'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *) { border-color: var(--glass-edge-strong); }
+/* ── Buttons: primary blue; in dark the main page button is the blue to red gradient ── */
+html[data-tenant='fedrex'] .ops-btn-primary, html[data-tenant='fedrex'] .bk-btn-primary { color: #FFFFFF; }
+html[data-tenant='fedrex'].dark .ops-btn { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); }
+html[data-tenant='fedrex'].dark .ops-btn:hover { background: rgba(255, 255, 255, 0.12); }
+html[data-tenant='fedrex'].dark .ops-btn.ops-btn-primary { background: var(--accent); border-color: var(--accent); }
+
+/* ── Bars: blue to red ── */
+html[data-tenant='fedrex'] .glass-bar { background: var(--glass-bar) !important; }
+
+/* ── Text never under 12 px (his UI fixes); body 13 px ── */
+html[data-tenant='fedrex'] :is(.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: 12px; }
+html[data-tenant='fedrex'] :is(.text-\[12\.5px\]) { font-size: 13px; }
+html[data-tenant='fedrex'] :is(.bk-caption, .bk-label, .bk-chip, .bk-role, .bk-admin-tag, .bk-avatar, .bk-wizard-num, .ops-cap, .ops-tag, .ops-chip, .ops-tab .n, .ops-sheet-band-n) { font-size: 12px; }
+html[data-tenant='fedrex'] :is(.bk-table th, .ops-table th, .ops-sheet-table th, .mnr-table th, .cd-table th) { font-size: 12px; }
+html[data-tenant='fedrex'] .ops-btn { font-size: 13px; }
+@media (max-width: 767px) {
+  /* the phone keeps its 13 px floor */
+  html[data-tenant='fedrex'] :is(.text-xs, .text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\], .text-\[12px\]) { font-size: 13px; }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Top bar (56 px): logo, menu, search, company, light or dark, warnings, bell, profile.
+   It sits on the hero; once the page scrolls it takes its own glass so it stays readable.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* Siddharth, 22 Dec: "stop the bar from coming down as i scroll": the bar stays at the top of the page and scrolls away with it */
+html[data-tenant='fedrex'] .rks-topnav-wrap { position: relative; z-index: 30; }
+/* the bar's glass is drawn by ::before (blur on the bar itself would box in the pop-ups and toasts it holds, which are fixed to the screen) */
+html[data-tenant='fedrex'] .rks-topnav-wrap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .2s ease;
+  background: rgba(42, 14, 12, 0.88); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.10); }
+html[data-tenant='fedrex'] .rks-topnav-wrap.is-stuck::before { opacity: 1; }
+html[data-tenant='fedrex'].dark .rks-topnav-wrap::before { opacity: 1; background: rgba(24, 12, 11, 0.55); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  html[data-tenant='fedrex'] .rks-topnav-wrap::before { -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); background: rgba(42, 14, 12, 0.74); }
+  html[data-tenant='fedrex'].dark .rks-topnav-wrap::before { background: rgba(24, 12, 11, 0.55); }
+}
+/* pop-ups in the bar and in the hero start from the normal text colour again (zero weight, so their own classes still win) */
+:where(html[data-tenant='fedrex'] :is(.rks-topnav-wrap, .rks-hero)) :where(.absolute, .fixed, [role='menu'], [role='listbox'], [role='dialog'], [role='tooltip']) { color: var(--text); }
+html[data-tenant='fedrex'] .rks-topnav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 56px; max-width: none; margin: 0; padding: 0 clamp(16px, 2vw, 40px); color: #FFFFFF; }
+@media (min-width: 1024px) { html[data-tenant='fedrex'] .rks-topnav { padding: 0 var(--page-pad); } }
+html[data-tenant='fedrex'] .rks-nav-link {
+  display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px; border-radius: var(--r-btn);
+  font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.80); white-space: nowrap; transition: background-color .15s ease, color .15s ease;
+}
+html[data-tenant='fedrex'] .rks-nav-link:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.10); }
+html[data-tenant='fedrex'] .rks-nav-link.is-active { color: #FFFFFF; font-weight: 600; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
+html[data-tenant='fedrex'] .rks-icon-btn { height: 36px; width: 36px; align-items: center; justify-content: center; border-radius: var(--r-btn); color: rgba(255, 255, 255, 0.88); }
+html[data-tenant='fedrex'] .rks-icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+html[data-tenant='fedrex'] .rks-avatar {
+  display: inline-flex; height: 34px; width: 34px; align-items: center; justify-content: center; border-radius: 999px;
+  font-size: 12px; font-weight: 700; color: #FFFFFF; background: linear-gradient(135deg, #C4372F, #C98512); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+}
+html[data-tenant='fedrex'].dark .rks-avatar { background: linear-gradient(135deg, #F0675F, #E9A23B); }
+/* the tools' own buttons (company, light or dark, warnings, bell) turn white on the bar; their pop-ups keep the solid surface */
+html[data-tenant='fedrex'] .rks-topnav-tools > :is(div, span) > button,
+html[data-tenant='fedrex'] .rks-topnav-tools > button { color: rgba(255, 255, 255, 0.88); border-color: rgba(255, 255, 255, 0.24); background-color: transparent; }
+html[data-tenant='fedrex'] .rks-topnav-tools > :is(div, span) > button:hover,
+html[data-tenant='fedrex'] .rks-topnav-tools > button:hover { color: #FFFFFF; background-color: rgba(255, 255, 255, 0.12); }
+html[data-tenant='fedrex'] .rks-topnav-tools > :is(div, span) > button :is(svg, span):not(.bg-danger):not([class*='bg-']) { color: inherit; }
+/* search: a glass field */
+html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) {
+  background-color: rgba(255, 255, 255, 0.12) !important; border-color: rgba(255, 255, 255, 0.22) !important; color: #FFFFFF !important; padding-top: 8px; padding-bottom: 8px;
+}
+html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file'])::placeholder { color: rgba(255, 255, 255, 0.70) !important; }
+html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):focus { background-color: rgba(255, 255, 255, 0.18) !important; outline-color: rgba(255, 255, 255, 0.6) !important; }
+html[data-tenant='fedrex'] .rks-search > div > svg { color: rgba(255, 255, 255, 0.75); }
+html[data-tenant='fedrex'] .rks-search > div > kbd { background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.24); color: rgba(255, 255, 255, 0.80); }
+html[data-tenant='fedrex'] .rks-search > div > button { color: rgba(255, 255, 255, 0.85); }
+html[data-tenant='fedrex'] .rks-search > div { max-width: none; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Hero: the gradient band (light) or the aurora (dark) with the page title, its buttons and, on Home, the figures.
+   Pages put their title row here through PageHeader; everything in a pop-up keeps its normal colours.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='fedrex'] .rks-hero { position: relative; color: #FFFFFF; background: var(--glass-hero); margin-top: -56px; padding-top: 56px; }
+html[data-tenant='fedrex'].dark .rks-hero { background: transparent; }
+html[data-tenant='fedrex'].dark .rks-hero-slot:not(:empty) { padding-bottom: 8px; }
+html[data-tenant='fedrex'] .rks-hero-slot { display: flex; flex-direction: column; gap: 16px; max-width: none; margin: 0; padding: 14px clamp(16px, 2vw, 40px) 26px; }
+@media (min-width: 1024px) { html[data-tenant='fedrex'] .rks-hero-slot { padding: 18px var(--page-pad) 30px; } }
+html[data-tenant='fedrex'] .rks-hero-slot:empty { padding: 0 0 10px; }
+html[data-tenant='fedrex'] .rks-hero-slot > .page-header { order: 0; margin: 0; border: 0; padding-bottom: 0; }
+html[data-tenant='fedrex'] .rks-hero-slot > :not(.page-header) { order: 1; }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child h1 { font-family: var(--font-sans); font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; }
+@media (max-width: 767px) { html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child h1 { font-size: 21px; line-height: 27px; } }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child p { font-size: 13px; line-height: 1.45; color: rgba(255, 255, 255, 0.78); }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child :is(a, button, .text-accent, .text-primary, .text-link, .ops-link, .bk-link):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  color: #FFFFFF; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.45); text-underline-offset: 3px;
+}
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child :is(a, button):hover { text-decoration-color: #FFFFFF; }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child :is(.text-danger, .ops-danger, .bk-danger) { color: #FFB1AA; }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child :is(.text-warning, .ops-warn, .bk-warning) { color: #FFC9A8; }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:first-child .shimmer { background: rgba(255, 255, 255, 0.2); }
+
+/* what is not in a pop-up: plain text goes white */
+html[data-tenant='fedrex'] .rks-hero-slot :is(.text-text, .text-heading, .text-ink, .text-body, .text-text-2, .ops-text2, .bk-text-2):not(:is([role='menu'], [role='listbox'], [role='dialog'], [role='tooltip'], .absolute, .fixed, .bg-surface, .bg-card) *):not(.bg-surface) { color: #FFFFFF; }
+html[data-tenant='fedrex'] .rks-hero-slot :is(.text-text-muted, .text-muted, .text-mut, .ops-muted, .ops-cap, .bk-caption, .bk-muted):not(:is([role='menu'], [role='listbox'], [role='dialog'], [role='tooltip'], .absolute, .fixed, .bg-surface, .bg-card) *) { color: rgba(255, 255, 255, 0.75); }
+
+/* light chips and icons in the title row turn glass and white */
+html[data-tenant='fedrex'] .rks-hero-slot :is(.bg-surface-head, .bg-surface-2):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, button, a) *):not(button):not(a) { background-color: rgba(255, 255, 255, 0.12); }
+html[data-tenant='fedrex'] .rks-hero .page-header svg:is(.text-primary, .text-accent):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) { color: #FFFFFF; }
+html[data-tenant='fedrex'] .rks-hero .page-header :is(.text-link):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) { color: #FFFFFF; }
+
+/* the title row's buttons: main button white with blue text (light) or the blue to red gradient (dark); the rest glass */
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: #FFFFFF; border-color: #FFFFFF; color: #C4372F; font-weight: 600; box-shadow: 0 6px 18px rgba(42, 14, 12, 0.25);
+}
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) * { color: inherit; }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { background: #FFF1EF; }
+html[data-tenant='fedrex'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: linear-gradient(90deg, #C4372F, #A0560C); border-color: transparent; color: #FFFFFF; /* deeper than the logo colours so the white label reads (5:1+) */ box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+html[data-tenant='fedrex'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { filter: brightness(1.08); }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
+  background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.26); color: #FFFFFF;
+}
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *):hover { background-color: rgba(255, 255, 255, 0.20); }
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface) *) :is(svg, span):not([class*='bg-']) { color: inherit; }
+html[data-tenant='fedrex'].dark .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
+  background-color: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.18);
+}
+/* a disabled main button still reads as disabled */
+html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child button:disabled { opacity: 0.55; }
+
+/* figures in the hero (Home): glass cards with white text */
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card {
+  --accent: #FFD27A; --danger: #FFB1AA; --warning: #FFC9A8; --success: #A7F3D0;
+  background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.22); box-shadow: none;
+}
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card:hover { background-color: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.40); }
+html[data-tenant='fedrex'].dark .rks-hero-slot .metric-card { background: linear-gradient(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05)), rgba(20, 11, 10, 0.45); border-color: rgba(255, 255, 255, 0.16); }
+html[data-tenant='fedrex'].dark .rks-hero-slot .metric-card:hover { background: linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.09)), rgba(20, 11, 10, 0.45); }
+/* light: the glass card on the band carries a light dark-red tint so white text holds 4.5:1 over the amber end of the band */
+html[data-tenant='fedrex']:not(.dark) .rks-hero-slot .metric-card { background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)), rgba(42, 14, 12, 0.22); }
+html[data-tenant='fedrex']:not(.dark) .rks-hero-slot .metric-card:hover { background: linear-gradient(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.18)), rgba(42, 14, 12, 0.22); }
+
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card :is(.text-text, .text-text-2) { color: #FFFFFF; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-text-muted { color: rgba(255, 255, 255, 0.88); } /* 0.74 on RKS; the amber end of the Fedrex band needs more */
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-danger { color: #FFB1AA; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-warning { color: #FFC9A8; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-success { color: #A7F3D0; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-accent { color: #FFE2B0; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card .shimmer { background: rgba(255, 255, 255, 0.18); }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card:focus-visible { outline-color: #FFFFFF; }
+
+/* phone: the bar has three rows (logo and tools, the menu, then search), so its pop-ups open under all of them (Layout sets --rks-bar-h) */
+@media (max-width: 767px) {
+  html[data-tenant='fedrex'] header .rks-avatar { min-height: 36px; min-width: 36px; height: 36px; width: 36px; }
+}
+@media (max-width: 639px) {
+  html[data-tenant='fedrex'] .rks-topnav-wrap .max-sm\:top-\[4\.25rem\] { top: calc(var(--rks-bar-h, 9.5rem) + 4px); }
+}
+
+/* print: no hero colours on paper */
+@media print {
+  html[data-tenant='fedrex'] .rks-topnav-wrap { display: none; }
+  html[data-tenant='fedrex'] .rks-hero { background: none; color: #000; margin: 0; padding: 0; }
+  html[data-tenant='fedrex'] .rks-hero .page-header h1 { color: #000; }
+}
+
+/* pop-ups and side panels, as on RKS (index.css): no dimmed backdrop, a plain border and a slim shadow */
+html[data-tenant='fedrex'] :is(.fixed.inset-0, .fixed.inset-0 > .absolute.inset-0):is(.bg-black\/30, .bg-black\/40, .bg-black\/50, .bg-black\/60) { background-color: transparent !important; backdrop-filter: none !important; }
+html[data-tenant='fedrex'] .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl) { box-shadow: 0 2px 8px rgba(42, 14, 12, 0.10) !important; }
+html[data-tenant='fedrex'] .fixed.inset-0 > :is(.rounded-card, .rounded-xl, .rounded-2xl, aside):not(.absolute.inset-0),
+html[data-tenant='fedrex'] .fixed.inset-0 > .relative { border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(42, 14, 12, 0.10); }
+html.dark[data-tenant='fedrex'] .fixed.inset-0 :is(.shadow-card, .shadow-lg, .shadow-xl, .shadow-2xl, .rounded-card, aside, .relative) { box-shadow: none !important; }
+
+/* Fedrex logo on the bar: all white straight on the bar, like RKS (Siddharth 20 Dec: "make the whole logo white so it is visible on the background, just like rks") */
+html[data-tenant='fedrex'] .fx-logo-tile { display: inline-flex; align-items: center; background: #FFFFFF; border-radius: 8px; padding: 6px 10px; box-shadow: 0 1px 2px rgba(42, 14, 12, 0.18); }
+html[data-tenant='fedrex'] .rks-topnav .fx-logo-tile { background: none; border-radius: 0; padding: 0; box-shadow: none; }
+html[data-tenant='fedrex'] .rks-topnav .fx-logo-tile img { filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.25)); }
+/* the CFS picker on the bar */
+html[data-tenant='fedrex'] .rks-topnav .fx-cfs { color: #FFFFFF; border-color: rgba(255, 255, 255, 0.26); background: transparent; }
+html[data-tenant='fedrex'] .rks-topnav .fx-cfs svg, html[data-tenant='fedrex'] .rks-topnav .fx-cfs span { color: rgba(255, 255, 255, 0.8); }
+html[data-tenant='fedrex'] .rks-topnav .fx-cfs option { color: var(--text); background: var(--surface); }
+/* the CFS picker's own box stays see-through on the bar (it showed as a white box, 20 Dec) */
+/* (the :not chain only lifts this above the app-wide field rule in index.css, which is written the same way) */
+html[data-tenant='fedrex'] .rks-topnav .fx-cfs select:not([type='x1']):not([type='x2']):not([type='x3']):not([type='x4']) { background-color: transparent !important; color: #FFFFFF !important; border: 0 !important; box-shadow: none !important; }
+/* the lifecycle ship sails in on a job order (respects Reduce animations) */
+@keyframes fx-sail { from { left: 0%; } }
+html[data-tenant='fedrex'] .fx-ship { animation: fx-sail 1.2s cubic-bezier(.3,.7,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { html[data-tenant='fedrex'] .fx-ship { animation: none; } }
+html.reduce-motion[data-tenant='fedrex'] .fx-ship { animation: none; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Fedrex screen cards (Card, Tile, Table in components/cfs/ui.tsx, marked .fx-card): the RKS glass card
+   (Siddharth 20 Dec: "make the cards exactly as rks's and make sure its readable").
+   Same as RKS: 12 px corners, slim shadow in light, see-through glass with a faint white edge in dark.
+   The Fedrex aurora is coral and amber, far lighter than RKS's navy, so in dark the glass also carries a dark warm
+   tint and a blur: grey text then stays at 4.5:1 or better even where a card sits on the brightest part of the glow.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='fedrex'] .fx-card { border-radius: var(--r-card); }
+html[data-tenant='fedrex']:not(.dark) .fx-card { box-shadow: var(--sh); }
+html[data-tenant='fedrex'].dark .fx-card:not(:is([role='dialog'], [role='menu'], [role='listbox'], .fixed, .absolute) *) {
+  background: linear-gradient(var(--glass-tint), var(--glass-tint)), rgba(20, 11, 10, 0.6);
+  border-color: var(--glass-edge);
+  box-shadow: none;
+}
+/* the figures on Home: the RKS figure card (edge 0.15, a touch lighter on hover) */
+html[data-tenant='fedrex'].dark .fx-tile { border-color: rgba(255, 255, 255, 0.15); }
+html[data-tenant='fedrex'].dark .fx-tile:hover { background: linear-gradient(var(--glass-tint-hover), var(--glass-tint-hover)), rgba(20, 11, 10, 0.6); }
+/* rows and lines inside a glass card: see-through, not the solid page colour */
+html[data-tenant='fedrex'].dark .fx-card :is(.border-line, .border-b, .border-t) { border-color: rgba(255, 255, 255, 0.10); }
+html[data-tenant='fedrex'].dark .fx-card :is(tr, a, button).hover\:bg-hov:hover { background-color: rgba(255, 255, 255, 0.06); }
+html[data-tenant='fedrex'].dark .fx-card thead.bg-card { background-color: #1E1412; }
+/* text on the glass: white headings and figures, light grey labels (6:1 or better) */
+html[data-tenant='fedrex'].dark .fx-card :is(.text-ink, h2, b) { color: #FFFFFF; }
+html[data-tenant='fedrex'].dark .fx-card .text-mut { color: #C9BBB4; }
+html[data-tenant='fedrex'].dark .fx-card { color: #F3ECE9; }
+
+/* light and dark switch, smooth (Siddharth 20 Dec: "the transition from light mode to dark mode is very rusty, smoothen it out").
+   One cross-fade of the whole page, a little slower and eased; while it runs no element plays its own colour transition
+   (motionKit.withThemeFade sets .fx-theme-swap). The cards carry no blur, so every frame of the fade is cheap to draw. */
+html.fx-theme-swap[data-tenant='fedrex'] *, html.fx-theme-swap[data-tenant='fedrex'] *::before, html.fx-theme-swap[data-tenant='fedrex'] *::after { transition: none !important; }
+html[data-tenant='fedrex']::view-transition-old(root), html[data-tenant='fedrex']::view-transition-new(root) { animation-duration: 360ms; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }

@@ -8,6 +8,8 @@ import { Loading } from '../components/ui/Loading'
 import { supabase } from '../lib/supabaseClient'
 import { fmtDateTime } from '../lib/dates'
 import { useAuthStore } from '../store/useAuthStore'
+import { useChangeClass } from '../components/ui/motionKit'
+import { motionOn } from '../lib/motionKit'
 
 interface CloseRequest {
   id: string
@@ -28,12 +30,32 @@ const COLS = 'id, entity_ref, summary, status, reject_reason, decided_by, decide
  * money-cut copy (approvals_staff, SQL 0656); before that view exists it falls back to the table, which the database
  * already limits to the person's own requests and the types they may see. No new table and no new SQL.
  */
+/** RKS animation 59: the status chip pops when it turns Approved or Rejected: while the page is open, or since the last visit
+ *  (the statuses last seen are kept on this device). */
+const SEEN_KEY = 'rks-myreq-seen'
+function decidedSinceLastVisit(rows: CloseRequest[], me: string): Set<string> {
+  let seen: Record<string, string> = {}
+  try { seen = (JSON.parse(localStorage.getItem(`${SEEN_KEY}:${me}`) ?? '{}') as Record<string, string>) ?? {} } catch { seen = {} }
+  try { localStorage.setItem(`${SEEN_KEY}:${me}`, JSON.stringify(Object.fromEntries(rows.map((r) => [r.id, r.status])))) } catch { /* storage full or off */ }
+  if (!motionOn()) return new Set()
+  return new Set(rows.filter((r) => r.status !== 'Pending' && seen[r.id] === 'Pending').map((r) => r.id))
+}
+function StatusBadge({ status, fresh }: { status: CloseRequest['status']; fresh: boolean }) {
+  const pop = useChangeClass(status)
+  return (
+    <span className={`inline-block ${pop || (fresh ? 'm-pop' : '')}`}>
+      <Badge tone={status === 'Approved' ? 'success' : status === 'Rejected' ? 'danger' : 'warn'} label={status === 'Pending' ? 'Waiting for an Admin' : status} />
+    </span>
+  )
+}
+
 export function MyRequestsPage() {
   const me = useAuthStore((s) => s.session?.user.id ?? null)
   const companyId = useAuthStore((s) => s.activeCompanyId)
   const isAdmin = useAuthStore((s) => s.profile?.role === 'admin')
   const [rows, setRows] = useState<CloseRequest[] | null>(null)
   const [err, setErr] = useState('')
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     if (!me || !companyId) return
@@ -44,7 +66,9 @@ export function MyRequestsPage() {
       if (error && !isAdmin) ({ data, error } = await read('approvals'))
       if (!live) return
       if (error) { setErr(error.message); setRows([]); return }
-      setRows((data as unknown as CloseRequest[]) ?? [])
+      const list = (data as unknown as CloseRequest[]) ?? []
+      setFresh(decidedSinceLastVisit(list, me))
+      setRows(list)
     })()
     return () => { live = false }
   }, [me, companyId, isAdmin])
@@ -68,7 +92,7 @@ export function MyRequestsPage() {
                   {r.status === 'Rejected' && <p className="mt-1 text-sm font-medium text-danger">Rejected{r.reject_reason ? `: ${r.reject_reason}` : ' (no reason given)'}</p>}
                   <p className="mt-0.5 text-xs text-muted">Asked {fmtDateTime(r.requested_at)}{r.decided_at ? ` · decided ${fmtDateTime(r.decided_at)}${r.decided_by ? ` by ${r.decided_by}` : ''}` : ''}</p>
                 </div>
-                <Badge tone={r.status === 'Approved' ? 'success' : r.status === 'Rejected' ? 'danger' : 'warn'} label={r.status === 'Pending' ? 'Waiting for an Admin' : r.status} />
+                <StatusBadge status={r.status} fresh={fresh.has(r.id)} />
               </li>
             ))}
           </ul>

@@ -9,6 +9,8 @@ import {
 import { Bars, EXPORT_COLOR, IMPORT_COLOR, Panel, RankBars, Tile, TopCards, Trend, VIZ } from './Charts'
 import { ReportTable, type Col } from './ReportTable'
 import { useOpenBookings } from './openBookings'
+import { PeriodPick } from '../../ops/PeriodPick'
+import { useBackState } from '../../../lib/backState'
 
 /**
  * The ready-made operations reports. Every one counts bookings, containers and TEU only: no buy, sell, profit, rebate or invoice
@@ -32,6 +34,13 @@ const inRange = (r: OpsRow, s: Scope) => (!s.fromMonth || r.month >= s.fromMonth
 export const scoped = (rows: OpsRow[], s: Scope) => rows.filter((r) => inFy(r, s.fy) && inRange(r, s) && matchesScope(r, s))
 /** The FY's months, cut to the month range. */
 export const scopeMonths = (s: Scope) => fyMonths(s.fy).filter((m) => (!s.fromMonth || m >= s.fromMonth) && (!s.toMonth || m <= s.toMonth))
+/** RKS (Ameya, 21 Dec): month tables start at the first month with a booking, so a year that began on the ERP in November shows no empty April to October. A chosen From month is kept as asked. */
+export const dataMonths = (s: Scope, rows: OpsRow[]) => {
+  const ms = scopeMonths(s)
+  if (s.fromMonth) return ms
+  const first = ms.findIndex((m) => rows.some((r) => r.month === m))
+  return first > 0 ? ms.slice(first) : ms
+}
 const scopeLine = (s: Scope) => [
   fyLabel(s.fy) + (s.fromMonth || s.toMonth ? ` (${s.fromMonth ? monthShort(s.fromMonth) : 'start'} to ${s.toMonth ? monthShort(s.toMonth) : 'now'})` : ''),
   s.direction ? `${s.direction} only` : 'Import and export', s.customer ? `Customer: ${s.customer}` : 'All customers',
@@ -45,7 +54,13 @@ const TEU_NOTE = 'By booking date (the booking request date, else the day the bo
  * Overview (final decisions): the Owner view and Volume tabs in one. Tiles compare with the same months last year once last year
  * has bookings, and with last month until then; each tile opens the bookings it counts. TEU month by month is stacked bars.
  */
-export function OwnerView({ rows, scope, onCustomer, onLanes, onSeeAllCustomers }: { rows: OpsRow[]; scope: Scope; onCustomer: (c: string) => void; onLanes?: () => void; onSeeAllCustomers?: () => void }) {
+export function OwnerView({ rows, scope, onCustomer, onLanes, onSeeAllCustomers, byMonthPick }: {
+  rows: OpsRow[]; scope: Scope; onLanes?: () => void
+  /** `month` (YYYY-MM) when the customers card shows one month, so the next page opens on the same figures. */
+  onCustomer: (c: string, month?: string) => void; onSeeAllCustomers?: (month?: string) => void
+  /** RKS (Siddharth, 22 Dec: "an option for monthly and overall wherever tues per customer is overall"): the choice on the customers card. */
+  byMonthPick?: boolean
+}) {
   const open = useOpenBookings()
   const fyRows = useMemo(() => scoped(rows, scope), [rows, scope])
   const prevRows = useMemo(() => scoped(rows, { ...scope, fy: scope.fy - 1, fromMonth: shiftYear(scope.fromMonth), toMonth: shiftYear(scope.toMonth) }), [rows, scope])
@@ -67,7 +82,12 @@ export function OwnerView({ rows, scope, onCustomer, onLanes, onSeeAllCustomers 
     : prevM[key] ? `This month ${fmtNum(nowM[key])}, ${pct(nowM[key], prevM[key])} on last month` : `This month ${fmtNum(nowM[key])}, none last month`
   const mtdRows = fyRows.filter((r) => r.month === thisMonth)
   const mtd = totalsOf(mtdRows)
-  const allCustomers = sortBy(groupRows(fyRows, ['customer']), (g) => g.teu, true)
+  // the customers card alone can show one month of the year and filters chosen above; everything else on the page stays as it is
+  const [picked, setPicked] = useBackState('reports.customerMonth', '')
+  const custMonths = [...new Set(fyRows.map((r) => r.month))].sort().reverse()
+  const custMonth = byMonthPick && custMonths.includes(picked) ? picked : ''
+  const custRows = custMonth ? fyRows.filter((r) => r.month === custMonth) : fyRows
+  const allCustomers = sortBy(groupRows(custRows, ['customer']), (g) => g.teu, true)
   const customers = allCustomers.slice(0, 5).map((g) => ({ label: g.label, teu: g.teu, bookings: g.bookings, importTeu: g.importTeu, exportTeu: g.exportTeu }))
   const lanes = sortBy(groupRows(fyRows, ['lane']), (g) => g.teu, true).map((g) => ({ label: g.label, value: g.teu, sub: `${nBookings(g.bookings)}` }))
   const handling = (['Active', 'On hold', 'Closed', 'Cancelled'] as HandlingStatus[]).map((h) => ({ h, list: fyRows.filter((r) => r.handling === h) }))
@@ -83,8 +103,11 @@ export function OwnerView({ rows, scope, onCustomer, onLanes, onSeeAllCustomers 
         <Tile label="Export TEU" value={t.exportTeu} color={EXPORT_COLOR} sub={`${fmtNum(t.exports)} export bookings · ${change('exportTeu')}`} onClick={() => open(exp, `Export bookings ${fyLabel(scope.fy)}`)} />
         <Tile label="This month so far" value={`${fmtNum(mtd.teu)} TEU`} color={VIZ[3]} sub={`${nBookings(mtd.bookings)} · ${fmtNum(active.length)} open jobs now`} onClick={() => open(mtdRows, 'Bookings this month')} />
       </div>
-      <Panel title="Top customers by TEU" right={onSeeAllCustomers && allCustomers.length > 5 ? <button type="button" onClick={onSeeAllCustomers} className="text-[12px] font-medium text-accent hover:underline">See all {fmtNum(allCustomers.length)}</button> : undefined}>
-        <TopCards items={customers} onPick={onCustomer} totalTeu={t.teu} />
+      <Panel title="Top customers by TEU" right={<>
+        {byMonthPick && <PeriodPick value={custMonth} months={custMonths} onChange={setPicked} />}
+        {onSeeAllCustomers && allCustomers.length > 5 && <button type="button" onClick={() => onSeeAllCustomers(custMonth || undefined)} className="text-[12px] font-medium text-accent hover:underline">See all {fmtNum(allCustomers.length)}</button>}
+      </>}>
+        <TopCards items={customers} onPick={(c) => onCustomer(c, custMonth || undefined)} totalTeu={custMonth ? totalsOf(custRows).teu : t.teu} />
         {customers.length === 0 && <p className="py-6 text-center text-[12px] text-text-muted">No bookings in this choice.</p>}
       </Panel>
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
@@ -108,11 +131,11 @@ const monthBefore = (m: string) => { const y = Number(m.slice(0, 4)), mm = Numbe
 
 /* ── Volume per month (with the Import TEU fix): now the table at the foot of Overview ─────────────────── */
 function VolumeTable({ rows: fyRows, scope }: { rows: OpsRow[]; scope: Scope }) {
-  const months = byMonth(fyRows, scopeMonths(scope))
+  const months = byMonth(fyRows, dataMonths(scope, fyRows))
   const t = totalsOf(fyRows)
-  const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
+  const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), monthKey: m.month, impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
   const cols: Col[] = [
-    { key: 'month', label: 'Month' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'impTeu', label: 'Import TEU', num: true },
+    { key: 'month', label: 'Month', sortKey: 'monthKey' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'impTeu', label: 'Import TEU', num: true },
     { key: 'expN', label: 'Export bookings', num: true }, { key: 'expTeu', label: 'Export TEU', num: true }, { key: 'containers', label: 'Containers', num: true }, { key: 'teu', label: 'TEU', num: true },
   ]
   return <ReportTable title={`Volume ${fyLabel(scope.fy)}`} subtitle={[scopeLine(scope)]} cols={cols} rows={tableRows} sort={{ col: 'month', desc: false }}
@@ -121,12 +144,12 @@ function VolumeTable({ rows: fyRows, scope }: { rows: OpsRow[]; scope: Scope }) 
 
 export function VolumeReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }) {
   const fyRows = useMemo(() => scoped(rows, scope), [rows, scope])
-  const months = byMonth(fyRows, scopeMonths(scope))
+  const months = byMonth(fyRows, dataMonths(scope, fyRows))
   const t = totalsOf(fyRows)
   const data = months.map((m) => ({ label: m.label, Import: m.importTeu, Export: m.exportTeu }))
-  const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
+  const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), monthKey: m.month, impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
   const cols: Col[] = [
-    { key: 'month', label: 'Month' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'impTeu', label: 'Import TEU', num: true },
+    { key: 'month', label: 'Month', sortKey: 'monthKey' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'impTeu', label: 'Import TEU', num: true },
     { key: 'expN', label: 'Export bookings', num: true }, { key: 'expTeu', label: 'Export TEU', num: true }, { key: 'containers', label: 'Containers', num: true }, { key: 'teu', label: 'TEU', num: true },
   ]
   return (
@@ -185,7 +208,7 @@ function ByFieldTotals({ rows, scope, field, title, color, onCustomer, switcher 
 export function MonthOnMonthReport({ rows, scope, field = 'customer', title = 'Customer' }: { rows: OpsRow[]; scope: Scope; field?: FieldKey; title?: string }) {
   const [measure, setMeasure] = useState<'teu' | 'bookings' | 'containers'>('teu')
   const fyRows = useMemo(() => scoped(rows, scope), [rows, scope])
-  const months = scopeMonths(scope)
+  const months = dataMonths(scope, fyRows)
   const customers = sortBy(groupRows(fyRows, [field]), (g) => g[measure], true)
   const cell = new Map<string, number>()
   for (const r of fyRows) { const k = `${FIELD[field].of(r) || '—'}|${r.month}`; cell.set(k, (cell.get(k) ?? 0) + (measure === 'bookings' ? 1 : measure === 'containers' ? r.containers : r.teu)) }

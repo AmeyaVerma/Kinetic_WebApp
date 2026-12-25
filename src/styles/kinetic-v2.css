@@ -1,0 +1,257 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Kinetic UI v2 (Siddharth, 22 Dec): the v2 mockups' look on Kinetic, design only.
+   His words: "use only the designs, not which cards or data", "no 3d looking buttons ... only 2d as in the mockups",
+   "those weird shapes insdie cards dont get build too", "add animatiosn you think will work too".
+   So this file changes how things look and move, never what a page shows: every card, figure and table stays as it was.
+   Scoped to html[data-tenant='kinetic'] (Layout sets it for Kinetic alone), loaded last so it wins over kinetic-glass.css.
+   The dark glass tint and edge still come from glass-tokens.css, so the transparency stays the same as RKS and Fedrex.
+   Motion is transform and opacity only, and none of it runs under "Reduce motion" (system setting or the profile switch).
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* ── v2 tokens: corners, ease, the v2 hero gradient, the v2 card shadow ── */
+html[data-tenant='kinetic'] {
+  --r-card: 16px; --r-btn: 9px; --r-input: 9px;
+  --kl-ease: cubic-bezier(.2, .8, .2, 1);
+  --kl-b1: #0B6157; --kl-b2: #14B39A; --kl-acc: #F0604F;
+  --glass-hero: radial-gradient(900px 300px at 70% 0%, rgba(255, 255, 255, 0.18), transparent 60%),
+    linear-gradient(105deg, #03302C 0%, #0B6A5D 45%, #1D4F6B 75%, #3A2D6B 100%);
+  --sh: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px -8px rgba(16, 24, 40, 0.10);
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+html[data-tenant='kinetic'].dark { --sh: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.6); }
+
+/* ── The moving background: v2's teal and coral glows (the sign-in drift, app-drift.css, re-coloured for Kinetic) ── */
+html[data-tenant='kinetic'] .rks-app::before { background: radial-gradient(circle, rgba(20, 184, 166, 0.20), rgba(20, 184, 166, 0) 65%); }
+html[data-tenant='kinetic'] .rks-app::after { background: radial-gradient(circle, rgba(240, 96, 79, 0.13), rgba(240, 96, 79, 0) 65%); }
+html[data-tenant='kinetic'].dark .rks-app::before { background: radial-gradient(circle, rgba(20, 184, 166, 0.45), rgba(20, 184, 166, 0) 65%); }
+html[data-tenant='kinetic'].dark .rks-app::after { background: radial-gradient(circle, rgba(240, 96, 79, 0.34), rgba(240, 96, 79, 0) 65%); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Hero: the v2 gradient in light and dark, rounded bottom corners, a soft teal shadow under it,
+   and its art (KineticHeroArt) in a clipped layer behind the title. The title row sits above the art.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='kinetic'] .rks-hero,
+html[data-tenant='kinetic'].dark .rks-hero {
+  background: var(--glass-hero); border-radius: 0 0 26px 26px; box-shadow: 0 20px 50px -25px var(--kl-b1);
+}
+html[data-tenant='kinetic'].dark .rks-hero { box-shadow: 0 20px 50px -25px rgba(0, 0, 0, 0.7); }
+html[data-tenant='kinetic'] .rks-hero-slot { position: relative; z-index: 1; }
+html[data-tenant='kinetic'] .kl-hero-art { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+html[data-tenant='kinetic'] .kl-hero-shine {
+  position: absolute; inset: -50%; background: conic-gradient(from 0deg, transparent, rgba(255, 255, 255, 0.07), transparent 30%);
+  animation: kl-spin 18s linear infinite; will-change: transform;
+}
+html[data-tenant='kinetic'] .kl-hero-sea { position: absolute; right: max(12px, calc((100% - 1480px) / 2 + 12px)); bottom: 6px; width: 460px; height: 150px; overflow: visible; opacity: 0.75; }
+html[data-tenant='kinetic'] .kl-ping { transform-box: fill-box; transform-origin: center; animation: kl-ping 2.4s infinite; }
+html[data-tenant='kinetic'] .kl-ping-late { animation-delay: 1.2s; }
+html[data-tenant='kinetic'] .kl-sail { offset-rotate: auto; animation: kl-along 14s linear infinite; }
+html[data-tenant='kinetic'] .kl-wave { animation: kl-wave 5s linear infinite; }
+html[data-tenant='kinetic'] .kl-wave-back { animation-duration: 7s; animation-direction: reverse; }
+/* the ship needs room: hidden where the title row and its buttons would run into it */
+@media (max-width: 1199px) { html[data-tenant='kinetic'] .kl-hero-sea { display: none; } }
+
+/* title: v2 size, and it rises in with the page */
+html[data-tenant='kinetic'] .rks-hero .page-header > div:first-child h1 { font-size: 26px; line-height: 32px; letter-spacing: -0.6px; }
+@media (max-width: 767px) { html[data-tenant='kinetic'] .rks-hero .page-header > div:first-child h1 { font-size: 21px; line-height: 27px; } }
+html[data-tenant='kinetic'] .rks-hero .page-header > div:first-child { animation: kl-rise 450ms var(--kl-ease) backwards; }
+
+/* figures in the hero: v2 glass tiles, 14 px corners, lift a little on hover */
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card { border-radius: 14px; transition: transform .25s var(--kl-ease), background-color .25s ease, border-color .25s ease; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card:hover { transform: translateY(-2px); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Top bar: v2 menu with one glass pill that slides to the page you are on (RksTopNav draws .kl-nav-pill for Kinetic),
+   v2 icon buttons, search and avatar. Flat: no bevel or inner highlight.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='kinetic'] .rks-mainnav { position: relative; }
+html[data-tenant='kinetic'] .kl-nav-pill {
+  position: absolute; left: 0; top: 0; width: 0; height: 34px; border-radius: var(--r-btn); opacity: 0; pointer-events: none; z-index: 0;
+  background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: transform .35s var(--kl-ease), width .35s var(--kl-ease), opacity .2s ease;
+}
+html[data-tenant='kinetic'] .rks-mainnav .rks-nav-link { position: relative; z-index: 1; }
+/* the pill is the highlight now, so the link itself stays clear */
+html[data-tenant='kinetic'] .rks-mainnav .rks-nav-link.is-active { background: transparent; box-shadow: none; }
+html[data-tenant='kinetic'] .rks-icon-btn { border-radius: 10px; }
+html[data-tenant='kinetic'] .rks-search > div > input { border-radius: 10px !important; }
+html[data-tenant='kinetic'] .rks-avatar,
+html[data-tenant='kinetic'].dark .rks-avatar {
+  background: rgba(255, 255, 255, 0.14); box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.35); /* flat, as the buttons */
+  transition: background-color .2s ease, border-color .2s ease;
+}
+html[data-tenant='kinetic'] .rks-avatar:hover { border-color: rgba(255, 255, 255, 0.6); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Buttons: flat 2D, as in the mockups. Solid fill, no shadow, no gradient bevel, no lift.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='kinetic'] :is(.ops-btn, .bk-btn, button.bg-primary, a.bg-primary) {
+  box-shadow: none; background-image: none; transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  box-shadow: none;
+}
+html[data-tenant='kinetic'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: #FFFFFF; border-color: #FFFFFF; color: var(--kl-b1); box-shadow: none; filter: none;
+}
+html[data-tenant='kinetic'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { background: #E9F6F4; }
+/* a picked filter in the title row keeps its glass chip look (kinetic-glass.css), without the inner edge */
+html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child :is(button, a)[aria-pressed='true']:is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) {
+  background: rgba(255, 255, 255, 0.24); color: #FFFFFF; box-shadow: none;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Cards: v2 corners and shadow, and they rise in one after another when a page opens.
+   Nothing is drawn inside a card.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='kinetic'] main .page-in :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):not(.absolute):not(.fixed):not(:is(.bk-card, .ops-card, .rounded-card, [role='dialog'], .fixed, .absolute) *) {
+  animation: kl-rise 550ms var(--kl-ease) var(--kl-d, 0ms) backwards;
+}
+html[data-tenant='kinetic'] main .page-in :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):nth-child(2) { --kl-d: 50ms; }
+html[data-tenant='kinetic'] main .page-in :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):nth-child(3) { --kl-d: 100ms; }
+html[data-tenant='kinetic'] main .page-in :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):nth-child(4) { --kl-d: 150ms; }
+html[data-tenant='kinetic'] main .page-in :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface):nth-child(n+5) { --kl-d: 200ms; }
+/* figure cards on the page lift a little on hover, as the v2 figures do */
+html[data-tenant='kinetic'] main .metric-card { transition: transform .25s var(--kl-ease), border-color .2s ease, background-color .2s ease; }
+html[data-tenant='kinetic'] main .metric-card:hover { transform: translateY(-2px); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Tables: v2 column heads (capitals, wider spacing, muted) and a soft teal row hover.
+   The 12 px text floor stays (kinetic-glass.css).
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+html[data-tenant='kinetic'] main :is(.bk-table, .ops-table, .ops-sheet-table, .mnr-table, .cd-table) th {
+  text-transform: uppercase; letter-spacing: 0.04em; font-weight: 650; color: var(--text-muted);
+}
+html[data-tenant='kinetic'] main table tbody tr { transition: background-color .15s ease; }
+html[data-tenant='kinetic'] main table tbody tr:hover { background-color: color-mix(in srgb, var(--kl-b2) 7%, transparent); }
+
+/* inputs: v2 corners (--r-input) and a smooth focus */
+html[data-tenant='kinetic'] main :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='range']) { transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+
+/* ── Keyframes ── */
+@keyframes kl-spin { to { transform: rotate(1turn); } }
+@keyframes kl-ping { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(4); } }
+@keyframes kl-along { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes kl-wave { from { transform: translateX(0); } to { transform: translateX(-80px); } }
+@keyframes kl-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* ── Still under "Reduce motion": the art stays put (ship parked mid-route), nothing rises, slides or lifts ── */
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant='kinetic'] :is(.kl-hero-shine, .kl-ping, .kl-wave, .rks-hero .page-header > div:first-child),
+  html[data-tenant='kinetic'] main .page-in :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface) { animation: none; }
+  html[data-tenant='kinetic'] .kl-ping { opacity: 0; }
+  html[data-tenant='kinetic'] .kl-sail { animation: none; offset-distance: 55%; }
+  html[data-tenant='kinetic'] .kl-nav-pill { transition: none; }
+  html[data-tenant='kinetic'] :is(.metric-card, .rks-hero-slot .metric-card):hover { transform: none; }
+}
+html.reduce-motion[data-tenant='kinetic'] :is(.kl-hero-shine, .kl-ping, .kl-wave, .rks-hero .page-header > div:first-child),
+html.reduce-motion[data-tenant='kinetic'] main .page-in :is(.bk-card, .ops-card, .metric-card, .rounded-card.bg-surface) { animation: none; }
+html.reduce-motion[data-tenant='kinetic'] .kl-ping { opacity: 0; }
+html.reduce-motion[data-tenant='kinetic'] .kl-sail { animation: none; offset-distance: 55%; }
+html.reduce-motion[data-tenant='kinetic'] .kl-nav-pill { transition: none; }
+html.reduce-motion[data-tenant='kinetic'] :is(.metric-card, .rks-hero-slot .metric-card):hover { transform: none; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Every gradient moves (Siddharth, 22 Dec: "for the gradients being used anywhere in the 3 erps, i want them to be moving as well").
+   Slow and smooth. The big ones (header, page aurora) move by transform on their own layer, so the browser does it on the
+   graphics card and nothing repaints. Small bars and banners slide their colours along. Charts (the fleet rings) are data, so they
+   stay still. Buttons stay flat solid colours. All of it stops under "Reduce motion".
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* header: the shared moving hero layer (.sd-hero-grad in shared-v2.css) drifts Kinetic's v2 gradient (--glass-hero, light spot included) */
+html[data-tenant='kinetic'] .kl-hero-art .sd-hero-grad { z-index: 0; }
+html[data-tenant='kinetic'] .kl-hero-shine { z-index: 2; }
+html[data-tenant='kinetic'] .kl-hero-sea { z-index: 3; }
+
+/* dark page: the aurora drifts on its own fixed layer (the page under it is plain) */
+html[data-tenant='kinetic'].dark .rks-app { background: #061114; }
+html[data-tenant='kinetic'] .kl-page-flow { display: none; }
+html[data-tenant='kinetic'].dark .kl-page-flow {
+  display: block; position: fixed; left: -10vw; top: -10vh; width: 120vw; height: 120vh; z-index: -2; pointer-events: none; will-change: transform;
+  background:
+    radial-gradient(780px 440px at 14% 6%, rgba(15, 118, 110, 0.52), transparent 70%),
+    radial-gradient(700px 420px at 88% 12%, rgba(240, 116, 104, 0.38), transparent 70%),
+    radial-gradient(760px 460px at 78% 90%, rgba(15, 118, 110, 0.32), transparent 70%),
+    radial-gradient(640px 420px at 18% 84%, rgba(240, 116, 104, 0.22), transparent 70%);
+  animation: kl-aurora 34s ease-in-out infinite alternate;
+}
+@media print { html[data-tenant='kinetic'] .kl-page-flow { display: none !important; } }
+
+/* small gradients (progress bars, the brand bar) and gradient banners: the colours slide along slowly.
+   Only linear gradients: the fleet rings are conic charts and stay still. */
+html[data-tenant='kinetic'] :is(.glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']):not(button):not(:is(button, [role='button']) *) {
+  /* the shared slide (shared-v2.css: --sd-gx and its keyframes), the same as .sd-grad-move */
+  background-size: 165% 100% !important; background-position: var(--sd-gx) 50% !important; animation: sd-gx 7s ease-in-out infinite alternate;
+}
+
+@keyframes kl-aurora { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-4vw, 3vh) scale(1.04); } 100% { transform: translate(3vw, -2vh) scale(0.98); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant='kinetic'] :is(.kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']) { animation: none; }
+}
+html.reduce-motion[data-tenant='kinetic'] :is(.kl-page-flow, .glass-bar, [style*='linear-gradient'], [style*='var(--glass-bar)'], [class*='bg-[linear-gradient'], [class*='bg-gradient-to-']) { animation: none; }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   More motion (Siddharth, 22 Dec, 1:13 AM: "make sure animations are these too, lots of them").
+   Added on top of the shared motion kit (motion*.css already moves menus, tab panels, tooltips, table rows, toasts and switches).
+   Light and short, transform and opacity only, and all of it stops under "Reduce motion".
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* 1. first open: the logo slides in, then the menu items fade in one after another */
+html[data-tenant='kinetic'] .kl-topnav-logo { animation: kl-slide-in 600ms var(--kl-ease) backwards; }
+html[data-tenant='kinetic'] .rks-mainnav > :is(.rks-nav-link, div) { animation: kl-fade-down 400ms var(--kl-ease) backwards; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(3) { animation-delay: 40ms; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(4) { animation-delay: 80ms; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(5) { animation-delay: 120ms; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(6) { animation-delay: 160ms; }
+html[data-tenant='kinetic'] .rks-mainnav > :nth-child(n+7) { animation-delay: 200ms; }
+/* 2. the header's buttons follow the title in, and the figures in the header rise one after another */
+html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child > * { animation: kl-rise 450ms var(--kl-ease) 120ms backwards; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card { animation: kl-rise 500ms var(--kl-ease) var(--kl-d, 150ms) backwards; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card:nth-child(2) { --kl-d: 210ms; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card:nth-child(3) { --kl-d: 270ms; }
+html[data-tenant='kinetic'] .rks-hero-slot .metric-card:nth-child(n+4) { --kl-d: 330ms; }
+/* 3. dialogs: the panel grows in softly from the middle */
+html[data-tenant='kinetic'] .fixed.inset-0.z-50 > .relative:not(.m-x-shrink) { animation: kl-dialog-in 240ms var(--kl-ease) backwards; }
+/* 4. status chips and tags pop in when they appear or change */
+html[data-tenant='kinetic'] main :is(.ops-chip, .bk-chip, .ops-tag, .bk-role) { animation: kl-chip-in 260ms var(--kl-ease) backwards; }
+/* 5. badges on the bell, warnings and to-do pop in */
+html[data-tenant='kinetic'] .rks-topnav-tools :is(.bg-danger, .bg-accent, .bg-warning):is(span, b, i) { animation: kl-badge 420ms cubic-bezier(.3, 1.6, .5, 1) backwards; }
+/* 6. menu items: the icon nudges right on hover */
+html[data-tenant='kinetic'] [role='menuitem'] svg { transition: transform .18s var(--kl-ease); }
+html[data-tenant='kinetic'] [role='menuitem']:hover svg { transform: translateX(2px); }
+/* 7. profile circle and icon buttons grow a touch on hover */
+html[data-tenant='kinetic'] :is(.rks-avatar, .rks-icon-btn) { transition: transform .18s var(--kl-ease), background-color .15s ease, border-color .2s ease; }
+html[data-tenant='kinetic'] :is(.rks-avatar, .rks-icon-btn):hover { transform: scale(1.06); }
+/* 8. links in lists: the underline fades in on hover */
+html[data-tenant='kinetic'] main :is(.bk-link, .ops-link) { text-decoration-line: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color .2s ease, color .15s ease; }
+html[data-tenant='kinetic'] main :is(.bk-link, .ops-link):hover { text-decoration-color: currentColor; }
+/* 9. tabs: the picked tab's colour and line slide over smoothly */
+html[data-tenant='kinetic'] [role='tab'] { transition: color .2s ease, border-color .25s ease, background-color .2s ease; }
+/* 10. tick boxes and round choices give a small pop when ticked */
+html[data-tenant='kinetic'] main :is(input[type='checkbox'], input[type='radio']):checked { animation: kl-check 240ms var(--kl-ease); }
+/* 11. progress bars fill smoothly when they change */
+html[data-tenant='kinetic'] [role='progressbar'] > * { transition: width .6s var(--kl-ease), transform .6s var(--kl-ease); }
+/* 12. cards you can open: the edge brightens on hover */
+html[data-tenant='kinetic'] main :is(a, button):is(.bk-card, .ops-card, .metric-card, .rounded-card) { transition: border-color .2s ease, transform .25s var(--kl-ease), background-color .2s ease; }
+html[data-tenant='kinetic'] main :is(a, button):is(.bk-card, .ops-card, .metric-card, .rounded-card):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+/* 13. a picked row's highlight fades in */
+html[data-tenant='kinetic'] main tr:is([aria-selected='true'], .is-selected, .selected) { animation: kl-row-pick 400ms ease; }
+/* 14. the header ship: a gentle bob as it sails */
+html[data-tenant='kinetic'] .kl-bob { animation: kl-bob 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+
+@keyframes kl-slide-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+@keyframes kl-fade-down { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes kl-dialog-in { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes kl-chip-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes kl-badge { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes kl-check { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes kl-row-pick { from { background-color: color-mix(in srgb, var(--kl-b2) 22%, transparent); } }
+@keyframes kl-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-1.5px) rotate(-1.5deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant='kinetic'] :is(.kl-topnav-logo, .rks-mainnav > *, .rks-hero .page-header > div:last-child > *, .rks-hero-slot .metric-card, .fixed.inset-0.z-50 > .relative, main .ops-chip, main .bk-chip, main .ops-tag, main .bk-role, .rks-topnav-tools *, main input, main tr, .kl-bob) { animation: none; }
+  html[data-tenant='kinetic'] :is(.rks-avatar, .rks-icon-btn):hover, html[data-tenant='kinetic'] [role='menuitem']:hover svg { transform: none; }
+}
+html.reduce-motion[data-tenant='kinetic'] :is(.kl-topnav-logo, .rks-mainnav > *, .rks-hero .page-header > div:last-child > *, .rks-hero-slot .metric-card, .fixed.inset-0.z-50 > .relative, main .ops-chip, main .bk-chip, main .ops-tag, main .bk-role, .rks-topnav-tools *, main input, main tr, .kl-bob) { animation: none; }
+html.reduce-motion[data-tenant='kinetic'] :is(.rks-avatar, .rks-icon-btn):hover, html.reduce-motion[data-tenant='kinetic'] [role='menuitem']:hover svg { transform: none; }
+
+/* print: no hero art */
+@media print { html[data-tenant='kinetic'] .kl-hero-art { display: none; } html[data-tenant='kinetic'] .rks-hero { border-radius: 0; box-shadow: none; } }

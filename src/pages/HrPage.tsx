@@ -17,10 +17,12 @@ import { EMPLOYEE_TONE as EMP_TONE, LEAVE_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
 import { useOptionList } from '../lib/optionLists'
 import { useInTab } from '../components/ui/inTab'
+import { useUrlParam } from '../lib/useUrlState'
 
 export function HrPage() {
   const inTab = useInTab() // shown as a tab of a merged Kinetic page: the title is above the tabs
-  const [tab, setTab] = useState('employees')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'employees')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [leaveModal, setLeaveModal] = useState(false)
   const { employees, leaveRequests, payrollRuns, cancelLeave } = useDataStore()

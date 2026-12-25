@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { MasterPicker } from '../../components/masters/MasterPicker'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
@@ -19,6 +20,11 @@ import {
   STAGE_LABEL, linesPayload, loadDepots, loadMnrBoard, loadMnrLines, loadRepairableBoxes,
   type ChargeTo, type LineDraft, type MnrJob, type MnrLine, type MnrStage,
 } from './klMnr'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
+import { useChangeClass } from '../../components/ui/motionKit'
+import { loadJobEirs, GATE_LABEL, type GateEir } from './klGateEir'
+import { FileStrip } from './GateEirCard'
 
 /**
  * K12 Maintenance and repair (Kinetic, 1008). The depot's estimate comes in; M&R types the repair lines (no amounts) and
@@ -28,7 +34,7 @@ import {
  */
 type TabKey = 'open' | 'waiting_approval' | 'in_repair' | 'to_recover' | 'closed'
 const TABS: { key: TabKey; label: string }[] = [
-  { key: 'open', label: 'Open' }, { key: 'waiting_approval', label: 'Waiting approval' }, { key: 'in_repair', label: 'In repair' },
+  { key: 'open', label: 'Open' }, { key: 'waiting_approval', label: 'Waiting for Admin' }, { key: 'in_repair', label: 'In repair' },
   { key: 'to_recover', label: 'To recover' }, { key: 'closed', label: 'Closed' },
 ]
 const inTab = (j: MnrJob, t: TabKey) => t === 'open' ? !['closed', 'rejected'].includes(j.stage)
@@ -36,9 +42,15 @@ const inTab = (j: MnrJob, t: TabKey) => t === 'open' ? !['closed', 'rejected'].i
 const STAGE_CHIP: Record<MnrStage, ChipVariant> = {
   estimate_received: 'booked', waiting_approval: 'hold', in_repair: 'transit', to_recover: 'customs', closed: 'delivered', rejected: 'arrived',
 }
+/** RKS animation 47: a repair's stage chip pops when the stage changes (nothing for Kinetic or under reduce motion). */
+function StageChip({ stage }: { stage: MnrStage }) {
+  const pop = useChangeClass(stage)
+  return <span className={`inline-block ${pop}`}><Chip variant={STAGE_CHIP[stage]}>{STAGE_LABEL[stage]}</Chip></span>
+}
 const CHARGE_LABEL: Record<ChargeTo, string> = { customer: 'customer', agent: 'agent', kinetic: 'wear and tear' }
 const chargeText = (j: MnrJob) => j.chargeTo === 'kinetic' ? 'Kinetic (wear and tear)' : `${j.chargeToName ?? 'Not set'} (${CHARGE_LABEL[j.chargeTo]})`
-const money = (n: number | null, cur: string | null) => n === null ? '' : `${cur === 'USD' ? '$' : '₹'} ${n.toLocaleString('en-IN')}`
+// sweep 34: $ for USD, ₹ for INR or no currency, and the currency's own code for anything else (EUR, AED…)
+const money = (n: number | null, cur: string | null) => n === null ? '' : `${cur === 'USD' ? '$' : !cur || cur === 'INR' ? '₹' : cur} ${n.toLocaleString('en-IN')}`
 const WHO: Record<MnrLine['responsibility'], string> = { user: 'User', owner: 'Kinetic', third_party: 'Third party' }
 
 export function MnrPage() {
@@ -47,7 +59,8 @@ export function MnrPage() {
   const { seesAmounts } = useKlMoney()
   const mayWork = admin || can('mnr.jobs.use') || can('mnr.fleet.use')
   const [board, setBoard] = useState<{ jobs: MnrJob[]; missing: boolean; error: string | null } | null>(null)
-  const [tab, setTab] = useState<TabKey>('open')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam<TabKey>(useInTab() ? 'sub' : 'tab', 'open', (v) => ['waiting_approval', 'in_repair', 'to_recover', 'closed'].includes(v))
   const [sel, setSel] = useState<string | null>(null)
   const [opening, setOpening] = useState(false)
   const [msg, setMsg] = useState('')
@@ -71,7 +84,7 @@ export function MnrPage() {
     <div className="space-y-5">
       <PageHeader title="Maintenance and repair" subtitle="Estimates from depots · Admin approves · damage is charged to whoever caused it"
         actions={<div className="flex flex-wrap gap-2">
-          <CsvButton filename="m-and-r" rows={csvRows} />
+          <CsvButton filename="m-and-r" rows={csvRows} label="Download M&R (CSV)" />
           <Link to="/mnr/container-report" className="rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head">Container position report</Link>
           {mayWork && !board?.missing && <Button onClick={() => setOpening(true)}>New estimate</Button>}
         </div>} />
@@ -97,7 +110,7 @@ export function MnrPage() {
                   <td className="px-4 py-2.5 text-text">{j.damage}</td>
                   <td className="px-4 py-2.5 text-text">{chargeText(j)}</td>
                   {seesAmounts && <td className="px-4 py-2.5 text-right font-mono tabular-nums text-text">{money(j.total, j.currency)}</td>}
-                  <td className="px-4 py-2.5"><Chip variant={STAGE_CHIP[j.stage]}>{STAGE_LABEL[j.stage]}</Chip></td>
+                  <td className="px-4 py-2.5"><StageChip stage={j.stage} /></td>
                 </tr>
               ))}
             </tbody>
@@ -152,13 +165,14 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
 
   return (
     <Card>
-      <CardHeader title={`${job.jobNo} · ${displayContainerNo(job.containerNo)}`} tag={<Chip variant={STAGE_CHIP[job.stage]}>{STAGE_LABEL[job.stage]}</Chip>} />
+      <CardHeader title={`${job.jobNo} · ${displayContainerNo(job.containerNo)}`} tag={<StageChip stage={job.stage} />} />
       <div className="px-5 pb-5 text-fs-body">
         <p className="-mt-2 mb-3 text-fs-caption text-text-muted">
           {[job.depot ? `Estimate from ${job.depot}` : 'Estimate', job.estimateRef ? `no. ${job.estimateRef}` : null, job.eirNo ? `${job.eirNo} photos with the depot` : null,
             job.gateInAt ? `gate in empty ${fmtDateTime(job.gateInAt)}` : null, `version ${job.version}`].filter(Boolean).join(' · ')}
           {job.bookingRef && <> · returned on <Link to={`/nvocc/${encodeURIComponent(job.bookingRef)}`} className="text-accent hover:underline">{job.bookingRef}</Link></>}
         </p>
+        <JobEirs jobId={job.id} containerNo={job.containerNo} />
         {job.reviseNote && job.stage === 'estimate_received' && <p className="mb-3 rounded-card bg-surface-head px-3 py-2 text-text-2">Admin asked the depot to revise: {job.reviseNote}</p>}
 
         {editing ? (
@@ -249,6 +263,26 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
   )
 }
 
+/** 21 Dec (SQL 2511): the gate-in EIR this job was opened from, with its photos and scan, so Admin sees the damage while approving. */
+function JobEirs({ jobId, containerNo }: { jobId: string; containerNo: string }) {
+  const [eirs, setEirs] = useState<GateEir[] | null>(null)
+  useEffect(() => { let alive = true; void loadJobEirs(jobId).then((r) => { if (alive) setEirs(r) }); return () => { alive = false } }, [jobId])
+  if (eirs === null) return null
+  if (!eirs.length) return (
+    <p className="mb-3 text-fs-caption text-text-muted">No gate photos linked. Add the gate-in EIR on the <Link to={`/fleet/${encodeURIComponent(containerNo)}`} className="text-accent hover:underline">box page</Link>.</p>
+  )
+  return (
+    <div className="mb-3 rounded-card border border-border px-3 py-2">
+      {eirs.map((e) => (
+        <div key={e.id} className="py-1">
+          <p className="text-fs-caption text-text-muted">{GATE_LABEL[e.direction]} {fmtDateTime(e.gateAt)}{e.eirNo ? ` · EIR ${e.eirNo}` : ''}{e.remark ? ` · ${e.remark}` : ''}{e.cancelledAt ? ' · cancelled' : ''}</p>
+          <FileStrip photos={e.photos} eir={e.eirFile} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function LinesEditor({ initial, onSave, onCancel }: { initial: LineDraft[]; onSave: (d: LineDraft[]) => void; onCancel: () => void }) {
   const blank: LineDraft = { repair: '', code: '', hours: '', responsibility: 'user' }
   const [rows, setRows] = useState<LineDraft[]>(initial.length ? initial : [blank])
@@ -323,10 +357,8 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
           </select>
         </label>
         <label className={label}>Depot
-          <select className={`${input} mt-1`} value={depot} onChange={(e) => setDepot(e.target.value)}>
-            <option value="">Not set</option>
-            {depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
+          <div className="mt-1"><MasterPicker master="empty_yard" value={depots.find((d) => d.id === depot)?.name ?? ''} placeholder="Search or add a depot"
+            onPick={(p) => { const id = p.id; if (!id) return; if (!depots.some((d) => d.id === id)) setDepots((ds) => [...ds, { id, name: p.name }]); setDepot(id) }} onClear={() => setDepot('')} /></div>
         </label>
         <label className={`${label} sm:col-span-2`}>Damage<input className={`${input} mt-1`} value={damage} onChange={(e) => setDamage(e.target.value)} placeholder="Side panel dent, door seal" /></label>
         <label className={label}>Depot's estimate no.<input className={`${input} mt-1`} value={estRef} onChange={(e) => setEstRef(e.target.value)} /></label>
@@ -362,7 +394,7 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
 function HowItMoves() {
   const steps: [string, string][] = [
     ['Estimate received', 'Depot sends it with EIR photos'],
-    ['Waiting approval', 'Admin approves, asks for a revision or rejects'],
+    ['Waiting for Admin', 'Admin approves, asks for a revision or rejects'],
     ['In repair', 'Box stays blocked for allocation'],
     ['Repair passed', 'Depot gate-in survey says sound; box back to available'],
     ['To recover', 'KLDN to the customer or agent, or Kinetic\'s cost'],

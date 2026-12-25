@@ -17,7 +17,14 @@
 // UNTESTED against a live Zoho organisation: the request shapes follow the Zoho Books v3 API and must be checked on connect day.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
+/** Plan 18 Dec S4: copies the company address's x-sd-company header (SQL 1200) onto the caller's own client, so on
+    rks.shippingdesk.in the caller's reads and auth_tenant_id() are RKS's, whatever company another tab has saved. */
+function companyHeaders(req: Request, base: Record<string, string>): Record<string, string> {
+  const company = req.headers.get('x-sd-company')
+  return company && /^[a-z]{2,12}$/.test(company) ? { ...base, 'x-sd-company': company } : base
+}
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const fail = (status: number, error: string) => json({ error }, status)
 
@@ -48,7 +55,10 @@ async function loadCfg(svc: Svc, co: Co): Promise<Cfg | null> {
   return c.clientId && c.clientSecret && c.refreshToken && c.orgId && HOSTS[c.dc] ? c : null
 }
 
-async function accessToken(c: Cfg): Promise<string> {
+/** A Zoho access token for one company, reused across calls. renew() asks Zoho for a new one (or picks up one another caller just kept). */
+interface Tok { value: string; renew: () => Promise<void> }
+
+async function freshToken(c: Cfg): Promise<{ token: string; life: number }> {
   const r = await fetch(`${HOSTS[c.dc].accounts}/oauth/v2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -56,20 +66,60 @@ async function accessToken(c: Cfg): Promise<string> {
   })
   const b = await r.json().catch(() => ({}))
   if (!r.ok || !b.access_token) throw new Error(`Zoho refused the refresh token (${b.error ?? r.status}).`)
-  return b.access_token as string
+  const life = Number(b.expires_in ?? 3600)
+  return { token: b.access_token as string, life: Number.isFinite(life) ? life : 3600 }
+}
+
+/** 20 Dec (fix for the Finance page errors): Zoho lets one refresh token make only 10 access tokens in 10 minutes and answers
+    "Access Denied" after that. This function used to make a new one on EVERY call, so opening Finance (several Zoho reads at once)
+    twice in a minute, on top of the bank feed and the sales/purchases sync, used them up and the calls failed with HTTP 500.
+    Now it uses the same kept token as zoho-bank-feed and zoho-books-sync (zoho_token_cache, service role only) while it has more
+    than 5 minutes left, and only then asks Zoho for a new one. When Zoho refuses a new one because too many were asked for, a token
+    that another call kept in the meantime is used. */
+async function keptToken(svc: Svc, co: Co, c: Cfg): Promise<Tok> {
+  const cached = async (): Promise<string | null> => {
+    const { data } = await svc.from('zoho_token_cache').select('access_token, expires_at').eq('co', co).maybeSingle()
+    const d = data as { access_token?: string; expires_at?: string } | null
+    return d?.access_token && d.expires_at && Date.parse(d.expires_at) > Date.now() + 5 * 60_000 ? d.access_token : null
+  }
+  const get = async (force: boolean, refused?: string): Promise<string> => {
+    if (!force) { const t = await cached(); if (t) return t }
+    try {
+      const { token, life } = await freshToken(c)
+      await svc.from('zoho_token_cache').upsert({ co, access_token: token, expires_at: new Date(Date.now() + life * 1000).toISOString() })
+      return token
+    } catch (e) {
+      // Another call may have just kept a new token while this one was refused; use it (never the one Zoho just refused).
+      const t = await cached()
+      if (t && t !== refused) return t
+      throw e
+    }
+  }
+  const tok: Tok = { value: await get(false), renew: async () => { tok.value = await get(true, tok.value) } }
+  return tok
+}
+
+/** For Connect only: a token for credentials that are not stored yet, so nothing is read from or written to the kept token. */
+async function oneOffToken(c: Cfg): Promise<Tok> {
+  const tok: Tok = { value: (await freshToken(c)).token, renew: async () => { tok.value = (await freshToken(c)).token } }
+  return tok
 }
 
 // GET and POST only: this function never updates or deletes anything in Zoho.
-async function zoho(c: Cfg, tok: string, method: 'GET' | 'POST' | 'PUT', path: string, params: Record<string, string> = {}, body?: unknown) {
+// Zoho answers an expired or replaced access token with HTTP 401 (code 57 or 14); then a new token is used and the call is made once more.
+async function zoho(c: Cfg, tok: Tok, method: 'GET' | 'POST' | 'PUT', path: string, params: Record<string, string> = {}, body?: unknown) {
   const q = new URLSearchParams({ ...(c.orgId ? { organization_id: c.orgId } : {}), ...params })
-  const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${q}`, {
-    method,
-    headers: { Authorization: `Zoho-oauthtoken ${tok}`, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const b = await r.json().catch(() => ({}))
-  if (!r.ok || (typeof b.code === 'number' && b.code !== 0)) throw new Error(`Zoho: ${b.message ?? r.status}`)
-  return b
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${q}`, {
+      method,
+      headers: { Authorization: `Zoho-oauthtoken ${tok.value}`, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    const b = await r.json().catch(() => ({}))
+    if (attempt === 0 && (r.status === 401 || b.code === 57 || b.code === 14)) { await tok.renew(); continue }
+    if (!r.ok || (typeof b.code === 'number' && b.code !== 0)) throw new Error(`Zoho: ${b.message ?? r.status}`)
+    return b
+  }
 }
 
 /** Zoho data: a database write that failed is reported, never swallowed (before, a missing ingest function left "Loaded …" on screen and nothing saved). */
@@ -107,7 +157,7 @@ Deno.serve(async (req) => {
         const co = await companyOf(svc, cn.tenant_id)
         const c = await loadCfg(svc, co)
         if (!c) continue
-        const tok = await accessToken(c)
+        const tok = await keptToken(svc, co, c)
         const { data: invs } = await svc.from('invoices').select('id, zoho_invoice_id').eq('tenant_id', cn.tenant_id).eq('made_in_erp', true).not('zoho_invoice_id', 'is', null).not('zoho_status', 'in', '("Paid","Void")')
         for (const i of invs ?? []) {
           const z = await zoho(c, tok, 'GET', `/invoices/${i.zoho_invoice_id}`)
@@ -128,14 +178,14 @@ Deno.serve(async (req) => {
         const co = await companyOf(svc, cn.tenant_id)
         const c = await loadCfg(svc, co)
         if (!c) continue
-        out.push(await runMoneyCheck(svc, c, await accessToken(c), cn.tenant_id, 'nightly', 'nightly check'))
+        out.push(await runMoneyCheck(svc, c, await keptToken(svc, co, c), cn.tenant_id, 'nightly', 'nightly check'))
       }
       return json({ message: out.join(' ') || 'No company connected.' })
     }
 
     if (!auth) return fail(401, 'Sign in first.')
     // Everything below runs as the signed-in person; the database rules run under their identity.
-    const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
+    const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: companyHeaders(req, { Authorization: auth }) } })
     const { data: tenantId } = await asUser.rpc('auth_tenant_id')
     const { data: role } = await asUser.rpc('auth_role')
     if (!tenantId) return fail(403, 'Sign in first.')
@@ -167,7 +217,7 @@ Deno.serve(async (req) => {
         return fail(503, 'Zoho is not connected for this company. Open Settings > Zoho and press Connect.')
       }
       try {
-        const tok = await accessToken(c)
+        const tok = await keptToken(svc, co, c)
         const o = await zoho(c, tok, 'GET', `/organizations/${c.orgId}`)
         await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: c.dc, p_org: o.organization?.name ?? null, p_error: null })
         return json({ message: `Connected to ${o.organization?.name ?? 'the organisation'}.` })
@@ -178,7 +228,7 @@ Deno.serve(async (req) => {
       }
     }
     if (!c) return fail(503, 'Zoho is not connected for this company yet. Nothing was sent.')
-    const tok = await accessToken(c)
+    const tok = await keptToken(svc, co, c)
 
     if (action === 'sync') return json(await loadEverything(svc, c, tok, tenantId as string, co))
 
@@ -257,6 +307,7 @@ Deno.serve(async (req) => {
     // as the signed-in user, whether this person may see the ledger (Admin, or the Customer statement tick) and which Zoho contact the
     // party is linked to. Then Zoho is only read: invoices and debit notes, credit notes, customer payments, bills, vendor credits and
     // vendor payments of that one contact, plus the contact's own GST treatment and outstanding amounts. Nothing is written anywhere.
+    // 19 Dec (change 4): also write-offs, bank charges on customer payments and journal lines of this contact, and unused credits.
     if (action === 'ledger') {
       const { data: led, error: lerr } = await asUser.rpc('party_ledger', { p_party: body.party_id })
       if (lerr) return fail(403, lerr.message)
@@ -279,10 +330,16 @@ Deno.serve(async (req) => {
         const rate = Number(x.exchange_rate) || 1
         return Math.round(Number(x[tot] ?? 0) * rate * 100) / 100
       }
-      const doc = (kind: string, x: Record<string, unknown>, no: string, tot = 'total', bcy = 'bcy_total') => ({
+      const str = (v: unknown) => (v == null || v === '' ? null : String(v))
+      const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? 0 : Number(v))
+      // 19 Dec (change 4): each line also carries its Zoho id (zid) and Zoho's reference number (alt_ref), so the screen can pair it
+      // with the ERP line; write-offs, bank charges and journals tagged to this contact are listed too.
+      const doc = (kind: string, x: Record<string, unknown>, no: string, idKey: string, tot = 'total', bcy = 'bcy_total') => ({
         kind, date: String(x.date ?? '').slice(0, 10), ref: String(x[no] ?? kind), booking: (x.reference_number as string) || null,
         currency: String(x.currency_code ?? 'INR'), amount: Number(x[tot] ?? 0), amount_inr: inr(x, tot, bcy), utr: null as string | null,
+        zid: str(x[idKey]), alt_ref: str(x.reference_number), note: null as string | null, side: null as string | null,
       })
+      const rate = (x: Record<string, unknown>) => Number(x.exchange_rate) || 1
       const contact = ((await zoho(c, tok, 'GET', `/contacts/${cid}`)).contact ?? {}) as Record<string, unknown>
       const [invs, cns, cps, bills, vcs, vps] = await Promise.all([
         all('/invoices', ['invoices'], { customer_id: cid }),
@@ -292,19 +349,75 @@ Deno.serve(async (req) => {
         all('/vendorcredits', ['vendor_credits', 'vendorcredits'], { vendor_id: cid }),
         all('/vendorpayments', ['vendorpayments'], { vendor_id: cid }),
       ])
+      const warnings: string[] = []
+      const liveInvs = invs.filter(live)
+      // A customer payment: the customer is credited the amount plus any TDS withheld; Zoho books bank charges apart, so they get
+      // their own line (the screen folds them back in when the ERP holds the full amount). Unused amount stays a note.
+      const receipts = cps.flatMap((x) => {
+        const r = rate(x)
+        const tds = num(x.tax_amount_withheld)
+        const bank = num(x.bank_charges)
+        const gross = num(x.amount) + tds
+        const base = doc('Receipt', x, 'payment_number', 'payment_id', 'amount', 'bcy_amount')
+        const unused = num(x.unused_amount)
+        const notes = [tds ? `TDS ${tds.toFixed(2)}` : '', unused ? `Unused ${unused.toFixed(2)}` : ''].filter(Boolean).join(' · ') || null
+        const lines = [{ ...base, booking: null, utr: (x.reference_number as string) || null, amount: gross - bank, amount_inr: Math.round((gross - bank) * r * 100) / 100, note: notes }]
+        if (bank) lines.push({ ...base, kind: 'Bank charges', booking: null, utr: null, amount: bank, amount_inr: Math.round(bank * r * 100) / 100, note: 'Bank charges on this payment' })
+        return lines
+      })
+      const writeOffs = liveInvs.filter((x) => num(x.write_off_amount) > 0).map((x) => ({
+        ...doc('Write-off', x, 'invoice_number', 'invoice_id'), amount: num(x.write_off_amount), amount_inr: Math.round(num(x.write_off_amount) * rate(x) * 100) / 100,
+        note: `Written off on ${String(x.invoice_number ?? 'the invoice')}`,
+      }))
+      // Journals: the list cannot say which lines belong to this contact, so the detail of each is read (newest 40), and only lines
+      // tagged to this contact on a receivable or payable account count. Anything else Zoho holds shows in the balance gap.
+      const journals: ReturnType<typeof doc>[] = []
+      try {
+        const seen = new Map<string, Record<string, unknown>>()
+        let listed = 0
+        for (const k of ['customer_id', 'vendor_id']) {
+          try { for (const j of await all('/journals', ['journals'], { [k]: cid })) if (j.journal_id) seen.set(String(j.journal_id), j); listed++ } catch { /* the other filter may still work */ }
+        }
+        if (!listed) throw new Error('Zoho did not list journals for this contact')
+        const list = [...seen.values()].sort((x, y) => String(y.journal_date ?? '').localeCompare(String(x.journal_date ?? '')))
+        if (list.length > 40) warnings.push(`Zoho has ${list.length} journals for this contact; the newest 40 are listed.`)
+        for (const j of list.slice(0, 40)) {
+          const d = ((await zoho(c, tok, 'GET', `/journals/${j.journal_id}`)).journal ?? {}) as Record<string, unknown>
+          if (['draft', 'void'].includes(String(d.status ?? '').toLowerCase())) continue
+          const r = rate(d)
+          for (const l of (d.line_items ?? []) as Record<string, unknown>[]) {
+            if (String(l.customer_id ?? l.vendor_id ?? l.contact_id ?? '') !== cid) continue
+            const acct = `${String(l.account_type ?? '')} ${String(l.account_name ?? '')}`
+            if (acct.trim() && !/receivable|payable/i.test(acct)) continue
+            const amt = num(l.amount)
+            const bcy = l.bcy_amount != null ? num(l.bcy_amount) : Math.round(amt * r * 100) / 100
+            if (!bcy) continue
+            journals.push({
+              kind: 'Journal', date: String(d.journal_date ?? '').slice(0, 10), ref: String(d.entry_number ?? 'Journal'), booking: null,
+              currency: String(d.currency_code ?? 'INR'), amount: amt, amount_inr: Math.abs(bcy), utr: null, zid: str(d.journal_id), alt_ref: str(d.reference_number),
+              note: [str(l.account_name), str(l.description ?? d.notes)].filter(Boolean).join(' · ') || null,
+              side: String(l.debit_or_credit ?? '').toLowerCase() === 'debit' ? 'Dr' : 'Cr',
+            })
+          }
+        }
+      } catch (e) { warnings.push(`Zoho journals could not be read: ${(e as Error).message}`) }
       const docs = [
-        ...invs.filter(live).map((x) => doc(/debit/i.test(String(x.invoice_type ?? x.type ?? '')) ? 'Debit note' : 'Sales invoice', x, 'invoice_number')),
-        ...cns.filter(live).map((x) => doc('Credit note', x, 'creditnote_number')),
-        ...cps.map((x) => ({ ...doc('Receipt', x, 'payment_number', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
-        ...bills.filter(live).map((x) => doc('Vendor bill', x, 'bill_number')),
-        ...vcs.filter(live).map((x) => doc('Vendor credit', x, 'vendor_credit_number')),
-        ...vps.map((x) => ({ ...doc('Payment made', x, 'payment_number', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
+        ...liveInvs.map((x) => doc(/debit/i.test(String(x.invoice_type ?? x.type ?? '')) ? 'Debit note' : 'Sales invoice', x, 'invoice_number', 'invoice_id')),
+        ...writeOffs,
+        ...cns.filter(live).map((x) => doc('Credit note', x, 'creditnote_number', 'creditnote_id')),
+        ...receipts,
+        ...bills.filter(live).map((x) => doc('Vendor bill', x, 'bill_number', 'bill_id')),
+        ...vcs.filter(live).map((x) => doc('Vendor credit', x, 'vendor_credit_number', 'vendor_credit_id')),
+        ...vps.map((x) => ({ ...doc('Payment made', x, 'payment_number', 'payment_id', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
+        ...journals,
       ].filter((d) => d.date && d.amount_inr)
       const n = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+      const bcyFirst = (k: string) => n(contact[`${k}_bcy`]) ?? n(contact[k])
       return json({
-        docs, read_at: new Date().toISOString(),
+        docs, read_at: new Date().toISOString(), warnings,
         contact: { name: contact.contact_name ?? null, gst_treatment: contact.gst_treatment ?? null, gst_no: contact.gst_no ?? null, currency: contact.currency_code ?? null,
-          outstanding_receivable: n(contact.outstanding_receivable_amount), outstanding_payable: n(contact.outstanding_payable_amount) },
+          outstanding_receivable: bcyFirst('outstanding_receivable_amount'), outstanding_payable: bcyFirst('outstanding_payable_amount'),
+          unused_credits_receivable: bcyFirst('unused_credits_receivable_amount'), unused_credits_payable: bcyFirst('unused_credits_payable_amount') },
       })
     }
 
@@ -491,7 +604,7 @@ Deno.serve(async (req) => {
             const fd = new FormData()
             fd.append('attachment', dl.data, String(bill.upload_path).split('/').pop() ?? 'vendor-invoice')
             const q = new URLSearchParams({ ...(c.orgId ? { organization_id: c.orgId } : {}) })
-            const ar = await fetch(`${HOSTS[c.dc].api}/books/v3/bills/${zb.bill_id}/attachment?${q}`, { method: 'POST', headers: { Authorization: `Zoho-oauthtoken ${tok}` }, body: fd })
+            const ar = await fetch(`${HOSTS[c.dc].api}/books/v3/bills/${zb.bill_id}/attachment?${q}`, { method: 'POST', headers: { Authorization: `Zoho-oauthtoken ${tok.value}` }, body: fd })
             attach = ar.ok ? 'File attached.' : `The file could not be attached (${ar.status}).`
           } catch (e) { attach = `The file could not be attached (${e instanceof Error ? e.message : 'error'}).` }
         }
@@ -536,7 +649,7 @@ async function companyOf(svc: ReturnType<typeof createClient>, tenantId: string)
 }
 
 /** Taxes, currencies, items and contacts, read from Zoho and matched into the ERP. Returns the figures for the result screen. */
-async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, co: Co) {
+async function loadEverything(svc: Svc, c: Cfg, tok: Tok, tenantId: string, co: Co) {
   let taxes = 0, currencies = 0, itemsMatched = 0, itemsTotal = 0, contactsMatched = 0, contactsUnmatched = 0
   const problems: string[] = []
   for (const t of (await zoho(c, tok, 'GET', '/settings/taxes')).taxes ?? []) {
@@ -619,8 +732,8 @@ async function connect(svc: Svc, asUser: Svc, tenantId: string, co: Co, body: Re
       continue
     }
     const c: Cfg = { clientId, clientSecret, refreshToken: b.refresh_token as string, orgId: '', dc }
-    let tok: string
-    try { tok = await accessToken(c) } catch (e) { lastErr = e instanceof Error ? e.message : lastErr; continue }
+    let tok: Tok
+    try { tok = await oneOffToken(c) } catch (e) { lastErr = e instanceof Error ? e.message : lastErr; continue }
     const orgs = (await zoho({ ...c, orgId: '' }, tok, 'GET', '/organizations').catch(() => ({ organizations: [] }))).organizations ?? []
     if (!orgs.length) { lastErr = 'The code worked but no Zoho Books organisation is visible to it.'; continue }
     let org = orgs[0]
@@ -635,6 +748,8 @@ async function connect(svc: Svc, asUser: Svc, tenantId: string, co: Co, body: Re
     for (const [n, v] of [['client_id', c.clientId], ['client_secret', c.clientSecret], ['refresh_token', c.refreshToken], ['org_id', c.orgId], ['dc', c.dc]]) {
       await svc.rpc('zoho_secret_set', { p_name: VAULT(co, n), p_value: v })
     }
+    // The token just made belongs to the new credentials: keep it for the other Zoho calls (it lasts about an hour).
+    await svc.from('zoho_token_cache').upsert({ co, access_token: tok.value, expires_at: new Date(Date.now() + 55 * 60_000).toISOString() })
     await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: dc, p_org: org.name, p_error: null })
     const uid = (await asUser.auth.getUser()).data.user?.id ?? null
     await svc.rpc('record_zoho_audit', { p_tenant: tenantId, p_actor: uid, p_action: 'ZOHO_CONNECTED', p_detail: { company: co, data_centre: dc, organisation: org.name } })
@@ -651,6 +766,7 @@ async function connect(svc: Svc, asUser: Svc, tenantId: string, co: Co, body: Re
 async function disconnect(svc: Svc, asUser: Svc, tenantId: string, co: Co, role: string) {
   if (role !== 'admin') return fail(403, 'Only an Admin can disconnect Zoho.')
   await svc.rpc('zoho_secret_delete', { p_prefix: VAULT(co, '') })
+  await svc.from('zoho_token_cache').delete().eq('co', co)
   await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: false, p_dc: null, p_org: null, p_error: null })
   const uid = (await asUser.auth.getUser()).data.user?.id ?? null
   await svc.rpc('record_zoho_audit', { p_tenant: tenantId, p_actor: uid, p_action: 'ZOHO_DISCONNECTED', p_detail: { company: co } })
@@ -658,7 +774,7 @@ async function disconnect(svc: Svc, asUser: Svc, tenantId: string, co: Co, role:
 }
 
 /** Z4 (UNTESTED LIVE): read every ERP invoice that is in Zoho (total, status, payments) and the open receivables, and hand the rows to the database. Writes nothing to Zoho. */
-async function runMoneyCheck(svc: Svc, c: Cfg, tok: string, tenantId: string, source: string, by: string): Promise<string> {
+async function runMoneyCheck(svc: Svc, c: Cfg, tok: Tok, tenantId: string, source: string, by: string): Promise<string> {
   const { data: invs } = await svc.from('invoices').select('id, zoho_invoice_id').eq('tenant_id', tenantId).eq('made_in_erp', true).not('zoho_invoice_id', 'is', null)
   const rows: Record<string, unknown>[] = []
   for (const i of invs ?? []) {
@@ -689,7 +805,7 @@ async function runMoneyCheck(svc: Svc, c: Cfg, tok: string, tenantId: string, so
 // Z5 (UNTESTED LIVE): unmatched bank credits as Zoho lists them. Read-only.
 // 16 Dec: Zoho answers "The account does not exist." when uncategorized lines are asked for without an account, so each active
 // bank account is read in turn (GET /bankaccounts, then GET /banktransactions per account).
-async function readBankLines(svc: Svc, c: Cfg, tok: string, tenantId: string): Promise<string> {
+async function readBankLines(svc: Svc, c: Cfg, tok: Tok, tenantId: string): Promise<string> {
   const rows: Record<string, unknown>[] = []
   const accts = ((await zoho(c, tok, 'GET', '/bankaccounts')).bankaccounts ?? []) as Record<string, unknown>[]
   for (const a of accts) {
@@ -710,7 +826,7 @@ async function readBankLines(svc: Svc, c: Cfg, tok: string, tenantId: string): P
 }
 
 /** 1163: the last 180 days of vendor bills from Zoho (read only), handed to zoho_ingest_bill_feed, which suggests a booking for each. */
-async function readBills(svc: Svc, c: Cfg, tok: string, tenantId: string): Promise<string> {
+async function readBills(svc: Svc, c: Cfg, tok: Tok, tenantId: string): Promise<string> {
   const rows: Record<string, unknown>[] = []
   const from = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10)
   for (let page = 1; page < 50; page++) {

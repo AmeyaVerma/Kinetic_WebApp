@@ -7,6 +7,9 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# scripts/baseline/compare-with-live.mjs output
+baseline-check/
+
 node_modules
 dist
 dist-ssr
@@ -28,6 +31,5 @@ supabase/.temp/
 .env.test
 .render-tmp/
 tests/tabreturn/.out.mjs
-
-# scripts/baseline/compare-with-live.mjs output
-baseline-check/
+.fxtmp/
+.superdesign/

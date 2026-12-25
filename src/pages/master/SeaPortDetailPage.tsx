@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -12,6 +12,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import type { SeaPortRecord, SeaPortTerminalRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToSeaPort(row: any): SeaPortRecord {
@@ -106,9 +107,9 @@ export function SeaPortDetailPage() {
   if (loading || !port) {
     return (
       <div className="space-y-5">
-        <Link to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Sea Ports with Terminals
-        </Link>
+        </BackLink>
         <Card className="flex h-40 items-center justify-center">
           <div className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Sea port not found.'}</div>
         </Card>
@@ -119,9 +120,9 @@ export function SeaPortDetailPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Sea Ports with Terminals
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">{port.name}</h1>
         <div className="mt-1"><MasterDeleteButton table="sea_ports" id={port.id} name={port.name} onDone={() => navigate('/master/ports/sea-ports')} /></div>
         <p className="mt-1 font-mono text-xs text-muted">{[port.code, port.country].filter(Boolean).join(' · ') || '—'}</p>

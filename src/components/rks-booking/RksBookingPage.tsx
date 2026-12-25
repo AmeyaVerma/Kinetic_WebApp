@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useTabStep } from '../../lib/historyStep'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { useAccess } from '../../lib/access'
+import { useAccess, bookingListOpen } from '../../lib/access'
 import { useLifecycleProgress } from '../../lib/lifecycleProgress'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import type { FfShipment } from '../../lib/types'
@@ -27,8 +28,10 @@ import { OverviewCards } from './OverviewCards'
 import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
-import { Bk, BkCard, Skel, useIsAdmin } from './ui'
+import { AdminOnlyTag, Bk, BkCard, Skel, useIsAdmin } from './ui'
 import { MarkTestDialog } from './MarkTestDialog'
+import { PhaseVoyage } from './PhaseVoyage'
+import { useCompanyKind } from '../../lib/company'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
 const ALL_TABS: { key: TabKey; label: string }[] = [
@@ -37,13 +40,13 @@ const ALL_TABS: { key: TabKey; label: string }[] = [
   { key: 'container', label: 'Container info' },
   { key: 'documents', label: 'Documents' },
   { key: 'lifecycle', label: 'Lifecycle' },
-  // 15 Dec: Rates moved into Invoicing (rates on top, invoices, costing at the bottom); ?tab=rates opens Invoicing
+  // 15 Dec: Rates moved into Invoicing; 19 Dec (Ameya): Rates moved to the Overview (Admin only), so ?tab=rates opens the Overview
   { key: 'invoicing', label: 'Invoicing' },
   { key: 'comments', label: 'Comments' },
   { key: 'history', label: 'History' },
 ]
-// older links: ?tab=product and ?tab=activities land on the nearest tab
-const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', agents: 'shipment', rates: 'invoicing' }
+// older links: ?tab=product and ?tab=activities land on the nearest tab; ?tab=containers (the free-days warning link) opens Container info
+const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', containers: 'container', agents: 'shipment', rates: 'overview' }
 
 /** 08 Booking overview: the RKS booking page (route /freight/:id). Kinetic keeps FfDetailPage as it is. */
 export function RksBookingPage() {
@@ -52,13 +55,15 @@ export function RksBookingPage() {
   const [loaded, setLoaded] = useState(false)
   useEffect(() => { void Promise.resolve(fetchFfShipments()).finally(() => setLoaded(true)) }, [fetchFfShipments])
   const shipment = ffShipments.find((f) => f.id === id || f.dbId === id)
+  // sweep item 35: at Kinetic the freight list is "Freight jobs" (KLF); RKS keeps its own wording
+  const kinetic = useCompanyKind() === 'kinetic'
   if (!shipment) {
     return (
       <Bk className="py-6">
         {!loaded ? (
           <div className="space-y-4" aria-busy="true"><Skel h={140} /><Skel h={44} /><Skel h={260} /></div>
         ) : (
-          <p className="bk-muted py-16 text-center text-[13px]">Booking not found. <Link to="/freight" className="bk-link">Back to Bookings</Link></p>
+          <p className="bk-muted py-16 text-center text-[13px]">{kinetic ? 'Freight job not found.' : 'Booking not found.'} <Link to="/freight" className="bk-link">{kinetic ? 'Back to freight jobs' : 'Back to Bookings'}</Link></p>
         )}
       </Bk>
     )
@@ -100,7 +105,13 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
       .then(({ count }) => { if (live) setCommentCount(count ?? 0) }, () => undefined)
     return () => { live = false }
   }, [f.dbId])
+  // Access plan (Siddharth, 22 Dec): staff without the Bookings list (Dhananjay, Sudarshan) get a slim booking: the details (Overview),
+  // then only their own tabs. Sudarshan: Lifecycle (invoice steps; SQL 2804) and Invoicing. Dhananjay: Container info (MNR dates and
+  // repairs), Documents and Lifecycle. Shipment edits, Comments and History stay with the people who run the booking.
+  const slim = !admin && access.loaded && !bookingListOpen('freight', role, access)
   const tabs = useMemo(() => ALL_TABS.filter((t) => {
+    if (slim && (t.key === 'shipment' || t.key === 'comments' || t.key === 'history')) return false
+    if (slim && t.key === 'container') return access.can('rb.lifecycle.container_dates.use') || access.can('rb.container.use')
     if (t.key === 'documents') return access.can('rb.documents.view')
     if (t.key === 'lifecycle') return access.can('rb.lifecycle.view')
     if (t.key === 'invoicing') return canSeeInvoices
@@ -108,18 +119,20 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     return true
   }).map((t) => (t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` }
     // 15 Dec: "Comments 2" only when there are comments
-    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [access, canSeeInvoices, docCount.mandDone, docCount.mandTotal, commentCount])
+    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [slim, access, canSeeInvoices, docCount.mandDone, docCount.mandTotal, commentCount])
 
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const asked = params.get('tab') ?? 'overview'
   const wanted = (ALIAS[asked] ?? asked) as TabKey
   const tab: TabKey = tabs.some((t) => t.key === wanted) ? wanted : 'overview'
+  const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
   const setTab = useCallback((k: string) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
-    setParams(next, { replace: true })
+    next.delete('invoice')
+    goTab(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [params, setParams])
+  }, [params, goTab])
 
   const [prefill, setPrefill] = useState<Prefill | undefined>()
   const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])
@@ -151,7 +164,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         more={more}
         below={<>{hold.node}{reuse.node}</>}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
-        ship={<HeaderShip shipment={f} />}
+        // 21 Dec (Ameya): the ship sails across the 8 phases (RKS); Kinetic's lists have no phases and keep the ship alone
+        ship={<PhaseVoyage shipment={f} steps={steps} fallback={<HeaderShip shipment={f} />} />}
         extra={<>
           <BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />
           {f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} />}
@@ -174,6 +188,15 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
+              {/* 19 Dec (Ameya): the Rates section on the overview too, for Admins only. Staff never get it; the database also refuses
+                  them the rate lines (rks_money_admin_only) and, from SQL 1630, the approved sell lines. */}
+              {admin && (
+                <div data-testid="overview-rates">
+                  <BkCard title="Rates" tag={<AdminOnlyTag />}>
+                    <RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} />
+                  </BkCard>
+                </div>
+              )}
               {/* final decisions 14 Dec: "Work on this booking" and its Assign to button are removed (everyone owns every booking) */}
             </div>
           )}
@@ -186,9 +209,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
           {tab === 'lifecycle' && <LifecycleView shipment={f} />}
           {tab === 'invoicing' && (
-            // 15 Dec: Rates (Admin) on top, invoices below, costing (Admin) at the bottom
-            <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill}
-              rates={admin ? <BkCard title="Rates"><RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} /></BkCard> : null} />
+            // 19 Dec (Ameya): Rates left Invoicing; it lives on the Overview (Admin only). Invoicing keeps the money line, invoices and costing.
+            <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />
           )}
           {tab === 'comments' && f.dbId && <CommentsView shipment={f} onCount={setCommentCount} />}
           {/* 15 Dec: the separate Activity list is gone; the History table keeps its search and filters */}

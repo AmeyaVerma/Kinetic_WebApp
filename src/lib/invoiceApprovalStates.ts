@@ -1,0 +1,23 @@
+import { supabase } from './supabaseClient'
+
+/** RKS invoice approvals (SQL 2660): the plain reader, apart from the screens' hooks, so the invoice PDF can use it too. */
+export type ApprovalKind = 'Proforma' | 'Tax Invoice' | 'Credit Note' | 'Debit Note'
+export interface ApprovalPerson { step: number; name: string; decision: 'Approved' | 'Rejected' | null; comment: string | null; at: string | null }
+export interface ApprovalRequest {
+  id: string; invoice_id: string; doc_kind: ApprovalKind; status: 'Waiting' | 'Approved' | 'Rejected' | 'Changed' | 'Withdrawn'; step: number
+  /** what the approver opened: the database refuses a decision on anything else */
+  seen: string
+  ref: string | null; party: string | null; currency: string; total: number; invoice_date: string | null; ff_id: string | null; booking: string | null
+  sent_by: string | null; sent_by_me: boolean; sent_note: string | null; sent_at: string; closed_at: string | null
+  final: boolean; final_error: string | null; for_me: boolean; latest: boolean; people: ApprovalPerson[]
+  /** SQL 2840: the Final Checker (Capt. Khurana) while the two checkers are not done: may read and comment, not decide. */
+  can_comment?: boolean; /** SQL 2930: he approved it ahead; final by itself once both checkers approve */ pre_at?: string | null; comments?: { name: string; comment: string; at: string }[]
+}
+/** hold: this document may not go out as it stands. needs_final: it needs the approvals before it can be made final. */
+export interface ApprovalState { invoice_id: string; hold: boolean; needs_final: boolean; request: ApprovalRequest | null }
+export async function approvalStates(ids: string[]): Promise<Map<string, ApprovalState>> {
+  if (!ids.length) return new Map()
+  const { data, error } = await supabase.rpc('rks_invoice_approval_states', { p_ids: ids })
+  if (error || !Array.isArray(data)) return new Map()
+  return new Map((data as ApprovalState[]).map((s) => [s.invoice_id, s]))
+}

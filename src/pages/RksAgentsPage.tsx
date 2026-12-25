@@ -23,6 +23,7 @@ import { Button } from '../components/ui/Button'
 import { Plus } from 'lucide-react'
 import { amountIn, useIsAdmin } from '../components/finance/shared'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
+import { useBackState } from '../lib/backState'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inactive']
@@ -50,9 +51,9 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
   const [ls, setLs] = useState<Map<string, { open: number; contact: string | null; email: string | null; kyc: boolean; soa: number | null }>>(new Map())
   // Bug 37: when the list stats cannot be read, KYC shows a dash, not 'Missing'
   const [lsOk, setLsOk] = useState(true)
-  const [q, setQ] = useState('')
-  const [pill, setPill] = useState<'All' | AgentStatus>('All')
-  const [country, setCountry] = useState('')
+  const [q, setQ] = useBackState('agents.q', '')
+  const [pill, setPill] = useBackState<'All' | AgentStatus>('agents.pill', 'All')
+  const [country, setCountry] = useBackState('agents.country', '')
   const isAdmin = useIsAdmin()
   const [showTest, setShowTest] = useState(false)
   const [actMsg, setActMsg] = useState('')
@@ -128,7 +129,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Agents" subtitle={rks ? undefined : klo ? 'Forwarding agents work with KLF jobs as at RKS · NVOCC agents handle Kinetic boxes at their port' : <>
+      <PageHeader title="Agents" subtitle={rks ? undefined : klo ? 'Forwarding agents work with freight jobs as at RKS · NVOCC agents handle Kinetic boxes at their port' : <>
           {companyShort}'s agents with their bookings, contacts, documents and invoices. Pick an agent to open its page.
           {access.can('agents.invoices.view') && !access.can('agents.money_totals.view') ? ' You see each agent\'s invoices and bills.' : ''}
         </>} actions={canAdd && !financeView ? <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add agent</Button> : undefined} />
@@ -193,7 +194,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
           </table>
         </div>
         <Pager p={paging} />
-        {klo && <p className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">Staff see this list without the open SOA. Agreement terms open only for Admin, on Agency agreements.</p>}
+        {klo && <p className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">Staff see this list without the open SOA. Agreement terms open only for Admin, on the Agreement tab of each agent's page.</p>}
       </Card>
 
     </div>

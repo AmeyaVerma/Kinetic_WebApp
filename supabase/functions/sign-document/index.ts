@@ -82,6 +82,26 @@ Deno.serve(async (req) => {
       if (!/^\d{4,12}$/.test(pin)) {
         return fail(400, 'PIN must be 4 to 12 digits')
       }
+      // Stability check 20 Dec: changing an existing PIN needs the current one, and a lockout stays in force. Before this anyone
+      // holding an admin's open session could reset the PIN (and clear the lockout) without knowing it.
+      const { data: existing } = await admin
+        .from('signing_pins')
+        .select('pin_hash, failed_attempts, locked_until')
+        .eq('user_id', user.id)
+        .maybeSingle()
+      if (existing) {
+        if (existing.locked_until && new Date(existing.locked_until) > new Date()) {
+          await audit(admin, profile, user.id, 'SIGNING_LOCKED_OUT', { action: 'set_pin' })
+          return fail(429, 'Too many failed attempts. Try again later.')
+        }
+        if (!(await verifyPin(String(body.currentPin ?? ''), existing.pin_hash))) {
+          const attempts = (existing.failed_attempts ?? 0) + 1
+          const lockedUntil = attempts >= MAX_ATTEMPTS ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000).toISOString() : null
+          await admin.from('signing_pins').update({ failed_attempts: attempts, locked_until: lockedUntil }).eq('user_id', user.id)
+          await audit(admin, profile, user.id, 'SIGNING_PIN_FAILED', { action: 'set_pin', attempts, locked: Boolean(lockedUntil) })
+          return fail(401, lockedUntil ? 'Too many failed attempts. Locked for 15 minutes.' : 'Current PIN is incorrect')
+        }
+      }
       const hash = await hashPin(pin)
       const { error } = await admin.from('signing_pins').upsert(
         {
@@ -164,8 +184,16 @@ Deno.serve(async (req) => {
     // --- Release rule (REQ-177) ---------------------------------------
     // Signing an Original, its scan copy or the surrender stamp releases the cargo, so it is refused while a Tax Invoice of the
     // booking is unpaid in Zoho, unless an Admin recorded an override with a reason. Asked as the caller, not as the service.
-    if (body.bookingId) {
-      const { data: held } = await asUser.rpc('release_blocked_reason', { p_booking: String(body.bookingId), p_ff: null })
+    // Stability check 20 Dec: the booking is required, so leaving it out can no longer skip the unpaid-invoice check.
+    if (!body.bookingId) return fail(400, 'Save the booking before signing its BL.')
+    {
+      // 2460: bl_sign_problem is main's rule for RKS and Fedrex, and on Kinetic NVOCC also needs the BL issued and the
+      // tax invoice raised and paid. Before 2460 runs the function is missing, so main's rule is asked as before.
+      let { data: held, error: heldErr } = await asUser.rpc('bl_sign_problem', { p_booking: String(body.bookingId), p_bl_number: String(body.blNumber ?? '') })
+      if (heldErr && (heldErr.code === 'PGRST202' || /could not find the function|does not exist/i.test(heldErr.message ?? ''))) {
+        ;({ data: held, error: heldErr } = await asUser.rpc('release_blocked_reason', { p_booking: String(body.bookingId), p_ff: null }))
+      }
+      if (heldErr) return fail(500, 'Could not check the booking\'s invoices. Try again.')
       if (held) return fail(409, String(held))
     }
 

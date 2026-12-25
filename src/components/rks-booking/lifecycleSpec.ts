@@ -25,7 +25,7 @@ export const IMPORT_STEPS: SpecStep[] = [
   { n: 9, name: 'Sailed from load port', role: 'Operations', group: A },
   { n: 10, name: 'ETA confirmed and updated on the booking', role: 'Operations', group: A },
   { n: 11, name: 'Job order sent to CFS', role: 'Operations', group: A },
-  { n: 12, name: 'DO raised on Odex', role: 'Documentation', group: A },
+  { n: 12, name: 'DO request raised', role: 'Documentation', group: A },
   { n: 13, name: 'Document checklist complete', role: 'Documentation', group: A },
   { n: 14, name: 'Arrival notice (CAN) sent', role: 'Documentation', group: A },
   { n: 15, name: 'DO received from line', role: 'Documentation', group: A },
@@ -86,6 +86,12 @@ const CODE_META: Record<string, { role: LcRole; group: LcGroup }> = {
   imp_on_board: { role: 'Operations', group: A },
   imp_pol_eta: { role: 'Operations', group: A },
   imp_job_order: { role: 'Operations', group: A },
+  // RKS change 11 (19 Dec, SQL 1590): optional, ticked from Bookings > BL pending
+  imp_obl_received: { role: 'Documentation', group: A },
+  // SQL 2130 (Ameya, 19 Dec): optional; while ticked the booking shows as on hold by agent on Home and Bookings > Release BL / on hold
+  imp_agent_hold: { role: 'Documentation', group: A },
+  // SQL 2420 (Ameya, 21 Dec): Filed on Odex, due 11 days before ETA at POD; the Home and Bookings Odex card waits on it
+  imp_odex_filing: { role: 'Documentation', group: A },
   imp_odex: { role: 'Documentation', group: A },
   imp_arrival_notice: { role: 'Documentation', group: A },
   imp_do_received: { role: 'Documentation', group: A },
@@ -119,6 +125,8 @@ const CODE_META: Record<string, { role: LcRole; group: LcGroup }> = {
   exp_leo: { role: 'Customer and partners', group: A },
   exp_sailed: { role: 'Operations', group: A },
   exp_bl_released: { role: 'Documentation', group: I },
+  // Siddharth, 21 Dec (SQL 2432): the customer releases the BL after it is issued; open exports without it show on Home
+  exp_cust_bl_released: { role: 'Customer', group: I },
   exp_pre_alert: { role: 'Documentation', group: A },
   exp_line_freight_inv: { role: 'Accounts', group: I },
   exp_line_local_inv: { role: 'Accounts', group: I },
@@ -143,7 +151,19 @@ export interface StepLike {
   is_closing?: boolean
   owner_role?: string | null
   invoicing?: boolean
+  /** SQL 2215: 1 to 8 on RKS's lists; none on Kinetic's (old three groups there) */
+  phase?: number | null
 }
+
+/**
+ * SQL 2215 (Ameya 20 Dec: "proceed with the 8 phases thingy, just dont remove any steps"): RKS's steps in 8 phases, in time order.
+ * The phase number is on each step in the master; these are the names shown. Billing runs alongside the other phases.
+ */
+export const PHASE_NAMES: Record<'Import' | 'Export', string[]> = {
+  Import: ['Booking', 'Documents', 'Sailing', 'Arrival', 'DO and CHA', 'Containers out', 'Billing', 'Close'],
+  Export: ['Booking', 'Containers', 'Documents', 'Customs and gate-in', 'Sailing', 'BL release', 'Billing', 'Close'],
+}
+export const phaseName = (type: string | null | undefined, n: number) => PHASE_NAMES[type === 'Export' ? 'Export' : 'Import'][n - 1] ?? `Phase ${n}`
 
 /** This booking's own list: its direction only, and on an import no SI step (Stuffing done is shown since 12 Dec). */
 /**
@@ -160,7 +180,8 @@ export function ownSteps<T extends StepLike>(steps: T[], type: string | null | u
     .filter((s) => !s.direction || !type || s.direction === type)
     // 12 Dec (Siddharth 20): imports do show "Stuffing done" (imp_stuffing); the other export-only steps stay off
     .filter((s) => type !== 'Import' || s.code === 'imp_stuffing' || !(EXPORT_ONLY_ON_IMPORT.test(s.code ?? '') || EXPORT_ONLY_ON_IMPORT.test(s.name)))
-    .map((s) => (s.code && (DISPLAY_NAME[s.code] || DISPLAY_SEQ[s.code]) ? { ...s, name: stepDisplayName(s.code, s.name), seq: DISPLAY_SEQ[s.code] ?? s.seq } : s))
+    // SQL 2215: a step with a phase (RKS) is already named and placed in the master ("Containers discharged at POD", On board after POL ETA)
+    .map((s) => (s.phase == null && s.code && (DISPLAY_NAME[s.code] || DISPLAY_SEQ[s.code]) ? { ...s, name: stepDisplayName(s.code, s.name), seq: DISPLAY_SEQ[s.code] ?? s.seq } : s))
     .sort((a, b) => a.seq - b.seq)
 }
 

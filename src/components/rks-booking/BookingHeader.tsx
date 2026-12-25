@@ -1,28 +1,33 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { useCompanyKind } from '../../lib/company'
 import { useDismiss } from '../../lib/useDismiss'
-import { Link } from 'react-router-dom'
 import { ArrowRight, Check, ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
 import { bookingStatus, containersLabel } from '../../lib/rksBookingStatus'
 import { AtRiskBadge } from '../list/InlineCells'
 import { RksFlagBar } from '../ff/RksBookingExtras'
 import { OnSoaChip } from '../ff/OnSoaChip'
+import { KycBadge } from '../kyc/KycBadge'
+import { FfKycBanner } from '../kyc/KycBlock'
 import { FromQuoteChip } from '../ff/FromQuoteChip'
 import { RksEditBar } from '../ff/RksBookingTabs'
 import { Chip, Skel, bkDate, todayIst, type ChipKind } from './ui'
 import { lateText, stepCount } from '../../lib/stepProgress'
 import { STAGES, type BookingSteps } from './useBookingSteps'
+import { MTick } from '../ui/motionKit'
+import { BackLink } from '../../components/ui/BackLink'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
   Cancelled: 'booked', 'On hold': 'hold', Delivered: 'delivered', 'Check route': 'hold', Booked: 'booked',
   Arrived: 'arrived', 'In transit': 'transit', 'Docs pending': 'customs', 'In progress': 'transit',
   // M6 40/53/152: the status words of the database stage (0800)
-  'On the water': 'transit', Sailed: 'transit', Closed: 'delivered',
+  'On board': 'transit', 'On the water': 'transit', Sailed: 'transit', Closed: 'delivered',
 }
 
 /**
  * 08 header: number, import/export, mode, status, at-risk flag, next action, More and Hold, then the stage strip
- * Booked · Sailed · On the water · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
+ * Booked · Sailed · On board · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
  */
 export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, notes, below, onOpenLifecycle }: {
   shipment: FfShipment
@@ -44,26 +49,34 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
   const cancelled = f.workflowStatus === 'Cancelled'
   const fixed = cancelled || f.onHold || own.label === 'Check route'
   const st = fixed ? own : steps.engine ? { label: steps.engine.status } : steps.ready ? own : null
+  const kind = useCompanyKind()
+  const kinetic = kind === 'kinetic'
+  const polShown = usePortName(f.portOfLoading || f.origin || '', kinetic)
+  const podShown = usePortName(f.destination || '', kinetic)
   return (
     <header className="bk-card">
       <div className="px-5 pt-4">
         <nav className="bk-caption mb-2" aria-label="Breadcrumb">
-          <Link to="/freight" className="bk-link">Bookings</Link> <span aria-hidden="true">/</span> <span className="bk-text-2">{f.ref}</span>
+          <BackLink to="/freight" className="bk-link">Bookings</BackLink> <span aria-hidden="true">/</span> <span className="bk-text-2">{f.ref}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="bk-title bk-mono">{f.ref}</h1>
+              {kind !== 'fedrex' ? <CopyRef value={f.ref} /> : <h1 className="bk-title bk-mono">{f.ref}</h1>}
               {f.bookingType ? <Chip kind={f.bookingType === 'Import' ? 'transit' : 'arrived'}>{f.bookingType}</Chip> : <Chip kind="customs">Type not set</Chip>}
               <Chip kind="outline">{f.mode}</Chip>
-              {st ? <Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip> : <span className="inline-block w-20"><Skel h={22} /></span>}
+              {/* RKS motion 37: the status chip drops in when it first shows. C5 (21 Dec): when the status changes it pops once instead
+                  (the span is no longer keyed by the status, so the chip stays and its own pop, Chip motion 21, runs) */}
+              {st ? <span className="m-drop inline-flex"><Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip></span> : <span className="inline-block w-20"><Skel h={22} /></span>}
               {/* final decisions 14 Dec: never At risk on a closed booking */}
               {f.dbId && !f.closedAt && !f.lcClosed && <AtRiskBadge reasons={risk} />}
               <OnSoaChip shipmentId={f.dbId ?? null} />
               <FromQuoteChip shipmentId={f.dbId ?? null} />
+              {/* 1500 (change 1): the customer's KYC status, with what is missing */}
+              <KycBadge partyId={f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null)} name={f.customerName} />
             </div>
             <p className="bk-text-2 mt-1 text-[13px]">
-              {[f.customerName, `${f.portOfLoading || f.origin || 'POL not set'} to ${f.destination || 'POD not set'}`, containersLabel(f)].filter(Boolean).join(' · ')}
+              {[f.customerName, `${polShown || 'POL not set'} to ${podShown || 'POD not set'}`, containersLabel(f)].filter(Boolean).join(' · ')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -74,24 +87,47 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
         </div>
         {/* 17 Dec (Ameya): Hold and Resume live in More (useHoldBooking); the bar keeps the On hold flag and Close */}
         <div className="mt-2"><RksFlagBar shipment={f} holdButtons={false} /></div>
+        {/* 1510 (change 5): red banner when the customer's KYC is short while the company's KYC block is on */}
+        {!cancelled && <FfKycBanner ffDbId={f.dbId} className="mt-2" />}
         {below}
         {notes}
         {!cancelled && <NextActionLine steps={steps} onOpen={onOpenLifecycle} type={f.bookingType ?? null} />}
       </div>
-      <div className="mt-3 border-t px-5 py-3" style={{ borderColor: 'var(--bk-row)' }}>
-        <StageStrip stage={steps.ready ? steps.stage : -1} />
-      </div>
+      {/* 21 Dec (Ameya): RKS shows the lifecycle once, as the ship across the 8 phases below. Kinetic too (Siddharth, 21 Dec: match RKS) */}
+      {kind === 'fedrex' && (
+        <div className="mt-3 border-t px-5 py-3" style={{ borderColor: 'var(--bk-row)' }}>
+          <StageStrip stage={steps.ready ? steps.stage : -1} />
+        </div>
+      )}
       <div className="border-t px-5 py-3" style={{ borderColor: 'var(--bk-row)' }}>{ship}</div>
     </header>
   )
 }
 
+/** Sweep item 13 (Kinetic): a port saved as a UN/LOCODE (TRGEM) shows by its name, so the route never mixes a code with a name. */
+function usePortName(value: string, on: boolean): string {
+  const code = on && /^[A-Z]{5}$/.test(value.trim()) ? value.trim() : ''
+  const [name, setName] = useState<{ code: string; name: string } | null>(null)
+  useEffect(() => {
+    if (!code) return
+    let live = true
+    void Promise.resolve(supabase.from('sea_ports').select('name').eq('code', code).limit(1).maybeSingle())
+      .then(({ data }) => { const n = (data as { name: string | null } | null)?.name?.trim(); if (live && n) setName({ code, name: n }) }, () => undefined)
+    return () => { live = false }
+  }, [code])
+  return code && name?.code === code ? name.name : value
+}
+
+/** RKS motion 37: the next-step bar drops in 80 ms after the status chip (only the delay is set here; the class is RKS only). */
+const DROP_2 = { animationDelay: '80ms' }
 function NextActionLine({ steps, onOpen, type }: { steps: BookingSteps; onOpen?: () => void; type: string | null }) {
   if (!type) return <p className="bk-note bk-note-warn mt-3">Next action: choose Import or Export (Edit, Shipment) to start the lifecycle.</p>
   if (!steps.ready) return <div className="mt-3"><Skel h={34} /></div>
-  if (!steps.next) return <p className="bk-note bk-note-ok mt-3 flex items-center gap-2"><Check size={14} /> Every lifecycle step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
+  // a booking with no lifecycle list yet is not "done" (review 20 Dec: it read "Every step is done" beside "0 of — steps")
+  if (!steps.next && steps.total === 0) return null
+  if (!steps.next) return <p className="bk-note bk-note-ok m-drop mt-3 flex items-center gap-2" style={DROP_2}><Check size={14} /> Every lifecycle step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
   return (
-    <div role="status" aria-label="Next action" className="bk-note mt-3 flex flex-wrap items-center gap-2">
+    <div key={steps.nextName ?? ''} role="status" aria-label="Next action" className="bk-note m-drop mt-3 flex flex-wrap items-center gap-2" style={DROP_2}>
       <ArrowRight size={14} className="bk-accent" aria-hidden="true" />
       <span className="font-semibold" style={{ color: 'var(--bk-text)' }}>Next action: {steps.nextName}</span>
       <span className="bk-caption">{stepCount(steps.done, steps.total)}</span>
@@ -120,7 +156,7 @@ export function StageStrip({ stage }: { stage: number }) {
 }
 
 /** Siddharth 86/87: More holds only what no tab or button already offers, and closes on Esc or a click outside. */
-function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
+export function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), ref)
@@ -138,5 +174,30 @@ function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** RKS motion 69: the booking number copies when tapped, and a tick with "Copied" shows for 1.5 s. RKS only. */
+function CopyRef({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const copy = () => {
+    if (!value || !navigator.clipboard) return
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopied(true)
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => setCopied(false), 1500)
+    }, () => {})
+  }
+  return (
+    <>
+      <h1 className="bk-title bk-mono">
+        <button type="button" className="m-copyref" title="Copy booking number" onClick={copy}>{value}</button>
+      </h1>
+      <span role="status" className="inline-flex items-center">
+        {copied && <span className="m-popin inline-flex items-center gap-1 text-[12px] font-medium" style={{ color: 'var(--success, #16a34a)' }}><MTick size={13} />Copied</span>}
+      </span>
+    </>
   )
 }

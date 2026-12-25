@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
-import { AlertTriangle, ArrowRight, FileWarning } from 'lucide-react'
+import { AlertTriangle, FileWarning } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useLineTracking } from '../../lib/lineTracking'
 import { containersLabel } from '../../lib/rksBookingStatus'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
-import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate, type AgentRateRow } from '../../lib/agentRates'
-import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
+import { BkCard, Chip, Fact, Skel, bkDate, todayIst } from './ui'
 import type { BookingSteps } from './useBookingSteps'
-import { profitTone } from '../../lib/profitTone'
+import { useZohoBooksAccess } from '../../lib/zohoBooks'
+import { Link } from 'react-router-dom'
+import { CutoffWarning } from './CutoffWarning'
+import { cutoffDay } from '../../lib/rksCutoff'
+import { ArrowUpRight } from 'lucide-react'
 
 /** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
 export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[] = [
@@ -19,19 +22,22 @@ export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[]
 ]
 
 /**
- * 08 Overview: next step, parties, route and vessel, MBL, containers, then money (Admin only), invoices and documents. The Activity log lives on History (12 Dec, Siddharth 5).
+ * 08 Overview: next step, parties, route and vessel, MBL, containers and documents (money and invoices are on the Invoicing tab, 20 Dec). The Activity log lives on History (12 Dec, Siddharth 5).
  * No sales owner and no credit limit anywhere on the booking.
  */
-export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
+export function OverviewCards({ shipment: f, steps, go }: {
   shipment: FfShipment
   steps: BookingSteps
-  canSeeInvoices: boolean
+  canSeeInvoices?: boolean
   go: (tab: string) => void
 }) {
-  const admin = useIsAdmin()
+  // sweep item 14: at Kinetic the next action shows once, in the header (with its Open lifecycle button), not again here
+  // 19 Dec (Ameya): Zoho sales and purchases on the booking, for Admins and Sudarshan only (the server decides; RKS only)
+  const zoho = useZohoBooksAccess()
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-3">
+        {/* Kinetic shows the Next step card too (Siddharth, 21 Dec: match RKS) */}
         <NextStepCard f={f} steps={steps} onOpen={() => go('lifecycle')} />
         <PartiesCard f={f} />
         <RouteCard f={f} />
@@ -41,12 +47,15 @@ export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
         <ContainersCard f={f} onOpen={() => go('container')} />
         <DocumentsCard f={f} onOpen={() => go('documents')} />
       </div>
-      {/* Siddharth 69: the last row is drawn only when it has a card, and one card on its own takes the full width (no half-empty row for staff) */}
-      {(admin || canSeeInvoices) && (
-        <div className={`grid gap-4 ${admin && canSeeInvoices ? 'lg:grid-cols-2' : ''}`}>
-          {admin && <MoneyCard f={f} />}
-          {canSeeInvoices && <InvoicesCard f={f} onOpen={() => go('invoicing')} />}
-        </div>
+      {/* 20 Dec (page plan, Ameya "Build it"): the Money and Invoices cards left the Overview. Money, invoices and Rates live on the
+          Invoicing tab (profit was shown up to five times on one booking). */}
+      {/* card review (Ameya 20 Dec: "i dont want zoho data to be shown anywhere else other than finance"): the Zoho sales and purchases
+          card moved to Finance's page for this booking; here only a link to it, with no Zoho figures */}
+      {zoho.show && f.dbId && (
+        <Link to={`/finance/booking/${f.dbId}`} className="group flex items-center justify-between gap-3 rounded-[14px] border border-border bg-surface px-4 py-3 text-[13px] text-text-2 transition hover:border-accent hover:text-text" data-testid="booking-zoho-in-finance">
+          <span>Zoho sales and purchases for this booking are in Finance</span>
+          <ArrowUpRight size={15} className="text-text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
+        </Link>
       )}
     </div>
   )
@@ -126,11 +135,14 @@ function RouteCard({ f }: { f: FfShipment }) {
         {f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} wrap />}
         <Fact label="POL ETD" value={bkDate(f.polEtd)} />
         <Fact label="POD ETA" value={bkDate(f.podEta)} />
+        {/* Ameya 20 Dec: exports carry a gate-in cut-off, entered with the vessel */}
+        {f.bookingType === 'Export' && f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Gate-in cut-off" value={bkDate(cutoffDay(f.plannedCyCutoff))} />}
         {/* final decisions 14 Dec: when FPOD differs from POD, FPOD ETA shows as well as POD ETA */}
         {fpodDiffers(f) && <Fact label="FPOD ETA" value={bkDate(f.fpodEta)} />}
         <Fact label="Incoterm" value={f.incoterm} />
         <Fact label="Free days at destination" value={freeDaysText(f, free)} wrap />
       </div>
+      <CutoffWarning shipment={f} className="mt-3" />
       {(lineUrl || trackUrl) && (
         <div className="mt-3 flex flex-wrap gap-3 text-[12px]">
           {lineUrl && <a className="bk-link" href={lineUrl} target="_blank" rel="noopener noreferrer">Track with the line</a>}
@@ -151,15 +163,15 @@ const addDays = (iso: string, n: number) => { const d = new Date(`${iso.slice(0,
 
 /**
  * Final decisions 14 Dec: the number of free days with the date they end. They start when the vessel arrives at POD, or at FPOD when FPOD differs.
- * Once started, the end is the arrival date plus the free days; before that it is worked out from POD ETA (or FPOD ETA) and marked planned.
+ * Once started, the arrival day is day 1 (Siddharth, 23 Dec; SQL 2900); before that it is worked out from POD ETA (or FPOD ETA) and marked planned.
  */
 function freeDaysText(f: FfShipment, free: FreeDaysRow | null): string {
   if (f.freeDays == null) return ''
   const n = Number(f.freeDays)
   if (f.bookingType !== 'Import') return String(n)
-  if (free?.started && free.start) return `${n}, end on ${bkDate(free.ends_on ?? addDays(free.start, n))}`
+  if (free?.started && free.start) return `${n}, end on ${bkDate(free.ends_on ?? addDays(free.start, n - 1))}`
   const eta = fpodDiffers(f) ? f.fpodEta : f.podEta
-  return eta ? `${n}, end on ${bkDate(addDays(eta, n))} (planned)` : String(n)
+  return eta ? `${n}, end on ${bkDate(addDays(eta, n - 1))} (planned)` : String(n)
 }
 
 function MblCard({ f }: { f: FfShipment }) {
@@ -236,90 +248,6 @@ function DocumentsCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
             <p className="bk-note bk-note-danger flex items-start gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Needed before close: {missing.map((m) => m.label).join(', ')}.</p>
           ) : <p className="bk-note bk-note-ok">Every document needed to close is in.</p>}
         </div>
-      )}
-    </BkCard>
-  )
-}
-
-type RateRow = AgentRateRow
-
-/** Admin only. The component is not mounted for staff, so ff_agent_rates is never queried for them (the database also returns no rows). */
-function MoneyCard({ f }: { f: FfShipment }) {
-  const [m, setM] = useState<{ sell: number; buy: number; rebate: number; fx: number | null; fxDate: string | null; usdOnly: boolean } | null>(null)
-  useEffect(() => {
-    if (!f.dbId) return
-    let live = true
-    void Promise.all([
-      supabase.rpc('agent_rates_context', { p_ship: f.dbId }),
-      loadAgentRateRows([f.dbId]),
-      loadBookingPrepaid(f.dbId),
-      supabase.from('fx_rates').select('rate_inr, rate_date').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle(),
-    ]).then(([ctx, rates, prepaid, fx]) => {
-      if (!live) return
-      const qty = new Map(((ctx.data as { types?: { type: string; qty: number }[] } | null)?.types ?? []).map((t) => [t.type, Number(t.qty)]))
-      const rate = fx.data ? Number((fx.data as { rate_inr: number }).rate_inr) : null
-      const toInr = (n: number, cur: string) => (cur === 'INR' ? n : rate ? n * rate : 0)
-      let sell = 0, buy = 0, rebate = 0
-      for (const r of rates as RateRow[]) {
-        const q = qty.get(r.container_type) ?? Number(r.saved_qty ?? 0)
-        const u = savedAgentRate(r, prepaid)   // 16 Dec: every figure as typed; rebate 0 on prepaid
-        sell += toInr(q * u.sell, r.currency)
-        buy += toInr(q * u.buy, r.currency)
-        rebate += toInr(q * u.rebate, r.currency)
-      }
-      const usdOnly = !rate && (rates as RateRow[]).some((r) => r.currency !== 'INR')
-      setM({ sell, buy, rebate, fx: rate, fxDate: fx.data ? (fx.data as { rate_date: string }).rate_date : null, usdOnly })
-    })
-    return () => { live = false }
-  }, [f.dbId])
-  const profit = m ? agentProfit(m.sell, m.buy) : 0
-  const margin = m && m.sell ? Math.round((profit / m.sell) * 1000) / 10 : null
-  return (
-    <BkCard title="Money" tag={<AdminOnlyTag />}>
-      {!m ? <Skel h={60} /> : (
-        <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <Fact label="Sell" value={<span className="amt-sell">{inr(m.sell)}</span>} mono />
-            <Fact label="Buy" value={<span className="amt-buy">{inr(m.buy)}</span>} mono />
-            <Fact label="Rebate from agent" value={<span className="amt-rebate">{inr(m.rebate)}</span>} mono />
-            <Fact label="Profit" value={<span className={profitTone(profit)}>{inr(profit)}</span>} mono />
-            <Fact label="Margin" value={margin == null ? '' : <span className={profitTone(margin)}>{margin}%</span>} mono />
-          </div>
-          <p className="bk-caption mt-2">
-            {m.usdOnly ? 'No USD rate entered yet, so USD lines are left out.' : m.fx ? `In INR at today's USD rate ${amount(m.fx, 'INR')} (rate of ${bkDate(m.fxDate)}).` : 'All lines are in INR.'}
-          </p>
-        </>
-      )}
-    </BkCard>
-  )
-}
-
-interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; invoice_date: string }
-
-function InvoicesCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
-  const [inv, setInv] = useState<Inv[] | null>(null)
-  useEffect(() => {
-    if (!f.dbId) return
-    void supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, currency, grand_total, invoice_date').eq('ff_shipment_id', f.dbId).order('created_at', { ascending: false })
-      .then(({ data }) => setInv((data as Inv[]) ?? []))
-  }, [f.dbId])
-  return (
-    <BkCard title="Invoices" action={<button type="button" className="bk-link flex items-center gap-1 text-[12px] font-semibold" onClick={onOpen}>Open invoicing <ArrowRight size={12} aria-hidden="true" /></button>}>
-      {inv === null ? <Skel h={40} /> : inv.length === 0 ? <p className="bk-muted text-[13px]">Nothing invoiced yet.</p> : (
-        <table className="bk-table">
-          <thead><tr><th>Number</th><th>Kind</th><th>Date</th><th>Status</th><th className="text-right">Total</th></tr></thead>
-          <tbody>
-            {inv.slice(0, 6).map((r) => (
-              <tr key={r.id}>
-                <td className="bk-mono">{r.erp_ref ?? r.invoice_no ?? 'Draft'}</td>
-                <td>{r.doc_kind}</td>
-                <td>{bkDate(r.invoice_date, true)}</td>
-                <td>{r.status}</td>
-                <td className="bk-mono text-right">{r.grand_total == null ? '' : amount(Number(r.grand_total), r.currency)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       )}
     </BkCard>
   )

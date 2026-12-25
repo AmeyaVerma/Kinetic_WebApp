@@ -1,0 +1,39 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   Smooth motion for sign in, the company chooser and opening a company (Siddharth, 22 Dec: first "quick and minimal", then
+   "there is literally no animations, its just glitchy, make smooth transitions, its okay if its 2-4 seconds long").
+   A frame-by-frame recording of the live build showed three glitches, fixed here and in CompanyIntro / CompanyChooserPage:
+   1. sign in: the card blinked off and on as the button changed to "Please wait" and "Signed in" (an entry animation that restarted).
+      Now nothing on the sign-in card ever restarts; after a sign-in the page cross-fades slowly to the chooser.
+   2. opening: the colour screen cleared before the app had drawn, showing a near-empty page. Now it waits until Home has its
+      numbers (CompanyIntro), then cross-fades out over 0.7 s.
+   3. the Home cards vanished once and came back (a second animation that restarted). Removed: the cards are already drawn under the
+      colour screen, so they are simply there when it clears.
+   Only opacity moves, plus small slides on elements without frosted blur, so the graphics card does it without stutter.
+   Reduce motion (system or the app switch) keeps everything still.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+@keyframes sd-s-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sd-s-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sd-s-up { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 1. sign in to chooser: the old page (a still copy) fades out over 0.6 s while the chooser fades in under it */
+  html:not(.reduce-motion) .sd-intro-ghost { animation: sd-s-out 700ms cubic-bezier(0.5, 0, 0.75, 0) both !important; } /* eases in: the old page stays until the chooser is coming up under it, no empty dip */
+  html:not(.reduce-motion) .sd-intro-ghost :is(.sd-auth, .sd-auth-card, .sd-auth-head, header, .sd-auth-globe) { animation: none !important; }
+
+  /* 2. chooser: the title, then the cards, fade in; the cards keep their frosted glass the whole time (no blur popping in later) */
+  html:not(.reduce-motion) .chooser.sd-intro .chooser-card-pearl { -webkit-backdrop-filter: blur(22px) saturate(140%) !important; backdrop-filter: blur(22px) saturate(140%) !important; }
+  html:not(.reduce-motion) .chooser .sd-pick-hero :is(h1, .sd-pick-sub) { animation: sd-s-up 600ms cubic-bezier(0.22, 1, 0.36, 1) 50ms both !important; }
+  html:not(.reduce-motion) .chooser .card-rise { animation: sd-s-fade 600ms cubic-bezier(0.4, 0, 0.2, 1) both !important; }
+
+  /* 3. opening a company: the other cards fade, the colour fades in over the whole page (CompanyChooserPage, 0.5 s), the logo
+        fades in on its glass pane and stays while the company loads, then everything fades to the app (0.7 s) */
+  html:not(.reduce-motion) .chooser.handing :is(.sd-pick-hero, .sd-pick-foot, .chooser-card) { transition: opacity 350ms ease !important; transform: none !important; opacity: 0 !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-core { animation: sd-s-fade 500ms ease-out var(--veil-t) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-logo { animation: sd-s-fade 500ms ease-out calc(var(--veil-t) + 100ms) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-name { animation: sd-s-fade 500ms ease-out calc(var(--veil-t) + 250ms) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-line { animation: sd-s-fade 400ms ease-out calc(var(--veil-t) + 300ms) both !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-line > span { animation: sd-veil-line-run 1400ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--veil-t) + 300ms) infinite !important; }
+  html:not(.reduce-motion) .sd-veil .sd-veil-glow { animation: sd-s-fade 600ms ease-out var(--veil-t) both !important; }
+  html:not(.reduce-motion) .sd-veil-leave { animation: sd-s-out 700ms cubic-bezier(0.4, 0, 0.2, 1) both !important; }
+  html:not(.reduce-motion) .sd-veil-leave :is(.sd-veil-core, .sd-veil-glow, .sd-veil-logo, .sd-veil-name, .sd-veil-line) { animation: none !important; opacity: 1; }
+}

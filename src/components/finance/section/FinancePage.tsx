@@ -1,3 +1,4 @@
+import { InHero } from '../../ui/heroSlot'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { PageHeader } from '../../ui/PageHeader'
@@ -8,8 +9,13 @@ import { fmtDay } from '../../ui/format'
 import { VIZ } from '../../reports/ops/Charts'
 import { useCurrentUser } from '../../../store/useAuthStore'
 import { useCompanyKind, rksLook } from '../../../lib/company'
-import { FinanceAccessProvider, FIN_PATH_STEM, FIN_REPORT_KEYS, FinRoute, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
+import { FinanceAccessProvider, FIN_PATH_STEM, FinRoute, OVERVIEW_STEMS, finReportKeys, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
 import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
+import { useZohoBooksAccess } from '../../../lib/zohoBooks'
+import { NoAccessNote } from '../../ui/LockPage'
+import { RksFinanceNav, RksPeriodBar, useRksPageTitle } from './FinanceNav'
+import { useSimpleView } from '../../../lib/simpleView'
+import { simplePageOpen } from '../../../lib/simplePages'
 
 const FinanceHome = lazy(() => import('./FinanceHome').then((m) => ({ default: m.FinanceHome })))
 const BookingProfit = lazy(() => import('./screens').then((m) => ({ default: m.BookingProfit })))
@@ -18,7 +24,21 @@ const Receivables = lazy(() => import('./screens').then((m) => ({ default: m.Rec
 const Payables = lazy(() => import('./screens').then((m) => ({ default: m.Payables })))
 const Purchases = lazy(() => import('./screens').then((m) => ({ default: m.Purchases })))
 const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZoho })))
+// 19 Dec: RKS gets the server's live Zoho bank feed (SQL 1890); other companies keep the live read above.
+const BankFeed = lazy(() => import('./BankFeed').then((m) => ({ default: m.BankFeed })))
+// 19 Dec (Ameya): Zoho sales and purchases matched to bookings, Admins and Sudarshan only (SQL 1950)
+const ZohoByBooking = lazy(() => import('./ZohoByBooking').then((m) => ({ default: m.ZohoByBooking })))
+// 20 Dec (Ameya, SQL 2280): line bills split into ocean freight (USD) and locals (INR), beside the freight buy; Admin only
+const LineFreight = lazy(() => import('./LineFreight').then((m) => ({ default: m.LineFreight })))
+// 19 Dec (Ameya): RKS Finance for staff with GP hidden (SQL 1980): Overview, Sales register, debtors, creditors, purchase register
+const FinanceOverview = lazy(() => import('./StaffFinance').then((m) => ({ default: m.FinanceOverview })))
+const SalesRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.SalesRegister })))
+const StaffReceivables = lazy(() => import('./StaffFinance').then((m) => ({ default: m.StaffReceivables })))
+const StaffPayables = lazy(() => import('./StaffFinance').then((m) => ({ default: m.StaffPayables })))
+const PurchaseRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.PurchaseRegister })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
+const InvoicePayments = lazy(() => import('../../invoicing/RksInvoiceReports').then((m) => ({ default: m.RksInvoiceReports })))
+const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
 const ReportsIndex = lazy(() => import('./reports').then((m) => ({ default: m.ReportsIndex })))
 const FinanceReport = lazy(() => import('./reports').then((m) => ({ default: m.FinanceReport })))
 const BookingsBehind = lazy(() => import('./drill').then((m) => ({ default: m.BookingsBehind })))
@@ -32,13 +52,19 @@ const BookingMoney = lazy(() => import('./drill').then((m) => ({ default: m.Book
  */
 export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: '', label: 'Home' },
+  { path: 'overview', label: 'Overview' },
   { path: 'booking-profit', label: 'Booking profit' },
   { path: 'sales', label: 'Sales' },
+  { path: 'sales-register', label: 'Sales register' },
   { path: 'receivables', label: 'Receivables' },
+  { path: 'invoice-payments', label: 'Invoice payments' },
   { path: 'payables', label: 'Payables' },
   { path: 'purchases', label: 'Purchases and expenses' },
   { path: 'taxes', label: 'Taxes' },
+  { path: 'no-dues', label: 'No-dues certificates' },
   { path: 'bank', label: 'Bank (Zoho)' },
+  { path: 'zoho-bookings', label: 'Zoho by booking' },
+  { path: 'line-freight', label: 'Line freight' },
   { path: 'reports', label: 'Reports' },
 ]
 
@@ -51,7 +77,10 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // P0: Kinetic shares the Finance section (its own company's figures by default)
   if (rksLook(kind) && !a.loaded) return <div className="py-10"><Loading /></div>
-  if (!rksLook(kind) || !a.any || !firstFinancePath(a)) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+  // Ameya (19 Dec): at RKS a Finance page the person cannot open shows the usual short note in place (as every other RKS page), not a jump to Home
+  const first = rksLook(kind) && a.any ? firstFinancePath(a, finReportKeys(kind !== 'fedrex'), kind !== 'fedrex') : null
+  if (rksLook(kind) && !first) return <NoAccessNote />
+  if (!rksLook(kind) || !a.any || !first) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
   return <>{children}</>
 }
 
@@ -59,47 +88,107 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
 function ReportsRoute({ children }: { children: ReactNode }) {
   const a = useFinanceAccess()
   const { search } = useLocation()
-  if (!FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))) return <Navigate to={{ pathname: firstFinancePath(a) ?? '/home', search }} replace />
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
+  if (!finReportKeys(rks).some((k) => a.see(reportStem(k)))) return <Navigate to={{ pathname: firstFinancePath(a, finReportKeys(rks), rks) ?? '/home', search }} replace />
   return <>{children}</>
 }
 
 export function FinancePage() {
-  const { full } = useFinanceAccess()
-  return (
-    <div className="space-y-4" data-testid="finance-section">
-      {/* final decisions: no subtitle line */}
-      <PageHeader title="Finance" tag={full ? <AdminOnlyTag /> : undefined} />
-      <FinanceMenu />
-      <FilterBar />
-      <Suspense fallback={<div className="py-10"><Loading /></div>}>
+  const a = useFinanceAccess()
+  const { full } = a
+  const { pathname } = useLocation()
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
+  const rksOnly = useCompanyKind() === 'rks' // the agent SOA stays at Kinetic
+  const show = useMenuShow()
+  const head = useRksPageTitle()
+  const body = (
+    <Suspense fallback={<div className="py-10"><Loading /></div>}>
         <Routes>
-          <Route index element={<FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
+          {/* 19 Dec (Ameya, "it still looks the same"): on RKS everyone starts on the Overview; the GP dashboard moved to Admin only > Profit */}
+          <Route index element={rks && a.loaded && OVERVIEW_STEMS.some((x) => a.see(x)) ? <KeepSearch to="/finance/overview" />
+            : <FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
+          {rks && <Route path="profit" element={<FinRoute stem="fin.home"><FinanceHome /></FinRoute>} />}
           {/* final decisions: Overview is part of Home; Agents moved to the SOA page */}
-          <Route path="overview" element={<KeepSearch to="/finance" />} />
+          <Route path="overview" element={rks ? <FinRoute stem={OVERVIEW_STEMS[0]} alt={OVERVIEW_STEMS}><FinanceOverview /></FinRoute> : <KeepSearch to="/finance" />} />
+          {rks && <Route path="sales-register" element={<FinRoute stem="fin.sales_register"><SalesRegister /></FinRoute>} />}
           <Route path="booking-profit" element={<FinRoute stem="fin.booking_profit"><BookingProfit /></FinRoute>} />
           <Route path="sales" element={<FinRoute stem="fin.sales"><Sales /></FinRoute>} />
-          <Route path="receivables" element={<FinRoute stem="fin.receivables"><Receivables /></FinRoute>} />
-          <Route path="payables" element={<FinRoute stem="fin.payables"><Payables /></FinRoute>} />
-          <Route path="purchases" element={<FinRoute stem="fin.purchases"><Purchases /></FinRoute>} />
-          <Route path="agents" element={<Navigate to="/soa" replace />} />
-          <Route path="bank" element={<BankZoho />} />
+          <Route path="receivables" element={<FinRoute stem="fin.receivables">{rks ? <StaffReceivables /> : <Receivables />}</FinRoute>} />
+          {/* 20 Dec (page plan): at RKS Invoice payments was the same screen as Invoicing > Reports; the Finance copy goes, its link opens Invoicing */}
+          <Route path="invoice-payments" element={rks ? <Navigate to="/accounts?tab=reports" replace /> : <FinRoute stem="fin.receivables"><InvoicePayments /></FinRoute>} />
+          <Route path="payables" element={<FinRoute stem="fin.payables">{rks ? <StaffPayables /> : <Payables />}</FinRoute>} />
+          <Route path="purchases" element={<FinRoute stem="fin.purchases">{rks ? <PurchaseRegister /> : <Purchases />}</FinRoute>} />
+          {/* 20 Dec (Ameya): at RKS Finance has no link to the agent SOA */}
+          <Route path="agents" element={<Navigate to={rksOnly ? '/finance' : '/soa'} replace />} /> {/* Kinetic keeps its agent SOA (settled 18 Dec) */}
+          {/* 1980: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
+          <Route path="bank" element={rks ? <FinRoute stem="fin.bank"><BankPage /></FinRoute> : <BankPage />} />
+          <Route path="zoho-bookings" element={<ZohoByBooking />} />
+          <Route path="line-freight" element={<LineFreight />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
+          {/* change 3 (19 Dec): no-dues certificates per financial year, SQL 1550 */}
+          <Route path="no-dues" element={<FinRoute stem="fin.no_dues"><NoDues /></FinRoute>} />
           <Route path="reports" element={<ReportsRoute><ReportsIndex /></ReportsRoute>} />
           <Route path="reports/:key" element={<FinanceReport />} />
           <Route path="bookings" element={<FinRoute stem="fin.drill"><BookingsBehind /></FinRoute>} />
           <Route path="booking/:id" element={<FinRoute stem="fin.drill"><BookingMoney /></FinRoute>} />
           <Route path="*" element={<Navigate to="/finance" replace />} />
         </Routes>
-      </Suspense>
+    </Suspense>
+  )
+  if (rks) {
+    // RKS: grouped side menu, one clean header per page with the period on the right
+    return (
+      <div className="flex flex-col gap-4 lg:flex-row lg:gap-7" data-testid="finance-section">
+        <RksFinanceNav show={show} admin={full} />
+        <div className="min-w-0 flex-1 space-y-5">
+          {/* glass design (20 Dec): the title row sits in the gradient hero */}
+          <InHero>
+          <header className="page-header flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+                Finance{head.group && <><span className="text-border">/</span><span className={head.adminOnly ? 'text-warning' : ''}>{head.group}</span></>}
+              </p>
+              <h1 className="mt-1 text-[24px] font-bold leading-tight tracking-tight text-text">{head.title}</h1>
+            </div>
+            {!pathname.endsWith('/no-dues') && !pathname.endsWith('/bank') && <RksPeriodBar currency={head.adminOnly || pathname.includes('/reports/')} />}
+          </header>
+          </InHero>
+          {body}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-4" data-testid="finance-section">
+      {/* final decisions: no subtitle line */}
+      <PageHeader title="Finance" tag={full ? <AdminOnlyTag /> : undefined} />
+      <FinanceMenu />
+      {/* the no-dues list has its own financial-year picker; the period and currency do not apply to it */}
+      {!pathname.endsWith('/no-dues') && <FilterBar />}
+      {body}
     </div>
   )
 }
 
+/** Whether the person may open a Finance page (the menu shows only these; each route checks again, and so does the database). */
+function useMenuShow(): (path: string) => boolean {
+  const a = useFinanceAccess()
+  const zoho = useZohoBooksAccess()
+  const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
+  const simple = useSimpleView() // 22 Dec: the MD's Finance has no matching, splitting, certificate or Form 16A pages
+  return (path) => simple && !simplePageOpen(`/finance/${path}`, '/accounts') ? false : path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
+    : path === 'line-freight' ? rks && a.full
+    : path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
+    : path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))
+    : path === 'sales-register' ? rks && a.see('fin.sales_register')
+    : path === 'profit' ? rks && a.see('fin.home')
+    : path === '' ? (rks && !a.full ? a.see('fin.home') : a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview')) : a.see(FIN_PATH_STEM[path])
+}
+
 function FinanceMenu() {
   const { qs } = useFinanceFilters()
-  const a = useFinanceAccess()
-  const items = FINANCE_MENU.filter((m) => m.path === 'bank' ? a.full : m.path === 'reports' ? FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))
-    : m.path === '' ? a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview') : a.see(FIN_PATH_STEM[m.path]))
+  const show = useMenuShow()
+  const items = FINANCE_MENU.filter((m) => m.path !== 'profit' && show(m.path))
   return (
     <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Finance">
       {items.map((m, i) => (
@@ -148,4 +237,9 @@ function KeepSearch({ to }: { to: string }) {
 /** The /finance/* route: guard and page together, so App.tsx lazy-loads one thing. */
 export function FinanceSection() {
   return <FinanceAccessProvider><FinanceGuard><FinancePage /></FinanceGuard></FinanceAccessProvider>
+}
+
+/** RKS: the saved, auto-refreshing feed. Every other company: the live read, unchanged. */
+function BankPage() {
+  return useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */ ? <BankFeed /> : <BankZoho />
 }

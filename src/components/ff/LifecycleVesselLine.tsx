@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Ban, CheckCircle2, Flag } from 'lucide-react'
 import { fmtDate } from '../../lib/dates'
 import { useUiStore } from '../../store/useUiStore'
+import { useCompanyKind } from '../../lib/company'
 import { stepCountText } from '../../lib/lifecycleProgress'
 import { lateText } from '../../lib/stepProgress'
 import type { LifecycleVesselStatus } from '../../lib/lifecycleVessel'
@@ -24,10 +25,18 @@ export interface LifecycleVesselLineProps {
   onOverdueClick?: () => void
   /** RKS booking page (Siddharth 60): the late label names the step that is late. Other screens keep "Overdue". */
   nameLateStep?: boolean
+  /** Sweep item 14 (Kinetic freight page): the page header already says the next action, so the ship does not repeat it. */
+  hideNextAction?: boolean
   /** Compact header variant: a slightly lower line. */
   compact?: boolean
   reducedMotion?: boolean
   celebrationsEnabled?: boolean
+  /** Fedrex job order (Siddharth, 20 Dec: "rather than a ship in this animation, add a container"): a box in the logo colours rides the line instead of the ship. RKS and Kinetic keep the ship.
+   *  'truck' (Ameya, 21 Dec: "add the container animation on a truck on a road"): the box rides a truck on a road, the driven part in the logo colours. */
+  vehicle?: 'ship' | 'container' | 'truck'
+  /** RKS booking page (PhaseVoyage): the ship moves by phase, but the words and the % give the booking's real step count. */
+  countText?: string
+  pctOverride?: number
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -67,9 +76,13 @@ export function LifecycleVesselLine({
   overdueDays,
   onOverdueClick,
   nameLateStep = false,
+  hideNextAction = false,
   compact = false,
   reducedMotion,
   celebrationsEnabled,
+  vehicle = 'ship',
+  countText,
+  pctOverride,
 }: LifecycleVesselLineProps) {
   const storeReduce = useUiStore((s) => s.reduceMotion)
   const storeCelebrate = useUiStore((s) => s.celebrationsEnabled)
@@ -79,6 +92,9 @@ export function LifecycleVesselLine({
   const effectiveReduce = (reducedMotion ?? storeReduce) || sysReduce
   const effectiveCelebrate = celebrationsEnabled ?? storeCelebrate
   const dark = theme === 'dark'
+  // RKS glass design (Ameya, 20 Dec: "make sure the colours match each ui mode too for this, love this boat"): the same boat, cranes and waves,
+  // in the glass colours: navy hull and RKS blue containers in light, a pale hull and bright blue in dark, keel red at 76%, the sailed sea blue to red.
+  const glass = useCompanyKind() === 'rks'
 
   const targetOf = (done: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, done / total)) : 0)
   const target = targetOf(stepsDone, totalSteps)
@@ -179,19 +195,34 @@ export function LifecycleVesselLine({
   const complete = totalSteps > 0 && stepsDone >= totalSteps && status !== 'cancelled'
   const dashPaused = effectiveReduce || tabHidden || status === 'hold' || status === 'cancelled' || complete
 
-  const hullMain = dark ? '#F1F5F9' : '#0F172A'
-  const hullSide = dark ? '#94A3B8' : '#334155'
-  const hullKeel = dark ? '#F87171' : '#B91C1C'
-  const funnel = dark ? '#FB923C' : '#EA580C'
-  const seaTop = mode === 'air' ? (dark ? '#243247' : '#CBD5E1') : dark ? 'rgba(45,212,191,0.20)' : '#CCFBF1'
-  const seaSide = mode === 'air' ? (dark ? '#334155' : '#94A3B8') : dark ? '#2DD4BF' : '#0D9488'
-  const craneStroke = dark ? '#7E91A8' : '#64748B'
+  const G = glass
+    ? dark
+      ? { hullMain: '#E2E8F0', hullSide: '#94A3B8', hullKeel: '#C22D24', funnel: '#F08A4B', seaTop: 'rgba(255,255,255,0.10)', seaSide: '#7BA8FF', crane: '#A3B1C6',
+          box: '#3B6FE0', boxSide: '#2A56BD', boxTop: '#F2B544', fill: 'linear-gradient(90deg, #3B6FE0, #C22D24)', wave: 'rgba(203,213,225,0.75)', splashFill: '#E0EAFF', splashRim: '#7BA8FF', window: 'rgba(255,255,255,0.10)' }
+      : { hullMain: '#0F172A', hullSide: '#334155', hullKeel: '#A71717', funnel: '#D9622B', seaTop: '#DCE6F5', seaSide: '#083FB4', crane: '#64748B',
+          box: '#083FB4', boxSide: '#062F87', boxTop: '#E9A23B', fill: 'linear-gradient(90deg, #083FB4, #A71717)', wave: '#64748B', splashFill: '#FFFFFF', splashRim: '#083FB4', window: '#FFFFFF' }
+    : null
+  const hullMain = G?.hullMain ?? (dark ? '#F1F5F9' : '#0F172A')
+  const hullSide = G?.hullSide ?? (dark ? '#94A3B8' : '#334155')
+  const hullKeel = G?.hullKeel ?? (dark ? '#F87171' : '#B91C1C')
+  const funnel = G?.funnel ?? (dark ? '#FB923C' : '#EA580C')
+  const seaTop = mode === 'air' ? (dark ? '#243247' : '#CBD5E1') : G?.seaTop ?? (dark ? 'rgba(45,212,191,0.20)' : '#CCFBF1')
+  const seaSide = mode === 'air' ? (dark ? '#334155' : '#94A3B8') : G?.seaSide ?? (dark ? '#2DD4BF' : '#0D9488')
+  const craneStroke = G?.crane ?? (dark ? '#7E91A8' : '#64748B')
+  const waveColor = G?.wave ?? craneStroke
+  const boxMain = G?.box ?? 'var(--primary)'
+  const boxSide = G?.boxSide ?? 'var(--primary-hover)'
   const danger = dark ? '#F87171' : 'var(--er)'
   const dangerBg = dark ? 'rgba(239,68,68,0.20)' : '#FEE2E2'
   const warnFill = dark ? '#FBBF24' : '#F59E0B'
   const warnStroke = dark ? '#FCD34D' : '#B45309'
-  const splashFill = dark ? '#CCFBF1' : '#FFFFFF'
-  const splashRim = dark ? '#5EEAD4' : '#0D9488'
+  const boxTop = G?.boxTop ?? warnFill
+  const splashFill = G?.splashFill ?? (dark ? '#CCFBF1' : '#FFFFFF')
+  const splashRim = G?.splashRim ?? (dark ? '#5EEAD4' : '#0D9488')
+  const bridgeFill = G?.window ?? 'var(--surface)'
+  const boxCoral = 'var(--fx-coral, var(--primary))'
+  const boxAmber = 'var(--fx-amber, #F59E0B)'
+  const truck = vehicle === 'truck' && mode !== 'air'
 
   const spEnv = status === 'cancelled' || effectiveReduce ? 0 : splash.env
   const s1 = Math.abs(Math.sin(splash.phase))
@@ -218,11 +249,11 @@ export function LifecycleVesselLine({
           <p className="text-xs font-medium text-heading sm:text-[13px]">
             {stepsDone === 0 ? (
               <>
-                <b>{stepCountText(0, totalSteps, optionalSteps)}:</b> Not started
+                <b>{countText ?? stepCountText(0, totalSteps, optionalSteps)}:</b> Not started
               </>
             ) : (
               <>
-                <b>{stepCountText(stepsDone, totalSteps, optionalSteps)}:</b> {currentStepName ?? 'Updated'}
+                <b>{countText ?? stepCountText(stepsDone, totalSteps, optionalSteps)}:</b> {currentStepName ?? 'Updated'}
                 {lastDate ? <span className="ml-1.5 font-mono text-[11px] text-muted">({fmtDate(lastDate)})</span> : null}
               </>
             )}
@@ -268,10 +299,10 @@ export function LifecycleVesselLine({
                 <span>Completed · All lifecycle steps done</span>
               </>
             )}
-            {status === 'normal' && !complete && nextStepName && <span>Next action: {nextStepName}</span>}
+            {status === 'normal' && !complete && nextStepName && !hideNextAction && <span>Next action: {nextStepName}</span>}
           </p>
         </div>
-        <span className="rounded-btn border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-heading">{pct}%</span>
+        <span className="rounded-btn border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-heading">{pctOverride ?? pct}%</span>
       </div>
 
       {(originLabel || destinationLabel) && (
@@ -303,14 +334,24 @@ export function LifecycleVesselLine({
           </svg>
         </span>
 
+        {truck ? (<>
+          {/* the road: asphalt with a dashed centre line; the part already driven in the Fedrex logo colours */}
+          <div className="absolute bottom-[6px] overflow-hidden rounded-full" style={{ left: END, right: END, height: 10, background: dark ? '#2A201E' : '#4A3F3C' }}>
+            {stepsDone > 0 && (
+              <div className="h-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : 'linear-gradient(90deg, var(--fx-coral, #C4372F), var(--fx-amber, #C98512))', opacity: status === 'cancelled' ? 0.35 : 0.9 }} />
+            )}
+          </div>
+          <div className={`fx-road-dash absolute ${dashPaused ? 'paused' : ''}`} style={{ left: END + 4, right: END + 4, bottom: 10.5, height: 1.5 }} />
+        </>) : (<>
         {/* sea track with the sailed part filled */}
         <div className="absolute bottom-[8px] rounded-full" style={{ left: END, right: END, height: 8, background: seaTop, boxShadow: `0 3px 0 ${seaSide}55` }}>
           {stepsDone > 0 && (
-            <div className="h-full rounded-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : 'var(--primary)', opacity: status === 'cancelled' ? 0.35 : 0.85 }} />
+            <div className="h-full rounded-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : G && mode !== 'air' ? G.fill : 'var(--primary)', opacity: status === 'cancelled' ? 0.35 : G ? 0.95 : 0.85 }} />
           )}
         </div>
         {/* 7 Dec (Phase 34): rolling waves on the sea track instead of the dashed line */}
-        <div className={`sd-waves absolute bottom-[8px] ${dashPaused ? 'paused' : ''}`} style={{ left: END, right: END, height: 8, background: craneStroke, opacity: 0.9 }} />
+        <div className={`sd-waves absolute bottom-[8px] ${dashPaused ? 'paused' : ''}`} style={{ left: END, right: END, height: 8, background: waveColor, opacity: 0.9 }} />
+        </>)}
 
         {/* the ship (a fixed small size; only its position moves) */}
         <div className="absolute bottom-[10px]" style={{ left: shipLeft, width: 0 }}>
@@ -324,23 +365,60 @@ export function LifecycleVesselLine({
                   <path fill="var(--primary)" d="M-3,-1 L-12,9 L-5,9 L7,-1 Z" />
                   <path fill={seaSide} d="M-1,-4 L-8,-10 L-3,-10 L6,-4 Z" />
                 </g>
+              ) : truck ? (
+                <g>
+                  {/* a container on a truck, facing the CFS: coral box with ribs and an amber roof, amber cab, three wheels on the road */}
+                  <rect x="-28" y="-22" width="36" height="16" rx="1" fill={boxCoral} />
+                  <rect x="-28" y="-22" width="36" height="2.2" fill={boxAmber} />
+                  <g stroke="#000" strokeOpacity="0.2" strokeWidth="0.8">
+                    {[-24, -20, -16, -12, -8, -4, 0, 4].map((x) => <line key={x} x1={x} y1="-19" x2={x} y2="-7.5" />)}
+                  </g>
+                  <rect x="-29.5" y="-6" width="52" height="2.6" rx="1" fill={dark ? '#D9CDC8' : '#2A1F1D'} />
+                  <path d="M10,-3.5 V-15 Q10,-17 12,-17 H18.5 L24.5,-10 V-3.5 Z" fill={boxAmber} />
+                  <path d="M13,-15 H18 L22,-10.6 H13 Z" fill="#2A0E0C" fillOpacity="0.55" />
+                  {[-22, -15, 18].map((x) => (
+                    <g key={x}>
+                      <circle cx={x} cy="-1.2" r="3.4" fill="#1A1312" />
+                      <circle cx={x} cy="-1.2" r="1.3" fill="#D9CDC8" />
+                    </g>
+                  ))}
+                </g>
+              ) : vehicle === 'container' ? (
+                <g>
+                  {/* a 40 ft box in the Fedrex logo colours: coral sides, a shaded door end, an amber roof, ribs and door bars */}
+                  <polygon fill={boxCoral} points="-21,5 15,4 15,-13 -21,-12" />
+                  <polygon fill={boxCoral} points="15,4 21,1 21,-16 15,-13" />
+                  <polygon fill="#000" fillOpacity="0.24" points="15,4 21,1 21,-16 15,-13" />
+                  <polygon fill={boxAmber} points="-21,-12 15,-13 21,-16 -15,-15" />
+                  <g stroke="#000" strokeOpacity="0.2" strokeWidth="0.8">
+                    {[-18, -15, -12, -9, -6, -3, 0, 3, 6, 9, 12].map((x) => (
+                      <line key={x} x1={x} y1={4.5 - (x + 21) / 36} x2={x} y2={-11.5 - (x + 21) / 36} />
+                    ))}
+                  </g>
+                  <g stroke="#000" strokeOpacity="0.32" strokeWidth="0.9">
+                    <line x1="17" y1="2.6" x2="17" y2="-14" />
+                    <line x1="19" y1="1.6" x2="19" y2="-15" />
+                  </g>
+                  <path d="M-21,5 L15,4 L21,1" fill="none" stroke="#000" strokeOpacity="0.38" strokeWidth="1.1" />
+                  <path d="M-21,-12 L15,-13 L21,-16" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="0.7" />
+                </g>
               ) : (
                 <g>
                   <path fill={hullKeel} d="M-25,2 L18,2 L26,-2 L24,4 L16,6 L-23,6 Z" />
                   <path fill={hullMain} d="M-26,-5 L16,-6 L28,-2 L25,2 L17,3 L-24,3 Z" />
                   <polygon fill={hullSide} points="-25,-5 16,-6 24,-3 18,-1 -23,-1" />
-                  <polygon fill="var(--surface)" stroke={hullMain} strokeWidth="0.9" points="-22,-5 -14,-6 -14,-16 -22,-15" />
+                  <polygon fill={bridgeFill} stroke={hullMain} strokeWidth="0.9" points="-22,-5 -14,-6 -14,-16 -22,-15" />
                   <polygon fill={craneStroke} fillOpacity="0.3" stroke={hullMain} strokeWidth="0.9" points="-14,-6 -10,-3 -10,-13 -14,-16" />
                   <polygon fill={funnel} points="-18,-16 -14,-16 -14,-21 -18,-21" />
-                  <polygon fill="var(--primary)" points="-9,-5 2,-5.5 2,-10.5 -9,-10" />
-                  <polygon fill="var(--primary-hover)" points="2,-5.5 6,-3 6,-8 2,-10.5" />
-                  <polygon fill="var(--primary)" points="4,-5.5 14,-6 14,-10 4,-9.5" />
-                  <polygon fill="var(--primary-hover)" points="14,-6 18,-3.5 18,-7.5 14,-10" />
-                  <polygon fill={warnFill} points="4,-9.5 13,-10 16.5,-7.8 7.5,-7.3" />
+                  <polygon fill={boxMain} points="-9,-5 2,-5.5 2,-10.5 -9,-10" />
+                  <polygon fill={boxSide} points="2,-5.5 6,-3 6,-8 2,-10.5" />
+                  <polygon fill={boxMain} points="4,-5.5 14,-6 14,-10 4,-9.5" />
+                  <polygon fill={boxSide} points="14,-6 18,-3.5 18,-7.5 14,-10" />
+                  <polygon fill={boxTop} points="4,-9.5 13,-10 16.5,-7.8 7.5,-7.3" />
                 </g>
               )}
             </g>
-            {spEnv > 0.01 && (
+            {spEnv > 0.01 && !truck && (
               <g opacity={Math.min(1, spEnv * 1.15).toFixed(2)}>
                 {mode === 'air' ? (
                   <path d="M-22,2 Q-36,2 -50,7 M-20,-2 Q-34,-3 -46,1" fill="none" stroke={seaSide} strokeWidth="1.6" strokeLinecap="round" />
@@ -404,6 +482,7 @@ export function LifecycleListBar({
 }) {
   const pct = totalSteps > 0 ? Math.min(100, Math.max(0, Math.round((stepsDone / totalSteps) * 100))) : 0
   const cancelled = status === 'cancelled'
+  const glass = useCompanyKind() === 'rks'
   const fillColor = cancelled ? 'var(--muted)' : status === 'hold' ? 'var(--er)' : 'var(--primary)'
 
   return (
@@ -412,8 +491,8 @@ export function LifecycleListBar({
       aria-label={`${stepsDone} of ${totalSteps} steps`}
     >
       <div
-        className="h-full rounded-full"
-        style={{ width: `${pct}%`, backgroundColor: fillColor }}
+        className={`h-full rounded-full ${glass && !cancelled && status !== 'hold' ? 'sd-grad-bar' : ''}`}
+        style={{ width: `${pct}%`, background: glass && !cancelled && status !== 'hold' ? 'var(--glass-bar)' : fillColor }}
       />
       <span
         className={`pointer-events-none absolute -top-3.5 -translate-x-1/2 leading-none ${cancelled ? 'opacity-40 grayscale' : ''}`}

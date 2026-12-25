@@ -9,19 +9,23 @@ import { useCfsTenant, useRows, fmtDT } from '../../lib/cfs/core'
 import { useAuthStore } from '../../store/useAuthStore'
 import { Card, Chip, ErrorLine, Input, Lab, Note, NoAccess, Select, Table, Td, Tr } from '../../components/cfs/ui'
 import { CfsChargeMaster, CfsTariffs } from './CfsTariffs'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
+import { MasterList, MastersHub } from './CfsMasterEdit'
+import { useBackState } from '../../lib/backState'
 
 type Row = Record<string, string | number | null>
 function Browse({ table, cols, search }: { table: string; cols: { k: string; label: string; right?: boolean }[]; search: string[] }) {
   const r = useRows<Row>(table, { order: 'name', asc: true, limit: 2000 })
-  const [q, setQ] = useState('')
-  const [page, setPage] = useState(0)
+  const [q, setQ] = useBackState(`cfs-masters.${table}.q`, '')
+  const [page, setPage] = useBackState(`cfs-masters.${table}.page`, 0)
   const rows = useMemo(() => { const s = q.trim().toLowerCase(); return s ? r.rows.filter((x) => search.some((k) => String(x[k] ?? '').toLowerCase().includes(s))) : r.rows }, [r.rows, q, search])
   const per = 50
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3"><div className="w-full max-w-sm"><Input placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(0) }} /></div><span className="text-[13px] text-mut">{rows.length} of {r.rows.length}</span></div>
       <ErrorLine msg={r.error} />
-      <Table head={cols.map((c) => c.label)} loading={r.loading} empty="Nothing loaded yet. The Zoho export is imported once; see the sync log.">
+      <Table head={cols.map((c) => c.label)} loading={r.loading} empty="Nothing here yet.">
         {rows.slice(page * per, page * per + per).map((x, i) => <Tr key={i}>{cols.map((c) => <Td key={c.k} right={c.right}>{c.k === 'status' ? <Chip tone={x[c.k] === 'Active' ? 'green' : 'gray'}>{String(x[c.k] ?? '')}</Chip> : String(x[c.k] ?? '')}</Td>)}</Tr>)}
       </Table>
       {rows.length > per && <div className="mt-3 flex items-center justify-end gap-2 text-[13px]"><Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-mut">Page {page + 1} of {Math.ceil(rows.length / per)}</span><Button variant="secondary" size="sm" disabled={(page + 1) * per >= rows.length} onClick={() => setPage(page + 1)}>Next</Button></div>}
@@ -70,7 +74,7 @@ function SyncLog({ canEdit }: { canEdit: boolean }) {
   }
   return (
     <>
-      <div className="mb-3 flex items-center justify-between"><p className="text-[13px] text-mut">Masters are read-only here. They are refreshed from Zoho, never changed in the ERP.</p>{canEdit && <Button variant="secondary" onClick={refresh}>Refresh from Zoho</Button>}</div>
+      <div className="mb-3 flex items-center justify-between"><p className="text-[13px] text-mut">Zoho is not connected for Fedrex yet. Customers and vendors are kept in the ERP; once Zoho is connected, entries added here are matched to Zoho.</p>{canEdit && <Button variant="secondary" onClick={refresh}>Refresh from Zoho</Button>}</div>
       <Table head={['When', 'What', 'Action', 'Added', 'Changed', 'Failed', 'By', 'Detail']} loading={r.loading} empty="No syncs yet.">
         {r.rows.map((x) => <Tr key={x.id}><Td>{fmtDT(x.at)}</Td><Td bold>{x.entity}</Td><Td>{x.action}</Td><Td right>{x.added}</Td><Td right>{x.changed}</Td><Td right>{x.failed}</Td><Td>{x.by_name}</Td><Td className="whitespace-normal">{x.detail}</Td></Tr>)}
       </Table>
@@ -80,21 +84,23 @@ function SyncLog({ canEdit }: { canEdit: boolean }) {
 
 export function CfsMastersPage() {
   const a = useAccess()
-  const [tab, setTab] = useState('customers')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'hub')
   const m = a.can('cfs.masters.view')
-  const tabs = [...(m ? [{ key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
+  const tabs = [...(m ? [{ key: 'hub', label: 'All masters' }, { key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
   const active = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key
   if (!tabs.length) return <NoAccess what="masters" />
   return (
     <>
-      <PageHeader title="Masters and tariffs" subtitle="Customers, vendors and items come from Zoho and keep their Zoho ID. CHA, shipper, consignee, shipping line and vessel are added from the job order. Tariffs are per customer and CFS." />
+      <PageHeader title="Masters and tariffs" subtitle="Customers, vendors, CHAs, lines, vessels and charges, kept the RKS way; tariffs per customer and CFS." />
       <div className="mb-5"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>
-      {active === 'customers' && <Browse table="cfs_customers" search={['name', 'gstin', 'city']} cols={[{ k: 'name', label: 'Customer' }, { k: 'gstin', label: 'GSTIN' }, { k: 'city', label: 'City' }, { k: 'state', label: 'State' }, { k: 'zoho_id', label: 'Zoho ID' }, { k: 'status', label: 'Status' }]} />}
-      {active === 'vendors' && <Browse table="cfs_vendors" search={['name', 'gstin', 'city']} cols={[{ k: 'name', label: 'Vendor' }, { k: 'gstin', label: 'GSTIN' }, { k: 'tds_pct', label: 'TDS %', right: true }, { k: 'tds_section', label: 'TDS section' }, { k: 'city', label: 'City' }, { k: 'status', label: 'Status' }]} />}
+      {active === 'hub' && <MastersHub onOpen={setTab} />}
+      {active === 'customers' && <MasterList table="cfs_customers" canEdit={a.can('cfs.masters.use')} />}
+      {active === 'vendors' && <MasterList table="cfs_vendors" canEdit={a.can('cfs.masters.use')} />}
       {active === 'items' && <Browse table="cfs_items" search={['name', 'sac']} cols={[{ k: 'name', label: 'Item' }, { k: 'sac', label: 'SAC' }, { k: 'gst_rate', label: 'GST %', right: true }, { k: 'zoho_id', label: 'Zoho ID' }, { k: 'status', label: 'Status' }]} />}
-      {active === 'parties' && <Browse table="cfs_parties" search={['name', 'kind', 'address']} cols={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind' }, { k: 'address', label: 'Address' }, { k: 'gstin', label: 'GSTIN' }]} />}
-      {active === 'lines' && <Browse table="cfs_lines" search={['name']} cols={[{ k: 'name', label: 'Shipping line' }]} />}
-      {active === 'vessels' && <Browse table="cfs_vessels" search={['name']} cols={[{ k: 'name', label: 'Vessel' }]} />}
+      {active === 'parties' && <MasterList table="cfs_parties" canEdit={a.can('cfs.masters.use') || a.can('cfs.jo.use')} />}
+      {active === 'lines' && <MasterList table="cfs_lines" canEdit={a.can('cfs.masters.use') || a.can('cfs.jo.use')} />}
+      {active === 'vessels' && <MasterList table="cfs_vessels" canEdit={a.can('cfs.masters.use') || a.can('cfs.jo.use')} />}
       {active === 'lists' && <Lists canEdit={a.can('cfs.masters.use')} />}
       {active === 'tariffs' && <CfsTariffs canEdit={a.can('cfs.tariffs.use')} />}
       {active === 'charges' && <CfsChargeMaster canEdit={a.can('cfs.tariffs.use')} />}

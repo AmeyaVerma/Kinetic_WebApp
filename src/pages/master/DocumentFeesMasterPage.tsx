@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowLeft, Info } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -9,6 +8,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../../components/ui/Loading'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { BackLink } from '../../components/ui/BackLink'
 
 interface FeeRow {
   id: string
@@ -110,9 +110,9 @@ export function DocumentFeesMasterPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
+      <BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
         <ArrowLeft size={14} /> Back to Master Data
-      </Link>
+      </BackLink>
 
       <div>
         <h1 className="text-2xl font-bold">Document fees</h1>

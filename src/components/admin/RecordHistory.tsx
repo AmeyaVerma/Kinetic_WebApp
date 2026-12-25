@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { dateTimeAt } from '../../lib/klClock'
 
 /**
  * I6: the History tab on a booking, invoice, quote or customer. Reads the append-only audit trail for one record through
@@ -59,7 +60,7 @@ export function RecordHistory({ table, recordId }: { table: 'ff_shipments' | 'in
           const ch = changes(r)
           return (
             <li key={r.id} className="py-2">
-              <p className="text-heading"><span className="font-semibold">{r.actor_name ?? 'System'}</span>{r.actor_role ? <span className="text-muted"> ({r.actor_role})</span> : null} · {r.action === 'INSERT' ? 'created it' : r.action === 'DELETE' ? 'deleted it' : r.action === 'UPDATE' ? 'changed it' : r.action} <span className="text-muted">· {new Date(r.changed_at).toLocaleString()}</span></p>
+              <p className="text-heading"><span className="font-semibold">{r.actor_name ?? 'System'}</span>{r.actor_role ? <span className="text-muted"> ({r.actor_role})</span> : null} · {r.action === 'INSERT' ? 'created it' : r.action === 'DELETE' ? 'deleted it' : r.action === 'UPDATE' ? 'changed it' : r.action} <span className="text-muted">· {dateTimeAt(r.changed_at, () => new Date(r.changed_at).toLocaleString())}</span></p>
               {ch.slice(0, 12).map(([k, o, n]) => (
                 <p key={k} className="ml-3 text-body"><span className="font-medium text-heading">{label(k)}:</span> <span className="text-muted line-through">{show(o)}</span> → {show(n)}</p>
               ))}

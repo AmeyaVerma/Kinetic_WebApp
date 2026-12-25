@@ -30,15 +30,26 @@ export function useRows<T = any>(table: string, opts: { select?: string; order?:
     let live = true
     setLoading(true)
     void (async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let q: any = supabase.from(table).select(opts.select ?? '*').eq('tenant_id', tenant)
-      if (opts.build) q = opts.build(q)
-      if (opts.order) q = q.order(opts.order, { ascending: opts.asc ?? false })
-      q = q.limit(opts.limit ?? 1000)
-      const { data, error: e } = await q
+      // Full check #95 (20 Dec): the server hands back at most 1,000 rows a read, so read page by page up to the limit (counts and lists never fall short)
+      const want = opts.limit ?? 1000
+      const PAGE = 1000
+      const out: T[] = []
+      let e: { message: string } | null = null
+      for (let from = 0; from < want; from += PAGE) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let q: any = supabase.from(table).select(opts.select ?? '*').eq('tenant_id', tenant)
+        if (opts.build) q = opts.build(q)
+        if (opts.order) q = q.order(opts.order, { ascending: opts.asc ?? false })
+        q = q.order('id', { ascending: true }).range(from, Math.min(from + PAGE, want) - 1)
+        const { data, error: err } = await q
+        if (err) { e = err; break }
+        const got = (data as T[]) ?? []
+        out.push(...got)
+        if (got.length < Math.min(PAGE, want - from)) break
+      }
       if (!live) return
       setError(e ? e.message : null)
-      setRows((data as T[]) ?? [])
+      setRows(out)
       setLoading(false)
     })()
     return () => { live = false }
@@ -60,7 +71,8 @@ export function useConfig() {
 
 // ------------------------------------------------------------ dates and numbers
 const DAY = 86400000
-export const todayIso = () => new Date().toISOString().slice(0, 10)
+/** Full check #63 (20 Dec): today on the India day (the UTC day is a day behind before 05:30 IST). */
+export const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const toMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))
 /** whole days from a to b (b later = positive). Both ISO dates (or timestamps). */
 export const daysBetween = (a: string | null | undefined, b: string | null | undefined) => (a && b ? Math.round((toMs(b.slice(0, 10)) - toMs(a.slice(0, 10))) / DAY) : null)
@@ -96,6 +108,7 @@ export interface JobOrder {
   igm_date: string | null; delivery_type: 'loaded' | 'destuff' | null; cha: string | null; consignee: string | null; tariff_id: string | null; status: 'draft' | 'ready'; hold: boolean; hold_reason: string | null
   mailed_at: string | null; mail_count: number; delivery: 'full' | 'partial'; edi_count: number | null; created_at: string; updated_at: string; cargo_desc: string | null; packages: number | null; weight: number | null
   boe_no: string | null; boe_date: string | null; bl_date: string | null; invoiced: boolean
+  hbl_no?: string | null; hbl_date?: string | null; mbl_no?: string | null; mbl_date?: string | null; etb?: string | null; vessel_id?: string | null; voyage_id?: string | null
   closed: boolean; closed_at: string | null; closed_by_name: string | null
   doc_boe: boolean; doc_bl: boolean; doc_duty: boolean; doc_do: boolean; doc_ooc: boolean; do_no: string | null; do_date: string | null; do_validity: string | null; ooc_no: string | null; ooc_date: string | null
   cu_rms_n: number; cu_below25_n: number; cu_above25_n: number; cu_destuff_n: number; cu_load_n: number; cu_scan_n: number

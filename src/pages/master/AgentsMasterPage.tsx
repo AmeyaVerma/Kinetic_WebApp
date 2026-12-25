@@ -1,8 +1,8 @@
 import { VendorGroupMasterPage } from './VendorGroupMasterPage'
-import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { useFfKind } from '../../lib/company'
 import { RksAgentsPage } from '../RksAgentsPage'
+import { BackLink } from '../../components/ui/BackLink'
 
 /**
  * Master Data -> Agents (spec v2).
@@ -21,7 +21,7 @@ export function AgentsMasterPage() {
   // Part E (final decisions): at RKS the Agents master IS the agents list (the Agents menu item goes); picking an agent opens its full page
   if (ff === 'rks') return ( // KR4: RKS and Kinetic; Kinetic's NVOCC agents stay in the list with their roles
     <div className="space-y-3">
-      <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
+      <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
       <RksAgentsPage fromMaster />
     </div>
   )

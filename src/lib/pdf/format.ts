@@ -82,3 +82,6 @@ function toNumber(v: number | string | null | undefined): number | null {
   const n = typeof v === 'number' ? v : Number(String(v).replace(/,/g, ''))
   return Number.isFinite(n) ? n : null
 }
+
+/** Siddharth, 23 Dec: "no decimals for qty". 10 prints as 10, not 10.000; a real fraction (2.5 MTS) keeps its own decimals, so qty x rate still adds up. */
+export const qtyText = (n: number): string => String(Math.round(n * 1000) / 1000)

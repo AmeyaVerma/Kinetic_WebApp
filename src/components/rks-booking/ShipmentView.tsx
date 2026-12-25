@@ -13,8 +13,12 @@ import {
 import { bkDate, BkCard } from './ui'
 import { VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
+import { useShipmentRollOver } from './useShipmentRollOver'
 import { LineBookingNoWarning } from './LineBookingNoWarning'
 import { DoValidNote } from './ContainerInfoView'
+import { DateInput } from '../ui/DateInput'
+import { cutoffDay, cutoffToSave } from '../../lib/rksCutoff'
+import { CutoffWarning } from './CutoffWarning'
 
 const MODES = ['Sea FCL', 'Sea LCL', 'Air']
 
@@ -38,6 +42,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   // one load of the transhipment vessels, for the single vessel list in Routing (main vessel, then each transhipment, in order)
   const tranship = useTranshipVessels(sea ? f.dbId : null)
   const arrived = useArrivalTicks(sea && imp ? f.dbId : undefined)
+  // 1995: Roll over beside Add transhipment vessel (same form and list as the lifecycle's)
+  const roll = useShipmentRollOver(f, tranship, c.editing)
   // final decisions: warn per container, above 30,080 kg each (booking weight spread over its containers)
   const w = netWeightWarning(Number(c.val('netWeightKg') ?? 0), containerCount({ numberOfContainers: c.val('numberOfContainers') as string | undefined, containerTypes: c.val('containerTypes') as { n: number }[] | undefined }))
   // 44: the same rules Save applies, shown next to the field while editing
@@ -78,11 +84,13 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           {sea && <SectorPill />}
           {sea && <MasterF label="Line" master="line" nameKey="lineName" idKey="lineId" />}
           {sea && <VesselVoyageF />}
+          {sea && exp && <CutoffF />}
           {sea && (
             <VesselOrder
               shipment={f}
               canEdit={c.canEdit}
               data={tranship}
+              roll={roll}
               main={{
                 vessel: String(c.val('vesselName') ?? ''), voyage: String(c.val('voyageNo') ?? ''),
                 polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? ''), fpodEta: String(c.val('fpodEta') ?? ''),
@@ -193,4 +201,28 @@ function useArrivalTicks(ffId: string | undefined): { pod: string | null; fpod: 
     return () => { live = false }
   }, [ffId])
   return out
+}
+
+/**
+ * Ameya (20 Dec 2026): "you can add a cut off date while adding vessel, only for exports". The gate-in cut-off sits with the vessel and
+ * its dates; it is saved as the end of that day in India (planned_cy_cutoff), which the MNR page, its daily list and the bell read.
+ */
+function CutoffF() {
+  const c = useRksEdit()
+  const day = cutoffDay(c.val('plannedCyCutoff') as string | undefined)
+  if (!c.editing) {
+    return (
+      <>
+        <FieldPill label="Gate-in cut-off" value={bkDate(day)} />
+        <CutoffWarning shipment={c.shipment} className="col-span-full" />
+      </>
+    )
+  }
+  return (
+    <div>
+      <p className="bk-label mb-1">Gate-in cut-off</p>
+      <DateInput aria-label="Gate-in cut-off" value={day} onChange={(v) => c.set({ plannedCyCutoff: cutoffToSave(v) ?? '' })} />
+      <p className="bk-caption mt-0.5">A warning shows if a container is not gated in by this date.</p>
+    </div>
+  )
 }

@@ -4,18 +4,27 @@ import { SiBlCompare } from './SiBlCompare'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { motionOn } from '../../lib/motionKit'
 import { ChevronDown, ChevronRight, Download, Eye, FileText, Globe2, Lock, Trash2, Upload, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
 import { fmtDateTime } from '../../lib/dates'
-import { SLOTS, slotLabel, deleteFile, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
+import { SLOTS, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
+import { blockReason, useFfGate } from '../../lib/kycBlock'
 import { runBlCheck } from '../../lib/blReader'
 import { useAccess } from '../../lib/access'
 import { hideHblDraftFromPortal, sendHblDraftToPortal } from '../../lib/hblDraftReview'
+import { blState, fillIfClean, latestBl, readStale, type BlState } from '../../lib/blAuto'
+import { outcomeText, takeBlValue } from '../../lib/blSync'
+import { teachFieldOf, type TeachField } from '../../lib/blTeach'
+import type { Issue } from '../../lib/blSyncPlan'
+import { useCompanyKind } from '../../lib/company'
+import { BlShowWhere } from './BlShowWhere'
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, HelpCircle, MapPin } from 'lucide-react'
 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
@@ -34,10 +43,10 @@ export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | un
 const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Approved: 'ok' }
 
 /**
- * RKS booking documents (Phase 7). A checklist for this kind of booking, each tied to the lifecycle step that needs it. Every upload is a new
- * version; a re-issue marks the older version SUPERSEDED, and it stays viewable.
+ * RKS booking documents (Phase 7). A checklist for this kind of booking, each tied to the lifecycle step that needs it. Every upload is
+ * kept and listed (23 Dec: a document can hold several files); a re-issue marks the older version SUPERSEDED, and it stays viewable.
  * Final decisions (15 Dec): only "Mandatory X/Y · All X/Y" on top; the mandatory documents first, the rest folded under "Other documents";
- * "New version" on a row that has a file; anyone who uploads can remove an uploaded file (SQL 1141; an issued, numbered document stays
+ * "Add files" on a row that has a file; anyone who uploads can remove an uploaded file (SQL 1141; an issued, numbered document stays
  * Admin only); several files dropped at once, each given its type; no approval for any document (Compare stays, without Approve).
  * The BL reader's results moved to the "BL check" card beside the Arrival notice (BlCheckCard).
  */
@@ -46,11 +55,13 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const realAdmin = String(useCurrentUser()?.role) === 'admin'
   const canUpload = access.can('rb.documents.upload.use')
   const canGenerate = access.can('rb.documents.generate.use')
+  const kyc = useFfGate(shipment.dbId) // 1510 (change 5): Generate is grey while the customer's KYC blocks documents
   const canPortal = access.can('rb.documents.share_portal.use')
   const isAdmin = access.can('rb.documents.remove.use')
   const [files, setFiles] = useState<DocFile[]>([])
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [open, setOpen] = useState<string | null>(null)
+  // a document with several files is open by itself, so every file shows; the arrow folds it
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   const [issuing, setIssuing] = useState<DocKind | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [reason, setReason] = useState('')
@@ -63,10 +74,52 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const dropInput = useRef<HTMLInputElement | null>(null)
   // removing an uploaded file: anyone with the upload tick (1141); an issued, numbered document: the remove tick (Admin)
   const canRemove = (v: DocFile) => (v.kind === 'issued' ? isAdmin : canUpload || isAdmin)
+  // 19 Dec (Siddharth: "the sync should be automatic, and discrepancies should be available on the documents page beside the document"):
+  // the HBL and MBL are read (again, when the reader has improved) and the booking is filled by itself; each BL's discrepancies show on
+  // its own row, each with "Show where" to point the reader at the right place on the page (blAuto.ts, blTeach.ts, BlShowWhere)
+  const rks = useCompanyKind() === 'rks'
+  const [bl, setBl] = useState<BlState | null>(null)
+  const [blBusy, setBlBusy] = useState<Partial<Record<'HBL' | 'MBL', string>>>({})
+  const [teach, setTeach] = useState<{ slot: 'HBL' | 'MBL'; field: TeachField; issue: Issue } | null>(null)
+  const blRun = useRef(0)
+  // 19 Dec: "Use BL value" (SQL 1499) needs the BL check tick and the tick to change the booking (or Container info, for a seal)
+  const canUseBl = (u: Issue['use']) => !!u && access.can('rb.documents.check_bl.use') && access.can(u.field === 'seal_no' ? 'rb.container.use' : 'rb.shipment.use')
+  const [using, setUsing] = useState('')
+  const takeFromBl = async (x: Issue, slot: 'HBL' | 'MBL') => {
+    if (!x.use || !shipment.dbId) return
+    const k = `${slot}:${x.key}`
+    setUsing(k); setMsg('')
+    const r = await takeBlValue(shipment.dbId, x.use, bl?.last[slot]?.id ?? null)
+    setUsing('')
+    setMsg(r.error ? `Could not change the booking: ${r.error}` : r.msg ?? '')
+    if (!r.error) { await refreshBl(); onChanged?.() }
+  }
+  const refreshBl = useCallback(async () => {
+    if (!shipment.dbId || !files.some((x) => x.slot === 'HBL' || x.slot === 'MBL')) { setBl(null); return }
+    const run = ++blRun.current
+    let st = await blState(shipment, files, rks)
+    if (run !== blRun.current) return
+    setBl(st)
+    if (await readStale(shipment, files, st, (slot, m) => setBlBusy((b) => ({ ...b, [slot]: m })))) {
+      st = await blState(shipment, files, rks)
+      if (run !== blRun.current) return
+      setBl(st); onChanged?.()
+    }
+    const o = await fillIfClean(shipment, st)
+    if (o && run === blRun.current) { setMsg(`Booking filled from the HBL and ${st.second === 'SI' ? 'SI' : 'MBL'} by itself: ${outcomeText(o)}.`); setBl(await blState(shipment, files, rks)); onChanged?.() }
+  }, [shipment, files, rks]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void refreshBl() }, [refreshBl])
 
+  // RKS motion 40: a file that arrives after the first load (an upload, a new version) pops in; nothing pops on first load
+  const knownFiles = useRef<Set<string> | null>(null)
+  const [freshFiles, setFreshFiles] = useState<Set<string>>(() => new Set())
   const load = useCallback(async () => {
     if (!shipment.dbId) return
-    setFiles(await listFiles(shipment.dbId))
+    const got = await listFiles(shipment.dbId)
+    const before = knownFiles.current
+    knownFiles.current = new Set(got.map((x) => x.id))
+    setFreshFiles(before && motionOn() ? new Set(got.filter((x) => !before.has(x.id)).map((x) => x.id)) : new Set())
+    setFiles(got)
     setDrafts(await listDraftKinds(shipment.dbId))
   }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
@@ -90,7 +143,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const r = await runBlCheck(f, shipment)
     setBusy('')
     if (r.error) setMsg(`${f.slot} check: ${r.error}`)
-    else if (r.check) setMsg(`${f.slot} read: ${r.check.status === 'ok' ? 'matches the booking.' : r.check.status === 'mismatch' ? 'differences found, see the BL check card.' : 'some fields could not be read, see the BL check card.'}`)
+    else if (r.check) setMsg(`${f.slot} read. Anything that disagrees is listed on its row below.`)
     await load()
     onChanged?.()
   }
@@ -178,14 +231,16 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       {siRule && <p className="text-[11px] text-muted" data-testid="si-rule">The {slotLabel('SI', shipment.bookingType)} is in, so only the HBL draft and the HBL are mandatory. The MBL draft and the MBL are optional on this booking.</p>}
       {canUpload && checklist.length > 0 && (
         <div
-          className={`rounded-card border border-dashed px-4 py-3 text-xs ${dragOver ? 'border-primary bg-surface-2' : 'border-line'}`}
+          className={`m-dropzone rounded-card border border-dashed px-4 py-3 text-xs ${dragOver ? 'm-drag-on border-primary bg-surface-2' : 'border-line'}`}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-          onDragLeave={() => setDragOver(false)}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false) }}
           onDrop={(e) => { e.preventDefault(); setDragOver(false); addPending(Array.from(e.dataTransfer.files ?? [])) }}
           data-testid="doc-drop"
         >
+          {/* RKS motion 67: an accent tint that fades in while a file is held over the zone (CSS: motion-more-b.css) */}
+          <span className="m-dropzone-tint" aria-hidden="true" />
           <div className="flex flex-wrap items-center gap-2">
-            <Upload size={13} className="text-muted" />
+            <Upload size={13} className="m-dropzone-icon text-muted" />
             <span className="text-muted">Drop several files here, then pick each file's type.</span>
             <input ref={dropInput} type="file" multiple className="hidden" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" onChange={(e) => { addPending(Array.from(e.target.files ?? [])); e.target.value = '' }} />
             <Button size="sm" variant="ghost" onClick={() => dropInput.current?.click()}>Choose files</Button>
@@ -193,7 +248,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           {pending.length > 0 && (
             <div className="mt-2 space-y-1.5">
               {pending.map((x, i) => (
-                <div key={`${x.file.name}-${i}`} className="flex flex-wrap items-center gap-2">
+                <div key={`${x.file.name}-${i}`} className="m-popin flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-body">{x.file.name} <span className="text-muted">· {size(x.file.size)}</span></span>
                   <Select aria-label={`Type of ${x.file.name}`} className="!w-56 !py-1 text-xs" value={x.slot} onChange={(e) => setPending((p) => p.map((y, j) => (j === i ? { ...y, slot: e.target.value } : y)))}>
                     <option value="">Pick the type…</option>
@@ -223,21 +278,59 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       )}
       {!canUpload && <p className="text-[11px] text-muted">You do not have the tick to upload documents. Ask an Admin.</p>}
       {issuing && <IssueDocumentDialog kind={issuing} shipment={shipment} onClose={() => setIssuing(null)} onIssued={() => void changed()} />}
+      {teach && shipment.dbId && latestBl(files, teach.slot) && bl?.last[teach.slot] && (
+        <BlShowWhere file={latestBl(files, teach.slot)!} check={bl.last[teach.slot]!} slot={teach.slot} field={teach.field} issue={`${teach.issue.area}: ${teach.issue.text}`} ffId={shipment.dbId}
+          onClose={() => setTeach(null)} onDone={(_c, m) => { setTeach(null); setMsg(m); void refreshBl(); onChanged?.() }} />
+      )}
     </div>
   )
+
+  /** 19 Dec: this BL's discrepancies and what could not be confirmed, beside the document, each with Show where. */
+  function BlRowChecks({ slot }: { slot: 'HBL' | 'MBL' }) {
+    const busyMsg = blBusy[slot]
+    const mine = bl?.last[slot]
+    // 19 Dec: with an SI and no MBL, the HBL is checked against the SI
+    const other = slot === 'HBL' ? (bl?.second === 'SI' ? 'SI' : 'MBL (or an SI)') : 'HBL'
+    const plan = bl?.plan
+    const pick = (list: Issue[]) => list.filter((x) => x.slot === slot || x.slot === 'both')
+    const issues = plan ? pick(plan.issues) : []
+    const unconf = plan ? pick(plan.unconfirmed) : []
+    const line = (x: Issue, kind: 'issue' | 'unconf', i: number) => {
+      const field = teachFieldOf(x.area, x.key)
+      return (
+        <li key={`${kind}${i}`} className={`flex flex-wrap items-start gap-2 ${kind === 'issue' ? 'text-accent-coral' : 'text-wa'}`}>
+          {kind === 'issue' ? <AlertTriangle size={13} className="mt-0.5 shrink-0" /> : <HelpCircle size={13} className="mt-0.5 shrink-0" />}
+          <span className="min-w-0 flex-1"><b>{x.area}:</b> {x.text}</span>
+          {x.use && canUseBl(x.use) && (x.slot === slot) && <button type="button" disabled={!!using} className="inline-flex items-center gap-1 rounded-btn border border-line px-2 py-0.5 text-[11px] text-heading hover:bg-surface-2 disabled:opacity-50" title="The BL is right: put its value on the booking (logged)" onClick={() => void takeFromBl(x, slot)} data-testid="bl-use-value"><ArrowRightLeft size={11} /> {using === `${slot}:${x.key}` ? 'Changing…' : `Use BL value: ${x.use.value}`}</button>}
+          {field && mine && canUpload && <button type="button" className="inline-flex items-center gap-1 rounded-btn border border-line px-2 py-0.5 text-[11px] text-heading hover:bg-surface-2" onClick={() => setTeach({ slot, field, issue: x })} data-testid="bl-show-where-open"><MapPin size={11} /> Show where</button>}
+        </li>
+      )
+    }
+    return (
+      <div className="mt-2 pl-8 text-[12px]" data-testid={`bl-row-checks-${slot}`}>
+        {busyMsg ? <p className="text-muted" role="status">{busyMsg}</p>
+          : !mine ? <p className="text-muted">Not read yet.</p>
+          : !plan ? <p className="text-muted">{mine.read._scanned ? 'No text could be read on this file, even by OCR. Check it by eye.' : `Read. The checks run once the ${other} is in too.`}</p>
+          : !issues.length && !unconf.length ? <p className="flex items-center gap-1.5 text-ok"><CheckCircle2 size={13} /> Checked: nothing on this {slot} disagrees.</p>
+          : <ul className="space-y-1">{issues.map((x, i) => line(x, 'issue', i))}{unconf.map((x, i) => line(x, 'unconf', i))}</ul>}
+      </div>
+    )
+  }
 
   function renderRow({ slot, item, legacy: isOld }: { slot: SlotDef; item?: CheckItem; legacy?: boolean }) {
           const mine = files.filter((x) => x.slot === slot.key)
           const live = mine.filter((x) => x.status !== 'Superseded')
           const latest = live[0]
-          const expanded = open === slot.key
+          const many = live.length > 1
+          const expanded = open[slot.key] ?? many
+          const usedForChecks = many && ['HBL', 'MBL', 'SI', 'HBL_DRAFT', 'MBL_DRAFT'].includes(slot.key)
           const state = stateOf(slot.key, files)
           const issued = live.find((x) => x.kind === 'issued')
           const draftAt = drafts[slot.key]
           return (
             <li key={slot.key} className="px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => setOpen(expanded ? null : slot.key)} className="text-muted" aria-label="Show versions">{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
+                <button type="button" onClick={() => setOpen((o) => ({ ...o, [slot.key]: !expanded }))} className="text-muted" aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Show'} the files of ${slot.label}`}>{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
                 <FileText size={15} className="text-muted" />
                 <div className="min-w-[10rem]">
                   <p className="text-sm font-medium text-heading">{slot.label}</p>
@@ -247,37 +340,40 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 {/* 12 Dec: "Missing" only on the documents that are mandatory to close (or block a step); the others show nothing until a file is in */}
                 {(state !== 'Missing' || item?.mandatory || item?.blocks) && <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>}
                 {item?.mandatory && <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er" title={item.either ? `Mandatory before closing: ${slotLabel(item.slot)} or ${slotLabel(item.either)}` : 'Mandatory before closing'}>{item.either ? 'Mandatory (either)' : 'Mandatory'}</span>}
-                {latest && <span className="text-[11px] text-muted">{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
+                {latest && <span key={latest.id} className={`inline-block text-[11px] text-muted ${freshFiles.has(latest.id) ? 'm-popin' : ''}`}>{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : many ? '' : fileTitle(latest)}{many ? `${latest.kind === 'issued' ? ' · ' : ''}${live.length} files` : ''}</span>}
+                {(slot.key === 'HBL' || slot.key === 'MBL') && latest && bl?.plan && (() => { const n = bl.plan.issues.filter((x) => x.slot === slot.key || x.slot === 'both').length; return n ? <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">{n} discrepanc{n === 1 ? 'y' : 'ies'}</span> : null })()}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}
                 {draftAt && <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
                 {slot.internal && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[10px] text-muted">Internal</span>}
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                  {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
-                  {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
+                  {latest && !many && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
+                  {latest && !many && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
                   {canUpload && !isOld && (
                     <>
                       <input ref={(el) => { inputs.current[slot.key] = el }} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => { void upload(slot, Array.from(e.target.files ?? [])); e.target.value = '' }} />
-                      <Button size="sm" variant="secondary" disabled={busy === slot.key} onClick={() => inputs.current[slot.key]?.click()}><Upload size={13} /> {busy === slot.key ? 'Uploading…' : latest ? 'New version' : 'Upload'}</Button>
+                      <Button size="sm" variant="secondary" disabled={busy === slot.key} onClick={() => inputs.current[slot.key]?.click()}><Upload size={13} /> {busy === slot.key ? 'Uploading…' : latest ? 'Add files' : 'Upload'}</Button>
                     </>
                   )}
                   {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL again and compare it with the booking (results in the BL check card)">{busy === `check-${slot.key}` ? 'Reading…' : 'Read BL'}</Button>}
-                  {latest && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen(slot.key); setDeleting(latest.id); setReason('') }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
-                  {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!issued && !draftAt && !!generateHint(slot.generate)} title={!issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
+                  {latest && !many && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen((o) => ({ ...o, [slot.key]: true })); setDeleting(latest.id); setReason('') }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
+                  {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!!kyc?.blocked || (!issued && !draftAt && !!generateHint(slot.generate))} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : !issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
               {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
+              {(slot.key === 'HBL' || slot.key === 'MBL') && latest && BlRowChecks({ slot: slot.key })}
 
               {expanded && (
                 <div className="mt-3 space-y-1.5 rounded-btn bg-surface-2/40 p-3">
                   {mine.length === 0 && <p className="text-xs text-muted">Nothing here yet.</p>}
                   {mine.map((v) => (
-                    <div key={v.id} className={`flex flex-wrap items-center gap-2 text-[12px] ${v.status === 'Superseded' ? 'opacity-70' : ''}`}>
-                      <span className="w-8 font-mono text-muted">v{v.kind === 'issued' ? (v.revision ?? 0) + 1 : v.version}</span>
-                      <span className="min-w-0 flex-1 truncate text-body">
-                        {v.kind === 'issued' ? <><Lock size={11} className="mr-1 inline text-muted" />{v.doc_number} · {revisionLabel(v.revision ?? 0)} · </> : null}{v.file_name}
+                    <div key={v.id} className={`flex flex-wrap items-center gap-2 text-[12px] ${v.status === 'Superseded' ? 'opacity-70' : ''} ${freshFiles.has(v.id) ? 'm-popin' : ''}`}>
+                      <span className="w-8 font-mono text-muted">{v.kind === 'issued' ? `v${(v.revision ?? 0) + 1}` : `${v.version}.`}</span>
+                      <span className="min-w-0 flex-1 truncate text-body max-md:basis-[calc(100%-3rem)] max-md:whitespace-normal max-md:break-words">
+                        {v.kind === 'issued' ? <><Lock size={11} className="mr-1 inline text-muted" />{v.doc_number} · {revisionLabel(v.revision ?? 0)} · </> : null}<span title={v.file_name}>{fileTitle(v)}</span>
                         <span className="text-muted"> · {size(v.size_bytes)} · {v.uploaded_by_name ?? '—'} · {fmtDateTime(v.uploaded_at)}</span>
                       </span>
                       {shipment.reusedAt && v.uploaded_at < shipment.reusedAt && <span className="rounded-badge bg-was px-1.5 py-px text-[10px] font-semibold text-wa">OLD SHIPMENT</span>}
+                      {usedForChecks && v.id === latest?.id && <span className="rounded-badge bg-ins px-1.5 py-px text-[10px] font-semibold text-in" title="The checks on this document read the newest file">Newest, used for checks</span>}
                       {v.status === 'Superseded' && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] font-semibold text-muted">SUPERSEDED</span>}
                       {v.approved_at && <span className="text-[10px] text-ok" title={`${v.approved_by_name ?? ''} ${fmtDateTime(v.approved_at)}`}>Approved</span>}
                       {v.visible_to_portal && <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> On portal</span>}

@@ -1,14 +1,17 @@
-import { useFfKind, useRksLook } from '../../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useStepState } from '../../lib/historyStep'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { InvoiceEditor, lineFromItem, newKey, type DocType, type InvoiceRow } from './InvoiceEditor'
 import { InvoicePdfButton } from './InvoicePdfButton'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { VendorBillsPanel } from '../ff/VendorBillsPanel'
 import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
+import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
@@ -17,6 +20,12 @@ import { EmptyState } from '../ui/EmptyState'
 import { ZohoLastRun } from './ZohoLastRun'
 import { pushInvoiceToZoho } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
+import { MakeReceiptButton } from './MakeReceiptButton'
+import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
+import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
+import { DocsMissingCell } from './DocsMissing'
+import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
+import { approvalStates, stateLine, toRedo, type ApprovalState } from '../../lib/invoiceApprovals'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
 const TABS: { key: Tab; label: string }[] = [
@@ -27,6 +36,25 @@ const kindOf = (i: InvoiceRow): Tab => (i.doc_kind === 'Credit Note' ? 'credit_n
 const CHIP: Record<Tab, { text: string; cls: string }> = {
   all: { text: '', cls: '' }, sales: { text: 'SALES', cls: 'bg-oks text-ok' }, purchase: { text: 'PURCHASE', cls: 'bg-ins text-in' },
   debit_note: { text: 'DEBIT NOTE', cls: 'bg-was text-wa' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-ers text-er' },
+}
+
+/** Charges as editor lines, matched to the Invoice Items master. */
+export const linesOf = async (charges: PrefillCharge[]): Promise<EditorLine[]> => {
+    const lines: EditorLine[] = []
+    for (const c of charges) {
+      let item: InvoiceItem | null = null
+      if (c.chargeCodeId && /^[0-9a-f-]{36}$/.test(c.chargeCodeId)) {
+        const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').eq('id', c.chargeCodeId).maybeSingle()
+        item = data as InvoiceItem | null
+      }
+      if (!item) {
+        const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).limit(1)
+        item = ((data as InvoiceItem[]) ?? [])[0] ?? null
+      }
+      if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, qty: c.qty ?? 1, ...(c.unit ? { uom: c.unit } : {}) })
+      else lines.push({ key: newKey(), itemId: null, name: c.name, sac: null, narration: '', qty: c.qty ?? 1, uom: c.unit || 'NOS', currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, discount: 0, gstRate: 18, source: 'booking', validTo: null })
+    }
+    return lines
 }
 
 /**
@@ -40,6 +68,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const role = String(viewAs ?? user?.role ?? '')
   const access = useAccess()
   const rksStrip = useRksLook()
+  const rksCoStrip = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
@@ -52,7 +81,8 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   return (
     <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
       <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>
-      <p className="text-accent-orange">{blocked}</p>
+      {/* 20 Dec (page plan, Ameya's pick): RKS shows no Zoho wording outside Finance, so "not paid in Zoho yet" reads "not paid yet" (same check) */}
+      <p className="text-accent-orange">{rksCoStrip ? blocked.replace(/ paid in Zoho yet/i, ' paid yet') : blocked}</p>
       {(rksStrip ? access.can('acc.invoice.override_release.use') : role === 'admin') && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
@@ -89,6 +119,9 @@ export function InvoicingPanel({
 }) {
   const isRksKind = useFfKind() === 'rks'
   const isRksPanel = isRksKind && !booking
+  // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
+  // answers for them (SQL 1750), so before that the tab looks as it does today. Never on RKS or Fedrex.
+  const klPanel = useCompanyKind() === 'kinetic' && !!booking
   const panelUser = useCurrentUser()
   const panelViewAs = useAuthStore((s) => s.viewAsRole)
   // Ameya (Dec 12): staff must not see sell rates, so only an Admin can start an invoice from the approved sell lines
@@ -104,22 +137,42 @@ export function InvoicingPanel({
     if (!isRksKind || !i.made_in_erp || !i.locked_at || i.status === 'Cancelled') return null
     const err = (i as { zoho_last_error?: string | null }).zoho_last_error
     if (err) return { word: 'Failed', why: err }
-    return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting' }
+    // 21 Dec (Sudarshan Sir via Siddharth): on RKS the Zoho controls are Admin-only (SQL 0833), so staff are told who links it
+    return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting', why: mayPush ? undefined : 'an Admin links it to Zoho' }
   }
   const [rows, setRows] = useState<InvoiceRow[]>([])
+  // Siddharth, 23 Dec: purchase invoices are rows of this list, each under the sales invoice it came with; Purchase shows them alone. A file on a
+  // proforma that is not approved yet is only named on that sales row (SQL 2870)
+  const buys = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })
+  const purchases = useMemo(() => buys?.docs.filter((d) => d.confirmed) ?? [], [buys])
+  const purchaseDocs = purchases.length
+  const toLink = purchases.filter((d) => !d.paid).length
+  const { said: buySaid, setSaid: setBuySaid, run: runBuy } = usePurchaseRun()
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
   // Siddharth 11 Dec: once the rates are approved, Accounts starts the customer invoice from the approved sell lines (server: 0672)
   const [own, setOwn] = useState<{ lines: PrefillCharge[]; nonce: number } | null>(null)
   const [fromRatesMsg, setFromRatesMsg] = useState('')
   const pf = prefill ?? own
-  const [editor, setEditor] = useState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] } | null>(null)
+  // 24 Dec (Siddharth): an opened invoice is a step in the history, so Back returns to this booking's invoices and not to the page before the booking
+  const [stepEditor, setEditor] = useStepState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] }>('editor', (e) => !!e.id)
   const [pickingCredit, setPickingCredit] = useState(false)
   const [noteKind, setNoteKind] = useState<'credit_note' | 'debit_note'>('credit_note')
   const [showPurchase, setShowPurchase] = useState(false)
   // RKS: balance due on each issued Tax Invoice and Debit Note, and the Receipts dialog (record a payment from the booking)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
+  // SQL 1940 (Ameya 19 Dec): an Admin can delete a created RKS invoice (Tax Invoice, Debit or Credit Note), with a reason; drafts keep
+  // their own Delete inside the editor. The database checks the role and refuses one that is in Zoho.
+  const [deleteFor, setDeleteFor] = useState<string | null>(null)
+  const mayAdminDelete = isRksPanel && sellAdmin
+  // 1530 (change 10): what each open sales proforma still lacks before its Tax Invoice (RKS bookings)
+  const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
+  // 22 Dec (SQL 2660): where each invoice that is not final yet stands with the three approvers
+  const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
+  const adminView = useIsAdminView()
+  // 1520 (change 2): TDS deducted on this booking, and is the customer's TDS letter in?
+  const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? null, booking?.id ?? null)
 
   const load = useCallback(async () => {
     const col = booking ? 'booking_id' : 'ff_shipment_id'
@@ -129,55 +182,53 @@ export function InvoicingPanel({
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
     const ids = isRksPanel
-      ? list.filter((r) => r.type === 'AR' && (r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note') && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? '')) && !!r.locked_at).map((r) => r.id)
+      ? list.filter((r) => r.type === 'AR' && (((r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note') && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? '')) && !!r.locked_at)
+          // 1520 (change 2): customers pay against the proforma, so a saved Proforma takes receipts too
+          || (r.doc_kind === 'Proforma' && !!r.made_in_erp && !['Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
       : []
     if (ids.length) {
       const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
     } else setBal(new Map())
-  }, [booking?.id, ff?.id, isRksPanel])
+    const pf = isRksPanel || klPanel ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
+    setDm(pf.length ? await docsMissingFor(pf) : new Map())
+    // SQL 2807: Kinetic NVOCC invoices go through the same approvals
+    setAppr(isRksPanel || klPanel ? await approvalStates(list.filter((r) => r.type === 'AR' && !!r.made_in_erp && !r.locked_at).map((r) => r.id)) : new Map())
+    void reloadTds()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booking?.id, ff?.id, isRksPanel, klPanel])
   useEffect(() => { void load() }, [load])
+  const docsCol = isRksPanel || (klPanel && dm.size > 0)
   // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has
-  // View PDF and Download PDF) once the rows are read, then drop the parameter so Back and a reload behave normally.
+  // View PDF and Download PDF) once the rows are read. The parameter stays while it is open (24 Dec), so Back from a page opened inside it returns to it.
   const [sp, setSp] = useSearchParams()
-  const wanted = sp.get('invoice')
+  // the card "Sales invoices yet to be made" opens a new one here (?new=sales)
+  const startNew = sp.get('new') === 'sales' && !!(ff || booking) && mayAdd && !onHold
   useEffect(() => {
-    if (!wanted || editor) return
-    const r = rows.find((x) => x.id === wanted)
-    if (!r) return
-    const k = kindOf(r)
-    setEditor({ id: r.id, docType: k === 'purchase' ? 'sales' : k === 'all' ? 'sales' : k })
-    const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true })
-  }, [wanted, rows, editor, sp, setSp])
+    if (!startNew) return
+    const next = new URLSearchParams(sp); next.delete('new'); setSp(next, { replace: true })
+    add('sales')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startNew])
+  const wanted = sp.get('invoice')
+  const asked = !stepEditor && wanted ? rows.find((x) => x.id === wanted) : undefined
+  const askedKind = asked && kindOf(asked)
+  const editor = stepEditor ?? (asked && askedKind ? { id: asked.id, docType: askedKind === 'purchase' || askedKind === 'all' ? 'sales' as DocType : askedKind, against: undefined, lines: undefined } : null)
+  const closeEditor = () => { if (stepEditor) setEditor(null); else { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } }
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
   useEffect(() => {
     if (!pf || pf.lines.length === 0) return
-    void (async () => {
-      const lines: EditorLine[] = []
-      for (const c of pf.lines) {
-        let item: InvoiceItem | null = null
-        if (c.chargeCodeId && /^[0-9a-f-]{36}$/.test(c.chargeCodeId)) {
-          const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').eq('id', c.chargeCodeId).maybeSingle()
-          item = data as InvoiceItem | null
-        }
-        if (!item) {
-          const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).limit(1)
-          item = ((data as InvoiceItem[]) ?? [])[0] ?? null
-        }
-        if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, qty: c.qty ?? 1, ...(c.unit ? { uom: c.unit } : {}) })
-        else lines.push({ key: newKey(), itemId: null, name: c.name, sac: null, narration: '', qty: c.qty ?? 1, uom: c.unit || 'NOS', currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, discount: 0, gstRate: 18, source: 'booking', validTo: null })
-      }
-      setEditor({ id: null, docType: 'sales', lines })
-    })()
+    void linesOf(pf.lines).then((lines) => setEditor({ id: null, docType: 'sales', lines }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pf?.nonce])
 
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { all: rows.length, sales: 0, purchase: 0, debit_note: 0, credit_note: 0 }
     for (const r of rows) c[kindOf(r)]++
+    c.purchase += purchaseDocs; c.all += purchaseDocs
     return c
-  }, [rows])
+  }, [rows, purchaseDocs])
   const shown = rows.filter((r) => tab === 'all' || kindOf(r) === tab)
   const byId = new Map(rows.map((r) => [r.id, r]))
   const taxInvoices = rows.filter((r) => r.doc_kind === 'Tax Invoice' && r.locked_at)
@@ -187,7 +238,7 @@ export function InvoicingPanel({
     return (
       <InvoiceEditor
         invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId ? { id: partyId, name: '' } : null}
-        against={editor.against} lane={lane} onClose={() => { setEditor(null); void load() }}
+        against={editor.against} lane={lane} onClose={() => { closeEditor(); void load() }}
       />
     )
   }
@@ -214,9 +265,29 @@ export function InvoicingPanel({
     if (k === 'purchase') return setShowPurchase(true)
     // RKS: a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
     if (k === 'credit_note' || (k === 'debit_note' && isRksPanel)) { setNoteKind(k); return setPickingCredit(true) }
+    // 22 Dec (Siddharth, SQL 2750, 2760): for Sudarshan sir only (tick rb.invoicing.freight_sell.view), a new RKS sales invoice starts with Ocean Freight at the sell rate an Admin set per
+    // container type (Rates tab), quantity = the boxes of that type. Prefilled only: the person raising it can still change or remove it.
+    if (k === 'sales' && isRksPanel && ff?.id) {
+      const ffId = ff.id
+      void (async () => {
+        const { data, error } = await supabase.rpc('rks_freight_from_sell', { p_ff: ffId })
+        const rows = error ? [] : ((data as { container_type: string; quantity: number; currency: string; sell_rate: number }[]) ?? [])
+        if (!rows.length) return setEditor({ id: null, docType: k })
+        const lines = await linesOf(rows.map((r) => ({ name: 'OCEAN FREIGHT', chargeCodeId: null, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity) || 1, unit: r.container_type })))
+        setEditor({ id: null, docType: k, lines })
+      })()
+      return
+    }
     setEditor({ id: null, docType: k })
   }
 
+  const onSale = (d: PurchaseDoc, id: string) => (d.sales ? d.sales.some((x) => x.id === id) : d.invoice_id === id)
+  // a purchase on several sales invoices is one row, under the first of them; the others name it
+  const firstSale = (d: PurchaseDoc) => shown.find((r) => onSale(d, r.id))?.id
+  const buyRow = (d: PurchaseDoc, under: boolean) => (
+    <PurchaseRow key={d.id} d={d} mayLink={!!buys?.may_link} mayPay={!!buys?.may_pay} run={runBuy} onError={(text) => setBuySaid({ ok: false, text })}
+      table={{ docsCol, under, connect: !!buys?.may_add, onSales: (id) => { const s = byId.get(id); return s?.made_in_erp ? () => setEditor({ id: s.id, docType: kindOf(s) === 'debit_note' ? 'debit_note' : 'sales' }) : undefined } }} />
+  )
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -234,6 +305,7 @@ export function InvoicingPanel({
         {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
       {msgZ && <p className="text-xs text-muted">{msgZ}</p>}
+      <TdsLetterStrip ff={ff} booking={booking} state={tds} onChanged={() => void load()} />
       {fromRatesMsg && <p className="text-xs text-warning">{fromRatesMsg}</p>}
       {mayAdd && isRksPanel && sellAdmin && ff?.id && onHold && <p className="text-xs text-muted" data-testid="from-rates-hint">Start from approved rates is off while the booking is on hold. Resume it to raise an invoice.</p>}
       {choosing && (
@@ -262,39 +334,48 @@ export function InvoicingPanel({
       )}
       {showPurchase && (
         <div className="space-y-2">
-          {ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null}
+          <PurchaseDocs ffId={ff?.id} bookingId={booking?.id} bookingRef={(ff ?? booking)?.ref ?? ''} onClose={() => setShowPurchase(false)}
+            forInvoices={rows.filter((r) => r.type === 'AR' && r.doc_kind !== 'Credit Note' && r.made_in_erp && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => ({ id: r.id, label: reference(r) }))} />
+          {/* the older form with items and amounts: nothing was ever entered in it at RKS, so it stays only for those who hold its tick */}
+          {(!isRksPanel && access.can('rb.vendor_bills.use')) && (ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null)}
           {/* 15 Dec: staff never see buy, rebate or what is paid to the line, so the buy-based vendor lines are Admin only on RKS */}
           {ff && (!isRksPanel || sellAdmin) ? <VendorBillsPanel shipmentDbId={ff.id} /> : null}
         </div>
       )}
 
       {/* 15 Dec: the type filters show only once the booking has an invoice */}
-      {rows.length > 0 && <div className="flex flex-wrap gap-2">
+      {(rows.length > 0 || purchaseDocs > 0) && <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t.key ? 'bg-heading text-white dark:text-surface' : 'bg-surface-2 text-body hover:bg-line'}`}>{t.label} ({counts[t.key]})</button>
         ))}
       </div>}
 
+      {toLink > 0 && <p className="text-[13px] font-semibold text-er" data-testid="purchase-to-link">{toLink} purchase payment{toLink === 1 ? '' : 's'} to link</p>}
+      {buySaid && <p role={buySaid.ok ? 'status' : 'alert'} className={`text-[13px] ${buySaid.ok ? 'text-ok' : 'text-er'}`}>{buySaid.text}</p>}
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
+        {deleteFor && <AdminDeleteInvoiceDialog invoiceId={deleteFor} onClose={() => setDeleteFor(null)} onDeleted={() => { setDeleteFor(null); void load() }} />}
         <table className="w-full min-w-[820px] text-left text-sm">
           <thead>
             <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-3 py-2">Type</th><th className="px-3 py-2">Reference</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Party</th>
-              <th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">Tax</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Actions</th>
+              <th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">Tax</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th>{docsCol && <th className="px-3 py-2">Docs missing</th>}<th className="px-3 py-2">Actions</th>
             </tr>
           </thead>
           <tbody>
+            {/* purchases with no sales invoice in this list come after it */}
             {shown.map((i) => {
               const k = kindOf(i)
               const [st, cls] = status(i)
               return (
-                <tr key={i.id} className="border-b border-line">
+                <Fragment key={i.id}>
+                <tr className="border-b border-line">
                   <td className="px-3 py-2.5"><span className={`rounded-badge px-2 py-0.5 text-[10px] font-bold ${CHIP[k].cls}`}>{CHIP[k].text}</span></td>
                   <td className="px-3 py-2.5 text-[13px] text-heading">
                     {i.made_in_erp
                       ? <button type="button" className="font-medium text-link hover:underline" title="Open this invoice" data-testid="invoice-ref-open" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>{reference(i)}</button>
                       : reference(i)}
+                    {(buys?.docs ?? []).filter((d) => onSale(d, i.id) && (tab === 'sales' || !d.confirmed || firstSale(d) !== i.id)).map((d) => <span key={d.id} className="block text-xs text-muted" data-testid="sales-purchase">{KIND_WORD[d.kind ?? 'other']}: {d.vendor_invoice_no || d.file_name}{d.confirmed && (d.sales?.find((x) => x.id === i.id)?.confirmed ?? true) ? '' : ' · linked once approved'}</span>)}
                   </td>
                   <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
@@ -302,33 +383,42 @@ export function InvoicingPanel({
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.tax_total))}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.grand_total ?? i.total_inr))}</td>
                   <td className={`px-3 py-2.5 text-[13px] font-semibold ${cls}`}>{st}
+                    {(() => { const q = appr.get(i.id)?.request; return q && q.status !== 'Withdrawn' ? <span data-testid="approval-state" className={`mt-0.5 block text-[11px] font-semibold ${toRedo(q) ? 'text-er' : q.status === 'Approved' ? 'text-ok' : 'text-wa'}`}>{stateLine(q)}</span> : null })()}
                     {(() => { const z = zohoState(i); return z ? (
                       <span className="mt-0.5 block text-[11px] font-normal text-muted" data-testid="zoho-state">
                         Zoho: <b className={z.word === 'Failed' ? 'text-er' : z.word === 'Pushed' ? 'text-ok' : 'text-wa'}>{z.word}</b>{z.why ? ` · ${z.why}` : ''}
                         {mayPush && z.word !== 'Pushed' && <button type="button" disabled={pushing === i.id} className="ml-2 font-semibold text-link hover:underline disabled:opacity-50" onClick={async () => { setPushing(i.id); const why = await pushInvoiceToZoho(i.id); setPushing(''); setMsgZ(why ? `Not sent: ${why}` : 'Sent to Zoho.'); void load() }}>{pushing === i.id ? 'Sending…' : z.word === 'Failed' ? 'Retry' : 'Push now'}</button>}
                       </span>) : null })()}
                   </td>
+                  {docsCol && <td className="px-3 py-2.5">{i.doc_kind === 'Proforma' && !i.locked_at ? <DocsMissingCell row={dm.get(i.id)} /> : <span className="text-muted">—</span>}</td>}
                   <td className="px-3 py-2.5 text-[13px]">
                     {i.made_in_erp ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <button className="text-heading hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Open</button>
-                        <InvoicePdfButton invoiceId={i.id} label="PDF" compact />
+                        {/* access plan 22 Dec: a proforma held for approval has no PDF for staff (see InvoiceEditor) */}
+                        {appr.get(i.id)?.hold && !adminView ? <span className="text-[12px] text-muted">PDF after approval</span> : <InvoicePdfButton invoiceId={i.id} label="PDF" compact />}
                         {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
-                            Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : ' · paid'}
+                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? `Paid · due ${money(bal.get(i.id) as number)}` : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
                           </button>
                         )}
+                        {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid / Payments, for a paid Tax Invoice */}
+                        <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
                         {i.zoho_invoice_id
                           ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="text-heading hover:underline">Zoho ↗</a>
-                          : i.locked_at && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
+                          : i.locked_at && (!isRksKind || (mayPush && i.doc_kind === 'Tax Invoice')) && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
+                        {mayAdminDelete && i.locked_at && i.type === 'AR' && <button type="button" data-testid="admin-delete-invoice" className="font-semibold text-red-600 hover:underline" title="Admin: delete this invoice (with a reason)" onClick={() => setDeleteFor(i.id)}>Delete</button>}
                       </span>
                     ) : <span className="text-xs text-muted">{i.zoho_invoice_id ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="hover:underline">Zoho ↗</a> : '—'}</span>}
                   </td>
                 </tr>
+                {tab === 'all' && purchases.filter((d) => firstSale(d) === i.id).map((d) => buyRow(d, true))}
+                </Fragment>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan={9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
+            {(tab === 'all' || tab === 'purchase') && purchases.filter((d) => tab === 'purchase' || !firstSale(d)).map((d) => buyRow(d, false))}
+            {shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>

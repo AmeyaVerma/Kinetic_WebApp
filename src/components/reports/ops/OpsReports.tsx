@@ -1,3 +1,4 @@
+import { MnrReportsTab } from './MnrReportsTab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
@@ -12,6 +13,10 @@ import { GroupVolumes } from './GroupVolumes'
 import { VIZ } from './Charts'
 import { useCompanyKind } from '../../../lib/company'
 import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
+import { EnquiryReports } from '../../enquiries/EnquiryReports'
+import { KlEnquiryReports } from '../../kinetic/KlEnquiryReports'
+import { RolloverReport } from './RolloverReport'
+import { TransitReport } from './TransitReport'
 
 /**
  * RKS Reports (changes 28 and 185): operations only. Volumes, lanes, customers, agents, month on month, arrivals and sailings,
@@ -25,7 +30,12 @@ import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
  * Agents; Open exceptions (the warnings bell lists them) and Team (no booking belongs to one person) are gone. Old links to those
  * tabs land on the tab that now holds them.
  */
-type View = 'overview' | 'lanes' | 'customers' | 'agents' | 'arrivals' | 'status' | 'builder' | 'group' | 'nvocc'
+const TAB_GROUPS = ['Volumes', 'Movements', 'Tools', 'Admin'] as const
+const groupOf = (v: string): (typeof TAB_GROUPS)[number] =>
+  ['nvocc', 'overview', 'lanes', 'customers', 'agents'].includes(v) ? 'Volumes'
+    : ['enquiries', 'group'].includes(v) ? 'Admin'
+    : v === 'builder' ? 'Tools' : 'Movements'
+type View = 'overview' | 'lanes' | 'customers' | 'agents' | 'arrivals' | 'status' | 'builder' | 'group' | 'nvocc' | 'enquiries' | 'rollovers' | 'transit' | 'mnr'
 const OLD_VIEW: Record<string, View> = { volume: 'overview', mom: 'customers', exceptions: 'overview', team: 'overview' }
 
 export function OpsReports() {
@@ -35,7 +45,8 @@ export function OpsReports() {
   const [data, setData] = useState<OpsData | null>(null)
   const [err, setErr] = useState('')
   const [scope, setScope] = useState<Scope>({ fy: currentFyStart(), direction: '', customer: '', agent: '', line: '', pol: '', pod: '', fromMonth: '', toMonth: '' })
-  const kineticCo = useCompanyKind() === 'kinetic' // P11: Kinetic adds its NVOCC operations reports; RKS is unchanged
+  const kineticCo = useCompanyKind() === 'kinetic'
+  const rksOnly = useCompanyKind() === 'rks' // P11: Kinetic adds its NVOCC operations reports; RKS is unchanged
 
   const canSee = !access.loaded || access.can('rep.bookings.view') || access.can('rep.shipments.view') || admin
   const load = useCallback(async () => {
@@ -44,20 +55,30 @@ export function OpsReports() {
   }, [])
   useEffect(() => { if (canSee) void load() }, [load, canSee])
 
-  const tabs: { key: View; label: string; admin?: boolean }[] = [
+  const tabs: { key: View; label: string; admin?: boolean; group?: string }[] = [
     ...(kineticCo ? [{ key: 'nvocc' as View, label: 'NVOCC' }] : []),
-    { key: 'overview', label: 'Overview' },
+    // sweep item 8: at Kinetic these tabs count freight jobs (KLF) only; NVOCC bookings have their own tab
+    { key: 'overview', label: kineticCo ? 'Freight overview' : 'Overview' },
     { key: 'lanes', label: 'Lanes' },
     { key: 'customers', label: 'Customers' },
     { key: 'agents', label: 'Agents' },
     { key: 'arrivals', label: 'Arrivals & sailings' },
     { key: 'status', label: 'Handling & lifecycle' },
+    // RKS change 7 (19 Dec): roll-overs by agent, line, port and reason, with days added; RKS only
+    ...(!kineticCo ? [{ key: 'rollovers' as View, label: 'Roll-overs' }] : []),
+    // RKS 19 Dec: transit time per shipping line, POL ETD to POD ETA, actual dates where filled in; RKS only
+    ...(!kineticCo ? [{ key: 'transit' as View, label: 'Transit time' }] : []),
+    // 20 Dec (page plan, Ameya "Build it"): MNR Pendency and Repairs reports moved here from the MNR page; RKS only
+    ...(rksOnly ? [{ key: 'mnr' as View, label: 'MNR' }] : []),
     { key: 'builder', label: 'Report builder' },
+    // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only (Kinetic too since 19 Dec)
+    ...(admin ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
     ...(admin ? [{ key: 'group' as View, label: 'Group view', admin: true }] : []),
   ]
   const rawView = params.get('view') ?? ''
   const asked = (OLD_VIEW[rawView] ?? rawView) as View
-  const view: View = tabs.some((t) => t.key === asked) ? asked : 'overview'
+  // 18 Dec: at Kinetic the page opens on its first tab, NVOCC (it opened on Freight overview); RKS still opens on Overview
+  const view: View = tabs.some((t) => t.key === asked) ? asked : kineticCo ? 'nvocc' : 'overview'
   const mom = params.get('mom') === '1' || rawView === 'mom'
   const go = (v: View, extra?: { mom?: boolean }) => { const p = new URLSearchParams(params); p.set('view', v); p.delete('tab'); if (extra?.mom) p.set('mom', '1'); else p.delete('mom'); setParams(p, { replace: true }) }
   const setMom = (on: boolean) => go(view, { mom: on })
@@ -71,7 +92,8 @@ export function OpsReports() {
   const fyOptions = [0, 1, 2].map((i) => currentFyStart() - i)
   const monthOptions = fyMonths(scope.fy)
   const anyFilter = !!(scope.direction || scope.customer || scope.agent || scope.line || scope.pol || scope.pod || scope.fromMonth || scope.toMonth)
-  const pickCustomer = (c: string) => { setScope((s) => ({ ...s, customer: c })); if (view === 'overview') go('customers') }
+  const toMonth = (s: Scope, m?: string): Scope => (m ? { ...s, fromMonth: m, toMonth: m } : s)
+  const pickCustomer = (c: string, m?: string) => { setScope((s) => toMonth({ ...s, customer: c }, m)); if (view === 'overview') go('customers') }
 
   if (!canSee) {
     return (
@@ -82,19 +104,27 @@ export function OpsReports() {
     )
   }
 
-  const usesScope = view !== 'builder' && view !== 'nvocc'
+  const usesScope = view !== 'builder' && view !== 'nvocc' && view !== 'mnr'
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
   return (
     <div className="space-y-4" data-testid="ops-reports">
-      <PageHeader title="Reports" subtitle="Operations: bookings, containers and TEU. Test bookings are left out. The current month is month to date. Click a tile to open its bookings."
+      <PageHeader title="Reports" subtitle={`${kineticCo ? 'Freight jobs (KLF): bookings, containers and TEU; NVOCC bookings are on the NVOCC tab.' : 'Operations: bookings, containers and TEU.'} Test bookings are left out. The current month is month to date. Click a tile to open its bookings.`}
         actions={<button type="button" onClick={() => { setData(null); void load() }} className="inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-text hover:bg-surface-head"><RefreshCw size={13} />Refresh</button>} />
 
-      <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Reports">
-        {tabs.map((t, i) => (
-          <button key={t.key} type="button" onClick={() => go(t.key)} aria-current={view === t.key ? 'page' : undefined}
-            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[13px] font-medium ${view === t.key ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`}>
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: VIZ[i % VIZ.length] }} />{t.label}{t.admin && <AdminOnlyTag />}
-          </button>
+      {/* RKS (Ameya, 21 Dec): the tabs in four plain groups, with no coloured dots */}
+      <nav className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-border pb-2" aria-label="Reports">
+        {TAB_GROUPS.map((g) => ({ g, ts: tabs.filter((t) => groupOf(t.key) === g) })).filter((x) => x.ts.length).map(({ g, ts }) => (
+          <div key={g} className="flex flex-col gap-1">
+            <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-text-muted">{g}</span>
+            <div className="flex flex-wrap gap-1">
+              {ts.map((t) => (
+                <button key={t.key} type="button" onClick={() => go(t.key)} aria-current={view === t.key ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[13px] font-medium ${view === t.key ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`}>
+                  {t.label}{t.admin && <AdminOnlyTag />}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </nav>
 
@@ -133,20 +163,29 @@ export function OpsReports() {
       )}
 
       {err && <p className="rounded-card border border-border bg-surface px-4 py-3 text-[12px] text-danger">{err}</p>}
+      {/* RKS animation 55: switching report cross-fades the report below */}
+      <div key={view} className="m-fade space-y-4">
       {view === 'nvocc' && kineticCo && <NvoccReports />}
       {view === 'group' && admin && <GroupVolumes fy={scope.fy} />}
-      {!['group', 'nvocc'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
+      {view === 'mnr' && rksOnly && <MnrReportsTab />}
+      {!['group', 'nvocc', 'mnr'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>
-          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} onSeeAllCustomers={() => go('customers')} />}
+          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} byMonthPick={rksOnly}
+            onSeeAllCustomers={(m) => { setScope((s) => toMonth(s, m)); go('customers') }} />}
           {view === 'lanes' && <ByFieldReport rows={data.rows} scope={scope} field="lane" title="Lane" color={VIZ[2]} mom={mom} onMom={setMom} />}
           {view === 'customers' && <ByFieldReport rows={data.rows} scope={scope} field="customer" title="Customer" color={VIZ[0]} onCustomer={pickCustomer} mom={mom} onMom={setMom} />}
           {view === 'agents' && <ByFieldReport rows={data.rows} scope={scope} field="agent" title="Agent" color={VIZ[6]} mom={mom} onMom={setMom} />}
           {view === 'arrivals' && <ArrivalsReport rows={data.rows} scope={scope} />}
           {view === 'status' && <StatusReport rows={data.rows} scope={scope} />}
           {view === 'builder' && <ReportBuilder rows={data.rows} />}
+          {view === 'enquiries' && admin && !kineticCo && <EnquiryReports rows={data.rows} scope={scope} />}
+          {view === 'enquiries' && admin && kineticCo && <KlEnquiryReports rows={data.rows} scope={scope} />}
+          {view === 'rollovers' && <RolloverReport rows={data.rows} scope={scope} />}
+          {view === 'transit' && <TransitReport rows={data.rows} scope={scope} />}
         </>
       )}
+      </div>
     </div>
   )
 }

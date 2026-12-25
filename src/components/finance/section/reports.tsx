@@ -12,6 +12,9 @@ import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, reportStem, useFinanceAccess } from './financeAccess'
 import { FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 import { profitTone } from '../../../lib/profitTone'
+import { useCompanyKind } from '../../../lib/company'
+import { STAFF_REPORT_BODY } from './StaffFinance'
+import { STAFF_REPORTS } from './staffFinanceCalc'
 
 function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn, profit = false): FinCol<R> {
   return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} profit={profit} /> }
@@ -43,10 +46,19 @@ const SOURCE: Record<'engine' | 'erp' | 'zoho', { text: string; color: string }>
   zoho: { text: 'In Zoho', color: VIZ[6] },
 }
 
+/** 1960 (RKS): the staff reports join the list; on RKS the old TDS pointer to Zoho gives way to the real TDS list. */
+function reportsFor(rks: boolean) {
+  if (!rks) return FINANCE_REPORTS
+  return [...STAFF_REPORTS.map((r) => ({ key: r.key, label: r.label, what: r.what, source: (r.stem === 'fin.purchases' || r.stem === 'fin.payables' ? 'zoho' : 'erp') as 'erp' | 'zoho' })),
+    ...FINANCE_REPORTS.filter((r) => r.key !== 'tds')]
+}
+
 export function ReportsIndex() {
   const f = useFinanceFilters()
   const a = useFinanceAccess()
-  const list = FINANCE_REPORTS.filter((r) => a.see(reportStem(r.key)))
+  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
+  const list = reportsFor(rks).filter((r) => a.see(reportStem(r.key)))
+  if (rks) return <RksReportsIndex list={list} qs={f.qs} />
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="finance-reports">
       {list.length === 0 && <p className="text-[13px] text-text-muted">No Finance reports are open to you. An Admin can tick them in Detailed access.</p>}
@@ -64,14 +76,50 @@ export function ReportsIndex() {
   )
 }
 
+/** RKS (19 Dec): the reports grouped by area, each a card that opens it; the profit reports sit in their own Admin only group. */
+const RKS_REPORT_GROUPS: { title: string; adminOnly?: boolean; keys: string[] }[] = [
+  { title: 'Money in', keys: ['sales-register', 'sales-by-customer', 'sales-by-month', 'receivables-ageing', 'debtors', 'payments-received', 'collection-speed', 'cash-collections', 'unbilled-jobs'] },
+  { title: 'Money out', keys: ['purchase-register', 'purchases-by-vendor', 'payables-ageing', 'creditors', 'payments-due'] },
+  { title: 'Tax', keys: ['tds-deducted'] },
+  { title: 'Admin only', adminOnly: true, keys: ['gp-per-teu', 'customer-profitability', 'margin-alerts', 'leakage', 'fx-gain-loss', 'agent-scorecard', 'cash-forecast'] },
+]
+function RksReportsIndex({ list, qs }: { list: { key: string; label: string; what: string }[]; qs: string }) {
+  const by = new Map(list.map((r) => [r.key, r]))
+  const groups = RKS_REPORT_GROUPS.map((g) => ({ ...g, items: g.keys.map((k) => by.get(k)).filter((x): x is { key: string; label: string; what: string } => !!x) })).filter((g) => g.items.length)
+  if (!groups.length) return <p className="text-[13px] text-text-muted">No Finance reports are open to you. An Admin can tick them in Detailed access.</p>
+  return (
+    <div className="space-y-7" data-testid="finance-reports">
+      {groups.map((g, gi) => (
+        <section key={g.title}>
+          <h3 className={`mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] ${g.adminOnly ? 'text-warning' : 'text-text-muted'}`}>{g.title}</h3>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {g.items.map((r, i) => {
+              const color = VIZ[(gi * 3 + i) % VIZ.length]
+              return (
+                <Link key={r.key} to={{ pathname: `/finance/reports/${r.key}`, search: qs }}
+                  className="group flex items-center gap-3 rounded-[12px] border border-border bg-surface px-4 py-3.5 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[13px] font-bold" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}>{r.label.slice(0, 1)}</span>
+                  <span className="min-w-0 flex-1"><b className="block text-[13px] text-text">{r.label}</b><span className="block truncate text-[11.5px] text-text-muted">{r.what}</span></span>
+                  <ChevronRight size={16} className="text-text-muted transition group-hover:translate-x-0.5 group-hover:text-accent" />
+                </Link>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 export function FinanceReport() {
   const { key = '' } = useParams()
   const f = useFinanceFilters()
   const a = useFinanceAccess()
-  const meta = FINANCE_REPORTS.find((r) => r.key === key)
+  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
+  const meta = reportsFor(rks).find((r) => r.key === key)
   if (!meta || (a.loaded && !a.see(reportStem(key)))) return <Navigate to={{ pathname: '/finance/reports', search: f.qs }} replace />
   if (!a.loaded) return null
-  const Body = BODY[key]
+  const Body = (rks ? STAFF_REPORT_BODY[key] : undefined) ?? BODY[key]
   return (
     <FinStemScope stem={reportStem(key)}>
     <div className="space-y-3">
@@ -209,21 +257,25 @@ function MarginAlertsReport() {
 }
 
 function AgentScorecardReport() {
+  // 20 Dec (Ameya): at RKS the agent SOA has no connection with Finance (international agents, settled by credit), so no SOA link or columns here
+  const rksNoSoa = useCompanyKind() === 'rks'
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const rows = useFeed(() => agentScorecard(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <FeedView feed={rows}>
       {(data) => <FinTable title="Agent scorecard (money)" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Agent: ${r.agent}`) : undefined}
-        toolbar={<Link to="/soa" className="text-[12px] text-accent hover:underline">Agent SOA</Link>}
+        toolbar={rksNoSoa ? undefined : <Link to="/soa" className="text-[12px] text-accent hover:underline">Agent SOA</Link>}
         cols={[
           { key: 'agent', label: 'Agent', value: (r) => r.agent },
           { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
           { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
           profitCol<AgentScoreRow>('gp', 'GP', (r) => r.gp, f.showIn),
-          moneyCol<AgentScoreRow>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
-          moneyCol<AgentScoreRow>('soa', 'Open on statement', (r) => r.soaOpen, f.showIn),
-          { key: 'days', label: 'Days to settle', num: true, value: (r) => r.daysToSettle ?? '' },
+          moneyCol<AgentScoreRow>('reb', 'Rebate received', (r) => r.rebate, f.showIn),
+          ...(rksNoSoa ? [] : [
+            moneyCol<AgentScoreRow>('soa', 'Open on statement', (r) => r.soaOpen, f.showIn),
+            { key: 'days', label: 'Days to settle', num: true, value: (r: AgentScoreRow) => r.daysToSettle ?? '' },
+          ]),
         ]} />}
     </FeedView>
   )

@@ -15,6 +15,8 @@ import { eventLabel } from './klMoveLabels'
 import { NotSwitchedOn, isMissing } from './KlState'
 import { supabase } from '../../lib/supabaseClient'
 import { RecordMoveForm } from './RecordMoveForm'
+import { ageYears, builtText, GRADE_COLOR, GRADE_LABEL } from './klFleetHealth'
+import { GateEirCard } from './GateEirCard'
 
 /** K09 Container detail: the box, its full event history and how long it has been out. Money only for Admin. */
 const OUT_STATES = new Set(['empty_out', 'full_in', 'on_vessel', 'in_transshipment', 'discharged', 'full_out'])
@@ -26,6 +28,8 @@ export function BoxPage() {
   const { can } = useAccess()
   const money = useKlMoney()
   const mayMove = admin || can('kl.equipment.use')
+  // 21 Dec: gate EIRs are added by Admin, M&R or whoever records box moves (the database checks the same)
+  const mayEir = mayMove || can('mnr.jobs.use') || can('mnr.fleet.use')
   const [box, setBox] = useState<KlBox | null | undefined>(undefined)
   const [live, setLive] = useState(true)
   const [ev, setEv] = useState<{ events: KlEvent[]; missing: boolean; error: string | null } | null>(null)
@@ -105,7 +109,11 @@ export function BoxPage() {
             <dt className="text-text-muted">Where</dt><dd className="text-text">{[box.depot, box.port].filter(Boolean).join(', ') || '—'}</dd>
             <dt className="text-text-muted">Booking</dt><dd className="text-text">{box.bookingRef ?? '—'}</dd>
             <dt className="text-text-muted">Tare / max gross</dt><dd className="text-text">{box.tare ?? '—'} / {box.maxGross ?? '—'} kg</dd>
-            <dt className="text-text-muted">Built</dt><dd className="text-text">{box.built ?? '—'}</dd>
+            <dt className="text-text-muted">Grade</dt><dd className="text-text">{box.grade
+              ? <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: GRADE_COLOR[box.grade] }} />{GRADE_LABEL[box.grade]}</span>
+              : '—'}</dd>
+            <dt className="text-text-muted">Built</dt><dd className="text-text">{builtText(box) ?? '—'}{ageYears(box) !== null ? ` · ${ageYears(box)} years old` : ''}</dd>
+            {box.conditionNote && (<><dt className="text-text-muted">Condition</dt><dd><Chip variant="customs">{box.conditionNote}</Chip></dd></>)}
             <dt className="text-text-muted">CSC due</dt><dd className="text-text">{box.cscExpiry ? fmtDate(box.cscExpiry) : '—'}</dd>
             <dt className="text-text-muted">Free days</dt><dd className="text-text">{box.freeDays || '—'}</dd>
           </dl>
@@ -126,9 +134,10 @@ export function BoxPage() {
                   </tr>))}</tbody></table></div>}
         </Card>
       </div>
+      <GateEirCard box={box} mayWrite={mayEir} onChanged={reload} />
       {dbClock && (
         <Card>
-          <CardHeader title="Detention so far" action={<Link to="/dnd" className="text-fs-body text-accent hover:underline">Free days and D&amp;D</Link>} />
+          <CardHeader title="Detention so far" action={<Link to="/dnd" className="text-fs-body text-accent hover:underline">Free days &amp; D&amp;D</Link>} />
           <div className="grid grid-cols-2 gap-3 px-5 pb-5 text-fs-body sm:grid-cols-4">
             <div><div className="text-fs-caption text-text-muted">Clock started</div><div className="text-text">{fmtDate(dbClock.start)}{dbClock.end ? ` to ${fmtDate(dbClock.end)}` : ''}</div></div>
             <div><div className="text-fs-caption text-text-muted">Days used / free</div><div className="text-text">{dbClock.daysUsed} / {dbClock.freeDays}</div></div>
@@ -152,7 +161,7 @@ export function BoxPage() {
       {money.seesProfit && (
         <Card>
           <CardHeader title="This box this year" tag={<AdminOnlyTag />} />
-          <p className="px-5 pb-5 text-fs-body text-text-2">Earnings, per diem and repair cost for this box will show here once invoices, M&amp;R and hire costs are linked (P6, P7, P10).</p>
+          <p className="px-5 pb-5 text-fs-body text-text-2">Earnings, per diem and repair cost for this box will show here once invoices, M&amp;R and hire costs are linked to it.</p>
         </Card>
       )}
       <Modal open={open} onClose={() => setOpen(false)} title="Record a move" subtitle={displayContainerNo(box.containerNo)}>

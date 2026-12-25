@@ -6,8 +6,10 @@ import { Field, Select, TextInput, Textarea } from '../ui/Field'
 import { BookingMilestonesSection } from './BookingMilestonesSection'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import type { BlFields, Booking, DocType, MilestoneDef, MilestoneEntry } from '../../lib/types'
+import type { BlFields, Booking, BookingDocument, DocType, MilestoneDef, MilestoneEntry } from '../../lib/types'
+import { fmtDate } from '../../lib/dates'
 import { openInTab } from '../../lib/openFile'
+import { dateTimeAt } from '../../lib/klClock'
 
 /* Doc §5 — the 12-document sequence, in display order */
 export const DOC_SEQUENCE: { type: DocType; trigger: string }[] = [
@@ -304,7 +306,7 @@ export function DocumentsTab({
                   <div key={v.id} className="flex items-center gap-3 text-xs text-body">
                     <span className="font-mono font-semibold text-heading">v{v.version}</span>
                     <span>{v.editedBy} ({v.editedByRole})</span>
-                    <span className="text-muted">{new Date(v.editedAt).toLocaleString()}</span>
+                    <span className="text-muted">{dateTimeAt(v.editedAt, () => new Date(v.editedAt).toLocaleString())}</span>
                     {v.amendment && (
                       <span className="rounded-badge bg-was px-2 py-0.5 text-[10px] font-semibold text-wa">
                         amendment
@@ -340,17 +342,16 @@ export function DocumentsTab({
         )}
         <div className="space-y-2">
           {DOC_SEQUENCE.map((d, i) => {
-            const uploaded = docs.find((x) => x.docType === d.type)
             return (
               <DocumentRow
                 key={d.type}
                 index={i}
                 docType={d.type}
                 trigger={d.trigger}
-                uploaded={uploaded}
+                files={docs.filter((x) => x.docType === d.type)}
                 canUpload={!!booking.dbId}
                 onUpload={(file) => uploadDocumentFile(booking.id, d.type, currentUser?.name ?? 'Ops', file)}
-                onView={uploaded?.storagePath ? () => getDocumentUrl(uploaded.storagePath!) : undefined}
+                onView={getDocumentUrl}
               />
             )
           })}
@@ -364,7 +365,8 @@ export function DocumentRow({
   index,
   docType,
   trigger,
-  uploaded,
+  files = [],
+  status,
   canUpload,
   onUpload,
   onView,
@@ -375,10 +377,13 @@ export function DocumentRow({
   /** Plain name shown instead of the document type code (Kinetic NVOCC checklist) */
   label?: string
   trigger: string
-  uploaded: { status: string; uploadedBy: string | null; storagePath?: string } | undefined
+  /** every file uploaded for it, all shown (Siddharth, 23 Dec: "only one is visible, fix it") */
+  files?: BookingDocument[]
+  /** done without a file, e.g. made in the ERP */
+  status?: string
   canUpload: boolean
   onUpload: (file: File) => Promise<{ error: string | null }>
-  onView?: () => Promise<string | null>
+  onView: (path: string) => Promise<string | null>
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -390,19 +395,20 @@ export function DocumentRow({
   }
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+    const picked = Array.from(e.target.files ?? [])
     e.target.value = '' // allow re-selecting the same file later
-    if (!file) return
+    if (!picked.length) return
     setBusy(true)
     setError('')
-    const { error: uploadError } = await onUpload(file)
+    for (const file of picked) {
+      const { error: uploadError } = await onUpload(file)
+      if (uploadError) { setError(picked.length > 1 ? `${file.name}: ${uploadError}` : uploadError); break }
+    }
     setBusy(false)
-    if (uploadError) setError(uploadError)
   }
 
-  const handleView = async () => {
-    if (!onView) return
-    const ok = await openInTab(() => onView())
+  const handleView = async (path: string) => {
+    const ok = await openInTab(() => onView(path))
     if (!ok) setError('Could not open document — try again.')
   }
 
@@ -414,29 +420,28 @@ export function DocumentRow({
           <p className="text-[13px] font-medium text-heading">{label ?? docType}</p>
           <p className="truncate text-[11px] text-muted">{trigger}</p>
         </div>
-        {uploaded ? (
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1.5 text-xs text-primary">
-              <CheckCircle2 size={14} />
-              {uploaded.status}{uploaded.uploadedBy ? ` · ${uploaded.uploadedBy}` : ''}
-            </span>
-            {onView && (
-              <Button size="sm" variant="ghost" onClick={handleView}>
-                <Eye size={13} /> View
-              </Button>
-            )}
-          </div>
-        ) : (
-          <>
-            <StatusChip status="Pending" />
-            <input ref={fileInputRef} type="file" hidden onChange={handleFileChange} />
-            <Button size="sm" variant="ghost" disabled={!canUpload || busy} onClick={pickFile} className="disabled:opacity-40">
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-              {busy ? 'Uploading…' : 'Upload'}
-            </Button>
-          </>
-        )}
+        {files.length > 0 || status ? (
+          <span className="flex items-center gap-1.5 text-xs text-primary"><CheckCircle2 size={14} />{files.length > 1 ? `${files.length} files` : files[0]?.status ?? status}</span>
+        ) : <StatusChip status="Pending" />}
+        {/* a document done in the ERP itself takes no upload until a file is there */}
+        {(files.length > 0 || !status) && <>
+          <input ref={fileInputRef} type="file" multiple hidden onChange={handleFileChange} />
+          <Button size="sm" variant="ghost" disabled={!canUpload || busy} onClick={pickFile} className="disabled:opacity-40">
+            {busy ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+            {busy ? 'Uploading…' : files.length ? 'Add another' : 'Upload'}
+          </Button>
+        </>}
       </div>
+      {files.length > 0 && (
+        <ul className="ml-9 mt-1 space-y-0.5" data-testid="doc-files">
+          {files.map((f) => (
+            <li key={f.id} className="flex items-center gap-2 text-xs">
+              <span className="min-w-0 flex-1 truncate text-muted"><span className="font-medium text-heading">{f.storagePath ? f.storagePath.split('/').pop()!.replace(/^\d{10,}[_-]/, '') : f.status}</span>{f.uploadedBy ? ` · ${f.uploadedBy}` : ''}{f.uploadedAt ? ` · ${fmtDate(f.uploadedAt)}` : ''}</span>
+              {f.storagePath && <Button size="sm" variant="ghost" onClick={() => void handleView(f.storagePath!)}><Eye size={13} /> View</Button>}
+            </li>
+          ))}
+        </ul>
+      )}
       {error && <p className="mt-1.5 ml-9 text-[11px] text-accent-coral">{error}</p>}
     </div>
   )

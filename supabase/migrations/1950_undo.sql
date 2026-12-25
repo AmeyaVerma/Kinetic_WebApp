@@ -1,0 +1,32 @@
+-- Undo 1950 (run 1951_undo.sql first if the sync was switched on). Removes the sync's tables and doors. Zoho, zoho-invoice,
+-- zoho-bank-feed and its token cache are untouched.
+select cron.unschedule(jobid) from cron.job where jobname = 'zoho-books-sync';
+drop function if exists public.zoho_books_tick();
+drop function if exists public.zoho_books_manual_start();
+drop function if exists public.zoho_books_pick(text, text, uuid, boolean);
+drop function if exists public.zoho_books_review(text);
+drop function if exists public.zoho_books_by_booking(date, date);
+drop function if exists public.zoho_books_for_booking(uuid);
+drop function if exists public.zoho_books_access();
+drop function if exists public._zoho_books_doc_json(public.zoho_books_docs);
+drop function if exists public._zoho_books_counts(public.zoho_books_docs);
+drop function if exists public._zoho_books_inr(public.zoho_books_docs);
+drop function if exists public.zoho_books_ingest_detail(uuid, jsonb);
+drop function if exists public.zoho_books_need_detail(uuid, integer);
+drop function if exists public.zoho_books_ingest(uuid, jsonb, text[], integer);
+drop function if exists public._zoho_books_match(uuid, text, text);
+drop function if exists public._zoho_books_key(text);
+drop function if exists public._zoho_books_tokens(text);
+drop function if exists public.zoho_books_run_finish(uuid, integer, text, jsonb);
+drop function if exists public.zoho_books_run_start(uuid, boolean);
+drop function if exists public.zoho_books_detail_pending(uuid);
+drop function if exists public.zoho_books_budget(uuid);
+drop function if exists public.zoho_books_calls_today(uuid);
+drop function if exists public.zoho_books_can_view();
+drop function if exists public.zoho_books_tenant_on(uuid);
+drop function if exists public.zoho_books_cfg(text, text);
+drop table if exists public.zoho_books_state;
+drop table if exists public.zoho_books_runs;
+drop table if exists public.zoho_books_docs;
+drop table if exists public.zoho_books_viewers;
+drop table if exists public.zoho_books_config;

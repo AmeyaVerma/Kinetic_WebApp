@@ -42,3 +42,10 @@
 - Confirm the connected Zoho organisation is the real RKS books: the old ids came from a different organisation.
 - The connected Zoho organisation has 74 items; the ERP has 354. Items with no Zoho item cannot be pushed until
   Accounts links or creates them in Zoho.
+
+## 21 Dec: "some tax invoices don't get the option to link to Zoho" (Sudarshan Sir)
+- Live RKS: 40 Tax Invoices; 36 already linked (from the Zoho import, they show "Zoho ↗"). 4 not linked: RKS2627056 (Jayesh Industries), RKS2627057 (Shayna Groups), RKS2627058 and RKS2627059 (Nitco, recreated 19 Dec, remark says already in Zoho Books).
+- Cause: not the invoices. Their data is complete (contact linked, SAC and rates on every line, Zoho connected). The Zoho controls on invoices (acc.zoho.use) were made Admin-only on RKS in SQL 0833 (12 Dec plan), and Sudarshan Sir is Staff, so the button can never show for him, ticked or not.
+- Code fix: the Invoicing list no longer shows a "Link to Zoho" link to RKS staff that opens the invoice with no button in it; the status line reads "Zoho: Waiting · an Admin links it to Zoho" and the invoice shows "Not in Zoho yet. An Admin links it."
+- Not changed (needs Siddharth's word): opening acc.zoho.use to staff. 058/059 must not be pushed (would duplicate in Zoho); they need linking to the existing Zoho invoices.
+- 21 Dec, Siddharth: "Let him link". SQL 2433 (live, proof all ok): on RKS acc.zoho.view / acc.zoho.use are no longer Admin-only; only Sudarshan Birwedkar holds the ticks. The same tick also shows him the Zoho sync tab and the Zoho payment, bank and bill matching lists on Accounts. Undo: 2433_undo.sql.

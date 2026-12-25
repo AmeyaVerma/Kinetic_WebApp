@@ -1,15 +1,21 @@
-import type { ReactNode } from 'react'
+import { SeasonSky } from './Season'
+import { useState, type ReactNode } from 'react'
+import { glowClock } from '../../lib/glowClock'
 import { TradeGlobe } from '../brand/TradeGlobe'
-import { loginBrand } from '../../lib/loginBrand'
+import { ShippingDeskLogo } from '../brand/ShippingDeskLogo'
+import { hostCompanyKind, loginBrand } from '../../lib/loginBrand'
+import { brandedLoginKind } from '../../lib/companyAddress'
+import { CompanyMark } from '../auth/CompanyMark'
 
-/** The shared frame of the sign-in, reset-request, "check your inbox", OTP and new-password screens (K1): a dark teal panel and a form panel.
- *  Colours are fixed to the design file; the form panel follows light and dark. */
-export const authInput =
-  'w-full rounded-[8px] border border-[#cbd5e1] bg-white px-3 py-3 text-sm text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0f766e] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 dark:border-[#243049] dark:bg-[#131c2e] dark:text-[#f1f5f9] dark:focus:border-[#14b8a6] dark:focus:ring-[#14b8a6]/30 max-md:text-base'
-export const authLabel = 'mb-1.5 mt-3.5 block text-xs font-semibold'
-/** The solid sign-in button in the company's colour (RKS blue, Kinetic teal, Fedrex amber), presses to .97 */
+/** The shared frame of the sign-in, reset-request, "check your inbox", OTP and new-password screens (K1).
+ *  Glass look (Siddharth, 20 Dec; styles/auth-glass.css): the company's gradient hero with the globe on the left, the form on a glass
+ *  card on the right. On a phone the hero fills the screen behind the card. Colours: neutral navy glass on shippingdesk.in itself; a company
+ *  address keeps its own (RKS blue and red, Kinetic teal, Fedrex amber), in light and dark. Siddharth 20 Dec: ShippingDesk logo and name at the top, card in the middle, globe faded into the background. */
+export const authInput = 'sd-auth-input text-sm max-md:text-base'
+export const authLabel = 'sd-auth-label mb-1.5 mt-3.5 block text-xs font-semibold'
+/** The sign-in button in the company's colour (gradient in dark), presses to .97 */
 export const authButton =
-  `press mt-[22px] w-full rounded-[8px] px-3 py-[13px] text-center text-sm font-semibold text-white transition-transform duration-150 disabled:opacity-60 ${loginBrand().button}`
+  'sd-auth-btn press mt-[22px] w-full rounded-[8px] px-3 py-[13px] text-center text-sm font-semibold transition-transform duration-150 disabled:opacity-60'
 
 export function AuthShell({
   title,
@@ -23,33 +29,38 @@ export function AuthShell({
   footer?: ReactNode
 }) {
   const brand = loginBrand()
+  // Siddharth 20 Dec: the ShippingDesk sign-in (shippingdesk.in, www, previews) wears navy to teal glass from the ShippingDesk mark, not a company's colours.
+  // A company address (rks., kinetic., fedrex.) keeps that company's colours.
+  const desk = !hostCompanyKind()
+  const [clock] = useState(glowClock)
+  // Subdomains v2 (22 Dec): on rks. / kinetic. / fedrex.shippingdesk.in the company's own logo and name replace the ShippingDesk mark
+  // at the top, and "Powered by ShippingDesk" sits small under the card. Off (as before) until VITE_SHARED_SESSION is set.
+  const own = brandedLoginKind()
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#0f172a] dark:bg-[#0b1220] dark:text-[#f1f5f9] md:flex-row">
-      {/* left: logo, promise, rotating luminous trade globe. On a phone this is a compact header band. */}
-      <div
-        className="relative flex shrink-0 flex-col overflow-hidden p-6 text-white md:h-screen md:w-[55%] md:p-10 lg:p-14 xl:p-16"
-        style={{ backgroundColor: brand.panel.bg, backgroundImage: brand.panel.image }}
-      >
-        <div className="relative z-10 flex shrink-0 items-center gap-4 md:block">
-          <div className="max-md:hidden">
-            <h1 className="font-sans text-xl font-bold leading-[1.12] tracking-[-0.02em] text-white md:mb-3 md:mt-6 md:text-[34px] lg:mt-8 lg:text-[40px] xl:text-[42px]">Every shipment,<br className="max-md:hidden" /> one clear picture.</h1>
-            <p className="hidden max-w-[420px] text-[15px] leading-relaxed text-[#cbd5e1] md:block lg:text-base">Bookings, documents, containers and finance, in one place.</p>
-          </div>
-        </div>
-        <div className="relative hidden min-h-0 flex-1 items-end justify-end pt-3 md:flex">
-          <TradeGlobe hue={brand.globeHue} />
-        </div>
+    <div className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind} style={clock}>
+      {/* Siddharth 20 Dec 2:31 PM: the globe becomes part of the background (large, faded, half off the bottom-right corner, no labels),
+          the ShippingDesk logo and name sit at the top, and the sign-in card is in the middle. */}
+      <div className="sd-auth-globe" aria-hidden="true">
+        <TradeGlobe hue={desk ? 0 : brand.globeHue} maxSize={760} pills={false} bodyAlpha={0.14} glow />
       </div>
-      {/* right: the form */}
-      <div className="flex flex-1 items-center justify-center px-6 py-10">
-        <div className="rise-in w-full max-w-[360px]">
-          <h2 className="mb-1.5 font-sans text-[28px] font-bold leading-tight text-[#0f172a] dark:text-[#f1f5f9]">{title}</h2>
-          {subtitle && <p className="mb-[26px] text-sm text-[#64748b] dark:text-[#94a3b8]">{subtitle}</p>}
-          {!subtitle && <div className="mb-[26px]" />}
+      <SeasonSky lightsAt={0} />
+      <header className="relative z-10 flex shrink-0 items-center px-6 pt-6 md:px-10 md:pt-8">
+        {own ? <CompanyMark kind={own} size={38} nameClass="text-white" onDark /> : <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />}
+      </header>
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-16 pt-6">
+        <div className="sd-auth-head mb-7 w-full max-w-[460px] text-center">
+          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] md:text-[32px]">Every shipment, one clear picture.</h1>
+          {/* no description line under the headline (Siddharth, 22 Dec, 1:11 AM: "remove the description") */}
+        </div>
+        <div className="sd-auth-card rise-in w-full max-w-[420px]">
+          <h2 className="mb-1.5 font-sans text-[26px] font-bold leading-tight tracking-[-0.02em]">{title}</h2>
+          {subtitle && <p className="sd-auth-muted mb-[22px] text-sm">{subtitle}</p>}
+          {!subtitle && <div className="mb-[22px]" />}
           {children}
-          {footer && <div className="mt-5 text-center text-[11px] text-[#64748b] dark:text-[#94a3b8]">{footer}</div>}
+          {footer && <div className="sd-auth-muted mt-5 text-center text-[12px]">{footer}</div>}
+          {own && <div className="sd-auth-muted mt-5 text-center text-[11px]" data-testid="powered-by">Powered by ShippingDesk</div>}
         </div>
-      </div>
+      </main>
     </div>
   )
 }

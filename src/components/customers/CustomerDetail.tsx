@@ -15,6 +15,7 @@ import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
 import { PartyFinanceCard } from '../parties/PartyFinanceCard'
+import { PartyNoDuesCard } from '../parties/PartyNoDuesCard'
 import { PartyLedger } from '../parties/PartyLedger'
 import { CustomerAccountTab } from './CustomerAccountTab'
 import { RksCustomerAccountTab } from './RksCustomerAccountTab'
@@ -30,6 +31,11 @@ import type {
   CustomerRecord,
   NotificationPref,
 } from '../../lib/types'
+import { dateTimeAt } from '../../lib/klClock'
+import { PartyKycCard } from '../kyc/PartyKycCard'
+import { PortalLoginsCard } from './PortalLoginsCard'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useUrlParam } from '../../lib/useUrlState'
 
 const TABS = [
   { key: 'general', label: 'General' },
@@ -57,7 +63,9 @@ const RKS_FINAL_TABS = [
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
-  const [tab, setTab] = useState(rks ? 'overview' : 'general')
+  // 1500: the KYC badge on a booking or an invoice links here with ?tab=compliance, so the checklist opens straight away
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
+  const [tab, setTab] = useUrlParam<string>('tab', rks ? 'overview' : 'general', (want) => [...TABS, ...RKS_FINAL_TABS].some((t) => t.key === want))
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
   const navigate = useNavigate()
@@ -71,8 +79,8 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const openSheet = () => {
     try {
       window.sessionStorage.setItem('rks-dsr-pane', 'sheet')
-      const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet-v2') ?? 'null') as Record<string, unknown> | null
-      window.sessionStorage.setItem('rks-customer-sheet-v2', JSON.stringify({ ...(old ?? {}), customer: nameKey(c.displayName || c.legalName), country: '', line: '', port: '', q: '' }))
+      const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet-v4') ?? 'null') as Record<string, unknown> | null
+      window.sessionStorage.setItem('rks-customer-sheet-v4', JSON.stringify({ ...(old ?? {}), customer: nameKey(c.displayName || c.legalName), country: '', line: '', port: '', hbl: '', q: '' }))
     } catch { /* private mode: the sheet opens unfiltered */ }
     navigate('/freight?view=dsr')
   }
@@ -106,12 +114,16 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
           <div className="space-y-6">
             <section><h4 className="mb-2 text-sm font-semibold text-text">General</h4><div className="space-y-3"><PartyIdClashHint gstin={c.gstin ?? ''} iec={c.iec ?? ''} excludeId={c.id} /><GeneralTab c={c} /></div></section>
             <section><h4 className="mb-2 text-sm font-semibold text-text">Finance and GST</h4><PartyFinanceCard partyId={c.id} canEdit={canEditParty} canMoney={canLedger} /></section>
+            {/* change 3 (19 Dec): no-dues certificate status per financial year (shows only to Admin and the No-dues see box) */}
+            <PartyNoDuesCard partyId={c.id} />
             <section><h4 className="mb-2 text-sm font-semibold text-text">Commercial terms</h4><RksCommercialTab c={c} /></section>
           </div>
         )}
         {tab === 'ledger' && rksFinal && canLedger && <PartyLedger partyId={c.id} />}
         {tab === 'portal' && rksFinal && (
           <div className="space-y-6">
+            {/* Features 19 Dec, section 4: real portal logins (SQL 1620) for RKS; the switches below stay as they were */}
+            {rks && <PortalLoginsCard partyId={c.id} />}
             <section><h4 className="mb-2 text-sm font-semibold text-text">Access and portal</h4><PortalTab c={c} /></section>
             <section><h4 className="mb-2 text-sm font-semibold text-text">Notifications</h4><NotificationsTab c={c} /></section>
           </div>
@@ -131,7 +143,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
             </p>
             {auditEntries.map((a) => (
               <div key={a.id} className="flex items-start gap-3 border-b border-line py-2 text-xs last:border-0">
-                <span className="w-32 shrink-0 font-mono text-muted">{new Date(a.at).toLocaleString()}</span>
+                <span className="w-32 shrink-0 font-mono text-muted">{dateTimeAt(a.at, () => new Date(a.at).toLocaleString())}</span>
                 <span className="w-28 shrink-0 font-medium text-heading">{a.actor}</span>
                 <span className="text-body">{a.action}</span>
               </div>
@@ -552,7 +564,7 @@ function PortalTab({ c }: { c: CustomerRecord }) {
         </Field>
       </div>
 
-      <div>
+      {!rks && <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Portal users for this customer</p>
         <div className="space-y-1.5">
           {c.portalUsers.map((u) => (
@@ -578,7 +590,7 @@ function PortalTab({ c }: { c: CustomerRecord }) {
           ))}
           {c.portalUsers.length === 0 && <p className="text-xs text-muted">No portal users yet</p>}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }
@@ -656,13 +668,19 @@ function NotificationsTab({ c }: { c: CustomerRecord }) {
 
 function ComplianceTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer } = useDataStore()
+  const actorName = useCurrentUser()?.name ?? 'Staff'
   const rks = useFfKind() === 'rks'
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canEditParty = admin || access.can('master.parties.use') || access.can('cust.profile.use')
   const soon = (d: string) => new Date(d).getTime() - Date.now() < 60 * 86400000
 
   return (
     <div className="space-y-4">
       {/* #125 (RKS): the party's own sanctions check, which says "Not screened" until someone screens it (the old box said Clear by default) */}
       {rks && <PartySanctions partyId={c.id} notCheckedLabel="Not screened" />}
+      {/* 1500 (change 1): the KYC checklist by firm type */}
+      {rks && <PartyKycCard partyId={c.id} actor={actorName} canEdit={canEditParty} />}
       {!rks && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-btn border border-line bg-surface-2/50 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Sanctions / denied-party screening</p>

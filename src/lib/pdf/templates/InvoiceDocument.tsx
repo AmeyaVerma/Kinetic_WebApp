@@ -1,3 +1,4 @@
+import { qtyText } from '../format'
 import { Document, Page, View, Text, Image, Font } from '@react-pdf/renderer'
 import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
@@ -75,7 +76,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
     switch (k) {
       case 'n': return String(l.n)
       case 'sac': return l.sac
-      case 'qty': return l.qty.toFixed(3)
+      case 'qty': return qtyText(l.qty)
       case 'uom': return l.uom
       case 'rate': return money(l.rate)
       case 'taxable': return money(l.taxable)
@@ -208,7 +209,6 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
             </View>
           ))}
           {cur !== 'INR' && s.exchangeRate ? <T bw={522} style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Exchange rate: 1 {cur} = {s.exchangeRate} INR</T> : null}
-          {s.byCurrency ? <T bw={522} style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Lines by currency: {s.byCurrency}. Totals are in {cur}.</T> : null}
           {exempt ? <T bw={522} style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Zero-rated supply under LUT {s.lut ?? ''}</T> : null}
         </View>
 

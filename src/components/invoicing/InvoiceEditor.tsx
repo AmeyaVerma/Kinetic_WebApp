@@ -1,8 +1,13 @@
+import { DitFiles } from './DitFiles'
 import { useUndo } from '../ui/UndoBar'
+import { KycNote } from '../kyc/KycBadge'
+import { KycBlockedLine, KycOverrideForm } from '../kyc/KycBlock'
+import { Link } from 'react-router-dom'
+import { useFfGate, useKlBookingGate, usePartyGate, blockReason } from '../../lib/kycBlock'
 import { RecordHistory } from '../admin/RecordHistory'
 import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { loadPrintIdentity } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
@@ -11,8 +16,15 @@ import { Modal } from '../ui/Modal'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BillToAddForm, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from './BillToMaster'
 import { ItemSearch, type InvoiceItem } from './ItemSearch'
+import { isFreightLine } from '../../lib/freightDue'
+import { UomSelect } from './UomSelect'
+import { InvoicePayments } from './ZohoPayPicker'
+import { BookingPick, type PickedBooking } from './BookingPick'
 import { ZohoPaymentSuggestions } from './ZohoPaymentSuggestions'
 import { ZohoControls } from './ZohoControls'
+import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
+import { DocsMissingNote } from './DocsMissing'
+import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
@@ -25,10 +37,21 @@ import { DateBox } from '../ui/DateInput'
 import { addDays, loadCreditDays } from '../../lib/creditDays'
 import { useIsAdmin } from '../finance/shared'
 import { fitWidth } from '../../lib/fitWidth'
+import { ReceiptsDialog } from './ReceiptsDialog'
+import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
+import { useRksTaxCheck, pendingLine, PAID_GREEN } from './RksPaidSidebar'
+import { MakeReceiptButton } from './MakeReceiptButton'
+import { ApprovalStrip } from './ApprovalStrip'
+import { PurchaseDocs } from './PurchaseDocs'
+import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
+import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
 
+/** 25 Dec (SQL 3240): an additional local invoice is a local one with its own name */
+type BillType = 'freight' | 'local' | 'additional_local'
+const BILL_NAME: Record<BillType, string> = { freight: 'Freight invoice', local: 'Local invoice', additional_local: 'Additional local invoice' }
 export interface InvoiceRow {
   id: string
   invoice_no: string | null
@@ -65,6 +88,8 @@ export interface InvoiceRow {
   zoho_exception_reason: string | null
   discount_approved_by: string | null
   saved_at: string | null
+  /** SQL 2960: which Lifecycle billing step it stands on */
+  bill_type?: BillType | null
 }
 
 interface PartyInfo {
@@ -97,8 +122,10 @@ export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine[
  * type; the database recalculates them on save and that is what is kept. A saved invoice is a Proforma; Create Tax
  * Invoice (Finance or Admin) is one-way and locks every figure.
  */
+const isNoteDoc = (k?: string | null) => k === 'Credit Note' || k === 'Debit Note'
+
 export function InvoiceEditor({
-  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, onClose,
+  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, pickBooking, onClose,
 }: {
   invoiceId: string | null
   docType: DocType
@@ -109,6 +136,8 @@ export function InvoiceEditor({
   against?: InvoiceRow | null
   /** Mode and lane of the booking or shipment, used to find a matching rate card. */
   lane?: Lane
+  /** Opened from Invoicing (23 Dec): the booking is chosen here, or left empty. Gives the lines to start with, if any. */
+  pickBooking?: (b: PickedBooking | null) => Promise<EditorLine[] | null>
   onClose: () => void
 }) {
   const user = useCurrentUser()
@@ -122,6 +151,10 @@ export function InvoiceEditor({
   const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
   const isRks = isRksEd
   const coKind = useCompanyKind()
+  // Part 5 (18 Dec): a Kinetic NVOCC invoice (opened from an NVOCC booking) keeps Kinetic's own editor, but takes three RKS rules:
+  // a USD invoice carries no GST at all (INR keeps GST), the Send button, and the Zoho payment suggestions (Kinetic's own Zoho).
+  // Never true on RKS or Fedrex, so their invoices are unchanged.
+  const klNvocc = coKind === 'kinetic' && !isRksEd
   const ffRules = useFfKind() === 'rks' // RKS, and Kinetic (KR8): the party GSTIN check before an invoice (SQL 1281)
   // KR3: the RKS invoicing rules (notes and discounts need no approval) also cover a Kinetic freight invoice; a Kinetic NVOCC
   // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
@@ -136,6 +169,10 @@ export function InvoiceEditor({
   const [currencies, setCurrencies] = useState<string[]>(['INR', 'USD'])
   const [heldBy, setHeldBy] = useState('')
   const [lines, setLines] = useState<EditorLine[]>(prefillLines ?? [])
+  // RKS animation 43: a line added after the editor first showed its lines slides in (keys known at first show stay still)
+  const seenKeys = useRef<Set<string> | null>(null)
+  useEffect(() => { if (!seenKeys.current && lines.length) seenKeys.current = new Set(lines.map((l) => l.key)) }, [lines])
+  const newLine = (k: string) => (seenKeys.current && !seenKeys.current.has(k) ? 'm-rise' : '')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -148,12 +185,88 @@ export function InvoiceEditor({
   const isAdminUser = String(viewAs ?? user?.role) === 'admin'
   const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(false)
+  // SQL 1940: an Admin deletes a created RKS invoice from here too (the box checks Zoho and shows the payments)
+  const [adminDeleting, setAdminDeleting] = useState(false)
   // #98: the delete reason is a pick from a list plus a note (Other needs the note); sent as "<pick>: <note>"
   const [delPick, setDelPick] = useState('')
   const [delNote, setDelNote] = useState('')
   const delReason = delPick ? (delNote.trim() ? `${delPick}: ${delNote.trim()}` : delPick) : ''
   const delReady = !!delPick && (delPick !== 'Other' || delNote.trim().length >= 3)
   const locked = !!row?.locked_at || !!heldBy
+  // 1520 (change 2, 19 Dec 2026): the customer cut TDS on this booking and their TDS letter is not in. Then no Tax Invoice is created
+  // (the button is off and says why; the database refuses it too), and a created Tax Invoice is not shown or printed until it is in.
+  const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? row?.booking_id ?? null)
+  const tdsWait = !!tds?.pending && docType === 'sales' && !isNoteDoc(row?.doc_kind)
+  // 24 Dec (Siddharth, SQL 3220): on RKS and Kinetic the declaration is optional. The strip stays as a note; only Fedrex still waits for it.
+  const tdsHolds = tdsWait && coKind === 'fedrex'
+  const tdsHeld = tdsHolds && row?.doc_kind === 'Tax Invoice'
+  // 1610 (Ameya 19 Dec): on RKS a draft (Proforma) becomes a Tax Invoice only once it is paid in full; the database refuses it otherwise
+  const payFirst = coKind !== 'fedrex' && docType === 'sales' && !isNoteDoc(row?.doc_kind) && !row?.locked_at // Kinetic too (21 Dec, SQL 2600)
+  const [pfDue, setPfDue] = useState<number | null>(null)
+  const [paying, setPaying] = useState(false)
+  const loadPfDue = useCallback(async () => {
+    if (!payFirst || !row?.id) { setPfDue(null); return }
+    const { data } = await supabase.rpc('invoice_balances', { p_ids: [row.id] })
+    const b = ((data as { invoice_id: string; balance: number }[] | null) ?? [])[0]
+    setPfDue(b ? Number(b.balance) : null)
+  }, [payFirst, row?.id])
+  useEffect(() => { void loadPfDue() }, [loadPfDue])
+  const unpaid = payFirst && (!row?.id || pfDue == null || pfDue > 0.005)
+  // 1611 (Ameya 19 Dec): on RKS the Tax Invoice also needs the UTR, the payment advice and (when TDS was cut) the TDS declaration, unless
+  // an Admin allowed it; the KYC (when the KYC block holds it) and any papers ticked in Settings > Documents must be in too. 1920 (Ameya
+  // 19 Dec: "tax invoice doesnt need these documents , just kyc and the payment things i said"): RKS ticks no papers, so it is KYC + payment.
+  // The grey button names what is pending when hovered.
+  const { check: rksCheck, failed: rksCheckFailed, reload: reloadRksCheck } = useRksTaxCheck(row?.id ?? null, payFirst)
+  const rksKyc = (rksCheck?.docs ?? []).filter((d) => d.startsWith('KYC '))
+  const rksPapers = (rksCheck?.docs ?? []).filter((d) => !d.startsWith('KYC '))
+  const rksPayOpen = (rksCheck?.missing ?? []).length > 0 && !rksCheck?.override
+  const rksPending = payFirst ? (!row?.id ? 'Save the draft first' : rksCheckFailed ? (unpaid ? 'Payment pending' : '') : pendingLine(rksCheck)) : ''
+  const rksBlocked = payFirst && (rksCheckFailed ? unpaid
+    : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (rksCheck.docs ?? []).length > 0))
+  const payBlocked = payFirst ? rksBlocked : unpaid
+  const tdsBlocked = tdsHolds && (!payFirst || rksCheckFailed)
+  // 23 Dec (Siddharth, SQL 2840): only a proforma is approved: Seema and Siddharth check it, Capt. Khurana decides last. The tax invoice and the
+  // Zoho link need no approval of their own, but a new proforma must be approved before its tax invoice is made (the database refuses it too).
+  const setup = useApprovalSetup()
+  const { state: appr, reload: reloadAppr } = useApprovalState(row?.id ?? null, row?.saved_at ?? null)
+  const apprWaiting = appr?.request?.status === 'Waiting'
+  const apprKind: ApprovalKind | null = row?.locked_at ? null
+    : isNoteDoc(row?.doc_kind) || docType !== 'sales'
+      ? (() => { const k = (docType === 'credit_note' || row?.doc_kind === 'Credit Note') ? 'Credit Note' : 'Debit Note'; return row ? (appr?.needs_final ? k : null) : setup?.[k] ? k : null })()
+      : !row ? (setup?.Proforma ? 'Proforma' : null)
+        : appr?.hold ? 'Proforma' : null
+  const [sending, setSending] = useState(false)
+  const [sendNote, setSendNote] = useState('')
+  // 24 Dec: what does not match the booking, shown before it goes for approval
+  const [faults, setFaults] = useState<InvoiceCheck | null>(null)
+  const purchasePending = useRef<((invoiceId: string) => Promise<boolean>) | null>(null)
+  // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
+  // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
+  const kycSales = docType === 'sales' && !locked
+  const kycParty = usePartyGate(kycSales ? party?.id : null)
+  const kycFfId = kycSales ? (ff?.id ?? row?.ff_shipment_id ?? null) : null
+  const kycFf = useFfGate(kycFfId)
+  // 1730: on a Kinetic NVOCC booking (bookings table) the same test reads kl_booking_kyc_gate. Before 1730, and on any other
+  // company, an invoice on a booking is never greyed here, as before (the database still checks).
+  const kycBkId = kycSales && klNvocc && !kycFfId ? (booking?.id ?? row?.booking_id ?? null) : null
+  const kycBk = useKlBookingGate(kycBkId)
+  // a running booking keeps its invoices; while the booking's gate loads, nothing is greyed (the database still checks)
+  const kycBlocked = !!kycParty?.blocked && !(kycFfId && (!kycFf || kycFf.running))
+    && (kycBkId ? !!kycBk && !kycBk.running : !(booking?.id ?? row?.booking_id))
+  // a saved proforma for the same bill-to can still be saved again; a new one, or a changed bill-to, cannot
+  const kycBlocksSave = kycBlocked && (!row || row.party_id !== party?.id)
+  const kycTitle = kycBlocked && kycParty ? `Blocked: ${blockReason(kycParty, party?.name)}` : undefined
+  // 1530 (change 10, 19 Dec 2026): on a sales proforma raised on an RKS booking, the papers on the company's list, the bill-to party's KYC
+  // (when the KYC block holds it) and the TDS letter must be in before the Tax Invoice. The proforma itself is always allowed. The button
+  // stays grey with "Missing: ..." and the database refuses it too (create_tax_invoice), so both say the same list.
+  const dmFf = ff?.id ?? row?.ff_shipment_id ?? null
+  // 1750 (change 10, Kinetic NVOCC): a proforma on a Kinetic NVOCC booking reads the same check from the booking (kl_docs_missing).
+  // Never on RKS or Fedrex (klNvocc is Kinetic only). Before 1750 is applied the reader is not there, dm stays null and nothing changes.
+  const dmTarget = docsMissingTarget({ ffId: dmFf, bookingId: booking?.id ?? row?.booking_id ?? null, kinetic: klNvocc })
+  const dmBk = dmTarget?.kind === 'kl' ? dmTarget.id : null
+  const dmApplies = !!dmTarget && docType === 'sales' && !isNoteDoc(row?.doc_kind) && (!row || row.doc_kind === 'Proforma') && !row?.locked_at
+  const { state: dm } = useDocsMissing(dmApplies ? dmFf : null, party?.id ?? null, dmApplies ? dmBk : null)
+  const dmBlock = dmApplies && !!dm && dm.missing.length > 0
   // 17 Dec (Ameya): Bill to "Add to Master" (GSTIN needed) and filling a missing GSTIN / state, both saved in the Parties master (SQL 1267)
   const canAddBillTo = useCanAddBillTo()
   const canFillBillTo = useCanFillBillTo(canEdit)
@@ -253,7 +366,7 @@ export function InvoiceEditor({
 
   const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country, gstTreatment: party.gstTreatment }, company?.state_code ?? '27') : null), [party, company])
   // F1: an RKS invoice stated in USD carries no GST of any kind, whoever the customer is (export under LUT)
-  const taxType = isRks && currency === 'USD' ? 'ZERO_RATED_LUT' : ctx && ctx.ok ? ctx.type : 'IGST'
+  const taxType = (isRks || klNvocc) && currency === 'USD' ? 'ZERO_RATED_LUT' : ctx && ctx.ok ? ctx.type : 'IGST'
   // RKS (C8): each line has its own currency and rate; a USD invoice takes the USD figure of an INR line at the rate of its first USD line
   const rksRate = invoiceRate(lines, currency)
   // 7 Dec (Phase 17): on screen a USD invoice shows USD only. The rate is still typed and kept (books, Zoho, and the INR block on the printed PDF).
@@ -279,15 +392,21 @@ export function InvoiceEditor({
   // a new line in a foreign currency takes the rate already typed for that currency on this invoice
   const rksEx = (cur: string, ls: EditorLine[]) => (cur === 'INR' ? 1 : ls.find((x) => x.currency === cur && x.exRate > 0)?.exRate ?? 0)
 
+  // Siddharth, 23 Dec (SQL 2960): Freight (one per booking) or Local (many); the invoice then stands on that Lifecycle step by itself
+  const [billPick, setBillPick] = useState<BillType | null>(null)
+  const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
+  const billType = billPick ?? row?.bill_type ?? (lines.some((l) => isFreightLine(l.name)) ? 'freight' : 'local')
+
   const payload = () => ({
-    id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
+    ...(typed ? { bill_type: billType } : {}),
+    id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: pickBooking ? ff?.id ?? null : ff?.id ?? row?.ff_shipment_id ?? null,
     party_id: party?.id, invoice_date: date, ...(isRks && creditDays != null ? { due_date: addDays(date, creditDays) } : {}), currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
     lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: isRks && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
 
   // PDF: what the PDF shows is the SAVED invoice, so unsaved edits ask to save first
-  const sigNow = JSON.stringify([lines, currency, date, notes])
+  const sigNow = JSON.stringify([lines, currency, date, notes, ...(typed ? [billType] : []), ...(pickBooking ? [ff?.id ?? null] : [])])
   const [savedSig, setSavedSig] = useState('')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setSavedSig(sigNow) }, [row?.id, row?.saved_at])
@@ -323,6 +442,28 @@ export function InvoiceEditor({
     }
     setMsg({ ok: true, text: `Saved ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` })
     return id
+  }
+
+  const sendIt = async (anyway = false) => {
+    setSending(false); setFaults(null)
+    if (!apprKind) return
+    const id = await save()
+    if (!id) return
+    if (isNote) {
+      const r = await supabase.rpc('set_note_reason', { p_id: id, p_reason: noteReason || row?.note_reason || '', p_note: noteNote || row?.note_reason_note || null })
+      if (r.error) return setMsg({ ok: false, text: r.error.message })
+    }
+    setBusy(true)
+    // a purchase invoice chosen but not uploaded yet goes with it, so the approvers can compare
+    if (purchasePending.current && !(await purchasePending.current(id))) { setBusy(false); return setMsg({ ok: false, text: 'Not sent: the purchase invoice could not be uploaded. Try again, or cancel the file and send without it.' }) }
+    const found = anyway ? null : await checkInvoice(id)
+    if (found?.faults.length) { setBusy(false); setFaults(found); return }
+    const e = await sendForApproval(id, apprKind, sendNote)
+    setBusy(false)
+    await reloadAppr()
+    if (e) return setMsg({ ok: false, text: e })
+    setSendNote('')
+    setMsg({ ok: true, text: `Sent. It needs all ${setup?.people.length ?? 3} approvals.` })
   }
 
   const createTax = async () => {
@@ -388,6 +529,20 @@ export function InvoiceEditor({
   const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
   const chip = !row || !locked ? ['DRAFT', 'bg-was text-wa'] : [row.doc_kind.toUpperCase(), 'bg-oks text-ok']
 
+  // 1520: a created Tax Invoice on a booking that waits for the customer's TDS letter is not shown (no lines, no PDF) until it is in
+  if (tdsHeld && row) {
+    return (
+      <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card" data-testid="tax-invoice-held">
+        <div>
+          <button onClick={onClose} className="text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-heading">← Invoicing</button>
+          <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">Tax Invoice {row.erp_ref ?? row.invoice_no ?? ''}<span className="rounded-badge bg-was px-2.5 py-0.5 text-[10px] font-bold text-wa">WAITING FOR TDS LETTER</span></h2>
+          <p className="mt-1 text-sm text-body">{row.party_name ?? 'The customer'} cut TDS on this booking, so this Tax Invoice cannot be viewed or downloaded until their TDS letter is uploaded.</p>
+        </div>
+        <TdsLetterStrip ff={ff ?? (row.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking ?? (row?.booking_id ? { id: row.booking_id } : null)} state={tds} onChanged={() => void reloadTds()} />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -412,18 +567,34 @@ export function InvoiceEditor({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
-          {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
-          {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button>}
-          {row && isRksEd && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
+          {/* Access plan (Siddharth, 22 Dec): "only after approval from an admin can he go forward with the proforma download". At RKS a
+              proforma held for approval (appr.hold) has no PDF for staff until the third approval; Admins (the approvers) still open it. */}
+          {row && !(appr?.hold && !isAdminUser) && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
+          {row && appr?.hold && !isAdminUser && <span className="text-[12px] text-muted" data-testid="pdf-after-approval">PDF after approval</span>}
+          {row && <MakeReceiptButton invoiceId={row.id} docKind={row.doc_kind} status={row.status} />}
+          {row && !locked && canDelete && !apprWaiting && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
+          {row && !!row.locked_at && isRks && isAdminUser && row.type === 'AR' && <button data-testid="admin-delete-invoice" className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setAdminDeleting(true)}>Delete</button>}
+          {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
+          {!locked && canCreate && (payFirst ? rksBlocked : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" className={payFirst ? PAID_GREEN : undefined} data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? 'Paid' : 'Mark paid'}</Button>}
+          {!locked && canCreate && apprKind && !apprWaiting && <Button size="sm" data-testid="send-for-approval" disabled={busy || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))}
+            why={kycBlocked ? kycTitle : isNote && !(noteReason || row?.note_reason) ? 'Choose a reason first' : undefined} className="disabled:opacity-50" onClick={() => setSending(true)}>{`Send ${apprKind} for approval`}</Button>}
+          {!locked && canCreate && !apprWaiting && (!apprKind || (apprKind === 'Proforma' && !!row)) && <span data-testid="create-tax-invoice-why" title={appr?.hold ? 'Send the proforma for approval first. The tax invoice then needs no approval.' : !payFirst && dmBlock && dm ? missingText(dm.missing) : payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || !!appr?.hold || tdsBlocked || payBlocked || kycBlocked || (!payFirst && dmBlock) || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
+          {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
       </div>
 
       {/* A refusal (save, create, approve) also shows here at the top, next to the buttons: at the bottom it was off screen and looked like nothing happened. */}
       {msg && !msg.ok && <p role="alert" data-testid="invoice-error" className="rounded-btn border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-surface-2">{msg.text}</p>}
+      <ApprovalStrip state={appr} onChanged={() => void reloadAppr()} />
+      {dirty && appr?.request && (apprWaiting || appr.request.status === 'Approved') && <p role="status" className="rounded-btn border border-line px-3 py-2 text-[13px] font-medium text-warning">{apprWaiting ? 'This is waiting for approval. ' : 'This is approved. '}If you save a change, it has to be sent for approval again.</p>}
       {gstGap && !locked && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
+      {/* 1500 (change 1): the bill-to party's KYC status and what is missing, on proformas, tax invoices and notes */}
+      {party?.id && <KycNote partyId={party.id} />}
+      {kycBlocked && kycParty && party?.id && (kycBlocksSave || !dmApplies || (!!dmBk && !dm)) && <KycBlockedLine partyId={party.id} partyName={party.name} status={kycParty.status} missing={kycParty.missing} what={kycBlocksSave ? 'A proforma and a tax invoice for this bill-to are' : 'The tax invoice is'} />}
+      {/* 1530 (change 10): what is still missing before the Tax Invoice (papers, KYC when it holds, TDS letter) */}
+      {/* on RKS the Paid-first strip below lists the papers from the same check, so the note shows only where that strip does not */}
+      {dmApplies && !payFirst && <DocsMissingNote state={dm} ffId={dmFf} partyId={party?.id ?? null} docsTo={dmBk ? docsTabHref(dmTarget) : null} />}
       {billToDiffers && <p role="status" data-testid="bill-to-warning" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This booking's customer is {bookingCustomerName || 'another party'}, but this invoice is billed to {party?.name}. Check this is right before you save.{!locked && <button type="button" className="ml-2 underline" onClick={() => void loadParty(bookingCustomerId as string)}>Bill {bookingCustomerName || "the booking's customer"} instead</button>}</p>}
       {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -440,7 +611,7 @@ export function InvoiceEditor({
         <div><span className={label}>Place of supply</span><div className={fieldBox}>{ctx?.ok ? `${ctx.placeOfSupply}${ctx.stateCode ? ` (${ctx.stateCode})` : ''}` : '—'}</div></div>
         <div>
           <span className={label}>Tax type (automatic)</span>
-          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-ins px-2 py-0.5 text-[11px] font-semibold text-in">{isRks && currency === 'USD' ? 'No GST · USD invoice (export under LUT)' : ctx.chip}</span> : '—'}</div>
+          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-ins px-2 py-0.5 text-[11px] font-semibold text-in">{(isRks || klNvocc) && currency === 'USD' ? 'No GST · USD invoice (export under LUT)' : ctx.chip}</span> : '—'}</div>
         </div>
         <div><span className={label}>Invoice date</span>{locked ? <div className={fieldBox}>{fmtDate(date)}</div> : <DateBox value={date} onChange={(e) => setDate(e.target.value)} className={`${fieldBox} w-full bg-surface`} />}</div>
         <div>
@@ -454,7 +625,12 @@ export function InvoiceEditor({
           )}
         </div>
         {isRks && <div><span className={label}>Due date</span><div className={fieldBox} title={seesTerms && creditDays != null ? `${creditDays} credit days from the customer's terms` : undefined}>{dueDate ? fmtDate(dueDate) : '—'}{seesTerms && <span className="ml-1.5 text-[11px] text-muted">{creditDays != null ? `(${creditDays} credit days)` : '(no credit days on the customer)'}</span>}</div></div>}
-        <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
+        <div><span className={label}>Booking{pickBooking && !locked ? ' (optional)' : ''}</span>{pickBooking && !locked ? <BookingPick value={ff ?? null} className={`${fieldBox} bg-surface`} onChange={(b) => {
+          if (b?.partyId && !party) void loadParty(b.partyId)
+          void pickBooking(b).then((start) => { if (start?.length) setLines((ls) => (ls.length ? ls : start)) })
+        }} /> : <div className={fieldBox}>{booking?.ref ?? ff?.ref ?? (pickBooking ? 'No booking' : '—')}</div>}</div>
+        {typed && <div><span className={label}>Invoice type</span>{locked ? <div className={fieldBox}>{BILL_NAME[billType]}</div>
+          : <select value={billType} onChange={(e) => setBillPick(e.target.value as BillType)} data-testid="invoice-bill-type" title="Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many." className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice (one per booking)</option><option value="local">Local invoice</option><option value="additional_local">Additional local invoice</option></select>}</div>}
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}
@@ -463,12 +639,61 @@ export function InvoiceEditor({
         <BillToFillTax party={party} needed={!!ctx && !ctx.ok} onSaved={() => void loadParty(party.id)} />
       )}
 
-      <div className="overflow-x-auto">
+      {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
+          laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
+      <ul className="space-y-3 md:hidden" data-testid="invoice-line-cards">
+        {lines.map((l, i) => {
+          const c = calcLine(l, currency, taxType, rks)
+          const same = isRks ? l.currency === 'INR' : l.currency === currency
+          const fig = (label: string, v: number) => (
+            <div className="flex justify-between gap-3 py-0.5"><span className="text-[12px] text-muted">{label}</span><span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-ink">{money(v)}</span></div>
+          )
+          const field = (label: string, el: ReactNode) => <label className="block min-w-0"><span className="mb-0.5 block text-[12px] text-muted">{label}</span>{el}</label>
+          return (
+            <li key={l.key} className={`rounded-card border border-line bg-surface p-3 ${newLine(l.key)}`}>
+              <div className="flex items-start gap-2">
+                <span className="mt-1 text-[12px] text-muted">{i + 1}.</span>
+                <div className="min-w-0 flex-1">
+                  {locked ? <p className="text-[14px] font-semibold text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[14px] font-semibold text-heading focus:border-primary focus:outline-none" />}
+                </div>
+                {!locked && <button type="button" aria-label={`Remove ${l.name || 'this line'}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-accent-coral"><X size={16} /></button>}
+              </div>
+              <div className="mt-2">{field('Narration', <input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[13px] focus:border-primary focus:outline-none disabled:bg-transparent" />)}</div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {field('Qty', <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} />)}
+                {field('UOM', locked ? <p className="py-1 text-[13px] text-body">{l.uom}</p> : <UomSelect value={l.uom} onChange={(uom) => patch(l.key, { uom })} className="w-full text-[13px]" />)}
+                {field('Currency', isRks && !locked
+                  ? <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="w-full rounded-input border border-line bg-surface px-1.5 py-1 text-[13px] text-heading">{currencies.map((cu) => <option key={cu}>{cu}</option>)}</select>
+                  : <p className="py-1 text-[13px] text-body">{l.currency}</p>)}
+                {field('Rate', <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} />)}
+                {field(isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate', same || locked
+                  ? <p className="py-1 text-right font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</p>
+                  : <input type="number" min={0} step="any" inputMode="decimal" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={input} />)}
+                {field(isRks ? 'Discount %' : 'Discount', isRks
+                  ? <input disabled={locked} type="number" min={0} max={100} step="any" inputMode="decimal" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} />
+                  : <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} />)}
+                {isIgst && field('IGST %', gstCell(l, 1))}
+                {isSplit && field('CGST % / SGST %', <div className="flex items-center gap-1">{gstCell(l, 2, 'CGST')}<span className="text-muted">/</span>{gstCell(l, 2, 'SGST')}</div>)}
+              </div>
+              <div className="mt-2 rounded-input bg-hov px-2 py-1.5">
+                {fig(`Amount${isRks ? ` (${currency})` : ''}`, c.amount)}
+                {fig('Taxable', c.taxable)}
+                {isIgst && fig('IGST', c.igst)}
+                {isSplit && <>{fig('CGST', c.cgst)}{fig('SGST', c.sgst)}</>}
+                <div className="flex justify-between gap-3 border-t border-line pt-1"><span className="text-[13px] font-semibold text-heading">Line total</span><span className="whitespace-nowrap font-mono font-semibold tabular-nums text-[14px] text-heading">{money(c.total)}</span></div>
+              </div>
+            </li>
+          )
+        })}
+        {lines.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted">No items yet.</li>}
+      </ul>
+
+      <div className="overflow-x-auto max-md:hidden">
         <table className="w-full min-w-[1100px] text-left text-sm">
           <thead>
             <tr className="border-b border-line text-[10px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
-              <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th>{isRks ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
+              <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${locked ? calc : ''}`}>UOM</th>{isRks ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
               <th className="px-2 py-2 text-right" title={usdOnly ? 'Kept for the books and the printed invoice; not shown on screen as INR' : undefined}>{isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
               <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th><th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
               {isIgst && <><th className="px-2 py-2 text-right">IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
@@ -481,14 +706,14 @@ export function InvoiceEditor({
               const c = calcLine(l, currency, taxType, rks)
               const same = isRks ? l.currency === 'INR' : l.currency === currency
               return (
-                <tr key={l.key} className="border-b border-line align-middle">
+                <tr key={l.key} className={`border-b border-line align-middle ${newLine(l.key)}`}>
                   <td className="px-2 py-2">
                     {/* 17 Dec (Siddharth): the item name can be changed for this invoice only; the Invoice Items master keeps its own name */}
                     {locked ? <p className="text-[13px] text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-48 rounded-input border border-line bg-surface px-2 py-1 text-[13px] text-heading focus:border-primary focus:outline-none" />}
                   </td>
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} /></td>
-                  <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.uom}</td>
+                  <td className={`px-2 py-2 text-[12px] text-body ${locked ? calc : ''}`}>{locked ? l.uom : <UomSelect value={l.uom} onChange={(uom) => patch(l.key, { uom })} className="w-[74px] text-[12px]" />}</td>
                   {isRks
                     ? <td className="px-2 py-2">{locked ? <span className="text-[12px] text-body">{l.currency}</span> : <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="rounded-input border border-line bg-surface px-1.5 py-1 text-[12px] text-heading">{currencies.map((c) => <option key={c}>{c}</option>)}</select>}</td>
                     : <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
@@ -512,7 +737,7 @@ export function InvoiceEditor({
       </div>
       {!locked && canEdit && (
         <ItemSearch
-          hideGst={isRks && currency === 'USD'}
+          hideGst={(isRks || klNvocc) && currency === 'USD'}
           onPick={async (i) => {
             // an SEZ customer's line starts at 0% (zero-rated under LUT); the IGST % box can still be typed
             const base0 = lineFromItem(i, currency)
@@ -578,6 +803,22 @@ export function InvoiceEditor({
           {row.discount_approved_by && <span className="text-primary">Discount approved by {row.discount_approved_by}</span>}
         </div>
       )}
+      {payFirst && rksBlocked && (
+        <p className="rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="pay-before-tax">
+          {!row?.id ? 'Save the draft, then press Paid. A Tax Invoice is made only once the draft is paid with the UTR and the payment advice.'
+            : `Pending for the Tax Invoice: ${rksPending || 'checking…'}${pfDue != null && pfDue > 0.005 ? ` (${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due)` : ''}. ${[rksPayOpen ? ((rksCheck?.docs ?? []).length > 0 ? 'Press Paid for the payment items' : 'Press Paid to add them') : '', rksPapers.length > 0 ? 'the papers go on the booking' : '', rksKyc.length > 0 ? "the customer's KYC is completed on their party" : ''].filter(Boolean).join('; ').replace(/^./, (c) => c.toUpperCase()) || 'Press Paid to add them'}.`}
+          {/* 1530 (change 10): the papers on the company's list are added on the booking's Documents tab */}
+          {row?.id && rksPapers.length > 0 && dmFf && <Link to={`/freight/${dmFf}?tab=documents`} className="ml-2 font-semibold underline">Open Documents</Link>}
+          {row?.id && dm?.kyc && party?.id && <span className="ml-2"><KycOverrideForm partyId={party.id} compact /></span>}
+        </p>
+      )}
+      {payFirst && rksCheck?.override && !locked && (
+        <p className="rounded-btn border border-line px-3 py-2 text-xs text-muted" data-testid="tax-override-note">
+          An Admin allowed the Tax Invoice without payment ({rksCheck.override.by ?? 'Admin'}: {rksCheck.override.reason}). It stays on the No payment list until it comes in.
+        </p>
+      )}
+      {paying && row?.id && <ReceiptsDialog invoice={{ id: row.id, ref: row.erp_ref ?? row.invoice_no ?? 'Draft', currency: row.currency ?? currency, total: Number(row.grand_total ?? row.total_inr ?? 0), party: row.party_name ?? party?.name ?? null }} onClose={() => setPaying(false)} onChanged={() => { void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}
+      {tdsWait && <TdsLetterStrip ff={ff ?? (row?.ff_shipment_id ? { id: row.ff_shipment_id } : null)} booking={booking ?? (row?.booking_id ? { id: row.booking_id } : null)} state={tds} onChanged={() => { void reloadTds(); void reloadRksCheck() }} />}
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-red-600'}`}>{msg.text}</p>}
 
       <Modal
@@ -589,6 +830,23 @@ export function InvoiceEditor({
       >
         <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : rksCo ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
+      <Modal
+        open={sending}
+        onClose={() => setSending(false)}
+        title={`Send ${apprKind ?? 'invoice'} for approval`}
+        subtitle={setup ? setup.people.join(', ') : undefined}
+        footer={<><Button variant="ghost" onClick={() => setSending(false)}>Cancel</Button><Button data-testid="send-for-approval-yes" onClick={() => void sendIt()}>Send for approval</Button></>}
+      >
+        <p className="mb-3 text-sm text-body">{apprKind === 'Proforma' ? 'It can go to the customer after the last approval.' : 'It can go to the customer after the last approval.'} If you change it after sending, all three approvals start again.</p>
+        <label className="block text-xs font-medium text-text">Note to the approvers (optional)
+          <textarea value={sendNote} onChange={(e) => setSendNote(e.target.value)} rows={2} maxLength={1000} className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm" />
+        </label>
+      </Modal>
+      <Modal open={!!faults} onClose={() => setFaults(null)} title={`Check before you send: ${faults?.faults.length ?? 0} thing${faults?.faults.length === 1 ? '' : 's'}`} subtitle="Saved, not sent yet"
+        footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" data-testid="send-anyway" onClick={() => void sendIt(true)}>Send anyway</Button><Button onClick={() => setFaults(null)} data-testid="send-fix">Go back and fix</Button></div>}>
+        {faults && <div className="space-y-3"><FaultList faults={faults.faults} /><CheckedRest c={faults} /><p className="text-[13px] text-text-muted">The approvers see these too.</p></div>}
+      </Modal>
+      {adminDeleting && row && <AdminDeleteInvoiceDialog invoiceId={row.id} onClose={() => setAdminDeleting(false)} onDeleted={() => { setAdminDeleting(false); onClose() }} />}
       <Modal
         open={deleting}
         onClose={() => setDeleting(false)}
@@ -604,8 +862,12 @@ export function InvoiceEditor({
         <label className="mb-1 block text-xs font-medium text-text">Note{delPick === 'Other' ? ' (required)' : ' (optional)'}</label>
         <input value={delNote} onChange={(e) => setDelNote(e.target.value)} placeholder="What happened, in a few words" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
+      {/* 23 Dec (Siddharth, SQL 2850): the vendor's invoice kept with this sales invoice; it also shows under the booking's purchases */}
+      {docType === 'sales' && (isRks || klNvocc || !!ff) && (row?.doc_kind ?? 'Proforma') !== 'Credit Note' && <PurchaseDocs onlyInvoice invoiceId={row?.id ?? null} ffId={ff?.id ?? row?.ff_shipment_id ?? null} bookingId={booking?.id ?? row?.booking_id ?? null} saveFirst={save} pending={purchasePending} />}
+      {docType === 'sales' && (row?.doc_kind ?? 'Proforma') !== 'Credit Note' && <DitFiles invoiceId={row?.id ?? null} saveFirst={save} />}
+      {row && (isRks || klNvocc) && <InvoicePayments invoiceId={row.id} savedAt={`${row.saved_at ?? ''}${row.locked_at ?? ''}`} onChanged={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }); void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
-      {row && isRks && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} /></div>}
+      {row && (isRks || klNvocc) && !appr?.hold && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}
     </div>
   )

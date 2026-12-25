@@ -106,7 +106,7 @@ export function GoLiveActions({ code, onDone }: { code: 'RKS' | 'KL'; onDone?: (
   return (
     <Card className="space-y-3 p-4">
       <p className="text-sm font-semibold text-heading">Go-live actions</p>
-      <p className="text-xs text-muted">Both run once, only at go-live, only when Ameya says so. The dry run shows what would happen and changes nothing. Test rows are copied to the test_archive schema before they are removed from the live tables. This company only.</p>
+      <p className="text-xs text-muted">Both run once, only at go-live, and only once the owner agrees. Reset counters refuses while real bookings or invoices exist. The dry run shows what would happen and changes nothing. Test rows are copied to the test_archive schema before they are removed from the live tables. This company only.</p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" onClick={() => void dry('clear_test_data')}>Dry run: Clear test data</Button>
         <Button size="sm" variant="secondary" onClick={() => void dry('reset_counters')}>Dry run: Reset counters</Button>

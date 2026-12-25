@@ -1,6 +1,7 @@
 import { loadPrintIdentity } from './identity'
 import { blankStandIns } from './containerSlots'
 import { supabase } from './supabaseClient'
+import { docsMissingChanged } from './docsMissing'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
@@ -14,7 +15,7 @@ import type { CompanyBlock } from './pdf/templates/docKit'
 /** Every document slot on an RKS booking. Some are generated here (Generate), the rest are uploaded. */
 export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL' | 'SI' | 'MSDS' | 'AWB' | 'HBL_DRAFT' | 'DO_REQUEST' | 'JOB_ORDER'
   | 'MBL_DRAFT' | 'LEO' | 'BOOKING_COPY' | 'PRE_ALERT' | 'LINE_FREIGHT_INV' | 'LINE_LOCAL_INV' | 'CUST_FREIGHT_INV' | 'CUST_LOCAL_INV' | 'PAYMENT_PROOF'
-  | 'BOOKING_REQUEST_MAIL' | 'INSURANCE_CERT' | 'COO' | 'PHYTO_CERT' | 'LC' | 'CRO_FILE' | 'STEP_FILE'
+  | 'BOOKING_REQUEST_MAIL' | 'INSURANCE_CERT' | 'COO' | 'PHYTO_CERT' | 'LC' | 'CRO_FILE' | 'STEP_FILE' | 'TDS_LETTER'
 export interface SlotDef { key: SlotKey; label: string; generate?: DocKind; importOnly?: boolean; exportOnly?: boolean; internal?: boolean }
 /**
  * Every document slot of the shared store (Documents tab, Lifecycle steps and Invoicing read the same rows). R5e: the Documents tab shows only the
@@ -55,6 +56,8 @@ export const SLOTS: SlotDef[] = [
   { key: 'CRO_FILE', label: 'CRO file', exportOnly: true },
   // 1018 (RKS): any number of files kept on a lifecycle step; payload.step_code names the step. Not on the Documents tab list.
   { key: 'STEP_FILE', label: 'Step file', internal: true },
+  // 1520 (change 2): the customer's TDS letter, uploaded from the Invoicing tab when they cut TDS. Not on the Documents tab list.
+  { key: 'TDS_LETTER', label: 'TDS letter from customer', internal: true },
 ]
 /** An Export booking's SI comes from the shipper, an Import booking's from the customer. */
 export const slotLabel = (key: SlotKey, bookingType?: string | null) => (key === 'SI' && bookingType === 'Export' ? 'SI from shipper' : SLOTS.find((s) => s.key === key)?.label ?? key)
@@ -104,6 +107,17 @@ export async function signedUrl(path: string, download?: string): Promise<string
   return data?.signedUrl ?? null
 }
 
+/**
+ * Siddharth, 23 Dec: a document can hold several files and each is listed, so each shows the name it was uploaded with (the stored path keeps it),
+ * not only "RKSF..._DO_v2.pdf". An issued document keeps its own name.
+ */
+export function fileTitle(f: Pick<DocFile, 'kind' | 'file_name' | 'storage_path' | 'payload'>): string {
+  if (f.kind === 'issued') return f.file_name
+  const original = (f.payload as { original_name?: string } | null)?.original_name
+  const stored = /\/\d{10,}-([^/]+)$/.exec(f.storage_path ?? '')?.[1]
+  return original || stored || f.file_name
+}
+
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 
 /** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null. */
@@ -119,6 +133,8 @@ export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: Fi
     const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
     if (error) return error.message
   }
+  docsMissingChanged() // 1530 (change 10): the proforma's Docs missing list reads again
+  if (slot === 'DO') window.dispatchEvent(new CustomEvent('do-uploaded', { detail: { ffId: shipmentDbId, files } })) // 24 Dec: read and offered to the booking (DoCheckPrompt)
   return null
 }
 

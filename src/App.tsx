@@ -1,9 +1,12 @@
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { NewVersionWatch } from './lib/appVersion'
-import { lazy, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { justSignedIn } from './lib/authTransition'
+import { ShippingBoot } from './components/ui/ShippingScene'
+import { SignInHold } from './components/ui/SignInHold'
 import { Layout } from './components/layout/Layout'
 import { Guard } from './components/layout/RouteGuard'
 const FreeDaysMrPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.FreeDaysMrPage })))
@@ -18,6 +21,7 @@ const BoxPage = lazy(() => import('./pages/kinetic/BoxPage').then((m) => ({ defa
 const DndPage = lazy(() => import('./pages/kinetic/DndPage').then((m) => ({ default: m.DndPage })))
 const BlManifestPage = lazy(() => import('./pages/kinetic/BlManifestPage').then((m) => ({ default: m.BlManifestPage })))
 const DoDeskPage = lazy(() => import('./pages/kinetic/DoDeskPage').then((m) => ({ default: m.DoDeskPage })))
+const SimpleMnrPage = lazy(() => import('./pages/rks/SimpleMnrPage').then((m) => ({ default: m.SimpleMnrPage })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })))
 const HelpTopicPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpTopicPage })))
 const PersonalPage = lazy(() => import('./pages/PersonalPage').then((m) => ({ default: m.PersonalPage })))
@@ -29,6 +33,8 @@ const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ de
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
+const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
+const InvoiceApprovalsPage = lazy(() => import('./pages/rks/SimpleInvoicingPage').then((m) => ({ default: m.RksInvoiceApprovals }))) // the MD's own Invoicing on the simple view, else the approvals page
 const PortalRequestsPage = lazy(() => import('./pages/rks/PortalRequestsPage').then((m) => ({ default: m.PortalRequestsPage })))
 const DetentionPage = lazy(() => import('./pages/DetentionPage').then((m) => ({ default: m.DetentionPage })))
 const NvoccPage = lazy(() => import('./pages/NvoccPage').then((m) => ({ default: m.NvoccPage })))
@@ -41,6 +47,8 @@ const SettlementListPage = lazy(() => import('./pages/kinetic/SettlementPage').t
 const SettlementDetailPage = lazy(() => import('./pages/kinetic/SettlementPage').then((m) => ({ default: m.SettlementDetailPage })))
 const MnrBookingPage = lazy(() => import('./pages/mnr/MnrBookingPage').then((m) => ({ default: m.MnrBookingPage })))
 const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPositionReportPage').then((m) => ({ default: m.ContainerPositionReportPage })))
+const CompanyReportPage = lazy(() => import('./pages/rks/CompanyReportPage').then((m) => ({ default: m.CompanyReportPage })))
+const CustomerSummaryPage = lazy(() => import('./pages/CustomerSummaryPage').then((m) => ({ default: m.CustomerSummaryPage })))
 const FreightPage = lazy(() => import('./pages/FreightPage').then((m) => ({ default: m.FreightPage })))
 const FfDetailPage = lazy(() => import('./pages/FfDetailPage').then((m) => ({ default: m.FfDetailPage })))
 const CustomersPage = lazy(() => import('./pages/CustomersPage').then((m) => ({ default: m.CustomersPage })))
@@ -52,6 +60,7 @@ const MasterDataPage = lazy(() => import('./pages/MasterDataPage').then((m) => (
 const PartiesMasterPage = lazy(() => import('./pages/master/PartiesMasterPage').then((m) => ({ default: m.PartiesMasterPage })))
 const AddPartyPage = lazy(() => import('./pages/master/AddPartyPage').then((m) => ({ default: m.AddPartyPage })))
 const ImportPage = lazy(() => import('./pages/master/ImportPage').then((m) => ({ default: m.ImportPage })))
+const EnquiriesPage = lazy(() => import('./pages/EnquiriesPage').then((m) => ({ default: m.EnquiriesPage })))
 const PartyDetailPage = lazy(() => import('./pages/master/PartyDetailPage').then((m) => ({ default: m.PartyDetailPage })))
 const VendorsHubPage = lazy(() => import('./pages/master/VendorsHubPage').then((m) => ({ default: m.VendorsHubPage })))
 const AgentsMasterPage = lazy(() => import('./pages/master/AgentsMasterPage').then((m) => ({ default: m.AgentsMasterPage })))
@@ -90,10 +99,16 @@ const AddAirPortPage = lazy(() => import('./pages/master/AddAirPortPage').then((
 const AirPortDetailPage = lazy(() => import('./pages/master/AirPortDetailPage').then((m) => ({ default: m.AirPortDetailPage })))
 const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ default: m.AgentsPage })))
 const HrPage = lazy(() => import('./pages/HrPage').then((m) => ({ default: m.HrPage })))
+const RksHrPage = lazy(() => import('./pages/rks/RksHrPage').then((m) => ({ default: m.RksHrPage })))
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { CompanyPickerPage } from './pages/CompanyPickerPage'
-import { isRootHost, rootPickerOn } from './lib/portalHost'
+import { isRootHost, PORTAL_SITES, rootPickerOn } from './lib/portalHost'
+import { ContinueAtScreen } from './components/auth/ContinueAtScreen'
+import { keptPath, movePath } from './lib/companyAddress'
+import { startHandoff, withHandoffParam } from './lib/companyHandoff'
+import { companyAddressUrl } from './lib/companyAddress'
+import type { CompanyKind } from './lib/companyKind'
 const QuotationsPage = lazy(() => import('./pages/QuotationsPage').then((m) => ({ default: m.QuotationsPage })))
 const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
 const RksAgentPage = lazy(() => import('./pages/RksAgentPage').then((m) => ({ default: m.RksAgentPage })))
@@ -111,7 +126,9 @@ const CfsHome = lazy(() => import('./pages/cfs/CfsF9').then((m) => ({ default: m
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
 const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
 import { MfaGate } from './components/auth/MfaGate'
-const CompanyChooserPage = lazy(() => import('./pages/CompanyChooserPage').then((m) => ({ default: m.CompanyChooserPage })))
+const DevPreview = import.meta.env.DEV ? lazy(() => import('./pages/DevPreview').then((m) => ({ default: m.DevPreview }))) : null
+const loadChooser = () => import('./pages/CompanyChooserPage')
+const CompanyChooserPage = lazy(() => loadChooser().then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const MySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.MySettingsPage })))
 const ExternalPortal = lazy(() => import('./pages/ExternalPortal').then((m) => ({ default: m.ExternalPortal })))
@@ -121,12 +138,15 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 // Lazy: pulls in @react-pdf/renderer. Admin-only build harness -- no reason
 // for it to sit in the main bundle.
 
-import { useAuthStore, useCurrentUser } from './store/useAuthStore'
+import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { useCompanyKind, useFfKind, useRksLook } from './lib/company'
+import { useSimpleView } from './lib/simpleView'
+import { simpleInvoicingPath } from './components/layout/nav'
 import { isExternal, LANDING } from './lib/rbac'
-import { Loading } from './components/ui/Loading'
 import { KineticBootScreen } from './components/brand/KineticLogo'
 import { browserLoadingKind } from './lib/loadingBrand'
+import { handoffKind } from './lib/companyHandoff'
+import { CompanyVeil } from './components/ui/CompanyVeil'
 
 /**
  * Row 001 (Kinetic audit): the loading screens before the shell (checking the sign-in, the profile, "Loading your companies…").
@@ -134,15 +154,43 @@ import { browserLoadingKind } from './lib/loadingBrand'
  * RKS and everyone else keep the plain loading look. It is the same element at each step, so the reveal plays once and does not restart.
  */
 function BootLoading({ text }: { text?: string }) {
+  return <><BootScreen text={text} /><BootWatch /></>
+}
+
+function BootScreen({ text }: { text?: string }) {
   const activeName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name)
+  // Siddharth 20 Dec: RKS or Fedrex just picked: their colour screen stays up while the company loads (no white page, no spinner)
+  const opening = handoffKind()
+  if (opening) return <CompanyVeil kind={opening} waiting />
   if (browserLoadingKind(activeName) === 'kinetic') return <KineticBootScreen text={text} />
-  return text ? (
-    <div className="flex min-h-screen items-center justify-center bg-bg">
-      <p className="text-sm text-muted">{text}</p>
-    </div>
-  ) : (
-    <div className="flex min-h-screen items-center justify-center bg-bg">
-      <Loading />
+  return <ShippingBoot text={text} />
+}
+
+/**
+ * Siddharth, 22 Dec ("sudarshan sir has trouble loading the website always, always takes 6-7 tries"): the start-up screen never waits for
+ * ever. After 20 seconds the page reloads by itself, once in two minutes; if it is still stuck after that, a bar says so with a Reload button.
+ */
+const BOOT_RELOAD_KEY = 'boot-stuck-reload-at'
+function BootWatch() {
+  const [stuck, setStuck] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      let last = 0
+      try { last = Number(sessionStorage.getItem(BOOT_RELOAD_KEY) || 0) } catch { /* private mode */ }
+      if (Date.now() - last > 120_000) {
+        try { sessionStorage.setItem(BOOT_RELOAD_KEY, String(Date.now())) } catch { /* private mode */ }
+        window.location.reload()
+        return
+      }
+      setStuck(true)
+    }, 20_000)
+    return () => window.clearTimeout(t)
+  }, [])
+  if (!stuck) return null
+  return (
+    <div role="alert" data-testid="boot-stuck" className="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-btn border border-border bg-surface px-4 py-2 text-xs text-text shadow-card">
+      <span>This is taking longer than usual. Check the internet connection.</span>
+      <button type="button" onClick={() => window.location.reload()} className="press rounded-btn bg-accent px-3 py-1 font-semibold text-accent-ink">Reload</button>
     </div>
   )
 }
@@ -183,6 +231,12 @@ function DetentionOrMnr() {
   return <DetentionPage />
 }
 
+/** Simple view (22 Dec, lib/simpleView.ts): MNR is the ICD pendency report with TEU totals; an old link to one booking's MNR page opens it too. */
+function MnrHome() { return useSimpleView() ? <SimpleMnrPage /> : <MnrTrackingPage /> }
+function MnrOneBooking() { return useSimpleView() ? <Navigate to="/mnr-tracking" replace /> : <MnrBookingPage /> }
+/** Simple view: Inbox is off the menu and Invoicing is in its place, so an old Inbox link opens Invoicing. */
+function RksInbox() { return useSimpleView() ? <Navigate to={simpleInvoicingPath()} replace /> : <RksInboxPage /> }
+
 export default function App() {
   const user = useCurrentUser()
   const session = useAuthStore((s) => s.session)
@@ -194,7 +248,10 @@ export default function App() {
   const signOut = useAuthStore((s) => s.signOut)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const companiesLoading = useAuthStore((s) => s.companiesLoading)
+  const companiesError = useAuthStore((s) => s.companiesError)
   const companies = useAuthStore((s) => s.companies)
+  const wrongAddress = useAuthStore((s) => s.wrongAddress)
+  const continueAt = useAuthStore((s) => s.continueAt)
   const kind = useCompanyKind()
   const rksLook = useRksLook()
 
@@ -203,6 +260,9 @@ export default function App() {
   }, [initAuth])
   // Company wall: when this tab is shown again the saved company is put back to this tab's (useAuthStore registers it, no reload).
   useIdleSignOut()
+
+  // Screens drawn with made-up data for screenshots (npm run dev only)
+  if (DevPreview && window.location.pathname.startsWith('/__preview/')) return <Suspense fallback={null}><DevPreview /></Suspense>
 
   // Checking for a persisted Supabase session — avoid flashing the login
   // screen before we know whether the user is already signed in.
@@ -229,7 +289,8 @@ export default function App() {
   }
 
   // Signed in, but an Admin hasn't approved + assigned a role yet
-  if (profileStatus === null && !profileLoaded) return <BootLoading />
+  // Siddharth 20 Dec: straight after a sign-in the sign-in screen stays up (button reads Signed in) instead of a loading screen
+  if (profileStatus === null && !profileLoaded) return justSignedIn() ? <SignInHold /> : <BootLoading />
   // an employee whose KYC is not approved sees only the KYC screen (the database refuses everything else for them)
   if (profileStatus === 'Pending KYC' || profileStatus === 'Rejected') {
     return <KycScreen onSignOut={signOut} />
@@ -253,12 +314,21 @@ export default function App() {
      shell loads. Customers and agents skip it entirely — their portal is
      scoped to their own shipments, not to a company workspace. */
   if (!isExternal(user.role)) {
-    if (companiesLoading) return <BootLoading text="Loading your companies…" />
+    if (companiesLoading) return justSignedIn() ? <SignInHold /> : <BootLoading text="Loading your companies…" />
     if (companies.length === 0) {
+      // 18 Dec (shared): a failed load is not "No company access"; it offers a Retry
+      if (companiesError) return <CompaniesLoadFailed onSignOut={signOut} />
       return <AccountStatusScreen onSignOut={signOut} kind="nocompany" />
     }
+    // Subdomains v2: one-company staff who signed in on shippingdesk.in continue at their company's address (same session, no second sign-in)
+    if (continueAt) {
+      const go = () => window.location.assign(withHandoffParam(companyAddressUrl(continueAt, movePath(keptPath(window.location.pathname, window.location.search, window.location.hash))), startHandoff(continueAt)))
+      return <ContinueAtScreen kind={continueAt} onContinue={go} onSignOut={signOut} />
+    }
+    // S3 (4): kinetic.shippingdesk.in opened by someone who is not Kinetic staff
+    if (wrongAddress) return <WrongAddressScreen company={wrongAddress} own={companies.map((c) => c.kind!)} onSignOut={signOut} />
     if (!activeCompanyId) {
-      return <CompanyChooserPage />
+      return <Suspense fallback={justSignedIn() ? <SignInHold /> : <BootLoading />}><CompanyChooserPage /></Suspense>
     }
   }
 
@@ -281,6 +351,7 @@ export default function App() {
     <DataUseGate onSignOut={signOut}>
     <BrowserRouter>
       <NewVersionWatch />
+      <CompanyWallOnPageChange />
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<Navigate to={LANDING[user.role]} replace />} />
@@ -299,10 +370,12 @@ export default function App() {
           <Route path="/dnd" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="dnd" /> : <Guard module="dnd"><DndPage /></Guard>} />
           <Route path="/bl" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="bl" /> : <Guard module="bl_manifest"><BlManifestPage /></Guard>} />
           <Route path="/do" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="do" /> : <Guard module="do_desk"><DoDeskPage /></Guard>} />
-          <Route path="/agreements" element={kind === 'kinetic' ? <MovedTo path="/master" tab="agreements" /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
-          <Route path="/nvocc" element={<Guard module="nvocc"><NvoccPage /></Guard>} />
+          <Route path="/agreements" element={kind === 'kinetic' ? <Navigate to="/master/agents" replace /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
+          <Route path="/nvocc" element={<Guard module="nvocc" list><NvoccPage /></Guard>} />
           <Route path="/nvocc/:id" element={<Guard module="nvocc"><BookingDetailPage /></Guard>} />
-          <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
+          <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
+          {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
+          <Route path="/enquiries" element={<EnquiriesPage />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />
@@ -316,12 +389,13 @@ export default function App() {
           <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><><StatementBookingPage /></></Guard>} />
           <Route path="/soa/:agentId/:month" element={<Guard module="soa"><><SoaMonthPage /></></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
-          <Route path="/freight/quotations" element={<Guard module="freight"><QuotationsPage /></Guard>} />
+          {/* 18 Dec tidy-up: Kinetic has no quotations (removed with the RKS screens), so an old link opens Freight forwarding */}
+          <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Guard module="freight"><QuotationsPage /></Guard>} />
           <Route path="/freight/rate-cards" element={<Guard module="freight"><><RateCardsAdminOnly /></></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
-          <Route path="/mnr-tracking" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="tracking" /> : <Guard module="freight"><MnrTrackingPage /></Guard>} />
+          <Route path="/mnr-tracking" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="tracking" /> : <Guard module="freight"><MnrHome /></Guard>} />
           {/* 18 Dec (Siddharth): a booking opened from MNR shows only its MNR dates and container info, styled like the booking page */}
-          <Route path="/mnr-tracking/:id" element={<Guard module="freight"><MnrBookingPage /></Guard>} />
+          <Route path="/mnr-tracking/:id" element={<Guard module="freight"><MnrOneBooking /></Guard>} />
           <Route path="/mnr" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="repairs" /> : <Guard module="mnr"><MnrPage /></Guard>} />
           <Route
             path="/mnr/container-report"
@@ -332,11 +406,14 @@ export default function App() {
             }
           />
           <Route path="/accounts" element={<Guard module="accounts"><><AccountsPage /></></Guard>} />
+          {/* 22 Dec (Siddharth): RKS invoices are final only after Seema, Siddharth and Capt. Khurana approve them here */}
+          <Route path="/invoice-approvals" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="accounts"><InvoiceApprovalsPage /></Guard> : <Navigate to="/home" replace />} />
           {/* #101: on RKS these two are tabs of Invoicing; the old addresses open the tab */}
           <Route path="/payables" element={rksLook ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
-          <Route path="/inbox" element={<MailInboxPage />} />
-          <Route path="/portal-requests" element={<Guard module="freight"><PortalRequestsPage /></Guard>} />
+          {/* 20 Dec (page plan): RKS has one Inbox on the main menu, Portal requests and Mail and documents as its tabs */}
+          <Route path="/inbox" element={kind === 'rks' ? <RksInbox /> : <MailInboxPage />} />
+          <Route path="/portal-requests" element={kind === 'rks' ? <Navigate to="/inbox" replace /> : <Guard module="freight"><PortalRequestsPage /></Guard>} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionOrMnr /></Guard>} />
           <Route path="/master" element={kind === 'kinetic' ? <KlMasterDataPage /> : <Guard module="master"><MasterDataPage /></Guard>} />
           <Route path="/master/parties" element={<Guard module="master"><PartiesMasterPage /></Guard>} />
@@ -346,7 +423,8 @@ export default function App() {
           <Route path="/master/vendors" element={<Guard module="master"><VendorsHubPage /></Guard>} />
           <Route path="/master/vendors/cfs" element={<Guard module="master"><CfsMasterPage /></Guard>} />
           <Route path="/master/vendors/empty-yards" element={<Guard module="master"><EmptyYardsGroupPage /></Guard>} />
-          <Route path="/master/lifecycle-steps" element={<Guard module="master"><LifecycleStepsMasterPage /></Guard>} />
+          {/* 20 Dec (page plan, Ameya "Build it"): at RKS Lifecycle steps and Company are Settings tabs */}
+          <Route path="/master/lifecycle-steps" element={kind === 'rks' ? <Navigate to="/settings?tab=lifecycle" replace /> : <Guard module="master"><LifecycleStepsMasterPage /></Guard>} />
           <Route path="/master/lines" element={<Guard module="master"><LinesMasterPage /></Guard>} />
           <Route path="/master/agents" element={<Guard module="master"><AgentsMasterPage /></Guard>} />
           <Route path="/master/invoicing" element={<Guard module="master"><InvoiceItemsMasterPage /></Guard>} />
@@ -402,15 +480,17 @@ export default function App() {
           {/* RKS final (251): at RKS (and Kinetic, KR1) the Workbook library and Bin and year close are Settings tabs; the old addresses open them */}
           <Route path="/admin/database" element={rksLook ? <Navigate to="/settings?tab=workbooks" replace /> : <Guard module="users"><AdminDatabasePage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
+          <Route path="/company" element={<CompanyReportPage />} />
+          <Route path="/customer-summary" element={<CustomerSummaryPage />} />
           {/* RKS Finance section: RKS only; Admin, or staff with Finance boxes in Detailed access (FinanceGuard turns everyone else away). */}
           <Route path="/finance/*" element={<FinanceSection />} />
-          <Route path="/hr" element={kind === 'kinetic' ? <MovedTo path="/admin/users" tab="hr" /> : <Guard module="hr"><HrPage /></Guard>} />
+          <Route path="/hr" element={kind === 'kinetic' ? <MovedTo path="/admin/users" tab="hr" /> : kind === 'rks' ? <RksHrPage /> : <Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
           {/* RKS final (241): the person's own settings, from the profile menu (other companies are sent back to Settings) */}
           <Route path="/my-settings" element={<MySettingsPage />} />
           <Route path="/admin/safety" element={rksLook ? <Navigate to="/settings?tab=bin" replace /> : <Guard module="users"><SafetyPage /></Guard>} />
           <Route path="/admin/users" element={kind === 'kinetic' ? <KlPeoplePage /> : <Guard module="users"><><UsersRolesPage /></></Guard>} />
-          <Route path="/master/company" element={<Guard module="master"><CompanySettingsPage /></Guard>} />
+          <Route path="/master/company" element={kind === 'rks' ? <Navigate to="/settings?tab=company" replace /> : <Guard module="master"><CompanySettingsPage /></Guard>} />
           {/* Phase 1 document-engine harness. Admin-only, unlinked. */}
           <Route path="*" element={<Navigate to={LANDING[user.role]} replace />} />
         </Route>
@@ -419,6 +499,48 @@ export default function App() {
     </DataUseGate>
     </OtpGate>
     </MfaGate>
+  )
+}
+
+/** S3 (4): a company address (kinetic.shippingdesk.in) opened by someone who does not work for that company. Nothing of
+    that company is read (every call carries its x-sd-company header, and the database answers nothing). One link
+    back: their own company's address, or the picker on www when they have more than one. */
+export function WrongAddressScreen({ company, own, onSignOut }: { company: CompanyKind; own: CompanyKind[]; onSignOut: () => void }) {
+  const one = own.length === 1 ? own[0] : null
+  const href = one ? companyAddressUrl(one, '/') : 'https://www.shippingdesk.in/'
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-bg px-4">
+      <div className="w-full max-w-sm rounded-card border border-line bg-surface p-6 text-center shadow-card">
+        <h1 className="text-base font-semibold text-heading">No access</h1>
+        <p className="mt-2 text-sm text-muted">You do not have access to {PORTAL_SITES[company].name}.</p>
+        <a href={href} className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-ink">
+          {one ? `Go to ${PORTAL_SITES[one].name}` : 'Choose your company'}
+        </a>
+        <div>
+          <button onClick={onSignOut} className="mt-4 text-xs font-medium text-link hover:underline">Sign out</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 18 Dec (shared): the company list could not be read (network or server error). Retry reads it again. */
+function CompaniesLoadFailed({ onSignOut }: { onSignOut: () => void }) {
+  const retry = () => {
+    useAuthStore.setState({ companiesLoading: true, companiesError: null })
+    void useAuthStore.getState().loadCompanies()
+  }
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-bg px-4">
+      <div className="w-full max-w-sm rounded-card border border-line bg-surface p-6 text-center shadow-card" role="alert">
+        <h1 className="text-base font-semibold text-heading">Could not load your companies</h1>
+        <p className="mt-2 text-sm text-muted">The list of companies you work for did not load. Check your connection and try again.</p>
+        <button onClick={retry} className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-ink">Try again</button>
+        <div>
+          <button onClick={onSignOut} className="mt-4 text-xs font-medium text-link hover:underline">Sign out</button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -447,4 +569,21 @@ function AccountStatusScreen({ kind, onSignOut }: { kind: 'pending' | 'suspended
       </div>
     </div>
   )
+}
+
+/**
+ * Sweep 18 Dec: one login open on two devices in two companies (Kinetic here, RKS there) moves the one saved
+ * "active company" behind this screen's back, and the database then quietly answers for the other company: Kinetic
+ * settings read empty and number counters show 0. Checking only when the tab comes back to the front missed it while
+ * both screens stay open, so the check also runs on a page change, at most once every 20 seconds.
+ */
+function CompanyWallOnPageChange() {
+  const { pathname } = useLocation()
+  const last = useRef(Date.now()) // not on first load: sign-in has just set the company itself
+  useEffect(() => {
+    if (Date.now() - last.current < 20_000) return
+    last.current = Date.now()
+    void guardCompanyWall()
+  }, [pathname])
+  return null
 }

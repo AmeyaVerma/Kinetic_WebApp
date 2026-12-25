@@ -1,10 +1,10 @@
-import { useAccess, moduleOpenByTicks } from '../../lib/access'
+import { useAccess, moduleOpenByTicks, bookingListOpen } from '../../lib/access'
 import { useEffect, useRef, useState } from 'react'
 import { useDismiss } from '../../lib/useDismiss'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Download, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
-import { NAV_ITEMS, navShownFor, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, type KlNavItem } from './nav'
+import { NAV_ITEMS, navShownFor, simpleNav, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, type KlNavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -12,12 +12,15 @@ import { staffLabel, effectiveAccess } from '../../lib/rbac'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { openReportProblem } from '../ui/ReportProblem'
+import { useExit } from '../ui/motionKit'
+import { useSimpleView } from '../../lib/simpleView'
+import { simplePageOpen } from '../../lib/simplePages'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/nvocc', '/freight', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety', '/admin/database', '/help']
-const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
+const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
+export const rksNavRank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
-const GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
+export const RKS_NAV_GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
   { key: 'main' },
   { key: 'equipment', title: 'Equipment' },
   { key: 'documents', title: 'Documents' },
@@ -57,7 +60,11 @@ function Brand({ collapsed = false }: { collapsed?: boolean }) {
   )
 }
 
-export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { collapsed?: boolean; onToggleCollapsed?: () => void } = {}) {
+/** The RKS menu items this person may open, by the same rules the side rail uses (shared with the RKS top bar). */
+/** Order of two items in a group: an item's own rank first (simple view), else the usual order of its address. */
+export const byNavRank = (a: Pick<NavItem, 'path' | 'rank'>, b: Pick<NavItem, 'path' | 'rank'>) => (a.rank ?? 100 + rksNavRank(a.path)) - (b.rank ?? 100 + rksNavRank(b.path))
+
+export function useRksNav() {
   const approvalsPending = useApprovalCount()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -75,8 +82,23 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   // Approvals page removed (231), Bin and year close and Workbook library are Settings tabs (241, 251), Help moved to the profile menu (32, 247).
   const rksGone = isRks ? RKS_HIDDEN : rksLook ? KL_HIDDEN : NONE
   // RKS final (241): Settings is company settings only, so staff (who keep their own settings under My settings) see it only when they hold a Bin and year close box.
+  // 20 Dec (page plan): at RKS Settings also holds Lifecycle steps and Deleted invoices, so their boxes open it for staff too
   const staffSettings = !rksLook || (role === 'admin' && !previewAs) || access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
-  const visible = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => i.path !== '/settings' || staffSettings).filter((i) => i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && navShownFor(i, kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+    || (isRks && (access.can('master.lifecycle_steps.view') || access.can('acc.invoice.restore.use')))
+  // RKS HR (SQL 2050): Admins, and whoever holds the HR box (Chitra); a preview shows the previewed person's boxes.
+  const hrOpen = isRks && ((role === 'admin' && !previewAs) || access.can('hr.rks.view'))
+  // Access plan 22 Dec: the Bookings list (and its menu entry) only for those ticked for the list
+  const allowed = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => viewAsRole || (i.path !== '/freight' && i.path !== '/nvocc') || bookingListOpen(i.module, role, access)).filter((i) => i.path !== '/settings' || staffSettings).filter((i) => i.path === '/hr' ? hrOpen : i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && navShownFor(i, kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+  // Simple view (22 Dec): Invoicing in Inbox's place and Reports on the main row, for a person an Admin switched it on for
+  const simple = useSimpleView()
+  const visible = simple ? simpleNav(allowed) : allowed.filter((i) => i.path !== '/customer-summary')
+  return { approvalsPending, user, viewAsRole, previewAs, role, overrides, kind, isRks, rksLook, access, financeOpen, staffSettings, visible }
+}
+
+/** The Kinetic menu items this person may open (KL_NAV), by the rail's rules. Shared by the Kinetic rail and the top bar (21 Dec). */
+export function useKlNav() {
+  const nav = useRksNav()
+  const { viewAsRole, previewAs, role, overrides, kind, access, financeOpen, staffSettings } = nav
   // Kinetic rail (audit rows 003/004): its own list and groups (KL_NAV). Each item opens by the same rules as above, for any of its modules;
   // Admin-only items (SOA & settlement, People and Permissions) never show to staff. RKS keeps the list above, unchanged.
   const isKl = kind === 'kinetic'
@@ -87,9 +109,19 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
     if ((module === 'accounts' || module === 'soa' || module === 'reports' || module === 'master' || (module === 'approvals' && path === '/approvals')) && role !== 'admin') {
       return module === 'approvals' ? access.can('appr.page.view') : module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(module === 'soa' ? 'soa.page.view' : 'acc.invoices.view')
     }
+    if (!viewAsRole && (path === '/freight' || path === '/nvocc')) return bookingListOpen(module, role, access)
     return viewAsRole ? effectiveAccess(role, overrides, module) !== 'none' : moduleOpenByTicks(module, role, access)
   }
   const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
+  // Access plan (22 Dec): Kinetic simple view (Capt. Khurana): data pages only, as at RKS (lib/simplePages.ts)
+  const simple = useSimpleView()
+  const klShown = simple ? klVisible.filter((i) => simplePageOpen(i.path, '/invoice-approvals')) : klVisible
+  return { ...nav, isKl, klVisible: klShown }
+}
+
+export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { collapsed?: boolean; onToggleCollapsed?: () => void } = {}) {
+  const { approvalsPending, user, kind, isRks, rksLook, access, visible } = useRksNav()
+  const { isKl, klVisible } = useKlNav()
   const { pathname } = useLocation()
   const klActive = isKl ? klActivePath(pathname) : null
   const [menuOpen, setMenuOpen] = useState(false)
@@ -129,8 +161,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
             </div>
           )
         })}
-        {!isKl && GROUPS.map((g) => {
-          const items = visible.filter((i) => groupOf(i) === g.key).sort((a, b) => rank(a.path) - rank(b.path))
+        {!isKl && RKS_NAV_GROUPS.map((g) => {
+          const items = visible.filter((i) => groupOf(i) === g.key).sort(byNavRank)
           if (!items.length) return null
           return (
             <div key={g.key}>
@@ -193,13 +225,15 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                 {rksLook && <button onClick={() => { setMenuOpen(false); nav('/help') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Help</button>}
                 {rksLook && <button onClick={() => { setMenuOpen(false); openReportProblem() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov" data-testid="menu-report-problem">Report a problem</button>}
                 {rksLook && <button onClick={() => { setMenuOpen(false); nav('/my-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My requests</button>}
-                {rksLook && <button onClick={() => { setMenuOpen(false); nav('/portal-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Customer portal requests</button>}
-                {access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
+                {/* 20 Dec (page plan): at RKS these two are the Inbox item on the main menu; Kinetic keeps them here */}
+                {rksLook && !isRks && <button onClick={() => { setMenuOpen(false); nav('/portal-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">{isKl ? 'Portal requests' : 'Customer portal requests'}</button>}
+                {!isRks && access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
                 {!rksLook && user.role === 'admin' && !visible.some((i) => i.path === '/admin/database') && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Workbook library</button>}
-                <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
+                {/* 20 Dec (page plan): RKS drops this switch here; My settings > Appearance has it */}
+                {!isRks && <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
                   <span>Reduce animations</span>
                   <input type="checkbox" className="accent-[var(--acc)]" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
-                </label>
+                </label>}
                 <button onClick={() => { setMenuOpen(false); void signOut() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
                   <LogOut size={14} /> Log out
                 </button>
@@ -223,7 +257,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   )
 }
 
-export function RksSidebar() {
+/** drawerOnly (RKS glass design, 20 Dec): the desktop menu is the top bar, so only the phone drawer is kept. */
+export function RksSidebar({ drawerOnly = false }: { drawerOnly?: boolean } = {}) {
   const { sidebarOpen, closeSidebar } = useUiStore()
   // P3: the desktop menu collapses to icons; the choice is remembered for each person (per sign-in on this device)
   const uid = useCurrentUser()?.id ?? 'anon'
@@ -231,15 +266,16 @@ export function RksSidebar() {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(key) === '1' } catch { return false } })
   useEffect(() => { try { setCollapsed(localStorage.getItem(key) === '1') } catch { /* private mode */ } }, [key])
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(key, c ? '0' : '1') } catch { /* private mode */ } return !c })
+  const drawer = useExit(sidebarOpen, 200)
   useEffect(() => { if (!sidebarOpen) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSidebar() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [sidebarOpen, closeSidebar])
   return (
     <>
-      <aside className={`sticky top-0 hidden h-screen shrink-0 transition-[width] lg:block ${collapsed ? 'w-[68px]' : 'w-rail'}`}><RksSidebarContent collapsed={collapsed} onToggleCollapsed={toggle} /></aside>
+      {!drawerOnly && <aside className={`sticky top-0 hidden h-screen shrink-0 transition-[width] lg:block ${collapsed ? 'w-[68px]' : 'w-rail'}`}><RksSidebarContent collapsed={collapsed} onToggleCollapsed={toggle} /></aside>}
       {/* phone: a drawer */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="Menu">
-          <div className="absolute inset-0 bg-[color:var(--overlay)]" onClick={closeSidebar} />
-          <aside className="absolute left-0 top-0 h-full w-[260px] max-w-[85vw] shadow-xl"><RksSidebarContent /></aside>
+      {drawer.show && (
+        <div className={`fixed inset-0 z-40 ${drawerOnly ? 'xl:hidden' : 'lg:hidden'} ${drawer.closing ? 'pointer-events-none' : ''}`} role="dialog" aria-label="Menu">
+          <div className={`absolute inset-0 bg-[color:var(--overlay)] ${drawer.closing ? 'm-x-fade' : 'm-fade'}`} onClick={closeSidebar} />
+          <aside className={`absolute left-0 top-0 h-full w-[260px] max-w-[85vw] shadow-xl ${drawer.closing ? 'm-x-slide-l' : 'm-slide-l'}`}><RksSidebarContent /></aside>
         </div>
       )}
     </>

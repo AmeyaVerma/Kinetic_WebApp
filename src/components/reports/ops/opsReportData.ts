@@ -72,6 +72,10 @@ export interface OpsRow {
   dsrPortOut: string
   dsrEmptyDropoff: string
   created: string
+  /** RKS change 6: the customer's party id (booking party), for the enquiry reports. */
+  customerId?: string
+  /** RKS change 6: agent lag in days, booking request sent to the agent -> confirmed booking copy (the two DSR dates every booking saves). */
+  agentLagDays?: number | null
 }
 
 /* ── TEU: see teu.ts (kept free of imports so it can be tested on its own) ── */
@@ -88,6 +92,7 @@ const COLS = [
   'number_of_containers', 'size_of_container', 'container_type', 'hbl_freight_terms', 'mbl_freight_terms',
   'workflow_status', 'lc_stage', 'lc_closed', 'lc_done', 'lc_total', 'lc_last_step', 'on_hold', 'closed_at',
   'cfs_name', 'cha_name', 'igm_no', 'hbl_no', 'created_at',
+  'dsr_booking_request_sent', 'booking_party_id',
   'dsr_booking_confirmed', 'dsr_si_confirmed', 'dsr_bl_confirm', 'dsr_on_board', 'dsr_port_out', 'dsr_empty_dropoff',
 ].join(', ')
 
@@ -125,6 +130,13 @@ async function byIds(table: string, cols: string, col: string, ids: string[], ex
     out.push(...await allPages((from, to) => extra(supabase.from(table).select(cols).in(col, part)).order('id').range(from, to)))
   }
   return out
+}
+
+/** Whole days from a to b (YYYY-MM-DD), or null when either is missing or b is before a. */
+export function lagDays(a: string, b: string): number | null {
+  if (!a || !b) return null
+  const d = Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000)
+  return Number.isFinite(d) && d >= 0 ? d : null
 }
 
 export function handlingOf(r: Rec): HandlingStatus {
@@ -196,6 +208,8 @@ export async function loadOpsRows(): Promise<OpsData> {
       dsrBookingConfirmed: day(r.dsr_booking_confirmed), dsrSiConfirmed: day(r.dsr_si_confirmed), dsrBlConfirm: day(r.dsr_bl_confirm),
       dsrOnBoard: day(r.dsr_on_board), dsrPortOut: day(r.dsr_port_out), dsrEmptyDropoff: day(r.dsr_empty_dropoff),
       created: day(r.created_at),
+      customerId: s(r.booking_party_id),
+      agentLagDays: lagDays(day(r.dsr_booking_request_sent), day(r.dsr_booking_confirmed)),
     }
   })
   // merge name spellings across customer, consignee, shipper and agent

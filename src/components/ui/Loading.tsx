@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { VoyageLine } from './ShippingScene'
 
 /**
  * Shimmer placeholders (Launch kit A). Nothing shows for the first 300 ms, so a fast fetch never flickers; then shimmer rows; after 3 s a line says what is loading.
@@ -32,5 +33,6 @@ export function Loading({ what, rows = 4, className = '' }: { what?: string; row
 }
 
 export function PageLoading() {
-  return <div className="py-6"><Loading rows={6} what="this page" /></div>
+  const show = useAfter(300)
+  return <div className="py-6">{show && <VoyageLine />}<Loading rows={6} what="this page" /></div>
 }

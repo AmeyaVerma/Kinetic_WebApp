@@ -10,6 +10,13 @@ import { FfContainersEditor } from '../ff/FfContainersEditor'
 import { RksCroSection } from '../ff/RksBookingTabs'
 import { BkCard, bkDate } from './ui'
 import { ContainerPanel } from './ContainerPanel'
+import { OneDocFlagFor } from './OneDocFlag'
+import { samePlace } from '../../lib/rksPendency'
+import { useCompanyKind } from '../../lib/company'
+import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
+import { useClosedDateGrant } from '../../lib/closedDateGrant'
+import { checkCutoff, cutoffWarning } from '../../lib/rksCutoff'
+import { todayIst } from './ui'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -31,10 +38,12 @@ const EXPORT: Col[] = [
  * The dates are the same ones the Lifecycle container steps use (set_ff_container_dates).
  */
 export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
+  const isRks = useCompanyKind() === 'rks' // the BL checker is RKS only; Kinetic's screen stays as it was
   return (
     <div className="space-y-4">
       <BkCard title="Containers">
         <div className="space-y-4">
+          {isRks && <OneDocFlagFor ffId={f.dbId} />}
           <FfContainersEditor shipment={f} hideDates />
           {f.bookingType === 'Export' && <RksCroSection />}
         </div>
@@ -46,9 +55,19 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
 
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const user = useCurrentUser()
-  const canEdit = canSetContainerDates(user?.role) && !f.lcClosed // 1212: any staff login, no tick
-  const cols = useMemo(() => (f.bookingType === 'Import' ? IMPORT : f.bookingType === 'Export' ? EXPORT : []), [f.bookingType])
+  // 19 Dec: a closed booking (closed_at, no edit window) takes dates only from an Admin (guard_closed_booking); show it read-only with why
+  const grant = useClosedDateGrant() // SQL 1991
+  const locked = bookingLockedFor(f, String(user?.role) === 'admin') && !grant
+  const canEdit = canSetContainerDates(user?.role) && !f.lcClosed && !locked // 1212: any staff login, no tick
   const [rows, setRows] = useState<Row[] | null>(null)
+  // SQL 1612 (Ameya 19 Dec): a booking whose FPOD is not its POD (Nhava Sheva, then ICD TUMB) records "<FPOD> in" and "<FPOD> out"
+  // in place of CFS in and out. Before 1612 is run the containers have no FPOD columns and the CFS columns stay.
+  const isRks = useCompanyKind() === 'rks' // Kinetic's screens stay as they were
+  const onward = isRks && f.bookingType === 'Import' && !!rows?.length && 'fpod_in_on' in rows[0] && !samePlace(f.destination, f.fpod, f.destinationPortId, f.fpodPortId)
+  const fpodName = (f.fpod ?? '').trim()
+  const cols = useMemo(() => (f.bookingType === 'Import'
+    ? (onward ? [IMPORT[0], IMPORT[1], { field: 'fpod_in_on', label: `${fpodName} in` }, { field: 'fpod_out_on', label: `${fpodName} out` }, IMPORT[4]] : IMPORT)
+    : f.bookingType === 'Export' ? EXPORT : []), [f.bookingType, onward, fpodName])
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [panel, setPanel] = useState<number | null>(null) // MNR M2: the One container panel (index into rows)
@@ -84,8 +103,14 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
     for (let i = 0; i < lastIdx; i++) if (!r[order[i].field] && !order[i].field.startsWith('cfs_')) warnings.push(`${order[i].label} is blank on ${r.container_no ?? 'a container'}. It does not stop the save.`)
   }
 
+  // Ameya 20 Dec: an export whose containers are not all gated in by the gate-in cut-off shows a warning here (and on Overview)
+  const cut = f.bookingType === 'Export' && f.plannedCyCutoff && rows ? checkCutoff(f.plannedCyCutoff, rows.map((r) => r.gate_in_on), todayIst()) : null
+  const cutText = cut ? cutoffWarning(cut, (d) => bkDate(d)) : ''
+
   return (
     <BkCard title={`Container dates${f.bookingType ? ` (${f.bookingType})` : ''}`}>
+      {cut && <p className="bk-caption mb-2">Gate-in cut-off: <span className="font-semibold">{bkDate(cut.day)}</span>{cut.state === 'done' ? ', every container is gated in' : ''}</p>}
+      {cutText && <p className={`bk-note ${cut?.state === 'passed' ? 'bk-note-danger' : 'bk-note-warn'} mb-3`} role="alert">{cutText}</p>}
       {!cols.length ? <p className="bk-muted text-[13px]">Set Import or Export on the booking to record container dates.</p>
         : rows === null ? <p className="bk-caption">Loading</p>
         : !rows.length ? <p className="bk-muted text-[13px]">Add the containers first, then their dates appear here.</p>
@@ -133,7 +158,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : 'Company staff change container dates.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}

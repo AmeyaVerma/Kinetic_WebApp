@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, CheckCheck, Settings2, X, MessageSquare, HelpCircle, Pin, CheckCircle2, XCircle, Clock, AlertCircle, UserPlus, UserX, Trash2, Unlock, CreditCard, Ship, Hourglass, Timer, CalendarClock, Moon, Wallet, FileWarning, RefreshCw, FileClock, AlertTriangle, Circle, type LucideIcon } from 'lucide-react'
+import { Bell, CheckCheck, Settings2, X, MessageSquare, HelpCircle, Pin, CheckCircle2, XCircle, Clock, AlertCircle, UserPlus, UserX, Trash2, Unlock, CreditCard, Ship, Hourglass, Timer, CalendarClock, Moon, Wallet, FileWarning, RefreshCw, FileClock, AlertTriangle, Circle, Mail, type LucideIcon } from 'lucide-react'
 import { useCompanyKind } from '../../lib/company'
 import { namesOtherCompany } from '../../lib/alertCompany'
 import { supabase } from '../../lib/supabaseClient'
@@ -12,12 +13,16 @@ import { approvalSummary } from '../../lib/approvalText'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
+import { useChangeClass } from '../ui/motionKit'
+import { motionOn, replay } from '../../lib/motionKit'
+import { useSimpleView } from '../../lib/simpleView'
+import { SIMPLE_NOTE_TYPES, simpleNote } from '../../lib/simplePages'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
  * Rows are made by the server and read through the person's own rows only; new ones arrive over Supabase Realtime. Read state is kept on the server.
  */
-interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
+interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string; times?: number; live?: boolean }
 
 /** Staff sweep 12 Dec: a decision on your own request showed a green tick even when it was rejected. */
 const isRejected = (n: Pick<Note, 'type' | 'title' | 'body'>) => n.type === 'request_decided' && /\b(rejected|declined|refused)\b/i.test(`${n.title} ${n.body ?? ''}`)
@@ -27,14 +32,19 @@ const STALE_WAIT = /\s*\((?:waiting for|pending) (?:an admin(?:'s)? )?approval[^
 const tidyDecided = (n: Note): Note => (n.type !== 'request_decided' || isRejected(n) ? n : { ...n, title: n.title.replace(STALE_WAIT, ''), body: n.body ? n.body.replace(STALE_WAIT, '') : n.body })
 
 const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue'], ['free_days_ending', 'Free days ending'], ['step_confirm', 'Lifecycle step to confirm'], ['detention_started', 'Detention has started'], ['eta_changed', 'ETA changed'], ['lifecycle_stale', 'Lifecycle step not updated for 7 days'], ['document_missing', 'Document missing for the next step'], ['quote_expiring', 'Quote about to expire']]
+// 2190 (bell clean-up): at RKS "Payment marked paid" is no longer sent, and a page error reaches the bell only when it keeps happening
+const RKS_ADMIN_LABEL: Record<string, string> = { page_error: 'A page error keeps happening (5 times in an hour or for 3 people)' }
 const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened'], ['invoice_unpaid', 'An invoice is unpaid (due, +7, +15, +30 days)'], ['zoho_failed', 'A Zoho push failed']]
-const MONEY_TYPES = ['invoice_unpaid', 'payment_paid', 'payment_received', 'payment_confirmed', 'soa_reopened', 'soa_disputed', 'zoho_failed', 'credit_hold', 'credit_note', 'collection', 'vendor_bill_pending']
-const APPROVAL_TYPES = ['approval_waiting', 'approval_overdue', 'request_decided']
+// 1520 (change 2): Form 16A from a customer not received 15 days after the quarter's TDS return date (Finance and Admin, weekly)
+// 1550 (change 3): no-dues certificate asked on mail 15+ days ago and not received (Admin and the No-dues do box, weekly)
+const FINANCE_TYPES: [string, string][] = [['tds_form16a', 'Form 16A not received from a customer'], ['no_dues_chase', 'No-dues certificate not received 15 days after asking']]
+const MONEY_TYPES = ['tds_form16a', 'invoice_unpaid', 'payment_paid', 'payment_received', 'payment_confirmed', 'soa_reopened', 'soa_disputed', 'zoho_failed', 'credit_hold', 'credit_note', 'collection', 'vendor_bill_pending']
+const APPROVAL_TYPES = ['invoice_approval', 'approval_waiting', 'approval_overdue', 'request_decided']
 const CRITICAL = ['approval_waiting', 'page_error', 'invoice_unpaid', 'zoho_failed']
-const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️' }
+const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', invoice_approval: '🧾', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️', tds_form16a: '🧾', no_dues_chase: '📨' }
 
 /** Row 005c (Kinetic audit): Kinetic shows plain line icons in the bell, no emoji. RKS keeps ICON above. */
-const KL_ICON: Record<string, LucideIcon> = { mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle }
+const KL_ICON: Record<string, LucideIcon> = { mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle, tds_form16a: FileWarning, no_dues_chase: Mail }
 function NoteIcon({ n, kl, size = 16 }: { n: Pick<Note, 'type' | 'title' | 'body'>; kl: boolean; size?: number }) {
   if (!kl) return <span className="text-base leading-5" aria-hidden="true">{iconOf(n)}</span>
   const Icon = isRejected(n) ? XCircle : KL_ICON[n.type] ?? Circle
@@ -49,16 +59,23 @@ export function RksNotifications() {
   const { pathname } = useLocation()
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
+  // 1520: Finance (the receipts tick) sees and can switch off the Form 16A reminder; the database sends it only to Finance and Admin
+  const finance = useAccess().can('acc.receipts.use')
   // bug 16: the bell shows the open company only (a person in two companies saw the other company's page errors)
   const company = useAuthStore((s) => s.activeCompanyId)
   const kind = useCompanyKind()
   const kl = kind === 'kinetic'
+  const simple = useSimpleView() // the MD's bell: invoice approvals and mentions only (22 Dec)
   const [notes, setNotes] = useState<Note[]>([])
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState(false)
   const [prefs, setPrefs] = useState<Map<string, { enabled: boolean; email: boolean }>>(new Map())
   const [toasts, setToasts] = useState<Note[]>([])
   const [ring, setRing] = useState(false)
+  // Motion 66 (RKS): a notice that arrives while the list is open drops in at the top and gets a short tint
+  const openRef = useRef(false)
+  openRef.current = open
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
   const box = useRef<HTMLDivElement>(null)
   // Cut-off nudges (moved here from the old bell, so there is one bell): a booking whose SI, CY or gate-close cut-off is within 3 days.
   // They are live facts rather than stored messages, so their read state is kept per person in notification_reads under the key cutoff-<id>.
@@ -74,7 +91,7 @@ export function RksNotifications() {
     // the alerts query is the heaviest one in the shell: it waits 2.5 s after load and its answer is kept for 90 s, so moving between screens does not repeat it
     // Row 005a: at Kinetic the kept answer is per company too, so a switch never shows the other company's alerts from the last 90 s
     const key = kl ? `rks-alerts-${user?.id ?? ''}-${company ?? ''}` : `rks-alerts-${user?.id ?? ''}`
-    const apply = (data: unknown) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString() })))
+    const apply = (data: unknown) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString(), live: true })))
     try { const c = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { at: number; data: unknown } | null; if (c && Date.now() - c.at < 90_000) { apply(c.data); return } } catch { /* no cache */ }
     const t = setTimeout(() => { void Promise.resolve(supabase.rpc('rks_alerts')).then(({ data }) => { try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })) } catch { /* full */ }; apply(data) }, () => undefined) }, 2500)
     return () => clearTimeout(t)
@@ -97,15 +114,20 @@ export function RksNotifications() {
     }
     return out
   })()
-  const alertNotes = alerts.map((a) => ({ ...a, read_at: readKeys.has(a.id) ? 'read' : null }))
+  // Sweep 18 Dec (Kinetic): server alert text reads plainly: no raw record ids, "Add" not "Insert", "1 day" / "49 days" not "day(s)"
+  const klTidy = (t: string | null) => t == null ? t : t
+    .replace(/: (Insert|Update|Delete) /, (_m, v: string) => `: ${({ Insert: 'Add', Update: 'Change', Delete: 'Remove' } as Record<string, string>)[v]} `)
+    .replace(/:?\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ' (no name filled in)')
+    .replace(/\b(\d+) day\(s\)/g, (_m, d: string) => `${d} ${d === '1' ? 'day' : 'days'}`)
+  const alertNotes = alerts.map((a) => ({ ...a, title: kl ? klTidy(a.title) ?? a.title : a.title, body: kl ? klTidy(a.body) : a.body, read_at: readKeys.has(a.id) ? 'read' : null }))
   // test data never shows in the bell: anything that names a test booking's reference, or reads like test data, is left out
   const testRefs = ffShipments.filter((f) => f.isTest).map((f) => f.ref).filter(Boolean)
-  const isTestNote = (n: Note) => { const t = `${n.title} ${n.body ?? ''}`; return /ZZ?TEST|TEST-/i.test(t) || testRefs.some((r) => t.includes(r)) || (kl && namesOtherCompany(t, 'kinetic')) } // row 005a: at Kinetic, no line naming another company's numbers
+  const isTestNote = (n: Note) => { const t = `${n.title} ${n.body ?? ''}`; return /ZZ?TEST|TEST-/i.test(t) || testRefs.some((r) => t.includes(r)) || (kl && (namesOtherCompany(t, 'kinetic') || /\bby TEST\b/.test(t))) } // row 005a: at Kinetic, no line naming another company's numbers
   // Screen 32: money alerts never go to staff (invoices, payments, SOA, Zoho, credit), even if a row reached them
   const isMoneyNote = (n: Note) => MONEY_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')) || /[₹$€]\s?\d/.test(`${n.title} ${n.body ?? ''}`)
   // page errors are an Admin-only System item, and they are written in plain words (no stack or file names)
   const plain = (n: Note): Note => (n.type !== 'page_error' ? tidyDecided(n) : { ...n, title: 'A page had a problem', body: `${(n.title || '').replace(/^.*?:\s*/, '').slice(0, 90)}${n.body ? ` · ${n.body.split('\n')[0].slice(0, 80)}` : ''}`.trim() || 'Something went wrong on a page.' })
-  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (isAdmin || !isMoneyNote(n)) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (!simple || simpleNote(n)) && (isAdmin || !isMoneyNote(n) || (finance && n.type === 'tds_form16a')) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
   const inFilter = (n: Note) => nf === '' ? true : nf === 'work' ? ['work_assigned', 'request_decided', 'work_due_soon', 'work_overdue', 'step_confirm'].includes(n.type)
     : nf === 'cutoffs' ? n.type === 'cutoff_near' : nf === 'alerts' ? n.id.startsWith('al-') : nf === 'money' ? isMoneyNote(n) : n.type === 'page_error'
@@ -120,18 +142,18 @@ export function RksNotifications() {
   const NEVER = /edit|tick|receipt|comment|test/i
   const forMe = useApprovalsForMe()
   // K8: the same one count as the sidebar and Home (Kinetic: only what this person may decide; RKS: unchanged)
-  const pendingApprovals = isAdmin ? forMe : []
+  const pendingApprovals = isAdmin && !simple ? forMe : []
   // F2: a credit or debit note waiting for approval is raised as an approval_waiting notice; it shows in Needs you for Admin.
   const isNoteWait = (n: { type: string; body: string | null }) => n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')
   // staff sweep 12 Dec: an approved request is news, not something to do, so only a rejected one (to redo) counts in "need you"
-  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (n.type === 'work_assigned' || isRejected(n) || (isAdmin && isNoteWait(n))))
+  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (n.type === 'work_assigned' || n.type === 'invoice_approval' || isRejected(n) || (isAdmin && isNoteWait(n))))
   const mentions = all.filter((n) => n.type === 'mention')
   // Bug 47: an Admin already sees each waiting request in the live list above, so the "still waiting" reminders for it
   // are not listed again; the same reminder sent more than once shows once (newest kept, the list is newest first).
   const approvalNotes = (() => {
     const seen = new Set<string>()
     return all.filter((n) => APPROVAL_TYPES.includes(n.type))
-      .filter((n) => !isAdmin || n.type === 'request_decided' || isNoteWait(n))
+      .filter((n) => !isAdmin || n.type === 'request_decided' || n.type === 'invoice_approval' || isNoteWait(n))
       .filter((n) => { const k = `${n.type}|${n.title}|${(n.body ?? '').replace(/\d+ day\(s\)/g, '')}`; if (seen.has(k)) return false; seen.add(k); return true })
   })()
   const unreadMentions = mentions.filter((n) => !n.read_at).length
@@ -151,17 +173,20 @@ export function RksNotifications() {
   }
 
   const load = useCallback(async () => {
+    // '*' so the bell still loads before or after SQL 2190 adds the times column (how often a grouped alert repeated)
+    let ask = supabase.from('notifications').select('*')
+    if (company) ask = ask.eq('tenant_id', company)
+    // simple view: ask for its own kinds, or the newest 40 of every kind could leave no invoice among them
+    if (simple) ask = ask.in('type', SIMPLE_NOTE_TYPES)
     const [{ data }, { data: pf }] = await Promise.all([
-      (company
-        ? supabase.from('notifications').select('id, type, title, body, link, read_at, created_at').eq('tenant_id', company)
-        : supabase.from('notifications').select('id, type, title, body, link, read_at, created_at')).order('created_at', { ascending: false }).limit(40),
+      ask.order('created_at', { ascending: false }).limit(40),
       supabase.from('notification_prefs').select('type, enabled, email_enabled'),
     ])
     // final decisions: read notifications clear after 30 days (SQL 1162 deletes them nightly; hidden here until that is applied)
     const cut = Date.now() - 30 * 86400000
     setNotes(((data as Note[]) ?? []).filter((n) => !n.read_at || new Date(n.read_at).getTime() >= cut))
     setPrefs(new Map(((pf as { type: string; enabled: boolean; email_enabled: boolean }[]) ?? []).map((p) => [p.type, { enabled: p.enabled, email: p.email_enabled }])))
-  }, [company])
+  }, [company, simple])
   useEffect(() => { const t = setTimeout(() => void load(), 800); return () => clearTimeout(t) }, [load])
   // bug 32: a screen that closes work (Done or Cancelled) asks the bell to reload, so "need you" drops at once
   useEffect(() => {
@@ -173,17 +198,29 @@ export function RksNotifications() {
   // live: this person's own new rows arrive as they are made
   useEffect(() => {
     if (!user?.id) return
-    const ch = supabase.channel(`notes-${user.id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
+    // unique name per mount (stability check 20 Dec): a company switch re-subscribes before the old channel is gone, and a reused name
+    // could hand back the closing channel, so the bell stopped getting live notices until a reload
+    const ch = supabase.channel(`notes-${user.id}-${Math.random().toString(36).slice(2, 8)}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
       const n = payload.new as Note & { tenant_id?: string }
       if (company && n.tenant_id && n.tenant_id !== company) return // another company's notice (bug 16)
       if (n.type === 'approval_waiting' || n.type === 'request_decided') void fetchApprovals()
       setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur : [n, ...cur]))
+      if (openRef.current && motionOn()) {
+        setFresh((cur) => new Set(cur).add(n.id))
+        setTimeout(() => setFresh((cur) => { const next = new Set(cur); next.delete(n.id); return next }), 1500)
+      }
+      if (simple && !simpleNote(n)) return
       setToasts((cur) => [n, ...cur].slice(0, 3))
       setRing(true); setTimeout(() => setRing(false), 900)
       setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
+    }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
+      // 2190: a repeat of an unread BL check, page error or Zoho difference updates that alert (newest text, times + 1) instead of adding one; no pop-up for a repeat
+      const n = payload.new as Note & { tenant_id?: string }
+      if (company && n.tenant_id && n.tenant_id !== company) return
+      setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur.map((x) => (x.id === n.id ? { ...x, ...n } : x)) : cur))
     }).subscribe()
     return () => { void supabase.removeChannel(ch) }
-  }, [user?.id, fetchApprovals, company])
+  }, [user?.id, fetchApprovals, company, simple])
 
   // closes on Escape and when the page changes
   useEffect(() => { setOpen(false) }, [pathname])
@@ -207,14 +244,16 @@ export function RksNotifications() {
     const { error } = await supabase.rpc('set_notification_pref', { p_type: type, p_enabled: enabled, p_email: email })
     if (error) { window.alert(error.message); void load() }
   }
-  const typeRows = [...MEMBER_TYPES, ...(isAdmin ? ADMIN_TYPES : [])]
+  const adminTypes: [string, string][] = kl ? ADMIN_TYPES : ADMIN_TYPES.filter(([k]) => k !== 'payment_paid').map(([k, l]) => [k, RKS_ADMIN_LABEL[k] ?? l])
+  const typeRows = simple ? [] : [...MEMBER_TYPES, ...(isAdmin ? adminTypes : []), ...(isAdmin || finance ? FINANCE_TYPES : [])]
+  const countPop = useChangeClass(needsCount)
 
   return (
     <>
       <div ref={box} className="relative">
         <button type="button" aria-label={`Notifications${needsCount ? `, ${needsCount} need you` : ''}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-text-2 transition-colors hover:bg-accent-tint">
           <Bell size={18} className={ring ? 'bell-ring' : ''} />
-          {needsCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">{needsCount > 99 ? '99+' : needsCount}</span>}
+          {needsCount > 0 && <span className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ${countPop}`}>{needsCount > 99 ? '99+' : needsCount}</span>}
         </button>
         {open && (
           <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-border bg-surface shadow-[var(--sh)]">
@@ -255,25 +294,25 @@ export function RksNotifications() {
                     <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
                 ))}
-                {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {pendingApprovals.length + approvalNotes.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{isAdmin ? 'Nothing is waiting for your approval.' : 'No decisions on your requests yet.'}</li>}
               </ul>
             )}
             {!settings && tab === 'mentions' && (
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {mentions.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {mentions.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {mentions.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">No one has mentioned you yet.</li>}
               </ul>
             )}
             {!settings && tab === 'all' ? (
               <>
-              <div className="flex flex-wrap gap-1.5 border-b border-border px-3 py-2" role="group" aria-label="Filter notifications">
+              {!simple && <div className="flex flex-wrap gap-1.5 border-b border-border px-3 py-2" role="group" aria-label="Filter notifications">
                 {([['', 'All'], ['work', 'My work'], ['cutoffs', 'Cut-offs'], ['alerts', 'Alerts'], ...(isAdmin ? [['money', 'Money'], ['system', 'System']] : [])] as [typeof nf, string][]).map(([k, label]) => (
                   <button key={k || 'all'} type="button" onClick={() => setNf(k)} className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${nf === k ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text-2'}`}>{label}</button>
                 ))}
-              </div>
+              </div>}
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
+                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} fresh={fresh.has(n.id)} />)}
                 {all.filter(inFilter).length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{nf ? 'Nothing under this filter.' : 'Nothing yet. Work assigned to you and decisions on your requests appear here.'}</li>}
               </ul>
               </>
@@ -318,12 +357,14 @@ export function RksNotifications() {
   )
 }
 
-function NoteRow({ n, onOpen, kl = false }: { n: Note; onOpen: (n: Note) => void; kl?: boolean }) {
+function NoteRow({ n, onOpen, kl = false, fresh = false }: { n: Note; onOpen: (n: Note) => void; kl?: boolean; fresh?: boolean }) {
+  const btn = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (fresh) replay(btn.current, 'm-flash') }, [fresh])
   return (
-    <li>
-      <button className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
+    <li className={fresh ? 'm-drop' : undefined}>
+      <button ref={btn} className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
         <NoteIcon n={n} kl={kl} />
-        <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{fmtDayTime(n.created_at)}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{n.live ? 'Live check, as of now' : fmtDayTime(n.created_at)}{(n.times ?? 1) > 1 && ` · ${n.times} times`}</span></span>
         {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />}
       </button>
     </li>
@@ -335,6 +376,7 @@ function NoteRow({ n, onOpen, kl = false }: { n: Note; onOpen: (n: Note) => void
  * Counts only, read for an Admin (the Approvals tab is Admin only): Tax Invoices raised, how many are paid, vendor bills matched in Zoho, documents uploaded.
  */
 function CloseDone({ ff }: { ff: string }) {
+  const rksCo = useCompanyKind() === 'rks'
   const [t, setT] = useState<string | null>(null)
   useEffect(() => {
     let live = true
@@ -346,16 +388,18 @@ function CloseDone({ ff }: { ff: string }) {
       ])
       const tax = ((inv.data as { status: string | null }[] | null) ?? []).filter((i) => i.status !== 'Cancelled' && i.status !== 'Void')
       const billIds = ((bills.data as { id: string }[] | null) ?? []).map((b) => b.id)
+      // 20 Dec (page plan, Ameya: Zoho cards only in Finance): at RKS the bell counts vendor bills on the booking, not how many matched in
+      // Zoho (Finance > Zoho by booking shows the matching). Kinetic keeps the Zoho count.
       let matched = 0
-      if (billIds.length) {
+      if (!rksCo && billIds.length) {
         const z = await supabase.from('zoho_bills').select('bill_id').in('bill_id', billIds)
         matched = ((z.data as unknown[] | null) ?? []).length
       }
       const slots = new Set(((docs.data as { slot: string; status: string | null }[] | null) ?? []).filter((d) => d.status !== 'Superseded').map((d) => d.slot))
       if (!live) return
-      setT(`${tax.length} invoice${tax.length === 1 ? '' : 's'} raised · ${tax.filter((i) => i.status === 'Paid').length} paid · ${matched} of ${billIds.length} vendor bills matched · ${slots.size} document${slots.size === 1 ? '' : 's'} uploaded`)
+      setT(`${tax.length} invoice${tax.length === 1 ? '' : 's'} raised · ${tax.filter((i) => i.status === 'Paid').length} paid · ${rksCo ? `${billIds.length} vendor bill${billIds.length === 1 ? '' : 's'}` : `${matched} of ${billIds.length} vendor bills matched`} · ${slots.size} document${slots.size === 1 ? '' : 's'} uploaded`)
     })()
     return () => { live = false }
-  }, [ff])
+  }, [ff, rksCo])
   return <span className="mt-0.5 block truncate text-fs-caption text-text-muted" title={t ?? undefined}>{t ?? 'Checking what is done…'}</span>
 }

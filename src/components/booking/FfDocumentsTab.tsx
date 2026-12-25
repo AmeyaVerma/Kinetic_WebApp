@@ -78,17 +78,16 @@ export function FfDocumentsTab({ shipment }: { shipment: FfShipment }) {
       )}
       <div className="space-y-2">
         {sequence.map((d, i) => {
-          const uploaded = docs.find((x) => x.docType === d.type)
           return (
             <DocumentRow
               key={d.type}
               index={i}
               docType={d.type}
               trigger={d.trigger}
-              uploaded={uploaded}
+              files={docs.filter((x) => x.docType === d.type)}
               canUpload={!!shipment.dbId}
               onUpload={(file) => uploadFfDocumentFile(shipment.id, d.type, currentUser?.name ?? 'Ops', file)}
-              onView={uploaded?.storagePath ? () => getFfDocumentUrl(uploaded.storagePath!) : undefined}
+              onView={getFfDocumentUrl}
             />
           )
         })}

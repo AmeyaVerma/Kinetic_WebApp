@@ -9,6 +9,7 @@ import { Panel } from '../../reports/ops/Charts'
 import { Loading } from '../../ui/Loading'
 import { useFinanceAccess } from './financeAccess'
 import { FinTable, RuleNote, splitLabel } from './ui'
+import { timeAt } from '../../../lib/klClock'
 
 /**
  * ZB1: Finance › Bank (Zoho). Admin only. Every active Zoho bank account with its balance, and the last 90 days of ALL its transactions
@@ -46,7 +47,7 @@ export function BankZoho() {
     if (t.error) { setErr(await zohoFunctionError(t.error)); return }
     setAccounts((b.data as { accounts: Account[] }).accounts)
     setTxns((t.data as { transactions: Txn[] }).transactions)
-    setReadAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }))
+    { const d = new Date(); setReadAt(timeAt(d, () => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }))) }
   }, [today])
 
   useEffect(() => { if (a.full) void load() }, [a.full, load])

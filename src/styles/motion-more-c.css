@@ -1,0 +1,32 @@
+/* RKS motion kit, part C: six more light animations (Siddharth, 21 Dec: "Go on both"; on his call: nothing that slows the site
+   or glitches). RKS and Kinetic (Kinetic added 21 Dec: "add light animations to kinetic as well, just like rks"), transform and opacity only, no glows or shadows, nothing on the blurred glass
+   panels, and "Reduce motion" (system setting or the profile switch) cuts it all: index.css zeroes durations, the JS checks motionOn(). */
+@keyframes m-check-pop { 0% { transform: scale(1) } 45% { transform: scale(1.18) } 100% { transform: scale(1) } }
+@keyframes m-page-fade { from { opacity: 0 } }
+@keyframes m-empty-in { from { opacity: 0; transform: translateY(6px) } }
+@keyframes m-month-next { from { opacity: 0; transform: translateX(16px) } }
+@keyframes m-month-prev { from { opacity: 0; transform: translateX(-16px) } }
+
+/* C1: a checkbox the person ticks pops once (motionKit.installMotion adds the class on the tick, so boxes that load ticked stay still) */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) input[type='checkbox'].m-check-pop { animation: m-check-pop 260ms ease-out; }
+
+/* C2: a table's rows fade in when the page changes (Previous page / Next page; motionKit.installMotion replays the class on its tbody) */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) tbody.m-page-fade { animation: m-page-fade 180ms ease-out; }
+
+/* C3: Home cards lift 2px on hover (HomePage puts .m-home around the RKS Home). Movement only: the shadow and border stay as they are.
+   A card inside a card stays with its parent, and nothing on the glass panels moves. */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .m-home :is(.ops-card, .metric-card, .rounded-card.bg-surface):not([class*='backdrop-blur']):not(.absolute):not(.fixed):not(:is(.ops-card, .metric-card, .rounded-card, [class*='backdrop-blur'], [role='dialog']) *) {
+  transition: transform 200ms ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .m-home :is(.ops-card, .metric-card, .rounded-card.bg-surface):not([class*='backdrop-blur']):not(.absolute):not(.fixed):not(:is(.ops-card, .metric-card, .rounded-card, [class*='backdrop-blur'], [role='dialog']) *):hover {
+  transform: translateY(-2px);
+}
+
+/* C4: an empty list's message ("Nothing open.", "No bookings") fades and rises in. EmptyState already rises (motion 20) and the ops
+   tables' rows rise (motion 17), so this covers the Home cards' empty lines and the one-cell "nothing here" row of the other tables. */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .m-empty { animation: m-empty-in 220ms ease-out backwards; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) main table:not(:is(.ops-table, .cfs-table, .bk-table, .mnr-table, .cd-table, .ops-sheet-table)) > tbody > tr:only-child > td[colspan]:only-child { animation: m-empty-in 220ms ease-out backwards; }
+
+/* C6: a month calendar slides left or right as the month changes (RKS HR attendance; the date boxes open the browser's own picker) */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .m-month-next { animation: m-month-next 200ms cubic-bezier(.2, .8, .2, 1) backwards; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .m-month-prev { animation: m-month-prev 200ms cubic-bezier(.2, .8, .2, 1) backwards; }

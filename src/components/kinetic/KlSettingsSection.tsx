@@ -5,7 +5,18 @@ import { AdminOnlyTag } from '../ui/AdminOnlyTag'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { fyCode } from '../../lib/klDomain'
+import { KL_MAIL_SETTING_KEY } from '../../lib/klMailTemplates'
 import { NotSwitchedOn, isMissing } from '../../pages/kinetic/KlState'
+import { KlSlotRatesCard } from './KlSlotRatesCard'
+
+/** Sweep 18 Dec: the saved notes carry working labels ("Decision 1:", "Row 017 (17 Dec, assumed yes):", "P5:", file numbers); the screen shows the rule only, starting with a capital. */
+function plainNote(n: string): string {
+  const t = n
+    .replace(/^(Decision \d+( \([^)]*\))?|Row \d+( \([^)]*\))?|P\d+)\s*:\s*/i, '')
+    .replace(/\s*\(files? [\d\s,-]+\)/i, '')
+    .trim()
+  return t ? t[0].toUpperCase() + t.slice(1) : ''
+}
 
 /** K20 / P1: the Kinetic NVOCC rules (kl_settings, file 1000) as plain choices. Admin only. A pending decision is marked. */
 interface Row { key: string; value: unknown; note: string | null; pending_decision: boolean }
@@ -33,7 +44,8 @@ export function KlSettingsSection() {
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('kl_settings').select('key, value, note, pending_decision').order('key')
     if (isMissing(error)) { setMissing(true); setRows([]); return }
-    setRows((data as Row[] | null) ?? [])
+    // Part 7: the mail templates share this table but are edited on Settings > Email templates, not listed as a rule
+    setRows(((data as Row[] | null) ?? []).filter((r) => r.key !== KL_MAIL_SETTING_KEY))
   }, [])
   useEffect(() => { void load() }, [load])
 
@@ -51,7 +63,7 @@ export function KlSettingsSection() {
       <Card>
         <CardHeader tag={<AdminOnlyTag />} title={<span className="flex items-center gap-2"><SlidersHorizontal size={16} className="text-accent" />NVOCC rules</span>} />
         <div className="px-5 pb-5">
-          <p className="mb-3 text-fs-body text-text-2">The decisions Siddharth settled on 11 Dec. Changing one changes how the NVOCC screens and the database behave for Kinetic only.</p>
+          <p className="mb-3 text-fs-body text-text-2">How Kinetic's NVOCC work runs. Changing a rule changes the NVOCC screens and checks for Kinetic only.</p>
           {rows === null ? <p className="text-fs-body text-text-muted">Loading…</p> : (
             <ul className="divide-y divide-border">
               {rows.map((r) => {
@@ -61,7 +73,7 @@ export function KlSettingsSection() {
                   <li key={r.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                       <p className="text-fs-body font-medium text-text">{c?.label ?? r.key}{r.pending_decision && <span className="ml-2 rounded-chip bg-surface-head px-1.5 py-0.5 text-fs-caption text-text-muted">waiting for a decision</span>}</p>
-                      {r.note && <p className="text-fs-caption text-text-muted">{r.note}</p>}
+                      {r.note && plainNote(r.note) && <p className="text-fs-caption text-text-muted">{plainNote(r.note)}</p>}
                     </div>
                     {c ? (
                       <select aria-label={c.label} className="rounded-input border border-border bg-surface px-2 py-1.5 text-fs-body text-text" value={cur} disabled={busy === r.key}
@@ -78,6 +90,7 @@ export function KlSettingsSection() {
           {msg && <p className="mt-2 text-fs-caption text-text-muted" role="status">{msg}</p>}
         </div>
       </Card>
+      <KlSlotRatesCard />
       <KlNumbersCard />
     </>
   )
@@ -89,25 +102,31 @@ function KlNumbersCard() {
   const [last, setLast] = useState<Record<string, number>>({})
   useEffect(() => {
     let live = true
-    void supabase.from('document_sequences').select('series, last_value').eq('fy_code', fy).in('series', ['nvocc_booking', 'nvocc_bl', 'KLINV', 'KLPF', 'KLCN', 'KLDN'])
-      .then(({ data }) => { if (live) setLast(Object.fromEntries(((data as { series: string; last_value: number }[] | null) ?? []).map((r) => [r.series, r.last_value]))) })
+    // Part 8: the invoice series (KLINV, KLPF, KLCN, KLDN) count on one running counter (fy_code ALL in create_tax_invoice and
+    // save_invoice); the NVOCC booking and house BL counters restart each year. Read each from the counter its number comes from.
+    void supabase.from('document_sequences').select('series, fy_code, last_value').in('fy_code', [fy, 'ALL']).in('series', ['nvocc_booking', 'nvocc_bl', 'KLINV', 'KLPF', 'KLCN', 'KLDN'])
+      .then(({ data }) => {
+        if (!live) return
+        const rows = (data as { series: string; fy_code: string; last_value: number }[] | null) ?? []
+        setLast(Object.fromEntries(rows.filter((r) => r.fy_code === (r.series.startsWith('nvocc_') ? fy : 'ALL')).map((r) => [r.series, r.last_value])))
+      })
     return () => { live = false }
   }, [fy])
-  const rows: [string, string, string][] = [['NVOCC booking', 'KLNVO', 'nvocc_booking'], ['House BL', 'KLMTD', 'nvocc_bl'], ['Tax invoice', 'KLINV', 'KLINV'],
+  const rows: [string, string, string][] = [['NVOCC booking', 'KLNVO', 'nvocc_booking'], ['Tax invoice', 'KLINV', 'KLINV'],
     ['Proforma', 'KLPF', 'KLPF'], ['Credit note', 'KLCN', 'KLCN'], ['Debit note', 'KLDN', 'KLDN']]
   return (
     <Card>
       <CardHeader tag={<AdminOnlyTag />} title={<span className="flex items-center gap-2"><Hash size={16} className="text-accent" />NVOCC and invoice numbers</span>} />
       <div className="overflow-x-auto px-5 pb-5">
         <table className="w-full text-fs-body">
-          <thead><tr className="text-left text-fs-caption text-text-muted"><th className="py-1 pr-3 font-medium">Document</th><th className="py-1 pr-3 font-medium">Next number</th><th className="py-1 font-medium">Given this year</th></tr></thead>
+          <thead><tr className="text-left text-fs-caption text-text-muted"><th className="py-1 pr-3 font-medium">Document</th><th className="py-1 pr-3 font-medium">Next number</th><th className="py-1 font-medium">Given so far</th></tr></thead>
           <tbody>
             {rows.map(([l, p, s]) => (
               <tr key={s} className="border-t border-border"><td className="py-1.5 pr-3 text-text">{l}</td><td className="py-1.5 pr-3 font-mono text-text">{p}{fy}{String((last[s] ?? 0) + 1).padStart(6, '0')}</td><td className="py-1.5 text-text-2">{last[s] ?? 0}</td></tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-fs-caption text-text-muted">Each number is prefix, financial year and 6 digits, and restarts each April. The database gives it; it never changes once given.</p>
+        <p className="mt-2 text-fs-caption text-text-muted">Each number is prefix, financial year and 6 digits. NVOCC booking numbers restart each April; house BL numbers are KL + POL + POD + 6 digits (Settings, Numbers); invoice and note numbers run on one count. The database gives it; it never changes once given.</p>
       </div>
     </Card>
   )

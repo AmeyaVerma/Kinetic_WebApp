@@ -46,3 +46,115 @@ export function stageCounts(stages: string[]): { stage: string; n: number }[] {
 }
 const STAGE_WORD: Record<string, string> = { estimate_received: 'Estimate received', waiting_approval: 'Waiting for approval', in_repair: 'In repair', to_recover: 'To recover', closed: 'Closed', rejected: 'Rejected' }
 export const stageWord = (s: string) => STAGE_WORD[s] ?? s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+
+/* ── 18 Dec (owner's ask): box turn time, idle box days, earnings per box per month. Pure, so tests/kinetic can run them. ── */
+
+/** One recorded box move: `out` = the box left empty (picked up from the depot, or stuffed or loaded at origin on an import); `back` = empty returned to a depot. */
+export interface BoxMove { containerNo: string; day: string; kind: 'out' | 'back'; port: string }
+export interface BoxTurn { containerNo: string; outOn: string; backOn: string; days: number; port: string; backPort: string }
+export interface IdleSpell { containerNo: string; from: string; to: string | null; days: number; port: string }
+
+const dayN = (iso: string) => Math.floor(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) / 86_400_000)
+const portOf = (p: string | null | undefined) => String(p ?? '').trim().replace(/\s+/g, ' ').toUpperCase() || 'Port not recorded'
+
+/**
+ * Walk each box's moves in date order. A turn is the first `out` after the box was empty to the next `back`. Between a `back` and
+ * the next `out` the box sat empty: that is an idle spell, counted at the port it came back to. The same move recorded twice (by
+ * the booking's container dates and by a fleet move) counts once: a second `out` while the box is out, or a second `back` while it
+ * is empty, is skipped.
+ */
+export function boxTurnsAndIdle(moves: BoxMove[]): { turns: BoxTurn[]; idle: IdleSpell[]; lastBack: Map<string, { day: string; port: string }> } {
+  const by = new Map<string, BoxMove[]>()
+  for (const m of moves) {
+    if (!m.containerNo || !/^\d{4}-\d{2}-\d{2}/.test(m.day)) continue
+    const k = m.containerNo.replace(/\s+/g, '').toUpperCase()
+    const a = by.get(k) ?? []
+    a.push({ ...m, containerNo: k, day: m.day.slice(0, 10), port: portOf(m.port) })
+    by.set(k, a)
+  }
+  const turns: BoxTurn[] = []
+  const idle: IdleSpell[] = []
+  const lastBack = new Map<string, { day: string; port: string }>()
+  for (const [no, list] of by) {
+    // same day: a return comes before a pick-up (the box came back, then went out again)
+    list.sort((a, b) => a.day.localeCompare(b.day) || (a.kind === b.kind ? 0 : a.kind === 'back' ? -1 : 1))
+    let out: BoxMove | null = null
+    let back: BoxMove | null = null
+    for (const m of list) {
+      if (m.kind === 'out') {
+        if (out) continue
+        if (back) idle.push({ containerNo: no, from: back.day, to: m.day, days: Math.max(0, dayN(m.day) - dayN(back.day)), port: back.port })
+        back = null
+        out = m
+      } else {
+        if (out) {
+          turns.push({ containerNo: no, outOn: out.day, backOn: m.day, days: Math.max(0, dayN(m.day) - dayN(out.day)), port: out.port, backPort: m.port })
+          out = null
+          back = m
+        } else if (!back) back = m
+      }
+    }
+    if (back && !out) lastBack.set(no, { day: back.day, port: back.port })
+  }
+  return { turns, idle, lastBack }
+}
+
+export interface TurnRow { key: string; label: string; turns: number; avg: number; min: number; max: number }
+
+/** Turn time grouped by the port the box went out from, or by the month it came back; months run oldest first. */
+export function turnTimeBy(turns: BoxTurn[], by: 'port' | 'month'): TurnRow[] {
+  const m = new Map<string, number[]>()
+  for (const t of turns) {
+    const k = by === 'port' ? t.port : monthKey(t.backOn)
+    const a = m.get(k) ?? []
+    a.push(t.days)
+    m.set(k, a)
+  }
+  const rows = [...m.entries()].map(([key, d]) => ({
+    key, label: by === 'month' ? monthLabel(key) : key, turns: d.length,
+    avg: Math.round((d.reduce((s, x) => s + x, 0) / d.length) * 10) / 10, min: Math.min(...d), max: Math.max(...d),
+  }))
+  return by === 'month' ? rows.sort((a, b) => a.key.localeCompare(b.key)) : rows.sort((a, b) => b.turns - a.turns || a.key.localeCompare(b.key))
+}
+
+export interface IdleRow { port: string; spells: number; avg: number; totalDays: number; idleNow: number; longestNow: number }
+
+/**
+ * Idle box days per port: finished spells (back to the next pick-up) and the boxes empty today with their days so far.
+ * `now` = boxes empty today (available or in M&R) with the days they have sat and the port they are at.
+ */
+export function idleByPort(spells: IdleSpell[], now: { containerNo: string; port: string | null; days: number }[]): IdleRow[] {
+  const m = new Map<string, IdleRow & { sum: number }>()
+  const row = (p: string) => {
+    const k = portOf(p)
+    if (!m.has(k)) m.set(k, { port: k, spells: 0, avg: 0, totalDays: 0, idleNow: 0, longestNow: 0, sum: 0 })
+    return m.get(k)!
+  }
+  for (const s of spells) { const r = row(s.port); r.spells++; r.sum += s.days; r.totalDays += s.days }
+  for (const b of now) { const r = row(b.port ?? ''); r.idleNow++; r.totalDays += b.days; r.longestNow = Math.max(r.longestNow, b.days) }
+  return [...m.values()].map(({ sum, ...r }) => ({ ...r, avg: r.spells ? Math.round((sum / r.spells) * 10) / 10 : 0 }))
+    .sort((a, b) => b.totalDays - a.totalDays || a.port.localeCompare(b.port))
+}
+
+export interface EarnRow { month: string; label: string; boxes: number; currency: string; sell: number; profit: number; sellPerBox: number | null; profitPerBox: number | null }
+
+/**
+ * Earnings per box per month (Admin only): each month's sell and profit for NVOCC bookings sailing that month (kl_home_money,
+ * each currency on its own) divided by the boxes on those bookings. A month with no boxes shows no per-box figure.
+ */
+export function earningsPerBox(money: { month: string; currency: string | null; line: string; amount: number | null }[], boxesByMonth: Map<string, number>): EarnRow[] {
+  const m = new Map<string, EarnRow>()
+  for (const r of money) {
+    if (r.line !== 'Sell' && r.line !== 'Profit') continue
+    const cur = (r.currency ?? '').toUpperCase() || '—'
+    const k = `${r.month}|${cur}`
+    const boxes = boxesByMonth.get(r.month) ?? 0
+    const v = m.get(k) ?? { month: r.month, label: monthLabel(r.month), boxes, currency: cur, sell: 0, profit: 0, sellPerBox: null, profitPerBox: null }
+    if (r.line === 'Sell') v.sell += Number(r.amount ?? 0)
+    else v.profit += Number(r.amount ?? 0)
+    m.set(k, v)
+  }
+  return [...m.values()].map((v) => ({
+    ...v, sellPerBox: v.boxes > 0 ? Math.round((v.sell / v.boxes) * 100) / 100 : null, profitPerBox: v.boxes > 0 ? Math.round((v.profit / v.boxes) * 100) / 100 : null,
+  })).sort((a, b) => a.month.localeCompare(b.month) || a.currency.localeCompare(b.currency))
+}

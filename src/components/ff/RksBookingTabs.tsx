@@ -5,13 +5,15 @@ import { Button } from '../ui/Button'
 import { askText } from '../ui/askText'
 import { FieldPill, Select, TextInput } from '../ui/Field'
 import { MasterPicker } from '../masters/MasterPicker'
+import { VoyageModal, VoyageSelect, draftFromBooking, useVesselVoyages, type RouteHint, type VoyageRow } from '../masters/VoyagePick'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
 import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
+import { packageLabel } from '../../lib/packageTypes'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
@@ -20,6 +22,10 @@ import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
 import { sectorOf } from '../../lib/dsr'
 import { MailsSent, SendJobOrderButton, useBookingMails } from './JobOrderDialog'
+import { toastError } from '../ui/Toast'
+
+/** POL ETA, POL ETD and POD ETA typed on a booking whose voyage is from the vessel master: they are saved on the voyage. */
+export interface VoyageDates { polEta: string; polEtd: string; podEta: string }
 
 /**
  * RKS booking edit mode (Phase 3). The booking's details are read-only until Documentation or an Admin presses Edit; every
@@ -39,6 +45,9 @@ interface Ctx {
   msg: string
   /** Key fields with an open Booking change request: column -> requested value. */
   pending: Record<string, unknown>
+  /** Ameya 21 Dec: dates typed for a master voyage, or null when untouched. The main Save writes them to the voyage too. */
+  voyageDates: VoyageDates | null
+  setVoyageDates: (d: VoyageDates | null) => void
   startEdit: () => void
   cancel: () => void
   save: () => void
@@ -89,6 +98,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [voyageDates, setVoyageDates] = useState<VoyageDates | null>(null)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [pending, setPending] = useState<Record<string, unknown>>({})
   useEffect(() => {
@@ -117,7 +127,14 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
       if ((before ?? null) === (after ?? null)) continue
       patch[toColumn(k)] = DATE_FIELDS.has(k) && after ? after : after
     }
-    if (Object.keys(patch).length === 0) { setEditing(false); setDraft({}); return }
+    // Ameya 21 Dec: "when i press save above it should also save dates with this voyage". Dates typed for a master voyage go to
+    // the voyage with set_voyage_dates, the same call as the "Save dates to the voyage" button (every booking on it follows, logged).
+    const saveVoyageId = (val('voyageId') ?? null) as string | null
+    const day = (x: unknown) => String(x ?? '').slice(0, 10)
+    const dateChange = saveVoyageId && voyageDates
+      && (day(voyageDates.polEta) !== day(val('polEta')) || day(voyageDates.polEtd) !== day(val('polEtd')) || day(voyageDates.podEta) !== day(val('podEta')))
+      ? voyageDates : null
+    if (Object.keys(patch).length === 0 && !dateChange) { setEditing(false); setDraft({}); setVoyageDates(null); return }
     // Switching Import/Export changes which lifecycle list the booking follows: ask first. Ticks that do not exist in the other list
     // stay as history and no longer count.
     if ('booking_type' in patch && shipment.bookingType && patch.booking_type !== shipment.bookingType) {
@@ -212,18 +229,37 @@ Save these changes?`)
       }
       error = res.error
     }
+    if (error) { setBusy(false); setMsg(`Nothing was saved. ${error.message}`); return }
+    // The voyage dates go straight after the booking's change, so the save confirmation counts both writes as one Save.
+    let datesProblem = ''
+    if (dateChange && saveVoyageId) {
+      const bookingSaved = Object.keys(patch).length > 0
+      const { error: dErr } = await supabase.rpc('set_voyage_dates', { p_voyage: saveVoyageId, p_pol_eta: dateChange.polEta || null, p_pol_etd: dateChange.polEtd || null, p_pod_eta: dateChange.podEta || null })
+      if (dErr) {
+        // the confirmation shows the red "Not saved: reason" for this refused write
+        datesProblem = `${bookingSaved ? 'The booking is saved, but the' : 'The'} voyage dates were not saved: ${dErr.message}`
+      } else {
+        // bug 39: a pending voyage may only queue the change for approval, so read it back before saying Saved
+        const { data: back } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', saveVoyageId).maybeSingle()
+        if (back && !(day(back.pol_eta) === day(dateChange.polEta) && day(back.pol_etd) === day(dateChange.polEtd) && day(back.pod_eta) === day(dateChange.podEta))) {
+          datesProblem = `${bookingSaved ? 'The booking is saved, but the new voyage dates are' : 'The new voyage dates are'} not saved yet: this voyage is waiting for an Admin, so they need approval first. Ask an Admin to approve it in Approvals.`
+          toastError(`Not saved: ${datesProblem}`) // its own message, so the confirmation does not also say Saved
+        }
+      }
+    }
     setBusy(false)
-    if (error) { setMsg(`Nothing was saved. ${error.message}`); return }
     await fetchFfShipments()
-    setEditing(false)
     setDraft({})
-    setMsg('Saved.')
+    if (datesProblem) { setMsg(datesProblem); return } // stays in edit with the typed dates, so Save can be pressed again
+    setEditing(false)
+    setVoyageDates(null)
+    setMsg(dateChange ? 'Saved. The new dates are on the voyage, and every booking on it now shows them.' : 'Saved.')
   }
 
   const value: Ctx = {
-    shipment, editing, canEdit, rksClosedNote: rksCo, val, set, busy, msg, pending,
-    startEdit: () => { setDraft({}); setMsg(''); setEditing(true) },
-    cancel: () => { setEditing(false); setDraft({}); setMsg('') },
+    shipment, editing, canEdit, rksClosedNote: rksCo, val, set, busy, msg, pending, voyageDates, setVoyageDates,
+    startEdit: () => { setDraft({}); setVoyageDates(null); setMsg(''); setEditing(true) },
+    cancel: () => { setEditing(false); setDraft({}); setVoyageDates(null); setMsg('') },
     save: () => void save(),
   }
   return <EditCtx.Provider value={value}>{children}</EditCtx.Provider>
@@ -319,47 +355,37 @@ export function SelectF({ label, k, options, blank, noBlank }: { label: string; 
   )
 }
 
-interface Voyage { id: string; voyage: string | null; pol: string | null; pod: string | null; pol_eta: string | null; pol_etd: string | null; pod_eta: string | null }
-
 /** 7 Dec (Phase 6): the vessel is picked from the vessel master and the voyage from that vessel's voyages. Each voyage holds one POL and one POD
  *  with their dates, so POL ETA, POL ETD and POD ETA come from the voyage and are not typed on the booking; a change in the master reaches the
- *  booking (0232). A missing voyage is added here and is usable at once (an Admin approves it afterwards). */
+ *  booking (0232).
+ *  Ameya 20 Dec: the voyage is never typed freely. It is picked from the vessel's voyages or added in a pop-up (VoyagePick), and a vessel
+ *  added to master from here opens that pop-up next. Bookings on the same voyage share its dates ("match the dates for eta and etds"). */
 export function VesselVoyageF() {
   const c = useRksEdit()
   const vesselId = (c.val('vesselId') ?? null) as string | null
   const voyageId = (c.val('voyageId') ?? null) as string | null
-  const [voyages, setVoyages] = useState<Voyage[]>([])
-  const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState({ voyage: '', pol: '', pod: '', pol_eta: '', pol_etd: '', pod_eta: '' })
+  const vesselName = String(c.val('vesselName') ?? '')
+  const { rows: voyages, loaded, reload } = useVesselVoyages(vesselId)
+  const route: RouteHint = { pol: String(c.val('portOfLoading') ?? ''), polId: (c.val('portOfLoadingId') ?? null) as string | null, pod: String(c.val('destination') ?? ''), podId: (c.val('destinationPortId') ?? null) as string | null }
+  const [modal, setModal] = useState<{ vesselId: string; vesselName: string } | null>(null)
   const [msg, setMsg] = useState('')
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    if (!vesselId) { setVoyages([]); return }
-    let live = true
-    void supabase.from('vessel_voyages').select('id, voyage, pol, pod, pol_eta, pol_etd, pod_eta').eq('vessel_id', vesselId).order('pol_etd', { ascending: false, nullsFirst: false }).then(({ data }) => { if (live) setVoyages((data as Voyage[]) ?? []) })
-    return () => { live = false }
-  }, [vesselId, tick])
-  const pickVoyage = (v: Voyage | undefined) => c.set({ voyageId: v?.id ?? null, voyageNo: v?.voyage ?? '', polEta: v?.pol_eta ?? '', polEtd: v?.pol_etd ?? '', podEta: v?.pod_eta ?? '' } as Partial<FfShipment>)
-  const addVoyage = async () => {
-    if (!vesselId) { setMsg('Pick the vessel first.'); return }
-    if (!form.voyage.trim()) { setMsg('Voyage number is required.'); return }
-    const vals: Record<string, string> = { vessel_id: vesselId }
-    for (const [k, v] of Object.entries(form)) if (v.trim()) vals[k] = k === 'voyage' ? v.trim().toUpperCase() : v.trim()
-    const { data, error } = await supabase.rpc('rks_master_add', { p_table: 'vessel_voyages', p_values: vals })
-    if (error) { setMsg(error.message); return }
-    const v = data as Voyage & { pending?: boolean }
-    setMsg(v.pending ? 'Voyage added and picked. It is usable now and goes to an Admin for approval.' : 'Voyage added to the vessel master and picked.')
-    setAdding(false)
-    setForm({ voyage: '', pol: '', pod: '', pol_eta: '', pol_etd: '', pod_eta: '' })
-    setTick((t) => t + 1)
-    pickVoyage(v)
+  const pickVoyage = (v: VoyageRow | null) => {
+    c.set({ voyageId: v?.id ?? null, voyageNo: v?.voyage ?? '', polEta: v?.pol_eta ?? '', polEtd: v?.pol_etd ?? '', podEta: v?.pod_eta ?? '' } as Partial<FfShipment>)
+    c.setVoyageDates(null) // the picked voyage's own dates show; nothing typed is carried over
+    setMsg(v && v.bookings ? `This booking now shows the dates of voyage ${v.voyage}, the same as the other ${v.bookings} booking${v.bookings === 1 ? '' : 's'} on it.` : '')
   }
+  const openModal = (id: string | null = vesselId, name = vesselName) => { if (id) setModal({ vesselId: id, vesselName: name }) }
+  const start = draftFromBooking({
+    voyage: voyageId ? '' : String(c.val('voyageNo') ?? ''), pol: route.pol, polId: route.polId, pod: route.pod, podId: route.podId,
+    polEta: String(c.val('polEta') ?? ''), polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? ''),
+  })
   const fromMaster = !!voyageId
   // Editing the three dates on a booking that uses a master voyage changes that voyage (every booking on it follows) and is logged on the voyage and on each booking.
-  const [dateDraft, setDateDraft] = useState({ polEta: '', polEtd: '', podEta: '' })
+  // Ameya 21 Dec: the typed dates are kept on the edit (c.voyageDates), so the main Save at the top saves them to the voyage as well.
   const [dateBusy, setDateBusy] = useState(false)
-  const curDates = { polEta: String(c.val('polEta') ?? ''), polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? '') }
-  useEffect(() => { setDateDraft({ polEta: String(c.val('polEta') ?? ''), polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? '') }) }, [voyageId, c.val('polEta'), c.val('polEtd'), c.val('podEta')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const curDates = { polEta: String(c.val('polEta') ?? '').slice(0, 10), polEtd: String(c.val('polEtd') ?? '').slice(0, 10), podEta: String(c.val('podEta') ?? '').slice(0, 10) }
+  const dateDraft = c.voyageDates ?? curDates
+  const setDateDraft = (f: (d: VoyageDates) => VoyageDates) => c.setVoyageDates(f(dateDraft))
   const datesChanged = dateDraft.polEta !== curDates.polEta || dateDraft.polEtd !== curDates.polEtd || dateDraft.podEta !== curDates.podEta
   const saveDates = async () => {
     if (!voyageId) return
@@ -376,13 +402,18 @@ export function VesselVoyageF() {
     }
     setMsg('Dates saved on the voyage. Every booking on this voyage now shows them.')
     c.set({ polEta: dateDraft.polEta, polEtd: dateDraft.polEtd, podEta: dateDraft.podEta } as Partial<FfShipment>)
-    setTick((t) => t + 1)
+    c.setVoyageDates(null)
+    reload()
   }
-  const note = fromMaster ? <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA belong to the voyage in the vessel master. {c.editing ? 'Change them here and every booking on this voyage shows the new dates; the change is logged on the voyage and on each booking.' : 'Edit the booking to change them.'}</p> : null
+  const picked = voyages.find((v) => v.id === voyageId)
+  const others = picked?.bookings ? picked.bookings - 1 : 0
+  const note = fromMaster
+    ? <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA belong to the voyage in the vessel master{others > 0 ? `, and ${others} other booking${others === 1 ? '' : 's'} on it show${others === 1 ? 's' : ''} the same dates` : ''}. {c.editing ? 'Change them here and press Save at the top (or Save dates to the voyage): every booking on this voyage shows the new dates, and the change is logged on the voyage and on each booking.' : 'Edit the booking to change them.'}</p>
+    : c.editing && vesselId ? <p className="col-span-full -mt-1 text-[11px] text-muted">Pick or add the voyage so these dates are kept on the voyage and shared with every booking on it.</p> : null
   if (!c.editing) {
     return (
       <>
-        <Pend col="vessel_name"><FieldPill label="Vessel name" value={String(c.val('vesselName') ?? '')} /></Pend>
+        <Pend col="vessel_name"><FieldPill label="Vessel name" value={vesselName} /></Pend>
         <FieldPill label="Voyage" value={String(c.val('voyageNo') ?? '')} />
         <span />
         <FieldPill label="POL ETA" value={fmtDate(String(c.val('polEta') ?? ''))} />
@@ -395,25 +426,17 @@ export function VesselVoyageF() {
   return (
     <>
       <Box label="Vessel name">
-        <MasterPicker master="vessel" value={String(c.val('vesselName') ?? '')} onPick={(p) => c.set({ vesselName: p.name, vesselId: p.id, voyageId: null, voyageNo: '' } as Partial<FfShipment>)} onClear={() => c.set({ vesselName: null, vesselId: null, voyageId: null, voyageNo: '' } as unknown as Partial<FfShipment>)} />
+        <MasterPicker
+          master="vessel"
+          value={vesselName}
+          onPick={(p) => { c.set({ vesselName: p.name, vesselId: p.id, voyageId: null, voyageNo: '' } as Partial<FfShipment>); setMsg('') }}
+          onClear={() => c.set({ vesselName: null, vesselId: null, voyageId: null, voyageNo: '' } as unknown as Partial<FfShipment>)}
+          // a vessel just added to master: add its voyage next, in the same pop-up
+          onAdded={(p) => openModal(p.id, p.name)}
+        />
       </Box>
       <Box label="Voyage">
-        {/* R0: typed freely, with the vessel's known voyages as suggestions. A known voyage fills its dates; anything else is kept as typed. */}
-        <TextInput
-          list="rks-voyage-options"
-          value={String(c.val('voyageNo') ?? '')}
-          placeholder={vesselId ? (voyages.length ? 'Type or pick a voyage' : 'Type the voyage') : 'Type the voyage'}
-          onChange={(e) => {
-            const t = e.target.value
-            const hit = voyages.find((v) => (v.voyage ?? '').toLowerCase() === t.trim().toLowerCase())
-            if (hit) pickVoyage(hit)
-            else c.set({ voyageNo: t, voyageId: null } as Partial<FfShipment>)
-          }}
-        />
-        <datalist id="rks-voyage-options">
-          {voyages.map((v) => <option key={v.id} value={v.voyage ?? ''}>{v.pol || v.pod ? `${v.pol ?? '?'} → ${v.pod ?? '?'}` : ''}</option>)}
-        </datalist>
-        {vesselId && <button type="button" className="mt-1 text-[11px] text-primary underline" onClick={() => setAdding(true)}>+ Add this voyage to the vessel master</button>}
+        <VoyageSelect vesselId={vesselId} voyageId={voyageId} typed={String(c.val('voyageNo') ?? '')} route={route} rows={voyages} loaded={loaded} onPick={pickVoyage} onAdd={() => openModal()} />
       </Box>
       <span />
       {fromMaster ? (
@@ -431,18 +454,16 @@ export function VesselVoyageF() {
         </>
       )}
       {note}
-      {adding && (
-        <div className="col-span-full space-y-2 rounded-btn border border-primary/40 p-3">
-          <p className="text-[12px] font-semibold text-heading">Add a voyage to {String(c.val('vesselName') ?? 'this vessel')}</p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {([['voyage', 'Voyage no. *', 'text'], ['pol', 'POL', 'text'], ['pod', 'POD', 'text'], ['pol_eta', 'POL ETA', 'date'], ['pol_etd', 'POL ETD', 'date'], ['pod_eta', 'POD ETA', 'date']] as const).map(([k, l, t]) => (
-              <label key={k} className="block text-[11px] text-muted">{l}<TextInput className="mt-0.5" type={t} value={form[k]} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} /></label>
-            ))}
-          </div>
-          <div className="flex gap-2"><Button size="sm" onClick={() => void addVoyage()}>Add voyage</Button><Button size="sm" variant="ghost" onClick={() => { setAdding(false); setMsg('') }}>Cancel</Button></div>
-        </div>
-      )}
       {msg && <p className="col-span-full text-[11px] text-heading">{msg}</p>}
+      <VoyageModal
+        open={!!modal}
+        vesselId={modal?.vesselId ?? null}
+        vesselName={modal?.vesselName ?? ''}
+        start={start}
+        existing={modal?.vesselId === vesselId ? voyages : []}
+        onClose={() => setModal(null)}
+        onSaved={(v) => { setModal(null); reload(); pickVoyage(v); setMsg(`Voyage ${v.voyage} is saved to ${modal?.vesselName || 'the vessel'} in master data and picked.`) }}
+      />
     </>
   )
 }
@@ -457,7 +478,9 @@ export function TerminalF() {
 export function MasterF({ label, master, nameKey, idKey, error, clearOnChange }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment; /** A problem shown under the box while editing (Save refuses it too) */ error?: string; /** A field emptied when another master row is picked (the POD's terminal) */ clearOnChange?: keyof FfShipment }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
-  if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
+  // 18 Dec tidy-up (Kinetic): a package type shows its name beside the code ("PX – Pallets"); RKS keeps the code alone
+  const kl = useCompanyKind() === 'kinetic'
+  if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={kl && master === 'package_type' ? packageLabel(name) : name} /></Pend>
   return (
     <Box label={label}>
       <MasterPicker

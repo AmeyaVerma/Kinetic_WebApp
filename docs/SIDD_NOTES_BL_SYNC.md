@@ -137,3 +137,47 @@ His screenshot was from the run at 5:54 PM IST, before Fix 5 went live. 0010 was
 - Real on 0010, printed that way: both BLs say voyage IS645R, booking has IS647E; MBL port of loading is Sines (Riachos is the place
   of receipt), booking has Riachos; MBL consignee box text has our name, address, mobile and mail but no GST or PAN.
 - PUSHED 7daa891 to main, 18 Dec 2026.
+
+## Fix 7, 19 Dec (his words: "the sync should be automatic, and discrepancies should be available on the documents page beside the document in which there is a discrepancy, if there is a discrepancy, an option to solve it by showing the system where it exists should be there so the system gets smarter at matching things")
+- Automatic (src/lib/blAuto.ts): when a booking's Documents tab opens, an HBL or MBL with no read of its own, or a read by an older
+  reader (READER_VERSION = 7 in blParse.ts, saved as read._v), is read again quietly (no mail or bell), once per file per session; then,
+  when nothing disagrees and everything is confirmed, the booking's empty fields and Container info are filled (applyBlSync 'auto', one
+  fill per pair of reads, guarded in blSync.ts). Uploads are read at once as before. The server cannot read BL files, so this runs in the
+  browser of whoever opens the booking; Settings > Documents > "Check and sync all" stays for all bookings at once.
+- Beside the document (RksDocumentsTab.tsx, BlRowChecks): the HBL and MBL rows show "N discrepancies" and, under the row, that BL's
+  discrepancies and unconfirmed items (Issue.slot HBL / MBL / both, Issue.key = compared field, blSyncPlan.ts), or "Checked: nothing on
+  this HBL disagrees". The BL check card above stays as the detailed view.
+- Show where (BlShowWhere.tsx, blTeach.ts, blReader.ts teachBl/readBox/applyLayoutHints): each item that a place on the page can fix has
+  "Show where". The page is drawn; the person drags a box; the PDF's text inside it (else OCR of that box) is shown to correct; "Use this"
+  saves a new check with that value (save_bl_check_quiet) and keeps the place in bl_layout_hints (SQL 1498) for the BL's layout
+  (read._layout_key: letters of the issuer's top lines, words with digits left out; near matches allowed for OCR). Every later HBL/MBL of
+  the same layout reads those places first, on every booking (uses counted).
+- SQL 1498 (bl_layout_hints + bl_layout_hint_save/used/remove, tick rb.documents.check_bl.use) applied on live 19 Dec 07:20 IST with proof
+  (1498_proof.sql). has_tab() no longer exists on live; the tick is used instead.
+- Not done yet (next session): test the Show where dialog on a phone (touch drag) and on a scanned BL; a list of taught places with
+  Remove (bl_layout_hint_remove exists, no screen yet); container-level fields (seal/weight per container) cannot be shown yet;
+  "against the booking" items where the BL is right still need the booking edited by hand.
+- Tests: tests/booking/bl-sync.test.mjs (layout key, sameLayout, teachFieldOf, applyShown for our box, voyage, weight, freight terms).
+- PUSHED cbbac08 to main, 19 Dec 2026.
+
+## Fix 8, 19 Dec (same ask, the rest of it: automatic, solve beside the document, the reader gets smarter)
+- **Automatic in the background (BlAutoSync.tsx in Layout, blSync.ts autoSyncStale):** about 20 s after an Admin opens RKS, once a
+  session per reader version, every booking whose current HBL or MBL has no read by this reader (read._v < READER_VERSION) is read again
+  (quietly) and filled when clean (source 'auto'). One booking at a time, in that browser. The result is kept on that browser and shown in
+  Settings > Documents under Check and sync all ("Last automatic run ...: N filled, N held back", Show the list). Upload and the
+  Documents tab still read at once as before. Admin only, so staff browsers do not run OCR in the background.
+- **Use BL value (SQL 1499 bl_use_value, blSyncPlan.ts blValueFor, blSync.ts takeBlValue):** an item "HBL/MBL against the booking" where
+  the BL is right gets a button "Use BL value: X" on its row. It changes that one booking field (HBL/MBL number, vessel, voyage, POL, POD,
+  FPOD, freight terms; packages and weights only when Container info has none) or the seal of one container, logs it in bl_sync_log
+  (source use_bl, before and after). Offered only when the other BL does not say something else. Needs the BL check tick plus the
+  Shipment tick (Container tick for a seal); every booking guard still runs as the person. Proof 1499_proof.sql (rolled back, all ok),
+  applied on live 19 Dec ~07:45 IST. Undo 1499_undo.sql.
+- **Show where for containers (blTeach.ts applyContainers):** container items (HBL against MBL per container, a seal against the booking,
+  "no container number could be read") have Show where. The person boxes the container table; each container read inside replaces that
+  container's seal, type, packages and weights, new ones are added, the rest are kept. The table's place is kept for the layout
+  (field 'containers' in bl_layout_hints) like any other field.
+- **Places shown (Settings > Documents, BlLayoutHintsSection.tsx):** every place shown, per BL layout and field, with what was read there,
+  who showed it on which booking and how often used, and Remove (bl_layout_hint_remove).
+- **Phones (BlShowWhere.tsx):** zoom x1 to x4, Move (scroll with a finger) and Draw modes, page drawn at 2000 px, a cancelled touch
+  drops the box. Not tried on a real phone from here (no browser could be started in this session); needs a try on his phone.
+- Tests: tests/booking/bl-sync.test.mjs (container table shown, Use BL value offered / not offered).

@@ -11,6 +11,7 @@ import { loadReportInput } from '../../lib/soaData'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { AgentsToSettle, YearEndDialog } from './SoaExtras'
 import { profitColor, profitTone } from '../../lib/profitTone'
+import { useBackState } from '../../lib/backState'
 
 const BLUE = 'var(--acc)'
 const DONUT = [BLUE, '#2FA79B', '#F2A33A', '#B8C2D6']
@@ -34,9 +35,9 @@ export function SoaPage({ embedded }: { embedded?: boolean } = {}) {
   const thisYear = String(new Date().getFullYear())
   const [agents, setAgents] = useState<{ id: string; name: string }[]>([])
   const [agentId, setAgentId] = useState('')
-  const [month, setMonth] = useState('')
-  const [year, setYear] = useState(thisYear)
-  const [period, setPeriod] = useState<PeriodKind>('year')
+  const [month, setMonth] = useBackState('soa.month', '')
+  const [year, setYear] = useBackState('soa.year', thisYear)
+  const [period, setPeriod] = useBackState<PeriodKind>('soa.period', 'year')
   const [inp, setInp] = useState<ReportInput | null>(null)
   const [detail, setDetail] = useState(false)
   const [err, setErr] = useState('')

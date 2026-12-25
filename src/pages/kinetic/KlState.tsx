@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom'
  * - BeingBuilt: a menu item whose screen lands in a later phase of this build.
  * Both use the design tokens only, so they read in light and dark and on a phone.
  */
-export function NotSwitchedOn({ what, file }: { what: string; file?: string }) {
+export function NotSwitchedOn({ what }: { what: string; file?: string }) {
   return (
     <div className="rounded-card border border-border bg-surface px-5 py-6 text-center" data-testid="kl-not-on">
       <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-head text-text-muted">
@@ -16,7 +16,7 @@ export function NotSwitchedOn({ what, file }: { what: string; file?: string }) {
       </div>
       <p className="text-fs-section font-semibold text-text">{what} is not switched on yet</p>
       <p className="mt-1 text-fs-body text-text-muted">
-        The database part for this screen has not been added yet{file ? ` (file ${file})` : ''}. Nothing is lost; it opens here once an Admin adds it.
+        The database part for this screen has not been added yet. Nothing is lost; it opens here once an Admin adds it.
       </p>
     </div>
   )

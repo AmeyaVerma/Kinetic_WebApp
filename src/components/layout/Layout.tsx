@@ -1,21 +1,30 @@
-import { Suspense, useEffect } from 'react'
+import { SaleDuePrompt } from '../finance/SaleDuePrompt'
+import { DoCheckPrompt } from '../ff/DoCheckPrompt'
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
 import { PageLoading } from '../ui/Loading'
 import { TopProgress } from '../ui/TopProgress'
 import { StartScreen } from '../ui/StartScreen'
 import { CompanyIntro } from '../ui/CompanyIntro'
+import { MomentHost } from '../ui/Moments'
 import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
-import { Outlet, useLocation } from 'react-router-dom'
-import { NAV_ITEMS, KL_NAV, klActivePath } from './nav'
+import { Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
+import { noteLocation } from '../../lib/arrival'
+import { trackEntry } from '../../lib/backState'
+import { useBackScroll } from '../../lib/backScroll'
+import { NAV_ITEMS, KL_NAV, klActivePath, simpleInvoicingPath } from './nav'
+import { useSimpleView } from '../../lib/simpleView'
+import { simpleRedirect } from '../../lib/simplePages'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
-import { FedrexSidebar } from './FedrexSidebar'
-import { FedrexTopbar } from './FedrexTopbar'
+import { RksTopNav } from './RksTopNav'
+import { HeroSlotContext } from '../ui/heroSlot'
+import { FedrexTopNav } from './FedrexTopNav'
 import { useUiStore } from '../../store/useUiStore'
-import { applySavedTheme } from '../../lib/themePref'
+import { applySavedTheme, resyncSavedTheme } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { staffLabel } from '../../lib/rbac'
 import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
@@ -24,13 +33,29 @@ import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { OPEN_COMPANY_KEY } from '../../lib/loadingBrand'
 import { KycBanner } from './KycBanner'
+import { BlAutoSync } from './BlAutoSync'
+import { NoDuesBanner } from './NoDuesBanner'
 import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
+import { BackToTop, TopBanners, useStickyHeadShadow } from './MotionExtras'
+import { installPageWarming } from '../../lib/warmPages'
+import { fullWidthShell } from './shellPrefs'
+import { RksHeroArt } from '../rks/RksHeroArt'
+import { SeasonSky } from '../ui/Season'
+import { FedrexHeroArt } from './FedrexHeroArt'
+import { KineticHeroArt, KineticPageFlow } from '../kinetic/KineticHeroArt'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
 export function Layout() {
+  useEffect(() => installPageWarming(), []) // the menu's pages are fetched ahead, so a tap opens them at once
   const user = useCurrentUser()
-  const { pathname, state, search } = useLocation()
+  const { pathname, state, search, key } = useLocation()
+  noteLocation(pathname)
+  const navType = useNavigationType()
+  // Siddharth (21 Dec): Back or Forward opens a page exactly as it was left (view, tab, filters, sort, page and scroll).
+  // This replaces Ameya's 19 Dec rule that dropped the filters on Back. Each history step keeps its own view (lib/backState.ts).
+  const backScope = trackEntry(key, navType, pathname)
+  useBackScroll(backScope, navType)
   // full check bug 20: a page the person may not open sends them here with its address, so say why instead of a silent jump
   const bounced = (state as { noAccess?: string } | null)?.noAccess
 
@@ -41,13 +66,20 @@ export function Layout() {
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const kind = useCompanyKind()
   const rksLook = rksLookOf(kind)
-  // The RKS look (spec A13) is scoped by this attribute, so Kinetic screens keep their own look
-  useEffect(() => {
+  // The RKS look (spec A13) is scoped by this attribute, so Kinetic screens keep their own look.
+  // Set before the browser paints (useLayoutEffect), so the shell never shows one frame in the wrong colours or width.
+  useLayoutEffect(() => {
     document.documentElement.dataset.company = 'rks' // K4: both companies wear the RKS look; `kind` still decides content
     // Final decisions (Shell): RKS's own colours (blue #0A3FB4, red #EC3501, navy rail) apply to RKS alone
-    if (kind === 'rks') document.documentElement.dataset.tenant = 'rks'
+    // Fedrex (Siddharth 20 Dec): the same glass layout as RKS, in the Fedrex logo colours (styles/fedrex-glass.css)
+    if (kind === 'rks' || kind === 'fedrex' || kind === 'kinetic') document.documentElement.dataset.tenant = kind // Kinetic joined 21 Dec (kinetic-glass.css)
     else delete document.documentElement.dataset.tenant
-    return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant }
+    // Siddharth, 20 Dec: RKS and Fedrex fill the whole screen (styles/full-width.css); Kinetic keeps its centred page
+    // the phone's status bar takes the company's header colour (Android, older iPhones; newer ones read styles/screen-edges.css)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', kind === 'kinetic' ? '#0B5A58' : kind === 'fedrex' ? '#7A241D' : '#0A2A78')
+    if (fullWidthShell(kind)) document.documentElement.dataset.shell = 'full'
+    else delete document.documentElement.dataset.shell
+    return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant; delete document.documentElement.dataset.shell }
   }, [kind])
   const companyId = useAuthStore((s) => s.activeCompanyId)
   useEffect(() => { if (user && kind !== 'fedrex') void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
@@ -81,8 +113,49 @@ export function Layout() {
   useEffect(() => {
     if (!userId) return
     applySavedTheme(userId, (m) => { if (m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
+    // 20 Dec (Ameya): the choice made anywhere is this account's choice everywhere, so a tab shown again picks up a switch made elsewhere
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') return
+      resyncSavedTheme(userId, useUiStore.getState().themeMode, (m) => useUiStore.getState().setThemeMode(m, false))
+    }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
   }, [userId])
 
+  // RKS glass design (Ameya, 20 Dec): the page title row and Home's figures sit in the gradient hero under the top bar.
+  // The bar is see-through over the hero and takes its own glass once the page scrolls.
+  const glass = kind === 'rks' || kind === 'fedrex' || kind === 'kinetic' // Siddharth 21 Dec: Kinetic gets the RKS glass shell too
+  const [heroEl, setHeroEl] = useState<HTMLElement | null>(null)
+  const [stuck, setStuck] = useState(false)
+  // the hero runs up under the bar, by the bar's own height (one row on a computer, two on a phone with the search row)
+  const [barEl, setBarEl] = useState<HTMLDivElement | null>(null)
+  const [barH, setBarH] = useState(56)
+  useEffect(() => {
+    if (!barEl || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setBarH(Math.round(barEl.getBoundingClientRect().height) || 56))
+    ro.observe(barEl)
+    return () => ro.disconnect()
+  }, [barEl])
+  // the bar's height for pop-ups that open under it on a phone (glass.css, fedrex-glass.css): logo row, menu row and search row
+  useLayoutEffect(() => {
+    if (!glass) return
+    document.documentElement.style.setProperty('--rks-bar-h', `${barH}px`)
+    return () => { document.documentElement.style.removeProperty('--rks-bar-h') }
+  }, [glass, barH])
+  useEffect(() => {
+    if (!glass) return
+    const on = () => setStuck(window.scrollY > 8)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [glass])
+
+  // Motion 65 (RKS): sticky table headers get a soft shadow once their box is scrolled
+  useStickyHeadShadow()
+
+  // simple view (22 Dec, lib/simplePages.ts): an old link to a staff page opens the nearest page the person keeps
+  const simple = useSimpleView()
+  const elsewhere = simple ? simpleRedirect(pathname, simpleInvoicingPath()) : null
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const maint = useMaintenance(true)
@@ -90,23 +163,40 @@ export function Layout() {
   // RKS maintenance mode: everyone except Admins sees the planned-upgrade page; Admins keep working with a banner
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />
   return (
-    <div className="flex min-h-screen bg-bg font-sans text-text">
+    <div className={`flex min-h-screen bg-bg font-sans text-text ${glass ? 'rks-app' : ''}`}>
+      {kind === 'kinetic' && <KineticPageFlow />}
       <UnreachableOverlay />
       <TopProgress />
+      {/* Motion 72, 73 (RKS): sign-out warning and connection banner; 64: Back to top */}
+      {(rksLook || kind === 'fedrex') && <TopBanners />}
+      {(rksLook || kind === 'fedrex') && <BackToTop />}
       <StartScreen />
       <CompanyIntro />
-      {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar />}
+      <MomentHost />
+      <SaleDuePrompt />
+      <DoCheckPrompt />
+      {/* Ameya (21 Dec): RKS and Fedrex have no side menu at any width; the menu is in the top bar. Kinetic keeps its side menu. */}
+      {!glass && <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
-        {user && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
+        {user && glass && <div className="edge-top" aria-hidden="true" />}
+        {user && glass && <div ref={setBarEl} className={`rks-topnav-wrap print:hidden ${stuck ? 'is-stuck' : ''}`}>{kind === 'fedrex' ? <FedrexTopNav /> : <RksTopNav />}</div>}
+        {glass && user && <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}>{kind === 'rks' && <RksHeroArt />}{kind === 'fedrex' && <FedrexHeroArt />}{kind === 'kinetic' && <KineticHeroArt />}<SeasonSky lightsAt={barH - 4} /><div ref={setHeroEl} className="rks-hero-slot" /></section>}
+        {user && !glass && <RksTopbar user={user} />}
         {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {rksLook && !previewAs && <KycBanner />}
+        {!previewAs && <BlAutoSync />}
+        {rksLook && !previewAs && !simple && <NoDuesBanner />}
         {previewAs && (
           <div className="flex flex-wrap items-center justify-center gap-3 bg-chip-customs-bg px-4 py-2 text-fs-table font-semibold text-chip-customs-fg" data-testid="preview-banner">
             Previewing as {previewAs.name} ({staffLabel(previewAs.role, rksLook)}). View only. This shows the menus and sections they get, exactly as ticked. Nothing can be saved while you preview.
             <button className="rounded-btn border border-current px-2 py-0.5 hover:bg-surface" onClick={() => setPreviewAs(null)}>Exit preview</button>
           </div>
         )}
-        <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 lg:p-page">
+        <HeroSlotContext.Provider value={glass ? heroEl : null}>
+        {/* RKS and Fedrex: no width cap, side padding from full-width.css (Siddharth, 20 Dec). Kinetic: the old centred 1480 px page */}
+        <main className={fullWidthShell(kind)
+          ? `app-main w-full min-w-0 flex-1 ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6 lg:py-page'}`
+          : `mx-auto w-full max-w-[1480px] flex-1 px-4 lg:p-page ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6'}`}>
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
             {bounced && bounced !== pathname && (
               <div role="status" className="mb-4 rounded-card border border-border bg-surface-head px-3 py-2 text-fs-body text-text-muted" data-testid="no-access-note">
@@ -114,13 +204,16 @@ export function Layout() {
               </div>
             )}
             <div key={pathname} className="page-in">
-              <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
+              <Suspense fallback={<PageLoading />}>{elsewhere ? <Navigate to={elsewhere} replace /> : <Outlet />}</Suspense>
             </div>
             <UndoBar />
             <AskTextHost />
-            {rksLook && <><ReportProblemHost /><ReportProblemButton /></>}
+            {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
+            {/* RKS (Ameya, 21 Dec): the floating button covered cards; Report a problem stays in the profile menu */}
+            {(rksLook || kind === 'fedrex') && <>{kind === 'fedrex' && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemButton /></>}<ReportProblemHost /></>}
           </ErrorBoundary>
         </main>
+        </HeroSlotContext.Provider>
       </div>
     </div>
   )

@@ -1,3 +1,4 @@
+import { UomSelect } from './UomSelect'
 import { useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -25,13 +26,13 @@ const SIDE_VALUES = (side: Side) => (side === 'Sales' ? ['Sales', 'Sales and Pur
 /**
  * "Add to Master" from an invoice line (14 Dec): who may add a new Invoice Items master entry without leaving the invoice.
  * The same rule the database uses (RLS on invoice_items: master.invoice_items.use, or Admin), so the option is hidden from anyone it would refuse.
- * RKS only (Ameya, 14 Dec): the option is hidden while Kinetic or Fedrex is the open company, even for an Admin.
+ * RKS only (Ameya, 14 Dec); Kinetic too from 21 Dec (Siddharth: "make Kinetic match RKS ... add to master"). Hidden at Fedrex.
  */
 function useCanAddInvoiceItem(): boolean {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
-  const isRks = useCompanyKind() === 'rks'
+  const isRks = useCompanyKind() !== 'fedrex'
   return isRks && ((viewAs ?? user?.role) === 'admin' || access.can('master.invoice_items.use'))
 }
 
@@ -117,7 +118,7 @@ function AddItemForm({ typed, side, onSaved, onPending, onCancel }: { typed: str
             {['Sales', 'Purchase', 'Sales and Purchase'].map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         </label>
-        <label className="block text-[11px] text-muted">Default UOM<input className={box} value={uom} onChange={(e) => setUom(e.target.value)} /></label>
+        <label className="block text-[11px] text-muted">Default UOM<UomSelect className="mt-0.5 w-full !px-2.5 !py-1.5 text-sm" value={uom} onChange={setUom} /></label>
         <label className="block text-[11px] text-muted">Default currency
           <select className={box} value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="INR">INR</option><option value="USD">USD</option>

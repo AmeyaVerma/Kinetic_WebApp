@@ -62,7 +62,7 @@ export function rksLookOn(companyId?: string | null): boolean {
 }
 
 /** Modules that exist only for Kinetic (NVOCC carrier work, containers, HR, agents). RKS never shows or opens them. */
-export const KINETIC_ONLY_PATHS = ['/free-days', '/documents', '/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers', '/fleet', '/dnd', '/bl', '/do', '/agreements']
+export const KINETIC_ONLY_PATHS = ['/free-days', '/documents', '/nvocc', '/mnr', '/portal/agent', '/requests', '/master/containers', '/fleet', '/dnd', '/bl', '/do', '/agreements']
 /** Pages RKS no longer has (K8: Quotations is gone from the sidebar and its route). Kinetic keeps them. */
 export const KINETIC_ONLY_EXACT = ['/freight/quotations', '/bookings']
 

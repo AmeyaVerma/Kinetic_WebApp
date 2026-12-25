@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Loading } from '../../components/ui/Loading'
 import { AttachFiles, FileLinks } from '../../components/portalShell/PortalRequests'
@@ -24,7 +25,8 @@ interface StaffMessage { id: string; from_portal: boolean; internal: boolean; au
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 const NOT_ON = 'Portal requests are not switched on yet (SQL 1203).'
 
-export function PortalRequestsPage() {
+/** title: RKS opens this from Inbox on the menu, so its page says Inbox too (Siddharth, 23 Dec); elsewhere the menu says Portal requests. */
+export function PortalRequestsPage({ title = 'Portal requests' }: { title?: string }) {
   const [threads, setThreads] = useState<StaffThread[] | null>(null)
   const [status, setStatus] = useState<'Open' | 'Closed'>('Open')
   const [asking, setAsking] = useState(false)
@@ -41,13 +43,15 @@ export function PortalRequestsPage() {
   const current = threads?.find((t) => t.id === openId) ?? null
   return (
     <div className="space-y-5">
-      <PageHeader title="Portal requests" subtitle="Questions customers and agents sent from the portals. Internal notes never reach them."
+      <PageHeader title={title} subtitle="Questions customers and agents sent from the portals. Internal notes never reach them."
         actions={<div className="flex gap-1">{(['Open', 'Closed'] as const).map((s) => (
-          <Button key={s} variant={!asking && status === s ? 'primary' : 'secondary'} onClick={() => { setAsking(false); setStatus(s); setOpenId(null) }}>{s}</Button>
-        ))}<Button variant={asking ? 'primary' : 'secondary'} onClick={() => setAsking(true)}>Documents asked</Button></div>} />
+          <Button key={s} variant={!asking && status === s ? 'primary' : 'secondary'} aria-pressed={!asking && status === s} onClick={() => { setAsking(false); setStatus(s); setOpenId(null) }}>{s}</Button>
+        ))}<Button variant={asking ? 'primary' : 'secondary'} aria-pressed={asking} onClick={() => setAsking(true)}>Documents asked</Button></div>} />
       {err && <p className="text-fs-body text-danger" role="alert">{err}</p>}
       {asking ? <StaffDocAsks onOpenThread={(id, closed) => { setAsking(false); setStatus(closed ? 'Closed' : 'Open'); setOpenId(id) }} />
-        : !threads ? <Loading /> : (
+        : !threads ? <Loading /> : !threads.length ? (
+        <Card><EmptyState art="tray" title={`No ${status.toLowerCase()} requests`} hint={status === 'Open' ? 'New questions from customers and agents will appear here.' : undefined} /></Card>
+      ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <Card className="overflow-hidden">
             {threads.length === 0 ? <p className="px-5 py-8 text-center text-fs-body text-text-muted">No {status.toLowerCase()} requests.</p> : (
@@ -63,7 +67,8 @@ export function PortalRequestsPage() {
               </ul>
             )}
           </Card>
-          {current ? <StaffThreadView thread={current} onChanged={() => void load()} /> : <Card className="p-5 text-fs-body text-text-muted">Pick a request.</Card>}
+          {/* RKS animation 48: the opened request slides in from the right, each time another one is opened */}
+          {current ? <div key={current.id} className="m-slide-r min-w-0"><StaffThreadView thread={current} onChanged={() => void load()} /></div> : <Card className="p-5 text-fs-body text-text-muted">Pick a request.</Card>}
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
@@ -10,6 +10,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import type { EmptyDepotRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToEmptyDepot(row: any): EmptyDepotRecord {
@@ -57,9 +58,9 @@ export function EmptyDepotDetailPage() {
   if (loading || !depot) {
     return (
       <div className="space-y-5">
-        <Link to="/master/containers/empty-depots" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/containers/empty-depots" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Empty Depots
-        </Link>
+        </BackLink>
         <Card className="flex h-40 items-center justify-center">
           <div className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Empty depot not found.'}</div>
         </Card>
@@ -70,9 +71,9 @@ export function EmptyDepotDetailPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master/containers/empty-depots" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/containers/empty-depots" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Empty Depots
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">{depot.name}</h1>
         {!isAdmin && (
           <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit depot details.</p>

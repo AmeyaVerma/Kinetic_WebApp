@@ -82,6 +82,13 @@ textarea.bk-input { height: auto; padding: 8px 10px; }
 .bk-stage-done .bk-stage-bar { background: var(--bk-accent); }
 .bk-stage-now { color: var(--bk-text); font-weight: 600; }
 .bk-stage-now .bk-stage-dot { border-color: var(--bk-accent); }
+/* mobile pass 20 Dec: on a phone the strip stays one line: dots and bars, with only the current stage named */
+@media (max-width: 639px) {
+  html[data-company='rks'] main .bk-stage > li { flex-wrap: nowrap; gap: 4px; }
+  .bk-stage-step:not(.bk-stage-now) > span:nth-child(2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .bk-stage-now { flex: 1.6; }
+  .bk-stage-bar { margin: 0 4px; }
+}
 
 .bk-role { display: inline-flex; align-items: center; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; background: var(--bk-head); color: var(--bk-text-2); border: 1px solid var(--bk-border); white-space: nowrap; }
 .bk-role-admin { background: var(--chip-customs-bg, var(--was, var(--bk-head))); color: var(--chip-customs-fg, var(--bk-warning)); border-color: transparent; }
@@ -115,3 +122,58 @@ textarea.bk-input { height: auto; padding: 8px 10px; }
 button.bk-step-open { background: none; cursor: pointer; padding: 0; }
 button.bk-step-open:hover:not(:disabled) { border-color: var(--bk-accent); background: var(--bk-tint); }
 button.bk-step-open:disabled { cursor: not-allowed; opacity: .5; }
+
+/* RKS MNR list and reports (mnrUi.tsx, Ameya 19 Dec): its own table rules, roomier rows, lined up with the card's 20 px padding.
+   Written with :where() so a colour or weight class on a cell (the pastel stage tints, the red / amber / green days) still wins. */
+:where(.mnr-table) { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+:where(.mnr-table) th { background: var(--bk-head); color: var(--bk-muted); font-weight: 600; font-size: 11px; letter-spacing: 0.02em; text-transform: uppercase; text-align: left; padding: 0 14px; height: 38px; border-bottom: 1px solid var(--bk-border); white-space: nowrap; }
+:where(.mnr-table) td { padding: 8px 14px; height: 56px; border-bottom: 1px solid var(--bk-row); color: var(--bk-text); vertical-align: middle; }
+:where(.mnr-table) tr:last-child td { border-bottom: none; }
+:where(.mnr-table) th:first-child, :where(.mnr-table) td:first-child { padding-left: 20px; }
+:where(.mnr-table) th:last-child, :where(.mnr-table) td:last-child { padding-right: 20px; }
+:where(.mnr-table) tbody tr { transition: background-color 120ms; }
+:where(.mnr-table) tbody tr[tabindex]:hover { background: var(--bk-head); }
+:where(.mnr-table) tbody tr[tabindex]:focus-visible { outline: 2px solid var(--bk-accent); outline-offset: -2px; }
+:where(.mnr-table) .mnr-sub td { height: 44px; font-weight: 600; border-top: 1px solid var(--bk-border); }
+
+/* RKS container dates on the MNR booking page (19 Dec). Quiet date slots, sticky head (with Apply to all), sticky container column. */
+.cd-scroll { overflow: auto; max-height: min(72vh, 760px); }
+:where(.cd-table) { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+:where(.cd-table) thead { position: sticky; top: 0; z-index: 3; }
+:where(.cd-table) th { background: var(--bk-head); color: var(--bk-muted); font-weight: 600; font-size: 11px; letter-spacing: 0.03em; text-transform: uppercase; text-align: left; vertical-align: top; padding: 12px 16px 10px; border-bottom: 1px solid var(--bk-border); white-space: nowrap; }
+:where(.cd-table) td { padding: 12px 16px; border-bottom: 1px solid var(--bk-row); color: var(--bk-text); vertical-align: middle; background: var(--bk-surface); }
+:where(.cd-table) tbody tr:last-child td { border-bottom: none; }
+:where(.cd-table) tbody tr:hover td { background: color-mix(in srgb, var(--bk-head) 45%, var(--bk-surface)); }
+:where(.cd-table) th:first-child, :where(.cd-table) td:first-child { padding-left: 20px; }
+:where(.cd-table) th:last-child, :where(.cd-table) td:last-child { padding-right: 20px; }
+:where(.cd-table) .cd-first { position: sticky; left: 0; z-index: 1; min-width: 15.5rem; box-shadow: inset -1px 0 0 var(--bk-row); }
+:where(.cd-table) th.cd-first { z-index: 2; }
+@media (max-width: 640px) { :where(.cd-table) .cd-first { position: static; min-width: 13rem; box-shadow: none; } }
+:where(.cd-table) .cd-apply td { background: color-mix(in srgb, var(--bk-accent) 6%, var(--bk-surface)); border-bottom: 1px solid var(--bk-border); padding-top: 10px; padding-bottom: 10px; }
+
+.cd-date-wrap { width: 8.75rem; margin-left: -10px; }
+.cd-date { height: 32px; border: 1px solid transparent; border-radius: 6px; background: transparent; padding-left: 10px; font-size: 12.5px; color: var(--bk-text); font-variant-numeric: tabular-nums; transition: border-color 120ms, background-color 120ms, box-shadow 120ms; }
+.cd-date:placeholder-shown { background: var(--bk-head); }
+.cd-date::placeholder { color: transparent; }
+.cd-date:hover:not(:disabled) { border-color: var(--bk-border); }
+.cd-date:focus { outline: none; background: var(--bk-surface); border-color: var(--bk-accent); box-shadow: 0 0 0 1px var(--bk-accent); }
+.cd-date:focus::placeholder { color: var(--bk-muted); }
+.cd-date[aria-invalid] { border-color: var(--bk-danger); }
+.cd-date:disabled { cursor: progress; }
+.cd-date-wrap button { opacity: 0; transition: opacity 120ms; }
+.cd-date-wrap:has(.cd-date:placeholder-shown) button { opacity: 0.45; }
+.cd-date-wrap:hover button, .cd-date-wrap:focus-within button { opacity: 1; }
+.cd-apply .cd-date { background: var(--bk-surface); border-color: var(--bk-border); }
+.cd-apply .cd-date-wrap button { opacity: 0.7; }
+
+.cd-no { height: 30px; width: 8.75rem; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: 13px; font-weight: 600; color: var(--bk-text); text-transform: uppercase; transition: border-color 120ms, box-shadow 120ms; }
+.cd-no::placeholder { font-weight: 400; text-transform: none; color: var(--bk-muted); }
+.cd-no:hover:not(:disabled) { border-color: var(--bk-border); }
+.cd-no:focus { outline: none; background: var(--bk-surface); border-color: var(--bk-accent); box-shadow: 0 0 0 1px var(--bk-accent); }
+.cd-foot { background: color-mix(in srgb, var(--bk-head) 50%, var(--bk-surface)); }
+
+/* Siddharth, 23 Dec: Lifecycle's round ticks stay round on a phone; the space around them still takes the press */
+@media (max-width: 767px) {
+  html body button:is(.bk-step-open, .bk-step-done) { position: relative; height: 20px !important; width: 20px !important; min-height: 0 !important; min-width: 0 !important; }
+  html body button:is(.bk-step-open, .bk-step-done)::after { content: ''; position: absolute; inset: -12px; }
+}

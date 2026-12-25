@@ -27,7 +27,7 @@ import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
-import { useFfKind, useRksLook } from '../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../lib/company'
 import { OpsBookings } from '../components/ops/OpsBookings'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
@@ -45,16 +45,24 @@ import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
 import { profitTone } from '../lib/profitTone'
+import { useBackState } from '../lib/backState'
+import { SimpleBookings } from '../components/ops/SimpleBookings'
+import { useSimpleBookings } from '../lib/simpleView'
 
 const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold'], ['dsr', 'DSR']] as const
 
 /** T2: the RKS company gets the redesigned list (04 Bookings); Kinetic keeps this page. */
 export function FreightPage() {
-  return useRksLook() ? <OpsBookings /> : <LegacyFreightPage /> // P0 + K19: Kinetic's KLF runs on the RKS list (one code path)
+  const rksList = useRksLook()
+  const simple = useSimpleBookings()
+  // Siddharth, 22 Dec: the MD's Bookings is one list with a Rates button (lib/simpleView.ts)
+  if (simple) return <SimpleBookings />
+  return rksList ? <OpsBookings /> : <LegacyFreightPage /> // P0 + K19: Kinetic's KLF runs on the RKS list (one code path)
 }
 
 function LegacyFreightPage() {
   const kind = useFfKind()
+  const klCo = useCompanyKind() === 'kinetic'
   // 1240: GP, P&L and margin are Admin only
   const seesProfit = useIsAdminView()
   const navigate = useNavigate()
@@ -83,15 +91,15 @@ function LegacyFreightPage() {
   const asRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (asRole ?? me?.role) === 'admin'
   const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
-  const [stageFilter, setStageFilter] = useState('')
+  const [stageFilter, setStageFilter] = useBackState('ff-legacy.stageFilter', '')
   const access = useAccess()
   const atRisk = useAtRisk()
-  const [riskOnly, setRiskOnly] = useState(false)
+  const [riskOnly, setRiskOnly] = useBackState('ff-legacy.riskOnly', false)
   const canEditRows = access.can('rb.shipment.use')
   const canHoldRows = access.can('rb.hold.use')
   // Part E: /freight?view=dsr opens on the DSR chip (the party page's Customer sheet button links here)
-  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>(() => params.get('view') === 'dsr' ? 'dsr' : 'all')
-  const [showFilters, setShowFilters] = useState(false)
+  const [chip, setChip] = useBackState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>('ff-legacy.chip', () => params.get('view') === 'dsr' ? 'dsr' : 'all')
+  const [showFilters, setShowFilters] = useBackState('ff-legacy.showFilters', false)
   const RKS_COLS = [{ key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Route' }, { key: 'containers', label: 'Containers' }, { key: 'stage', label: 'Status' }, { key: 'etd', label: 'ETD' }, { key: 'remark', label: 'Remark' }]
   const allCols = RKS_COLS.map((c) => c.key)
   const [cols, setCols] = useSavedColumns('rks-bookings-v3', allCols, allCols)
@@ -287,6 +295,8 @@ function LegacyFreightPage() {
         </div>
         {kind === 'rks' && (
           <ul className="divide-y divide-line md:hidden">
+            {/* sweep 35 (L22): the phone list says why it is empty, like the table */}
+            {rksRows.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">{klCo ? 'No freight jobs here. Change the chip, or make a new freight job.' : 'No bookings here. Change the chip, or make a new booking.'}</li>}
             {rksRows.map((f) => (
               <li key={f.id}>
                 <button type="button" onClick={() => navigate(`/freight/${f.id}`)} className="block w-full px-4 py-3 text-left active:bg-surface-2">
@@ -317,7 +327,7 @@ function LegacyFreightPage() {
               rows={rksRows}
               rowKey={(f) => f.id}
               onRowClick={(f) => navigate(`/freight/${f.id}`)}
-              empty={{ title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
+              empty={klCo ? { title: 'No freight jobs here', hint: 'Change the chip, or make a new freight job (KLF).' } : { title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
               columns={[
                 { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}{atRisk.has(f.dbId ?? '') && <span className="ml-2"><AtRiskBadge reasons={atRisk.get(f.dbId ?? '')} /></span>}</span> },
                 ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),

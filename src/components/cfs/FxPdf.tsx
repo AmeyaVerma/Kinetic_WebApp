@@ -1,0 +1,74 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Download, FileDown } from 'lucide-react'
+import { Button } from '../ui/Button'
+import { useConfig, usePartners, useRows } from '../../lib/cfs/core'
+import { fedrexCompany, type FedrexCompany, type FxPartner } from '../../lib/cfs/fedrexDoc'
+import type { RksDoc } from '../../lib/pdf/templates/RksDocument'
+import type { RksReceipt } from '../../lib/pdf/templates/RksReceiptDocument'
+
+/** Company details for Fedrex documents: Settings (cfs_config, cfs_private) and the Fedrex logo from the app's own files. */
+export function useFedrexCompany(): { co: FedrexCompany; partner: (code: string | null | undefined) => FxPartner | undefined; loading: boolean } {
+  const cfg = useConfig()
+  const priv = useRows<{ key: string; value: string | null }>('cfs_private')
+  const partners = usePartners()
+  const co = useMemo(() => fedrexCompany(cfg.map, Object.fromEntries(priv.rows.map((x) => [x.key, x.value ?? ''])), `${window.location.origin}/brand/fedrex.png`), [cfg.map, priv.rows])
+  const partner = (code: string | null | undefined) => partners.rows.find((p) => p.code === code)
+  return { co, partner, loading: cfg.loading || partners.loading }
+}
+
+const stem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
+
+/** Renders an RKS-design document (or receipt) to a PDF blob in the browser, Inter when the fonts are deployed. */
+export async function fedrexPdf(d: RksDoc | { receipt: RksReceipt }): Promise<Blob> {
+  const { loadInvoiceFonts } = await import('../../lib/pdf/templates/InvoiceDocument')
+  const fonts = await loadInvoiceFonts()
+  if ('receipt' in d) return (await import('../../lib/pdf/templates/RksReceiptDocument')).rksReceiptBlob(d.receipt, fonts)
+  return (await import('../../lib/pdf/templates/RksDocument')).rksPdfBlob(d, fonts)
+}
+
+/** View (new tab) and Download for one Fedrex document. `make` builds the document from saved figures when pressed. */
+export function FxPdfButtons({ make, name, compact = false, label = 'PDF' }: { make: () => Promise<RksDoc | { receipt: RksReceipt }> | RksDoc | { receipt: RksReceipt }; name: string; compact?: boolean; label?: string }) {
+  const [busy, setBusy] = useState<'view' | 'download' | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const run = async (how: 'view' | 'download') => {
+    setBusy(how); setErr(null)
+    // a tab opened before the await keeps the browser from blocking it
+    const win = how === 'view' ? window.open('', '_blank') : null
+    try {
+      const blob = await fedrexPdf(await make())
+      const url = URL.createObjectURL(blob)
+      if (win) win.location.href = url
+      else { const a = document.createElement('a'); a.href = url; a.download = `${stem(name)}.pdf`; a.click() }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (e) { win?.close(); setErr(e instanceof Error ? e.message : 'The PDF could not be made.') } finally { setBusy(null) }
+  }
+  if (compact) return (
+    <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="text-[12.5px] font-semibold text-accent hover:underline disabled:opacity-50" disabled={!!busy} onClick={() => run('view')}>{busy === 'view' ? '…' : label}</button>
+      <button type="button" aria-label={`Download ${name}`} className="text-mut hover:text-txt disabled:opacity-50" disabled={!!busy} onClick={() => run('download')}><Download size={14} /></button>
+      {err && <span className="text-[12px] text-red-600">{err}</span>}
+    </span>
+  )
+  return (
+    <>
+      <Button variant="secondary" onClick={() => run('view')} disabled={!!busy}><FileDown size={15} className="mr-1" />{busy === 'view' ? 'Making…' : `View ${label}`}</Button>
+      <Button variant="secondary" onClick={() => run('download')} disabled={!!busy}><Download size={15} className="mr-1" />{busy === 'download' ? 'Making…' : 'Download'}</Button>
+      {err && <span className="self-center text-[12.5px] text-red-600">{err}</span>}
+    </>
+  )
+}
+
+/** The document drawn inside the page (RKS shows the invoice as it prints). Re-made when `doc` changes. */
+export function FxPdfPreview({ doc, height = 1000 }: { doc: RksDoc | null; height?: number }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    if (!doc) return
+    let live = true; let made: string | null = null
+    fedrexPdf(doc).then((b) => { if (!live) return; made = URL.createObjectURL(b); setUrl(made) }).catch((e) => live && setErr(e instanceof Error ? e.message : 'The preview could not be made.'))
+    return () => { live = false; if (made) URL.revokeObjectURL(made) }
+  }, [doc])
+  if (err) return <p className="p-4 text-[13px] text-red-600">{err}</p>
+  if (!url) return <p className="p-4 text-[13px] text-mut">Making the document…</p>
+  return <iframe title="Document preview" src={`${url}#toolbar=0&navpanes=0&view=FitH`} className="keep-width w-full rounded-[10px] border border-line bg-white" style={{ height }} />
+}

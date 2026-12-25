@@ -3,13 +3,15 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { BookOpen, ChevronLeft, ChevronRight, Image as ImageIcon, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Card } from '../components/ui/Card'
-import { HELP_GROUPS, HELP_TOPICS, helpTopic, isWritten } from '../lib/helpTopics'
+import { HELP_GROUPS, helpTopic, helpTopicsFor, isWritten } from '../lib/helpTopics'
+import { useCompanyKind } from '../lib/company'
 
 /** N2: Help, the list of tutorials. */
 export function HelpPage() {
   const [q, setQ] = useState('')
   const needle = q.trim().toLowerCase()
-  const shown = useMemo(() => HELP_TOPICS.filter((t) => !needle || `${t.title} ${t.summary} ${t.steps.map((s) => s.title).join(' ')}`.toLowerCase().includes(needle)), [needle])
+  const kind = useCompanyKind()
+  const shown = useMemo(() => helpTopicsFor(kind).filter((t) => !needle || `${t.title} ${t.summary} ${t.steps.map((s) => s.title).join(' ')}`.toLowerCase().includes(needle)), [needle, kind])
   return (
     <div className="max-w-5xl">
       <PageHeader title="Help" subtitle="Short tutorials on how to do things in the app, step by step." />
@@ -52,11 +54,13 @@ export function HelpPage() {
 /** N2: one tutorial. Contents on the left (desktop), numbered steps with room for a picture, previous and next at the foot. */
 export function HelpTopicPage() {
   const { slug } = useParams()
-  const t = helpTopic(slug)
+  const kind = useCompanyKind()
+  const t = helpTopic(slug, kind)
   if (!t) return <Navigate to="/help" replace />
-  const i = HELP_TOPICS.indexOf(t)
-  const prev = HELP_TOPICS[i - 1]
-  const next = HELP_TOPICS[i + 1]
+  const list = helpTopicsFor(kind)
+  const i = list.indexOf(t)
+  const prev = list[i - 1]
+  const next = list[i + 1]
   const stepId = (n: number) => `step-${n + 1}`
   return (
     <div className="max-w-5xl">

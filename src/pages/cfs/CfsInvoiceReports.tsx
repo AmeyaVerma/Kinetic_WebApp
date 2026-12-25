@@ -1,0 +1,57 @@
+import { useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
+import { Chip, ExportBar, Pills, Table, Td, Tr } from '../../components/cfs/ui'
+import type { Inv, Note_ } from './CfsBilling'
+import { useBackState } from '../../lib/backState'
+
+interface Rc { id: string; invoice_id: string; received_on: string; mode: string; reference: string | null; amount: number; tds_amount: number; advice_path: string | null; voided_at: string | null; created_by_name: string | null }
+type View = 'status' | 'outstanding' | 'received' | 'tds_pending' | 'tds' | 'none'
+const VIEWS: { key: View; label: string }[] = [
+  { key: 'status', label: 'Invoice status' }, { key: 'outstanding', label: 'Outstanding payments' }, { key: 'received', label: 'Payments received' },
+  { key: 'tds_pending', label: 'TDS declaration pending' }, { key: 'tds', label: 'With / without TDS' }, { key: 'none', label: 'No payment received' },
+]
+
+/** The six RKS invoice reports (RksInvoiceReports) for Fedrex: same views, from Fedrex invoices, approved notes and receipts. */
+export function FxInvoiceReports({ invs, notes }: { invs: Inv[]; notes: Note_[] }) {
+  const nav = useNavigate()
+  const rc = useRows<Rc>('cfs_receipts', { order: 'received_on', limit: 10000 })
+  const [view, setView] = useBackState<View>('fx-inv-reports.view', 'status')
+  const [from, setFrom] = useBackState('fx-inv-reports.from', ''); const [to, setTo] = useBackState('fx-inv-reports.to', '')
+  const live = rc.rows.filter((r) => !r.voided_at)
+  const credit = (id: string) => notes.filter((n) => n.invoice_id === id && n.status === 'approved').reduce((s, n) => s + (n.kind === 'credit' ? 1 : -1) * ((n.total ?? 0) > 0 ? Number(n.total) : n.amount + n.gst), 0)
+  const due = (i: Inv) => (i.status !== 'issued' ? 0 : Math.max(0, i.total - i.paid_amount - credit(i.id)))
+  const inRange = (d: string) => (!from || d >= from) && (!to || d <= to)
+  const issued = invs.filter((i) => i.status === 'issued' && inRange(i.invoice_date))
+  const tdsOf = (id: string) => live.filter((r) => r.invoice_id === id).reduce((s, r) => s + Number(r.tds_amount), 0)
+  const stateOf = (i: Inv) => i.status === 'cancelled' ? 'Cancelled' : i.status === 'draft' ? 'Proforma' : due(i) < 0.5 ? 'Paid' : i.paid_amount > 0 ? 'Part paid' : 'Unpaid'
+  const no = (id: string) => invs.find((i) => i.id === id)
+
+  const data = useMemo(() => {
+    const age = (i: Inv) => daysBetween(i.invoice_date, todayIso()) ?? 0
+    switch (view) {
+      case 'status': return { head: ['Invoice', 'Date', 'CFS', 'Customer', 'Total', 'Received', 'Due', 'Status'], rows: invs.filter((i) => inRange(i.invoice_date)).map((i) => ({ id: i.id, cells: [i.invoice_no, fmtDate(i.invoice_date), i.partner_code, i.customer_name, inr(i.total), inr(i.paid_amount), inr(due(i)), stateOf(i)] })) }
+      case 'outstanding': return { head: ['Invoice', 'Date', 'Customer', 'Due date', 'Days', 'Total', 'Due'], rows: issued.filter((i) => due(i) >= 0.5).sort((a, b) => age(b) - age(a)).map((i) => ({ id: i.id, cells: [i.invoice_no, fmtDate(i.invoice_date), i.customer_name, fmtDate(i.due_date ?? null), String(age(i)), inr(i.total), inr(due(i))] })) }
+      case 'received': return { head: ['Date', 'Invoice', 'Customer', 'Mode', 'UTR / cheque', 'Amount', 'TDS'], rows: live.filter((r) => inRange(r.received_on)).map((r) => ({ id: r.invoice_id, cells: [fmtDate(r.received_on), no(r.invoice_id)?.invoice_no ?? '', no(r.invoice_id)?.customer_name ?? '', r.mode, r.reference ?? '', inr(r.amount), r.tds_amount ? inr(r.tds_amount) : ''] })) }
+      case 'tds_pending': return { head: ['Date', 'Invoice', 'Customer', 'TDS', 'UTR', 'Recorded by'], rows: live.filter((r) => Number(r.tds_amount) > 0 && !r.advice_path && inRange(r.received_on)).map((r) => ({ id: r.invoice_id, cells: [fmtDate(r.received_on), no(r.invoice_id)?.invoice_no ?? '', no(r.invoice_id)?.customer_name ?? '', inr(r.tds_amount), r.reference ?? '', r.created_by_name ?? ''] })) }
+      case 'tds': return { head: ['Invoice', 'Date', 'Customer', 'Taxable', 'Received', 'TDS', 'TDS %'], rows: issued.filter((i) => i.paid_amount > 0).map((i) => { const t = tdsOf(i.id); return { id: i.id, cells: [i.invoice_no, fmtDate(i.invoice_date), i.customer_name, inr(i.subtotal), inr(i.paid_amount - t), t ? inr(t) : 'Without TDS', t && i.subtotal ? `${Math.round((t / i.subtotal) * 1000) / 10}%` : ''] } }) }
+      case 'none': return { head: ['Invoice', 'Date', 'Customer', 'Days', 'Total'], rows: issued.filter((i) => i.paid_amount <= 0 && due(i) >= 0.5).sort((a, b) => age(b) - age(a)).map((i) => ({ id: i.id, cells: [i.invoice_no, fmtDate(i.invoice_date), i.customer_name, String(age(i)), inr(i.total)] })) }
+    }
+  }, [view, invs, notes, rc.rows, from, to]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const money = (h: string) => ['Total', 'Received', 'Due', 'Amount', 'TDS', 'Taxable'].includes(h)
+  return (
+    <>
+      <Pills value={view} onChange={setView} items={VIEWS} />
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-[13px] text-mut">
+        <label className="flex items-center gap-1">From <input type="date" className="rounded-[8px] border border-line bg-transparent px-2 py-1" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="flex items-center gap-1">To <input type="date" className="rounded-[8px] border border-line bg-transparent px-2 py-1" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <span className="ml-auto"><ExportBar name={`fedrex-${view}`} headers={data.head} rows={data.rows.map((r) => r.cells)} /></span>
+      </div>
+      {view === 'tds_pending' && <p className="mb-2 text-[12.5px] text-mut">Payments where the customer cut TDS and no TDS declaration or payment advice is attached yet.</p>}
+      <Table head={data.head} loading={rc.loading} empty="Nothing in this report.">
+        {data.rows.map((r, k) => <Tr key={k} onClick={() => nav(`/cfs/invoices/${r.id}`)}>{r.cells.map((c, i) => <Td key={i} right={money(data.head[i])} bold={i === 0}>{data.head[i] === 'Status' ? <Chip tone={c === 'Paid' ? 'green' : c === 'Cancelled' ? 'red' : c === 'Proforma' ? 'gray' : 'amber'}>{c}</Chip> : c}</Td>)}</Tr>)}
+      </Table>
+    </>
+  )
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
@@ -11,6 +11,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import type { AirPortRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToAirPort(row: any): AirPortRecord {
@@ -59,9 +60,9 @@ export function AirPortDetailPage() {
   if (loading || !airPort) {
     return (
       <div className="space-y-5">
-        <Link to="/master/ports/air-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/ports/air-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Air Ports
-        </Link>
+        </BackLink>
         <Card className="flex h-40 items-center justify-center">
           <div className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Air port not found.'}</div>
         </Card>
@@ -72,9 +73,9 @@ export function AirPortDetailPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master/ports/air-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/ports/air-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Air Ports
-        </Link>
+        </BackLink>
         <h1 className="mt-2 text-2xl font-bold">{airPort.name}</h1>
         <div className="mt-1"><MasterDeleteButton table="air_ports" id={airPort.id} name={airPort.name} onDone={() => navigate('/master/ports/air-ports')} /></div>
         {!isAdmin && (

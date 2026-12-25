@@ -18,6 +18,7 @@ import { fmtDate } from '../../lib/dates'
 import { DsrArrivalSheets } from './DsrArrivalSheets'
 import { ScreenView } from './ScreenView'
 import { useAccess } from '../../lib/access'
+import { useBackState } from '../../lib/backState'
 
 const sel = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
 const str = (v: unknown) => (v == null ? '' : String(v))
@@ -32,7 +33,7 @@ export function DsrPage() {
   type Tab = 'import' | 'export' | 'both' | 'sheets'
   const all = [{ key: 'import', label: 'Import DSR', need: ['dsr.import.view'] }, { key: 'export', label: 'Export DSR', need: ['dsr.export.view'] }, { key: 'both', label: 'Import + Export', need: ['dsr.import.view', 'dsr.export.view'] }, { key: 'sheets', label: 'Customer sheet', need: ['dsr.sheets.view'] }]
   const shown = all.filter((t) => t.need.every((k) => access.can(k)))
-  const [picked, setTab] = useState<Tab>('import')
+  const [picked, setTab] = useBackState<Tab>('dsr.tab', 'import')
   const tab = shown.some((t) => t.key === picked) ? picked : ((shown[0]?.key ?? 'import') as Tab)
   return (
     <div className="space-y-4">
@@ -62,14 +63,14 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' | 'both' }) {
   const sortBy = params.get('dsort') ?? ''
   const setParam = (k: string, v: string) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }) }
   const setCustomer = (v: string) => setParam('customer', v)
-  const [sector, setSector] = useState('')
-  const [line, setLine] = useState('')
-  const [agent, setAgent] = useState('')
-  const [pod, setPod] = useState('')
-  const [stage, setStage] = useState('')
-  const [q, setQ] = useState('')
+  const [sector, setSector] = useBackState(`dsr.${kind}.sector`, '')
+  const [line, setLine] = useBackState(`dsr.${kind}.line`, '')
+  const [agent, setAgent] = useBackState(`dsr.${kind}.agent`, '')
+  const [pod, setPod] = useBackState(`dsr.${kind}.pod`, '')
+  const [stage, setStage] = useBackState(`dsr.${kind}.stage`, '')
+  const [q, setQ] = useBackState(`dsr.${kind}.q`, '')
   const [msg, setMsg] = useState('')
-  const [screen, setScreen] = useState(false)
+  const [screen, setScreen] = useBackState(`dsr.${kind}.screen`, false)
 
   useEffect(() => {
     let live = true

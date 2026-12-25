@@ -1,4 +1,5 @@
 import { lazy, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { MergedTabs } from '../../components/layout/MergedTabs'
 import { Guard } from '../../components/layout/RouteGuard'
 import { useAdminNow, useModuleOpen } from '../../components/layout/routeAccess'
@@ -19,7 +20,6 @@ const RequestsPage = lazy(() => import('../RequestsPage').then((m) => ({ default
 const UsersRolesPage = lazy(() => import('../admin/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage })))
 const HrPage = lazy(() => import('../HrPage').then((m) => ({ default: m.HrPage })))
 const MasterDataPage = lazy(() => import('../MasterDataPage').then((m) => ({ default: m.MasterDataPage })))
-const AgreementsPage = lazy(() => import('./AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
 const AgentsPage = lazy(() => import('../AgentsPage').then((m) => ({ default: m.AgentsPage })))
 
 export function FreeDaysMrPage() {
@@ -40,7 +40,9 @@ export function FreeDaysMrPage() {
 
 /** MNR tracking at Kinetic (Siddharth 18 Dec): NVOCC bookings (box dates from the booking's Lifecycle) and freight jobs (the RKS MNR list). */
 function KlMnrTracking({ nvocc, freight }: { nvocc: boolean; freight: boolean }) {
-  const [which, setWhich] = useState<'nvocc' | 'freight'>(nvocc ? 'nvocc' : 'freight')
+  // sweep item 3: the freight Home cards open this list on Freight jobs (?which=freight) with their filter (?f=soon or ?f=over)
+  const [params] = useSearchParams()
+  const [which, setWhich] = useState<'nvocc' | 'freight'>(nvocc && !(freight && params.get('which') === 'freight') ? 'nvocc' : 'freight')
   return (
     <div className="space-y-3">
       {nvocc && freight && (
@@ -88,15 +90,13 @@ export function KlPeoplePage() {
   )
 }
 
-/** Row 004: Agency agreements (Admin only) and Agent logins sit inside Master data. */
+/** Row 004: Agent logins sit inside Master data. Agency agreements moved to an Agreement tab on each agent's page (Siddharth 18 Dec, Q7). */
 export function KlMasterDataPage() {
   const open = useModuleOpen()
-  const admin = useAdminNow()
   const t = KL_MERGED.master.tabs
   return (
     <MergedTabs title={KL_MERGED.master.title} tabs={[
       { key: 'lists', label: t.lists, show: open('master'), render: () => <Guard module="master"><MasterDataPage /></Guard> },
-      { key: 'agreements', label: t.agreements, show: admin && open('agreements'), render: () => <Guard module="agreements"><AgreementsPage /></Guard> },
       { key: 'agent-logins', label: t['agent-logins'], show: open('agents'), render: () => <Guard module="agents"><AgentsPage /></Guard> },
     ]} />
   )

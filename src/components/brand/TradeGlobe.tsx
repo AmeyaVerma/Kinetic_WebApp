@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useUiStore } from '../../store/useUiStore'
 
 interface Port {
@@ -19,6 +19,15 @@ const PORTS: Port[] = [
   { code: 'ZADUR', lat: -29.85, lon: 31.02 },
   { code: 'USNYC', lat: 40.71, lon: -74.01, primary: true },
   { code: 'BRSSZ', lat: -23.96, lon: -46.33 },
+  // more lanes on the globe (Siddharth 20 Dec: "add more of those animations in the globe too")
+  { code: 'LKCMB', lat: 6.93, lon: 79.85 },
+  { code: 'SAJED', lat: 21.48, lon: 39.17 },
+  { code: 'GRPIR', lat: 37.94, lon: 23.64 },
+  { code: 'ESALG', lat: 36.13, lon: -5.45 },
+  { code: 'KRPUS', lat: 35.1, lon: 129.04 },
+  { code: 'USLAX', lat: 33.74, lon: -118.27 },
+  { code: 'AUSYD', lat: -33.86, lon: 151.2 },
+  { code: 'KEMBA', lat: -4.04, lon: 39.67 },
 ]
 
 const LANES: [string, string, boolean][] = [
@@ -31,10 +40,22 @@ const LANES: [string, string, boolean][] = [
   ['SGSIN', 'CNSHA', true],
   ['NLRTM', 'USNYC', true],
   ['USNYC', 'BRSSZ', false],
+  ['INNSA', 'LKCMB', false],
+  ['LKCMB', 'SGSIN', true],
+  ['INNSA', 'SAJED', true],
+  ['SAJED', 'ITGOA', false],
+  ['TRMER', 'GRPIR', false],
+  ['ITGOA', 'ESALG', false],
+  ['CNSHA', 'KRPUS', true],
+  ['KRPUS', 'USLAX', true],
+  ['SGSIN', 'AUSYD', false],
+  ['INNSA', 'KEMBA', false],
 ]
 
 const FEATURED_ROUTES = [
   'INNSA → TRMER',
+  'INNSA → SAJED',
+  'KRPUS → USLAX',
   'INNSA → NLRTM',
   'INNSA → SGSIN',
   'NLRTM → USNYC',
@@ -143,6 +164,9 @@ const PRECOMPUTED_LANES = LANES.map(([from, to, major]) => {
   return { from, to, major, pts: greatCirclePoints(p1, p2) }
 })
 
+/** where the last globe on the page had turned to, so the next one picks up there */
+const spin = { rot: 50, phase: 0 }
+
 function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath()
   ctx.moveTo(x + r, y)
@@ -163,27 +187,30 @@ function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
  * or laptop viewport height without overlapping typography.
  */
 /** hue: degrees to turn the globe's teal toward the company's colour (final decisions, Login: different colours per company). */
-export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
+/** maxSize: the largest the globe draws (490 beside a form; larger as a page background). pills: the route and status labels (off as a background). */
+/** bodyAlpha: how strongly the globe's fills (halo, sphere shading, land) are drawn, its lines stay as they are; glow: routes, moving lights and ports glow (page background use). */
+export function TradeGlobe({ hue = 0, maxSize = 490, pills = true, bodyAlpha = 1, glow = false }: { hue?: number; maxSize?: number; pills?: boolean; bodyAlpha?: number; glow?: boolean } = {}) {
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const reduceMotion = useUiStore((s) => s.reduceMotion)
   const [routeIdx, setRouteIdx] = useState(0)
   const [boxSize, setBoxSize] = useState(460)
 
-  useEffect(() => {
+  // measured before the first paint (stability check 20 Dec), so the globe never shows at 460 and then jumps to its real size
+  useLayoutEffect(() => {
     const el = hostRef.current?.parentElement
     if (!el) return
     const update = () => {
       const rect = el.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) return
-      const next = Math.round(Math.max(240, Math.min(rect.width - 8, rect.height + 28, 490)))
+      const next = Math.round(Math.max(240, Math.min(rect.width - 8, rect.height + 28, maxSize)))
       setBoxSize((prev) => (Math.abs(prev - next) >= 4 ? next : prev))
     }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [maxSize])
 
   useEffect(() => {
     const sysReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -210,8 +237,9 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
     const cy = size * 0.54
     const R = size * 0.415
     const tilt = 21 * DEG
-    let rotLon = 50 // Start centered on India (73E) <-> Mediterranean (35E)
-    let animPhase = 0
+    // Siddharth 20 Dec: a new globe (sign-in -> signed-in screen -> its copy over the picker) carries on from where the last one was
+    let rotLon = spin.rot // first start: centred on India (73E) <-> Mediterranean (35E)
+    let animPhase = spin.phase
     let raf = 0
     let lastTs = performance.now()
 
@@ -223,11 +251,15 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
       if (!still) {
         rotLon = (rotLon + dt * 9.5) % 360
         animPhase += dt
+        spin.rot = rotLon; spin.phase = animPhase
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, size, size)
 
+      // the globe's fills (halo, sphere, land) at bodyAlpha; its lines (grid, coastlines, rim) stay as they are
+      ctx.globalAlpha = bodyAlpha
+      ctx.shadowBlur = 0
       // Atmospheric outer glow
       const halo = ctx.createRadialGradient(cx + R * 0.14, cy - R * 0.18, R * 0.4, cx, cy, R * 1.15)
       halo.addColorStop(0, 'rgba(45, 212, 191, 0.24)')
@@ -252,6 +284,7 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
       ctx.fillStyle = sphereGrad
       ctx.fillRect(0, 0, size, size)
 
+      ctx.globalAlpha = 1
       // Latitude & Longitude Graticules
       ctx.strokeStyle = 'rgba(94, 234, 212, 0.09)'
       ctx.lineWidth = 1
@@ -294,7 +327,9 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
         }
         if (started) {
           ctx.closePath()
+          ctx.globalAlpha = bodyAlpha
           ctx.fill()
+          ctx.globalAlpha = 1
           ctx.stroke()
         }
       }
@@ -312,6 +347,12 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
       ctx.arc(cx, cy, R, 0, Math.PI * 2)
       ctx.stroke()
 
+      // routes, lights and ports at full strength, with a glow when asked
+      ctx.globalAlpha = 1
+      // Speed (stability check 20 Dec): a canvas shadow blur on each of the ~500 short route strokes, every frame, under the page's
+      // frosted glass made the sign-in screen stutter on laptops. The routes now get a soft wide stroke underneath instead (the same
+      // look, a small fraction of the work); only the few pulses and ports below keep the real blur.
+      ctx.shadowBlur = 0
       // Elevated Shipping Route Arcs
       PRECOMPUTED_LANES.forEach((lane, idx) => {
         const projected = lane.pts.map((pt) => projectPoint(pt.lat, pt.lon, rotLon, tilt, R, cx, cy, pt.alt))
@@ -323,34 +364,48 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
           const depth = Math.min(a.z, b.z)
           if (depth < -0.02) continue
           const vis = Math.min(1, Math.max(0.18, depth * 1.45))
-          ctx.strokeStyle = lane.major
+          // with glow (page background): every route drawn alike, as the major ones (Siddharth 20 Dec: "why is it glowing differently")
+          const major = glow || lane.major
+          ctx.strokeStyle = major
             ? `rgba(94, 234, 212, ${0.78 * vis})`
             : `rgba(45, 212, 191, ${0.42 * vis})`
-          ctx.lineWidth = lane.major ? 2 : 1.25
+          if (glow) {
+            ctx.save()
+            ctx.strokeStyle = `rgba(45, 212, 191, ${0.16 * vis})`
+            ctx.lineWidth = 7
+            ctx.beginPath()
+            ctx.moveTo(a.x, a.y)
+            ctx.lineTo(b.x, b.y)
+            ctx.stroke()
+            ctx.restore()
+          }
+          ctx.lineWidth = major ? 2 : 1.25
           ctx.beginPath()
           ctx.moveTo(a.x, a.y)
           ctx.lineTo(b.x, b.y)
           ctx.stroke()
         }
+        if (glow) { ctx.shadowColor = 'rgba(45, 212, 191, 0.9)'; ctx.shadowBlur = 12 }
 
         // Moving vessel light pulse along lane
-        const pulseT = Math.abs((animPhase * (lane.major ? 0.26 : 0.19) + idx * 0.27) % 1)
+        const pulseT = Math.abs((animPhase * (glow || lane.major ? 0.26 : 0.19) + idx * 0.27) % 1)
         const pIdx = Math.max(0, Math.min(projected.length - 1, Math.floor(pulseT * (projected.length - 1))))
         const pulse = projected[pIdx]
         if (pulse && pulse.z > 0.05) {
           ctx.fillStyle = 'rgba(45, 212, 191, 0.38)'
           ctx.beginPath()
-          ctx.arc(pulse.x, pulse.y, lane.major ? 5.5 : 3.8, 0, Math.PI * 2)
+          ctx.arc(pulse.x, pulse.y, glow || lane.major ? 5.5 : 3.8, 0, Math.PI * 2)
           ctx.fill()
           ctx.fillStyle = '#ECFDF5'
           ctx.beginPath()
-          ctx.arc(pulse.x, pulse.y, lane.major ? 2.4 : 1.7, 0, Math.PI * 2)
+          ctx.arc(pulse.x, pulse.y, glow || lane.major ? 2.4 : 1.7, 0, Math.PI * 2)
           ctx.fill()
         }
         ctx.restore()
       })
 
-      // Port Nodes & UN/LOCODE Labels
+      // Port Nodes & UN/LOCODE Labels (the glow is back on for these, as before)
+      if (glow) { ctx.shadowColor = 'rgba(45, 212, 191, 0.9)'; ctx.shadowBlur = 12 }
       const fontSize = size < 340 ? 9.5 : 10.5
       ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
       ctx.textBaseline = 'middle'
@@ -369,12 +424,12 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
 
         ctx.fillStyle = `rgba(45, 212, 191, ${0.3 * alpha})`
         ctx.beginPath()
-        ctx.arc(p.x, p.y, port.primary ? 5.5 : 4.2, 0, Math.PI * 2)
+        ctx.arc(p.x, p.y, glow || port.primary ? 5.5 : 4.2, 0, Math.PI * 2)
         ctx.fill()
 
         ctx.fillStyle = `rgba(204, 251, 241, ${alpha})`
         ctx.beginPath()
-        ctx.arc(p.x, p.y, port.primary ? 2.8 : 2.1, 0, Math.PI * 2)
+        ctx.arc(p.x, p.y, glow || port.primary ? 2.8 : 2.1, 0, Math.PI * 2)
         ctx.fill()
 
         if (portMap.has(port.code)) {
@@ -388,7 +443,7 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
           ctx.fill()
           ctx.stroke()
 
-          ctx.fillStyle = port.primary
+          ctx.fillStyle = glow || port.primary
             ? `rgba(230, 255, 250, ${alpha})`
             : `rgba(153, 246, 228, ${0.92 * alpha})`
           ctx.fillText(port.code, lx + 4.5, ly + 8.5)
@@ -400,17 +455,25 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
 
     drawFrame(performance.now())
     return () => window.cancelAnimationFrame(raf)
-  }, [reduceMotion, boxSize])
+  }, [reduceMotion, boxSize, bodyAlpha, glow])
 
   return (
     <div
       ref={hostRef}
       aria-hidden="true"
       className="pointer-events-none relative -mb-8 select-none"
-      style={{ width: boxSize, height: boxSize, filter: hue ? `hue-rotate(${hue}deg)` : undefined }}
+      style={{ width: boxSize, height: boxSize }}
     >
-      <canvas ref={canvasRef} style={{ width: boxSize, height: boxSize }} className="block" />
+      {/* glow (page background): a frosted glass disc under the drawn globe, so the page shows through softly like the glass cards */}
+      {glow && (
+        <div
+          className="sd-globe-glass absolute rounded-full"
+          style={{ left: boxSize * (0.52 - 0.415), top: boxSize * (0.54 - 0.415), width: boxSize * 0.83, height: boxSize * 0.83 }}
+        />
+      )}
+      <canvas ref={canvasRef} style={{ width: boxSize, height: boxSize, filter: hue ? `hue-rotate(${hue}deg)` : undefined }} className="relative block" />
 
+      {pills && <>
       {/* Live rotating corridor pill anchored cleanly beside upper-left rim */}
       <div
         className="sd-pill-float absolute flex items-center gap-2 rounded-lg border border-[#5EEAD4]/25 bg-[#071D1F]/85 px-3 py-1.5 text-[12px] font-medium tracking-wide text-[#E6FFFA] shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md"
@@ -428,6 +491,7 @@ export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
         <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4]" />
         <span>Vessel Sailed</span>
       </div>
+      </>}
     </div>
   )
 }

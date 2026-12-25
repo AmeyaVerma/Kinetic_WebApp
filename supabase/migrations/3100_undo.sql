@@ -1,0 +1,3 @@
+-- Undo 3100: last days come from free days again, and the return alerts stop. The dates stay on the containers.
+create or replace function public._return_due(p_tenant uuid, p_within int) returns table (ff_id uuid, ref text, customer text, line text, day date, left_days int, n int, nos text, per_day numeric, currency text) language sql stable security definer set search_path to 'public' as $$ select null::uuid, null, null, null, null::date, null::int, null::int, null, null::numeric, null where false $$;
+do $u$ declare d text := pg_get_functiondef('public.rks_mnr_boxes()'::regprocedure); begin execute replace(replace(d, 'coalesce(c.return_by, d.free_ends_on)', 'd.free_ends_on'), 'case when c.return_by is null then', 'case when true then'); end $u$;

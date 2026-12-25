@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Search } from 'lucide-react'
+import { supabase } from '../lib/supabaseClient'
+import { OpsPage, Card, Stat, Chip } from '../components/ops/ui'
+import { useIsAdmin } from '../components/finance/shared'
+import { EnquiryModal } from '../components/enquiries/EnquiryModal'
+import { useCompanyKind } from '../lib/company'
+import { loadNvoccLinks } from '../components/kinetic/klEnquiries'
+import { boxesLabel, boxesOf, laneOf, loadEnquiries, lossLabel, pct, type Enquiry, type EnquiryStatus } from '../lib/enquiries'
+import { MTick, useChangeClass } from '../components/ui/motionKit'
+import { motionOn } from '../lib/motionKit'
+import { useBackState } from '../lib/backState'
+
+// RKS animation 46: enquiries seen without a booking, so the list can tell which ones were just converted (kept across the trip to New booking)
+const UNLINKED_KEY = 'rks-enq-unlinked'
+function justConverted(list: Enquiry[]): Set<string> {
+  let prev: string[] = []
+  try { prev = JSON.parse(sessionStorage.getItem(UNLINKED_KEY) ?? '[]') as string[] } catch { prev = [] }
+  try { sessionStorage.setItem(UNLINKED_KEY, JSON.stringify(list.filter((e) => !e.booking_id).map((e) => e.id))) } catch { /* storage full or off */ }
+  if (!motionOn()) return new Set()
+  const was = new Set(prev)
+  return new Set(list.filter((e) => e.booking_id && was.has(e.id)).map((e) => e.id))
+}
+
+/** 46: the outcome chip pops when the status changes. */
+function OutcomeChip({ status }: { status: EnquiryStatus }) {
+  const pop = useChangeClass(status)
+  return <span className={`inline-block ${pop}`}><Chip kind={status === 'Won' ? 'delivered' : status === 'Lost' ? 'hold' : 'customs'}>{status}</Chip></span>
+}
+
+/**
+ * Enquiries (RKS change 6, 19 Dec). Admin only: the menu item, this page and the table itself (SQL 1560) are closed to staff.
+ * One list, newest first, with Open / Won / Lost tabs and a search. Add enquiry and every row open the same form.
+ */
+
+type Tab = 'all' | EnquiryStatus
+const fmtDay = (d: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }) : '')
+const money = (n: number | null, c: string) => (n == null ? '' : `${c === 'INR' ? '₹' : c === 'EUR' ? '€' : '$'}${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n)}`)
+
+export function EnquiriesPage() {
+  const admin = useIsAdmin()
+  if (!admin) return <Navigate to="/home" replace />
+  return <EnquiriesList />
+}
+
+function EnquiriesList() {
+  const [params, setParams] = useSearchParams()
+  const [rows, setRows] = useState<Enquiry[] | null>(null)
+  const [refs, setRefs] = useState<Map<string, string>>(new Map())
+  const [err, setErr] = useState('')
+  const [tab, setTab] = useBackState<Tab>('enquiries.tab', 'all')
+  const [q, setQ] = useBackState('enquiries.q', '')
+  const [dir, setDir] = useBackState<'' | 'Import' | 'Export'>('enquiries.dir', '')
+  const [open, setOpen] = useState<Enquiry | 'new' | null>(null)
+  // Change 6 at Kinetic (19 Dec): Won enquiries that became NVOCC bookings (SQL 1740; empty until it is applied)
+  const kinetic = useCompanyKind() === 'kinetic'
+  const [nvLinks, setNvLinks] = useState<Map<string, { id: string; ref: string }>>(new Map())
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!fresh.size) return
+    const t = window.setTimeout(() => setFresh(new Set()), 2500)
+    return () => window.clearTimeout(t)
+  }, [fresh])
+
+  const load = useCallback(async () => {
+    setErr('')
+    try {
+      const list = await loadEnquiries()
+      setRows(list)
+      setFresh(justConverted(list))
+      const ids = [...new Set(list.map((e) => e.booking_id).filter(Boolean))] as string[]
+      if (ids.length) {
+        const { data } = await supabase.from('ff_shipments').select('id, ref').in('id', ids)
+        setRefs(new Map(((data ?? []) as { id: string; ref: string }[]).map((r) => [r.id, r.ref])))
+      }
+      if (kinetic) setNvLinks(await loadNvoccLinks(list.filter((e) => e.status === 'Won').map((e) => e.id)))
+    } catch (e) { setErr(e instanceof Error ? e.message : 'The enquiries could not be read.') }
+  }, [kinetic])
+  useEffect(() => { void load() }, [load])
+  // ?new=1 (Home's Add enquiry) opens the Add enquiry form straight away
+  useEffect(() => {
+    if (params.get('new') !== '1') return
+    setOpen('new')
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('new'); return n }, { replace: true })
+  }, [params, setParams])
+  // ?open=<id> (from a party page or a report) opens that enquiry
+  useEffect(() => {
+    const id = params.get('open')
+    if (!id || !rows) return
+    const e = rows.find((r) => r.id === id)
+    if (e) setOpen(e)
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('open'); return n }, { replace: true })
+  }, [params, rows, setParams])
+
+  const scoped = useMemo(() => (rows ?? []).filter((e) => !dir || e.direction === dir).filter((e) => {
+    const t = q.trim().toLowerCase()
+    if (!t) return true
+    return [e.enquiry_no, e.customer_name, e.shipper_name, e.pol, e.pod, e.fpod, e.agent_name, e.comments, refs.get(e.booking_id ?? ''), nvLinks.get(e.id)?.ref].some((v) => (v ?? '').toLowerCase().includes(t))
+  }), [rows, dir, q, refs, nvLinks])
+  const count = (s: EnquiryStatus) => scoped.filter((e) => e.status === s).length
+  const shown = tab === 'all' ? scoped : scoped.filter((e) => e.status === tab)
+  const decided = count('Won') + count('Lost')
+
+  const tabs: { id: Tab; label: string; n: number }[] = [
+    { id: 'all', label: 'All', n: scoped.length }, { id: 'Open', label: 'Open', n: count('Open') },
+    { id: 'Won', label: 'Won', n: count('Won') }, { id: 'Lost', label: 'Lost', n: count('Lost') },
+  ]
+
+  return (
+    <OpsPage title="Enquiries" sub="Admin only. Log each enquiry before it is a booking, then mark it Won or Lost. Lanes, loss reasons and agent lag are in Reports."
+      actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen('new')} data-testid="add-enquiry">Add enquiry</button>}>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {/* card review (20 Dec): each card shows its enquiries below; Win rate opens the enquiry reports */}
+        <Stat label="Open" value={rows ? count('Open') : undefined} note="Not yet won or lost" onClick={() => setTab('Open')} />
+        <Stat label="Won" value={rows ? count('Won') : undefined} note="Turned into a booking" onClick={() => setTab('Won')} />
+        <Stat label="Lost" value={rows ? count('Lost') : undefined} note="With the reason recorded" onClick={() => setTab('Lost')} />
+        <Stat label="Win rate" value={rows ? pct(count('Won'), decided) : undefined} note={rows ? `of ${decided} decided · opens the reports` : undefined} to="/reports?view=enquiries" />
+      </div>
+
+      <Card>
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 pt-2">
+          <div className="ops-tabs mr-auto border-b-0 max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto" role="tablist">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="ops-tab" onClick={() => setTab(t.id)}>{t.label}<span className="n">{t.n}</span></button>
+            ))}
+          </div>
+          <select className="ops-input" aria-label="Import or export" value={dir} onChange={(e) => setDir(e.target.value as typeof dir)}>
+            <option value="">Import and export</option><option value="Import">Import</option><option value="Export">Export</option>
+          </select>
+          <label className="relative mb-2 mt-2">
+            <Search size={13} className="ops-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <input className="ops-input w-60 pl-7" placeholder="Customer, port, agent, number" aria-label="Search enquiries" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+        </div>
+        {err && <p className="ops-danger px-4 py-3 text-[12px]" role="alert">{err}</p>}
+        {!rows && !err && <p className="ops-muted px-4 py-10 text-center text-[12px]">Reading the enquiries…</p>}
+        {rows && shown.length === 0 && (
+          <p className="ops-muted px-4 py-10 text-center text-[12px]">{rows.length === 0 ? 'No enquiries yet. Add the first one with Add enquiry.' : 'No enquiry matches.'}</p>
+        )}
+        {rows && shown.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="ops-table" data-testid="enquiries-table">
+              <thead><tr><th>No.</th><th>Date</th><th>Customer</th><th>Lane</th><th>Boxes</th><th>Agent</th><th className="text-right">Quoted</th><th>Outcome</th></tr></thead>
+              <tbody>
+                {shown.map((e) => {
+                  const { teu } = boxesOf(e)
+                  return (
+                    <tr key={e.id} className={`ops-click ${fresh.has(e.id) ? 'm-flash' : ''}`} onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => { if (k.key === 'Enter') setOpen(e) }}>
+                      <td className="mono font-medium">{e.enquiry_no}</td>
+                      <td className="whitespace-nowrap">{fmtDay(e.enquiry_date)}</td>
+                      <td><div className="font-medium">{e.customer_name}</div>{e.shipper_name && <div className="ops-cap">Shipper: {e.shipper_name}</div>}</td>
+                      <td><div className="whitespace-nowrap">{laneOf(e)}</div><div className="ops-cap">{[e.direction, e.fpod && e.fpod !== e.pod ? `FPOD ${e.fpod}` : ''].filter(Boolean).join(' · ')}</div></td>
+                      <td><div className="whitespace-nowrap">{boxesLabel(e)}</div>{teu > 0 && <div className="ops-cap">{teu} TEU</div>}</td>
+                      <td>{e.agent_name ?? <span className="ops-muted">—</span>}</td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{money(e.quoted_rate, e.quoted_currency) || <span className="ops-muted">—</span>}</td>
+                      <td>
+                        <OutcomeChip status={e.status} />
+                        {e.status === 'Lost' && <div className="ops-cap mt-0.5">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, wanted ${money(e.wanted_rate, e.quoted_currency)}` : ''}</div>}
+                        {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className={`ops-link ${fresh.has(e.id) ? 'm-popin inline-flex items-center gap-1' : ''}`} to={`/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{fresh.has(e.id) && <MTick size={12} />}{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
+                        {e.status === 'Won' && !e.booking_id && nvLinks.get(e.id) && <div className="ops-cap mt-0.5"><Link className="ops-link" to={`/nvocc/${nvLinks.get(e.id)!.ref || nvLinks.get(e.id)!.id}`} onClick={(ev) => ev.stopPropagation()}>{nvLinks.get(e.id)!.ref}</Link></div>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <EnquiryModal open={open !== null} enquiry={open === 'new' ? null : open} bookingRef={open && open !== 'new' && open.booking_id ? refs.get(open.booking_id) : null}
+        nvoccBooking={open && open !== 'new' ? nvLinks.get(open.id) ?? null : null}
+        onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void load() }} />
+    </OpsPage>
+  )
+}

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowLeft, Download, Info, Search } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -9,6 +8,9 @@ import { Tabs } from '../../components/ui/Tabs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { useUrlParam } from '../../lib/useUrlState'
+import { useInTab } from '../../components/ui/inTab'
+import { BackLink } from '../../components/ui/BackLink'
 
 /**
  * Master Data → HS codes (spec v2).
@@ -50,7 +52,8 @@ export function HsCodesMasterPage() {
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
 
-  const [tab, setTab] = useState('codes')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'codes')
   const [query, setQuery] = useState('')
   const [chapter, setChapter] = useState('')
   const [chapters, setChapters] = useState<{ code: string; description: string }[]>([])
@@ -184,9 +187,9 @@ export function HsCodesMasterPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
+      <BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
         <ArrowLeft size={14} /> Back to Master Data
-      </Link>
+      </BackLink>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

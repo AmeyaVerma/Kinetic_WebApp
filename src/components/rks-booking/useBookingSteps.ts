@@ -5,17 +5,18 @@ import type { FfShipment } from '../../lib/types'
 import { ownSteps, stepRole, type LcRole, type StepLike } from './lifecycleSpec'
 import { stepProgress } from '../../lib/stepProgress'
 import { todayIst } from './ui'
+import { onBoard } from '../../lib/onBoard'
 
 export interface BkStep extends StepLike { direction: string; container_field?: string | null; doc_slots?: string[] | null }
 export interface BkTick { step_id: string; step_name: string; direction: string; done_on: string; skipped: boolean; unticked_at: string | null; ticked_by_name: string | null }
 
-export const STAGES = ['Booked', 'Sailed', 'On the water', 'Arrived', 'Delivered'] as const
+export const STAGES = ['Booked', 'Sailed', 'On board', 'Arrived', 'Delivered'] as const
 
-/** Which stage a ticked step puts the booking in (1 Sailed, 2 On water, 3 Arrived, 4 Delivered). */
+/** Which stage a ticked step puts the booking in (1 Sailed, 2 On board, 3 Arrived, 4 Delivered). */
 const STAGE_OF: Record<string, number> = {
-  imp_on_board: 1, imp_pol_eta: 2, imp_job_order: 2, imp_odex: 2, imp_arrival_notice: 2, imp_do_received: 2,
+  imp_on_board: 1, imp_pol_eta: 2, imp_job_order: 2, imp_odex_filing: 2, imp_odex: 2, imp_arrival_notice: 2, imp_do_received: 2,
   imp_discharged: 3, imp_fpod_arrived: 3, imp_do_release_cha: 3, imp_port_in: 3, imp_port_out: 3, imp_cfs_in: 3, imp_cfs_out: 4, imp_empty_drop: 4, imp_close: 4,
-  exp_sailed: 1, exp_bl_released: 2, exp_pre_alert: 2, exp_close: 4,
+  exp_sailed: 1, exp_bl_released: 2, exp_cust_bl_released: 2, exp_pre_alert: 2, exp_close: 4,
 }
 
 export interface BookingSteps {
@@ -56,7 +57,7 @@ export async function readBookingEngine(id: string): Promise<BookingEngine | nul
   const r = ((Array.isArray(data) ? data[0] : data) ?? null) as Record<string, unknown> | null
   if (!r || r.stage_no == null) return null
   return {
-    stageNo: Number(r.stage_no) || 0, status: String(r.status ?? ''), chip: String(r.chip ?? ''), chipLabel: String(r.chip_label ?? ''),
+    stageNo: Number(r.stage_no) || 0, status: onBoard(String(r.status ?? '')), chip: String(r.chip ?? ''), chipLabel: onBoard(String(r.chip_label ?? '')),
     onWater: !!r.on_water, byDate: !!r.by_date, etd: (r.etd ?? null) as string | null, eta: (r.eta ?? null) as string | null,
     etdPassedNotSailed: !!r.etd_passed_not_sailed, etaPassedNotArrived: !!r.eta_passed_not_arrived,
   }

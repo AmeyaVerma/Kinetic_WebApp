@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -10,30 +10,34 @@ import { Card } from './ui'
 import { chipOf, loadPortCountries, portCountry, type OpsBooking, vesselVoyage } from './data'
 import { fmtDay, plural, todayIso } from './format'
 import { pushRecent } from './recent'
+import { latestText, latestUpdate, type UpdateBox, type UpdateTick } from '../../lib/latestUpdate'
+import { readAll } from '../../lib/readAll'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
+import { useCompanyKind } from '../../lib/company'
+import { entryGet, entrySet, isReturning } from '../../lib/backState'
 
 /**
  * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
  * (POL country on an import, POD country on an export), each with its own navy header row. Filled from the live bookings, never typed.
- * Sort by any column (click its header, click again to turn it round); the booking number order is the main switch and starts high to low.
+ * It opens by ETD POL, the earliest first. Sort by any column (click its header, click again to turn it round), or by booking number or newest added.
  * Filters: Import or Export, customer, country, line, POL or POD, and a search box. No money column exists here, for anyone.
  */
 
 type Kind = 'Import' | 'Export'
-/** 'added' is no column: it orders by when the booking was added, newest on top (Ameya 17 Dec: the default view is booking-wise). */
-type SortKey = 'added' | 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'remark'
+/** 'added' is no column: it orders by when the booking was added, newest on top (one press on its button; the sheet opens by ETD POL, Siddharth 24 Dec). */
+type SortKey = 'added' | 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'payment' | 'remark'
 interface Sort { key: SortKey; dir: 'asc' | 'desc' }
-interface Filters { type: Kind; customer: string; country: string; line: string; port: string; q: string; sort: Sort }
+type Hbl = '' | 'missing' | 'sailed'
+interface Filters { type: Kind; customer: string; country: string; line: string; port: string; /** imports whose HBL number is not on the booking yet: all of them, or only those that have sailed (Siddharth, 24 Dec) */ hbl: Hbl; q: string; sort: Sort }
 
 interface SheetCol { key: SortKey; header: string; text: (b: OpsBooking) => string; sort?: (b: OpsBooking) => string | number | null; mono?: boolean; center?: boolean }
 
-// v2: the default order changed to newest-added first, so an order kept from before that change does not stay on
-const STORE = 'rks-customer-sheet-v2'
-const KEEP_MS = 30 * 60 * 1000
-const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'added', dir: 'desc' } }
+// v4: the default order is ETD POL, the earliest first (Siddharth, 24 Dec), so an order kept from before that change does not stay on
+const STORE = 'rks-customer-sheet-v4'
+const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', hbl: '', q: '', sort: { key: 'etd', dir: 'asc' } }
 
 /** Per booking, read beside the list: the line's own booking number and the customer-facing remark typed on this sheet (SQL 1160). */
-interface Extra { line: string; remark: string }
+interface Extra { line: string; remark: string; /** the latest thing that happened, in words with its date (24 Dec) */ latest?: string; latestOn?: string }
 type ExtraMap = Map<string, Extra>
 const REMARK_STORE = 'rks-customer-sheet-remarks'
 const localRemarks = (): Record<string, string> => { try { return JSON.parse(window.localStorage.getItem(REMARK_STORE) ?? '{}') as Record<string, string> } catch { return {} } }
@@ -50,7 +54,44 @@ function sheetStatus(b: OpsBooking): string {
   return k === 'transit' ? 'Sailed' : k === 'arrived' || k === 'customs' ? 'Arrived' : k === 'delivered' ? 'Delivered' : 'Booked'
 }
 
-function colsFor(type: Kind, x?: ExtraMap): SheetCol[] {
+/** Fills each booking's latest update from its lifecycle ticks and container dates. If either cannot be read, the plain status word stays: half the picture could name an old step. */
+async function readLatest(m: ExtraMap, ids: string[], rows: OpsBooking[] | undefined): Promise<void> {
+  const parts: string[][] = []
+  for (let i = 0; i < ids.length; i += 200) parts.push(ids.slice(i, i + 200))
+  const [steps, ...reads] = await Promise.all([supabase.from('lifecycle_steps').select('id, code').not('code', 'is', null),
+    ...parts.map((p) => Promise.all([
+      readAll((from, to) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id, done_on, skipped').in('ff_shipment_id', p).is('unticked_at', null).order('id').range(from, to)),
+      readAll((from, to) => supabase.from('ff_containers').select('ff_shipment_id, discharged_on, port_out_on, fpod_in_on, fpod_out_on, cfs_in_on, cfs_out_on, empty_dropoff_on, empty_pickup_on, gate_in_on').in('ff_shipment_id', p).order('id').range(from, to)),
+    ]))])
+  if (steps.error || reads.some(([t, c]) => t.error || c.error)) return
+  const code = new Map(((steps.data ?? []) as { id: string; code: string }[]).map((s) => [s.id, s.code]))
+  const ticks = new Map<string, UpdateTick[]>(), boxes = new Map<string, UpdateBox[]>()
+  for (const [t, c] of reads) {
+    for (const r of (t.data ?? []) as unknown as { ff_shipment_id: string; step_id: string; done_on: string | null; skipped: boolean | null }[]) {
+      const k = code.get(r.step_id)
+      if (k && !r.skipped) ticks.set(r.ff_shipment_id, [...(ticks.get(r.ff_shipment_id) ?? []), { code: k, on: r.done_on }])
+    }
+    for (const r of (c.data ?? []) as unknown as (UpdateBox & { ff_shipment_id: string })[]) boxes.set(r.ff_shipment_id, [...(boxes.get(r.ff_shipment_id) ?? []), r])
+  }
+  for (const b of rows ?? []) {
+    const x = m.get(b.id), u = b.type ? latestUpdate(b.type, ticks.get(b.id) ?? [], boxes.get(b.id) ?? [], b.containers, b.engine?.byDate ? b.etd : null) : null
+    if (x && u) m.set(b.id, { ...x, latest: latestText(u), latestOn: u.on ?? undefined })
+  }
+}
+
+/** the long columns wrap, so Status and Remarks stay on the screen */
+const WRAP: Partial<Record<SortKey, string>> = { party: 'ops-sheet-wrap', vessel: 'ops-sheet-wrap', fpod: 'ops-sheet-wrap', status: 'ops-sheet-wrap' }
+/** HBL not received: no HBL number on the booking, the blank cell on the sheet. Sailed: the sailing is recorded, or the ETD at POL has passed. */
+function hblIs(b: OpsBooking, want: Hbl): boolean {
+  if (!want) return true
+  if (b.hbl) return false
+  return want === 'missing' || ['transit', 'arrived', 'customs', 'delivered'].includes(chipOf(b).kind) || (!!b.etd && b.etd.slice(0, 10) <= todayIso())
+}
+const HBL_WORD: Record<Hbl, string> = { '': '', missing: 'HBL not received', sailed: 'Sailed, HBL not received' }
+
+const PAY_STORE = 'rks-customer-sheet-payment'
+
+function colsFor(type: Kind, x?: ExtraMap, pay = false): SheetCol[] {
   return [
     { key: 'booking', header: 'Booking No.', text: (b) => sheetBookingNo(b, x), mono: true },
     { key: 'bl', header: 'HBL No.', text: (b) => b.hbl, mono: true },  // Siddharth 12 Dec: HBL number only, no MBL
@@ -68,7 +109,9 @@ function colsFor(type: Kind, x?: ExtraMap): SheetCol[] {
     { key: 'etd', header: 'ETD POL', text: (b) => (b.etd ? fmtDay(b.etd) : ''), sort: (b) => dayIso(b.etd), center: true },
     // Final decisions: "ETA POD" for both directions, since Hazira shipments show here too
     { key: 'eta', header: 'ETA POD', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => dayIso(b.eta), center: true },
-    { key: 'status', header: 'Status', text: sheetStatus, center: true },
+    { key: 'status', header: 'Status', text: (b) => x?.get(b.id)?.latest ?? sheetStatus(b), sort: (b) => x?.get(b.id)?.latestOn ?? null, center: true },
+    // 1610 (RKS, Ameya 19 Dec): Paid, Pending or Not invoiced; a word only, never an amount. "Payment column" in the filters turns it off.
+    ...(pay ? [{ key: 'payment' as const, header: 'Payment', text: (b: OpsBooking) => b.payStatus ?? '', center: true }] : []),
     { key: 'remark', header: 'Remarks', text: (b) => x?.get(b.id)?.remark ?? '' },
   ]
 }
@@ -83,20 +126,23 @@ function compare(a: string | number | null, b: string | number | null, dir: 'asc
 
 function readSaved(): Filters {
   try {
-    const v = JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null') as (Partial<Filters> & { at?: number }) | null
+    // Siddharth (21 Dec): kept per history step, so Back (or a reload) brings the sheet back as it was left; a fresh open starts on everything
+    const mine = isReturning() ? entryGet<Partial<Filters> & { at?: number }>(STORE) : undefined
+    const v = (mine ?? JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null')) as (Partial<Filters> & { at?: number }) | null
     if (!v) return DEFAULT
-    // Siddharth 18 Dec (Chitra saw 18 shipments, he saw 33): a customer or country picked long ago stayed on in an open tab and hid the rest.
-    // The picks now come back only within 30 minutes (opening a booking and coming back keeps them); after that the sheet opens on everything.
-    const fresh = typeof v.at === 'number' && Date.now() - v.at < KEEP_MS
-    const picks = fresh ? { customer: v.customer ?? '', country: v.country ?? '', line: v.line ?? '', port: v.port ?? '', q: v.q ?? '' } : { customer: '', country: '', line: '', port: '', q: '' }
-    return { ...DEFAULT, ...v, ...picks, type: v.type === 'Export' ? 'Export' : 'Import', sort: v.sort?.key ? { key: v.sort.key, dir: v.sort.dir === 'asc' ? 'asc' : 'desc' } : DEFAULT.sort }
+    // Siddharth 18 Dec (Chitra saw 18 shipments, he saw 33): a customer or country picked long ago stayed on in an open tab and hid the rest,
+    // so the picks come back only to the same history step (Back, Forward or reload); opening the sheet fresh starts on everything.
+    const fresh = !!mine
+    const picks: Pick<Filters, 'customer' | 'country' | 'line' | 'port' | 'hbl' | 'q'> = fresh ? { customer: v.customer ?? '', country: v.country ?? '', line: v.line ?? '', port: v.port ?? '', hbl: v.hbl === 'missing' || v.hbl === 'sailed' ? v.hbl : '' as Hbl, q: v.q ?? '' } : { customer: '', country: '', line: '', port: '', hbl: '', q: '' }
+    return { ...DEFAULT, ...v, ...picks, type: v.type === 'Export' ? 'Export' : 'Import', ...(v.type === 'Export' ? { hbl: '' as Hbl } : {}), sort: v.sort?.key ? { key: v.sort.key, dir: v.sort.dir === 'asc' ? 'asc' : 'desc' } : DEFAULT.sort }
   } catch { return DEFAULT }
 }
 
-export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
+/** kind: the Import / Export pick of the DSR view (Ameya 21 Dec). When it names a direction the sheet opens on it; changing Type here changes it there. */
+export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | undefined; kind?: '' | Kind; onKind?: (k: Kind) => void }) {
   const navigate = useNavigate()
   const access = useAccess()
-  const [f, setF] = useState<Filters>(readSaved)
+  const [f, setF] = useState<Filters>(() => { const v = readSaved(); return kind && kind !== v.type ? { ...v, type: kind, country: '', port: '', hbl: '' } : v })
   const [countries, setCountries] = useState<Map<string, string> | null>(null)
   const [msg, setMsg] = useState('')
   const set = (patch: Partial<Filters>) => { setMsg(''); setF((old) => ({ ...old, ...patch })) }
@@ -106,12 +152,16 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
     loadPortCountries().then((m) => { if (live) setCountries(m) }).catch(() => { if (live) setCountries(new Map()) })
     return () => { live = false }
   }, [])
-  useEffect(() => { try { window.sessionStorage.setItem(STORE, JSON.stringify({ ...f, at: Date.now() })) } catch { /* private mode: nothing kept */ } }, [f])
+  useEffect(() => { try { window.sessionStorage.setItem(STORE, JSON.stringify({ ...f, at: Date.now() })) } catch { /* private mode: nothing kept */ } entrySet(STORE, { ...f, at: Date.now() }) }, [f])
 
   // the line booking number and the sheet remark of every booking on the sheet, read once per list (SQL 1160 adds the remark column;
   // before it is applied the read falls back to the line number alone and remarks are kept in this browser)
   const [extra, setExtra] = useState<ExtraMap | undefined>(undefined)
   const [remarkDb, setRemarkDb] = useState(true)
+  const rksCo = useCompanyKind() === 'rks'
+  const freightCo = useCompanyKind() !== 'fedrex' // RKS, and Kinetic's freight forwarding (Siddharth, 24 Dec), which run on the same steps
+  const seesSteps = access.can('rb.lifecycle.view')
+  const rowsRef = useRef(rows); rowsRef.current = rows
   const ids = useMemo(() => (rows ?? []).map((b) => b.id).join(','), [rows])
   useEffect(() => {
     if (!ids) { setExtra(new Map()); return }
@@ -128,10 +178,11 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
         }
       }
       if (!withRemark) { const loc = localRemarks(); for (const [id, v] of m) v.remark = loc[id] ?? '' }
+      if (freightCo && seesSteps) await readLatest(m, list, rowsRef.current)
       if (live) { setExtra(m); setRemarkDb(withRemark) }
     })()
     return () => { live = false }
-  }, [ids])
+  }, [ids, freightCo, seesSteps])
   const canRemark = access.can('rb.shipment.use')
   const saveRemark = useCallback(async (id: string, text: string): Promise<string> => {
     const next = text.trim()
@@ -142,19 +193,23 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
       const loc = localRemarks(); if (next) loc[id] = next; else delete loc[id]
       try { window.localStorage.setItem(REMARK_STORE, JSON.stringify(loc)) } catch { /* private mode */ }
     }
-    setExtra((old) => { const m = new Map(old ?? []); m.set(id, { line: m.get(id)?.line ?? '', remark: next }); return m })
+    setExtra((old) => { const m = new Map(old ?? []); m.set(id, { line: '', ...m.get(id), remark: next }); return m })
     return ''
   }, [remarkDb])
 
-  const cols = useMemo(() => colsFor(f.type, extra), [f.type, extra])
+  const [payOn, setPayOnRaw] = useState(() => { try { return window.localStorage.getItem(PAY_STORE) !== 'off' } catch { return true } })
+  const setPayOn = (v: boolean) => { setPayOnRaw(v); try { window.localStorage.setItem(PAY_STORE, v ? 'on' : 'off') } catch { /* private mode */ } }
+  const cols = useMemo(() => colsFor(f.type, extra, rksCo && payOn), [f.type, extra, rksCo, payOn])
   const portWord = f.type === 'Import' ? 'POL' : 'POD'
   const word = f.type.toUpperCase()
 
-  // the open bookings of this direction, not on hold (a hold is internal and never goes to a customer, as on the old arrival sheet), never closed or cancelled (Ameya 14 Dec)
-  const base = useMemo(() => (rows ?? []).filter((b) => b.type === f.type && !b.onHold && !b.closed && !b.cancelled).map((b) => ({
+  // the open bookings of this direction, not on hold (a hold is internal and never goes to a customer, as on the old arrival sheet), never closed or cancelled (Ameya 14 Dec),
+  // and no import whose empties are all back (Siddharth 24 Dec); one with even a single empty still out stays
+  const base = useMemo(() => (rows ?? []).filter((b) => b.type === f.type && !b.onHold && !b.closed && !b.cancelled && !b.emptiesBack).map((b) => ({
     b, country: (countries ? portCountry(countries, f.type === 'Import' ? b.polId : b.podId, f.type === 'Import' ? b.pol : b.pod) : '') || 'OTHER',
   })), [rows, f.type, countries])
 
+  const noHbl = useMemo(() => ({ missing: base.filter((x) => hblIs(x.b, 'missing')).length, sailed: base.filter((x) => hblIs(x.b, 'sailed')).length }), [base])
   // the choices each filter offers come from these bookings, with how many each
   const options = useMemo(() => {
     const count = (pick: (x: (typeof base)[number]) => string, key?: (x: (typeof base)[number]) => string) => {
@@ -176,7 +231,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
     const col = cols.find((c) => c.key === f.sort.key)
     const val = f.sort.key === 'added' || !col ? added : col.sort ?? col.text
     const list = base.filter((x) => (!f.customer || x.b.customerKey === f.customer) && (!f.country || x.country === f.country) && (!f.line || x.b.line === f.line)
-      && (!f.port || (f.type === 'Import' ? x.b.pol : x.b.pod) === f.port)
+      && (!f.port || (f.type === 'Import' ? x.b.pol : x.b.pod) === f.port) && hblIs(x.b, f.hbl)
       && (!q || [sheetBookingNo(x.b, extra), x.b.ref, x.b.hbl, x.b.mbl, x.b.shipper, x.b.consignee, x.b.customer, x.b.vessel, x.b.voyage, ...x.b.containerNos].some((t) => t.toLowerCase().includes(q))))
       .sort((a, b) => compare(val(a.b), val(b.b), f.sort.dir) || compare(a.b.ref, b.b.ref, f.sort.key === 'added' ? f.sort.dir : 'desc')
         || compare(sheetBookingNo(a.b, extra), sheetBookingNo(b.b, extra), 'desc'))
@@ -188,7 +243,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
 
   const total = { ships: sections.reduce((n, s) => n + s.items.length, 0), conts: sections.reduce((n, s) => n + s.containers, 0) }
   const customerName = options.customers.find(([k]) => k === f.customer)?.[1].label ?? ''
-  const filtered = !!(f.customer || f.country || f.line || f.port || f.q)
+  const filtered = !!(f.customer || f.country || f.line || f.port || f.hbl || f.q)
   const sortBy = (key: SortKey) => set({ sort: f.sort.key === key ? { key, dir: f.sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'booking' ? 'desc' : 'asc' } })
   const bookingDir = f.sort.key === 'booking' ? f.sort.dir : null
 
@@ -203,7 +258,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
       out.push(cols.map((c) => c.header)); kinds.push('head')
       for (const b of s.items) { out.push(cols.map((c) => c.text(b))); kinds.push('row') }
     }
-    const lane = [f.line && `Line: ${f.line}`, f.port && `${portWord}: ${f.port}`, f.q && `Search: ${f.q}`].filter(Boolean).join(' · ')
+    const lane = [f.line && `Line: ${f.line}`, f.port && `${portWord}: ${f.port}`, HBL_WORD[f.hbl], f.q && `Search: ${f.q}`].filter(Boolean).join(' · ')
     return {
       title: 'Customer sheet', ...sheetBrand(companyName, brandLogo), heading: [heading, `Date: ${today}`],
       subtitle: [`${customerName ? `Customer: ${customerName} · ` : ''}${f.type} · ${plural(total.ships, 'shipment')}, ${plural(total.conts, 'container')}${lane ? ` · ${lane}` : ''}`],
@@ -218,7 +273,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
         <label className="ops-cap flex flex-col gap-1">Type
-          <select className="ops-input" value={f.type} onChange={(e) => set({ type: e.target.value === 'Export' ? 'Export' : 'Import', country: '', port: '' })}>
+          <select className="ops-input" value={f.type} onChange={(e) => { const t: Kind = e.target.value === 'Export' ? 'Export' : 'Import'; set({ type: t, country: '', port: '', hbl: '' }); onKind?.(t) }}>
             <option value="Import">Import</option>
             <option value="Export">Export</option>
           </select></label>
@@ -242,6 +297,12 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
             <option value="">All {portWord}s</option>
             {options.ports.map(([k, c]) => <option key={k} value={k}>{c.label} ({c.n})</option>)}
           </select></label>
+        {f.type === 'Import' && <label className="ops-cap flex flex-col gap-1">HBL
+          <select className="ops-input" value={f.hbl} onChange={(e) => set({ hbl: e.target.value as Hbl })}>
+            <option value="">All</option>
+            <option value="missing">Not received ({noHbl.missing})</option>
+            <option value="sailed">Sailed, not received ({noHbl.sailed})</option>
+          </select></label>}
         <label className="ops-cap flex flex-col gap-1">Search
           <input className="ops-input w-[200px]" value={f.q} placeholder="Booking, BL, shipper, vessel" onChange={(e) => set({ q: e.target.value })} /></label>
         <button type="button" className="ops-btn" aria-pressed={f.sort.key === 'added'} title="Newest-added booking on top in every section; click again to turn it round"
@@ -254,7 +315,9 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
           {bookingDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
           {bookingDir === 'asc' ? 'Booking no. low to high' : bookingDir === 'desc' ? 'Booking no. high to low' : 'Order by booking no.'}
         </button>
-        {filtered && <button type="button" className="ops-btn" onClick={() => set({ customer: '', country: '', line: '', port: '', q: '' })}>Clear filters</button>}
+        {filtered && <button type="button" className="ops-btn" onClick={() => set({ customer: '', country: '', line: '', port: '', hbl: '', q: '' })}>Clear filters</button>}
+        {rksCo && <label className="ops-cap flex items-center gap-1.5 pb-1.5" title="Paid, Pending or Not invoiced for each booking. It also goes into the Excel and PDF while it is on.">
+          <input type="checkbox" checked={payOn} onChange={(e) => setPayOn(e.target.checked)} />Payment column</label>}
         <span className="ml-auto flex flex-wrap items-center gap-2">
           {access.can('dsr.download_xlsx.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!total.ships} onClick={() => void run(downloadXlsx, 'xlsx')}>Download Excel</button>}
           {access.can('dsr.download_pdf.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!total.ships} onClick={() => void run(downloadPdf, 'pdf')}>Download PDF</button>}
@@ -271,8 +334,8 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
           {filtered && total.ships < base.length && (
             <p className="ops-note flex flex-wrap items-center gap-2" data-testid="sheet-filter-note">
               Showing {total.ships} of {plural(base.length, `open ${f.type.toLowerCase()} shipment`)} because a filter is on
-              ({[customerName && `customer ${customerName}`, f.country && `country ${f.country}`, f.line && `line ${f.line}`, f.port && `${portWord} ${f.port}`, f.q && `search "${f.q}"`].filter(Boolean).join(', ')}).
-              <button type="button" className="ops-btn ops-btn-sm" onClick={() => set({ customer: '', country: '', line: '', port: '', q: '' })}>Show all</button>
+              ({[customerName && `customer ${customerName}`, f.country && `country ${f.country}`, f.line && `line ${f.line}`, f.port && `${portWord} ${f.port}`, HBL_WORD[f.hbl], f.q && `search "${f.q}"`].filter(Boolean).join(', ')}).
+              <button type="button" className="ops-btn ops-btn-sm" onClick={() => set({ customer: '', country: '', line: '', port: '', hbl: '', q: '' })}>Show all</button>
             </p>
           )}
           {sections.length === 0 && <Card><p className="px-4 py-6 ops-cap">{filtered ? 'No open bookings match these filters.' : `No open ${f.type.toLowerCase()} bookings.`}</p></Card>}
@@ -297,7 +360,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
                     {s.items.map((b) => (
                       <tr key={b.id} className="ops-click" title={`Booking ${b.ref}${b.customer ? ` · ${b.customer}` : ''}`}
                         onClick={() => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}>
-                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''} ${c.key === 'remark' && canRemark ? CELL_OPEN_CLASS : ''}`}
+                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''} ${WRAP[c.key] ?? ''} ${c.key === 'remark' && canRemark ? CELL_OPEN_CLASS : ''}`}
                           onClick={c.key === 'remark' && canRemark ? openCellEditor : undefined}>
                           {c.key === 'remark' && canRemark ? <SheetRemark id={b.id} value={c.text(b)} onSave={saveRemark} /> : c.text(b) || ''}</td>)}
                       </tr>
@@ -307,7 +370,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
               </div>
             </Card>
           ))}
-          <p className="ops-cap">Built from the open bookings (bookings on hold are left out). Remarks are typed here and go into the Excel and PDF{remarkDb ? '' : ' (kept in this browser until the database update is applied)'}. The ERP sends nothing: download the sheet and send it yourself.</p>
+          <p className="ops-cap">Built from the open bookings (bookings on hold are left out{f.type === 'Import' ? ', and so are shipments with every empty returned' : ''}). Remarks are typed here and go into the Excel and PDF{remarkDb ? '' : ' (kept in this browser until the database update is applied)'}. The ERP sends nothing: download the sheet and send it yourself.</p>
         </>
       )}
     </div>

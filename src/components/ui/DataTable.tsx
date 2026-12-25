@@ -1,5 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { useBackState } from '../../lib/backState'
 import { EmptyState } from './EmptyState'
+import type { EmptyArtKind } from './Moments'
 import { SkeletonRows } from './Skeleton'
 import { Pager, usePaging } from '../list/Pager'
 import { ColumnChooser } from '../list/ColumnChooser'
@@ -46,12 +48,12 @@ function sortRows<R>(rows: R[], col: Column<R> | undefined, dir: 'asc' | 'desc')
  * row hover, clickable rows. With `screen` set it also pages 15 / 25 / 50 (remembered per screen) and, with `columnsChooser`,
  * shows a Columns button whose choice is saved for the person (saved_filters). `loading` shows placeholder rows at the real height.
  */
-export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort }: {
+export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort, phoneCards, phoneCard }: {
   columns: Column<R>[]
   rows: R[]
   rowKey: (r: R) => string
   onRowClick?: (r: R) => void
-  empty?: { title: string; hint?: string; action?: ReactNode }
+  empty?: { title: string; hint?: string; action?: ReactNode; art?: EmptyArtKind }
   /** Keeps the first column pinned (and fully visible) while the rest scrolls sideways. */
   stickyFirst?: boolean
   /** Names the screen; turns on 15/25/50 paging and the fixed header (the list scrolls inside its own area). */
@@ -67,8 +69,14 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   pageSize?: number
   /** Which sortable column the arrow starts on, when the rows already come in that order. */
   initialSort?: Sort
+  /** Mobile pass (20 Dec): on a phone each row shows as a card (first column as its title, the next visible columns as label and value)
+   *  instead of a wide table that scrolls sideways. Desktop keeps the table. */
+  phoneCards?: boolean
+  /** With `phoneCards`: the list's own layout for one row on a phone, each in its own box with a gap between, instead of the label and value grid. */
+  phoneCard?: (r: R) => ReactNode
 }) {
-  const [sort, setSort] = useState<Sort>(initialSort ?? null)
+  // Siddharth (21 Dec): a named list keeps its sort arrow on Back
+  const [sort, setSort] = useBackState<Sort>(screen ? `sort.${screen}` : '', initialSort ?? null)
   const sortCol = sort ? columns.find((c) => c.key === sort.key) : undefined
   const rows = useMemo(() => (sort && sortCol ? sortRows(inRows, sortCol, sort.dir) : inRows), [inRows, sort, sortCol])
   const toggleSort = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
@@ -79,8 +87,9 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   const shownCols = columnsChooser && screen ? columns.filter((c) => !c.optional || visible.includes(c.key)) : columns
   const showBar = !!toolbar || !!toolbarEnd || (columnsChooser && screen)
   const bar = showBar && (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">{toolbar}</div>
+    <div className="dt-bar flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+      {/* phone (Siddharth, 22 Dec: the View box ran past the card): a labelled box shrinks to the card instead of keeping its longest option's width */}
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-md:[&>label]:min-w-0 max-md:[&>label]:max-w-full max-md:[&_select]:min-w-0 max-md:[&_select]:max-w-full max-md:[&_select]:text-ellipsis max-md:[&>[role=tablist]]:max-w-full max-md:[&>[role=tablist]]:flex-wrap">{toolbar}</div>
       {(toolbarEnd || (columnsChooser && screen)) && <div className="ml-auto flex shrink-0 items-center gap-3">
         {columnsChooser && screen && (
           <ColumnChooser columns={columns.filter((c) => c.optional).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible}
@@ -96,7 +105,32 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   return (
     <>
     {bar}
-    <div className={`overflow-x-auto ${screen ? 'sd-fit-list' : ''}`}>
+    {phoneCards && phoneCard && (
+      <ul className="space-y-2.5 md:hidden" data-testid="phone-cards">
+        {shown.map((r) => <li key={rowKey(r)} className="rounded-card border border-border bg-surface px-3.5 py-3 shadow-card">{phoneCard(r)}</li>)}
+      </ul>
+    )}
+    {phoneCards && !phoneCard && (
+      <ul className="divide-y divide-row-line md:hidden" data-testid="phone-cards">
+        {shown.map((r) => {
+          const [head, ...rest] = shownCols
+          return (
+            <li key={rowKey(r)} className={`px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-head' : ''}`} onClick={onRowClick ? () => onRowClick(r) : undefined}>
+              {head && <div className={`text-[14px] font-semibold text-text ${head.mono ? 'font-mono' : ''}`}>{head.render(r)}</div>}
+              <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5">
+                {rest.slice(0, 8).filter((c) => !c.cellOpens).map((c) => (
+                  <div key={c.key} className="min-w-0">
+                    <dt className="text-[11px] uppercase tracking-[0.04em] text-text-muted">{c.header}</dt>
+                    <dd className={`break-words text-[13px] text-text ${c.mono ? 'font-mono' : ''}`}>{c.render(r)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          )
+        })}
+      </ul>
+    )}
+    <div className={`overflow-x-auto ${screen ? 'sd-fit-list' : ''} ${phoneCards ? 'max-md:hidden' : ''}`}>
       <table className="w-full border-collapse">
         <thead>
           <tr>

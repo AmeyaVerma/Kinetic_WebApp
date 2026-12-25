@@ -6,17 +6,17 @@ import { RatesPanel, type RateLine } from '../ff/RateLines'
 import { LaneMemory } from '../ff/LaneMemory'
 import { amountIn, AdminTag, inr, LockPage, thCls, useIsAdmin } from './shared'
 import { useAccess } from '../../lib/access'
-import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate } from '../../lib/agentRates'
+import { agentProfit, bookingRebate, loadAgentRateRows, loadBookingPrepaid, loadPartyNames, rebateLabel, savedAgentRate } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 
 /**
- * Screen 14, Rates: sell, buy, rebate from agent and profit per charge. 15 Dec: profit = sell − buy; rebate = payable to line − buy, collect only. Admin only; the database returns nothing to staff, and staff get the lock page here.
+ * Screen 14, Rates: sell, buy, rebate (from or to its party, SQL 1975), incentive (SQL 2270) and profit per charge. 15 Dec: profit = sell − buy; 20 Dec (Ameya): profit = sell − buy − incentive; rebate = payable to line − buy, collect only. Admin only; the database returns nothing to staff, and staff get the lock page here.
  * Top: one table (charge, basis, qty, currency, sell, buy, rebate, profit) with totals in INR at the booking-date rate.
  * Below: the existing editors, opened by Add charge, and Use lane rates (the last bookings for this customer and lane).
  * Drop-in for the Rates tab of the booking (T3 passes the same values it gives <RatesPanel>).
  */
 interface Ctx { fx_rate: number | null; fx_date: string | null }
-interface AgentRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null }
+interface AgentRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null; rebate_direction: 'from' | 'to'; rebate_party_id: string | null; incentive_rate: number }
 interface Charge { item_name: string; unit: string; quantity: number; currency: string; sell_rate: number }
 
 export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean; agentId?: string | null; agentName?: string | null; direction?: 'Import' | 'Export' | null; onPrefill?: (lines: RateLine[]) => void }) {
@@ -33,6 +33,8 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
   const [editing, setEditing] = useState(false)
   const [lanes, setLanes] = useState(false)
   const [tick, setTick] = useState(0)
+  // 1975: the rebate column says who it is from or to
+  const [rebHead, setRebHead] = useState('Rebate from agent')
 
   const load = useCallback(async () => {
     if (!p.shipmentDbId || !mayView) { setLoading(false); return }
@@ -45,33 +47,36 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
     ])
     const m = new Map<string, number>()
     for (const x of (cn.data as { size_type: string | null }[]) ?? []) if (x.size_type) m.set(x.size_type, (m.get(x.size_type) ?? 0) + 1)
+    const br = bookingRebate(a)
+    const names = await loadPartyNames([br.partyId])
+    setRebHead(rebateLabel(br.dir, br.partyId ? names.get(br.partyId) : p.agentName))
     setQty(m); setCtx((c.data as Ctx) ?? null); setAgent(a as AgentRow[]); setPrepaid(pp); setCharges((r.data as Charge[]) ?? [])
     setLoading(false)
-  }, [p.shipmentDbId, mayView])
+  }, [p.shipmentDbId, mayView, p.agentName])
   useEffect(() => { void load() }, [load, tick])
 
   const fx = ctx?.fx_rate ? Number(ctx.fx_rate) : null
   const toInr = (n: number, cur: string) => (cur === 'INR' ? n : fx ? n * fx : null)
 
   const rows = useMemo(() => {
-    const out: { charge: string; basis: string; qty: number; cur: string; sell: number; buy: number | null; rebate: number | null }[] = []
+    const out: { charge: string; basis: string; qty: number; cur: string; sell: number; buy: number | null; rebate: number | null; inc: number | null }[] = []
     for (const a of agent) {
       const q = qty.get(a.container_type) ?? 0
       const u = savedAgentRate(a, prepaid)   // 16 Dec: every figure as typed; rebate 0 on prepaid
-      out.push({ charge: `Ocean freight (${a.container_type})`, basis: 'per container', qty: q, cur: a.currency, sell: q * u.sell, buy: q * u.buy, rebate: q * u.rebate })
+      out.push({ charge: `Ocean freight (${a.container_type})`, basis: 'per container', qty: q, cur: a.currency, sell: q * u.sell, buy: q * u.buy, rebate: q * u.rebate, inc: q * u.incentive })
     }
-    for (const c of charges) out.push({ charge: c.item_name, basis: c.unit, qty: Number(c.quantity), cur: c.currency, sell: Number(c.quantity) * Number(c.sell_rate), buy: null, rebate: null })
+    for (const c of charges) out.push({ charge: c.item_name, basis: c.unit, qty: Number(c.quantity), cur: c.currency, sell: Number(c.quantity) * Number(c.sell_rate), buy: null, rebate: null, inc: null })
     return out
   }, [agent, charges, qty, prepaid])
 
   const totals = useMemo(() => {
-    let sell = 0, buy = 0, reb = 0, ok = true
+    let sell = 0, buy = 0, reb = 0, inc = 0, ok = true
     for (const r of rows) {
-      const s = toInr(r.sell, r.cur), b = toInr(r.buy ?? 0, r.cur), x = toInr(r.rebate ?? 0, r.cur)
-      if (s === null || b === null || x === null) { ok = false; continue }
-      sell += s; buy += b; reb += x
+      const s = toInr(r.sell, r.cur), b = toInr(r.buy ?? 0, r.cur), x = toInr(r.rebate ?? 0, r.cur), i = toInr(r.inc ?? 0, r.cur)
+      if (s === null || b === null || x === null || i === null) { ok = false; continue }
+      sell += s; buy += b; reb += x; inc += i
     }
-    return { sell, buy, reb, profit: agentProfit(sell, buy), ok }
+    return { sell, buy, reb, inc, profit: agentProfit(sell, buy, inc), ok }
   }, [rows, fx]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!mayView) return <LockPage title="Rates" what="Rates" />
@@ -91,10 +96,10 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
 
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th>{admin && <><th className={`${thCls} text-right`}>Rebate from agent</th><th className={`${thCls} text-right`}>Profit</th></>}</tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th>{admin && <><th className={`${thCls} text-right`}>{rebHead}</th><th className={`${thCls} text-right`}>Incentive</th><th className={`${thCls} text-right`}>Profit</th></>}</tr></thead>
           <tbody>
             {rows.map((r, i) => {
-              const profit = r.buy === null ? null : agentProfit(r.sell, r.buy)
+              const profit = r.buy === null ? null : agentProfit(r.sell, r.buy, r.inc)
               return (
                 <tr key={i} className="h-11 border-t border-border">
                   <td className="px-3 text-text">{r.charge}</td>
@@ -104,11 +109,12 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
                   <td className="px-3 text-right font-mono amt-sell">{amountIn(r.cur, r.sell)}</td>
                   <td className="px-3 text-right font-mono amt-buy">{r.buy === null ? '—' : amountIn(r.cur, r.buy)}</td>
                   {admin && <td className="px-3 text-right font-mono amt-rebate">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>}
+                  {admin && <td className="px-3 text-right font-mono amt-incentive">{r.inc === null ? '—' : amountIn(r.cur, r.inc)}</td>}
                   {admin && <td className={`px-3 text-right font-mono ${profitTone(profit)}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>}
                 </tr>
               )
             })}
-            {rows.length === 0 && <tr><td colSpan={admin ? 8 : 6} className="px-4 py-8 text-center text-text-muted">No rates yet. Press Add charge, or Use lane rates to see what this lane cost before.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={admin ? 9 : 6} className="px-4 py-8 text-center text-text-muted">No rates yet. Press Add charge, or Use lane rates to see what this lane cost before.</td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot>
@@ -117,6 +123,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
                 <td className="px-3 py-2.5 text-right font-mono amt-sell">{inr(totals.sell)}</td>
                 <td className="px-3 py-2.5 text-right font-mono amt-buy">{inr(totals.buy)}</td>
                 {admin && <td className="px-3 py-2.5 text-right font-mono amt-rebate">{inr(totals.reb)}</td>}
+                {admin && <td className="px-3 py-2.5 text-right font-mono amt-incentive">{inr(totals.inc)}</td>}
                 {admin && <td className={`px-3 py-2.5 text-right font-mono ${profitTone(totals.profit)}`}>{inr(totals.profit)}</td>}
               </tr>
             </tfoot>

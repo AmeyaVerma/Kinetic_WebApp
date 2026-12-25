@@ -8,6 +8,12 @@ import { paginateBlCargo, type BlCargoPage } from '../paginateBl'
 import { ContainerAttachPages } from './ContainerAttachSheet'
 import { FitText } from '../components/FitText'
 import { contentWidth } from '../components/Letterhead'
+import { KlBlDocument, klFrontSheetCount } from './KlBlDocument'
+
+/** Front sheets of any BL: the pages the signature and stamps go on. */
+export function blFrontSheetCount(snapshot: BlSnapshot): number {
+  return snapshot.kl ? klFrontSheetCount(snapshot) : paginateBlCargo(snapshot).totalFrontSheets
+}
 
 /** Inner width of the BL frame: the page's 18pt margins and the frame's 0.7pt border on each side. */
 const BL_FRAME_W = contentWidth(18) - 1.4
@@ -330,6 +336,8 @@ export function BlDocument({
   snapshot: BlSnapshot
   backsideSrc?: string
 }) {
+  // A Kinetic BL (its snapshot carries the Kinetic cargo layout) prints on Kinetic's own form, with Kinetic's backside.
+  if (snapshot.kl) return <KlBlDocument snapshot={snapshot} />
   const scan = isMonochromeBl(snapshot.blType, snapshot.printMode)
   const { pages, totalFrontSheets } = paginateBlCargo(snapshot)
   const withBackside = printsBackside(snapshot.blType)

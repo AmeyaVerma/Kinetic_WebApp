@@ -12,8 +12,10 @@ import type { Booking, MilestoneDef, MilestoneEntry } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
 import { KlDetentionToInvoice } from '../kinetic/KlDetentionToInvoice'
 import { KlInvoiceChain } from '../kinetic/KlInvoiceChain'
+import { TdsLetterStrip, useTdsLetter } from '../invoicing/TdsLetterStrip'
 import { KlMnrToInvoice } from '../kinetic/KlMnrToInvoice'
 import { useKlMoney } from '../../lib/klMoney'
+import { supabase } from '../../lib/supabaseClient'
 
 /**
  * A booking's Invoicing tab. The invoices themselves (list, editor, Tax Invoice, Zoho, release) are the Invoicing
@@ -67,11 +69,21 @@ export function InvoicingTab({
   const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number } | undefined>(prefillIn)
   useEffect(() => { if (prefillIn) setPrefill(prefillIn) }, [prefillIn])
 
+  // sweep item 10: rupee lines turn into dollars at the latest saved USD rate (Finance > FX rates), not a fixed 84
+  const [usdRate, setUsdRate] = useState<number | null>(null)
+  useEffect(() => {
+    if (!showSheet) return
+    let live = true
+    void Promise.resolve(supabase.from('fx_rates').select('rate_inr, rate_date').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle())
+      .then(({ data }) => { const r = data as { rate_inr: number | null } | null; if (live && r && Number(r.rate_inr) > 0) setUsdRate(Number(r.rate_inr)) }, () => undefined)
+    return () => { live = false }
+  }, [showSheet])
   const totals = useMemo(() => {
-    const fx = (amount: number, cur: string) => (cur === 'INR' ? amount / 84 : amount)
+    const inrLeft = !usdRate && bookingCharges.some((c) => c.currency === 'INR')
+    const fx = (amount: number, cur: string) => (cur === 'INR' ? (usdRate ? amount / usdRate : 0) : amount)
     const rate = bookingCharges.reduce((a, c) => a + fx(c.amount, c.currency), 0)
-    return { rate }
-  }, [bookingCharges])
+    return { rate, inrLeft }
+  }, [bookingCharges, usdRate])
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
 
@@ -79,6 +91,9 @@ export function InvoicingTab({
     <div className="space-y-6">
       {/* Kinetic K07: chain stepper, Zoho sync and rules; a status-only list for those who may not see amounts */}
       {kineticNvocc && booking.dbId && <KlInvoiceChain bookingId={booking.dbId} listOnly={!sees} />}
+      {/* Change 2 at Kinetic (19 Dec): people who see the status only still see "Waiting for TDS letter" and, with the documents
+          tick, can upload it; no amounts (the Invoicing panel below carries the full strip for those who see amounts) */}
+      {kineticNvocc && booking.dbId && !sees && <KlTdsLetterNoAmounts bookingId={booking.dbId} />}
 
       {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
@@ -96,6 +111,7 @@ export function InvoicingTab({
         <div className="rounded-card border border-line bg-surface p-4 shadow-card">
           <p className="text-xs text-muted">Rate total (USD eq.)</p>
           <p className="mt-1 font-mono text-xl font-bold text-[#10B981]">${Math.round(totals.rate).toLocaleString()}</p>
+          <p className="mt-1 text-[11px] text-muted">{totals.inrLeft ? 'Rupee lines left out: no USD rate saved in FX rates' : usdRate ? `Rupee lines at ₹${usdRate} to the dollar (latest saved rate)` : ''}</p>
         </div>
       </div>
 
@@ -202,4 +218,10 @@ export function InvoicingTab({
       </>)}
     </div>
   )
+}
+
+/** Kinetic NVOCC, status-only readers: the TDS letter strip with the amounts and invoice numbers left out. */
+function KlTdsLetterNoAmounts({ bookingId }: { bookingId: string }) {
+  const { state, reload } = useTdsLetter(null, bookingId)
+  return <TdsLetterStrip booking={{ id: bookingId }} state={state ? { ...state, receipts: null } : null} onChanged={() => void reload()} noView />
 }

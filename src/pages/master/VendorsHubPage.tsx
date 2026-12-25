@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, Warehouse, Container, UserCheck, Truck, Ship, Wrench } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { supabase } from '../../lib/supabaseClient'
+import { BackLink } from '../../components/ui/BackLink'
 
 /**
  * Master Data → Vendors (spec v2).
@@ -105,9 +106,9 @@ export function VendorsHubPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
+      <BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
         <ArrowLeft size={14} /> Back to Master Data
-      </Link>
+      </BackLink>
 
       <div>
         <h1 className="text-2xl font-bold">Vendors</h1>

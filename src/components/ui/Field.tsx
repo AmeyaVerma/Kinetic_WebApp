@@ -11,7 +11,7 @@ export function HelpTip({ text }: { text: string }) {
   )
 }
 
-export function Field({ label, children, required, help }: { label: string; children: ReactNode; required?: boolean; /** Plain-English help shown behind a "?" */ help?: string }) {
+export function Field({ label, children, required, help, error }: { label: string; children: ReactNode; required?: boolean; /** Plain-English help shown behind a "?" */ help?: string; /** what is wrong with the box, shown under it (motion 22: fades in on RKS); give the box aria-invalid too so it shakes */ error?: string | null }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-xs font-medium text-body">
@@ -20,6 +20,7 @@ export function Field({ label, children, required, help }: { label: string; chil
         {help && <HelpTip text={help} />}
       </span>
       {children}
+      {error && <span key={error} role="alert" className="m-fade mt-1 block text-xs text-danger">{error}</span>}
     </label>
   )
 }

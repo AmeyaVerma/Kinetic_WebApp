@@ -1,11 +1,12 @@
 import { supabase } from './supabaseClient'
+import { gateRead } from './gateReads'
 
 /** Sign-in code by email. Everything here is a no-op until security_settings.login_email_otp is on AND a mail sender is connected. */
 export type LoginCodeNeed = 'none' | 'email' | 'authenticator'
 export type LoginCodeMethod = 'email' | 'authenticator' | 'phone'
 
-export async function loginCodeNeeded(): Promise<LoginCodeNeed> {
-  const { data, error } = await supabase.rpc('login_otp_needed')
+export async function loginCodeNeeded(uid?: string | null): Promise<LoginCodeNeed> {
+  const { data, error } = await gateRead('login_otp_needed', uid)
   if (error) return 'none' // the function is not there yet (SQL not applied): behave as before
   return (data as LoginCodeNeed) ?? 'none'
 }

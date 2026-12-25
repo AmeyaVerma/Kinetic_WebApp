@@ -66,6 +66,8 @@ export const FLEET_STATUS_LABEL: Record<FleetStatus, string> = {
 
 /** Tiles on K08 Fleet and the agent portal P03. Same as SQL kl_fleet_group(). */
 export type FleetGroup = 'Available' | 'Out with customer' | 'Laden at port' | 'On water' | 'M&R' | 'On hold' | 'Leased out' | 'Out of fleet';
+/** Change 9 (19 Dec): the group's value stays 'On water' (matches SQL kl_fleet_group); screens show it as "On board". */
+export const fleetGroupLabel = (g: string): string => (g === 'On water' ? 'On board' : g);
 export function fleetGroup(s: FleetStatus | null): FleetGroup | 'Unknown' {
   switch (s) {
     case 'available': return 'Available';
@@ -245,14 +247,14 @@ export const KL_PRESET_NAMES: readonly KlPreset[] = ['Ops', 'Docs', 'Accts', 'MN
 /** K20 "What each role can see" (spec section 5). Admin always has every row and it cannot be unticked; a row with no preset is Admin only.
     kinetic marks the rows Kinetic added to the RKS matrix. */
 export const KL_ROLE_MATRIX: readonly { area: string; kinetic: boolean; presets: readonly KlPreset[] }[] = [
-  { area: 'Bookings and KLF jobs (no money)', kinetic: false, presets: ['Ops', 'Docs', 'Accts', 'Sales'] },
+  { area: 'NVOCC bookings and freight jobs (no money)', kinetic: false, presets: ['Ops', 'Docs', 'Accts', 'Sales'] },
   { area: 'Rates: sell, buy, rebate', kinetic: false, presets: [] },
   { area: 'Profit', kinetic: false, presets: [] },
   { area: 'SOA and agent settlement', kinetic: false, presets: [] },
   { area: 'Agency agreements and commission', kinetic: true, presets: [] },
   { area: 'D&D and M&R amounts', kinetic: true, presets: ['Accts'] },
   { area: 'Invoices: raise and see amounts', kinetic: false, presets: ['Accts'] },
-  { area: 'Equipment, depot moves, M&R work', kinetic: true, presets: ['Ops', 'Docs', 'MNR'] },
+  { area: 'Equipment, empty box moves, M&R work', kinetic: true, presets: ['Ops', 'Docs', 'MNR'] },
   { area: 'Approve M&R estimates, D&D waivers', kinetic: true, presets: [] },
   { area: 'Release BL or DO before payment', kinetic: true, presets: [] },
   { area: 'Master data: change', kinetic: false, presets: [] },

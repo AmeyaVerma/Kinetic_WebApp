@@ -24,6 +24,10 @@ import { MasterPicker } from '../components/masters/MasterPicker'
 import type { MasterKey } from '../lib/masterPickers'
 import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type BlockKey } from '../lib/approvalBlocks'
 import { firstName } from '../lib/firstName'
+import { useUrlParam } from '../lib/useUrlState'
+import { useInTab } from '../components/ui/inTab'
+import { motionOn } from '../lib/motionKit'
+import { useBackState } from '../lib/backState'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -106,6 +110,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
 const KL_LABEL: Partial<Record<ApprovalEntityType, string>> = {
   hazardous_cargo: 'Hazardous booking', do_release: 'BL release before payment', repair_estimate: 'M&R estimate', dnd_waiver: 'D&D waiver',
   portal_hbl_change: 'Agent HBL change', portal_waiver: 'Portal waiver request', portal_soa_dispute: 'Agent statement dispute',
+  ff_field_edit: 'Freight job change',
 }
 const typeLabelFor = (a: Approval, kl: boolean): string => {
   if (!kl) return TYPE_LABEL[a.entityType]
@@ -182,25 +187,26 @@ export function ApprovalsPage() {
     : (ticks ? access.can('appr.type.' + type + '.use') : isAdmin)
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
-  const [tab, setTab] = useState<string>(rk ? 'money' : 'all')
+  // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', rk ? 'money' : 'all')
   // RKS (screen 24): Admin sees Waiting for you / All requests / Decided; everyone else sees My requests
   const approverView = isAdmin || access.any((k) => k.startsWith('appr.type.') && k.endsWith('.use'))
-  const [rksView, setRksView] = useState<'waiting' | 'all' | 'decided' | 'mine'>('waiting')
+  const [rksView, setRksView] = useBackState<'waiting' | 'all' | 'decided' | 'mine'>('approvals.rksView', 'waiting')
   // P11 K21 (Kinetic): Admin sees Waiting / Decided today / All as a table with Decide; staff see My requests, Waiting / Decided.
   const kl = kind === 'kinetic'
-  const [klView, setKlView] = useState<'waiting' | 'today' | 'all' | 'mine_wait' | 'mine_done'>('waiting')
+  const [klView, setKlView] = useBackState<'waiting' | 'today' | 'all' | 'mine_wait' | 'mine_done'>('approvals.klView', 'waiting')
   const [openId, setOpenId] = useState<string | null>(null)
   const today = istDayOf(new Date().toISOString())
-  const [cardGroup, setCardGroup] = useState<'all' | 'master' | 'money' | 'booking' | 'other'>('all')
-  const [showDecided, setShowDecided] = useState(false)
+  const [cardGroup, setCardGroup] = useBackState<'all' | 'master' | 'money' | 'booking' | 'other'>('approvals.cardGroup', 'all')
+  const [showDecided, setShowDecided] = useBackState('approvals.showDecided', false)
   // K8 (Kinetic): five blocks, type chips with counts, and filters. RKS keeps its own tabs below.
   const kinetic = !rk
-  const [block, setBlock] = useState<BlockKey>('all')
-  const [chip, setChip] = useState('')
-  const [status, setStatus] = useState<'Pending' | 'Decided' | 'All'>('Pending')
+  const [block, setBlock] = useBackState<BlockKey>('approvals.block', 'all')
+  const [chip, setChip] = useBackState('approvals.chip', '')
+  const [status, setStatus] = useBackState<'Pending' | 'Decided' | 'All'>('approvals.status', 'Pending')
   const [over3, setOver3] = useState(() => new URLSearchParams(window.location.search).get('over3') === '1')
-  const [raisedBy, setRaisedBy] = useState('')
-  const [q, setQ] = useState('')
+  const [raisedBy, setRaisedBy] = useBackState('approvals.raisedBy', '')
+  const [q, setQ] = useBackState('approvals.q', '')
   const me = (currentUser?.name ?? '').trim().toLowerCase()
   const visible = useMemo(() => visibleApprovals(approvals), [approvals])
   const mine = useMemo(() => waitingForMe(approvals, { name: currentUser?.name ?? '', canDecide: isAdmin, realAdmin }), [approvals, currentUser?.name, isAdmin, realAdmin])
@@ -236,6 +242,8 @@ export function ApprovalsPage() {
   const raisedByMe = kList.filter((a) => !!me && a.requestedBy.trim().toLowerCase() === me)
   const forOthers = kList.filter((a) => !raisedByMe.includes(a))
   const [decideError, setDecideError] = useState('')
+  // RKS motion 74: a request just approved slides out to the right, a rejected one to the left (250 ms), then the list drops it
+  const [leaving, setLeaving] = useState<Record<string, 'Approved' | 'Rejected'>>({})
 
   const filtered = useMemo(() => {
     let list = approvals
@@ -290,7 +298,8 @@ export function ApprovalsPage() {
     Status: a.status,
   }))
 
-  const rowFor = (a: Approval) => (
+  const rowFor = (a: Approval) => {
+    const row = (
     <ApprovalRow
 key={a.id}
       approval={a}
@@ -310,7 +319,14 @@ key={a.id}
             return
           }
         }
+        // the row leaves the "Waiting for you" list once decided, so it slides out first (RKS only, not under "Reduce motion")
+        const slides = rk && !kl && approverView && rksView === 'waiting' && motionOn()
+        if (slides) {
+          setLeaving((m) => ({ ...m, [a.id]: d }))
+          await new Promise((r) => window.setTimeout(r, 250))
+        }
         decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: (!ticks || KINETIC_ONLY_TYPES.includes(a.entityType)) && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
+        if (slides) window.setTimeout(() => setLeaving(({ [a.id]: _, ...rest }) => rest), 50)
         // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
         if (d === 'Approved' && a.entityType === 'booking_change') void fetchFfShipments()
         if (d === 'Approved' && a.entityType === 'booking_reuse' && a.entityId) {
@@ -319,7 +335,11 @@ key={a.id}
         }
       }}
     />
-  )
+    )
+    if (!rk || kl) return row
+    const out = leaving[a.id]
+    return <div key={a.id} className={out === 'Approved' ? 'm-leave-r' : out === 'Rejected' ? 'm-leave-l' : undefined} aria-hidden={out ? true : undefined}>{row}</div>
+  }
 
   return (
     <div className="space-y-5">
@@ -347,7 +367,7 @@ key={a.id}
           <div className="flex flex-wrap gap-1.5">
             {chips.map(([t, n]) => (
               <button key={t} onClick={() => setChip(chip === t ? '' : t)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip === t ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text-2'}`}>
-                {TYPE_LABEL[t as ApprovalEntityType].split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
+                {((kl ? KL_LABEL[t as ApprovalEntityType] : undefined) ?? TYPE_LABEL[t as ApprovalEntityType]).split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
               </button>
             ))}
           </div>

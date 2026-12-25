@@ -15,7 +15,7 @@ export function KlRoleMatrix() {
     <Card className="overflow-x-auto" data-testid="kl-role-matrix">
       <div className="border-b border-border px-5 py-4">
         <p className="text-fs-section font-semibold text-text">What each role can see</p>
-        <p className="text-fs-caption text-text-2">Same matrix as RKS. Rows marked Kinetic are new. A role here is a preset: applying it to a person ticks these boxes, and each box can still be changed on its own.</p>
+        <p className="text-fs-caption text-text-2">Rows marked Kinetic are only for Kinetic work. A role here is a preset: applying it to a person ticks these boxes, and each box can still be changed on its own.</p>
       </div>
       <table className="w-full text-fs-body">
         <thead className="text-fs-caption uppercase tracking-wide text-text-muted">

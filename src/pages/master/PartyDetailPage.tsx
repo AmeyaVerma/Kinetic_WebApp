@@ -1,7 +1,8 @@
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { useEffect, useState } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { KycBadge } from '../../components/kyc/KycBadge'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
@@ -25,12 +26,15 @@ import { ZohoContactLink } from '../../components/master/ZohoContactLink'
 import { Loading } from '../../components/ui/Loading'
 import { CustomerStatement } from '../../components/customers/CustomerStatement'
 import { PartyFinanceCard } from '../../components/parties/PartyFinanceCard'
+import { PartyNoDuesCard } from '../../components/parties/PartyNoDuesCard'
 import { PartyLedger } from '../../components/parties/PartyLedger'
 import { RecordHistory } from '../../components/admin/RecordHistory'
 import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
+import { PartyEnquiriesTab } from '../../components/enquiries/PartyEnquiriesTab'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { gstinProblem } from '../../lib/gstin'
 import { PartyIdClashHint } from '../../components/masters/PartyIdClashHint'
+import { BackLink } from '../../components/ui/BackLink'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -48,7 +52,8 @@ const MSME_TYPE = ['Micro', 'Small', 'Medium']
 
 export function PartyDetailPage() {
   const navigate = useNavigate()
-  const selfLabel = useCompanyKind() === 'rks' ? 'Group company' : 'Kinetic (self)'
+  const companyKind = useCompanyKind()
+  const selfLabel = companyKind === 'rks' ? 'Group company' : 'Kinetic (self)'
   const { code } = useParams<{ code: string }>()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -59,9 +64,14 @@ export function PartyDetailPage() {
   const canLedger = isAdmin || access.can('cust.statement.view')
   const { parties, fetchParties, fetchPartyChildren, partyBranches, partyAuthorizedPersons, partyDocuments } =
     useDataStore()
-  const [tab, setTab] = useState('overview')
+  // 1500: the KYC badge links here with ?tab=documents, and by the party's id (the badge does not know the code)
+  const [search] = useSearchParams()
+  const [tab, setTab] = useState(() => (TABS.some((t) => t.key === search.get('tab')) ? String(search.get('tab')) : 'overview'))
 
-  const party = parties.find((p) => p.code === code)
+  const party = parties.find((p) => p.code === code) ?? parties.find((p) => p.id === code)
+  // RKS change 6 (19 Dec): the Enquiries tab, Admin only, at RKS; at Kinetic too since 19 Dec (change 6 at Kinetic, Enquiries on the Kinetic rail)
+  const enquiriesTab = isAdmin && (companyKind === 'rks' || companyKind === 'kinetic')
+  useEffect(() => { if (enquiriesTab && search.get('tab') === 'enquiries') setTab('enquiries') }, [enquiriesTab, search])
 
   useEffect(() => {
     if (parties.length === 0) fetchParties()
@@ -74,9 +84,9 @@ export function PartyDetailPage() {
   if (!party) {
     return (
       <div className="space-y-5">
-        <Link to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Parties
-        </Link>
+        </BackLink>
         <Card className="flex h-40 items-center justify-center">
           <div className="text-sm text-muted">{parties.length === 0 ? <Loading rows={2} /> : 'Party not found.'}</div>
         </Card>
@@ -91,9 +101,9 @@ export function PartyDetailPage() {
   return (
     <SaveScope className="space-y-5">
       <div>
-        <Link to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Parties
-        </Link>
+        </BackLink>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold">{party.legalName}</h1>
           {party.isSelf && (
@@ -106,6 +116,7 @@ export function PartyDetailPage() {
           >
             {party.status}
           </span>
+          <KycBadge partyId={party.id} />
         </div>
         <p className="mt-1 font-mono text-xs text-muted">
           {party.code} · {party.partyType}
@@ -122,7 +133,7 @@ export function PartyDetailPage() {
 
       <Card className="p-5">
         <Tabs
-          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(canLedger ? [{ key: 'ledger', label: 'Ledger' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
+          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(canLedger ? [{ key: 'ledger', label: 'Ledger' }] : []), ...(enquiriesTab ? [{ key: 'enquiries', label: 'Enquiries' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
             ...t,
             badge: t.key === 'branches' ? branchCount : t.key === 'persons' ? personCount : t.key === 'documents' ? docCount : undefined,
           }))}
@@ -137,10 +148,11 @@ export function PartyDetailPage() {
 
       {tab === 'branches' && <PartyBranchesSection party={party} />}
       {tab === 'persons' && <PartyAuthorizedPersonsSection party={party} />}
-      {tab === 'documents' && <PartyDocumentsSection party={party} actor={user?.name ?? 'Ops'} />}
+      {tab === 'documents' && <PartyDocumentsSection party={party} actor={user?.name ?? 'Ops'} canEdit={canEditParty} />}
       {tab === 'shipments' && <Card className="p-5"><PartyShipmentsTab party={party} /></Card>}
       {tab === 'statement' && <Card className="p-5"><CustomerStatement partyId={party.id} partyName={party.legalName || party.displayName} /></Card>}
       {tab === 'ledger' && canLedger && <Card className="p-5"><PartyLedger partyId={party.id} /></Card>}
+      {tab === 'enquiries' && enquiriesTab && <Card className="p-5"><PartyEnquiriesTab party={party} /></Card>}
       {tab === 'history' && isAdmin && <Card className="p-5"><RecordHistory table="parties" recordId={party.id} /></Card>}
     </SaveScope>
   )
@@ -291,6 +303,8 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
         <h3 className="mb-2 text-sm font-semibold text-heading">Finance and GST</h3>
         <PartyFinanceCard partyId={p.id} canEdit={isAdmin} canMoney={canMoney} />
       </section>
+      {/* change 3 (19 Dec): no-dues certificate status per financial year (shows only to Admin and the No-dues see box) */}
+      <PartyNoDuesCard partyId={p.id} />
       {(['admin', 'finance'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('master.parties.zoho_link.use'))) && <ZohoContactLink partyId={p.id} partyName={p.legalName || p.displayName} gstin={(p as { gstin?: string | null }).gstin ?? null} />}
       <IdentityChangeRequest subject="party" id={p.id} />
       {isAdmin && <PartyMerge survivorId={p.id} survivorName={p.displayName || p.legalName} />}

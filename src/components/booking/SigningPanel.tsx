@@ -4,9 +4,10 @@ import { Download, KeyRound, PenLine, Stamp } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
-import { BlDocument } from '../../lib/pdf/templates/BlFrontSheet'
-import { paginateBlCargo } from '../../lib/pdf/paginateBl'
+import { BlDocument, blFrontSheetCount } from '../../lib/pdf/templates/BlFrontSheet'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
+import { timeAt } from '../../lib/klClock'
+import { loadSignProblem } from '../../pages/kinetic/klRelease'
 
 /**
  * Signed and Surrender stamp, the two PIN-gated actions.
@@ -38,6 +39,7 @@ export function SigningPanel({
   const [lockedUntil, setLockedUntil] = useState<string | null>(null)
   const [mode, setMode] = useState<'idle' | 'signed' | 'surrender' | 'setpin'>('idle')
   const [pin, setPin] = useState('')
+  const [currentPin, setCurrentPin] = useState('') // changing a PIN needs the current one (stability check 20 Dec)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -87,10 +89,11 @@ export function SigningPanel({
     setBusy(true)
     setError(null)
     try {
-      await invoke({ action: 'set_pin', pin })
+      await invoke({ action: 'set_pin', pin, currentPin })
       setNote('Signing PIN set.')
       setMode('idle')
       setPin('')
+      setCurrentPin('')
       refreshStatus()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not set PIN')
@@ -104,13 +107,14 @@ export function SigningPanel({
     setNote(null)
     try {
       // Signing an Original, its scan copy and the surrender stamp all release the cargo: refused while a Tax Invoice is unpaid
-      // (an Admin can override with a reason on the Invoicing tab).
-      const { data: held } = await supabase.rpc('release_blocked_reason', { p_booking: bookingId, p_ff: null })
-      if (held) throw new Error(String(held))
+      // (an Admin can override with a reason on the Invoicing tab). 2460: on Kinetic NVOCC the BL must be issued first, and needs
+      // the tax invoice raised and paid (bl_sign_problem); elsewhere, and before 2460 runs, main's rule as before.
+      const held = await loadSignProblem(bookingId, blNumber)
+      if (held) throw new Error(held)
       // Render the unsigned document, then let the server composite onto it.
       const blob = await pdf(<BlDocument snapshot={snapshot} />).toBlob()
       const base64 = await blobToBase64(blob)
-      const { totalFrontSheets } = paginateBlCargo(snapshot)
+      const totalFrontSheets = blFrontSheetCount(snapshot)
 
       const data = await invoke({
         action: 'sign',
@@ -158,7 +162,7 @@ export function SigningPanel({
       {locked && (
         <p className="text-sm text-red-600">
           Locked after repeated failed attempts until{' '}
-          {new Date(lockedUntil!).toLocaleTimeString()}.
+          {timeAt(lockedUntil!, () => new Date(lockedUntil!).toLocaleTimeString())}.
         </p>
       )}
 
@@ -196,6 +200,17 @@ export function SigningPanel({
 
       {mode !== 'idle' && (
         <div className="flex flex-wrap items-center gap-2">
+          {mode === 'setpin' && hasPin && (
+            <TextInput
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Current PIN"
+              value={currentPin}
+              onChange={(e) => setCurrentPin(e.target.value)}
+              className="max-w-[12rem]"
+            />
+          )}
           <TextInput
             type="password"
             inputMode="numeric"
@@ -207,7 +222,7 @@ export function SigningPanel({
           />
           <Button
             size="sm"
-            disabled={busy || pin.length < 4}
+            disabled={busy || pin.length < 4 || (mode === 'setpin' && !!hasPin && currentPin.length < 4)}
             onClick={() =>
               mode === 'setpin' ? handleSetPin() : handleSign(mode as 'signed' | 'surrender')
             }
@@ -220,6 +235,7 @@ export function SigningPanel({
             onClick={() => {
               setMode('idle')
               setPin('')
+              setCurrentPin('')
               setError(null)
             }}
           >

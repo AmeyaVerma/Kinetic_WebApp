@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { MasterPicker } from '../../components/masters/MasterPicker'
 import { Button } from '../../components/ui/Button'
 import { DateInput } from '../../components/ui/DateInput'
 import { supabase } from '../../lib/supabaseClient'
@@ -75,7 +76,8 @@ export function RecordMoveForm({ admin, initialNo, onSaved }: { admin: boolean; 
         </select></label>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block"><span className="mb-1 block text-fs-caption font-medium text-text-2">Depot</span>
-          <select className={cls} value={depotId} onChange={(e) => setDepotId(e.target.value)} aria-label="Depot"><option value="">—</option>{depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+          <MasterPicker master="empty_yard" value={depots.find((d) => d.id === depotId)?.name ?? ''} placeholder="Search or add a depot"
+            onPick={(p) => { const id = p.id; if (!id) return; if (!depots.some((d) => d.id === id)) setDepots((ds) => [...ds, { id, name: p.name }]); setDepotId(id) }} onClear={() => setDepotId('')} /></label>
         <label className="block"><span className="mb-1 block text-fs-caption font-medium text-text-2">Port or terminal</span>
           <input className={cls} value={port} onChange={(e) => setPort(e.target.value)} aria-label="Port or terminal" /></label>
       </div>

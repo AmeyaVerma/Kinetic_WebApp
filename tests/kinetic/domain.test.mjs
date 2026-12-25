@@ -10,7 +10,7 @@ import {
 } from '../../src/lib/klDomain.ts';
 import { blockOf, isMoneyType } from '../../src/lib/approvalBlocks.ts';
 import { suggest, sizeWord } from '../../src/pages/kinetic/klBalance.ts';
-import { volumeBy, stageCounts, monthKey } from '../../src/pages/kinetic/reports/klReports.ts';
+import { volumeBy, stageCounts, monthKey, boxTurnsAndIdle, turnTimeBy, idleByPort, earningsPerBox } from '../../src/pages/kinetic/reports/klReports.ts';
 import { stepCounts, dueBadge, todayList, pastFreeDays, shortPorts, fmtMoney } from '../../src/pages/kinetic/klHome.ts';
 
 let n = 0; const ok = (label) => { n++; console.log('ok ', label); };
@@ -115,6 +115,44 @@ assert.equal(blockOf('portal_waiver'), 'money'); assert.ok(isMoneyType('portal_s
   assert.deepEqual(volumeBy(rows, 'agent').map((r) => r.name), ['Gulf Agency', 'No agent']);
   assert.deepEqual(stageCounts(['closed', 'in_repair', 'estimate_received', 'in_repair']).map((x) => x.stage), ['estimate_received', 'in_repair', 'closed']);
   ok('Reports: NVOCC volume by month, lane and agent; M&R stages in work order');
+}
+
+// 18 Dec reports: box turn time, idle box days, earnings per box per month
+{
+  const moves = [
+    { containerNo: 'KLMU 100', day: '2026-10-01', kind: 'out', port: 'Nhava Sheva' },
+    { containerNo: 'KLMU100', day: '2026-10-03', kind: 'out', port: 'NHAVA SHEVA' }, // same pick-up recorded again: skipped
+    { containerNo: 'KLMU100', day: '2026-10-21', kind: 'back', port: 'Jebel Ali' },
+    { containerNo: 'KLMU100', day: '2026-10-22', kind: 'back', port: 'JEBEL ALI' }, // second return while empty: skipped
+    { containerNo: 'KLMU100', day: '2026-10-31', kind: 'out', port: 'JEBEL ALI' },
+    { containerNo: 'KLMU100', day: '2026-11-30', kind: 'back', port: 'NHAVA SHEVA' },
+    { containerNo: 'KLMU200', day: '2026-11-05', kind: 'back', port: 'MUNDRA' },
+    { containerNo: 'KLMU200', day: '2026-11-15', kind: 'out', port: 'MUNDRA' },
+    { containerNo: 'KLMU300', day: 'bad', kind: 'out', port: 'X' },
+  ];
+  const { turns, idle, lastBack } = boxTurnsAndIdle(moves);
+  assert.deepEqual(turns.map((t) => [t.containerNo, t.outOn, t.backOn, t.days, t.port]), [['KLMU100', '2026-10-01', '2026-10-21', 20, 'NHAVA SHEVA'], ['KLMU100', '2026-10-31', '2026-11-30', 30, 'JEBEL ALI']]);
+  assert.deepEqual(idle.map((s) => [s.containerNo, s.days, s.port]), [['KLMU100', 10, 'JEBEL ALI'], ['KLMU200', 10, 'MUNDRA']]);
+  assert.deepEqual([...lastBack.entries()], [['KLMU100', { day: '2026-11-30', port: 'NHAVA SHEVA' }]]);
+  ok('Reports: box turns pair a pick-up with the next empty return; idle spells run from a return to the next pick-up; doubles count once');
+  assert.deepEqual(turnTimeBy(turns, 'port').map((r) => [r.label, r.turns, r.avg]), [['JEBEL ALI', 1, 30], ['NHAVA SHEVA', 1, 20]]);
+  assert.deepEqual(turnTimeBy([...turns, { ...turns[0], days: 25 }], 'month').map((r) => [r.label, r.turns, r.avg, r.min, r.max]), [['Oct 2026', 2, 22.5, 20, 25], ['Nov 2026', 1, 30, 30, 30]]);
+  ok('Reports: turn time averaged per port and per month of return');
+  const rows = idleByPort(idle, [{ containerNo: 'KLMU100', port: 'NHAVA SHEVA', days: 18 }, { containerNo: 'KLMU9', port: null, days: 4 }]);
+  assert.deepEqual(rows.map((r) => [r.port, r.spells, r.avg, r.idleNow, r.longestNow, r.totalDays]), [
+    ['NHAVA SHEVA', 0, 0, 1, 18, 18], ['JEBEL ALI', 1, 10, 0, 0, 10], ['MUNDRA', 1, 10, 0, 0, 10], ['Port not recorded', 0, 0, 1, 4, 4],
+  ]);
+  ok('Reports: idle box days per port, finished spells and boxes empty today');
+  const earn = earningsPerBox([
+    { month: '2026-11', currency: 'USD', line: 'Sell', amount: 12000 }, { month: '2026-11', currency: 'USD', line: 'Buy (slots, depot, haulage)', amount: 8000 },
+    { month: '2026-11', currency: 'USD', line: 'Profit', amount: 3000 }, { month: '2026-11', currency: 'INR', line: 'Sell', amount: 50000 },
+    { month: '2026-11', currency: 'INR', line: 'Profit', amount: 10000 }, { month: '2026-12', currency: 'USD', line: 'Sell', amount: 500 },
+    { month: '2026-12', currency: 'USD', line: 'Profit', amount: 100 },
+  ], new Map([['2026-11', 8]]));
+  assert.deepEqual(earn.map((r) => [r.month, r.currency, r.boxes, r.sellPerBox, r.profitPerBox]), [
+    ['2026-11', 'INR', 8, 6250, 1250], ['2026-11', 'USD', 8, 1500, 375], ['2026-12', 'USD', 0, null, null],
+  ]);
+  ok('Reports: earnings per box per month, each currency on its own; no per-box figure without boxes');
 }
 
 console.log(`\n${n} checks passed`);

@@ -14,6 +14,7 @@ import { money } from '../lib/invoiceCalc'
 import { fmtDate } from '../lib/dates'
 import { useAccess } from '../lib/access'
 import { useTicksOn } from '../lib/company'
+import { BackLink } from '../components/ui/BackLink'
 
 /**
  * Receivables ageing (E1.5): what customers owe on Tax Invoices, in buckets of days past the due date, one line per customer and currency,
@@ -60,7 +61,7 @@ export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          {!embedded && <Link to="/accounts" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"><ArrowLeft size={12} /> Invoicing</Link>}
+          {!embedded && <BackLink to="/accounts" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"><ArrowLeft size={12} /> Invoicing</BackLink>}
           {!embedded && <h1 className="text-2xl font-bold">Receipts and ageing</h1>}
           {/* 179: the note says how the age is worked out, in the same words as the columns */}
           <p className="mt-1 max-w-3xl text-sm text-muted">What customers still owe on issued Tax Invoices, after receipts and TDS, grouped by how many days each invoice is past its due date, counted to today's India date. The due date is the invoice date plus the customer's credit days; an invoice saved without one counts from its invoice date. Credit and debit notes change the invoice they belong to. Proformas, drafts, cancelled{showTest ? '' : ' and test'} invoices are left out, and each currency is shown on its own.</p>

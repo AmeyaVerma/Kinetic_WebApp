@@ -21,29 +21,49 @@ import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { useTicksOn, useRksLook, useCompanyKind, rksLook } from '../lib/company'
 import { KlSettingsSection } from '../components/kinetic/KlSettingsSection'
+import { KlMailTemplatesSettings } from '../components/kinetic/KlMailTemplatesSettings'
+import { KlNumberPreviews } from '../components/kinetic/KlNumberPreviews'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
 import { useAccess } from '../lib/access'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Tabs } from '../components/ui/Tabs'
+import { Tabs, GroupedTabs } from '../components/ui/Tabs'
 import { AdminOnlyTag } from '../components/ui/AdminOnlyTag'
 import { PhoneNotifications } from '../components/settings/PhoneNotifications'
 import { CfsMailSettings } from '../components/master/CfsMailSettings'
 import { BlCheckRulesSection } from '../components/settings/BlCheckRulesSection'
+import { BlLayoutHintsSection } from '../components/settings/BlLayoutHintsSection'
+import { BlLearnedSection } from '../components/settings/BlLearnedSection'
 import { BlSyncAllSection } from '../components/settings/BlSyncAllSection'
+import { DocsRequiredSection } from '../components/settings/DocsRequiredSection'
 import { supabase } from '../lib/supabaseClient'
 import type { ThemeMode } from '../store/useUiStore'
 import { SafetyPage } from './admin/SafetyPage'
+import { CompanySettingsPage } from './admin/CompanySettingsPage'
+import { LifecycleStepsMasterPage } from './master/LifecycleStepsMasterPage'
+import { RecycleList } from '../components/invoicing/RecycleList'
+import { AuditTrailTab } from '../components/admin/AuditTrailTab'
+import { OutboxTab } from '../components/admin/OutboxTab'
 import { AdminDatabasePage } from './AdminDatabasePage'
 import { ProblemReportsTab } from '../components/settings/ProblemReportsTab'
 import { GstinLookupSetting } from '../components/masters/GstinLookupSetting'
+import { KycBlockSwitch } from '../components/kyc/KycBlock'
 
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'bin' | 'workbooks' | 'problems' | 'notifications' | 'appearance' | 'profile' | 'security'
+type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'lifecycle' | 'email' | 'integrations' | 'logs' | 'bin' | 'workbooks' | 'problems' | 'notifications' | 'appearance' | 'profile' | 'security'
 /** RKS final (241): these four are personal and live on My settings at RKS. */
 const PERSONAL: TabKey[] = ['profile', 'appearance', 'security', 'notifications']
 const SAFETY_KEYS = ['settings.safety_readiness.view', 'settings.safety_bin.view', 'settings.safety_close.view', 'settings.safety_export.view', 'settings.safety_email.view']
+/** The five Settings sections (Ameya's UI fixes, 20 Dec). A tab not listed here falls into Other, so none can go missing. */
+const SETTINGS_SECTIONS: { title: string; keys: TabKey[] }[] = [
+  { title: 'Company and documents', keys: ['company', 'numbers', 'documents', 'email', 'nvocc'] },
+  { title: 'Lifecycle', keys: ['lifecycle'] },
+  { title: 'Connections', keys: ['integrations', 'zoho'] },
+  { title: 'Data and safety', keys: ['bin', 'workbooks'] },
+  { title: 'Logs and support', keys: ['logs', 'problems'] },
+]
+
 const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean; kineticOnly?: boolean; rksFinal?: boolean }[] = [
   { key: 'company', label: 'Company', admin: true },
   // Zoho panel: on RKS the Zoho connection has its own tab next to Company (it was buried under Integrations after the 11 Dec Settings tabs, so Admins could not find it).
@@ -51,11 +71,15 @@ const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean;
   // P1: Kinetic's NVOCC rules (kl_settings) and its NVOCC and invoice numbers
   { key: 'nvocc', label: 'NVOCC rules', admin: true, kineticOnly: true },
   { key: 'numbers', label: 'Booking numbers', admin: true },
+  // 20 Dec (page plan, Ameya "Build it"): RKS company only. Lifecycle steps moved here from Master data (staff with its Master data box still
+  // open it), and one Logs tab holds the error, export, audit and notification logs (audit and outbox were on Permissions).
+  { key: 'lifecycle', label: 'Lifecycle steps', admin: false, rksOnly: true },
   { key: 'email', label: 'Email templates', admin: true },
   // 15 Dec (final decisions, part C): the BL reader's rules live here, under Documents
   { key: 'documents', label: 'Documents', admin: true, rksOnly: true },
   // On RKS this tab keeps only the error and export logs (Zoho has its own tab); Kinetic keeps Zoho here.
   { key: 'integrations', label: 'Integrations', admin: true },
+  { key: 'logs', label: 'Logs', admin: true, rksOnly: true },
   // RKS final (241, 245): Bin and year close and the Workbook library are Settings tabs at RKS; Problem reports lists "Report a problem".
   { key: 'bin', label: 'Bin and year close', admin: true, rksFinal: true },
   { key: 'workbooks', label: 'Workbook library', admin: true, rksFinal: true },
@@ -80,6 +104,9 @@ export function SettingsPage() {
   const isAdmin = user?.role === 'admin'
   const kind = useCompanyKind()
   const kinetic = kind === 'kinetic'
+  const rksCo = kind === 'rks'
+  // 20 Dec (page plan): deleted invoices sit in Bin and year close at RKS, for Admins and holders of the restore box
+  const canRestore = isAdmin || access.can('acc.invoice.restore.use')
   // RKS final (241): at RKS Settings is company settings only. Zoho merges into Integrations, the personal tabs go to My settings,
   // and Bin and year close, Workbook library and Problem reports join as tabs.
   // KR1 (16 Dec): Kinetic = RKS here too (rks is useRksLook(): RKS and Kinetic). Kinetic keeps its own NVOCC rules tab.
@@ -88,7 +115,9 @@ export function SettingsPage() {
   const tabs = ALL_TABS.filter((t) => {
     if (isRks) {
       if (PERSONAL.includes(t.key) || t.key === 'zoho' || (t.kineticOnly && !kinetic)) return false
-      if (t.key === 'bin') return safetyAny
+      if (t.key === 'lifecycle') return rksCo && (isAdmin || access.can('master.lifecycle_steps.view'))
+      if (t.key === 'logs') return isAdmin // Kinetic too (21 Dec, match RKS)
+      if (t.key === 'bin') return safetyAny || (rksCo && canRestore)
       return !t.admin || isAdmin
     }
     return !t.rksFinal && (!t.admin || isAdmin) && (!t.rksOnly || rks) && (!t.kineticOnly || kinetic)
@@ -111,12 +140,18 @@ export function SettingsPage() {
     <div>
       <PageHeader title="Settings" subtitle={isRks ? 'Company settings. Your own profile, appearance, security and notifications are under My settings in the profile menu.' : isAdmin ? 'Company and personal settings.' : 'Your profile, notifications and appearance.'} />
       {/* W1: warning card for Admins when two-step sign-in is off (for them or for another Admin) */}
-      <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />
+      {isRks ? (
+        // Ameya's UI fixes (glass design, 20 Dec): Settings in five sections instead of one long row
+        <GroupedTabs active={tab} onChange={setTab} label="Settings page" groups={SETTINGS_SECTIONS.map((g) => ({ title: g.title, tabs: tabs.filter((t) => g.keys.includes(t.key)).map((t) => ({ key: t.key, label: t.label })) }))
+          .concat([{ title: 'Other', tabs: tabs.filter((t) => !SETTINGS_SECTIONS.some((g) => g.keys.includes(t.key))).map((t) => ({ key: t.key, label: t.label })) }])} />
+      ) : <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />}
 
-      <div className="mt-5 space-y-5">
+      {/* RKS animation: switching section fades the new section in (keyed on the tab, so it replays on each switch) */}
+      <div key={tab} className="m-fade mt-5 space-y-5">
         {tab === 'company' && isAdmin && (
           <>
-            <CompanyCard rks={rks} />
+            {/* 20 Dec (page plan, Ameya "Build it"): at RKS the Company page itself is this tab (it was a Master data tile) */}
+            {rksCo ? <CompanySettingsPage embedded /> : <CompanyCard rks={rks} />}
             {/* Zoho panel: a pointer from the first tab Admins see, so the Zoho connection is one tap away */}
             {rks && <ZohoPointerCard onOpen={() => setTab(isRks ? 'integrations' : 'zoho')} />}
             {/* 138: at RKS the invoice identity (LUT, invoice address, bank, terms) lives on the one Company page */}
@@ -127,11 +162,15 @@ export function SettingsPage() {
             {!rks && <OptionListsSection />}
             {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users and Roles) */}
             {!rks && may('settings.maintenance.use', isAdmin) && <MaintenanceCard />}
+            {/* 20 Dec (page plan): RKS's maintenance switch moved here from HR > Add people and KYC */}
+            {rksCo && <MaintenanceCard />}
             {/* Siddharth 141: at RKS the sign-in policy moved to the one Security place (the Security tab below); the Workspace card is back here. */}
             {/* RKS final (241): with Security on My settings, the company's sign-in policy is a company setting again. */}
             <SecurityPolicySection />
             {/* RKS final (More automation): Admin switch for Part E's online GSTIN lookup, off by default (SQL 1182; hidden until it is applied) */}
             {isRks && <GstinLookupSetting />}
+            {/* 1510 (change 5): Admin switch for the block on Partial or No KYC, off by default */}
+            {isRks && <KycBlockSwitch />}
             {/* RKS final (241): the Workspace card repeats the Company screen, so RKS drops it (Celebrations moved to Appearance). */}
             {!isRks && <WorkspaceSection />}
           </>
@@ -147,7 +186,9 @@ export function SettingsPage() {
         {tab === 'nvocc' && isAdmin && kinetic && <div className="space-y-4"><KlSettingsSection /></div>}
         {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
         {tab === 'email' && isAdmin && <CfsMailSettings />}
-        {tab === 'documents' && isAdmin && rks && <div className="space-y-4"><BlCheckRulesSection /><BlSyncAllSection rks={rks} /></div>}
+        {/* Part 7 (18 Dec): Kinetic's CRO, arrival notice and DO mails, opened from an NVOCC booking's Send menu */}
+        {tab === 'email' && isAdmin && kinetic && <KlMailTemplatesSettings />}
+        {tab === 'documents' && isAdmin && rks && <div className="space-y-4"><DocsRequiredSection /><BlCheckRulesSection /><BlSyncAllSection rks={rks} /><BlLayoutHintsSection /><BlLearnedSection /></div>}
         {tab === 'integrations' && isAdmin && (
           <>
             {/* RKS final (241): Zoho Books lives here at RKS, so Zoho is in one place. */}
@@ -165,11 +206,21 @@ export function SettingsPage() {
                 <ZohoCleanupPanel />
               </>
             )}
-            {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
-            {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
+            {!isRks && may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
+            {!isRks && may('settings.export_log.view', isAdmin) && <ExportLogTab />}
           </>
         )}
-        {tab === 'bin' && isRks && <SafetyPage embedded />}
+        {tab === 'logs' && isRks && isAdmin && (
+          <>
+            {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
+            {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
+            <AuditTrailTab />
+            <OutboxTab />
+          </>
+        )}
+        {tab === 'lifecycle' && rksCo && <LifecycleStepsMasterPage embedded />}
+        {tab === 'bin' && isRks && safetyAny && <SafetyPage embedded />}
+        {tab === 'bin' && rksCo && canRestore && <Card className="overflow-hidden"><RecycleList onRestored={() => undefined} /></Card>}
         {tab === 'workbooks' && isRks && isAdmin && <AdminDatabasePage embedded />}
         {tab === 'problems' && isRks && isAdmin && <ProblemReportsTab />}
         {tab === 'notifications' && (
@@ -217,22 +268,30 @@ function ZohoPointerCard({ onOpen }: { onOpen: () => void }) {
 function BookingNumbersSection() {
   const [prefix, setPrefix] = useState<string | null>(null)
   const [last, setLast] = useState<number | null | undefined>(undefined)
-  const rks = useRksLook()
+  // Part 8 (18 Dec): the fallback prefix follows the company itself (RKSF only at RKS). useRksLook() is also true at Kinetic,
+  // so Kinetic showed RKSF while its setting was being read. Kinetic gets one preview card per series (KlNumberPreviews).
+  const kind = useCompanyKind()
   const now = new Date()
   const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
   const fy = `${String(y).slice(2)}${String(y + 1).slice(2)}`
   useEffect(() => {
     let live = true
     void supabase.from('company_settings').select('ff_booking_series').maybeSingle().then(({ data }) => {
-      if (live) setPrefix(((data as { ff_booking_series?: string | null } | null)?.ff_booking_series ?? '').trim() || (rks ? 'RKSF' : 'KLF'))
+      if (live) setPrefix(((data as { ff_booking_series?: string | null } | null)?.ff_booking_series ?? '').trim() || (kind === 'rks' ? 'RKSF' : 'KLF'))
     })
     // 135: the preview reads the live counter (the same one the database numbers bookings from); a draft never takes a number
     void supabase.from('document_sequences').select('last_value').eq('series', 'ff_shipment').eq('fy_code', fy).maybeSingle().then(({ data, error }) => {
       if (live) setLast(error ? null : Number((data as { last_value?: number } | null)?.last_value ?? 0))
     })
     return () => { live = false }
-  }, [rks, fy])
+  }, [kind, fy])
   const nextNo = last === undefined || last === null ? 1 : last + 1
+  if (kind === 'kinetic') return (
+    <SectionCard icon={Hash} title="Numbers" tag={<AdminOnlyTag />}>
+      <p className="mb-3 text-fs-body text-text-2">The next number of each series, read from the same counters the database numbers from. A number is given once and never changes.</p>
+      <KlNumberPreviews isAdmin />
+    </SectionCard>
+  )
   return (
     <SectionCard icon={Hash} title="Booking numbers" tag={<AdminOnlyTag />}>
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">

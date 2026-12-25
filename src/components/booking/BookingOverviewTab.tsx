@@ -11,6 +11,9 @@ import { BookingMessages } from './BookingMessages'
 import { CustomerUploadsPanel } from './CustomerUploadsPanel'
 import { INVOICE_TONE, toneOf } from '../../lib/statusTone'
 import { bookingTypeLabel } from '../../lib/bookingType'
+import { useAccess } from '../../lib/access'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 
 const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('en-GB') : '—'
@@ -38,6 +41,13 @@ interface InvoiceLine {
  */
 export function BookingOverviewTab({ booking }: { booking: Booking }) {
   const { blStates, charges, milestones } = useDataStore()
+  // sweep 26: the cost (buy) side is Admin only, for every company; on Kinetic the Money block needs the invoices tick too
+  const user = useCurrentUser()
+  const viewAsRole = useAuthStore((s) => s.viewAsRole)
+  const isAdmin = (viewAsRole ?? user?.role) === 'admin'
+  const access = useAccess()
+  const kinetic = useCompanyKind() === 'kinetic'
+  const showMoney = isAdmin || !kinetic || access.can('acc.invoices.view')
   const [invoices, setInvoices] = useState<InvoiceLine[]>([])
 
   // Invoices are read from Postgres, not the store. The store's copy is the
@@ -132,18 +142,22 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
         <FieldPill label="Next milestone" value={nextStep ? nextStep.label : 'All marked'} />
       </Section>
 
-      <Section icon={<Receipt size={15} />} title="Money">
-        {money.usd.sell !== 0 || money.usd.buy !== 0 ? (
+      {showMoney && <Section icon={<Receipt size={15} />} title="Money">
+        {isAdmin && (money.usd.sell !== 0 || money.usd.buy !== 0) ? (
           <FieldPill
             label="Dollar charges (sell / cost)"
             value={`$${money.usd.sell.toLocaleString()} / $${money.usd.buy.toLocaleString()}`}
           />
+        ) : !isAdmin && money.usd.sell !== 0 ? (
+          <FieldPill label="Dollar charges (sell)" value={`$${money.usd.sell.toLocaleString()}`} />
         ) : null}
-        {money.inr.sell !== 0 || money.inr.buy !== 0 ? (
+        {isAdmin && (money.inr.sell !== 0 || money.inr.buy !== 0) ? (
           <FieldPill
             label="Rupee charges (sell / cost)"
             value={`₹${money.inr.sell.toLocaleString('en-IN')} / ₹${money.inr.buy.toLocaleString('en-IN')}`}
           />
+        ) : !isAdmin && money.inr.sell !== 0 ? (
+          <FieldPill label="Rupee charges (sell)" value={`₹${money.inr.sell.toLocaleString('en-IN')}`} />
         ) : null}
         <FieldPill label="Charge lines" value={String(money.lines)} />
         <div className="rounded-btn border border-line bg-surface-2/60 px-3 py-2">
@@ -162,9 +176,9 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
             </ul>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      {money.lines === 0 && (
+      {showMoney && money.lines === 0 && (
         <p className="text-xs text-muted">
           No costing has been entered on this booking, so there is nothing to invoice yet.
         </p>

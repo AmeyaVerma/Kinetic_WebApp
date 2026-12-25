@@ -22,6 +22,7 @@ function forCompany(q: any): any {
 }
 import { syncApprovals, markSynced, rowToApproval } from './approvalSync'
 import { ffRulesOn } from '../lib/company'
+import { docsMissingChanged } from '../lib/docsMissing'
 /** Ameya 14 Dec: RKS asks for no approval when a document is uploaded. KR2: the same at Kinetic (RKS rules company). */
 function rksDocsFree(): boolean {
   return ffRulesOn(useAuthStore.getState().activeCompanyId)
@@ -90,7 +91,6 @@ import { mockFleet } from '../mocks/mnrSeed'
 import { endAccessFor } from '../lib/endAccess'
 import type { FfLegDraft } from '../lib/types'
 import { CREDIT_LIMIT_USD, buyTotal, overTolerance } from '../lib/ff'
-import { mockFfShipments } from '../mocks/ffSeed'
 import { balanceFor, daysBetween } from '../lib/hr'
 import {
   mockAgents,
@@ -100,19 +100,7 @@ import {
   mockVessels,
   CONTAINER_TYPES,
 } from '../mocks/masters'
-import {
-  mockActivities,
-  mockBlStates,
-  mockBlVersions,
-  mockBookings,
-  mockCharges,
-  mockContainerActivities,
-  mockCros,
-  mockDocuments,
-  mockInvoices,
-  mockMilestones,
-  CONTAINER_ACTIVITY_DEFS,
-} from '../mocks/seed'
+import { CONTAINER_ACTIVITY_DEFS } from '../mocks/seed'
 
 let seq = 1000
 const uid = (p: string) => `${p}${++seq}`
@@ -393,6 +381,8 @@ function rowToBooking(row: any): Booking {
     shipper: row.shipper,
     consignee: row.consignee,
     notifyParty: row.notify_party,
+    consigneeToOrder: row.consignee_to_order ?? false,
+    notifySameAsConsignee: row.notify_same_as_consignee ?? false,
     originAgentId: row.origin_agent_id,
     destinationAgentId: row.destination_agent_id,
     transshipmentAgent: row.transshipment_agent ?? undefined,
@@ -422,6 +412,7 @@ function rowToBooking(row: any): Booking {
     plannedVgmCutoff: row.planned_vgm_cutoff ?? undefined,
     plannedCyCutoff: row.planned_cy_cutoff ?? undefined,
     vesselLegs: row.vessel_legs ?? undefined,
+    voyageId: row.voyage_id ?? null,
     containerType: row.container_type,
     containerQty: row.container_qty,
     containerNos: ((row.container_nos ?? []) as string[]).filter((n) => !isStandInNo(n)),
@@ -1175,6 +1166,8 @@ export type MasterKind = keyof Masters
 
 interface DataState {
   bookings: Booking[]
+  /** True once the first read of the bookings has come back (the booking page shows a loading line until then). */
+  bookingsLoaded: boolean
   charges: ChargeLine[]
   milestones: MilestoneEntry[]
   documents: BookingDocument[]
@@ -1236,6 +1229,8 @@ interface DataState {
     documentName: string,
     file: File,
     actor: string,
+    /** 1500: a KYC checklist paper is saved with doc_kind 'kyc:<key>' so the checklist counts it. */
+    docKind?: string,
   ) => Promise<{ error: string | null }>
   getPartyDocumentUrl: (storagePath: string) => Promise<string | null>
 
@@ -1727,18 +1722,21 @@ function stopBooking(
 const fetchFfShipmentsOnce: () => Promise<void> = coalesce<void>(() => useDataStore.getState().fetchFfShipmentsImpl())
 
 export const useDataStore = create<DataState>((set, get) => ({
-  bookings: mockBookings,
-  charges: mockCharges,
-  milestones: mockMilestones,
-  documents: mockDocuments,
-  cros: mockCros,
-  blStates: mockBlStates,
-  blVersions: mockBlVersions,
-  containerActivities: mockContainerActivities,
+  /* Sweep item 6: the live site never starts from the demo seed. Its booking numbers (KLNVO2627000001-024) are real
+     Kinetic numbers now, so seeded milestones, documents, invoices and activity used to show on real bookings. */
+  bookings: [],
+  bookingsLoaded: false,
+  charges: [],
+  milestones: [],
+  documents: [],
+  cros: [],
+  blStates: [],
+  blVersions: [],
+  containerActivities: {},
   containerActivityMarks: {},
-  invoices: mockInvoices,
+  invoices: [],
   approvals: [],
-  activities: mockActivities,
+  activities: [],
   parties: [],
   partyBranches: [],
   partyAuthorizedPersons: [],
@@ -1790,7 +1788,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       .from('bookings')
       .select('*'))
       .order('created_at', { ascending: false })
-    if (error || !data) return
+    if (error || !data) { set({ bookingsLoaded: true }); return }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fetched = (data as any[]).map(rowToBooking)
     set((s) => {
@@ -1798,7 +1796,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       // (no dbId). The seeded demo bookings are dropped as soon as real data has loaded.
       const fetchedRefs = new Set(fetched.map((b) => b.bookingRef))
       const pending = s.bookings.filter((b) => !fetchedRefs.has(b.bookingRef) && !b.demo && !b.dbId)
-      return { bookings: [...pending, ...fetched] }
+      return { bookings: [...pending, ...fetched], bookingsLoaded: true }
     })
   },
 
@@ -2174,7 +2172,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     return { error: null }
   },
 
-  uploadPartyDocument: async (partyId, documentName, file, actor) => {
+  uploadPartyDocument: async (partyId, documentName, file, actor, docKind) => {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
     const path = `${partyId}/${Date.now()}_${safeName}`
 
@@ -2189,6 +2187,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         storage_path: path,
         uploaded_by: actor,
         uploaded_at: now(),
+        ...(docKind ? { doc_kind: docKind } : {}),
       })
       .select()
       .single()
@@ -2953,6 +2952,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       ],
       activities: log(s.activities, bookingId, actor, `Document uploaded: ${docType} (${file.name})`),
     }))
+    docsMissingChanged() // 1750 (change 10): an open NVOCC proforma's Docs missing list reads again
     return { error: null }
   },
 
@@ -3672,7 +3672,9 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   /* ── Freight Forwarding actions ──────────────────────────── */
 
-  ffShipments: mockFfShipments,
+  // starts empty (stability check 20 Dec): the five demo shipments used to show in the bell, the last-booking hint and the
+  // booking lookups until the real list loaded, and stayed for good if that read failed
+  ffShipments: [],
 
   fetchFfShipments: () => fetchFfShipmentsOnce(),
   // (the body lives in fetchFfShipmentsImpl below so that simultaneous callers share one read)
@@ -3684,19 +3686,19 @@ export const useDataStore = create<DataState>((set, get) => ({
     let { data, error } = await forCompany(supabase
       .rpc('ff_shipments_read'))
       .order('created_at', { ascending: false })
-    // until 0831 is applied the function does not exist yet: fall back to the plain table read
-    if (error) ({ data, error } = await forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }))
+    // until 0831 is applied the function does not exist yet: fall back to the plain table read. Only for a missing function
+    // (stability check 20 Dec): a timeout or any other error no longer swaps to the unmasked table read.
+    if (error && (error.code === 'PGRST202' || error.code === '42883')) ({ data, error } = await forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }))
     if (error || !data) return
+    // the two side reads run together instead of one after the other
+    const [reqDates, contTypes] = await Promise.all([loadRequestDates(), loadContainerTypes()])
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const reqDates = await loadRequestDates()
-    const contTypes = await loadContainerTypes()
     const fetched = sortNewestFirst((data as any[]).map((r) => ({ ...rowToFfShipment(r), requestDate: reqDates.get(r.id) ?? null, containerTypes: contTypes.get(r.id) })))
     set((s) => {
       // The database rows are the truth. Kept besides them: a shipment just created whose insert has not landed
-      // yet (no dbId). The seeded demo shipments are dropped as soon as real data has loaded.
+      // yet (no dbId).
       const fetchedRefs = new Set(fetched.map((f) => f.ref))
-      const mockIds = new Set(mockFfShipments.map((m) => m.id))
-      const pending = s.ffShipments.filter((f) => !fetchedRefs.has(f.ref) && !mockIds.has(f.id) && !f.dbId)
+      const pending = s.ffShipments.filter((f) => !fetchedRefs.has(f.ref) && !f.dbId)
       return { ffShipments: [...pending, ...fetched] }
     })
   },

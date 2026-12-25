@@ -30,14 +30,14 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
   }))
   const remarks: string[] = []
   if (s.currency !== 'INR' && s.exchangeRate) remarks.push(`Exchange rate: 1 ${s.currency} = ${s.exchangeRate} INR`)
-  if (s.byCurrency) remarks.push(`Lines by currency: ${s.byCurrency}. Totals are in ${s.currency}.`)
   if (s.taxType === 'ZERO_RATED_LUT') remarks.push(`Zero-rated supply under LUT ${s.lut ?? ''}`.trim())
   const against = s.details.against ? [s.details.against, note?.againstDate].filter(Boolean).join(' · ') : ''
   const details: [string, string][] = cn || dn
     ? [[cn ? 'Credit note no.' : 'Debit note no.', s.details.number], ['Date', s.details.date], ...(against ? [['Against invoice', against] as [string, string]] : []), ['Place of supply', s.details.placeOfSupply], ['Booking', s.details.booking]]
     : [['Invoice no.', s.details.number], ['Date', s.details.date], ['Place of supply', s.details.placeOfSupply], ...(s.proforma ? [] : [['Reverse charge', 'No'] as [string, string]]), ...(s.details.customerPo ? [['Customer PO', s.details.customerPo] as [string, string]] : []), ['Booking', s.details.booking]]
   return {
-    title: s.title, sub: 'Original for recipient', watermark: s.proforma ? 'PROFORMA' : null,
+    title: s.title, sub: s.hold ? 'Waiting for approval, not valid as an invoice' : 'Original for recipient',
+    watermark: s.hold ? 'NOT APPROVED' : s.proforma ? 'PROFORMA' : null, hold: !!s.hold,
     company: { legalName: s.company.legalName, addressLines: s.company.addressLines, gstin: s.company.gstin, pan: s.company.pan, cin: s.rks?.cin || cinFromTerms(s.company.terms), logoUrl: s.company.logoUrl },
     partyLabel: cn ? 'Credit to' : dn ? 'Debit to' : 'Bill to',
     party: s.billTo,
@@ -45,7 +45,8 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
     details: details.filter(([, v]) => v),
     docLabel: cn ? 'Credit note no.' : dn ? 'Debit note no.' : 'Invoice no.', docNo: s.details.number,
     note: note?.reason || null,
-    ship: s.rks,
+    // POL ETD / POD ETA print on RKS's own documents only (21 Dec); Kinetic's stay as they were
+    ship: !s.details.booking ? null : s.rks && !/^rks/i.test(s.company.legalName) ? { ...s.rks, polEtd: undefined, podEta: undefined } : s.rks,
     taxType: s.taxType as RksTax, currency: s.currency, lines, remarks,
     summary: summaryOf(lines),
     totals: { taxable: s.totals.taxable, cgst: s.totals.cgst, sgst: s.totals.sgst, igst: s.totals.igst, roundOff: s.totals.roundOff, grand: s.totals.grand },

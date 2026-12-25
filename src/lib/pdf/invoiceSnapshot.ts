@@ -3,6 +3,8 @@ import { containerBreakdown, groupTypes, TYPE_NOT_SET, type ContainerSource } fr
 import { supabase } from '../supabaseClient'
 import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
 import { fmtDate } from '../dates'
+import { approvalStates } from '../invoiceApprovalStates'
+import { itemCase } from '../itemCase'
 
 /**
  * Everything the invoice PDF prints, read from the saved invoice and Company settings (REQ-173). Nothing is typed on
@@ -27,12 +29,16 @@ export interface InvoiceSnapshot {
   words: string
   /** RKS documents only (the revised RKS formats): the booking's HBL and shipment parties, and the CIN. Null for Kinetic. */
   rks: RksShipment | null
+  /** 22 Dec (SQL 2660): not approved by all three yet. The PDF then says so across the page, so it can never pass for the real one. */
+  hold?: boolean
 }
 
 /** What the revised RKS formats print in the Shipment box, all from the booking (ff_shipments and its containers). */
 export interface RksShipment {
   mode: string; hbl: string; shipper: string; consignee: string; vesselVoyage: string; containers: string
   pol: string; pod: string; fpod: string; containerNos: string; cin: string | null
+  /** 21 Dec (Ameya): the booking's POL ETD and POD ETA (ff_shipments.pol_etd / pod_eta), read live, as the PDF's dd/mm/yyyy; '' when not set */
+  polEtd?: string; podEta?: string
 }
 
 /** The Containers line on invoices: the ERP's one container formatter, without the "(type not set)" words on a printed invoice. */
@@ -67,9 +73,19 @@ export function fullAddress(saved: string | null | undefined, p?: Record<string,
   return out
 }
 
-export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSnapshot> {
+/** Thrown when a Tax Invoice is held back until the customer's TDS letter is uploaded (SQL 1520). Its message is for the user. */
+export class TdsLetterBlock extends Error { constructor(msg: string) { super(msg); this.name = 'TdsLetterBlock' } }
+
+/** `asTax`: a draft shown to the approvers as the Tax Invoice it will become (its number is given on the last approval). */
+export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: { asTax?: boolean } = {}): Promise<InvoiceSnapshot> {
   const { data: inv, error } = await supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
+  // 1520 (change 2, 19 Dec 2026): the customer cut TDS on this job and their TDS letter is not on the booking yet, so the Tax Invoice
+  // is not built, viewed or downloaded anywhere (every invoice PDF is built from this snapshot)
+  if (inv.type === 'AR' && inv.doc_kind === 'Tax Invoice') {
+    const { data: why } = await supabase.rpc('invoice_tds_block', { p_invoice: invoiceId })
+    if (typeof why === 'string' && why) throw new TdsLetterBlock(why)
+  }
   const [{ data: ls }, { data: cs }] = await Promise.all([
     supabase.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('line_no'),
     supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, logo_path').maybeSingle(),
@@ -116,8 +132,15 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
         containers: invContainers({ count: f.number_of_containers, size: f.size_of_container }), blAwb: f.awb_no || f.mbl_no || f.lr_number || '',
         vesselVoyage: [f.vessel_name, f.voyage_no].filter(Boolean).join(' / '),
       }
-      rks = await loadRksShipment(inv.ff_shipment_id, shipment)
+      rks = await loadRksShipment(inv.ff_shipment_id, shipment, true)
     }
+  }
+
+  // 23 Dec (SQL 2880): an ERP invoice with no booking prints on the same format, without the shipment box
+  const noJob = !inv.booking_id && !inv.ff_shipment_id && !!inv.made_in_erp
+  if (noJob) {
+    const { data: c } = await supabase.from('company_settings').select('cin').maybeSingle()
+    rks = { mode: '', hbl: '', shipper: '', consignee: '', vesselVoyage: '', containers: '', pol: '', pod: '', fpod: '', containerNos: '', cin: (c as { cin?: string | null } | null)?.cin || null }
   }
 
   let against: string | null = null
@@ -131,14 +154,17 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
   const rows = (ls ?? []) as Record<string, unknown>[]
   const editor: EditorLine[] = rows.map((l) => ({ key: String(l.id), itemId: null, name: String(l.particulars), sac: (l.sac_code as string) ?? null, narration: '', qty: Number(l.qty), uom: String(l.uom ?? ''), currency: String(l.currency), exRate: Number(l.ex_rate), rate: Number(l.rate), discount: Number(l.discount), gstRate: Number(l.gst_rate), source: 'typed', validTo: null }))
   // RKS (C8): each line has its own currency and rate. A line from before C8 (no inr_amount) is read as amount x the invoice rate.
-  const perLine = !!inv.ff_shipment_id
+  const perLine = !!inv.ff_shipment_id || noJob
   const fmt2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const inrOf = (l: Record<string, unknown>) => (l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100)
   const exOf = (l: Record<string, unknown>) => (String(l.currency) === 'INR' ? 1 : l.inr_amount == null && String(l.currency) === inv.currency ? Number(inv.fx_rate) || Number(l.ex_rate) : Number(l.ex_rate))
   const perCur = new Map<string, number>()
   for (const l of rows) perCur.set(String(l.currency), Math.round(((perCur.get(String(l.currency)) ?? 0) + Number(l.qty) * Number(l.rate) * (1 - Number(l.discount_pct ?? 0) / 100)) * 100) / 100)
   const byCurrency = perLine && perCur.size > 1 ? [...perCur.entries()].map(([c, a]) => `${c} ${fmt2(a)}`).join(' + ') : null
-  const proforma = inv.doc_kind === 'Proforma'
+  // 22 Dec (SQL 2660): an unapproved RKS invoice or note prints as not approved
+  const hold = !inv.locked_at && inv.type === 'AR' && (!!inv.ff_shipment_id || noJob) && (asTax || !!(await approvalStates([invoiceId])).get(invoiceId)?.hold)
+  const preview = asTax && inv.doc_kind === 'Proforma'
+  const proforma = inv.doc_kind === 'Proforma' && !preview
   const title = inv.doc_kind === 'Credit Note' ? 'CREDIT NOTE' : inv.doc_kind === 'Debit Note' ? 'DEBIT NOTE' : proforma ? 'PROFORMA INVOICE' : 'TAX INVOICE'
   const legal = cs.legal_name as string
   const igstSum = rows.reduce((a, l) => a + Number(l.igst_amount), 0)
@@ -158,7 +184,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     details: {
       // Zoho's number once the invoice is in Zoho, otherwise the ERP reference. A proforma never carries a GST invoice number.
       // 17 Dec: an RKS tax invoice is numbered in the ERP (RKS2627056, RKS2627057 ...; SQL 1273) and Zoho gets that same number, so it comes first.
-      number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : (/^RKS\d/.test(inv.erp_ref ?? '') ? inv.erp_ref : null) ?? inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
+      number: preview ? 'Given on final approval' : proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : (/^RKS\d/.test(inv.erp_ref ?? '') ? inv.erp_ref : null) ?? inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
       date: fmtDate(inv.invoice_date), booking: bookingRef, against, customerPo: (inv as { customer_po_number?: string | null }).customer_po_number ?? null,
       placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
     },
@@ -168,7 +194,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       const cur = String(l.currency)
       const foreign = cur !== inv.currency
       return {
-        n: i + 1, name: String(l.particulars), narration: (l.narration as string) ?? null,
+        n: i + 1, name: itemCase(String(l.particulars)), narration: (l.narration as string) ?? null,
         original: perLine ? (cur === 'INR' && inv.currency === 'INR' ? null : `${cur} ${fmt2(Number(l.rate))} @ ${exOf(l)} INR = INR ${fmt2(inrOf(l))}`) : foreign ? `${cur} ${fmt2(Number(l.rate))} @ ${Number(l.ex_rate)}` : null,
         sac: String(l.sac_code ?? ''), qty: Number(l.qty), uom: String(l.uom ?? ''), cur, fcRate: Number(l.rate), fx: perLine ? exOf(l) : Number(l.ex_rate) || 1,
         // The Rate column is in the invoice currency: foreign lines show their converted unit rate
@@ -180,7 +206,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     summary: summaryByRate(editor, inv.currency, taxType),
     totals: { taxable: Number(inv.subtotal), igst: igstSum, cgst: cgstSum, sgst: sgstSum, roundOff: Number(inv.round_off), grand: Number(inv.grand_total ?? inv.total_inr) },
     words: inv.amount_in_words ?? '',
-    rks,
+    rks, hold,
   }
 }
 
@@ -188,9 +214,9 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
  * The Shipment box of the revised RKS formats: HBL No. from the booking (ff_shipments.hbl_no, no fallback to MBL or AWB),
  * shipper, consignee, POL, POD, FPOD and the container numbers. A column this person cannot read just prints blank.
  */
-export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['shipment']): Promise<RksShipment> {
+export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['shipment'], withDates = false): Promise<RksShipment> {
   const [{ data: x }, { data: cn }, { data: cs }] = await Promise.all([
-    supabase.from('ff_shipments').select('mode, booking_type, hbl_no, shipper, consignee, port_of_loading, origin, destination, fpod, vessel_name, voyage_no, number_of_containers, size_of_container, container_type').eq('id', ffId).maybeSingle(),
+    supabase.from('ff_shipments').select('mode, booking_type, hbl_no, shipper, consignee, port_of_loading, origin, destination, fpod, vessel_name, voyage_no, number_of_containers, size_of_container, container_type, pol_etd, pod_eta').eq('id', ffId).maybeSingle(),
     supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', ffId).order('created_at'),
     supabase.from('company_settings').select('cin').maybeSingle(),
   ])
@@ -210,5 +236,7 @@ export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['ship
     pol: r.port_of_loading || r.origin || base?.origin || '', pod: r.destination || base?.destination || '', fpod: r.fpod ?? '',
     containerNos: boxes.map((c) => c.container_no).join(', '),
     cin: ((cs as { cin?: string | null } | null)?.cin) || null,
+    // sales documents only (invoices and notes); the purchase invoice keeps its box as it was
+    ...(withDates ? { polEtd: fmtDate(r.pol_etd), podEta: fmtDate(r.pod_eta) } : {}),
   }
 }

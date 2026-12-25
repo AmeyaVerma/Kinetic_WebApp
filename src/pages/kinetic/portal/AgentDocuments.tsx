@@ -26,7 +26,8 @@ import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocA
  * "Uploaded by you" is the same upload panel customers use (customer_uploads, policy "portal adds uploads"), limited
  * to the agent's own bookings.
  */
-interface Doc { id: string; booking_id: string; doc_type: string; status: string | null; storage_path: string | null; uploaded_at: string | null }
+/** has_file from portal_my_documents (SQL 2820); storage_path only from the old direct read, before 2820. */
+interface Doc { id: string; booking_id: string; doc_type: string; status: string | null; storage_path?: string | null; has_file?: boolean; uploaded_at: string | null }
 
 const TYPE_LABEL: Record<string, string> = {
   CRO: 'Container release order', HBL: 'House BL', MBL: 'Master BL', MANIFEST: 'Manifest', AN: 'Arrival notice',
@@ -49,7 +50,10 @@ export function AgentDocuments({ userId, canUpload }: { userId: string; canUploa
     let live = true
     void Promise.all([
       rows<AgentBooking>('kl_agent_my_bookings'),
-      supabase.from('booking_documents').select('id, booking_id, doc_type, status, storage_path, uploaded_at').order('uploaded_at', { ascending: false }),
+      // Security audit H3 (SQL 2820): documents come through portal_my_documents, never the table; before 2820 the old read stands in.
+      supabase.rpc('portal_my_documents').then((r) => /could not find the function|does not exist|schema cache/i.test(r.error?.message ?? '') || r.error?.code === 'PGRST202'
+        ? supabase.from('booking_documents').select('id, booking_id, doc_type, status, storage_path, uploaded_at').order('uploaded_at', { ascending: false })
+        : r),
     ]).then(([b, d]) => {
       if (!live) return
       setBks(b.rows)
@@ -107,7 +111,7 @@ export function AgentDocuments({ userId, canUpload }: { userId: string; canUploa
                       <td className={TD}>{d.doc_type}</td>
                       <td className={`${TD} font-mono`}>{d.uploaded_at ? fmtDateTime(d.uploaded_at) : ''}</td>
                       <td className={`${TD} text-right`}>
-                        {d.storage_path ? <Button size="sm" variant="secondary" disabled={busy === d.id} onClick={() => void open(d)}>Download</Button>
+                        {(d.has_file ?? !!d.storage_path) ? <Button size="sm" variant="secondary" disabled={busy === d.id} onClick={() => void open(d)}>Download</Button>
                           : <span className="text-fs-caption text-text-muted">No file yet</span>}
                       </td>
                     </tr>

@@ -17,6 +17,8 @@ import { ContainerAttachSheet } from '../../lib/pdf/templates/ContainerAttachShe
 import { CroDocument } from '../../lib/pdf/templates/CroDocument'
 import { klOpDocBlob, klOpDocElement } from '../../lib/pdf/kinetic/klOpDocs'
 import { useCompanyKind } from '../../lib/company'
+import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
+import { KycBlockedLine } from '../kyc/KycBlock'
 import {
   OnboardDocument,
   CanDocument,
@@ -32,7 +34,12 @@ import {
   type OpDocType,
   type ResolvedMasters,
 } from '../../lib/pdf/opDocSnapshot'
-import { buildBlSnapshot, type CompanySettingsLite } from '../../lib/pdf/buildBlSnapshot'
+import { buildBlSnapshot, isTranshipped, type CompanySettingsLite } from '../../lib/pdf/buildBlSnapshot'
+import { blLane, blNumberLaneProblem, portLocode, type PortRow } from '../../lib/pdf/klBlNumber'
+import { KL_SELF_DELIVERY_AGENT } from '../../lib/pdf/klBlCargo'
+import { KL_BACKSIDE } from '../../lib/pdf/templates/KlBlDocument'
+import { loadBlReleaseProblem } from '../../pages/kinetic/klRelease'
+import { consigneeBox, notifyBox } from '../../lib/pdf/blRoute'
 import {
   missingBlFields,
   formatBlNumber,
@@ -46,6 +53,8 @@ import { BlMasterLink } from './BlMasterLink'
 import { BlAmendments } from './BlAmendments'
 import { useDataStore } from '../../store/useDataStore'
 import { BlContainerSplit } from './BlContainerSplit'
+import { KlBlEditor } from './KlBlEditor'
+import { applyBlEdits, blEditDefaults, readBlEdits, type BlEdits } from '../../lib/pdf/klBlEdits'
 
 /**
  * The Documents tab: every document this booking can produce, in one place.
@@ -120,9 +129,13 @@ type BlRow = {
   carrier_booking_no: string | null
   master_bl_id: string | null
   use_container_sheet: boolean
+  /** bl_edits: the BL's own edited text (KlBlEditor). */
+  current_fields: Record<string, unknown> | null
 }
 
 const BL_TYPES: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'RFS']
+/** Kinetic's list (21 Dec, Siddharth: Seaway, Express and Draft beside Original and Surrender). */
+const KL_BL_TYPES: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'Express', 'RFS']
 
 /** The POD agent as it prints in the BL's Overseas Agent box: name, then the
     first branch's address, in capitals. Read from the Agents master. */
@@ -156,6 +169,11 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   const role = viewAsRole ?? user?.role
   const canWrite = role === 'admin' || role === 'ops' || role === 'staff'
   const dbId = booking.dbId
+  // 1730 (change 5): on Kinetic, while the KYC block is on and this booking's customer is short (and the booking is not a running
+  // one), a new BL, issuing a BL and every generated document are grey with the reason. The database refuses them the same way.
+  const kyc = useKlBookingGate(kinetic ? dbId : null)
+  const kycBlocked = !!kyc?.blocked
+  const kycWhy = kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined
 
   const [company, setCompany] = useState<CompanySettingsLite | null>(null)
   const [versions, setVersions] = useState<VersionRow[]>([])
@@ -171,7 +189,22 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     selectedBlRef.current = selectedBlId
   }, [selectedBlId])
   const [masters, setMasters] = useState<ResolvedMasters>({})
-  const [issuedSnapshot, setIssuedSnapshot] = useState<BlSnapshot | null>(null)
+  // Keyed by the BL it belongs to, so switching BLs never shows one BL's issued copy under another for a moment.
+  const [issued, setIssued] = useState<{ blId: string; snap: BlSnapshot } | null>(null)
+  const issuedSnapshot = issued && issued.blId === selectedBlId ? issued.snap : null
+  // 2460 (Siddharth 21 Dec): on Kinetic an Original or telex release BL is not issued until the freight and local charges are
+  // paid (or an Admin releases it with a reason). Asked of the server for the open BL while it is still a draft of a non-Draft
+  // type; the database refuses the issue the same way, so this only lets the screen say why first.
+  const [blHold, setBlHold] = useState<{ blId: string; problem: string | null } | null>(null)
+  const holdBlId = kinetic && dbId && bl && bl.bl_type !== 'Draft' && bl.status === 'Draft' ? bl.id : null
+  const holdKey = holdBlId ? holdBlId + ':' + (bl?.bl_type ?? '') : null
+  useEffect(() => {
+    if (!holdBlId || !dbId) return
+    let live = true
+    void loadBlReleaseProblem(dbId).then((r) => { if (live) setBlHold({ blId: holdBlId, problem: r.missing ? null : r.error ?? r.problem }) })
+    return () => { live = false }
+  }, [holdKey, holdBlId, dbId])
+  const releaseHeld = holdBlId && blHold?.blId === holdBlId ? blHold.problem : null
   // Signed URL for the BL backside artwork. The bucket is private; a narrow
   // policy lets this one file be read so the preview shows the same page
   // print appends.
@@ -206,6 +239,68 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       cancelled = true
     }
   }, [dbId])
+  // The Ports master: names by id for transhipment legs, and UN/LOCODEs for the Kinetic BL number (KL + POL + POD).
+  const [ports, setPorts] = useState<(PortRow & { id: string })[]>([])
+  useEffect(() => {
+    let cancelled = false
+    void supabase
+      .from('sea_ports')
+      .select('id, name, code')
+      .then(({ data }) => {
+        if (!cancelled) setPorts(((data as (PortRow & { id: string })[] | null) ?? []))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  const portNames = useMemo(() => Object.fromEntries(ports.map((p) => [p.id, p.name])), [ports])
+
+  /* Kinetic BLs print as Kinetic's own (Siddharth's BL KLSOHNSA000542): each party with its address from the Parties
+     master, and each container with the fleet's size-type ("20HD"). Read here, frozen into the snapshot on issue. */
+  const [klLookups, setKlLookups] = useState<{ partyAddresses: Record<string, string>; fleetTypes: Record<string, string> }>({
+    partyAddresses: {},
+    fleetTypes: {},
+  })
+  const partyNames = [booking.shipper, consigneeBox(booking), notifyBox(booking)].map((n) => (n ?? '').trim()).filter(Boolean).join('|')
+  const boxNos = [...(booking.containerDetails ?? []).map((d) => d.containerNo ?? ''), ...(booking.containerNos ?? [])]
+    .map((n) => n.trim().toUpperCase())
+    .filter(Boolean)
+    .join('|')
+  useEffect(() => {
+    if (!kinetic) return
+    let cancelled = false
+    void (async () => {
+      const names = partyNames ? partyNames.split('|') : []
+      const nos = boxNos ? [...new Set(boxNos.split('|'))] : []
+      const [pr, cr] = await Promise.all([
+        names.length
+          ? supabase.from('parties').select('legal_name, display_name, address_raw').or(
+              names.map((n) => 'legal_name.ilike.' + JSON.stringify(n) + ',display_name.ilike.' + JSON.stringify(n)).join(','),
+            )
+          : Promise.resolve({ data: [] }),
+        nos.length ? supabase.from('containers').select('container_no, size, container_type').in('container_no', nos) : Promise.resolve({ data: [] }),
+      ])
+      if (cancelled) return
+      const partyAddresses: Record<string, string> = {}
+      for (const r of (pr.data as { legal_name: string | null; display_name: string | null; address_raw: string | null }[] | null) ?? []) {
+        if (!r.address_raw) continue
+        for (const n of [r.legal_name, r.display_name]) if (n) partyAddresses[n.trim().toUpperCase()] ??= r.address_raw
+      }
+      const fleetTypes: Record<string, string> = {}
+      for (const r of (cr.data as { container_no: string; size: string | null; container_type: string | null }[] | null) ?? []) {
+        const size = (r.size ?? '').replace(/\D/g, '')
+        if (size && r.container_type) fleetTypes[r.container_no.toUpperCase()] = size + r.container_type.toUpperCase()
+      }
+      setKlLookups({ partyAddresses, fleetTypes })
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [kinetic, partyNames, boxNos])
+  // Goods delivered in India with no POD agent chosen: Kinetic itself is the delivery agent, as on its import BLs.
+  const podInIndia = (portLocode(booking.pod, ports) ?? '').startsWith('IN')
+  const blDeliveryAgent = kinetic && !booking.podAgentId && podInIndia ? KL_SELF_DELIVERY_AGENT : deliveryAgent
+  const klParam = kinetic ? klLookups : undefined
   const podAgentId = booking.podAgentId
   useEffect(() => {
     let cancelled = false
@@ -217,6 +312,18 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     }
   }, [podAgentId])
   const [open, setOpen] = useState<{ type: CardKey; group: string } | null>(null)
+  // Siddharth, 24 Dec (SQL 3180): the DO is not generated until every invoice is paid, or an Admin releases it with a reason, as on the DO desk.
+  // undefined while it is being asked, '' when nothing holds it.
+  const [doHold, setDoHold] = useState<string | undefined>(undefined)
+  const doOpen = kinetic && open?.type === 'do'
+  useEffect(() => {
+    if (!doOpen || !dbId) { setDoHold(undefined); return }
+    let live = true
+    const ask = () => { if (document.visibilityState === 'visible') void Promise.resolve(supabase.rpc('kl_do_payment_problem', { p_booking: dbId })).then(({ data, error: e }) => { if (live) setDoHold(e ? 'The payment check could not be made just now. Reload to try again.' : ((data as string | null) ?? '')) }) }
+    ask()
+    document.addEventListener('visibilitychange', ask); window.addEventListener('kl-release-changed', ask)
+    return () => { live = false; document.removeEventListener('visibilitychange', ask); window.removeEventListener('kl-release-changed', ask) }
+  }, [doOpen, dbId])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -261,21 +368,6 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     const keep = selectedBlRef.current
     const nextId = keep && rows.some((r) => r.id === keep) ? keep : rows[0]?.id ?? null
     setSelectedBlId(nextId)
-    const blRow = rows.find((r) => r.id === nextId) ?? null
-
-    if (blRow && blRow.status === 'Issued') {
-      const { data: ver } = await supabase
-        .from('document_versions')
-        .select('snapshot')
-        .eq('booking_id', dbId)
-        .eq('doc_type', 'bl')
-        .order('version', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-      setIssuedSnapshot((ver?.snapshot as BlSnapshot) ?? null)
-    } else {
-      setIssuedSnapshot(null)
-    }
 
     // Resolve the masters the booking points at, so the documents can print
     // their full address blocks.
@@ -305,6 +397,36 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     load()
   }, [load])
 
+  /* The issued snapshot of the BL that is OPEN. Each BL keeps its own version chain, keyed by its number in
+     equipment_group: a booking can carry several BLs, and reading "the latest BL version of the booking" showed one BL's
+     issued copy under another's number. Read again whenever the open BL or its versions change. A version stored before
+     this fix has group '' and is used only when the booking has a single BL, where it cannot belong to another. */
+  const blVersionCount = versions.filter((v) => v.doc_type === 'bl').length
+  useEffect(() => {
+    if (!dbId || !bl || bl.status === 'Draft' || !bl.bl_number) {
+      setIssued(null)
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      const groups = bls.length === 1 ? [bl.bl_number!, ''] : [bl.bl_number!]
+      const { data: ver } = await supabase
+        .from('document_versions')
+        .select('snapshot, equipment_group')
+        .eq('booking_id', dbId)
+        .eq('doc_type', 'bl')
+        .in('equipment_group', groups)
+        .order('version', { ascending: false })
+      if (cancelled) return
+      const rows = (ver as { snapshot: BlSnapshot; equipment_group: string }[] | null) ?? []
+      const own = rows.find((r) => r.equipment_group === bl.bl_number) ?? rows.find((r) => r.equipment_group === '')
+      setIssued(own?.snapshot ? { blId: bl.id, snap: own.snapshot } : null)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [dbId, bl, bls.length, blVersionCount])
+
   const groups = useMemo(() => equipmentGroups(booking), [booking])
 
   // Memoised: a fresh object each render would make the snapshot below
@@ -329,9 +451,24 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     [company, logoSrc],
   )
 
-  const blSnapshot = useMemo(() => {
+  // Kinetic: the BL's own edits (parties, goods column, containers), laid over what the booking prints.
+  const blEdits = useMemo(() => (kinetic ? readBlEdits(bl?.current_fields) : {}), [kinetic, bl?.current_fields])
+  const saveBlEdits = async (next: BlEdits | null) => {
+    if (!bl) return
+    setError(null)
+    // Read the row afresh so nothing else kept in current_fields is lost.
+    const { data: row } = await supabase.from('bls').select('current_fields').eq('id', bl.id).maybeSingle()
+    const fields = { ...(((row as { current_fields?: Record<string, unknown> } | null)?.current_fields) ?? {}) }
+    if (next) fields.bl_edits = next
+    else delete fields.bl_edits
+    const { error: err } = await supabase.from('bls').update({ current_fields: fields }).eq('id', bl.id)
+    if (err) setError(err.message)
+    await load()
+  }
+
+  // What the BL prints from the booking alone, before its own edits.
+  const blBase = useMemo(() => {
     if (!company) return null
-    if (issuedSnapshot) return issuedSnapshot
     return buildBlSnapshot({
       booking,
       company,
@@ -340,8 +477,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       printMode: bl?.print_mode ?? 'Original',
       useContainerSheet: bl?.use_container_sheet ?? false,
       issuedAt: bl?.issued_at ?? null,
-      deliveryAgent,
+      deliveryAgent: blDeliveryAgent,
       hsLines,
+      portNames,
+      kinetic: klParam,
       // Scan Copy prints everything black and white, so it takes the
       // greyscale masthead; a colour logo on a mono page would be the one
       // thing that gave it away as not a photocopy.
@@ -350,7 +489,11 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       // Scan was left switched on from an earlier Original (spec F15).
       logoSrc: isMonochromeBl(bl?.bl_type, bl?.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
     })
-  }, [booking, company, bl, issuedSnapshot, logoSrc, logoGreySrc, deliveryAgent, hsLines])
+  }, [booking, company, bl, logoSrc, logoGreySrc, blDeliveryAgent, hsLines, portNames, klParam])
+  const blSnapshot = useMemo(
+    () => issuedSnapshot ?? (blBase ? applyBlEdits(blBase, blEdits) : null),
+    [issuedSnapshot, blBase, blEdits],
+  )
 
   const opSnapshot = useMemo(() => {
     if (!open || open.type === 'bl' || !docCompany) return null
@@ -400,26 +543,45 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     if (!dbId) return
     setBusy(true)
     setError(null)
-    const { data: seq, error: seqErr } = await supabase.rpc('next_document_number', {
-      p_series: 'nvocc_bl',
-    })
-    if (seqErr) {
-      setError(seqErr.message)
-      setBusy(false)
-      return
+    let blNumber: string
+    if (kinetic) {
+      // Kinetic (Siddharth, 21 Dec): KL + POL + POD + 6 digits, e.g. KLSOHNSA000000. The ports come from the booking and
+      // the Ports master; the database gives the running number (SQL 2450). A port without a code stops here: no guess.
+      const lane = blLane(booking, ports)
+      if ('problem' in lane) {
+        setError(lane.problem)
+        setBusy(false)
+        return
+      }
+      const { data: no, error: noErr } = await supabase.rpc('next_kl_bl_number', { p_pol: lane.pol, p_pod: lane.pod })
+      if (noErr || typeof no !== 'string') {
+        setError(noErr?.message ?? 'Could not get a BL number.')
+        setBusy(false)
+        return
+      }
+      blNumber = no
+    } else {
+      const { data: seq, error: seqErr } = await supabase.rpc('next_document_number', {
+        p_series: 'nvocc_bl',
+      })
+      if (seqErr) {
+        setError(seqErr.message)
+        setBusy(false)
+        return
+      }
+      // The series comes from company settings, not from a constant. It used
+      // to be the booking prefix, which made a BL number look exactly like a
+      // booking reference -- see formatBlNumber for what that produced.
+      const { data: series } = await supabase
+        .from('company_settings')
+        .select('bl_series')
+        .maybeSingle()
+      blNumber = formatBlNumber(
+        series?.bl_series || FALLBACK_BL_SERIES,
+        fyCodeFor(),
+        seq as number,
+      )
     }
-    // The series comes from company settings, not from a constant. It used
-    // to be the booking prefix, which made a BL number look exactly like a
-    // booking reference -- see formatBlNumber for what that produced.
-    const { data: series } = await supabase
-      .from('company_settings')
-      .select('bl_series')
-      .maybeSingle()
-    const blNumber = formatBlNumber(
-      series?.bl_series || FALLBACK_BL_SERIES,
-      fyCodeFor(),
-      seq as number,
-    )
     // A new BL is ADDED, never an update of "the" BL -- a booking can carry
     // several (migration 0088). Each takes its own number from the BL series.
     const { data: created, error: upErr } = await supabase
@@ -541,12 +703,15 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       useContainerSheet: bl.use_container_sheet,
       issuedAt: bl.issued_at,
       logoSrc: isMonochromeBl(bl.bl_type, bl.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
-      deliveryAgent: await agentBoxText(freshAgent),
+      deliveryAgent: freshAgent ? await agentBoxText(freshAgent) : kinetic && podInIndia ? KL_SELF_DELIVERY_AGENT : '',
       hsLines,
+      portNames,
+      kinetic: klParam,
+      edits: kinetic ? readBlEdits(bl.current_fields) : null,
     })
     const fileName = (bl.bl_number ?? 'BL') + '_' + bl.bl_type.toUpperCase() + '_AMENDED.pdf'
     const blob = await pdf(<BlDocument snapshot={snapshot} backsideSrc={backsideSrc} />).toBlob()
-    const version = await storeVersion('bl', '', snapshot, fileName, blob)
+    const version = await storeVersion('bl', bl.bl_number ?? '', snapshot, fileName, blob)
     const { error: err } = await supabase.rpc('record_bl_reissue', {
       p_amendment: amendmentId,
       p_version: version,
@@ -558,19 +723,43 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   }
 
   const handleIssueBl = async () => {
-    if (!blSnapshot || !dbId || !bl) return
+    if (!blSnapshot || !dbId || !bl || !company) return
+    if (blMissing.length) {
+      setError('Fill these first: ' + blMissing.join(', '))
+      return
+    }
     if (!confirmInCompany('This Bill of Lading')) return
     setBusy(true)
     setError(null)
     try {
       const gate = await bookingIssueProblem(dbId, 'BL')
       if (gate) throw new Error(gate)
-      const fileName = blSnapshot.blNumber + '_' + bl.bl_type.toUpperCase() + '.pdf'
-      const blob = await pdf(<BlDocument snapshot={blSnapshot} backsideSrc={backsideSrc} />).toBlob()
-      await storeVersion('bl', '', blSnapshot, fileName, blob)
+      // The snapshot on screen is the DRAFT, built with no issue date, so its "Place and date of issue" is empty. Build the
+      // issued copy again with the issue time, and stamp the BL with that same time, so the PDF, the stored snapshot and
+      // the BL row all say the same thing.
+      const issuedAt = new Date().toISOString()
+      const snapshot = buildBlSnapshot({
+        booking,
+        company,
+        blNumber: bl.bl_number ?? '',
+        blType: bl.bl_type,
+        printMode: bl.print_mode,
+        useContainerSheet: bl.use_container_sheet,
+        issuedAt,
+        deliveryAgent: blDeliveryAgent,
+        hsLines,
+        portNames,
+        kinetic: klParam,
+        edits: blEdits,
+        logoSrc: isMonochromeBl(bl.bl_type, bl.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
+      })
+      if (!snapshot.placeAndDateOfIssue.trim()) throw new Error('The place and date of issue came out empty. Nothing was issued.')
+      const fileName = snapshot.blNumber + '_' + bl.bl_type.toUpperCase() + '.pdf'
+      const blob = await pdf(<BlDocument snapshot={snapshot} backsideSrc={backsideSrc} />).toBlob()
+      await storeVersion('bl', bl.bl_number ?? '', snapshot, fileName, blob)
       const { error: issueErr } = await supabase
         .from('bls')
-        .update({ status: 'Issued', issued_at: new Date().toISOString() })
+        .update({ status: 'Issued', issued_at: issuedAt })
         .eq('id', bl.id)
       if (issueErr) throw new Error(issueErr.message)
       download(blob, fileName)
@@ -602,13 +791,29 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   const bookingMissing =
     bl && bl.bl_type !== 'Draft'
       ? [
-          ...(booking.podAgentId ? [] : ['POD agent (Parties tab)']),
+          // Kinetic delivering in India is its own delivery agent, so it needs no POD agent.
+          ...(booking.podAgentId || (kinetic && podInIndia) ? [] : ['POD agent (Parties tab)']),
           ...(booking.freightTerms ? [] : ['Freight terms, PREPAID or COLLECT (Product info tab)']),
         ]
       : []
-  const blMissing = [...(blSnapshot ? missingBlFields(blSnapshot) : []), ...bookingMissing]
-  const opMissing = opSnapshot ? missingDocFields(opSnapshot) : []
   const blIssued = bl?.status === 'Issued'
+  // Kinetic: the number must still carry the booking's lane, and a transhipped booking must name where it tranships.
+  const laneProblem = kinetic && bl && !blIssued ? blNumberLaneProblem(bl.bl_number, booking, ports) : null
+  const transhipMissing =
+    bl && !blIssued && blSnapshot && isTranshipped(booking) && !blSnapshot.routeOrTransshipment.trim()
+      ? ['Place of transhipment (add each vessel leg with its port in Shipment details)']
+      : []
+  const blMissing = [
+    ...(blSnapshot ? missingBlFields(blSnapshot) : []),
+    ...bookingMissing,
+    ...transhipMissing,
+    ...(laneProblem ? [laneProblem] : []),
+    // A Seaway or Express BL is delivered to a named consignee, so it cannot be made out TO ORDER.
+    ...(kinetic && (bl?.bl_type === 'Seaway' || bl?.bl_type === 'Express') && /^\s*TO\s+ORDER\b/i.test(blSnapshot?.consignee ?? '')
+      ? ['A named consignee (a ' + bl.bl_type + ' BL cannot be made out TO ORDER)']
+      : []),
+  ]
+  const opMissing = opSnapshot ? missingDocFields(opSnapshot) : []
   const houseCount = bls.filter((b) => b.role === 'House').length
   const masterCount = bls.filter((b) => b.role === 'Master').length
   const issuedCount = bls.filter(
@@ -624,6 +829,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
           its masters — to change what prints, change it on the booking.
         </p>
       </div>
+      {kycBlocked && kyc && (
+        <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="New BLs, issuing a BL and generated documents on this booking are" />
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {CARDS.filter((card) => !onlyOwnDirection || card.direction === 'Either' || card.direction === booking.direction).map((card) => {
@@ -676,7 +884,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                   <Button
                     size="sm"
                     onClick={() => void handleGenerateBl('House')}
-                    disabled={!canWrite || busy}
+                    disabled={!canWrite || busy || kycBlocked}
+                    why={kycWhy}
                   >
                     {busy ? 'Adding…' : bls.length === 0 ? 'Add BL' : 'Add House BL'}
                   </Button>
@@ -687,7 +896,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                       size="sm"
                       variant="secondary"
                       onClick={() => void handleGenerateBl('Master')}
-                      disabled={!canWrite || busy}
+                      disabled={!canWrite || busy || kycBlocked}
+                      why={kycWhy}
                     >
                       Add Master BL
                     </Button>
@@ -763,7 +973,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                   )
                 }}
               >
-                {BL_TYPES.map((t) => (
+                {(kinetic ? KL_BL_TYPES : BL_TYPES).map((t) => (
                   <option key={t} value={t}>
                     {BL_TYPE_LABEL[t]}
                   </option>
@@ -799,7 +1009,23 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           <MissingList items={blMissing} blocking />
 
-          {printsBackside(bl.bl_type) && !backsideSrc && (
+          {releaseHeld && (
+            <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200" data-testid="kl-bl-payment-hold">
+              <strong>Held for payment.</strong> {releaseHeld} The Release gate card above shows what is unpaid and lets you ask an Admin.
+            </p>
+          )}
+
+          {kinetic && blBase && (
+            <KlBlEditor
+              key={'KlBlEditor-' + bl.id}
+              defaults={blEditDefaults(blBase)}
+              edits={blEdits}
+              disabled={!canWrite || blIssued || bl.status === 'Released' || busy}
+              onSave={saveBlEdits}
+            />
+          )}
+
+          {printsBackside(bl.bl_type) && !backsideSrc && !kinetic && (
             <p className="rounded border border-line bg-surface-2 p-3 text-sm text-muted">
               No BL backside artwork uploaded, so this type cannot print a
               complete document. Add it under Master Data → Company settings.
@@ -825,7 +1051,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                     <Document title={bl.bl_number + ' backside'}>
                       <BlBackside
                         scan={isMonochromeBl(bl.bl_type, bl.print_mode)}
-                        src={backsideSrc}
+                        src={kinetic ? (isMonochromeBl(bl.bl_type, bl.print_mode) ? KL_BACKSIDE.grey : KL_BACKSIDE.colour) : backsideSrc}
                       />
                     </Document>,
                   ).toBlob()
@@ -849,7 +1075,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             {!blIssued && (
               <Button
                 onClick={handleIssueBl}
-                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft'}
+                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft' || kycBlocked || !!releaseHeld}
+                why={kycWhy ?? (releaseHeld ? 'Held for payment: ' + releaseHeld : undefined)}
                 title={
                   bl.bl_type === 'Draft'
                     ? 'Choose a type other than Draft to issue'
@@ -864,7 +1091,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
           </div>
 
           <BlMasterLink
-            key={bl.id}
+            key={'BlMasterLink-' + bl.id}
             bl={bl}
             all={bls}
             disabled={!canWrite || blIssued || bl.status === 'Released'}
@@ -873,11 +1100,11 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           {(bl.status === 'Issued' || bl.status === 'Released') && (
             <BlAmendments
-              key={bl.id}
+              key={'BlAmendments-' + bl.id}
               blId={bl.id}
               currentAgentId={booking.podAgentId}
               currentFreightTerms={booking.freightTerms}
-              disabled={!canWrite}
+              disabled={!canWrite || kycBlocked}
               onReissue={handleReissue}
             />
           )}
@@ -917,10 +1144,14 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             </Button>
           </div>
 
+          {doOpen && doHold && (
+            <p className="rounded-btn border border-danger/40 bg-ers px-4 py-3 text-[13.5px] text-text" data-testid="kl-do-held"><b className="font-semibold text-er">DO held for payment.</b> {doHold} The Release gate above shows what is unpaid, and is where an Admin releases it.</p>
+          )}
+
           <MissingList items={opMissing} />
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleGenerateOp} disabled={!canWrite || busy}>
+            <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? (doOpen && doHold ? 'Held for payment' : undefined)}>
               {busy ? 'Generating…' : 'Generate & download'}
             </Button>
           </div>
@@ -931,9 +1162,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             )}
           />
 
-          <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
+          {/* a held DO is not drawn either: the viewer has its own print and download buttons */}
+          {(!doOpen || doHold === '') && <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
             {renderOp(opSnapshot)!}
-          </PDFViewer>
+          </PDFViewer>}
         </Card>
       )}
     </div>

@@ -7,11 +7,12 @@ import { useDataStore } from '../../store/useDataStore'
 import type { Party } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { supabase } from '../../lib/supabaseClient'
+import { PartyKycCard } from '../kyc/PartyKycCard'
 
 /** Document Space — real Storage upload; raises a party_document Approvals
     entry so Admin is notified (not on RKS: an upload asks for no approval there, Ameya 14 Dec).
     Shared by AddPartyPage (post-create) and PartyDetailPage. */
-export function PartyDocumentsSection({ party, actor }: { party: Party; actor: string }) {
+export function PartyDocumentsSection({ party, actor, canEdit = true }: { party: Party; actor: string; canEdit?: boolean }) {
   const { partyDocuments, uploadPartyDocument, getPartyDocumentUrl, fetchPartyChildren } = useDataStore()
   const [file, setFile] = useState<File | null>(null)
   const [docName, setDocName] = useState('')
@@ -51,6 +52,9 @@ export function PartyDocumentsSection({ party, actor }: { party: Party; actor: s
   }
 
   return (
+    <div className="space-y-5">
+    {/* 1500 (change 1): the KYC checklist by firm type sits above the free document list */}
+    <PartyKycCard partyId={party.id} actor={actor} canEdit={canEdit} />
     <Card>
       <CardHeader title="Document Space" />
       <div className="grid grid-cols-1 gap-3 px-5 pb-3 sm:grid-cols-[auto_1fr_auto] sm:items-end">
@@ -111,5 +115,6 @@ export function PartyDocumentsSection({ party, actor }: { party: Party; actor: s
         </table>
       </div>
     </Card>
+    </div>
   )
 }

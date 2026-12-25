@@ -1,62 +1,55 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
-import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
+import { UploadButton } from '../ui/UploadButton'
 import { todayIso } from './format'
 
-const SOURCES = ['RBI reference rate', 'Bank rate', 'Other']
+const SOURCES = ['Bank rate', 'RBI reference rate', 'Other']
+const CURRENCIES = ['USD', 'EUR', 'AED', 'GBP', 'SGD']
 const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
 
-/**
- * Final decisions (Home): "Enter rate" on the USD rate tile when today's rate is missing. Everyone at RKS can use it, not only Admin
- * (SQL 1101 opens the rate and its proof folder to every RKS staff member). The rule is the Exchange rates page's: a rate and its proof.
- */
-export function EnterRateButton({ onSaved }: { onSaved?: () => void }) {
+/** Siddharth, 23 Dec: Sudarshan sir enters today's rate from the $ card. The rule is the Exchange rates page's: a rate and its proof; it saves for RKS and
+ *  Kinetic together, and the database lets only the listed people write (fx_rate_editors, SQL 2803). */
+export function EnterRate({ current, onSaved, onCancel }: { current: (currency: string) => number | null; onSaved: (line: string) => void; onCancel: () => void }) {
   const tenant = useAuthStore((s) => s.activeCompanyId)
-  const [open, setOpen] = useState(false)
+  const [cur, setCur] = useState('USD')
   const [rate, setRate] = useState('')
   const [source, setSource] = useState(SOURCES[0])
   const [proof, setProof] = useState<File | null>(null)
   const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const have = current(cur)
 
   const save = async () => {
     setMsg('')
-    if (!(Number(rate) > 0)) { setMsg('Type the USD rate (INR for 1 USD).'); return }
-    if (!proof) { setMsg('Attach the proof of the rate (PDF, JPG or PNG).'); return }
+    if (!(Number(rate) > 0)) { setMsg(`Type the ${cur} rate.`); return }
+    if (!proof) { setMsg('Attach the proof of the rate.'); return }
     if (!PROOF_TYPES.includes(proof.type)) { setMsg('The proof must be a PDF, JPG or PNG.'); return }
     if (proof.size > 10 * 1024 * 1024) { setMsg('The proof must be under 10 MB.'); return }
+    setBusy(true)
     const today = todayIso()
     const ext = proof.name.split('.').pop()?.toLowerCase() ?? 'pdf'
-    const proof_path = `${tenant}/fx/${today}-USD-${Date.now().toString(36)}.${ext}`
+    const proof_path = `${tenant}/fx/${today}-${cur}-${Date.now().toString(36)}.${ext}`
     const up = await supabase.storage.from('ff-doc-files').upload(proof_path, proof, { contentType: proof.type, upsert: false })
-    if (up.error) { setMsg(up.error.message); return }
-    const row = { rate_date: today, currency: 'USD', rate_inr: Number(rate), proof_path, proof_name: proof.name, source }
-    let { error } = await supabase.from('fx_rates').upsert(row, { onConflict: 'tenant_id,rate_date,currency' })
-    if (error && /source/i.test(error.message)) {
-      const { source: _s, ...rest } = row; void _s
-      ;({ error } = await supabase.from('fx_rates').upsert(rest, { onConflict: 'tenant_id,rate_date,currency' }))
-    }
+    const error = up.error ?? (await supabase.from('fx_rates').upsert({ rate_date: today, currency: cur, rate_inr: Number(rate), proof_path, proof_name: proof.name, source }, { onConflict: 'tenant_id,rate_date,currency' })).error
+    setBusy(false)
     if (error) { setMsg(error.message); return }
-    setOpen(false); setRate(''); setProof(null)
-    onSaved?.()
+    onSaved(`${cur} rate saved: ₹${Number(rate).toFixed(2)}`)
   }
-
+  // 16 px text: an iPhone zooms the page into any smaller box
+  const box = 'mt-0.5 block w-full rounded-input border border-border bg-surface px-2.5 py-2 text-[16px] text-text focus:border-accent focus:outline-none sm:text-fs-body'
   return (
-    <>
-      <button type="button" className="ops-btn ops-btn-primary ops-btn-sm" onClick={() => setOpen(true)} data-testid="enter-rate">Enter rate</button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Today's USD rate" subtitle="INR for 1 USD, with its proof"
-        footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={save}>Save rate</Button></div>}>
-        <div className="space-y-3 text-fs-body">
-          <label className="block"><span className="mb-1 block text-fs-caption font-semibold text-text-muted">Rate (INR)</span>
-            <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} className="w-40 rounded-input border border-border bg-surface px-3 py-2 font-mono" placeholder="83.25" /></label>
-          <label className="block"><span className="mb-1 block text-fs-caption font-semibold text-text-muted">Source</span>
-            <select value={source} onChange={(e) => setSource(e.target.value)} className="rounded-input border border-border bg-surface px-3 py-2">{SOURCES.map((x) => <option key={x}>{x}</option>)}</select></label>
-          <label className="block"><span className="mb-1 block text-fs-caption font-semibold text-text-muted">Proof (PDF, JPG or PNG)</span>
-            <input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setProof(e.target.files?.[0] ?? null)} /></label>
-          {msg && <p className="text-xs text-danger">{msg}</p>}
-        </div>
-      </Modal>
-    </>
+    <div className="space-y-2.5 border-t border-border px-4 py-3 text-fs-caption text-text-muted" data-testid="fx-enter">
+      <div className="grid grid-cols-[5.5rem_1fr] gap-2">
+        <label>Currency<select value={cur} onChange={(e) => setCur(e.target.value)} className={box}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label>INR for 1 {cur}<input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^\d.]/g, ''))} className={`${box} tabular-nums`} placeholder={have ? have.toFixed(2) : '0.00'} data-testid="fx-enter-rate" /></label>
+      </div>
+      <label className="block">Source<select value={source} onChange={(e) => setSource(e.target.value)} className={box}>{SOURCES.map((x) => <option key={x}>{x}</option>)}</select></label>
+      <div className="flex min-w-0 items-center gap-2"><UploadButton variant="secondary" onFile={setProof} testId="fx-enter-proof">{proof ? 'Change proof' : 'Attach proof'}</UploadButton><span className="min-w-0 truncate">{proof ? proof.name : 'PDF, JPG or PNG'}</span></div>
+      {have !== null && <p>Today's {cur} is ₹{have.toFixed(2)}. Saving replaces it; the old one stays in the history.</p>}
+      {msg && <p role="alert" className="font-medium text-danger">{msg}</p>}
+      <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => void save()} data-testid="fx-enter-save">{busy ? 'Saving…' : 'Save rate'}</Button><Button size="sm" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button></div>
+    </div>
   )
 }

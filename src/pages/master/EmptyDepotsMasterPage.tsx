@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabaseClient'
 import type { EmptyDepotRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToEmptyDepot(row: any): EmptyDepotRecord {
@@ -42,9 +43,9 @@ export function EmptyDepotsMasterPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/master/containers" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
+        <BackLink to="/master/containers" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Containers
-        </Link>
+        </BackLink>
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Empty Depots</h1>

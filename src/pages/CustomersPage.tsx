@@ -12,7 +12,7 @@ import type { CustomerRecord } from '../lib/types'
 import { missingDetails, MISSING_KEYS, type MissingKey, type MissingDetail } from '../lib/partyMissing'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
-import { useFfKind, useRksLook } from '../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../lib/company'
 import { financialYear } from '../lib/agents'
 import { MasterExcelButton } from '../components/masters/MasterExcelButton'
 import { useCurrentUser } from '../store/useAuthStore'
@@ -25,6 +25,7 @@ import { Button } from '../components/ui/Button'
 import { Plus } from 'lucide-react'
 import { useAccess } from '../lib/access'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
+import { useBackState } from '../lib/backState'
 
 /** 17 Dec (SQL 1275): what a party is missing (GSTIN, IEC, address, state, email); replaces the old "KYC" (IEC + GSTIN) mark. */
 const missingOf = (c: CustomerRecord) => missingDetails({ ...c, address: c.billingAddress })
@@ -35,16 +36,17 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   // Part E (final decisions): the RKS company's Parties list (Master Data > Parties). Kinetic keeps the list as it was.
   const rksFinal = rks // KR4: the final Parties page at RKS and Kinetic
+  const rksOnly = useCompanyKind() === 'rks' // Ameya 19 Dec: at RKS the Parties master reads Customers
   const navigate = useNavigate()
   // Part E: the Agent tag comes off parties (SQL 1181 removes it; until then the list simply does not show it)
   const allCustomers = useMemo(() => rksFinal ? allCustomersRaw.map((c) => (c.tags ?? []).includes('Agent') ? { ...c, tags: (c.tags ?? []).filter((t) => t !== 'Agent') } : c) : allCustomersRaw, [allCustomersRaw, rksFinal])
   // bug 2: a search box over name, code and GSTIN
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('customers.q', '')
   // 12 Dec (Siddharth 26): on RKS, Parties and Customers are one list with one count; the party's role tags filter it
-  const [roleF, setRoleF] = useState('')
-  const [missingTax, setMissingTax] = useState(false)
+  const [roleF, setRoleF] = useBackState('customers.roleF', '')
+  const [missingTax, setMissingTax] = useBackState('customers.missingTax', false)
   // 17 Dec: the missing-details chips ('' = off, 'any' = anything missing, or one detail)
-  const [missingF, setMissingF] = useState<'' | 'any' | MissingKey>('')
+  const [missingF, setMissingF] = useBackState<'' | 'any' | MissingKey>('customers.missingF', '')
   const missingMap = useMemo(() => new Map(allCustomers.map((c) => [c.id, missingOf(c)])), [allCustomers])
   const missingCount = useMemo(() => {
     const m = new Map<string, number>([['any', 0]])
@@ -235,7 +237,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   return (
     <div className="space-y-5">
       {fromMaster && <Link to="/master" className="text-xs font-medium text-link hover:underline">← Master Data</Link>}
-      <PageHeader title={rksFinal ? 'Parties' : rks ? 'Parties and customers' : 'Customers'} subtitle={rksFinal ? undefined : rks ? <>
+      <PageHeader title={rksFinal ? (rksOnly ? 'Customers' : 'Parties') : rks ? 'Parties and customers' : 'Customers'} subtitle={rksFinal ? undefined : rks ? <>
           One list of every party RKS deals with: customers, shippers, consignees, notify parties and agents. A party's roles are tags on it;
           use the role filter to narrow the list. Merged duplicates are left out, and their old names stay on the kept party as aliases.
         </> : <>
