@@ -1,4 +1,5 @@
 import { SLOTS, type DocFile, type SlotKey } from './ffDocs'
+import { isRksCompany } from './company'
 import type { FfShipment } from './types'
 
 /**
@@ -84,7 +85,9 @@ export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazma
   else items = []
   const msds: CheckItem = { slot: 'MSDS', label: 'MSDS (hazardous cargo)', step: f.bookingType === 'Import' ? 'imp_request' : 'exp_line_confirmed', stepName: 'Booking request received', blocks: true }
   // G2: optional extra documents, never mandatory
-  const extra: CheckItem[] = items.length ? ([['BOOKING_REQUEST_MAIL', 'Booking request mail'], ['INSURANCE_CERT', 'Insurance certificate'], ['COO', 'Certificate of origin'], ['PHYTO_CERT', 'Phytosanitary / fumigation certificate'], ['LC', 'Letter of credit (LC)'],
+  const extra: CheckItem[] = items.length ? ([['BOOKING_REQUEST_MAIL', 'Booking request mail'],
+    // F107: the line's own booking confirmation has its row on RKS imports too, never mandatory (an export has it on its list above)
+    ...(f.bookingType === 'Import' && isRksCompany() ? [['BOOKING_COPY', 'Booking confirmation']] : []), ['INSURANCE_CERT', 'Insurance certificate'], ['COO', 'Certificate of origin'], ['PHYTO_CERT', 'Phytosanitary / fumigation certificate'], ['LC', 'Letter of credit (LC)'],
     ...(f.bookingType === 'Export' ? [['CRO_FILE', 'CRO file']] : [])] as [SlotKey, string][]).filter(([k]) => !items.some((i) => i.slot === k)).map(([slot, label]) => ({ slot, label })) : []
   items = [...items, ...extra]
   // 74: the checklist follows Import / Export: a slot marked for one direction never shows on the other (CRO file export only, DO import only)

@@ -2,6 +2,12 @@ import { useRef, useState } from 'react'
 import { Download, Trash2, Upload } from 'lucide-react'
 import { askForSale } from '../finance/SaleDuePrompt'
 import { Button } from '../ui/Button'
+import { askText } from '../ui/askText'
+import { useFilingAsk } from './FilingAsk'
+import { useCompanyKind } from '../../lib/company'
+import { useAccess } from '../../lib/access'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { mayTakeOff } from '../../lib/docFiling'
 import { fmtDateTime } from '../../lib/dates'
 import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 
@@ -26,7 +32,14 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   const [err, setErr] = useState('')
   const [notes, setNotes] = useState<string[]>([]) // F61: what the reader noticed on a line invoice
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
+  const rks = useCompanyKind() === 'rks', access = useAccess(), me = useCurrentUser()
+  const mayRemove = (f: DocFile) => !rks || mayTakeOff(f, { id: me?.id, admin: String(me?.role) === 'admin', accounts: access.can('acc.receipts.use'), remove: access.can('rb.documents.remove.use') })
+  const { start: askFirst, panel: filingAsk } = useFilingAsk(ffId)
   const upload = async (key: string, list: File[]) => {
+    if (key === STEP_KEY) return uploadTo(key, list)
+    if (list.length) await askFirst(list.map((file) => ({ file, slot: key as SlotKey })), (chosen) => void (async () => { for (const k of new Set(chosen.map((c) => c.slot))) await uploadTo(k, chosen.filter((c) => c.slot === k).map((c) => c.file)) })())
+  }
+  const uploadTo = async (key: string, list: File[]) => {
     if (list.length === 0) return
     setBusy(key); setErr(''); setNotes([])
     const e = key === STEP_KEY && stepCode ? await uploadStepFiles(ffId, stepCode, list) : await uploadFiles(ffId, key as SlotKey, list, (n) => setNotes((was) => [...was, ...n]))
@@ -49,8 +62,11 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   }
   const [confirm, setConfirm] = useState<string | null>(null)
   const remove = async (f: DocFile) => {
+    // F137, RKS: a file goes only with a reason (SQL 3400), and stays under Removed files on Documents
+    const why = rks ? await askText(`Why is ${fileTitle(f)} removed?`, { label: 'Reason', okLabel: 'Remove' }) : 'Removed from the lifecycle step'
+    if (!why) return
     setBusy(f.id); setErr('')
-    const e = await deleteFile(f.id, 'Removed from the lifecycle step')
+    const e = await deleteFile(f.id, why)
     setBusy(''); setConfirm(null)
     if (e) setErr(e)
     onChanged()
@@ -70,13 +86,13 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
               <button type="button" className="text-muted hover:text-body" title={`Download ${f.file_name}`} aria-label={`Download ${f.file_name}`} onClick={() => void download(f)}>
                 <Download size={12} aria-hidden="true" />
               </button>
-              {canUpload && f.kind === 'upload' && (confirm === f.id ? (
+              {canUpload && f.kind === 'upload' && mayRemove(f) && (confirm === f.id ? (
                 <span className="inline-flex items-center gap-1">
                   <button type="button" className="font-semibold text-accent-coral hover:underline" disabled={busy === f.id} onClick={() => void remove(f)}>{busy === f.id ? 'Removing…' : 'Remove'}</button>
                   <button type="button" className="hover:underline" onClick={() => setConfirm(null)}>Keep</button>
                 </span>
               ) : (
-                <button type="button" className="text-muted hover:text-accent-coral" title={`Remove ${f.file_name}`} aria-label={`Remove ${f.file_name}`} onClick={() => setConfirm(f.id)}>
+                <button type="button" className="text-muted hover:text-accent-coral" title={`Remove ${f.file_name}`} aria-label={`Remove ${f.file_name}`} onClick={() => (rks ? void remove(f) : setConfirm(f.id))}>
                   <Trash2 size={12} aria-hidden="true" />
                 </button>
               ))}
@@ -100,6 +116,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
     <div className="mt-2 space-y-1">
       {slots.map((slot) => row(slot, slotLabel(slot as SlotKey, bookingType), files.filter((f) => f.slot === slot && f.status !== 'Superseded'), 'not uploaded'))}
       {stepCode && (canUpload || stepFiles.length > 0) && row(STEP_KEY, stepLabel, stepFiles, 'none yet')}
+      {filingAsk}
       {err && <p role="alert" className="text-[12px] text-accent-coral">{err}</p>}
       {notes.length > 0 && <ul role="status" className="space-y-0.5 text-[12px] text-wa" data-testid="line-invoice-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
     </div>

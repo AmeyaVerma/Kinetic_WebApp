@@ -25,7 +25,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       { title: 'My tasks by deadline', body: 'Open My page from the menu under your name.\nWork given to you is listed by due date, with late work first. Mark a task done when it is finished.' },
       { title: 'Saved views', body: 'When you save a filter on a list, it shows here so you can open it again with one click.' },
-      { title: 'Notes, links and your own table', body: 'Keep your own notes and links here. Only you can see them.' },
+      { title: 'Notes, links and your own table', body: 'Keep your own notes and links here. You and an Admin can see them.' },
     ] },
   { slug: 'new-booking', group: 'Bookings', title: 'Make a new booking', summary: 'From the customer and route to the first documents.',
     steps: [

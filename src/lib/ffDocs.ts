@@ -6,6 +6,8 @@ import { useAuthStore } from '../store/useAuthStore'
 import { isRksCompany } from './company'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
+import { isRksCompany } from './company'
+import { freightFromSell, type CertLine, type SellRow } from './docFiling'
 import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
 import type { FfShipment } from './types'
@@ -41,7 +43,7 @@ export const SLOTS: SlotDef[] = [
   { key: 'DO', label: 'DO (delivery order)', importOnly: true },
   { key: 'FREIGHT_CERT', label: 'Freight certificate', generate: 'FREIGHT_CERT', importOnly: true },
   { key: 'OFFLOADING_LETTER', label: 'Offloading letter', importOnly: true },
-  { key: 'BOOKING_COPY', label: 'Booking confirmation', exportOnly: true },
+  { key: 'BOOKING_COPY', label: 'Booking confirmation' },
   { key: 'LEO', label: 'LEO (let export order)', exportOnly: true },
   { key: 'PRE_ALERT', label: 'Pre-alert', exportOnly: true },
   { key: 'LINE_FREIGHT_INV', label: 'Line freight invoice' },
@@ -92,6 +94,7 @@ export interface DocFile {
   locked: boolean
   payload: Record<string, unknown> | null
   uploaded_by_name: string | null
+  uploaded_by?: string | null
   uploaded_at: string
 }
 
@@ -100,7 +103,7 @@ const tenantId = () => useAuthStore.getState().activeCompanyId as string
 export async function listFiles(shipmentDbId: string): Promise<DocFile[]> {
   const { data } = await supabase
     .from('ff_doc_files')
-    .select('id, slot, version, kind, status, visible_to_portal, approved_at, approved_by_name, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by_name, uploaded_at')
+    .select('id, slot, version, kind, status, visible_to_portal, approved_at, approved_by_name, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by, uploaded_by_name, uploaded_at')
     .eq('ff_shipment_id', shipmentDbId)
     .order('version', { ascending: false })
   return (data as DocFile[]) ?? []
@@ -309,6 +312,15 @@ export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, '
   }
 }
 
+const routeOf = (f: FfShipment) => `${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`
+/** F59 (SQL 3401), RKS imports: the certificate's freight from the sell rate the Admins entered. The database sends the sell only, never the buy. `other` = a sell that is not in USD. */
+export async function certFreight(f: FfShipment): Promise<{ lines: CertLine[]; other: string | null }> {
+  if (!f.dbId || !isRksCompany()) return { lines: [], other: null }
+  const { data } = await supabase.rpc('ff_cert_freight', { p_ff: f.dbId })
+  const rows = (data as SellRow[] | null) ?? []
+  return { lines: freightFromSell(rows, routeOf(f)), other: rows.find((r) => r.currency !== 'USD')?.currency ?? null }
+}
+
 export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>> {
   const [shipper, consignee, containers, onBoard, rates] = await Promise.all([
     loadParty(f.shipperPartyId), loadParty(f.consigneePartyId ?? f.bookingPartyId),
@@ -324,6 +336,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
     basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0].replace(/\s*[A-Za-z]{2}$/, '')} container` : r.unit ? `Per ${r.unit.toLowerCase()}` : 'Per container',
     qty: String(r.quantity), currency: r.currency, rate: money(Number(r.sell_rate)), amount: money(Number(r.amount)),
   }))
+  if (!freight.length) freight.push(...(await certFreight(f)).lines)
   const cur = 'USD'
   const total = freight.reduce((a, r) => a + num(r.amount), 0)
   const blDate = f.blDate || onBoard || ''

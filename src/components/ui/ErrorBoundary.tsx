@@ -2,6 +2,7 @@ import { Component, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { reportRenderError } from '../../lib/errorTracking'
 import { isChunkError, reloadForNewVersion } from '../../lib/appVersion'
+import { reportThisError, useReport } from './reportStore'
 
 interface Props {
   /** Shown in the card and in the error log, e.g. "Booking tab: shipment". */
@@ -59,6 +60,10 @@ export class ErrorBoundary extends Component<Props, State> {
         >
           Reload
         </button>
+        {useReport.getState().ready && (
+          <button type="button" onClick={() => reportThisError(`${this.props.where}: ${this.state.error?.message ?? ''}`)} data-testid="boundary-report"
+            className="ml-2 mt-3 rounded-btn border border-line bg-surface px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Send this to Ameya</button>
+        )}
       </div>
     )
   }
