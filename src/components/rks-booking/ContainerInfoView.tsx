@@ -180,7 +180,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills the containers that have none; it asks before it replaces a date. Each container can be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'You can see the dates here. MNR or an Admin changes them.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? <><span className={isRks ? 'max-md:hidden' : ''}>A date in Apply to all</span>{isRks && <span className="md:hidden">A date under Every container</span>} fills the containers that have none; it asks before it replaces a date. Each container can be changed on its own. A future date is a plan: the step ticks only once every container date has come.</> : locked ? CLOSED_DATES_NOTE : 'You can see the dates here. MNR or an Admin changes them.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}

@@ -235,6 +235,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   html[data-company='rks'] header :is(button, [role='button'], a) { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
   /* ...but the rows of a menu that opens from the bar stay one under the other, starting at the left (22 Dec: they ran side by side) */
   html[data-company='rks'] header :is([role='menu'], [role='listbox']) :is(button, a) { display: flex; justify-content: flex-start; }
+  /* the grey DD/MM/YYYY fits in a half-width date box; a date that is typed keeps its size */
+  html[data-company='rks'] main input[placeholder='DD/MM/YYYY']::placeholder { font-size: 12px; }
   /* F177: a search result is its number, then its details under it, from the left edge */
   html[data-company='rks'] header button[data-hit] { display: block; text-align: left; }
   /* the first data column stays put; when the first cell is only a tick box, the second one does */

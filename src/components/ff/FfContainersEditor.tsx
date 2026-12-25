@@ -307,24 +307,24 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         </div>
         {canEdit && editing === null && shipment.dbId && (
           <div className="flex flex-wrap items-end gap-2">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+            <label className={`text-[11px] font-semibold uppercase tracking-wide text-muted ${rks ? 'max-md:w-16' : ''}`}>
               Add
               <TextInput aria-label="How many containers to add" className="mt-1 w-16" type="number" min={1} max={99} value={addQty} disabled={busy} onChange={(e) => setAddQty(e.target.value)} />
             </label>
             <span className="pb-2 text-xs text-muted">×</span>
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+            <label className={`text-[11px] font-semibold uppercase tracking-wide text-muted ${rks ? 'max-md:flex-1' : ''}`}>
               Type
               <Select aria-label="Type of the containers to add" className="mt-1 min-w-[7rem]" value={addType || defaultType || ''} disabled={busy} onChange={(e) => setAddType(e.target.value)}>
                 <option value="">Pick…</option>
                 {types.map((t) => <option key={t.name}>{t.name}</option>)}
               </Select>
             </label>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void addContainers()}><Plus size={13} /> Add containers</Button>
+            <Button size="sm" variant="secondary" className={rks ? 'max-md:w-full' : undefined} disabled={busy} onClick={() => void addContainers()}><Plus size={13} /> Add containers</Button>
             {missing > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void addMissing()}>Add the {missing} booked blank{missing === 1 ? '' : 's'}</Button>}
           </div>
         )}
       </div>
-      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : '; an Admin removes one'}. To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</p>}
+      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : '; an Admin removes one'}.<span className={rks ? 'max-md:hidden' : ''}> To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</span></p>}
       {rks && rows.length > 0 && (
         <ul className="space-y-2 md:hidden" data-testid="container-cards">
           {rows.map((c, i) => (!allCards && i >= 4 && editing !== c.id ? null :

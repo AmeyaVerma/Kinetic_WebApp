@@ -7,7 +7,8 @@
 /* the thin line that joins the stops: behind us in green, ahead in grey */
 .bkt-stop + .bkt-stop::before { content: ''; position: absolute; top: 10px; right: calc(50% + 15px); left: calc(-50% + 15px); height: 2px; border-radius: 2px; background: var(--bk-row); }
 .bkt-stop.is-done + .bkt-stop.is-done::before { background: color-mix(in srgb, var(--bk-success) 45%, transparent); }
-.bkt-dot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 800; }
+/* top: an empty dot sits as high as one with a mark, so all names stand on one line */
+.bkt-dot { display: inline-grid; vertical-align: top; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 800; }
 .is-done .bkt-dot { background: var(--bk-success); }
 .is-alert .bkt-dot { background: var(--bk-danger); }
 .is-now .bkt-dot { background: transparent; border: 2px solid var(--bk-accent); }
@@ -33,5 +34,7 @@
   .bkt-stop .bkt-sub { display: none; }
   /* the tab row stays at the top of the screen, so a tapped tab always shows its content */
   .bkt-tabs { position: sticky; top: 0; z-index: 15; margin: 0 -16px; padding: 0 16px; background: var(--bg); }
+  /* the page area hides what is too wide by scrolling inside itself, and a row inside such a box cannot stay at the top of the screen; clip hides the same without that */
+  html[data-company='rks'] main:has(.bkt-tabs) { overflow-x: clip; }
   .bkt-back { min-height: 40px; display: inline-flex; align-items: center; }
 }
