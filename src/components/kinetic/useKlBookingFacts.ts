@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { Booking } from '../../lib/types'
 import { loadBookingBoxes, type KlBookingBox, type KlCro } from '../../pages/kinetic/klBookings'
+import { loadReleaseState } from '../../pages/kinetic/klRelease'
 import { loadLatestChange } from '../booking/BookingAuditLog'
 import { useKlBookingStatus } from './KlBookingStatus'
 import {
-  boxCountOf, boxLine, croState, currentCro, hblNumber, klNextStep, msdsMissing, releaseGate, todayIstDay,
+  boxCountOf, boxLine, croState, currentCro, hblNumber, klNextStep, msdsMissing, todayIstDay,
   type CroState, type NextStep,
 } from './klBookingRules'
 
@@ -35,8 +36,8 @@ export interface KlBookingFacts {
   hbl: string | null
   bls: { id: string; role: string; status: string; blNumber: string | null; createdAt: string | null }[]
   invoices: { docKind: string | null; status: string | null; paid: boolean; number: string | null }[] | null
-  override: boolean
-  release: { open: boolean; reason: string | null }
+  /** May the House BL (export) or the DO (import) go? The database's answer (SQL 3521); null while it is not known. */
+  release: { open: boolean; reason: string | null } | null
   latest: { text: string; at: string } | null
   next: NextStep
   reload: () => void
@@ -51,7 +52,7 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
   const [row, setRow] = useState<{ msds_path: string | null; surveyor_ref_id: string | null; surveyor_id: string | null; empty_yard_id: string | null; depot_id: string | null; shipping_line: string | null; hold_reason: string | null } | null>(null)
   const [bls, setBls] = useState<KlBookingFacts['bls']>([])
   const [invoices, setInvoices] = useState<KlBookingFacts['invoices']>(null)
-  const [override, setOverride] = useState(false)
+  const [release, setRelease] = useState<KlBookingFacts['release']>(null)
   const [latest, setLatest] = useState<KlBookingFacts['latest']>(null)
   const [done, setDone] = useState(false)
 
@@ -63,7 +64,7 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       supabase.from('bookings').select('msds_path, surveyor_ref_id, surveyor_id, empty_yard_id, depot_id, shipping_line, hold_reason').eq('id', dbId).maybeSingle(),
       supabase.from('bls').select('id, role, status, bl_number, created_at').eq('booking_id', dbId),
       supabase.rpc('kl_invoice_status', { p_booking: dbId }),
-      supabase.from('release_overrides').select('id', { count: 'exact', head: true }).eq('booking_id', dbId),
+      loadReleaseState(dbId),
       loadLatestChange(dbId),
     ]).then(([b, r, l, inv, o, last]) => {
       if (!live) return
@@ -73,7 +74,8 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       setBls(((l.data ?? []) as L[]).map((x) => ({ id: x.id, role: x.role, status: x.status, blNumber: x.bl_number, createdAt: x.created_at })))
       type I = { number: string | null; doc_kind: string | null; status: string | null; paid: boolean | null }
       setInvoices(inv.error ? null : ((inv.data ?? []) as I[]).map((x) => ({ docKind: x.doc_kind, status: x.status, paid: !!x.paid, number: x.number })))
-      setOverride((o.count ?? 0) > 0)
+      const why = o.state && (o.state.direction === 'Import' ? o.state.do_problem : o.state.bl_problem)
+      setRelease(o.state ? { open: !why, reason: why } : null)
       setLatest(last)
       setDone(true)
     }, () => { if (live) setDone(true) })
@@ -88,21 +90,20 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
     const cs = cro ? croState(cro, boxes, today) : null
     const allocated = boxes.filter((b) => !b.releasedAt).length
     const qty = boxCountOf(booking.numberOfContainers, booking.containerQty)
-    const release = releaseGate(invoices ?? [], override)
     const missing = msdsMissing(booking.hazmatStatus, row?.msds_path)
     const status = st.status
     const next = klNextStep({
       status, direction: booking.direction, cancelled: booking.cancelled, onHold: status === 'Hold' || !!row?.hold_reason,
       qty, allocated, cro: cro && cs ? { state: cs, validUntil: cro.validUntil } : null,
       hasSurveyor: !!(row?.surveyor_ref_id || row?.surveyor_id), hasEmptyYard: !!(row?.empty_yard_id || row?.depot_id), hasDepot: !!row?.depot_id,
-      msdsMissing: missing, releaseOpen: invoices === null ? null : release.open,
+      msdsMissing: missing, releaseOpen: release ? release.open : null,
     })
     return {
       loaded: done && (st.loaded || !enabled), status, statusMissing: st.missing, boxes, cros, boxesMissing: !!box?.missing,
       cro, croState: cs, allocated, qty, boxLine: boxLine(qty, booking.containerType, booking.sizeOfContainer),
       msdsPath: row?.msds_path ?? null, msdsMissing: missing, surveyorId: row?.surveyor_ref_id ?? row?.surveyor_id ?? null,
       emptyYardId: row?.empty_yard_id ?? row?.depot_id ?? null, shippingLine: row?.shipping_line ?? null, holdReason: row?.hold_reason ?? null,
-      hbl: hblNumber(bls, booking.hblNo), bls, invoices, override, release, latest, next, reload,
+      hbl: hblNumber(bls, booking.hblNo), bls, invoices, release, latest, next, reload,
     }
-  }, [box, row, bls, invoices, override, latest, done, st.status, st.loaded, st.missing, enabled, booking, reload])
+  }, [box, row, bls, invoices, release, latest, done, st.status, st.loaded, st.missing, enabled, booking, reload])
 }

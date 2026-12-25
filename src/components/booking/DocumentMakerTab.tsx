@@ -312,7 +312,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     }
   }, [podAgentId])
   const [open, setOpen] = useState<{ type: CardKey; group: string } | null>(null)
-  // Siddharth, 24 Dec (SQL 3180): the DO is not generated until every invoice is paid, or an Admin releases it with a reason, as on the DO desk.
+  // SQL 3180, 3521: the DO is not generated until the one release rule says it can go: invoices, the agent's confirmation, the House BL back and the line's DO, as on the DO desk.
   // undefined while it is being asked, '' when nothing holds it.
   const [doHold, setDoHold] = useState<string | undefined>(undefined)
   const doOpen = kinetic && open?.type === 'do'
@@ -1145,13 +1145,13 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
           </div>
 
           {doOpen && doHold && (
-            <p className="rounded-btn border border-danger/40 bg-ers px-4 py-3 text-[13.5px] text-text" data-testid="kl-do-held"><b className="font-semibold text-er">DO held for payment.</b> {doHold} The Release gate above shows what is unpaid, and is where an Admin releases it.</p>
+            <p className="rounded-btn border border-danger/40 bg-ers px-4 py-3 text-[13.5px] text-text" data-testid="kl-do-held"><b className="font-semibold text-er">DO held.</b> {doHold} The release card at the top of this tab shows each point and is where it is marked or passed.</p>
           )}
 
           <MissingList items={opMissing} />
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? (doOpen && doHold ? 'Held for payment' : undefined)}>
+            <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? (doOpen && doHold ? 'Held: see the release card at the top of this tab' : undefined)}>
               {busy ? 'Generating…' : 'Generate & download'}
             </Button>
           </div>

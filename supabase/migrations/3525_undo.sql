@@ -9,6 +9,10 @@ do $x$
 declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
+    array['public.booking_reuse_blockers(uuid)', $a$  if public.kl_tenant(s.tenant_id) then return array['A Kinetic booking number is never used again.']; end if; -- 3525
+  if s.closed_at is not null then r := r || array['The booking is closed.']; end if;
+$a$, $b$  if s.closed_at is not null then r := r || array['The booking is closed.']; end if;
+$b$],
     array['public.reuse_booking(uuid,jsonb,text)', $a$  if public.kl_tenant(s.tenant_id) then raise exception 'A Kinetic booking number is never used again. Put this booking on hold and make a new one.' using errcode = 'restrict_violation'; end if; -- 3525
   if not public.acc_gate('rb.reuse.use', false) then$a$, $b$  if not public.acc_gate('rb.reuse.use', false) then$b$]
   ] loop

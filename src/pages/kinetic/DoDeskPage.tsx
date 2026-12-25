@@ -16,18 +16,19 @@ import { useKlMoney } from '../../lib/klMoney'
 import { displayContainerNo } from '../../lib/klDomain'
 import { fmtDate } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
+import { KlReleaseGate } from '../../components/kinetic/KlReleaseGate'
 import { klRpc, loadDo, loadDoBoard, type DoRow, type DoState, type KlDo } from './klRelease'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 
 /**
- * K15 DO desk. Import delivery orders, issued only when the invoice is paid or an Admin approved the release (1006).
- * The HBL must be released, surrendered or seaway and the line's DO received; customs out of charge is shown but not
- * needed. The DO prints from the booking's Documents tab (main's document engine), which reads the DO number and dates
+ * K15 DO desk. Import delivery orders, issued only when the one release rule (SQL 3521) says so: invoices made and paid, the agent's confirmation
+ * where the agent collects, the original House BL back and the line's DO received. Customs out of charge is shown but not needed. The DO prints from the booking's Documents tab (main's document engine), which reads the DO number and dates
  * that issuing writes on the booking. The unpaid amount shows only to Admin and kl.amounts.view.
  */
 const TABS: DoState[] = ['Arriving', 'Ready to issue', 'Waiting payment', 'Waiting documents', 'Issued']
 const STATE_CHIP: Record<DoState, ChipVariant> = { Arriving: 'transit', 'Ready to issue': 'delivered', 'Waiting payment': 'hold', 'Waiting documents': 'customs', Issued: 'arrived' }
+const LABEL: Partial<Record<DoState, string>> = { 'Waiting payment': 'Waiting for payment or agent', 'Waiting documents': 'Waiting for papers' }
 const INV_CHIP: Record<DoRow['invoiceState'], ChipVariant> = { Paid: 'delivered', Unpaid: 'hold', Proforma: 'booked', 'No invoice': 'booked' }
 const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 
@@ -59,14 +60,14 @@ export function DoDeskPage() {
   const csvRows = shown.map((r) => ({
     Booking: r.bookingRef, HBL: r.hblNo ?? '', Consignee: r.consignee ?? '', Vessel: r.vessel ?? '', Arrived: fmtDate(r.arrivedAt), ETA: fmtDate(r.eta),
     Invoice: r.invoiceState, ...(seesAmounts ? { Unpaid: r.unpaidTotal ?? '', Currency: r.unpaidCurrency ?? '' } : {}),
-    'Free days till': fmtDate(r.freeTill), DO: r.doNo ?? '', 'Valid till': fmtDate(r.doValidTill), Status: r.state,
+    'Waits for': r.doId ? '' : r.waits.join(', '), 'Free days till': fmtDate(r.freeTill), DO: r.doNo ?? '', 'Valid till': fmtDate(r.doValidTill), Status: r.state,
   }))
 
   return (
     <div className="space-y-5">
-      <PageHeader title="DO desk" subtitle="Import delivery orders · issued only when the invoice is paid or an Admin approves"
-        actions={mayUse ? <Button disabled={!row || row.state !== 'Ready to issue'} className="disabled:opacity-50" title={row?.state !== 'Ready to issue' ? 'Pick a booking that is ready to issue' : undefined} onClick={() => setIssuing(true)}>Issue DO</Button> : undefined} />
-      <Tabs tabs={TABS.map((t) => ({ key: t, label: t, badge: counts[t] ?? 0 }))} active={tab} onChange={(k) => { setTab(k as DoState); setSel(null) }} />
+      <PageHeader title="DO desk" subtitle="Import delivery orders. Each goes out once its invoices, the House BL and the line’s DO are in order"
+        actions={mayUse ? <Button disabled={!row || row.state !== 'Ready to issue'} className="disabled:opacity-50" why="Pick a booking that is ready to issue" onClick={() => setIssuing(true)}>Issue DO</Button> : undefined} />
+      <Tabs tabs={TABS.map((t) => ({ key: t, label: LABEL[t] ?? t, badge: counts[t] ?? 0 }))} active={tab} onChange={(k) => { setTab(k as DoState); setSel(null) }} />
       {board?.missing && <NotSwitchedOn what="The DO desk" file="1006" />}
       {board?.error && <p className="text-fs-body text-chip-hold-fg">{board.error}</p>}
       {msg && <div className="rounded-card border border-border bg-surface px-4 py-3 text-fs-body text-text">{msg}</div>}
@@ -76,22 +77,24 @@ export function DoDeskPage() {
           <div className="flex justify-end border-b border-border px-4 py-3"><CsvButton filename="do-desk" rows={csvRows} /></div>
           <table className="w-full min-w-[820px] text-fs-body">
             <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">
-              <tr>{['Booking · HBL', 'Consignee', 'Vessel · Arrived', 'Invoice', 'Free days till', 'DO'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
+              <tr>{['Booking · HBL', 'Consignee', 'Vessel · Arrived', 'Invoice', 'Waits for', 'Free days till', 'DO'].map((h) => <th key={h} scope="col" className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {board === null && <tr><td colSpan={6} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
-              {board && shown.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-text-muted">No import booking here.</td></tr>}
+              {board === null && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
+              {board && shown.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">No import booking here.</td></tr>}
               {shown.map((r) => (
                 <tr key={r.bookingId} onClick={() => setSel(r.bookingId)} className={`cursor-pointer border-t border-border hover:bg-surface-head ${row?.bookingId === r.bookingId ? 'bg-surface-head' : ''}`}>
                   <td className="px-4 py-2.5">
-                    <Link to={`/nvocc/${encodeURIComponent(r.bookingRef)}?tab=documents`} onClick={(e) => e.stopPropagation()} className="font-mono text-text hover:text-accent">{r.bookingRef}</Link>
+                    <Link to={`/nvocc/${encodeURIComponent(r.bookingRef)}?tab=documents`} onClick={(e) => e.stopPropagation()} className="font-mono text-text underline-offset-2 hover:underline">{r.bookingRef}</Link>
                     {r.hblNo && <p className="font-mono text-fs-caption text-text-muted">{r.hblNo}</p>}
                   </td>
                   <td className="px-4 py-2.5 text-text">{r.consignee ?? ''}</td>
                   <td className="px-4 py-2.5 text-text">{r.vessel ?? ''}<p className="text-fs-caption text-text-muted">{r.arrivedAt ? `Arrived ${fmtDate(r.arrivedAt)}` : r.eta ? `ETA ${fmtDate(r.eta)}` : ''}</p></td>
                   <td className="px-4 py-2.5"><Chip variant={INV_CHIP[r.invoiceState]}>{invoiceText(r)}</Chip>{r.overrideRelease && <p className="text-fs-caption text-text-muted">Released by Admin</p>}{r.releasePending && <p className="text-fs-caption text-text-muted">Release asked</p>}</td>
+                  <td className="px-4 py-2.5 text-[12px] text-text-2">{r.doId ? '' : r.waits.join(', ') || 'Nothing'}</td>
                   <td className="px-4 py-2.5 text-text">{fmtDate(r.freeTill)}</td>
-                  <td className="px-4 py-2.5"><Chip variant={STATE_CHIP[r.state]}>{r.state === 'Issued' ? `Issued ${fmtDate(r.doIssuedAt)}` : r.state}</Chip></td>
+                  <td className="px-4 py-2.5"><Chip variant={STATE_CHIP[r.state]}>{r.state === 'Issued' ? `Issued ${fmtDate(r.doIssuedAt)}` : LABEL[r.state] ?? r.state}</Chip>
+                    <button type="button" aria-pressed={row?.bookingId === r.bookingId} aria-label={`Show the release of ${r.bookingRef}`} onClick={(e) => { e.stopPropagation(); setSel(r.bookingId) }} className="ml-2 min-h-6 text-[12px] font-semibold text-link hover:underline max-md:min-h-10">{row?.bookingId === r.bookingId ? 'Shown' : 'Show'}</button></td>
                 </tr>
               ))}
             </tbody>
@@ -100,9 +103,12 @@ export function DoDeskPage() {
       )}
 
       {!board?.missing && row && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
           <DoPreview row={row} admin={admin} onDone={(t) => { setMsg(t); void load() }} />
-          <ReleaseCheck row={row} mayUse={mayUse} seesAmounts={seesAmounts} onDone={load} />
+          <div className="space-y-5">
+            <KlReleaseGate key={row.bookingId} bookingId={row.bookingId} bookingRef={row.bookingRef} onChanged={() => void load()} />
+            <AlsoHere row={row} mayUse={mayUse} onDone={load} />
+          </div>
         </div>
       )}
 
@@ -153,48 +159,28 @@ function DoPreview({ row, admin, onDone }: { row: DoRow; admin: boolean; onDone:
   )
 }
 
-function ReleaseCheck({ row, mayUse, seesAmounts, onDone }: { row: DoRow; mayUse: boolean; seesAmounts: boolean; onDone: () => void }) {
+/** Customs and detention, beside the release card: neither holds the DO */
+function AlsoHere({ row, mayUse, onDone }: { row: DoRow; mayUse: boolean; onDone: () => void }) {
   const [err, setErr] = useState('')
-  const tick = async (check: string, done: boolean) => {
+  const ooc = async () => {
     setErr('')
-    const r = await klRpc('kl_set_do_check', { p_booking: row.bookingId, p_check: check, p_done: done })
+    const r = await klRpc('kl_set_do_check', { p_booking: row.bookingId, p_check: 'ooc', p_done: !row.ooc })
     if (r.error) setErr(r.error); else onDone()
   }
-  const paid = row.invoiceState === 'Paid' || row.invoiceState === 'No invoice'
-  const item = (label: string, ok: boolean, text: string, check?: string) => (
-    <div className="flex items-center justify-between gap-3 py-2">
-      <span className="text-text">{label}</span>
-      <span className="flex items-center gap-2">
-        {check && mayUse && !row.doId && <button className="text-fs-caption text-accent hover:underline" onClick={() => void tick(check, !ok)}>{ok ? 'Undo' : 'Mark'}</button>}
-        <Chip variant={ok ? 'delivered' : 'hold'}>{text}</Chip>
-      </span>
-    </div>
-  )
   return (
-    <Card>
-      <CardHeader title="Release check" />
-      <div className="px-5 pb-5 text-fs-body">
-        <p className="-mt-2 mb-2 text-fs-caption text-text-muted">Same gate as the BL release</p>
-        {item('Invoice paid in Zoho', paid || row.overrideRelease, row.overrideRelease && !paid ? 'Released by Admin' : row.invoiceState === 'Unpaid' && seesAmounts && row.unpaidTotal !== null ? `Unpaid ${row.unpaidCurrency ?? ''} ${row.unpaidTotal.toLocaleString('en-IN')}` : row.invoiceState === 'Proforma' ? 'Proforma only' : row.invoiceState)}
-        {item('HBL surrendered or seaway', row.hblOk, row.hblOk ? 'Done' : 'Not yet', 'hbl_surrendered')}
-        {item('Line DO received by Kinetic', row.lineDoReceived, row.lineDoReceived ? 'Received' : 'Not yet', 'line_do_received')}
-        <div className="flex items-center justify-between gap-3 py-2">
-          <span className="text-text">Customs out of charge</span>
-          <span className="flex items-center gap-2">
-            {mayUse && <button className="text-fs-caption text-accent hover:underline" onClick={() => void tick('ooc', !row.ooc)}>{row.ooc ? 'Undo' : 'Mark'}</button>}
-            <Chip variant="booked">{row.ooc ? 'Out of charge' : 'Not needed to issue'}</Chip>
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-3 py-2">
-          <span className="text-text">Detention running</span>
-          <Chip variant={row.overDays > 0 ? 'hold' : 'booked'}>{row.overDays > 0 ? `${row.overDays} days over` : 'Within free days'}</Chip>
-        </div>
-        {err && <p className="mt-2 text-chip-hold-fg">{err}</p>}
-        {row.problem && !row.doId && <p className="mt-3 rounded-card bg-surface-head px-3 py-2 text-text-2">{row.problem}</p>}
-        <p className="mt-3 rounded-card bg-surface-head px-3 py-2 text-fs-caption text-text-2">
-          Unpaid: staff ask an Admin to release from the booking's <Link to={`/nvocc/${encodeURIComponent(row.bookingRef)}?tab=documents`} className="text-accent hover:underline">Documents tab</Link>; an Admin can approve with a reason. Detention keeps running and is billed on return.
-        </p>
+    <Card className="divide-y divide-[color:var(--row-line)] text-[13px]">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-5">
+        <span className="font-medium text-text">Customs out of charge <span className="font-normal text-text-muted">(does not hold the DO)</span></span>
+        <span className="flex items-center gap-3">
+          {mayUse && <button type="button" className="min-h-6 font-semibold text-link hover:underline max-md:min-h-10" onClick={() => void ooc()}>{row.ooc ? 'Take the mark away' : 'Mark'}</button>}
+          <Chip className="!text-[12px]" variant={row.ooc ? 'delivered' : 'booked'}>{row.ooc ? 'Out of charge' : 'Not yet'}</Chip>
+        </span>
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-5">
+        <span className="font-medium text-text">Detention <span className="font-normal text-text-muted">(billed on return)</span></span>
+        <Chip className="!text-[12px]" variant={row.overDays > 0 ? 'hold' : 'booked'}>{row.overDays > 0 ? `${row.overDays} days over` : 'Within free days'}</Chip>
+      </div>
+      {err && <p role="alert" className="px-4 py-3 font-medium text-danger md:px-5">{err}</p>}
     </Card>
   )
 }

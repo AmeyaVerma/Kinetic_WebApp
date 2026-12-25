@@ -157,22 +157,6 @@ export function datesOrderProblem(d: { pickup?: string | null; gateIn?: string |
   return null
 }
 
-// ── Release gate (original BL and DO) ───────────────────────────────────────────────────────────────────────────────
-export interface InvoiceStateLike { docKind: string | null; status: string | null; paid: boolean }
-
-/**
- * Ameya 17 Dec (row 013 (4)): the original BL and the DO are locked until a tax invoice exists AND every tax invoice is
- * paid. An Admin's override with a reason opens it. Proformas and cancelled invoices do not count.
- */
-export function releaseGate(invoices: InvoiceStateLike[], override: boolean): { open: boolean; reason: string | null } {
-  if (override) return { open: true, reason: null }
-  const tax = invoices.filter((i) => (i.docKind ?? '').toLowerCase() === 'tax invoice' && (i.status ?? '') !== 'Cancelled')
-  if (!tax.length) return { open: false, reason: 'No tax invoice yet. Raise the tax invoice first; the original BL and the DO go out once it is paid.' }
-  const unpaid = tax.filter((i) => !i.paid).length
-  if (unpaid) return { open: false, reason: `${unpaid} tax invoice${unpaid === 1 ? ' is' : 's are'} not paid yet. The original BL and the DO go out once paid; only an Admin can override, with a reason.` }
-  return { open: true, reason: null }
-}
-
 // ── HBL number ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** One HBL number everywhere: the live House BL record's number when there is one, else the booking's own number. */
 export function hblNumber(bls: { role: string; status: string; blNumber: string | null; createdAt?: string | null }[], bookingHbl: string | null | undefined): string | null {

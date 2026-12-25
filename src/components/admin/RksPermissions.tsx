@@ -102,14 +102,14 @@ export function linesByPage(rows: TickRow[], q: string): [string, Line[]][] {
 
 export function RksPermissions({ view = 'ticks' }: { view?: 'ticks' | 'overview' } = {}) {
   const { people, err } = usePermPeople()
-  const rksCo = useCompanyKind() === 'rks'
+  const coKind = useCompanyKind()
   const [q, setQ] = useState('')
   const [pick, setPick] = useState<string | null>(null)
   const list = useMemo(() => (people ?? []).filter((p) => !q.trim() || `${p.name} ${p.email} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())), [people, q])
   if (!people) return <Loading />
   const person = people.find((p) => p.user_id === pick) ?? null
   return (<>
-    {rksCo && view === 'ticks' && <div className="mb-4"><ApproversCard /></div>}
+    {coKind !== 'fedrex' && view === 'ticks' && <div className="mb-4"><ApproversCard /></div>}
     <div className="grid gap-4 lg:grid-cols-[280px_1fr]" data-testid="rks-permissions">
       <Card className="h-fit overflow-hidden">
         <div className="border-b border-line p-3">
