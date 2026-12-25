@@ -284,6 +284,8 @@ export async function loadSteps(): Promise<Step[]> {
   }))
 }
 
+const rksNow = (): boolean => { const a = useAuthStore.getState(); return a.companies.some((c) => c.id === a.activeCompanyId && companyKindOf(c.name) === 'rks') }
+
 /** 59: the invoicing steps are left out for anyone the booking page leaves them out for (ff_steps_for), so the counts agree. */
 export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInvoiceSteps ? steps : steps.filter((x) => !x.invoicing))
 
@@ -294,7 +296,9 @@ export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInv
  * the booking said "Step 3 of 28" and "Next: Booking request received". The same rule is used here when the flag is known. */
 export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null; fpod?: string; pod?: string; fpodId?: string | null; podId?: string | null }, steps: Step[]): Step[] {
   // final decisions 14 Dec (SQL 1122): "Arrived at FPOD" belongs only to a booking whose FPOD differs from its POD, as on the booking page (ff_steps_raw)
-  const mine = ownSteps(steps.filter((x) => x.direction === b.type && (x.code !== 'imp_fpod_arrived' || fpodDiffersFrom(b.fpod, b.pod, b.fpodId, b.podId))), b.type)
+  // 25 Dec (SQL 3430, F76): on RKS a booking that goes on to an ICD has no "Job order sent to CFS"; the same test decides both
+  const onward = fpodDiffersFrom(b.fpod, b.pod, b.fpodId, b.podId), noJobOrder = onward && rksNow()
+  const mine = ownSteps(steps.filter((x) => x.direction === b.type && (x.code !== 'imp_fpod_arrived' || onward) && !(noJobOrder && x.code === 'imp_job_order')), b.type)
   if (b.lcV3 != null) {
     const want = b.lcV3 ? (b.mode || null) : null
     const exact = mine.filter((x) => (x.mode || null) === want)
@@ -483,7 +487,7 @@ export function isMine(b: OpsBooking, me: { id?: string | null; name?: string | 
 /** Documents pending (section 10): the live bookings whose mandatory document checklist is incomplete. At RKS a document counts once its step is
  * reached (F168, docDue): a booking that has not sailed is not pending for want of a DO. Closing still needs every one of them. */
 export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string>> {
-  const ids = live.map((b) => b.id), rks = useAuthStore.getState().companies.some((c) => c.id === useAuthStore.getState().activeCompanyId && companyKindOf(c.name) === 'rks')
+  const ids = live.map((b) => b.id), rks = rksNow()
   const files = new Map<string, Set<string>>()
   for (let i = 0; i < ids.length; i += 300) {
     const { data } = await readAll((from, to) => supabase.from('ff_doc_files').select('ff_shipment_id, slot, status').in('ff_shipment_id', ids.slice(i, i + 300)).is('deleted_at', null).order('id').range(from, to))

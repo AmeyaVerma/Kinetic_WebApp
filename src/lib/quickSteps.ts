@@ -7,12 +7,12 @@ import { playDoReleased } from './scenes'
  * The few things My work today and Delivery orders do on the spot, by the same database functions the booking page uses, so every rule and block holds.
  * Each answers '' when done, else the reason in words. A tick offers Undo for 10 seconds, as on the Lifecycle.
  */
-async function tickStep(ff: string, codes: string[], done: string, onUndone?: () => void): Promise<string> {
+async function tickStep(ff: string, codes: string[], done: string, onUndone?: () => void, on = todayIso(), note: string | null = null): Promise<string> {
   const st = await supabase.rpc('ff_steps_for', { p_ff: ff })
   if (st.error) return st.error.message
   const step = ((st.data as { id: string; code: string | null; active: boolean }[] | null) ?? []).find((s) => s.code && codes.includes(s.code))
   if (!step) return 'This booking has no such step. Open its Lifecycle.'
-  const { error } = await supabase.rpc('tick_ff_step', { p_ff: ff, p_step: step.id, p_date: todayIso(), p_note: null })
+  const { error } = await supabase.rpc('tick_ff_step', { p_ff: ff, p_step: step.id, p_date: on, p_note: note })
   if (error) return error.message
   useUndo.getState().offer(done, async () => {
     const r = await supabase.rpc('undo_ff_tick', { p_ff: ff, p_step: step.id })
@@ -32,6 +32,8 @@ export async function releaseDo(ff: string, ref: string, onUndone?: () => void):
   if (!why) playDoReleased()
   return why
 }
+/** The same tick on a date and, for an Admin passing the block, with the reason (Booking at a glance). The database refuses a block without one, and staff always. */
+export const releaseDoOn = (ff: string, ref: string, on: string, note: string | null, onUndone?: () => void) => tickStep(ff, ['imp_do_release_cha'], `${ref}: DO released.`, onUndone, on, note)
 export async function markLinePaid(ff: string, ref: string, onUndone?: () => void): Promise<string> {
   const { error } = await supabase.rpc('rks_line_paid_set', { p_ff: ff, p_on: todayIso(), p_off: false })
   if (error) return error.message

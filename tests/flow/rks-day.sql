@@ -211,6 +211,8 @@ select flow.book('Chitra', 'New booking, import to an ICD, numbers not known yet
 select flow.keep('i1', (select id::text from public.ff_containers where ff_shipment_id = flow.val('icd')::uuid order by id limit 1)), flow.keep('i2', (select id::text from public.ff_containers where ff_shipment_id = flow.val('icd')::uuid order by id desc limit 1))\g /dev/null
 select flow.refused('Dhananjay', 'move a container with no number to another booking', $$update public.ff_containers set ff_shipment_id = '{imp}' where id = '{i1}' returning id$$, 'Only an Admin can remove a container%');
 select flow.does('Chitra', 'types the container numbers', $$with u as (update public.ff_containers set container_no = case id when '{i1}' then '{c3}' else '{c4}' end where id in ('{i1}', '{i2}') returning 1) select count(*) from u$$, null, '2');
+select flow.look('Its Lifecycle has no job order; the import to a CFS has it', $$select string_agg(b.k || ' ' || (select count(*) from public.ff_steps_raw(b.id) x where x.code = 'imp_job_order'), ', ' order by b.k) from (values ('cfs', '{imp}'::uuid), ('icd', '{icd}'::uuid)) b(k, id)$$, 'cfs 1, icd 0');
+select flow.refused('Chitra', 'tick the job order on it', flow.tick('icd', 'imp_job_order', flow.val('today')), 'That step is not on this booking''s list.');
 select flow.does('Chitra', 'types line booking no., HBL and MBL', $$update public.ff_shipments set line_booking_no = 'FLOWLB0002', hbl_no = 'FLOWHBL000002', mbl_no = 'FLOWMBL000002' where id = '{icd}' returning hbl_no$$);
 select flow.does('Dhananjay', 'types Port in of both', flow.boxes('icd', 'discharged_on', flow.val('d5')), null, '2');
 select flow.does('Dhananjay', 'reads no last day yet: nothing is at the ICD', $$select coalesce(public.ff_free_days('{icd}') ->> 'ends_on', 'none')$$, null, 'none');
@@ -239,6 +241,7 @@ select flow.zoho('ilo'); select flow.zoho('iad');
 select flow.refused('Chitra', 'release the DO of a Prepaid booking, all paid', flow.tick('icd', 'imp_do_release_cha', flow.val('today')), 'DO not released. There is no freight invoice, because the HBL says Prepaid. Only an Admin can release it now, with a reason.');
 select flow.refused('Capt', 'pass it without a reason', flow.tick('icd', 'imp_do_release_cha', flow.val('today')), 'DO not released. There is no freight invoice, because the HBL says Prepaid. Give a reason of 10 letters or more to release it anyway.');
 select flow.does('Capt', 'passes it with a reason', flow.tick('icd', 'imp_do_release_cha', flow.val('today'), 'Freight was paid at Shanghai, checked with the agent'));
+select flow.does('Chitra', 'reads that reason in the History', $$select after ~ '[.] Released without full payment: Freight was paid at Shanghai' from public.rks_booking_history_detail('{icd}') where what ilike 'DO release%' limit 1$$, null, 'true');
 select flow.does('Dhananjay', 'types Out of the ICD', flow.boxes('icd', 'fpod_out_on', flow.val('d1'))); select flow.does('Dhananjay', 'types the empties back', flow.boxes('icd', 'empty_dropoff_on', flow.val('today')), null, '2');
 select public.rks_booking_upkeep()\g /dev/null
 select flow.look('Closed by the ERP, no job order asked', $$select closed_by from public.ff_shipments where id = '{icd}'$$, 'the ERP (finished)');
