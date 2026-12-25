@@ -59,6 +59,7 @@ drop function if exists public._box_key(text);
 drop function if exists public._rks_sales_docs(uuid);
 drop function if exists public._rks_line_bills(uuid);
 drop function if exists public._purchase_copies(uuid);
+drop function if exists public._purchase_same(text,text,bigint,text,text,text,bigint,text);
 drop function if exists public._purchase_read_bill(public.sales_purchase_docs);
 drop function if exists public._purchase_zoho_bill(public.sales_purchase_docs);
 drop function if exists public._rks_owed(uuid);

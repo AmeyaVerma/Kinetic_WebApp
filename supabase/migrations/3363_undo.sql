@@ -114,4 +114,4 @@ AS $function$
 drop function if exists public.line_invoice_of_file(text);
 drop trigger if exists purchase_doc_once on public.sales_purchase_docs;
 drop function if exists public.tg_purchase_doc_once();
-drop function if exists public._purchase_refuse_copy(uuid,uuid,uuid,text,text,uuid);
+drop function if exists public._purchase_refuse_copy(uuid,uuid,uuid,text,bigint,text,text,uuid);

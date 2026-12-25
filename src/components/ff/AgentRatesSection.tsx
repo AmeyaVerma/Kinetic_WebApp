@@ -244,7 +244,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const oneSided = rks ? rows.filter((r) => r.qty > 0 && (r.sell === null) !== (r.buy === null)) : []
   const oneSidedNote = oneSided.length ? (
     <p className="rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" role="status" data-testid="one-sided-rate">
-      {oneSided.map((r) => `${r.type}: ${r.sell === null ? 'Sell' : 'Buy'} is not entered`).join('. ')}. Until it is, this booking has no profit and Funds leave its freight out.
+      {oneSided.map((r) => `${r.type}: ${r.sell === null ? 'Sell' : 'Buy'} is not entered`).join('. ')}. Until it is, Funds leave its freight out, and a Prepaid booking shows no profit.
     </p>
   ) : null
   const oldNew = (r: Row) => {

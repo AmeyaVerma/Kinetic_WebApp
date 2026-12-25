@@ -194,12 +194,13 @@ export function OpsBookings() {
     void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', SCREEN).eq('name', VIEW_NAME).maybeSingle()).then(({ data }) => {
       const v = data?.config as SavedView | undefined
       if (!v) return
-      if (!fromUrl) {
+      const counted = !klCo && (!!params.get('only') || fromUrl === 'docs') // F168: a list opened from a Home figure holds all it counts, never less because of a saved filter
+      if (!fromUrl && !counted) {
         const asScope = v.view === 'arriving' || v.view === 'arriving30' || v.view === 'sailing' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'exprelease' || v.view === 'line' || v.view === 'odex' ? null : toScope(v.view)
         if (asScope && v.view !== 'all') { setView('all'); setScope(asScope) }
         else if (v.view && (!RKS_ONLY.includes(v.view as View) || rksCo)) { setView(v.view as View); const sc = toScope(v.scope); if (sc) setScope(sc) }
       }
-      if (v.filters && !remembered) setFilters(normFilters(v.filters))
+      if (v.filters && !remembered && !counted) setFilters(normFilters(v.filters))
       if (isSort(v.sort) && !remembered) setSort(normSort(v.sort))
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -253,7 +254,7 @@ export function OpsBookings() {
 
   const stageOnly = params.get('stage')
   // F168: a Home figure opens only the bookings it counts, with its rule above the list
-  const focusKey = params.get('only') ?? '', focus = rksCo ? FOCUS[focusKey] : undefined
+  const focusKey = params.get('only') ?? '', focus = klCo || !rksCo ? undefined : FOCUS[focusKey]
   const [focusIds, setFocusIds] = useState<Set<string> | null | undefined>(undefined)
   useEffect(() => {
     if (!focus?.ids || !rows) return
@@ -348,8 +349,9 @@ export function OpsBookings() {
   ]
   const clearAll = () => { setFilters(EMPTY); setScope(DEFAULT_SCOPE) }
   // the counts under the heading open the list with that filter
+  const leaveFocus = () => { if (params.has('only')) setParams((p) => { const n = new URLSearchParams(p); n.delete('only'); return n }, { replace: true }) }
   const openCount = (to: 'open' | 'arriving' | 'hold') => {
-    setDocsOnly(false)
+    setDocsOnly(false); leaveFocus()
     if (to === 'arriving') { setView('arriving'); return }
     setView('all'); setScope(to)
   }
@@ -358,7 +360,7 @@ export function OpsBookings() {
     : view === 'all' && (scope === 'open' || scope === 'hold') ? scope : null
   const openJourney = (k: JourneyKey) => {
     if (k === 'open' || k === 'arriving' || k === 'hold') { openCount(k); return }
-    setDocsOnly(false); setView(k)
+    setDocsOnly(false); leaveFocus(); setView(k)
   }
   const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}${view === 'odex' ? '?tab=lifecycle' : ''}`) }
 
@@ -424,7 +426,7 @@ export function OpsBookings() {
       <select className="ops-input max-md:min-w-0 max-md:max-w-full max-md:text-ellipsis" data-testid="show-pick" value={showValue} onChange={(e) => {
         const v = e.target.value
         if (v === 'all' || SCOPES.includes(v as Scope)) { setView('all'); setScope(v as Scope) } else setView(v as View)
-        setDocsOnly(false)
+        setDocsOnly(false); leaveFocus()
       }}>
         {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
         {/* Ameya's UI fixes (glass design, 20 Dec): one View picker at RKS; Arriving this week and DSR view moved here from the tab row */}
@@ -474,7 +476,7 @@ export function OpsBookings() {
         <p className="ops-note flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="booking-focus">
           <b className="font-semibold">{focus.title}{rows && (focus.test || focusIds) ? ` (${list.length})` : ''}</b>
           <span className="min-w-0 flex-1 basis-60">{focusIds === null && focus.ids ? 'This list could not be read just now, so every booking is shown.' : focus.rule}</span>
-          <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('only'); setParams(n, { replace: true }) }}>Show all bookings</button>
+          <button type="button" className="ops-link" onClick={leaveFocus}>Show all bookings</button>
         </p>
       )}
       {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}

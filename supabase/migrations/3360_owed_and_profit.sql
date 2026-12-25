@@ -88,14 +88,23 @@ create function public._purchase_read_bill(d public.sales_purchase_docs) returns
     from (select case coalesce(d.inv_currency, 'INR') when 'INR' then 1 else (select r.rate_inr from public.fx_rates r where r.tenant_id = d.tenant_id and r.currency = d.inv_currency order by r.rate_date desc limit 1) end fx) q
    where q.fx is not null and d.inv_total > 0 $$;
 
--- the same line invoice filed again on the same booking (the same number, or the same file name with a number in it): the copy that is linked, read or older stays, the others are named here
+-- whether two uploads on one booking are the same line invoice. Both numbers known: the same number (a short one only from the same line or vendor).
+-- One number known: it stands as a word of its own in the other's file name. Otherwise the same file name with a number in it, and not two different file sizes.
+create function public._purchase_same(p_no text, p_file text, p_size bigint, p_vendor text, q_no text, q_file text, q_size bigint, q_vendor text) returns boolean language sql immutable set search_path to 'public' as $$
+  select coalesce(case when n.a is not null and n.b is not null then n.a = n.b and (length(n.a) >= 8 or p_vendor is null or q_vendor is null or upper(split_part(trim(p_vendor), ' ', 1)) = upper(split_part(trim(q_vendor), ' ', 1)))
+              else (length(coalesce(n.a, n.b)) >= 8 and upper(case when n.a is null then p_file else q_file end) ~ ('(^|[^A-Z0-9])' || regexp_replace(coalesce(n.a, n.b), '(.)', '\1[^A-Z0-9]*', 'g') || '(?![A-Z0-9])'))
+                or (n.f = n.g and n.f ~ '\d{6}' and (p_size is null or q_size is null or p_size = q_size)) end, false)
+    from (select nullif(upper(regexp_replace(coalesce(p_no, ''), '[^A-Za-z0-9]', '', 'g')), '') a, nullif(upper(regexp_replace(coalesce(q_no, ''), '[^A-Za-z0-9]', '', 'g')), '') b,
+                 right(upper(regexp_replace(coalesce(p_file, ''), '[^A-Za-z0-9]', '', 'g')), 60) f, right(upper(regexp_replace(coalesce(q_file, ''), '[^A-Za-z0-9]', '', 'g')), 60) g) n $$;
+
+-- the second copies already on RKS bookings: the copy that is linked, read or older stays, the others are named here. Empty at the other companies
 create function public._purchase_copies(p_tenant uuid) returns table(doc_id uuid, same_as uuid) language sql stable security definer set search_path to 'public' as $$
   with d as (
-    select p.id, coalesce(p.ff_shipment_id, p.booking_id) bk, right(upper(regexp_replace(coalesce(p.file_name, ''), '[^A-Za-z0-9]', '', 'g')), 60) fk, nullif(upper(regexp_replace(coalesce(p.vendor_invoice_no, ''), '[^A-Za-z0-9]', '', 'g')), '') no,
+    select p.id, coalesce(p.ff_shipment_id, p.booking_id) bk, p.file_name, p.vendor_invoice_no, p.vendor, (select f.size_bytes from public.ff_doc_files f where f.id = p.source_file_id)::bigint size,
            row_number() over (order by (p.zoho_bill_id is not null or exists (select 1 from public.sales_purchase_links l where l.doc_id = p.id) or exists (select 1 from public.bank_txn_links b where b.purchase_doc_id = p.id and b.removed_at is null)) desc,
                                       (p.inv_total is not null) desc, p.created_at, p.id) rn
-      from public.sales_purchase_docs p where p.tenant_id = p_tenant and p.removed_at is null and p.confirmed_at is not null and coalesce(p.ff_shipment_id, p.booking_id) is not null)
-  select distinct on (a.id) a.id, b.id from d a join d b on b.bk = a.bk and b.rn < a.rn and (a.no is not null and b.no is not null and a.no = b.no or (a.no is null or b.no is null) and a.fk = b.fk and a.fk ~ '\d{6}' or a.no is null and length(b.no) >= 8 and strpos(a.fk, b.no) > 0)
+      from public.sales_purchase_docs p where public.is_rks_tenant(p_tenant) and p.tenant_id = p_tenant and p.removed_at is null and p.confirmed_at is not null and coalesce(p.ff_shipment_id, p.booking_id) is not null)
+  select distinct on (a.id) a.id, b.id from d a join d b on b.bk = a.bk and b.rn < a.rn and public._purchase_same(a.vendor_invoice_no, a.file_name, a.size, a.vendor, b.vendor_invoice_no, b.file_name, b.size, b.vendor)
    order by a.id, b.rn $$;
 
 create function public._rks_line_bills(p_tenant uuid)
@@ -171,7 +180,7 @@ begin
 end $$;
 
 do $$ declare f text; begin
-  foreach f in array array['_rks_sister(text)', '_rks_owed(uuid)', '_purchase_zoho_bill(public.sales_purchase_docs)', '_purchase_read_bill(public.sales_purchase_docs)', '_purchase_copies(uuid)', '_rks_line_bills(uuid)', '_rks_sales_docs(uuid)', '_box_key(text)', '_rks_rate_inr(uuid,integer,numeric,text)', '_rks_profit(uuid)'] loop
+  foreach f in array array['_rks_sister(text)', '_rks_owed(uuid)', '_purchase_zoho_bill(public.sales_purchase_docs)', '_purchase_read_bill(public.sales_purchase_docs)', '_purchase_same(text,text,bigint,text,text,text,bigint,text)', '_purchase_copies(uuid)', '_rks_line_bills(uuid)', '_rks_sales_docs(uuid)', '_box_key(text)', '_rks_rate_inr(uuid,integer,numeric,text)', '_rks_profit(uuid)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated'; execute 'grant execute on function public.' || f || ' to service_role';
   end loop;
   foreach f in array array['rks_customers_owe(boolean)', 'rks_booking_profit(uuid)'] loop

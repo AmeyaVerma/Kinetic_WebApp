@@ -19,6 +19,6 @@ export const FOCUS: Record<string, Focus> = {
   novessel: { title: 'No vessel or voyage', rule: 'Open sea bookings where the vessel or the voyage is not entered.', test: noVessel },
   month: { title: 'New bookings this month', rule: 'Bookings requested this month, open and closed. The request date counts, or the day it was made when that is blank.', ids: loadMonthIds },
   unbilled: { title: 'Unbilled', rule: UNBILLED_RULE, ids: async () => { const r = await loadUnbilled(); return r && new Set(r.map((x) => x.booking_id)) } },
-  rates: { title: 'Buy, sell or freight terms missing', rule: 'Open bookings, not on hold, where buy, sell or the MBL freight terms are not entered. Open the booking, then Rates.', ids: async () => { const r = await loadRatesMissing(); return r && new Set(r.map((x) => x.booking_id)) } },
+  rates: { title: 'Buy, sell or freight terms missing', rule: 'Open bookings, not on hold, where buy, sell or the MBL freight terms are not entered. Open a booking: Rates is at the foot of its Overview.', ids: async () => { const r = await loadRatesMissing(); return r && new Set(r.map((x) => x.booking_id)) } },
 }
 export const focusLink = (k: keyof typeof FOCUS) => `/freight?only=${String(k)}`

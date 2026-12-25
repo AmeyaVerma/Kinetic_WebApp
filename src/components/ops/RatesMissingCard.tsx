@@ -13,7 +13,7 @@ export function RatesMissingCard({ rows, to = focusLink('rates') }: { rows: Rate
         {!c ? <span className="shimmer block h-10 rounded-chip" aria-busy="true" /> : (
           <>
             <p className="text-[28px] font-bold leading-tight text-text">{c.n}</p>
-            <p className="text-[12.5px] text-text-muted">{c.n === 1 ? 'Booking' : 'Bookings'}: {[c.buy && `${c.buy} without buy`, c.sell && `${c.sell} without sell`, c.terms && `${c.terms} without freight terms`].filter(Boolean).join(', ')}. Funds and profit leave them out.</p>
+            <p className="text-[12.5px] text-text-muted">{c.n === 1 ? 'Booking' : 'Bookings'}: {[c.buy && `${c.buy} without buy`, c.sell && `${c.sell} without sell`, c.terms && `${c.terms} without freight terms`].filter(Boolean).join(', ')}. Funds leave their freight out.</p>
             <ul className="rkc-week-list">{rows!.slice(0, 3).map((r) => (
               <li key={r.booking_id}><Link to={`/freight/${r.booking_id}?tab=rates`} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0,1fr)' }}>
                 <span className="rkc-week-when">{r.eta ? <>ETA<br />{fmtDay(r.eta, true)}</> : 'No ETA'}</span>

@@ -119,19 +119,24 @@ export function BookingProfit() {
   const rows = useFeed(() => bookingProfit(f.query), [f.query.company, f.query.from, f.query.to])
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
   const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`
+  const est: FinCol<BookingProfitRow>[] = [
+    moneyCol('erev', 'Est. revenue', (r) => r.estimated.revenue, f.showIn),
+    moneyCol('ecost', 'Est. cost', (r) => r.estimated.cost, f.showIn),
+    profitCol('egp', 'Est. GP', (r) => r.estimated.gp, f.showIn),
+  ]
   const cols: FinCol<BookingProfitRow>[] = [
     { key: 'ref', label: 'Booking', value: (r) => r.ref },
     { key: 'month', label: 'Profit month', value: (r) => r.profitMonth, render: (r) => monthShort(r.profitMonth) },
     { key: 'customer', label: 'Customer (invoice party)', value: (r) => r.customer },
-    moneyCol('erev', 'Est. revenue', (r) => r.estimated.revenue, f.showIn),
-    moneyCol('ecost', 'Est. cost', (r) => r.estimated.cost, f.showIn),
-    profitCol('egp', 'Est. GP', (r) => r.estimated.gp, f.showIn),
+    // the answer first: at RKS the estimate stands after what was billed
+    ...(rks ? [] : est),
     moneyCol('arev', rks ? 'Sales' : 'Actual revenue', (r) => r.actual?.revenue, f.showIn),
     moneyCol('acost', rks ? 'Line invoices' : 'Actual cost', (r) => r.actual?.cost, f.showIn),
-    ...(rks ? [{ key: 'miss', label: 'Missing', value: (r: BookingProfitRow) => r.actual?.gp.missing ?? '', render: (r: BookingProfitRow) => <span className="text-[12px] text-danger">{r.actual?.gp.missing}</span> }] : []),
     profitCol('agp', rks ? 'Profit' : 'Actual GP', (r) => r.actual?.gp, f.showIn),
+    ...(rks ? [{ key: 'miss', label: 'Missing', value: (r: BookingProfitRow) => r.actual?.gp.missing ?? '', render: (r: BookingProfitRow) => <span className="block min-w-[180px] text-[12px] text-danger">{r.actual?.gp.missing}</span> }] : []),
     moneyCol('pf', rks ? 'Of the sales, on proforma' : 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
     ...(rks ? [] : [{ key: 'unm', label: 'Bills not matched', num: true, value: (r: BookingProfitRow) => r.unmatchedBills }]),
+    ...(rks ? est : []),
   ]
   return (
     <div className="space-y-3" data-testid="finance-booking-profit">

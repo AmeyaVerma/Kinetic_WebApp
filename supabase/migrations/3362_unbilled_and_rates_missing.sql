@@ -48,7 +48,7 @@ do $mig$
 declare v text := pg_get_functiondef('public._fin_core_fin_unbilled_jobs(text,date,date,date)'::regprocedure); o text := '       and (x.sailed is null or x.sailed <= coalesce(p_today, current_date))),';
 begin
   if (length(v) - length(replace(v, o, ''))) <> length(o) then raise exception '3362: _fin_core_fin_unbilled_jobs is not as expected'; end if;
-  execute replace(v, o, '       and case when public.is_rks_tenant(x.tenant_id) then x.booking_id in (select u.booking_id from public._rks_unbilled(x.tenant_id) u) else x.sailed is null or x.sailed <= coalesce(p_today, current_date) end),');
+  execute replace(v, o, '       and case when public.is_rks_tenant(x.tenant_id) and x.tenant_id = public.auth_tenant_id() then x.booking_id in (select u.booking_id from public._rks_unbilled(x.tenant_id) u) else x.sailed is null or x.sailed <= coalesce(p_today, current_date) end),');
 end $mig$;
 
 revoke all on function public._rks_unbilled(uuid) from public, anon, authenticated; grant execute on function public._rks_unbilled(uuid) to service_role;

@@ -156,11 +156,12 @@ export function RksAdminHome(p: {
 
   // what is missing on open bookings
   const sea = live?.filter((b) => b.mode !== 'Air' && b.mode !== 'Road')
+  const only = (k: string) => (p.kl ? '/freight?view=open' : focusLink(k)) // F168: RKS only
   const meters = !ready || !sea ? undefined : [
-    { key: 'hbl', label: 'No HBL no.', n: sea.filter(noHbl).length, of: sea.length, to: focusLink('nohbl'), action: 'Open' },
-    { key: 'mbl', label: 'No MBL no.', n: sea.filter(noMbl).length, of: sea.length, to: focusLink('nombl'), action: 'Open' },
+    { key: 'hbl', label: 'No HBL no.', n: sea.filter(noHbl).length, of: sea.length, to: only('nohbl'), action: 'Open' },
+    { key: 'mbl', label: 'No MBL no.', n: sea.filter(noMbl).length, of: sea.length, to: only('nombl'), action: 'Open' },
     ...(todoOn && lane.docs && !simple ? [] : [{ key: 'line', label: 'No line booking no.', n: linePending ?? 0, of: sea.length, to: '/freight?view=line', action: 'Fix' }]),
-    { key: 'vessel', label: 'No vessel or voyage', n: sea.filter(noVessel).length, of: sea.length, to: focusLink('novessel'), action: 'Open' },
+    { key: 'vessel', label: 'No vessel or voyage', n: sea.filter(noVessel).length, of: sea.length, to: only('novessel'), action: 'Open' },
   ]
 
   // the freight card; a login with no to-do list and no other due-date card (Sudarshan) gets it at the top beside the arrivals

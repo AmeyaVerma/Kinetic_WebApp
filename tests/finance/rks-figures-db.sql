@@ -26,6 +26,12 @@ begin
   if (select x.profit_inr <> 2 * 50 + 1000 - 800 or not x.complete from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'Prepaid: sell less buy, plus the other sales less the line invoices'; end if;
   perform set_config('session_replication_role', 'origin', true);
 
+  -- a second copy: the same number, or the number as a word in the other's file name, or the same file; never two numbers that differ
+  if not (public._purchase_same('INMUMPM260088640', 'x.pdf', null, 'MSC', null, '7_INMUMPM260088640_45.PDF', null, 'MSC') and public._purchase_same(null, 'scan_20261224.pdf', 10, null, null, 'scan_20261224.pdf', 10, null)) then raise exception 'a second copy is missed'; end if;
+  if public._purchase_same('INMUMPM260088640', 'x.pdf', null, 'MSC', null, '7_INMUMPM2600886401_45.PDF', null, 'MSC') or public._purchase_same(null, 'scan_20261224.pdf', 10, null, null, 'scan_20261224.pdf', 11, null)
+     or public._purchase_same('A1', 'scan_20261224.pdf', 10, null, 'A2', 'scan_20261224.pdf', 10, null) or public._purchase_same('101', 'a.pdf', 1, 'MSC', '101', 'b.pdf', 2, 'ABC Transport') then raise exception 'a different invoice is called a copy'; end if;
+  if exists (select 1 from public.tenants t cross join lateral public._purchase_copies(t.id) where not public.is_rks_tenant(t.id)) then raise exception 'copies are looked for at RKS only'; end if;
+
   -- one total everywhere
   select coalesce(sum(x.inr) filter (where x.part <> 'group'), 0) into a from public._rks_owed(v_t) x;
   perform pg_temp.become(current_setting('t.admin')::uuid);
