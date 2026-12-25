@@ -10,13 +10,14 @@ import { buildInvoicePdf } from './InvoicePdfButton'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
 import { fmtDate } from '../../lib/dates'
 import { playMoment } from '../../lib/moments'
+import { APPROVAL_MS, LEAVE_MS, rksMotion, type ApprovalPlay } from '../../lib/doneMotion'
 import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, stateLine, takeBack, toRedo, turnOf, type ApprovalRequest } from '../../lib/invoiceApprovals'
 
 /**
  * One invoice to approve (Siddharth, 22 Dec: "he should get a request which should open the invoice pdf when he clicks, then presses on
  * approve/reject and has the option to put a comment too"). The PDF fills the screen; Approve, Reject and the comment stay at the bottom.
  */
-export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
+export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string, /** what its row in the list then plays */ play?: ApprovalPlay) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
   const nav = useNavigate()
   const [blob, setBlob] = useState<Blob | null>(null)
   const [name, setName] = useState('invoice')
@@ -46,8 +47,13 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
     const { done, error } = await decide(r, yes, comment)
     setBusy(null)
     if (error || !done) { setErr(error ?? 'That did not go through. Try again.'); return }
-    if (yes && (done.result === 'next' || done.result === 'approved')) playMoment('approved', done.result === 'approved' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())
-    onDone(decisionLine(r, done))
+    const play = yes && done.result === 'approved' ? 'final' : yes && done.result === 'next' ? 'own' : undefined
+    if (play) {
+      const stamp = () => playMoment('approved', play === 'final' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())
+      // RKS: first the circles on its row, then the stamped sheet, so the one does not cover the other
+      if (rksMotion()) window.setTimeout(stamp, APPROVAL_MS[play] + LEAVE_MS); else stamp()
+    }
+    onDone(decisionLine(r, done), play)
   }
   // SQL 2840: until both checkers have approved, the Final Checker reads, comments and may pre-approve
   const say = async () => {
@@ -61,7 +67,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
     setBusy('pre'); setErr('')
     const { text, error } = await preApprove(r, on, comment)
     setBusy(null)
-    if (error) setErr(error); else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`)
+    if (error) setErr(error); else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`, on ? 'pre' : undefined)
   }
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
   const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
