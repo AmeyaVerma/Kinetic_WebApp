@@ -118,9 +118,10 @@ export function SimpleInvoicingPage() {
   const show = (what: { open: string } | { pdf: string }) => { setSaid(''); stepped.current = phone && !openId && !pdfId; setSp(what, { replace: !stepped.current }) }
   const close = () => { if (stepped.current) { stepped.current = false; nav(-1) } else setSp({}, { replace: true }) }
   const row = useApprovalPlay()
-  const done = async (r: ApprovalRequest, line: string, play?: ApprovalPlay) => {
+  const done = async (r: ApprovalRequest, line: string, play?: ApprovalPlay, sheet?: () => void) => {
     const at = mine.findIndex((x) => x.id === r.id)
-    setSaid(line); close(); await load(play && ((list) => row.start('mine', at, r, list, play))); window.scrollTo({ top: 0 })
+    let plays = false
+    setSaid(line); close(); await load(play && ((list) => { plays = row.start('mine', at, r, list, play, sheet) })); if (!plays) sheet?.(); window.scrollTo({ top: 0 })
   }
   const waiting = row.rowsOf('mine', mine)
 
@@ -184,14 +185,14 @@ export function SimpleInvoicingPage() {
         </div>
         {!phone && (
           <div ref={panel} className={`sticky top-4 scroll-mt-2 min-h-[560px] ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-11rem)]'}`}>
-            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} facts={facts(besideAsk)} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(l, p) => void done(besideAsk, l, p)} />
+            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} facts={facts(besideAsk)} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(...a) => void done(besideAsk, ...a)} />
               : pdf ? <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full={false} onClose={close} />
                 : <Card className="flex h-full items-center justify-center"><EmptyState title="Pick an invoice to see its PDF" hint="Open a customer on the left, then an invoice." /></Card>}
           </div>
         )}
       </div>
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}
-      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} facts={facts(ask)} full onClose={close} onDone={(l, p) => void done(ask, l, p)} />
+      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} facts={facts(ask)} full onClose={close} onDone={(...a) => void done(ask, ...a)} />
         : pdf && <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full onClose={close} />, document.body)}
     </div>
   )

@@ -74,9 +74,10 @@ export function InvoiceApprovalsPage() {
   const show = (r: ApprovalRequest) => { setSaid(''); stepped.current = phone && !openId; setSp({ open: r.id }, { replace: !stepped.current }) }
   const close = () => { if (stepped.current) { stepped.current = false; nav(-1) } else setSp({}, { replace: true }) }
   const row = useApprovalPlay()
-  const done = async (r: ApprovalRequest, line: string, play?: ApprovalPlay) => {
+  const done = async (r: ApprovalRequest, line: string, play?: ApprovalPlay, sheet?: () => void) => {
     const at = by[tab].findIndex((x) => x.id === r.id)
-    setSaid(line); close(); await load(play && ((list) => row.start(tab, at, r, list, play))); window.scrollTo({ top: 0 })
+    let plays = false
+    setSaid(line); close(); await load(play && ((list) => { plays = row.start(tab, at, r, list, play, sheet) })); if (!plays) sheet?.(); window.scrollTo({ top: 0 })
   }
 
   // while an invoice fills the phone screen the page behind does not scroll
@@ -112,11 +113,11 @@ export function InvoiceApprovalsPage() {
                   </ul>
                 )}
               </Card>
-              {beside && <div ref={panel} className={`sticky top-4 hidden min-h-[520px] scroll-mt-2 lg:block ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-7rem)]'}`}><ApprovalReview key={beside.id} r={beside} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(l, p) => void done(beside, l, p)} /></div>}
+              {beside && <div ref={panel} className={`sticky top-4 hidden min-h-[520px] scroll-mt-2 lg:block ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-7rem)]'}`}><ApprovalReview key={beside.id} r={beside} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(...a) => void done(beside, ...a)} /></div>}
             </div>
           )}
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}
-      {covers && open && createPortal(<ApprovalReview key={open.id} r={open} full onClose={close} onDone={(l, p) => void done(open, l, p)} />, document.body)}
+      {covers && open && createPortal(<ApprovalReview key={open.id} r={open} full onClose={close} onDone={(...a) => void done(open, ...a)} />, document.body)}
     </div>
   )
 }

@@ -33,6 +33,7 @@
 .dark .dm-sea { --ss-0: #6C95FF; --ss-1: #FF7A74; --ss-2: #3FCDBB; --ss-hull: #E6ECFF; --dm-water: #2A4690; }
 .dm-sea .ss-c0 { fill: var(--ss-0); } .dm-sea .ss-c1 { fill: var(--ss-1); } .dm-sea .ss-c2 { fill: var(--ss-2); } .dm-sea .ss-hull { fill: var(--ss-hull); }
 .dm-ship { position: absolute; right: 18px; bottom: 8px; width: 72px; animation: dm-sail 1400ms cubic-bezier(0.35, 0.1, 0.25, 1) backwards; }
+.dm-ship.dm-still { animation: none; }
 .dm-ship svg { display: block; width: 100%; }
 .dm-water { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: var(--dm-water);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14' viewBox='0 0 40 14'%3E%3Cpath d='M0 5 q10 -7 20 0 t20 0 V14 H0 Z'/%3E%3C/svg%3E") 0 0 / 40px 14px repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14' viewBox='0 0 40 14'%3E%3Cpath d='M0 5 q10 -7 20 0 t20 0 V14 H0 Z'/%3E%3C/svg%3E") 0 0 / 40px 14px repeat-x; }

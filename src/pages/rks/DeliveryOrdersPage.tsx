@@ -66,7 +66,7 @@ function List() {
    * longer belongs to the chip. Only the order waits, for a moment; the save, the figures and the buttons do not.
    */
   const slide = useSlide<HTMLDivElement>()
-  const [held, setHeld] = useState<{ ids: string[]; step?: { id: string; i: number }; out?: string } | null>(null)
+  const [held, setHeld] = useState<{ ids: string[]; step?: { id: string; i: number }; out?: string[] } | null>(null)
   const shown = inHeldOrder(all, now, held?.ids ?? null, (x) => x.r.id)
   const turn = useRef(0), timer = useRef(0), nowIds = useRef<string[]>([]), seenIds = useRef<string[]>([])
   nowIds.current = now.map((x) => x.r.id); seenIds.current = shown.map((x) => x.r.id)
@@ -88,8 +88,10 @@ function List() {
         else {
           if (ticked) setHeld((h) => h && { ...h, step: { id, i: i! } })
           timer.current = window.setTimeout(() => {
-            if (nowIds.current.includes(id) || !seenIds.current.includes(id)) { settle(); return }
-            setHeld((h) => h && { ...h, out: id })
+            // every row that no longer belongs here goes together: two pressed quickly leave as two
+            const out = seenIds.current.filter((x) => !nowIds.current.includes(x))
+            if (!out.length) { settle(); return }
+            setHeld((h) => h && { ...h, out })
             timer.current = window.setTimeout(settle, LEAVE_MS)
           }, ticked ? 650 : 0)
         }
@@ -155,7 +157,7 @@ function List() {
               </tr></thead>
               <tbody className="divide-y divide-border">
                 {shown.map(({ r, t }) => (
-                  <tr key={r.id} data-slide={`t${r.id}`} className={`hover:bg-accent-tint/40 ${held?.out === r.id ? 'dm-leave' : ''}`}>
+                  <tr key={r.id} data-slide={`t${r.id}`} className={`hover:bg-accent-tint/40 ${held?.out?.includes(r.id) ? 'dm-leave' : ''}`}>
                     <td className="max-w-[270px] py-3 pl-6 pr-3"><Link to={`/freight/${r.id}?tab=lifecycle`} className="font-semibold text-text hover:underline">{r.ref}</Link><span className="block text-[12.5px] text-text-muted">{about(r)}</span></td>
                     {steps(r, t).map((s, i) => <td key={i} className="px-2 py-3"><StepDot {...s} fresh={fresh(r, i)} />{i === 3 && <div>{takeBack(r)}</div>}</td>)}
                     <td className="whitespace-nowrap px-2 py-3">{free(r)}</td>
@@ -167,7 +169,7 @@ function List() {
             </table></div>
             <ul className="divide-y divide-border border-t border-border lg:hidden" data-testid="do-cards">
               {shown.map(({ r, t }) => (
-                <li key={r.id} data-slide={`c${r.id}`} className={`space-y-3 px-4 py-4 ${held?.out === r.id ? 'dm-leave' : ''}`}>
+                <li key={r.id} data-slide={`c${r.id}`} className={`space-y-3 px-4 py-4 ${held?.out?.includes(r.id) ? 'dm-leave' : ''}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0"><Link to={`/freight/${r.id}?tab=lifecycle`} className="inline-block py-0.5 text-[15px] font-semibold text-text">{r.ref}</Link><span className="block text-[13px] text-text-muted">{about(r)}</span></div>
                     <div key={t.act} className="shrink-0">{button(r, t)}</div>

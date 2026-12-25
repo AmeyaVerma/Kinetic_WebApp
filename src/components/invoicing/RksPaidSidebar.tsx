@@ -22,6 +22,7 @@ import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
 import { companyKindOf } from '../../lib/companyKind'
 import { payRpc, stampPaid } from '../../lib/payRpc'
+import { notPaidNow } from '../../lib/doneMotion'
 import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
 import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
 import { PayReason } from './PayReason'
@@ -293,7 +294,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     setMsg(null)
     const { error } = await supabase.rpc('void_receipt', { p_id: id, p_reason: why })
     if (error) { setMsg({ ok: false, text: error.message }); return }
-    setVoiding(null); setWhy('')
+    setVoiding(null); setWhy(''); notPaidNow(invoice.id)
     await Promise.all([load(), reloadCheck()])
     onChanged()
   }

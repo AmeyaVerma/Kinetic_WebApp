@@ -8,7 +8,7 @@ import { Button } from '../../ui/Button'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { companyKindOf } from '../../../lib/companyKind'
 import { payRpc, stampPaid } from '../../../lib/payRpc'
-import { rksMotion, stampGap } from '../../../lib/doneMotion'
+import { inHeldOrder, rksMotion, stampGap } from '../../../lib/doneMotion'
 import { PaidStamp } from '../../ui/doneMotion'
 import { PayReason } from '../../invoicing/PayReason'
 import { fitsWithTds, planOf, type OpenDoc, type RowPick } from './bankSeveral'
@@ -28,8 +28,10 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
   const [picks, setPicks] = useState<Record<string, RowPick>>({})
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('')
   const [stamped, setStamped] = useState<OpenDoc[]>([]) // paid by the press just made: stamped one after another, then off the list
-  const stampEnd = useRef(0)
-  useEffect(() => () => window.clearTimeout(stampEnd.current), [])
+  const [held, setHeld] = useState<string[] | null>(null) // and until then every row keeps its place
+  const stampEnd = useRef(0), here = useRef(true), hush = useRef(onStamping)
+  hush.current = onStamping
+  useEffect(() => { here.current = true; return () => { here.current = false; window.clearTimeout(stampEnd.current); hush.current?.(false) } }, [])
   const word = isIn ? 'invoice' : 'bill'
 
   const load = useCallback(async (term: string) => {
@@ -40,7 +42,7 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
   useEffect(() => { const t = window.setTimeout(() => void load(q), q ? 300 : 0); return () => window.clearTimeout(t) }, [q, load])
   useEffect(() => { if (preTick && docs?.some((d) => d.id === preTick)) setPicks((p) => (Object.keys(p).length ? p : { [preTick]: { rate: 0 } })) }, [preTick, docs])
 
-  const list = useMemo(() => { const here = new Set((docs ?? []).map((d) => d.id)); return [...kept.filter((d) => picks[d.id] && !here.has(d.id)), ...stamped.filter((d) => !here.has(d.id)), ...(docs ?? [])] }, [docs, kept, picks, stamped])
+  const list = useMemo(() => { const here = new Set((docs ?? []).map((d) => d.id)); const all = [...kept.filter((d) => picks[d.id] && !here.has(d.id)), ...stamped.filter((d) => !here.has(d.id)), ...(docs ?? [])]; return inHeldOrder(all, all, held, (d) => d.id) }, [docs, kept, picks, stamped, held])
   const plan = useMemo(() => planOf(list, picks, left, isIn && rks && (currency || 'INR') === 'INR'), [list, picks, left, isIn, rks, currency])
   const row = useMemo(() => new Map(plan.rows.map((r) => [r.doc.id, r])), [plan])
   const toggle = (d: OpenDoc) => { setErr(''); setAsk(''); setKept((k) => (k.some((x) => x.id === d.id) ? k : [...k, d])); setPicks((p) => { const n = { ...p }; if (n[d.id]) delete n[d.id]; else n[d.id] = { rate: 0 }; return n }) }
@@ -54,7 +56,7 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
     setBusy(false)
     if (error) { setErr(error); setAsk(who); return }
     const mine = isIn && rksMotion() ? plan.rows.map((r) => r.doc) : []
-    if (mine.length) onStamping?.(true)
+    if (mine.length) { onStamping?.(true); setHeld(list.map((x) => x.id)); setStamped([]); window.clearTimeout(stampEnd.current) }
     const d = data as { saved: number; amount: number; tds: number; pending: string[]; left: number }
     setPicks({}); setKept([])
     onSaved(`${amountIn(currency, d.amount)} ${isIn ? 'recorded on' : 'matched to'} ${d.saved} ${word}${d.saved === 1 ? '' : 's'}${d.tds > 0 ? `, with TDS ${amountIn(currency, d.tds)}` : ''}.${d.pending.length ? ` TDS declaration not received yet: ${d.pending.join(', ')}.` : ''}${d.left > 0.005 ? ` ${amountIn(currency, d.left)} of the payment is not matched yet.` : ''}`)
@@ -63,8 +65,9 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
     const ids = await stampPaid(mine.map((x) => x.id)), paid = mine.filter((x) => ids.includes(x.id))
     setStamped(paid)
     await load(q)
+    if (!here.current) return
     window.clearTimeout(stampEnd.current)
-    stampEnd.current = window.setTimeout(() => { setStamped([]); onStamping?.(false) }, paid.length ? 1500 : 0)
+    stampEnd.current = window.setTimeout(() => { setStamped([]); setHeld(null); onStamping?.(false) }, paid.length ? 1500 : 0)
   }
 
   const input = 'h-8 rounded-btn border border-border bg-surface px-2 text-[12.5px] text-text outline-none focus:border-accent'

@@ -128,6 +128,9 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
   const allRead = whole && clean === lane && !err && !dos.err && !passes.failed && !lost(access.can('rb.lifecycle.view'), dos.data) && !lost(docs && cards.has('odex'), odex) && !lost(cards.has('joborders'), jobs)
     && !lost(money && cards.has('freight'), freight) && !lost(money, toMake) && !lost(money, awaiting) && !lost(money && cards.has('zoho'), zoho)
 
+  const calm = ready && !rows.length && allRead, sail = useRef({ on: true, was: false }) // the ship crosses on opening and after a line finished here; when a later read brings the empty list back it is simply there
+  useEffect(() => { if (!calm && sail.current.was) sail.current.on = false; sail.current.was = calm }, [calm])
+
   const slide = useSlide<HTMLUListElement>(), arm = slide.arm
   const timers = useRef(new Map<string, number>())
   useEffect(() => { const t = timers.current; return () => t.forEach((x) => window.clearTimeout(x)) }, [])
@@ -140,7 +143,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
       : r.act.kind === 'free_days' ? await setFreeDays(r.act.id, r.act.days) : r.act.kind === 'done' ? await finishPass(r.act.passId) : ''
     if (why) { setSaid({ key: r.key, text: why }); return }
     const leave = () => {
-      arm()
+      arm(); sail.current.on = true
       setGone((g) => new Set(g).add(r.key)); setLeaving((g) => { const n = new Set(g); n.delete(r.key); return n })
       if (r.act.kind === 'done') void reloadPasses()
       else if (r.act.kind === 'free_days') void loadFreeDays(false).then((f) => { if (!f.error) setFree(f.rows) })
@@ -165,7 +168,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card title={<span className="inline-flex items-center gap-2.5">My work today, most urgent first{ready && <span className="rkc-pill rkc-count">{staying.length}</span>}</span>}>
           {!ready ? <div className="space-y-3 border-t border-border p-5" aria-busy="true">{[1, 2, 3, 4, 5].map((i) => <span key={i} className="shimmer block h-12 rounded-chip" />)}</div>
-            : !rows.length && allRead ? <AllDoneShip />
+            : calm ? <AllDoneShip still={!sail.current.on} />
             : !rows.length ? <p className="border-t border-border px-5 py-10 text-center text-[13.5px] text-text-muted">{whole ? 'Nothing needs you today.' : 'Nothing found so far.'}</p>
             : <ul ref={slide.box} className="m-stagger divide-y divide-border border-t border-border" data-testid="my-work">
               {shown.map((r) => {

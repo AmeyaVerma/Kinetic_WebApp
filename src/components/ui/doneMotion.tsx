@@ -11,7 +11,7 @@ export function PaidStamp({ after = 0, className = '' }: { after?: number; class
 /** True from the moment this invoice became Paid by a payment recorded here, until the screen is left. */
 export function usePaidStamp(id: string | null | undefined): boolean {
   const [on, setOn] = useState<string | null>(null)
-  useEffect(() => usePaidNow.subscribe((s) => { if (id && s.ids.includes(id)) setOn(id) }), [id])
+  useEffect(() => usePaidNow.subscribe((s) => { if (id && s.ids.includes(id)) setOn(s.off ? null : id) }), [id])
   return !!id && on === id
 }
 
@@ -51,11 +51,11 @@ function tops(box: HTMLElement): Map<string, number> {
 }
 
 /** My work today with nothing left: a small ship crosses to the other port and stays there. */
-export function AllDoneShip() {
+export function AllDoneShip({ still = false }: { still?: boolean }) {
   return (
     <div className="border-t border-border px-5 pb-9 pt-8 text-center" data-testid="all-done">
       <div className="dm-sea" aria-hidden="true">
-        <span className="dm-ship"><svg viewBox="0 0 34 18"><rect x="3" y="4" width="5" height="8" rx="1" className="ss-hull" /><rect x="10" y="7" width="5" height="4" className="ss-c0" /><rect x="16" y="7" width="5" height="4" className="ss-c1" /><rect x="22" y="7" width="5" height="4" className="ss-c2" /><rect x="10" y="2.4" width="5" height="4" className="ss-c2" /><rect x="16" y="2.4" width="5" height="4" className="ss-c0" /><path d="M1 12 H29 L33 10 L29 17 H4 Q1.5 17 1 12 Z" className="ss-hull" /></svg></span>
+        <span className={`dm-ship ${still ? 'dm-still' : ''}`}><svg viewBox="0 0 34 18"><rect x="3" y="4" width="5" height="8" rx="1" className="ss-hull" /><rect x="10" y="7" width="5" height="4" className="ss-c0" /><rect x="16" y="7" width="5" height="4" className="ss-c1" /><rect x="22" y="7" width="5" height="4" className="ss-c2" /><rect x="10" y="2.4" width="5" height="4" className="ss-c2" /><rect x="16" y="2.4" width="5" height="4" className="ss-c0" /><path d="M1 12 H29 L33 10 L29 17 H4 Q1.5 17 1 12 Z" className="ss-hull" /></svg></span>
         <span className="dm-water" />
       </div>
       <p role="status" className="mt-4 text-[15px] font-semibold text-text">All done for today</p>

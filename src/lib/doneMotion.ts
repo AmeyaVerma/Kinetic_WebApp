@@ -35,7 +35,9 @@ export const APPROVAL_MS: Record<ApprovalPlay, number> = { own: 850, pre: 850, f
 export const stampGap = (n: number): number => (n > 1 ? Math.min(160, Math.round(640 / (n - 1))) : 0)
 
 /** Invoices that became Paid by a payment recorded on this screen. A screen that shows one of them at that moment stamps it (usePaidStamp). */
-export const usePaidNow = create<{ n: number; ids: string[] }>(() => ({ n: 0, ids: [] }))
+export const usePaidNow = create<{ n: number; ids: string[]; /** no longer paid */ off?: boolean }>(() => ({ n: 0, ids: [] }))
 export function paidNow(ids: string[]) {
-  if (ids.length && onRks()) usePaidNow.setState((s) => ({ n: s.n + 1, ids }))
+  if (ids.length && onRks()) usePaidNow.setState((s) => ({ n: s.n + 1, ids, off: false }))
 }
+/** Its payment was removed: the stamp goes. */
+export function notPaidNow(id: string) { usePaidNow.setState((s) => ({ n: s.n + 1, ids: [id], off: true })) }
