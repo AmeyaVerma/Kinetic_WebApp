@@ -88,7 +88,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
       if (kind === 'FREIGHT_CERT') {
         // a draft or an earlier certificate from before the rate was entered takes it now
         if (!(body.freight as unknown[] | undefined)?.length) body.freight = (fresh as FcBody).freight
-        if (!(fresh as FcBody).freight.length) { const o = (await certFreight(shipment)).other; if (live) setOtherCur(o) }
+        const o = (await certFreight(shipment)).other; if (live) setOtherCur(o)
       }
       if (!live) return
       setCompany(co); setNs(state); setEarlier(list)
@@ -138,7 +138,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   if (kind === 'FREIGHT_CERT' && fc) {
     if (!fc.bl_no.trim()) missing.push('Bill of lading no.')
     if (fc.containers.length === 0) missing.push('At least one container')
-    if (fc.freight.length === 0) missing.push(rks ? 'The sell rate in USD (an Admin enters it on the booking)' : 'An ocean freight line (add it in Rates)')
+    if (fc.freight.length === 0 || otherCur) missing.push(rks ? 'The sell rate in USD (an Admin enters it on the booking)' : 'An ocean freight line (add it in Rates)')
     if (!fc.terms) missing.push('Freight terms (Prepaid or Collect)')
   }
 
@@ -289,10 +289,10 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                       <div className="col-span-2"><Field label="Amount" value={r.amount} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, amount: v } : x)) })} /></div>
                     </div>
                   ))}
-                  {fc.freight.some((r) => /container/i.test(r.basis) && Number(r.qty) !== fc.containers.length) && (
-                    <p className="text-[11px] text-accent-orange">Check the quantity: the freight line says {fc.freight.map((r) => r.qty).join(' / ')} but {fc.containers.length} container{fc.containers.length === 1 ? ' is' : 's are'} listed above.</p>
+                  {fc.freight.some((r) => /container/i.test(r.basis)) && fc.freight.filter((r) => /container/i.test(r.basis)).reduce((a, r) => a + Number(r.qty), 0) !== fc.containers.length && (
+                    <p className="text-[11px] text-accent-orange">Check the quantity: the freight line says {fc.freight.map((r) => r.qty).join(' + ')} but {fc.containers.length} container{fc.containers.length === 1 ? ' is' : 's are'} listed above.</p>
                   )}
-                  {fc.freight.length === 0 && <p className="text-[11px] text-accent-coral">{rks ? (otherCur ? `The sell rate of this booking is in ${otherCur}. A freight certificate is always in USD, so an Admin has to enter it in USD.` : 'The sell rate is not entered on this booking yet. Ask an Admin to enter it, then open this form again.') : "No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form."}</p>}
+                  {(fc.freight.length === 0 || otherCur) && <p className="text-[11px] text-accent-coral">{rks ? (otherCur ? `A sell rate of this booking is in ${otherCur}. A freight certificate is always in USD, so an Admin has to enter it in USD.` : 'The sell rate is not entered on this booking yet. Ask an Admin to enter it, then open this form again.') : "No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form."}</p>}
                 </div>
               </>
             )}

@@ -29,6 +29,15 @@ assert.match(odd('imp_do_release_cha', '2026-12-05', { doReceived: '2026-12-15' 
 assert.match(odd('imp_job_order', '2026-12-21', { arrival: '2026-12-13' }), /after the arrival/)
 assert.equal(odd('imp_odex_filing', '2026-12-21', { arrival: '2026-12-13' }), null)
 
+const own = { kind: 'upload', slot: 'MBL', uploaded_by: 'a' }, no = { id: 'b', admin: false, accounts: false, remove: false }
+assert.equal(m.mayTakeOff(own, { ...no, id: 'a' }), true)
+assert.equal(m.mayTakeOff(own, no), false)
+assert.equal(m.mayTakeOff(own, { ...no, remove: true }), true)
+assert.equal(m.mayTakeOff({ ...own, slot: 'TDS_LETTER' }, { ...no, remove: true }), false)
+assert.equal(m.mayTakeOff({ ...own, slot: 'LINE_LOCAL_INV' }, { ...no, accounts: true }), true)
+assert.equal(m.mayTakeOff({ ...own, kind: 'issued' }, { ...no, id: 'a' }), false)
+assert.equal(m.mayTakeOff({ ...own, uploaded_by: null }, { ...no, id: undefined }), false)
+
 const mv = m.dateMoves([
   { at: 'a', who: 'x', what: 'POD ETA', before: '2026-12-10', after: '2026-12-15' }, { at: 'b', who: 'x', what: 'POL ETD', before: '2026-12-10', after: '2026-12-08' },
   { at: 'c', who: 'x', what: 'POD ETA', before: null, after: '2026-12-10' }, { at: 'd', who: 'x', what: 'Vessel', before: 'A', after: 'B' }, { at: 'e', who: 'x', what: 'POD ETA', before: '2026-12-10', after: '2026-12-10' }])

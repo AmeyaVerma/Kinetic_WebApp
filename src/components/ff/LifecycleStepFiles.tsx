@@ -5,6 +5,9 @@ import { Button } from '../ui/Button'
 import { askText } from '../ui/askText'
 import { useFilingAsk } from './FilingAsk'
 import { useCompanyKind } from '../../lib/company'
+import { useAccess } from '../../lib/access'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { mayTakeOff } from '../../lib/docFiling'
 import { fmtDateTime } from '../../lib/dates'
 import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 
@@ -28,7 +31,8 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() === 'rks', access = useAccess(), me = useCurrentUser()
+  const mayRemove = (f: DocFile) => !rks || mayTakeOff(f, { id: me?.id, admin: String(me?.role) === 'admin', accounts: access.can('acc.receipts.use'), remove: access.can('rb.documents.remove.use') })
   const { start: askFirst, panel: filingAsk } = useFilingAsk(ffId)
   const upload = async (key: string, list: File[]) => {
     if (key === STEP_KEY) return uploadTo(key, list)
@@ -81,7 +85,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
               <button type="button" className="text-muted hover:text-body" title={`Download ${f.file_name}`} aria-label={`Download ${f.file_name}`} onClick={() => void download(f)}>
                 <Download size={12} aria-hidden="true" />
               </button>
-              {canUpload && f.kind === 'upload' && (confirm === f.id ? (
+              {canUpload && f.kind === 'upload' && mayRemove(f) && (confirm === f.id ? (
                 <span className="inline-flex items-center gap-1">
                   <button type="button" className="font-semibold text-accent-coral hover:underline" disabled={busy === f.id} onClick={() => void remove(f)}>{busy === f.id ? 'Removing…' : 'Remove'}</button>
                   <button type="button" className="hover:underline" onClick={() => setConfirm(null)}>Keep</button>

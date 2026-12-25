@@ -17,6 +17,12 @@ export const looksLikePaymentAdvice = (name: string): boolean => {
   return !/ TDS | FORM ?16A? | 16A /.test(w) && (/ ADVICE | REMITTANCE | NEFT | RTGS | IMPS | UTR /.test(w) || / PAYMENT /.test(w) && / SUCCESS| RECEIPT | SLIP | PROOF | CONFIRMATION /.test(w))
 }
 
+/** RKS (the same rule as SQL 3400): who may take a file off its row. Your own upload always; the papers of Accounts only Accounts; anything else the Remove right. */
+export function mayTakeOff(f: { kind: string; slot: string; uploaded_by?: string | null }, who: { id?: string; admin: boolean; accounts: boolean; remove: boolean }): boolean {
+  if (who.admin || (f.kind === 'upload' && !!who.id && f.uploaded_by === who.id)) return true
+  return ['LINE_FREIGHT_INV', 'LINE_LOCAL_INV', 'CUST_FREIGHT_INV', 'CUST_LOCAL_INV', 'PAYMENT_PROOF', 'TDS_LETTER'].includes(f.slot) ? who.accounts : who.remove
+}
+
 export interface SellRow { container_type: string; quantity: number; currency: string; sell_rate: number }
 export interface CertLine { description: string; basis: string; qty: string; currency: string; rate: string; amount: string }
 const m2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

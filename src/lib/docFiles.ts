@@ -28,13 +28,13 @@ export interface FilingNote { file: File; text: string; draft?: SlotKey }
 /** What to ask before these files are stored: a draft going under the final BL, or a file another booking already has. Empty = nothing to ask. */
 export async function filingNotes(ffId: string, chosen: Chosen[]): Promise<FilingNote[]> {
   if (!isRksCompany()) return []
-  const out: FilingNote[] = []
-  for (const { file, slot } of chosen) {
+  return (await Promise.all(chosen.map(async ({ file, slot }) => {
+    const out: FilingNote[] = []
     const draft = draftSlotOf(slot)
     if (draft && nameSaysDraft(file.name)) out.push({ file, draft, text: `The name says draft, but it is going under ${slotLabel(slot)}, the final one.` })
     const { data } = await supabase.rpc('ff_same_file_elsewhere', { p_ff: ffId, p_name: file.name, p_size: file.size })
     const on = (data as { ref: string; slot: SlotKey }[] | null) ?? []
     if (on.length) out.push({ file, text: `Already on ${on.map((x) => `${x.ref} as ${slotLabel(x.slot)}`).join(', ')}. Check it belongs to this booking.` })
-  }
-  return out
+    return out
+  }))).flat()
 }

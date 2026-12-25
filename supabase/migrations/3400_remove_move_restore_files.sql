@@ -174,14 +174,16 @@ end $function$;
 create or replace function public.removed_party_documents(p_party uuid) returns table(id uuid, document_name text, storage_path text, uploaded_by text, removed_at timestamptz, removed_by text, reason text, can_restore boolean)
 language sql stable security definer set search_path to 'public' as $function$
   select r.id, r.document_name, r.was ->> 'storage_path', r.was ->> 'uploaded_by', r.removed_at, r.removed_by_name, r.reason, r.removed_by = auth.uid() and public.master_w('party_documents') or public._party_paper_mine(r.was ->> 'uploaded_by')
-    from public.party_documents_removed r where r.party_id = p_party and r.tenant_id = public.auth_tenant_id() and public.is_staff() and public.can_read_masters() order by r.removed_at desc limit 100 $function$;
+    from public.party_documents_removed r where r.party_id in (select p.id from public.parties p where p_party in (p.id, p.merged_into)) and r.tenant_id = public.auth_tenant_id() and public.is_staff() and public.can_read_masters() order by r.removed_at desc limit 100 $function$;
 
 create or replace function public.restore_party_document(p_id uuid) returns void language plpgsql security definer set search_path to 'public' as $function$
 declare r public.party_documents_removed%rowtype;
 begin
   select * into r from public.party_documents_removed where id = p_id and tenant_id = public.auth_tenant_id();
   if not found or not coalesce((select x.can_restore from public.removed_party_documents(r.party_id) x where x.id = p_id), false) then raise exception 'You cannot put this paper back. Ask an Admin.' using errcode = 'insufficient_privilege'; end if;
-  if not exists (select 1 from public.parties p where p.id = r.party_id) then raise exception 'That customer is no longer in the list.' using errcode = 'no_data_found'; end if;
+  -- the customer may have been merged into another since
+  r.was := r.was || jsonb_build_object('party_id', (select coalesce(p.merged_into, p.id) from public.parties p where p.id = r.party_id));
+  if r.was ->> 'party_id' is null then raise exception 'That customer is no longer in the list.' using errcode = 'no_data_found'; end if;
   insert into public.party_documents select * from jsonb_populate_record(null::public.party_documents, r.was);
   delete from public.party_documents_removed where id = p_id;
 end $function$;
