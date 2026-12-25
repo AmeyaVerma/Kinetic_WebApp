@@ -235,7 +235,9 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const reclose = async () => {
     const { error } = await supabase.rpc('reclose_booking', { p_ff: shipment.dbId })
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Closed again.' })
-    if (!error) await fetchFfShipments()
+    if (error) return
+    markClosedHere(shipment.dbId)
+    await fetchFfShipments()
   }
 
   return (

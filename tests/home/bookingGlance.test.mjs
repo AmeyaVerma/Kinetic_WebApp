@@ -52,7 +52,7 @@ assert.equal(whatIsLeft(base, null, ['a', 'b', 'c', 'd', 'e'], all).filter((x) =
 // the one line under the phases: only what is red, in words
 assert.equal(alertLine({ ...base, boxes: 13, back: 10, last_day: '2026-12-25' }), 'Empties back: 10 of 13, by 25 Dec')
 assert.equal(alertLine({ ...base, pay: 'Pending', paid_on: null, do_on: null, last_day: '2027-01-20' }), 'Paid: not paid yet')
-assert.equal(alertLine({ ...base, do_on: null, last_day: null }), 'DO not released: it is here')
+assert.equal(alertLine({ ...base, do_on: null, last_day: null }), 'DO is here, not released yet')
 assert.equal(alertLine({ ...water, eta: '2026-12-20' }), 'Not arrived yet: ETA 20 Dec')
 assert.equal(alertLine({ ...water, eta: null }), 'Not arrived yet: no ETA')
 assert.equal(alertLine(water), '')

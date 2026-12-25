@@ -60,12 +60,12 @@ export function stopsOf(g: Glance, quiet = false): Stop[] {
   return list
 }
 
-const NOT_YET: Record<string, string> = { sailed: 'Not sailed yet', arrived: 'Not arrived yet', do: 'DO not released' }
+const NOT_YET: Record<string, string> = { sailed: 'Not sailed yet', arrived: 'Not arrived yet' }
 /** What needs somebody now, in one short line under the phases: "Empties back: 10 of 13, by 25 Dec". Empty when nothing does. */
 export function alertLine(g: Glance, quiet = false): string {
   // the first word goes small after the colon, but ETD, ETA and DO stay as they are
   const small = (t: string) => (/^[A-Z][a-z]/.test(t) || /^No /.test(t) ? t[0].toLowerCase() + t.slice(1) : t)
-  return stopsOf(g, quiet).filter((x) => x.state === 'alert').map((x) => [NOT_YET[x.key] ?? x.label, x.key === 'do' ? 'it is here' : small(x.sub.replace(' · ', ', '))].filter(Boolean).join(': ')).join(' · ')
+  return stopsOf(g, quiet).filter((x) => x.state === 'alert').map((x) => (x.key === 'do' ? 'DO is here, not released yet' : [NOT_YET[x.key] ?? x.label, small(x.sub.replace(' · ', ', '))].filter(Boolean).join(': '))).join(' · ')
 }
 
 /** What each lifecycle step asks for, as a button of two to four words, and the tab it is done on. */

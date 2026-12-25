@@ -107,7 +107,8 @@ function Voyage({ f, steps, glance, onPhase }: { f: FfShipment; steps: BookingSt
     if (motionOn() && box.current && box.current.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: 'smooth' })
     return () => markClosedHere(null)
   }, [closedHere])
-  if (!steps.ready) return <div className="mt-3" aria-hidden="true"><Skel h={112} /></div>
+  // the phases wait for the facts too (they come right after the steps), or the red line would push the tabs down a moment later
+  if (!steps.ready || glance === undefined) return <div className="mt-3" aria-hidden="true"><Skel h={112} /></div>
   const cancelled = f.workflowStatus === 'Cancelled', shut = !!f.lcClosed || bookingLocked(f)
   const rows = phaseRows(steps, f.bookingType === 'Export' ? 'Export' : 'Import')
   const phased = rows.some((r) => r.total > 0)
