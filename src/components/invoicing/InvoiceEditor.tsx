@@ -47,6 +47,7 @@ import { CreditNoteDoLine } from './CreditNoteYes'
 import { InvoiceBookingLine } from './InvoiceBookingLine'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { PurchaseDocs } from './PurchaseDocs'
+import { useLocalOnInvoice } from './LocalOnInvoice'
 import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
 import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
@@ -250,7 +251,7 @@ export function InvoiceEditor({
   // 24 Dec: what does not match the booking, shown before it goes for approval
   const [faults, setFaults] = useState<InvoiceCheck | null>(null)
   const [why, setWhy] = useState('') // F145: sent although something does not match
-  const needWhy = coKind === 'rks' && !!faults?.faults.some((f) => f.topic !== 'Zoho')
+  const needWhy = coKind === 'rks' && !!faults?.faults.some((f) => f.topic !== 'Zoho' && f.topic !== 'Local charges') // a rate under the agreed one has its own reason (SQL 3602)
   const purchasePending = useRef<((invoiceId: string) => Promise<boolean>) | null>(null)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
@@ -386,7 +387,7 @@ export function InvoiceEditor({
   const rks = isRks ? { rate: rksRate } : undefined
   const totals = useMemo(() => calcTotals(lines, currency, taxType, rks), [lines, currency, taxType, rksRate]) // eslint-disable-line react-hooks/exhaustive-deps
   const sources = [...new Set(lines.map((l) => l.source))]
-  const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
+  const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : s === 'local' ? 'Local charges' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
 
   // 17 Dec: billing a new invoice to an SEZ unit or developer starts every line at 0% (zero-rated under LUT). Typed rates after that stay.
   const sezParty = isSezTreatment(party?.gstTreatment)
@@ -411,6 +412,11 @@ export function InvoiceEditor({
   const [billPick, setBillPick] = useState<BillType | null>(null)
   const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
   const billType = billPick ?? row?.bill_type ?? (lines.some((l) => isFreightLine(l.name)) ? 'freight' : 'local')
+  // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
+  const lc = useLocalOnInvoice({
+    on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
+    lines, setLines, local: billType !== 'freight', auto: !row && !invoiceId && !prefillLines?.length && (pickBooking ? billPick === 'local' : billType === 'local'), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
+  })
 
   const payload = () => ({
     ...(typed ? { bill_type: billType } : {}),
@@ -435,6 +441,7 @@ export function InvoiceEditor({
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return null }
     const id = data as string
+    const lcSaid = await lc.saveReason(id)
     const [{ data: inv }, { data: kept }] = await Promise.all([
       supabase.from('invoices').select('*').eq('id', id).maybeSingle(),
       supabase.from('invoice_lines').select('line_no, particulars, gst_rate').eq('invoice_id', id).order('line_no'),
@@ -455,6 +462,7 @@ export function InvoiceEditor({
         : 'Saved, but the changed item name or GST % was not kept: the database still uses the Invoice Items master. It is kept once Ameya runs SQL 1271. The lines now show what was saved.' })
       return id
     }
+    if (lcSaid) { setMsg({ ok: false, text: `Saved, but not the reason for the rate: ${lcSaid}` }); return id }
     setMsg({ ok: true, text: `Saved ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` })
     return id
   }
@@ -462,6 +470,7 @@ export function InvoiceEditor({
   const sendIt = async (anyway = false) => {
     setSending(false); setFaults(null)
     if (!apprKind) return
+    if (lc.reasonMissing) { document.querySelector<HTMLElement>('[data-testid="lc-reason"]')?.focus(); return setMsg({ ok: false, text: 'Write in a few words why a rate is under the agreed one (Local charges box above the lines), or press Use agreed rate. Then send it.' }) }
     const id = await save()
     if (!id) return
     if (isNote) {
@@ -657,6 +666,7 @@ export function InvoiceEditor({
         <BillToFillTax party={party} needed={!!ctx && !ctx.ok} onSaved={() => void loadParty(party.id)} />
       )}
 
+      {lc.strip}
       {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
           laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
       <ul className="space-y-3 md:hidden" data-testid="invoice-line-cards">
@@ -673,7 +683,7 @@ export function InvoiceEditor({
                 <span className="mt-1 text-[12px] text-muted">{i + 1}.</span>
                 <div className="min-w-0 flex-1">
                   {locked ? <p className="text-[14px] font-semibold text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[14px] font-semibold text-heading focus:border-primary focus:outline-none" />}
-                  {zohoTag(l)}
+                  {zohoTag(l)}{lc.note(l)}
                 </div>
                 {!locked && <button type="button" aria-label={`Remove ${l.name || 'this line'}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-accent-coral"><X size={16} /></button>}
               </div>
@@ -729,7 +739,7 @@ export function InvoiceEditor({
                   <td className="px-2 py-2">
                     {/* 17 Dec (Siddharth): the item name can be changed for this invoice only; the Invoice Items master keeps its own name */}
                     {locked ? <p className="text-[13px] text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-48 rounded-input border border-line bg-surface px-2 py-1 text-[13px] text-heading focus:border-primary focus:outline-none" />}
-                  {zohoTag(l)}
+                  {zohoTag(l)}{lc.note(l)}
                   </td>
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} /></td>

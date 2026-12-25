@@ -136,7 +136,7 @@ begin
         from jsonb_array_elements(v_billed) z where ((r.item is not null and z ->> 'item' = r.item::text) or z ->> 'tight' = public._lc_key(r.nm)) and (r.per <> 'container' or z ->> 'k' <> 'type' or z ->> 'type' = b.type_id::text);
       v_left := greatest(v_need - h.q, 0);
       if v_left > 0 and h.a >= v_need * v_cell.amount - 1 then v_left := 0; end if;
-      v_uom := case r.per when 'container' then b.type when 'bl' then 'BL' else 'SHIPMENT' end;
+      v_uom := case r.per when 'container' then b.type when 'bl' then 'BL' else 'SHPT' end;
       if h.q > 0 and h.no is not null then
         v_notes := v_notes || case when v_left = 0 then format('%s%s is already on %s, so it is not filled again.', r.nm, case when r.per = 'container' then ' ' || b.type else '' end, h.no)
           else format('%s%s: %s of %s already on %s. Only the other %s filled.', r.nm, case when r.per = 'container' then ' ' || b.type else '' end, trim(to_char(least(h.q, v_need), 'FM999990.##'), '.'), v_need, h.no, trim(to_char(v_left, 'FM999990.##'), '.') || case when v_left = 1 then ' is' else ' are' end) end; end if;
