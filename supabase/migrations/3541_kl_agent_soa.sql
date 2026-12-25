@@ -103,7 +103,9 @@ create or replace function public._kl_soa_boxes(p_booking uuid, out n20 int, out
 language plpgsql stable security definer set search_path to 'public' as $$
 declare q int; t text;
 begin
-  select x.n20, x.n40 into n20, n40 from public.kl_booking_box_counts(p_booking) x;
+  select count(*) filter (where left(x.z, 2) = '20')::int, count(*) filter (where left(x.z, 2) <> '20')::int into n20, n40 from public.booking_containers bc
+    join public.bookings b on b.id = bc.booking_id cross join lateral (select coalesce(nullif(bc.size_group, ''), nullif(trim(b.container_type), '')) z) x
+   where bc.booking_id = p_booking and coalesce(bc.release_reason, '') not in ('swapped', 'unallocated', 'removed_from_booking');
   if coalesce(n20, 0) + coalesce(n40, 0) = 0 then
     select coalesce(container_qty, 0), coalesce(nullif(trim(container_type), ''), size_of_container, '') into q, t from public.bookings where id = p_booking;
     if t ~ '^\s*20' then n20 := q; n40 := 0; elsif t ~ '^\s*4' then n20 := 0; n40 := q; else n20 := 0; n40 := 0; end if;

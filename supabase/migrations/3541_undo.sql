@@ -262,3 +262,4 @@ drop function if exists public._kl_soa_boxes(uuid);
 drop function if exists public._kl_soa_bookings(uuid, uuid);
 drop policy if exists "kl settlement payments admin read" on public.kl_settlement_payments;
 revoke all on public.kl_settlement_payments from authenticated;
+grant execute on function public.kl_settlement_list() to service_role;
