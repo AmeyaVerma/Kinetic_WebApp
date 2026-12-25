@@ -9,7 +9,10 @@ const rows = [['Customer A'], ['2627001', '123456', '5', '3,41,476.00', '10', '7
 const kinds = ['band', 'row', 'row', 'total']
 assert.deepEqual(numberColumns(labels, rows, kinds), [null, null, 'count', 'money', 'count', 'money', null, null, 'count', 'money', 'plain', null])
 const spec = { title: 'T', cols: labels.map((label) => ({ label, group: '' })), rows, rowKinds: kinds, noGroups: true }
+async function made() {
 const xml = await buildXlsx({ ...spec, numbers: true }).text(), old = await buildXlsx(spec).text()
 assert.ok(xml.includes('<c r="D3" s="14"><v>341476</v></c>') || xml.includes('<c r="D3" s="13"><v>341476</v></c>')); assert.ok(/<c r="D5" s="17"><v>341576.5<\/v><\/c>/.test(xml)); assert.ok(/<c r="A3" s="\d+" t="inlineStr">/.test(xml))
 assert.ok(!old.includes('<v>341476</v>')); assert.ok(old.includes('3,41,476.00')) // the other companies' sheets are as before
 console.log('sheetNumbers: ok')
+}
+made().catch((e) => { console.error(e); process.exit(1) })

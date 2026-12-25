@@ -31,6 +31,6 @@ export function numberColumns(labels: string[], rows: string[][], kinds: ('row' 
     if (!cells.length || cells.some((v) => cellNumber(v) === null)) return null
     if (cells.some((v) => v.includes('₹'))) return 'money'
     if (isMoney(l)) return 'money'
-    return cells.some((v) => v.includes('.')) ? (COUNT.test(l) ? 'plain' : 'money') : 'count'
+    return cells.some((v) => v.includes('.')) ? 'plain' : 'count'
   })
 }
