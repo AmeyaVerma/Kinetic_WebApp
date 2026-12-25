@@ -157,9 +157,10 @@ language sql stable security definer set search_path to 'public' as $$
   i as materialized (select v.*, coalesce(nullif(v.erp_ref, ''), v.invoice_no) no, '/accounts?invoice=' || v.id lnk from public.invoices v where v.tenant_id = p_tenant and v.type = 'AR' and not coalesce(v.is_test, false)),
   z as materialized (select d.* from public.zoho_books_docs d where d.tenant_id = p_tenant and d.kind = 'invoice' and d.removed_at is null and lower(coalesce(d.status, '')) not in ('void', 'draft')),
   owed as materialized ( -- what is still to be paid on a booking: a proforma counts, because the tax invoice is made only once it is paid
+    -- total less received less credit notes, worked out here: 3351 puts credit notes inside _invoice_balance, so taking them off that again would count them twice
     select i.ff_shipment_id fid, string_agg(i.no, ', ' order by i.no) nos, count(*) n from i join b on b.id = i.ff_shipment_id
      where i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void')
-       and ((i.doc_kind = 'Proforma' and i.made_in_erp) or (i.doc_kind = 'Tax Invoice' and public._invoice_balance(i.id) + least(public._note_adjust(i.id), 0) > 0.005)) group by 1),
+       and ((i.doc_kind = 'Proforma' and i.made_in_erp) or (i.doc_kind = 'Tax Invoice' and coalesce(i.grand_total, i.total_inr, 0) - public._invoice_settled(i.id) + least(public._note_adjust(i.id), 0) > 0.005)) group by 1),
   bank as materialized (select t.*, public._bank_txn_left(p_tenant, t.txn_id) lft from public.zoho_bank_txns t cross join st where t.tenant_id = p_tenant and t.removed_at is null and t.direction = 'in' and t.date >= st.bank_from - 7),
   twin as materialized (select a.txn_id, a.payee, a.amount, a.currency, a.date d1, x.date d2 from bank a join bank x on x.account_id = a.account_id and x.amount = a.amount and x.txn_id <> a.txn_id and x.date between a.date and a.date + 5
      and left(upper(regexp_replace(coalesce(x.description, ''), '\s', '', 'g')), 30) = left(upper(regexp_replace(coalesce(a.description, ''), '\s', '', 'g')), 30) and coalesce(a.description, '') ~ '[0-9]{3}' and (x.date > a.date or x.txn_id > a.txn_id)),
