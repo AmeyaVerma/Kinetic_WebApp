@@ -9,7 +9,7 @@ export function useCompanyReport(enabled = true, /** change it to read again, fo
   useEffect(() => {
     if (!enabled) return
     let live = true
-    void Promise.resolve(supabase.rpc('md_company_report')).then(({ data: d, error }) => { if (live) setData(error ? null : (d as CrData | null)) }, () => { if (live) setData(null) })
+    void Promise.resolve(supabase.rpc('md_company_report')).then(({ data: d, error }) => { if (live) setData((was) => (error ? was ?? null : (d as CrData | null))) }, () => { if (live) setData((was) => was ?? null) }) // a later read that fails keeps what is on screen
     return () => { live = false }
   }, [enabled, again])
   return useMemo(() => (!enabled ? null : data ? buildReport(data, todayIso()) : data), [enabled, data])

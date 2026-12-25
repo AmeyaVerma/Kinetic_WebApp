@@ -116,6 +116,8 @@ export function SimpleBookings() {
     void idsFor(view, rows).then((s) => { if (live) setIds(s) }, () => undefined)
     return () => { live = false }
   }, [rows, view, one, md, report])
+  // what is missing comes from the Company report: until it is read the list waits, so the whole list never stands there as if all were missing
+  const ratesView = md && view === 'rates' && !one, waitRates = ratesView && !!rows && report === undefined, noRates = ratesView && report === null
   const scoped = useMemo(() => {
     let out = rows ?? []
     if (one) { const hit = out.filter((b) => b.id === one || b.ref === one); return hit }
@@ -187,6 +189,7 @@ export function SimpleBookings() {
   return (
     <OpsPage title="Bookings" actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
       {err && <p className="ops-err">{err}</p>}
+      {noRates && <p className="ops-err">Which bookings miss a buy, sell or terms could not be read just now, so all bookings show. Reload to try again.</p>}
       <div className="flex gap-2">
         <label className="relative block min-w-0 flex-1">
           <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
@@ -206,7 +209,7 @@ export function SimpleBookings() {
           <button type="button" className="ops-link ml-auto" onClick={showAll}>Show all bookings</button></p>
       )}
       <Card className="max-md:!overflow-visible max-md:!rounded-none max-md:!border-0 max-md:!bg-transparent max-md:!shadow-none max-md:before:hidden max-md:after:hidden max-md:![backdrop-filter:none]">
-        <DataTable<Row> key={tableKey} screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={!rows && !err} rows={list} rowKey={(b) => b.id} columns={columns}
+        <DataTable<Row> key={tableKey} screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={(!rows && !err) || waitRates} rows={waitRates ? [] : list} rowKey={(b) => b.id} columns={columns}
           empty={{ title: q.trim() || nFilters ? 'No booking matches' : 'No bookings here', hint: nFilters ? 'Clear a filter to see more.' : q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
 

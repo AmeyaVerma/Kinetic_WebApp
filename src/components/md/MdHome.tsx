@@ -5,6 +5,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { withWish } from '../../lib/season'
 import { monthName } from '../../lib/simpleBookings'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
+import { useKycRequestsWaiting } from '../../lib/kycBlock'
 import { approvalList, canPreApprove, requestTotal, type ApprovalRequest } from '../../lib/invoiceApprovals'
 import { invoiceChanges, type InvoiceSnap } from '../../lib/invoiceChanges'
 import { outstandingByCustomer, type Outstanding, type OwedRow } from '../../lib/outstandingByCustomer'
@@ -56,13 +57,15 @@ function useRead<T>(read: () => Promise<T | null>): T | null | undefined {
 const readAsks = async (): Promise<ApprovalRequest[] | null> => { const r = await approvalList(); return r.error ? null : r.rows.filter((x) => x.for_me || canPreApprove(x)) }
 const readOwed = async (): Promise<Outstanding | null> => { const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false }); return error ? null : outstandingByCustomer((data as OwedRow[] | null) ?? []) }
 const readSoa = async (): Promise<SoaAgent[] | null> => { const { data, error } = await supabase.rpc('rks_soa_home'); return error ? null : soaByAgent((data as SoaLine[] | null) ?? []) }
+/** Credit notes a DO waits for: an Admin says yes to them on Invoicing (SQL 3311). */
+const readNotes = async (): Promise<number | null> => { const { data, error } = await supabase.rpc('rks_credit_notes_for_do', {}); return error || !Array.isArray(data) ? null : data.length }
 
 export function MdHome({ err, ready, live, all, free, owed, collected }: { err: string; ready: boolean; live: OpsBooking[] | undefined; /** closed ones too, for the month's figures */ all: OpsBooking[] | undefined; free: FreeRow[] | undefined; owed: Owed; collected: { inr: number; usd: number; n: number } | null | undefined }) {
   const user = useCurrentUser()
   const phone = usePhone()
   const today = todayIso()
   const report = useCompanyReport()
-  const asks = useRead(readAsks), out = useRead(readOwed), soa = useRead(readSoa)
+  const asks = useRead(readAsks), out = useRead(readOwed), soa = useRead(readSoa), notes = useRead(readNotes) ?? 0, kyc = useKycRequestsWaiting(true).length
   const month = useMonthFigures(all)
   const requests = useApprovalsForMe().length
   const offload = useEmptyOffload(), pendency = useIcdPendency(), freightDue = useFreightNotRaised(), toMake = useSalesYetToMake()
@@ -119,9 +122,11 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
         <Card title="Needs you today">
           {report === undefined || !ready ? <MdWait /> : <>
             {!report && <MdNote bad>What is urgent could not be read just now. Reload to try again.</MdNote>}
-            {report && !report.urgent.length && !requests && !linePending && !hold && <MdNote>Nothing needs you today.</MdNote>}
+            {report && !report.urgent.length && !requests && !kyc && !notes && !linePending && !hold && <MdNote>Nothing needs you today.</MdNote>}
             <MdRows>
               {requests > 0 && <MdRow title="Requests to decide" sub="Asked by the staff" end={<Pill tone="danger">{requests}</Pill>} onClick={() => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS))} />}
+              {kyc > 0 && <MdRow to="/invoice-approvals" title="KYC approvals" sub="Customers without full KYC, asked by the staff" end={<Pill tone="danger">{kyc}</Pill>} />}
+              {notes > 0 && <MdRow to="/invoice-approvals" title="Credit notes for a DO" sub="The DO waits for an Admin's yes" end={<Pill tone="danger">{notes}</Pill>} />}
               {report?.urgent.map((u) => <MdRow key={u.key} to={`/company?urgent=${u.key}`} title={u.title} sub={u.sub.replaceAll(', ', ' · ')} end={<Pill tone="danger">{u.rows.length}</Pill>} />)}
               {linePending > 0 && <MdRow to="/freight?view=line" title="Bookings yet to be received" sub="Waiting for the line's booking no." end={<Pill tone="warn">{linePending}</Pill>} />}
               {hold > 0 && <MdRow to="/freight?view=hold" title="On hold" sub="Paused bookings" end={<Pill>{hold}</Pill>} />}

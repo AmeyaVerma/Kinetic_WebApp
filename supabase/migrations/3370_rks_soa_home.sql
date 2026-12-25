@@ -2,6 +2,7 @@
 -- One line per agent and month that is not settled: how many bookings, the rebate to invoice, the credits asked for, what is missing, and
 -- whether the debit note is made. The figures are the ones of the SOA sheet itself (_rks_soa_build, SQL 3350): the approved copy once a month
 -- is approved, the live sheet before that. Admins of RKS only (_rks_soa_admin refuses everyone else). It only reads.
+-- A booking with its rates in rupees is not counted as one that needs a buy: the SOA adds up USD rates only and says so on the sheet.
 -- Left out: settled months, months marked "nothing to settle", and months carried into a later approved SOA.
 create or replace function public.rks_soa_home() returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$
 declare v_t uuid := public._rks_soa_admin(); v_now date := date_trunc('month', now() at time zone 'Asia/Kolkata')::date;
@@ -23,8 +24,8 @@ begin
              'bookings', (x.sheet -> 'totals' ->> 'bookings')::int, 'rebate', (x.sheet -> 'totals' ->> 'rebate')::numeric, 'credits', (x.sheet -> 'totals' ->> 'credits')::numeric,
              'to_invoice', (x.sheet -> 'totals' ->> 'to_invoice')::numeric, 'net', (x.sheet -> 'totals' ->> 'net')::numeric,
              'no_terms', (select count(*) from jsonb_array_elements(x.sheet -> 'rows') r where r ->> 'terms' is null),
-             'no_buy', (select count(*) from jsonb_array_elements(x.sheet -> 'rows') r where coalesce((r ->> 'buy')::numeric, 0) = 0),
-             'to_fix', (select count(*) from jsonb_array_elements(x.sheet -> 'rows') r where r ->> 'terms' is null or coalesce((r ->> 'buy')::numeric, 0) = 0),
+             'no_buy', (select count(*) from jsonb_array_elements(x.sheet -> 'rows') r where coalesce((r ->> 'buy')::numeric, 0) = 0 and coalesce((r ->> 'other_cur')::int, 0) = 0),
+             'to_fix', (select count(*) from jsonb_array_elements(x.sheet -> 'rows') r where r ->> 'terms' is null or (coalesce((r ->> 'buy')::numeric, 0) = 0 and coalesce((r ->> 'other_cur')::int, 0) = 0)),
              'invoiced', exists (select 1 from public.soa_rebate_invoices i where i.month_id = x.id and i.status = 'Raised')) order by x.month, x.name) from x), '[]'::jsonb);
 end $function$;
 revoke all on function public.rks_soa_home() from public, anon;
