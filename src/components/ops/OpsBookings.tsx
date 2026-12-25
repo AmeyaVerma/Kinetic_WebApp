@@ -410,12 +410,12 @@ export function OpsBookings() {
     const put = (key: string, c: Partial<Column<OpsBooking>>) => { const i = columns.findIndex((x) => x.key === key); columns[i] = { ...columns[i], ...c } }
     put('booking', { render: (b) => <><span className="mono block whitespace-nowrap font-semibold">{b.ref}</span><span className="ops-cap block max-w-[13rem] truncate" title={b.customer}>{b.customer || 'No customer'}</span></> })
     put('route', { render: (b) => <><span className="mono block whitespace-nowrap" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{portCode(codes, b.polId, b.pol) || b.pol || '—'} → {portCode(codes, b.podId, b.pod) || b.pod || '—'}</span><span className="ops-cap block">{b.type}</span></> })
-    put('vessel', { render: (b) => <span className="line-clamp-2 max-w-[10rem]" title={vesselVoyage(b.vessel, b.voyage)}>{vesselVoyage(b.vessel, b.voyage) || '—'}</span> })
+    put('vessel', { render: (b) => <span className="line-clamp-2 min-w-[8.5rem] max-w-[13rem]" title={vesselVoyage(b.vessel, b.voyage)}>{vesselVoyage(b.vessel, b.voyage) || '—'}</span> })
     put('containers', { render: (b) => <span className="whitespace-nowrap" title={b.containerNos.join(', ') || undefined}>{b.sizeType || b.containers || '—'}</span> })
     put('next', { render: (b) => {
       if (b.closed) return <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
       const pr = progressOf(b, shownSteps, ticks), late = notUpdated7(b)
-      return <span className="flex max-w-[15rem] items-center gap-2" title={`${nextActionText(pr)}. ${stepCount(pr.at, pr.of)}${late ? '. Nothing ticked for 7 days or more' : ''}`}>
+      return <span className="flex min-w-[11.5rem] max-w-[16rem] items-center gap-2" title={`${nextActionText(pr)}. ${stepCount(pr.at, pr.of)}${late ? '. Nothing ticked for 7 days or more' : ''}`}>
         <span className="line-clamp-2 min-w-0">{nextActionText(pr)}</span>{late && <span className="shrink-0"><Chip kind="customs">Late</Chip></span>}</span>
     } })
   }
