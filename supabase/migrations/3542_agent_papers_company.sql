@@ -174,7 +174,7 @@ begin
   if coalesce(trim(p_reason), '') = '' then raise exception 'Give the reason for cancelling this debit note.'; end if;
   update public.kl_agent_notes set status = 'Cancelled', cancel_reason = trim(p_reason), cancelled_at = now(), cancelled_by_name = (select p.name from public.profiles p where p.id = auth.uid())
    where id = p_id and tenant_id = v_ten and status = 'Raised';
-  if not found then raise exception 'That debit note does not exist or is already cancelled.'; end if;
+  if not found then raise exception 'That debit note was not found, or it is cancelled already.'; end if;
 end $$;
 
 do $$ declare f text; begin
