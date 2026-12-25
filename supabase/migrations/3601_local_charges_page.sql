@@ -31,7 +31,7 @@ begin
              'std_amounts', coalesce(jsonb_object_agg(x.type_id, x.std_amount) filter (where x.type_id is not null and x.std_amount is not null), '{}')) j
       from x group by x.charge_id) z;
   -- every type that has a rate on that day (the others are added with "+ Container type")
-  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.size_ft, c.category <> 'Dry', c.name), '[]') into v_types from public.container_types c
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.category <> 'Dry', c.size_ft, c.name), '[]') into v_types from public.container_types c
    where c.tenant_id = v_ten and c.id in (select r.type_id from public._lc_resolve(v_ten, p_party, p_port, p_dir, null, v_day) r where r.type_id is not null);
   select max(r.valid_from) filter (where r.valid_from <= v_day), min(r.valid_from) filter (where r.valid_from > v_day) into v_from, v_next
     from public.lc_rates r where r.tenant_id = v_ten and r.port_id = p_port and r.direction = p_dir and r.party_id is not distinct from p_party and r.replaced_at is null;
@@ -174,9 +174,9 @@ end $$;
 create or replace function public.lc_history(p_port uuid, p_dir text, p_party uuid default null) returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
 declare v_ten uuid := public._lc_view();
 begin
-  return coalesce((select jsonb_agg(z.j order by z.c desc, z.s) from (
+  return coalesce((select jsonb_agg(z.j order by date_trunc('second', z.c) desc, z.s) from (
     select r.created_at c, r.sort s, jsonb_build_object('id', r.id, 'name', coalesce(i.name, c.name), 'per', r.per, 'currency', r.currency, 'amount', r.amount, 'removed', r.removed, 'from', r.valid_from, 'to', r.valid_to, 'by', r.created_by_name, 'at', r.created_at,
-             'replaced', r.replaced_at is not null, 'amounts', (select coalesce(jsonb_agg(jsonb_build_object('type', t.name, 'amount', a.value::numeric) order by t.size_ft, t.name), '[]') from jsonb_each_text(r.amounts) a join public.container_types t on t.id = a.key::uuid)) j
+             'replaced', r.replaced_at is not null, 'amounts', (select coalesce(jsonb_agg(jsonb_build_object('type', t.name, 'amount', a.value::numeric) order by t.category <> 'Dry', t.size_ft, t.name), '[]') from jsonb_each_text(r.amounts) a join public.container_types t on t.id = a.key::uuid)) j
       from public.lc_rates r join public.lc_charges c on c.id = r.charge_id left join public.invoice_items i on i.id = c.item_id
      where r.tenant_id = v_ten and r.port_id = p_port and r.direction = p_dir and r.party_id is not distinct from p_party order by r.created_at desc limit 400) z), '[]');
 end $$;

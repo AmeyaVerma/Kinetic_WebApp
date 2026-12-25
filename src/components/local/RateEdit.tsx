@@ -97,19 +97,19 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
     if (until && from && until < from) e.until = 'The end is before the start'
     setErr(e); setBad('')
     const first = Object.keys(e)[0]
-    if (first) { setBad(`${Object.keys(e).length === 1 ? 'One box needs' : `${Object.keys(e).length} boxes need`} a correction. Nothing is saved yet.`); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); return }
-    if (!out.length) { setBad('Nothing to save yet.'); return }
+    if (first) { setBad(`${Object.keys(e).length === 1 ? 'One box needs' : `${Object.keys(e).length} boxes need`} a correction. Nothing is saved yet.`); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); throw new Error('not saved') } // the button then shows no tick
+    if (!out.length) { setBad('Nothing to save yet.'); throw new Error('not saved') }
     try {
       const r = await saveRates({ port_id: s.port.id, direction: s.dir, party_id: party?.id ?? null, valid_from: from, valid_to: party ? until || null : null, stamp: s.stamp, rows: out })
       toastOk(r.saved ? `Saved from ${fmtDate(from)}. ${r.next ? `From ${fmtDate(r.next)} the later rates apply.` : 'Older rates stay for older bookings.'}` : 'Nothing was different, so nothing was saved.')
       onSaved()
-    } catch (x) { setBad((x as Error).message) }
+    } catch (x) { setBad((x as Error).message); throw x }
   }
   const field = (id: string, el: (a: { 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => React.ReactNode) => (
     <>{el(err[id] ? { 'aria-invalid': true, 'aria-describedby': `${uid}${id}` } : {})}{err[id] && <span id={`${uid}${id}`} className="mt-1 block text-[12px] font-medium text-danger">{err[id]}</span>}</>
   )
   const num = (r: Row, id: string, value: string, set: (v: string) => void, label: string, std?: number | null) => field(`${r.key}/${id}`, (a) => (
-    <input {...a} className={`lc-input lc-num ${party && value.trim() ? 'font-semibold !text-inf' : ''}`} inputMode="decimal" autoComplete="off" value={value} aria-label={label} placeholder={party ? amt(std) || undefined : undefined} onChange={(ev) => { dirty.current = true; set(ev.target.value) }} />))
+    <input {...a} className={`lc-input lc-num ${party && value.trim() ? 'lc-own' : ''}`} inputMode="decimal" autoComplete="off" value={value} aria-label={label} placeholder={party ? amt(std) || undefined : undefined} onChange={(ev) => { dirty.current = true; set(ev.target.value) }} />))
   const nameBox = (r: Row) => (r.charge_id
     ? <span className="font-semibold">{r.name}{r.sac && <span className="block text-[12px] font-normal text-text-muted">SAC {r.sac}</span>}</span>
     : field(`${r.key}/name`, (a) => (

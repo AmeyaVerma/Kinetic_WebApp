@@ -28,7 +28,7 @@ export function ExcelLocal({ ports, onClose, onSaved }: { ports: LcPort[]; onClo
     try { const [book, all] = await Promise.all([readWorkbook(f), sheets(day)]); setRead(readBook(book, ports, lists.types, all, lists.currencies, lists.items, kind === 'rks')) }
     catch (e) { setBad(/not an xlsx|zip/i.test((e as Error).message) ? 'This is not an Excel file (.xlsx).' : (e as Error).message) }
   }
-  const save = async () => { if (!read) return; setBad(''); try { const n = await saveMany(read.saves(from)); toastOk(`${n} charge${n === 1 ? '' : 's'} saved from ${fmtDate(from)}.`); onSaved() } catch (e) { setBad((e as Error).message) } }
+  const save = async () => { if (!read) return; setBad(''); try { const n = await saveMany(read.saves(from)); toastOk(`${n} charge${n === 1 ? '' : 's'} saved from ${fmtDate(from)}.`); onSaved() } catch (e) { setBad((e as Error).message); throw e } }
   return (
     <Modal open wide onClose={onClose} title="Excel" subtitle="Standard rates of all our ports in one sheet"
       footer={<><Act onClick={onClose}>Close</Act>{read && <Act main id="lc-import-save" disabled={!read.changes.length || !from} why={from ? 'The file changes nothing' : 'Choose the start date'} onClick={save}>Save these changes</Act>}</>}>

@@ -15,7 +15,7 @@ export async function localChargesPdf(sheets: LcSheet[], customer: string | null
       title: `${portName(s.port.name)}, ${s.dir === 'Export' ? 'export' : 'import'}`, types: s.types.map((t) => t.name),
       rows: s.rows.filter((r) => r.per === 'container' || r.amount != null).map((r) => {
         const show = (n: number | null | undefined) => (n == null ? '' : Number(n) === 0 ? 'Free' : amt(n))
-        return { name: r.name, per: PER[r.per], currency: r.currency, gst: `${Number(r.gst)}%`, cells: s.types.map((t) => show(r.amounts[t.id])), one: r.per === 'container' ? null : show(r.amount) }
+        return { name: r.name, per: PER[r.per], currency: r.currency, gst: `${Number(r.gst)}%`, cells: s.types.map((t) => show(r.amounts[t.id])), one: r.per === 'container' ? null : `${show(r.amount)} per ${PER[r.per]}` }
       }),
     })),
   }

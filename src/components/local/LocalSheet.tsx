@@ -8,7 +8,7 @@ import { LocalHistory } from './LocalHistory'
 import { loadAgreementDiffs, loadSheet, portName, type Dir, type LcAgreementDiff, type LcPort, type LcSheet } from '../../lib/localCharges'
 
 /** One port, one direction: the standard rates, or one customer's. View, edit, history. */
-export function LocalSheet({ port, dir, setDir, party, ports, onSaved, right }: { port: string; dir: Dir; setDir: (d: Dir) => void; party: { id: string; name: string } | null; ports: LcPort[]; onSaved?: () => void; right?: React.ReactNode }) {
+export function LocalSheet({ port, dir, setDir, party, ports, onSaved, right, after }: { port: string; dir: Dir; setDir: (d: Dir) => void; party: { id: string; name: string } | null; ports: LcPort[]; onSaved?: () => void; right?: React.ReactNode; after?: (s: LcSheet) => React.ReactNode }) {
   const [s, setS] = useState<LcSheet | null>(null); const [bad, setBad] = useState(''); const [edit, setEdit] = useState<null | 'edit' | 'charge' | 'type' | 'copy'>(null); const [hist, setHist] = useState(false)
   const [diffs, setDiffs] = useState<LcAgreementDiff[]>([])
   const partyId = party?.id ?? null
@@ -41,6 +41,7 @@ export function LocalSheet({ port, dir, setDir, party, ports, onSaved, right }: 
           {here.customers.length ? <ul className="mt-2 divide-y divide-border text-[14px]" data-testid="lc-customers">{here.customers.map((c) => <li key={c.party_id} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2"><Link className="min-h-6 font-semibold text-link hover:underline" to={`/local-charges/customer/${c.party_id}?port=${port}&dir=${dir}`}>{c.name}</Link><span className="text-text">{c.charges}</span><span className="text-text-muted">{c.to ? `${fmtDate(c.from)} to ${fmtDate(c.to)}` : c.later ? `From ${fmtDate(c.from)}` : 'Until changed'}</span></li>)}</ul>
             : <p className="mt-2 text-[14px] text-text">None yet. Add them on the customer, tab Local charges.</p>}</section>}
       </>}
+      {!edit && after?.(here)}
       {hist && <LocalHistory s={here} party={party} onClose={() => setHist(false)} />}
     </div>
   )

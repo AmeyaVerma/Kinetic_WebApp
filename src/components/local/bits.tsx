@@ -10,7 +10,7 @@ export function DirSeg({ dir, onChange }: { dir: Dir; onChange: (d: Dir) => void
     </div>
   )
 }
-export const OwnPill = ({ own }: { own: boolean }) => <span className={`inline-block whitespace-nowrap rounded-badge px-2.5 py-0.5 text-[12px] font-semibold ${own ? 'bg-infs text-inf' : 'bg-surface-head text-text-2'}`}>{own ? 'Own rate' : 'Standard'}</span>
+export const OwnPill = ({ own }: { own: boolean }) => <span className={`inline-block whitespace-nowrap rounded-badge px-2.5 py-0.5 text-[12px] font-semibold ${own ? 'lc-ownpill' : 'bg-surface-head text-text-2'}`}>{own ? 'Own rate' : 'Standard'}</span>
 export const NoItem = () => <span className="mt-1 inline-block rounded-badge bg-was px-2 py-px text-[12px] font-semibold text-wa" title="Add an Invoice item with the same name and it is linked by itself">Not linked to an item yet</span>
 export const Say = ({ bad, children }: { bad?: boolean; children: ReactNode }) => <p role={bad ? 'alert' : 'status'} className={`rounded-btn border px-3 py-2 text-[14px] ${bad ? 'border-danger/40 text-danger' : 'border-border text-text'}`}>{children}</p>
 /** A phone-sized button in the look of the page */

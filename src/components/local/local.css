@@ -10,7 +10,10 @@
 .lc-seg button[aria-pressed='true'] { background: var(--primary); color: var(--primary-ink); }
 .lc-port { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding: 8px 12px; border-radius: 9px; text-align: left; font-size: 14px; font-weight: 500; color: var(--text); }
 .lc-port:hover { background: var(--hov, var(--surface-2)); }
-.lc-port[aria-current='true'] { background: var(--accent-tint); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.lc-port[aria-current='true'] { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+/* a customer's own rate is blue in both companies (Kinetic's information colour is teal, like everything else there) */
+.lc-own { color: #1d4ed8 !important; font-weight: 700; } .dark .lc-own { color: #9db8ff !important; }
+.lc-ownpill { background: #e3ebff; color: #1d3fae; } .dark .lc-ownpill { background: #24355f; color: #c5d5ff; }
 .lc-input { min-height: 38px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 6px 9px; font-size: 14px; color: var(--text); }
 .lc-input[aria-invalid='true'] { border-color: var(--danger); }
 .lc-num { width: 100px; text-align: right; font-variant-numeric: tabular-nums; }
