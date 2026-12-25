@@ -16,14 +16,15 @@ export function useMyLanes(): MyLanes & { loaded: boolean } {
 }
 
 /** The delivery orders (SQL 3383): undefined while loading, null when this login may not read them. */
-export function useDeliveryOrders(on = true): { data: DoList | null | undefined; err: string; reload: () => Promise<void> } {
+export function useDeliveryOrders(on = true): { data: DoList | null | undefined; err: string; reload: () => Promise<DoList | null> } {
   const [data, setData] = useState<DoList | null | undefined>(undefined)
   const [err, setErr] = useState('')
   const reload = useCallback(async () => {
-    if (!on) { setData(null); return }
+    if (!on) { setData(null); return null }
     const { data: d, error } = await supabase.rpc('rks_delivery_orders')
     setErr(error ? error.message : '')
     setData((was) => (error ? was ?? null : (d as DoList | null) ?? null))
+    return error ? null : (d as DoList | null) ?? null
   }, [on])
   useEffect(() => {
     void reload()
@@ -35,11 +36,13 @@ export function useDeliveryOrders(on = true): { data: DoList | null | undefined;
 }
 
 /** Jobs passed to me and by me (SQL 3380). */
-export function usePasses(on = true): { rows: Pass[] | undefined; reload: () => Promise<void> } {
+export function usePasses(on = true): { rows: Pass[] | undefined; /** they could not be read: the empty list says nothing */ failed: boolean; reload: () => Promise<void> } {
+  const [failed, setFailed] = useState(false)
   const [rows, setRows] = useState<Pass[] | undefined>(undefined)
   const reload = useCallback(async () => {
     if (!on) { setRows([]); return }
     const { data, error } = await supabase.rpc('rks_my_passes')
+    setFailed(!!error)
     setRows(error ? [] : (data as Pass[] | null) ?? [])
   }, [on])
   useEffect(() => {
@@ -48,5 +51,5 @@ export function usePasses(on = true): { rows: Pass[] | undefined; reload: () => 
     window.addEventListener('rks-passes-changed', again)
     return () => window.removeEventListener('rks-passes-changed', again)
   }, [reload])
-  return { rows, reload }
+  return { rows, failed, reload }
 }
