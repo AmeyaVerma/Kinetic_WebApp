@@ -23,8 +23,8 @@ import { useBoxesChanged } from './klBoxesChanged'
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const PILL: Record<Tone, string> = { red: 'bg-chip-hold-bg text-chip-hold-fg', amber: 'bg-chip-customs-bg text-chip-customs-fg', green: 'bg-chip-delivered-bg text-chip-delivered-fg', grey: 'bg-surface-head text-text-2' }
 export const KlPill = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${PILL[tone]}`}>{children}</span>
-const TICK = 'h-6 w-6 shrink-0 cursor-pointer accent-primary max-md:h-7 max-md:w-7'
-const LINK = 'text-left text-[13px] font-semibold text-link hover:underline max-md:min-h-10'
+const TICK = '!h-6 !w-6 shrink-0 cursor-pointer accent-primary max-md:!h-7 max-md:!w-7'
+const LINK = 'min-h-6 text-left text-[13px] font-semibold text-link hover:underline max-md:min-h-10'
 /** Who gave the date: our own containers, and these dates decide detention. */
 const GIVERS = ['Depot', 'Agent', 'CFS', 'Port or terminal', 'Shipping line', 'Customer', 'CHA', 'Surveyor']
 
@@ -257,8 +257,8 @@ function CustomsHold({ b, r, canEdit, admin, onClose, onSaved }: { b: KlBooking;
   const openFile = async () => { const { data } = await supabase.storage.from('booking-documents').createSignedUrl(r.customs?.path ?? '', 600); if (data?.signedUrl) window.open(data.signedUrl, '_blank', 'noopener'); else setErr('The file could not be opened.') }
   return (
     <section ref={box} tabIndex={-1} id={`customs-${r.no}`} aria-label={`Customs hold of ${r.no}`} className="border-t border-border bg-surface-head/40 px-5 py-4 text-[13px] outline-none" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }} data-testid="kl-customs">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div><h3 className="text-[14px] font-semibold text-text">Held by Customs · {r.no}</h3><p className="mt-0.5 text-[12.5px] text-text-muted">The held days are left out of the detention once an Admin has approved them, at most 60 days. The release day and the Customs certificate are needed for that.</p></div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0"><h3 className="text-[14px] font-semibold text-text">Held by Customs · {r.no}</h3><p className="mt-0.5 text-[12.5px] text-text-muted">The held days are left out of the detention once an Admin has approved them, at most 60 days. The release day and the Customs certificate are needed for that.</p></div>
         <Button size="sm" variant="ghost" className="max-md:min-h-10" onClick={onClose}>Close</Button>
       </div>
       {refused && <p className="mt-2 text-danger">Refused by {refused.decided_by}: {refused.decision_note}. Correct it and send it again.</p>}
@@ -271,7 +271,7 @@ function CustomsHold({ b, r, canEdit, admin, onClose, onSaved }: { b: KlBooking;
               <span className="relative mt-1 flex h-10 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 text-[13px] text-text focus-within:ring-2 focus-within:ring-accent"><Upload size={14} aria-hidden="true" />{file ? file.name.slice(0, 28) : r.customs?.file ? 'Replace the file' : 'Choose a file'}
                 <input type="file" className="absolute inset-0 cursor-pointer opacity-0" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></span></label>
             <label className="min-w-[12rem] flex-1 text-[12px] font-medium text-text-2">Note<input className="bk-input mt-1 !h-10" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-            <Button type="submit" className="max-md:min-h-10" disabled={busy}>{busy ? 'Saving…' : to && (file || r.customs?.file) ? 'Send to an Admin' : 'Save'}</Button>
+            <Button type="submit" variant={h?.status === 'waiting' ? 'secondary' : 'primary'} className="max-md:min-h-10" disabled={busy}>{busy ? 'Saving…' : h?.status === 'waiting' ? 'Save changes' : to && (file || r.customs?.file) ? 'Send to an Admin' : 'Save'}</Button>
           </form>
         ) : r.customs && <p className="mt-2 text-text">Held since {bkDate(r.customs.from)}{r.customs.to ? `, released ${bkDate(r.customs.to)}` : ''}.</p>}
       {(admin && r.customs && (h?.status === 'waiting' || decided) || canEdit && h?.status === 'open') && (
@@ -294,6 +294,7 @@ const STATE: Record<GateState, { tone: Tone; label: string }> = { ready: { tone:
 /** Paste the list as the depot or CFS sends it: a container number and a date on each line. */
 function GateList({ boxes, steps, step, day, busy, today, save }: { boxes: WorkBox[]; steps: BoxStep[]; step: BoxStep; day: string; busy: boolean; today: string; save: (s: BoxStep, rows: { no: string; d: string | null; old: string | null }[]) => Promise<boolean> }) {
   const [text, setText] = useState('')
+  const area = useRef<HTMLTextAreaElement>(null)
   const [yes, setYes] = useState<Record<string, string>>({})
   useEffect(() => setYes({}), [step.key, day])
   const lines = useMemo(() => readGateList(text, asGateBoxes(boxes), steps.map(asGateCol), asGateCol(step), today, day || null, yes,
@@ -305,6 +306,7 @@ function GateList({ boxes, steps, step, day, busy, today, save }: { boxes: WorkB
     if (await save(step, ready.map((l) => ({ no: l.id as string, d: l.date, old: was.get(l.id as string) ?? null })))) {
       const left = new Set(lines.filter((l) => l.state !== 'ready' && l.state !== 'same').map((l) => l.i))
       setText(text.split(/\r?\n/).filter((_, i) => left.has(i)).join('\n')); setYes({})
+      area.current?.focus() // the Save button goes with the list
     }
   }
   const row = (l: GateLine) => (
@@ -320,7 +322,7 @@ function GateList({ boxes, steps, step, day, busy, today, save }: { boxes: WorkB
       <div className="px-5 pb-4 pt-4">
         <h2 className="text-[15px] font-semibold text-text">Or paste the gate list</h2>
         <p className="mt-0.5 text-[12.5px] text-text-muted">A container number and a date on each line. Saved as <b className="font-semibold text-text">{step.label}</b>, chosen with the ticked containers.</p>
-        <textarea aria-label="Gate list" rows={5} className="bk-mono mt-3 block w-full resize-y rounded-md border border-border bg-surface px-3 py-2.5 text-[16px] leading-relaxed text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent md:text-[13px]"
+        <textarea ref={area} aria-label="Gate list" rows={5} className="bk-mono mt-3 block w-full resize-y rounded-md border border-border bg-surface px-3 py-2.5 text-[16px] leading-relaxed text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent md:text-[13px]"
           placeholder={'KLKU1234560  26-12-2026\nKLKU7654321  26-12-2026'} value={text} onChange={(e) => { setText(e.target.value); setYes({}) }} />
       </div>
       <div aria-live="polite">{lines.length > 0 && <ul>

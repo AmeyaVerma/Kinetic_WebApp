@@ -60,12 +60,12 @@ export function KlCloseList({ only }: { only?: Set<string> }) {
         </form>
       )}
       <ul className="divide-y divide-border border-t border-border">
-        {able.length > 1 && <li className="px-5 py-2"><label className="inline-flex min-h-10 cursor-pointer items-center gap-3 text-[13px] text-text"><input type="checkbox" className="h-6 w-6 accent-primary" checked={able.every((r) => ticked.has(r.booking_id))} onChange={(e) => setTicked(e.target.checked ? new Set(able.map((r) => r.booking_id)) : new Set())} />Tick all {able.length} that may be closed</label></li>}
+        {able.length > 1 && <li className="px-5 py-2"><label className="inline-flex min-h-10 cursor-pointer items-center gap-3 text-[13px] text-text"><input type="checkbox" className="!h-6 !w-6 accent-primary" checked={able.every((r) => ticked.has(r.booking_id))} onChange={(e) => setTicked(e.target.checked ? new Set(able.map((r) => r.booking_id)) : new Set())} />Tick all {able.length} that may be closed</label></li>}
         {list.map((r) => (
           <li key={r.booking_id} className="flex items-start gap-3 px-5 py-2.5 text-[13px]">
-            {r.kind === 'NVOCC' ? <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-primary disabled:opacity-40" disabled={r.blockers.length > 0} aria-label={`Tick ${r.booking_ref}`} checked={ticked.has(r.booking_id)} onChange={() => setTicked((t) => { const s = new Set(t); if (s.has(r.booking_id)) s.delete(r.booking_id); else s.add(r.booking_id); return s })} /> : <span className="w-6 shrink-0" />}
+            {r.kind === 'NVOCC' ? <input type="checkbox" className="mt-0.5 !h-6 !w-6 shrink-0 accent-primary disabled:opacity-40" disabled={r.blockers.length > 0} aria-label={`Tick ${r.booking_ref}`} checked={ticked.has(r.booking_id)} onChange={() => setTicked((t) => { const s = new Set(t); if (s.has(r.booking_id)) s.delete(r.booking_id); else s.add(r.booking_id); return s })} /> : <span className="w-6 shrink-0" />}
             <span className="min-w-0 flex-1">
-              <Link className="font-semibold text-accent hover:underline" to={r.kind === 'NVOCC' ? `/mnr-tracking/nvocc/${r.booking_id}` : `/freight/${r.booking_id}`}>{r.booking_ref}</Link>
+              <Link className="inline-flex min-h-6 items-center font-semibold text-accent hover:underline max-md:min-h-10" to={r.kind === 'NVOCC' ? `/mnr-tracking/nvocc/${r.booking_id}` : `/freight/${r.booking_id}`}>{r.booking_ref}</Link>
               <span className="ml-2 text-text">{r.customer}</span><span className="ml-2 text-text-muted">{r.containers} container{r.containers === 1 ? '' : 's'}{r.last_back ? `, last one back ${bkDate(r.last_back, true)}` : ''}</span>
               {r.would_close ? <span className="block text-[12.5px] font-medium text-success">Finished, nothing is open</span> : <>
                 {r.blockers.length > 0 && <span className="block text-[12.5px] text-danger">Cannot close: {r.blockers.join('; ')}</span>}

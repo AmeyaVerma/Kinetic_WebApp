@@ -110,7 +110,7 @@ function Row({ b, onOpen }: { b: KlBooking; onOpen: () => void }) {
   return (
     <tr className="cursor-pointer" onClick={onOpen}>
       <td><div className="flex items-start gap-2"><span aria-hidden="true" className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${DOT[b.notChecked && b.tone !== 'red' ? 'amber' : b.tone]}`} />
-        <div className="min-w-0"><Link to={`/mnr-tracking/nvocc/${b.id}`} className="font-semibold text-accent hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center" onClick={(e) => e.stopPropagation()}>{b.ref}</Link>
+        <div className="min-w-0"><Link to={`/mnr-tracking/nvocc/${b.id}`} className="inline-flex min-h-6 items-center font-semibold text-accent hover:underline max-md:min-h-10" onClick={(e) => e.stopPropagation()}>{b.ref}</Link>
           <span className="ml-2 rounded-full bg-surface-head px-2 py-px text-[12px] font-medium text-text-2">{h.direction}</span>{h.held && <span className="ml-1.5 text-[12px] font-semibold text-warning">On hold</span>}
           <span className="block text-[12px] text-text-muted">{b.route}</span>
           {/* a phone shows this column first: what is urgent stands in it */}
