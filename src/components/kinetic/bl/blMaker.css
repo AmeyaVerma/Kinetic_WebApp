@@ -1,0 +1,102 @@
+/* The Kinetic BL maker (mockup of 25 Dec). Scoped to .blm (the page) and .blm-pop (what is inside its pop-ups).
+   The two teals are one step darker here than elsewhere so white on them, and they on white, read at 4.5:1. */
+html[data-tenant='kinetic']:not(.dark) :is(.blm, .blm-pop) { --accent: #0B6F66; --accent-hover: #095A53; --primary: #0B6F66; --primary-hover: #095A53; --link: #0B6F66; --text-muted: #55657B; --muted: #55657B; }
+:is(.blm, .blm-pop) { --blm-amber: #9A3F04; --blm-amber-fill: #B45309; --blm-amber-bg: #FFF9EF; --blm-ok: #15803D; --blm-blue: #1D4ED8; --blm-edge: #7C8CA1; }
+.dark :is(.blm, .blm-pop) { --blm-amber: #FDB45C; --blm-amber-fill: #B45309; --blm-amber-bg: #2A2110; --blm-ok: #15803D; --blm-blue: #93B4FF; --blm-edge: #64748B; }
+
+.blm { padding-bottom: 24px; }
+.blm-head { position: sticky; top: var(--rks-bar-h, 56px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 16px; padding: 12px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--sh); }
+.blm-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.blm-steps { display: grid; gap: 16px; min-width: 0; }
+.blm-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 18px 20px; min-width: 0; }
+.blm-see { position: sticky; top: calc(var(--rks-bar-h, 56px) + 92px); min-width: 0; }
+.blm-paper { max-height: calc(100vh - var(--rks-bar-h, 56px) - 150px); min-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-head); }
+.blm-paper canvas { display: block; background: #fff; }
+.blm-cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.blm-cols4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.blm-goods { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; margin-top: 18px; }
+
+/* boxes to type in: the BL's own text in a fixed-width face, so line breaks look as they print */
+.blm-in { width: 100%; border: 1px solid var(--blm-edge); border-radius: 8px; background: var(--surface); color: var(--text); padding: 9px 12px; font: 400 13px/1.5 ui-monospace, 'IBM Plex Mono', monospace; }
+.blm-in:read-only, .blm-in:disabled { background: var(--surface-head); color: var(--text); opacity: 1; }
+.blm-in.is-open { border-color: var(--blm-amber); background: var(--blm-amber-bg); }
+/* the glass look sets pale box edges with !important; on this screen the edge has to be seen, and an open box is amber */
+html[data-tenant] .blm.blm.blm .blm-in.blm-in { border-color: var(--blm-edge) !important; background: var(--surface) !important; }
+html[data-tenant] .blm.blm.blm .blm-in.blm-in:read-only { background: var(--surface-head) !important; }
+html[data-tenant] .blm.blm.blm .blm-boxes .blm-in.blm-in:not(:hover, :focus) { border-color: var(--blm-cell, transparent) !important; background: transparent !important; }
+html[data-tenant] .blm.blm.blm .blm-in.blm-in.is-open:not(:focus) { border-color: var(--blm-amber) !important; background: var(--blm-amber-bg) !important; }
+textarea.blm-in { resize: vertical; field-sizing: content; min-height: 92px; }
+:is(.blm, .blm-pop) :is(a, button, input, textarea, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.blm-lab { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.blm-src { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-top: 5px; min-height: 24px; font-size: 12.5px; color: var(--text-muted); }
+.blm-typed { color: var(--blm-blue); font-weight: 600; }
+.blm-warn { color: var(--blm-amber); font-weight: 600; }
+.blm-link { min-height: 24px; padding: 2px 0; color: var(--accent); font-weight: 600; border-radius: 4px; text-align: left; }
+.blm-link:hover { text-decoration: underline; }
+.blm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 8px 16px; border: 1px solid var(--blm-edge); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.blm-btn:hover:not(:disabled) { background: var(--surface-head); }
+.blm-btn.is-main { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.blm-btn.is-main:hover:not(:disabled) { background: var(--accent-hover); }
+.blm-btn:disabled { cursor: not-allowed; background: var(--surface-head); border-color: var(--border); color: var(--text-muted); }
+
+/* the BLs of the booking */
+.blm-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.blm-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 13px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 13.5px; font-weight: 500; }
+.blm-tab[aria-current] { border: 2px solid var(--accent); background: var(--accent-tint); font-weight: 700; padding: 5px 12px; }
+.blm-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--blm-amber-fill); flex: none; }
+.blm-dot.is-ok { background: var(--blm-ok); }
+.dark .blm-dot { background: #FDB45C; } .dark .blm-dot.is-ok { background: #6CE9A6; }
+
+/* step numbers and the checklist */
+.blm-num, .blm-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 99px; font-size: 13px; font-weight: 700; color: #fff; background: var(--blm-amber-fill); }
+.blm-num.is-ok { background: #0B6F66; } .blm-mark.is-ok { background: var(--blm-ok); }
+.blm-mark.is-later { background: transparent; border: 2px solid var(--blm-edge); }
+.blm-check { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); }
+.blm-check > div:nth-child(2) { flex: 1; min-width: 0; }
+.blm-check p { font-size: 13.5px; } .blm-check p + p { color: var(--text-muted); overflow-wrap: anywhere; }
+.blm-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--blm-edge); border-radius: 9px; overflow: hidden; }
+.blm-seg label { position: relative; display: inline-flex; align-items: center; min-height: 38px; padding: 8px 15px; font-size: 13.5px; font-weight: 600; color: var(--text); cursor: pointer; border-right: 1px solid var(--border); }
+.blm-seg label:last-child { border-right: 0; }
+.blm-seg input { position: absolute; inset: 0; opacity: 0; cursor: inherit; }
+.blm-seg label:has(:checked) { background: var(--accent); color: var(--accent-ink); }
+.blm-seg label:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 4px var(--text); }
+.blm-seg label:has(:disabled) { cursor: not-allowed; } .blm-seg label:has(:disabled):not(:has(:checked)) { color: var(--text-muted); }
+
+/* containers */
+.blm-boxes { width: 100%; border-collapse: collapse; font-size: 13px; }
+.blm-boxes th { padding: 6px 8px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
+.blm-boxes td { padding: 4px 4px; vertical-align: top; border-top: 1px solid var(--border); }
+.blm-boxes .blm-in { padding: 7px 9px; }
+.blm-boxes { --blm-cell: var(--border); }
+.blm-boxes tfoot td { padding: 9px 13px; font: 700 13px ui-monospace, 'IBM Plex Mono', monospace; background: var(--surface-head); }
+.blm-x { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 34px; border-radius: 8px; color: var(--text-muted); }
+.blm-x:hover { background: var(--surface-head); color: var(--danger); }
+.blm-conflict { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--blm-amber); border-radius: 8px; background: var(--blm-amber-bg); font-size: 13px; color: var(--text); }
+.blm-foot { display: none; }
+/* small print of the older panels shown inside the pop-ups */
+.blm-pop :is([class*='text-[10px]'], [class*='text-[11px]'], .text-xs) { font-size: 12.5px; }
+
+@media (min-width: 1100px) { .blm-only-small { display: none; } }
+@media (max-width: 1099px) { .blm-grid { grid-template-columns: minmax(0, 1fr); } .blm-side { display: none; } }
+@media (max-width: 900px) { .blm-cols4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-height: 560px) { .blm-head, .blm-see { position: static; } }
+@media (max-width: 767px) {
+  .blm { padding-bottom: 96px; }
+  .blm-head { position: static; padding: 14px 16px; }
+  .blm-head .blm-actions { display: none; }
+  .blm-card { padding: 16px; }
+  .blm-cols3, .blm-cols4, .blm-goods { grid-template-columns: minmax(0, 1fr); }
+  .blm-btn, .blm-tab, .blm-seg label { min-height: 42px; } .blm-link { min-height: 40px; } .blm-src { align-items: center; }
+  .blm-check { flex-wrap: wrap; } .blm-check > div:nth-child(2) { flex: 1 1 56%; } .blm-check > div:nth-child(3) { margin-left: 38px; }
+  .blm-in { font-size: 16px; } /* smaller and an iPhone zooms the page in */
+  .blm-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: fixed; inset: auto 0 0; z-index: 30; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); }
+  /* one container is one small card */
+  .blm-boxes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .blm-boxes, .blm-boxes tbody, .blm-boxes tfoot { display: block; }
+  .blm-boxes tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .blm-boxes td { display: block; border: 0; padding: 0; min-width: 0; }
+  .blm-boxes td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 2px; font: 500 12.5px var(--font-sans); color: var(--text-muted); }
+  .blm-boxes { --blm-cell: var(--blm-edge); }
+  .blm-boxes tfoot td { padding: 8px 10px; background: transparent; } .blm-boxes tfoot td:empty { display: none; }
+  .blm-x { width: 42px; height: 42px; align-self: end; border: 1px solid var(--border); }
+}

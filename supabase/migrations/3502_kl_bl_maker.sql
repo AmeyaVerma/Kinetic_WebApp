@@ -36,7 +36,7 @@ begin
   end loop;
   v_new := (l.current_fields - 'bl_edits') || jsonb_build_object('bl_edits_by', w) || case when e = '{}' then '{}'::jsonb else jsonb_build_object('bl_edits', e) end;
   if e is distinct from coalesce(l.current_fields -> 'bl_edits', '{}') then update public.bls set current_fields = v_new where id = l.id; else v_new := l.current_fields; end if;
-  return jsonb_build_object('fields', v_new, 'conflicts', v_conf, 'at', now());
+  return jsonb_build_object('fields', v_new, 'conflicts', v_conf, 'at', now(), 'version', (select x.version from public.bls x where x.id = l.id));
 end $$;
 revoke all on function public.kl_bl_save(uuid, jsonb, jsonb) from public, anon; grant execute on function public.kl_bl_save(uuid, jsonb, jsonb) to authenticated;
 

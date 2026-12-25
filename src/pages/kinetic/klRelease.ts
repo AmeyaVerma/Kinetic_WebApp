@@ -105,7 +105,7 @@ export const BL_STAGE_LABEL: Record<BlStage, string> = {
 export function printLabel(b: KlBl): string {
   if (b.blType === 'Seaway') return 'Seaway'
   if (b.blType === 'Surrender') return 'Surrendered'
-  if (b.blType === 'RFS') return 'Express release'
+  if (b.blType === 'RFS' || b.blType === 'Express') return 'Express release'
   if (b.blType === 'Original') return b.printMode === 'Scan' ? 'Original (scan)' : 'Original 3/3'
   return 'Draft'
 }
@@ -202,15 +202,6 @@ export function igmRows(bls: KlBl[]): Record<string, string>[] {
 }
 
 // ── BL release control and surrender tracker (2460) ─────────────────────────────────────────────────────────────────
-/**
- * What still holds an Original or telex release BL on this booking, from the server (2460 kl_bl_release_problem), or null when
- * it may go out. `missing` when 2460 is not run yet: the screen then holds nothing extra and the server keeps main's rule.
- */
-export async function loadBlReleaseProblem(bookingId: string): Promise<{ problem: string | null; missing: boolean; error: string | null }> {
-  const r = await klRpc('kl_bl_release_problem', { p_booking: bookingId })
-  return { problem: r.missing ? null : ((r.data as string | null) ?? null), missing: r.missing, error: r.error }
-}
-
 /**
  * What holds signing an Original or stamping a Surrender BL (2460 bl_sign_problem). Before 2460 runs, falls back to main's
  * release_blocked_reason, which is what the signing panel asked until now.

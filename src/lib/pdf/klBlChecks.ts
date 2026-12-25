@@ -68,7 +68,10 @@ export function boxProblems(boxes: BlBox[]): { complete: number; count: number; 
   return { complete: rows.filter((r) => r === null).length, count: boxes.length, twice: [...seen].filter(([, n]) => n > 1).map(([k]) => k), rows }
 }
 /** A number that looks mistyped. Said beside it, never a stop: a shipper's own box may not follow the rule. */
-export const boxNoWarning = (no: string): string | null => containerNoProblem(no)
+export const boxNoWarning = (no: string): string | null => {
+  const why = containerNoProblem(no), digit = why && /should be (\d)/.exec(why)
+  return digit ? `Last digit should be ${digit[1]}, check it` : why ? 'Four letters, then seven digits' : null
+}
 
 const BOX_RE = /^[A-Z]{4}[\s-]?\d{6}[\s-]?\d$/i
 const TYPE_RE = /^(20|40|45)\s*(?:FT|'|FEET)?\s*[A-Z]{0,8}$/i

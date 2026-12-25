@@ -905,6 +905,7 @@ export type ApprovalEntityType =
   | 'detention_waiver_early'
   | 'dnd_waiver'
   | 'do_release'
+  | 'bl_draft_to_real'
   | 'hazardous_cargo'
   | 'sanctions_check'
   | 'oog_cargo'

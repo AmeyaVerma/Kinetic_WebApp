@@ -1,4 +1,3 @@
-import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isMonochromeBl } from '../../lib/pdf/colourMode'
 import { PDFViewer, pdf } from '@react-pdf/renderer'
@@ -35,11 +34,7 @@ import {
   type ResolvedMasters,
 } from '../../lib/pdf/opDocSnapshot'
 import { buildBlSnapshot, isTranshipped, type CompanySettingsLite } from '../../lib/pdf/buildBlSnapshot'
-import { blLane, blNumberLaneProblem, portLocode, type PortRow } from '../../lib/pdf/klBlNumber'
-import { KL_SELF_DELIVERY_AGENT } from '../../lib/pdf/klBlCargo'
-import { KL_BACKSIDE } from '../../lib/pdf/templates/KlBlDocument'
-import { loadBlReleaseProblem } from '../../pages/kinetic/klRelease'
-import { consigneeBox, notifyBox } from '../../lib/pdf/blRoute'
+import { agentBoxText, downloadPdf as download, storeDocVersion } from '../../lib/pdf/docVersions'
 import {
   missingBlFields,
   formatBlNumber,
@@ -53,8 +48,6 @@ import { BlMasterLink } from './BlMasterLink'
 import { BlAmendments } from './BlAmendments'
 import { useDataStore } from '../../store/useDataStore'
 import { BlContainerSplit } from './BlContainerSplit'
-import { KlBlEditor } from './KlBlEditor'
-import { applyBlEdits, blEditDefaults, readBlEdits, type BlEdits } from '../../lib/pdf/klBlEdits'
 
 /**
  * The Documents tab: every document this booking can produce, in one place.
@@ -129,33 +122,9 @@ type BlRow = {
   carrier_booking_no: string | null
   master_bl_id: string | null
   use_container_sheet: boolean
-  /** bl_edits: the BL's own edited text (KlBlEditor). */
-  current_fields: Record<string, unknown> | null
 }
 
 const BL_TYPES: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'RFS']
-/** Kinetic's list (21 Dec, Siddharth: Seaway, Express and Draft beside Original and Surrender). */
-const KL_BL_TYPES: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'Express', 'RFS']
-
-/** The POD agent as it prints in the BL's Overseas Agent box: name, then the
-    first branch's address, in capitals. Read from the Agents master. */
-async function agentBoxText(agentId: string | null | undefined): Promise<string> {
-  if (!agentId) return ''
-  const { data } = await supabase
-    .from('agents')
-    .select('name, agent_branches(address_raw, city, country)')
-    .eq('id', agentId)
-    .maybeSingle()
-  if (!data) return ''
-  const a = data as unknown as {
-    name: string
-    agent_branches?: { address_raw: string | null; city: string | null; country: string | null }[]
-  }
-  const br = a.agent_branches?.[0]
-  const addr = br?.address_raw || [br?.city, br?.country].filter(Boolean).join(', ')
-  return [a.name, addr].filter(Boolean).join('\n').toUpperCase()
-}
-
 export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   booking: Booking
   /** Kinetic NVOCC (audit row 013): an export booking does not show the import-only cards (CAN, DO, Off loading letter), and the other way round */
@@ -192,19 +161,6 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   // Keyed by the BL it belongs to, so switching BLs never shows one BL's issued copy under another for a moment.
   const [issued, setIssued] = useState<{ blId: string; snap: BlSnapshot } | null>(null)
   const issuedSnapshot = issued && issued.blId === selectedBlId ? issued.snap : null
-  // 2460 (Siddharth 21 Dec): on Kinetic an Original or telex release BL is not issued until the freight and local charges are
-  // paid (or an Admin releases it with a reason). Asked of the server for the open BL while it is still a draft of a non-Draft
-  // type; the database refuses the issue the same way, so this only lets the screen say why first.
-  const [blHold, setBlHold] = useState<{ blId: string; problem: string | null } | null>(null)
-  const holdBlId = kinetic && dbId && bl && bl.bl_type !== 'Draft' && bl.status === 'Draft' ? bl.id : null
-  const holdKey = holdBlId ? holdBlId + ':' + (bl?.bl_type ?? '') : null
-  useEffect(() => {
-    if (!holdBlId || !dbId) return
-    let live = true
-    void loadBlReleaseProblem(dbId).then((r) => { if (live) setBlHold({ blId: holdBlId, problem: r.missing ? null : r.error ?? r.problem }) })
-    return () => { live = false }
-  }, [holdKey, holdBlId, dbId])
-  const releaseHeld = holdBlId && blHold?.blId === holdBlId ? blHold.problem : null
   // Signed URL for the BL backside artwork. The bucket is private; a narrow
   // policy lets this one file be read so the preview shows the same page
   // print appends.
@@ -239,15 +195,15 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       cancelled = true
     }
   }, [dbId])
-  // The Ports master: names by id for transhipment legs, and UN/LOCODEs for the Kinetic BL number (KL + POL + POD).
-  const [ports, setPorts] = useState<(PortRow & { id: string })[]>([])
+  // The Ports master: names by id for transhipment legs.
+  const [ports, setPorts] = useState<{ id: string; name: string }[]>([])
   useEffect(() => {
     let cancelled = false
     void supabase
       .from('sea_ports')
-      .select('id, name, code')
+      .select('id, name')
       .then(({ data }) => {
-        if (!cancelled) setPorts(((data as (PortRow & { id: string })[] | null) ?? []))
+        if (!cancelled) setPorts((data as { id: string; name: string }[] | null) ?? [])
       })
     return () => {
       cancelled = true
@@ -255,52 +211,6 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   }, [])
   const portNames = useMemo(() => Object.fromEntries(ports.map((p) => [p.id, p.name])), [ports])
 
-  /* Kinetic BLs print as Kinetic's own (Siddharth's BL KLSOHNSA000542): each party with its address from the Parties
-     master, and each container with the fleet's size-type ("20HD"). Read here, frozen into the snapshot on issue. */
-  const [klLookups, setKlLookups] = useState<{ partyAddresses: Record<string, string>; fleetTypes: Record<string, string> }>({
-    partyAddresses: {},
-    fleetTypes: {},
-  })
-  const partyNames = [booking.shipper, consigneeBox(booking), notifyBox(booking)].map((n) => (n ?? '').trim()).filter(Boolean).join('|')
-  const boxNos = [...(booking.containerDetails ?? []).map((d) => d.containerNo ?? ''), ...(booking.containerNos ?? [])]
-    .map((n) => n.trim().toUpperCase())
-    .filter(Boolean)
-    .join('|')
-  useEffect(() => {
-    if (!kinetic) return
-    let cancelled = false
-    void (async () => {
-      const names = partyNames ? partyNames.split('|') : []
-      const nos = boxNos ? [...new Set(boxNos.split('|'))] : []
-      const [pr, cr] = await Promise.all([
-        names.length
-          ? supabase.from('parties').select('legal_name, display_name, address_raw').or(
-              names.map((n) => 'legal_name.ilike.' + JSON.stringify(n) + ',display_name.ilike.' + JSON.stringify(n)).join(','),
-            )
-          : Promise.resolve({ data: [] }),
-        nos.length ? supabase.from('containers').select('container_no, size, container_type').in('container_no', nos) : Promise.resolve({ data: [] }),
-      ])
-      if (cancelled) return
-      const partyAddresses: Record<string, string> = {}
-      for (const r of (pr.data as { legal_name: string | null; display_name: string | null; address_raw: string | null }[] | null) ?? []) {
-        if (!r.address_raw) continue
-        for (const n of [r.legal_name, r.display_name]) if (n) partyAddresses[n.trim().toUpperCase()] ??= r.address_raw
-      }
-      const fleetTypes: Record<string, string> = {}
-      for (const r of (cr.data as { container_no: string; size: string | null; container_type: string | null }[] | null) ?? []) {
-        const size = (r.size ?? '').replace(/\D/g, '')
-        if (size && r.container_type) fleetTypes[r.container_no.toUpperCase()] = size + r.container_type.toUpperCase()
-      }
-      setKlLookups({ partyAddresses, fleetTypes })
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [kinetic, partyNames, boxNos])
-  // Goods delivered in India with no POD agent chosen: Kinetic itself is the delivery agent, as on its import BLs.
-  const podInIndia = (portLocode(booking.pod, ports) ?? '').startsWith('IN')
-  const blDeliveryAgent = kinetic && !booking.podAgentId && podInIndia ? KL_SELF_DELIVERY_AGENT : deliveryAgent
-  const klParam = kinetic ? klLookups : undefined
   const podAgentId = booking.podAgentId
   useEffect(() => {
     let cancelled = false
@@ -451,22 +361,6 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     [company, logoSrc],
   )
 
-  // Kinetic: the BL's own edits (parties, goods column, containers), laid over what the booking prints.
-  const blEdits = useMemo(() => (kinetic ? readBlEdits(bl?.current_fields) : {}), [kinetic, bl?.current_fields])
-  const saveBlEdits = async (next: BlEdits | null) => {
-    if (!bl) return
-    setError(null)
-    // Read the row afresh so nothing else kept in current_fields is lost.
-    const { data: row } = await supabase.from('bls').select('current_fields').eq('id', bl.id).maybeSingle()
-    const fields = { ...(((row as { current_fields?: Record<string, unknown> } | null)?.current_fields) ?? {}) }
-    if (next) fields.bl_edits = next
-    else delete fields.bl_edits
-    const { error: err } = await supabase.from('bls').update({ current_fields: fields }).eq('id', bl.id)
-    if (err) setError(err.message)
-    await load()
-  }
-
-  // What the BL prints from the booking alone, before its own edits.
   const blBase = useMemo(() => {
     if (!company) return null
     return buildBlSnapshot({
@@ -477,10 +371,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       printMode: bl?.print_mode ?? 'Original',
       useContainerSheet: bl?.use_container_sheet ?? false,
       issuedAt: bl?.issued_at ?? null,
-      deliveryAgent: blDeliveryAgent,
+      deliveryAgent,
       hsLines,
       portNames,
-      kinetic: klParam,
       // Scan Copy prints everything black and white, so it takes the
       // greyscale masthead; a colour logo on a mono page would be the one
       // thing that gave it away as not a photocopy.
@@ -489,10 +382,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       // Scan was left switched on from an earlier Original (spec F15).
       logoSrc: isMonochromeBl(bl?.bl_type, bl?.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
     })
-  }, [booking, company, bl, logoSrc, logoGreySrc, blDeliveryAgent, hsLines, portNames, klParam])
+  }, [booking, company, bl, logoSrc, logoGreySrc, deliveryAgent, hsLines, portNames])
   const blSnapshot = useMemo(
-    () => issuedSnapshot ?? (blBase ? applyBlEdits(blBase, blEdits) : null),
-    [issuedSnapshot, blBase, blEdits],
+    () => issuedSnapshot ?? blBase,
+    [issuedSnapshot, blBase],
   )
 
   const opSnapshot = useMemo(() => {
@@ -543,45 +436,26 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     if (!dbId) return
     setBusy(true)
     setError(null)
-    let blNumber: string
-    if (kinetic) {
-      // Kinetic (Siddharth, 21 Dec): KL + POL + POD + 6 digits, e.g. KLSOHNSA000000. The ports come from the booking and
-      // the Ports master; the database gives the running number (SQL 2450). A port without a code stops here: no guess.
-      const lane = blLane(booking, ports)
-      if ('problem' in lane) {
-        setError(lane.problem)
-        setBusy(false)
-        return
-      }
-      const { data: no, error: noErr } = await supabase.rpc('next_kl_bl_number', { p_pol: lane.pol, p_pod: lane.pod })
-      if (noErr || typeof no !== 'string') {
-        setError(noErr?.message ?? 'Could not get a BL number.')
-        setBusy(false)
-        return
-      }
-      blNumber = no
-    } else {
-      const { data: seq, error: seqErr } = await supabase.rpc('next_document_number', {
-        p_series: 'nvocc_bl',
-      })
-      if (seqErr) {
-        setError(seqErr.message)
-        setBusy(false)
-        return
-      }
-      // The series comes from company settings, not from a constant. It used
-      // to be the booking prefix, which made a BL number look exactly like a
-      // booking reference -- see formatBlNumber for what that produced.
-      const { data: series } = await supabase
-        .from('company_settings')
-        .select('bl_series')
-        .maybeSingle()
-      blNumber = formatBlNumber(
-        series?.bl_series || FALLBACK_BL_SERIES,
-        fyCodeFor(),
-        seq as number,
-      )
+    const { data: seq, error: seqErr } = await supabase.rpc('next_document_number', {
+      p_series: 'nvocc_bl',
+    })
+    if (seqErr) {
+      setError(seqErr.message)
+      setBusy(false)
+      return
     }
+    // The series comes from company settings, not from a constant. It used
+    // to be the booking prefix, which made a BL number look exactly like a
+    // booking reference -- see formatBlNumber for what that produced.
+    const { data: series } = await supabase
+      .from('company_settings')
+      .select('bl_series')
+      .maybeSingle()
+    const blNumber = formatBlNumber(
+      series?.bl_series || FALLBACK_BL_SERIES,
+      fyCodeFor(),
+      seq as number,
+    )
     // A new BL is ADDED, never an update of "the" BL -- a booking can carry
     // several (migration 0088). Each takes its own number from the BL series.
     const { data: created, error: upErr } = await supabase
@@ -630,35 +504,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   ) => {
     const last = versions.find((v) => v.doc_type === docType && (v.equipment_group ?? '') === group)
     const version = (last?.version ?? 0) + 1
-    const path = dbId + '/' + docType + '/' + version + '_' + fileName
-    const { error: upErr } = await supabase.storage
-      .from('generated-documents')
-      .upload(path, blob, { contentType: 'application/pdf', upsert: false })
-    if (upErr) throw new Error(upErr.message)
-
-    const { data: auth } = await supabase.auth.getUser()
-    const { error: insErr } = await supabase.from('document_versions').insert({
-      booking_id: dbId,
-      doc_type: docType,
-      equipment_group: group,
-      version,
-      snapshot: snapshot as Record<string, unknown>,
-      file_name: fileName,
-      storage_path: path,
-      generated_by: auth?.user?.id ?? null,
-    })
-    if (insErr) throw new Error(insErr.message)
-    return version
-  }
-
-  const download = (blob: Blob, fileName: string) => {
-    logExport('pdf', fileName)
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = fileName
-    a.click()
-    URL.revokeObjectURL(url)
+    return storeDocVersion({ bookingId: dbId!, docType, group, version, snapshot, fileName, blob })
   }
 
   const handleGenerateOp = async () => {
@@ -703,11 +549,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       useContainerSheet: bl.use_container_sheet,
       issuedAt: bl.issued_at,
       logoSrc: isMonochromeBl(bl.bl_type, bl.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
-      deliveryAgent: freshAgent ? await agentBoxText(freshAgent) : kinetic && podInIndia ? KL_SELF_DELIVERY_AGENT : '',
+      deliveryAgent: await agentBoxText(freshAgent),
       hsLines,
       portNames,
-      kinetic: klParam,
-      edits: kinetic ? readBlEdits(bl.current_fields) : null,
     })
     const fileName = (bl.bl_number ?? 'BL') + '_' + bl.bl_type.toUpperCase() + '_AMENDED.pdf'
     const blob = await pdf(<BlDocument snapshot={snapshot} backsideSrc={backsideSrc} />).toBlob()
@@ -746,11 +590,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
         printMode: bl.print_mode,
         useContainerSheet: bl.use_container_sheet,
         issuedAt,
-        deliveryAgent: blDeliveryAgent,
+        deliveryAgent,
         hsLines,
         portNames,
-        kinetic: klParam,
-        edits: blEdits,
         logoSrc: isMonochromeBl(bl.bl_type, bl.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
       })
       if (!snapshot.placeAndDateOfIssue.trim()) throw new Error('The place and date of issue came out empty. Nothing was issued.')
@@ -791,14 +633,11 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   const bookingMissing =
     bl && bl.bl_type !== 'Draft'
       ? [
-          // Kinetic delivering in India is its own delivery agent, so it needs no POD agent.
-          ...(booking.podAgentId || (kinetic && podInIndia) ? [] : ['POD agent (Parties tab)']),
+          ...(booking.podAgentId ? [] : ['POD agent (Parties tab)']),
           ...(booking.freightTerms ? [] : ['Freight terms, PREPAID or COLLECT (Product info tab)']),
         ]
       : []
   const blIssued = bl?.status === 'Issued'
-  // Kinetic: the number must still carry the booking's lane, and a transhipped booking must name where it tranships.
-  const laneProblem = kinetic && bl && !blIssued ? blNumberLaneProblem(bl.bl_number, booking, ports) : null
   const transhipMissing =
     bl && !blIssued && blSnapshot && isTranshipped(booking) && !blSnapshot.routeOrTransshipment.trim()
       ? ['Place of transhipment (add each vessel leg with its port in Shipment details)']
@@ -807,11 +646,6 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     ...(blSnapshot ? missingBlFields(blSnapshot) : []),
     ...bookingMissing,
     ...transhipMissing,
-    ...(laneProblem ? [laneProblem] : []),
-    // A Seaway or Express BL is delivered to a named consignee, so it cannot be made out TO ORDER.
-    ...(kinetic && (bl?.bl_type === 'Seaway' || bl?.bl_type === 'Express') && /^\s*TO\s+ORDER\b/i.test(blSnapshot?.consignee ?? '')
-      ? ['A named consignee (a ' + bl.bl_type + ' BL cannot be made out TO ORDER)']
-      : []),
   ]
   const opMissing = opSnapshot ? missingDocFields(opSnapshot) : []
   const houseCount = bls.filter((b) => b.role === 'House').length
@@ -823,10 +657,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="font-display text-lg">Documents</h2>
+        {/* Kinetic: the page above is already called Documents, and its BLs have their own screen (BlMakerPage) */}
+        {kinetic ? <h3 className="text-[15px] font-semibold text-text">Make a document</h3> : <h2 className="font-display text-lg">Documents</h2>}
         <p className="text-sm text-muted">
-          Generated from this booking. Every value comes from the booking or
-          its masters — to change what prints, change it on the booking.
+          {kinetic ? 'Made from what is on the booking. To change what prints, change it there.' : 'Generated from this booking. Every value comes from the booking or its masters — to change what prints, change it on the booking.'}
         </p>
       </div>
       {kycBlocked && kyc && (
@@ -834,7 +668,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {CARDS.filter((card) => !onlyOwnDirection || card.direction === 'Either' || card.direction === booking.direction).map((card) => {
+        {CARDS.filter((card) => !(kinetic && card.key === 'bl')).filter((card) => !onlyOwnDirection || card.direction === 'Either' || card.direction === booking.direction).map((card) => {
           const mismatch = card.direction !== 'Either' && card.direction !== booking.direction
 
           if (card.key === 'bl') {
@@ -973,7 +807,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                   )
                 }}
               >
-                {(kinetic ? KL_BL_TYPES : BL_TYPES).map((t) => (
+                {BL_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {BL_TYPE_LABEL[t]}
                   </option>
@@ -1009,23 +843,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           <MissingList items={blMissing} blocking />
 
-          {releaseHeld && (
-            <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200" data-testid="kl-bl-payment-hold">
-              <strong>Held for payment.</strong> {releaseHeld} The Release gate card above shows what is unpaid and lets you ask an Admin.
-            </p>
-          )}
-
-          {kinetic && blBase && (
-            <KlBlEditor
-              key={'KlBlEditor-' + bl.id}
-              defaults={blEditDefaults(blBase)}
-              edits={blEdits}
-              disabled={!canWrite || blIssued || bl.status === 'Released' || busy}
-              onSave={saveBlEdits}
-            />
-          )}
-
-          {printsBackside(bl.bl_type) && !backsideSrc && !kinetic && (
+          {printsBackside(bl.bl_type) && !backsideSrc && (
             <p className="rounded border border-line bg-surface-2 p-3 text-sm text-muted">
               No BL backside artwork uploaded, so this type cannot print a
               complete document. Add it under Master Data → Company settings.
@@ -1051,7 +869,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
                     <Document title={bl.bl_number + ' backside'}>
                       <BlBackside
                         scan={isMonochromeBl(bl.bl_type, bl.print_mode)}
-                        src={kinetic ? (isMonochromeBl(bl.bl_type, bl.print_mode) ? KL_BACKSIDE.grey : KL_BACKSIDE.colour) : backsideSrc}
+                        src={backsideSrc}
                       />
                     </Document>,
                   ).toBlob()
@@ -1075,8 +893,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             {!blIssued && (
               <Button
                 onClick={handleIssueBl}
-                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft' || kycBlocked || !!releaseHeld}
-                why={kycWhy ?? (releaseHeld ? 'Held for payment: ' + releaseHeld : undefined)}
+                disabled={!canWrite || busy || blMissing.length > 0 || bl.bl_type === 'Draft' || kycBlocked}
+                why={kycWhy}
                 title={
                   bl.bl_type === 'Draft'
                     ? 'Choose a type other than Draft to issue'
