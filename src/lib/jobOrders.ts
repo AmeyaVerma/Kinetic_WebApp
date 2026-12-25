@@ -8,7 +8,7 @@
  *  - Due 15 days before (Siddharth, 23 Dec; was 11) the ETA at POD (the booking's POD ETA, else its ETA), in India time. It shows from that day on, overdue after it.
  *  - Sent once the Lifecycle step "Job order sent to CFS" (imp_job_order) is ticked or skipped.
  */
-import { samePlace } from './rksPendency.ts'
+import { fpodDiffersFrom } from './fpod.ts'
 
 export const JOB_ORDER_LEAD_DAYS = 15
 
@@ -17,7 +17,8 @@ export const JOB_ORDER_STEP_CODE = 'imp_job_order'
 
 /**
  * Which bookings need a job order. 'cfs' = the FPOD is the POD (or no FPOD is set), so the box goes to a CFS at the port;
- * bookings moving on to an ICD are left out: Siddharth, 25 Dec (audit F76), an ICD booking needs no job order. The cards say so.
+ * bookings moving on to an ICD are left out: Siddharth, 25 Dec (audit F76), an ICD booking needs no job order. The cards say so, and
+ * the step is not on its Lifecycle (SQL 3430).
  */
 export const JOB_ORDER_ROUTE: 'cfs' | 'onward' = 'cfs'
 
@@ -53,9 +54,9 @@ export interface JobOrderDueRow extends JobOrderShip {
 const addDays = (day: string, n: number): string => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const between = (a: string, b: string): number => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86_400_000)
 
-/** True when the booking's boxes go to a CFS at the port (FPOD is the POD, or no FPOD). */
+/** True when the booking's boxes go to a CFS at the port (FPOD is the POD, or no FPOD). The same test takes the step off an ICD booking's Lifecycle (SQL 3430). */
 export const viaCfs = (s: Pick<JobOrderShip, 'pod' | 'fpod' | 'podPortId' | 'fpodPortId'>): boolean =>
-  samePlace(s.pod, s.fpod, s.podPortId, s.fpodPortId)
+  !fpodDiffersFrom(s.fpod, s.pod, s.fpodPortId, s.podPortId)
 
 /** Bookings that need a job order at all: live sea imports, not on hold, on the CFS route. */
 export const jobOrderChecked = (s: JobOrderShip): boolean =>

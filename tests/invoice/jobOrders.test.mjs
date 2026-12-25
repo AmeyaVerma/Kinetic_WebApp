@@ -24,6 +24,8 @@ assert.ok(viaCfs(ship())); assert.ok(viaCfs(ship({ fpod: '', fpodPortId: null })
 assert.ok(viaCfs(ship({ fpod: 'Jawaharlal Nehru (Nhava Sheva)', fpodPortId: 'p1' })))
 assert.ok(!viaCfs(ship({ fpod: 'ICD TUMB', fpodPortId: 'p2' })))
 assert.ok(!jobOrderChecked(ship({ fpod: 'ICD TUMB', fpodPortId: 'p2' })))
+// discharged at Mundra or Hazira with no onward place: a CFS booking like any other
+for (const pod of ['Mundra', 'Hazira Port/Surat']) assert.ok(viaCfs(ship({ pod, fpod: pod, podPortId: 'p3', fpodPortId: 'p3' })) && viaCfs(ship({ pod, fpod: '', fpodPortId: null })), pod)
 
 // sent, exports, air, cancelled, closed, on hold and ICD bookings are left out; Sea LCL stays
 r = jobOrdersToSend([ship(), ship({ id: 'b' }), ship({ id: 'c', type: 'Export' }), ship({ id: 'd', mode: 'Air' }), ship({ id: 'e', cancelled: true }),
