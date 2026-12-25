@@ -6,6 +6,7 @@ import { Button } from './Button'
 import { toast } from './Toast'
 import { openReportProblem, useReport } from './reportStore'
 import { supabase } from '../../lib/supabaseClient'
+import { useCompanyKind } from '../../lib/company'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 
 /* Final decisions (Settings 252): "Report a problem" on every page. It logs the page, a note and a screenshot for Ameya.
@@ -52,7 +53,9 @@ export function ReportProblemHost() {
   const [note, setNote] = useState('')
   const [shot, setShot] = useState<Blob | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  useEffect(() => { setReady(true); return () => setReady(false) }, [setReady])
+  // the button inside error messages is for RKS only (F195)
+  const offer = useCompanyKind() === 'rks'
+  useEffect(() => { setReady(offer); return () => setReady(false) }, [setReady, offer])
   useEffect(() => { if (given) setNote(given) }, [given])
   // the box closes for a moment while a picture is taken, so what is typed is kept until it is sent or cancelled
   const close = () => { useReport.setState({ open: false, note: '' }); setNote(''); setShot(null); setPreview(null) }
