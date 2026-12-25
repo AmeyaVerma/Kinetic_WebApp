@@ -64,6 +64,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
   const sugs = m?.suggestions ?? []
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [stopped, setStopped] = useState<{ text: string; ask: '' | 'anyone' | 'admin'; go: (reason: string) => Promise<void> } | null>(null) // SQL 3302: another payer; a reason passes it
+  const [stamping, setStamping] = useState(false) // Several: the rows just paid are being stamped
   const [removing, setRemoving] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [amounts, setAmounts] = useState<Record<string, string>>({})
@@ -218,7 +219,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
             </section>
           )}
 
-          {left > 0.005 && (
+          {(left > 0.005 || (stamping && mode === 'several')) && (
             <section>
               <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-text-muted">Match by hand</h4>
               {(
@@ -229,7 +230,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                   ))}
                 </div>
               )}
-              {mode === 'several' && <BankSeveral txnId={line.txn_id} isIn={isIn} isAdmin={isAdmin} currency={line.currency || 'INR'} left={left} preTick={preTick} onSaved={(t) => done(t)} />}
+              {mode === 'several' && <BankSeveral txnId={line.txn_id} isIn={isIn} isAdmin={isAdmin} currency={line.currency || 'INR'} left={left} preTick={preTick} onSaved={(t) => done(t)} onStamping={setStamping} />}
               {mode !== 'several' && <label className="relative flex items-center">
                 <Search size={14} className="pointer-events-none absolute left-2.5 text-text-muted" aria-hidden="true" />
                 <input type="search" className={`${input} w-full pl-8`} value={q} onChange={(e) => { setQ(e.target.value); setPick(null) }} data-testid="bank-match-search"

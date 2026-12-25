@@ -21,7 +21,8 @@ import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
 import { companyKindOf } from '../../lib/companyKind'
-import { payRpc } from '../../lib/payRpc'
+import { payRpc, stampPaid } from '../../lib/payRpc'
+import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
 import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
 import { PayReason } from './PayReason'
 import { ZohoPayButton } from './ZohoPayButton'
@@ -147,6 +148,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
   const live = useMemo(() => (rows ?? []).filter((r) => !r.voided_at), [rows])
   const balance = balanceOf(invoice.total, rows ?? [], credits)
+  const stamp = usePaidStamp(invoice.id) && !!rows && balance <= 0.005
   const settled = settledOf(rows ?? [])
   const tdsBefore = live.reduce((a, r) => a + Number(r.tds_amount || 0), 0)
   const taxable = Number(inv?.subtotal ?? 0)
@@ -278,6 +280,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       : await payRpc('record_receipt', { ...args, p_tds_cert: '' }, reason)
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error }); setAsk(who); return }
+    void stampPaid([invoice.id])
     setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setDupes(0)
     await Promise.all([load(), reloadCheck(), reloadLetter(), loadLines()])
     onChanged()
@@ -323,10 +326,11 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       <div className="absolute inset-0" onClick={onClose} />
       <aside className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
         <header className="flex items-start justify-between border-b border-line px-6 py-5 md:px-10 md:py-6">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-lg font-semibold text-heading">Paid: {invoice.ref}</h3>
             <p className="mt-1 text-[13px] text-muted">{invoice.party ?? ''}</p>
           </div>
+          {stamp && <PaidStamp className="ml-auto mr-4 mt-1" />}
           <button onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full sm:h-8 sm:w-8 text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
         </header>
 

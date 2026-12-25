@@ -40,6 +40,7 @@ import { fitWidth } from '../../lib/fitWidth'
 import { ReceiptsDialog } from './ReceiptsDialog'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { useRksTaxCheck, pendingLine, PAID_GREEN } from './RksPaidSidebar'
+import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
 import { MakeReceiptButton } from './MakeReceiptButton'
 import { ApprovalStrip } from './ApprovalStrip'
 import { CreditNoteDoLine } from './CreditNoteYes'
@@ -216,6 +217,7 @@ export function InvoiceEditor({
     setPfDue(b ? Number(b.balance) : null)
   }, [payFirst, row?.id])
   useEffect(() => { void loadPfDue() }, [loadPfDue])
+  const paidStamp = usePaidStamp(row?.id) && !(pfDue !== null && pfDue > 0.005) // a payment just recorded here settled it
   const unpaid = payFirst && (!row?.id || pfDue == null || pfDue > 0.005)
   // 1611 (Ameya 19 Dec): on RKS the Tax Invoice also needs the UTR, the payment advice and (when TDS was cut) the TDS declaration, unless
   // an Admin allowed it; the KYC (when the KYC block holds it) and any papers ticked in Settings > Documents must be in too. 1920 (Ameya
@@ -564,6 +566,7 @@ export function InvoiceEditor({
           <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">
             {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.erp_ref ?? row.invoice_no ?? '') : row.erp_ref ?? ''}` : isRks && docType === 'sales' ? 'New proforma' : `New ${TITLE[docType]}`}
             <span className={`rounded-badge px-2.5 py-0.5 text-[10px] font-bold ${chip[1]}`}>{chip[0]}</span>
+            {paidStamp && <PaidStamp className="-my-2 ml-1" />}
           </h2>
           {isRks && (ff?.id ?? row?.ff_shipment_id) && <InvoiceBookingLine ffId={(ff?.id ?? row?.ff_shipment_id) as string} />}
           {against && <p className="text-xs text-muted">Against invoice {against.erp_ref ?? against.invoice_no}{against.zoho_invoice_number ? ` · Zoho ${against.zoho_invoice_number}` : ''}</p>}

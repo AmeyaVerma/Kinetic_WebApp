@@ -1,0 +1,46 @@
+/* RKS "it is done" motions (doneMotion.tsx, 25 Dec). Each plays once, only transform and opacity move (and a tick draws itself). */
+
+/* the Paid stamp */
+.dm-stamp { --dm-green: #15803D; position: relative; display: inline-flex; flex: none; pointer-events: none; }
+.dark .dm-stamp { --dm-green: #4ADE80; }
+.dm-stamp > span { padding: 2px 12px 3px; border: 3px solid var(--dm-green); border-radius: 7px; color: var(--dm-green); background: var(--surface, #fff); font: 800 17px/22px 'Inter', 'Segoe UI', system-ui, sans-serif; letter-spacing: 0.04em; transform: rotate(-8deg); animation: dm-stamp 480ms cubic-bezier(0.5, 0, 0.3, 1) var(--dm-wait, 0ms) backwards; }
+.dm-stamp::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--dm-green); border-radius: 9px; opacity: 0; transform: rotate(-8deg); animation: dm-ring 460ms ease-out calc(var(--dm-wait, 0ms) + 300ms); }
+@keyframes dm-stamp { 0% { opacity: 0; transform: rotate(-2deg) scale(2) } 62% { opacity: 1; transform: rotate(-8deg) scale(0.93) } 100% { opacity: 1; transform: rotate(-8deg) scale(1) } }
+@keyframes dm-ring { from { opacity: 0.7; transform: rotate(-8deg) scale(1) } to { opacity: 0; transform: rotate(-8deg) scale(1.45) } }
+
+/* a step that was just done, and an approval circle that turned green */
+.dm-pop { animation: dm-pop 360ms cubic-bezier(0.3, 1.3, 0.5, 1) var(--dm-wait, 0ms) backwards; }
+@keyframes dm-pop { 0% { opacity: 0; transform: scale(0.4) } 60% { opacity: 1; transform: scale(1.22) } 100% { opacity: 1; transform: none } }
+.dm-draw path { stroke-dasharray: 1; stroke-dashoffset: 0; animation: dm-draw 420ms ease-out calc(var(--dm-wait, 0ms) + 140ms) backwards; }
+@keyframes dm-draw { from { stroke-dashoffset: 1 } }
+
+/* the three circles of an approved proforma join into one tick; --dm-x is each circle's way to the middle one */
+.dm-under { position: relative; display: inline-flex; }
+.dm-under::before { content: ''; position: absolute; inset: 0; border-radius: 9999px; border: 2px solid var(--border); animation: dm-out 1ms linear 460ms forwards; }
+.dm-join { display: inline-flex; animation: dm-join 240ms ease-in-out 500ms forwards; }
+.dm-name { animation: dm-out 160ms ease-out 440ms forwards; }
+.dm-one { position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; --dm-wait: 700ms; }
+@keyframes dm-join { 0% { opacity: 1; transform: none } 85% { opacity: 1 } 100% { opacity: 0; transform: translateX(var(--dm-x, 0px)) } }
+@keyframes dm-out { to { opacity: 0 } }
+
+/* a finished line slides out (three times the class: it has to win over the list's own rise); a row on its way passes over the others */
+.dm-leave.dm-leave.dm-leave.dm-leave { animation: dm-leave 220ms ease-in forwards; pointer-events: none; }
+@keyframes dm-leave { to { opacity: 0; transform: translateX(-32px) } }
+.dm-lead { position: relative; z-index: 2; background: var(--surface, #fff); }
+
+/* My work today, empty: the ship crosses once and stays at the other side */
+.dm-sea { --ss-0: #2457D6; --ss-1: #D9454F; --ss-2: #0E9F8E; --ss-hull: #14234F; --dm-water: #B4C8F5; position: relative; width: min(340px, 100%); height: 52px; margin: 0 auto; container-type: inline-size; overflow: hidden; }
+.dark .dm-sea { --ss-0: #6C95FF; --ss-1: #FF7A74; --ss-2: #3FCDBB; --ss-hull: #E6ECFF; --dm-water: #2A4690; }
+.dm-sea .ss-c0 { fill: var(--ss-0); } .dm-sea .ss-c1 { fill: var(--ss-1); } .dm-sea .ss-c2 { fill: var(--ss-2); } .dm-sea .ss-hull { fill: var(--ss-hull); }
+.dm-ship { position: absolute; right: 18px; bottom: 8px; width: 72px; animation: dm-sail 1400ms cubic-bezier(0.35, 0.1, 0.25, 1) backwards; }
+.dm-ship svg { display: block; width: 100%; }
+.dm-water { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: var(--dm-water);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14' viewBox='0 0 40 14'%3E%3Cpath d='M0 5 q10 -7 20 0 t20 0 V14 H0 Z'/%3E%3C/svg%3E") 0 0 / 40px 14px repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14' viewBox='0 0 40 14'%3E%3Cpath d='M0 5 q10 -7 20 0 t20 0 V14 H0 Z'/%3E%3C/svg%3E") 0 0 / 40px 14px repeat-x; }
+@keyframes dm-sail { 0% { opacity: 0; transform: translateX(calc(90px - 100cqw)) } 14% { opacity: 1 } 100% { opacity: 1; transform: none } }
+
+/* "7 days" in Arriving in the next 15 days: the pop the week strip's days had */
+html[data-tenant='rks'] .dm-day { display: inline-flex; animation: rk2-pop 320ms var(--rk2-ease, ease-out) calc(120ms + var(--dm-i, 0) * 40ms) backwards; }
+
+@media (prefers-reduced-motion: reduce) { :is(.dm-stamp, .dm-stamp > span, .dm-stamp::after, .dm-pop, .dm-draw path, .dm-ship), html[data-tenant='rks'] .dm-day { animation: none !important; } }
+html.reduce-motion :is(.dm-stamp, .dm-stamp > span, .dm-stamp::after, .dm-pop, .dm-draw path, .dm-ship, .dm-day) { animation: none !important; }
+@media print { .dm-stamp { display: none; } }

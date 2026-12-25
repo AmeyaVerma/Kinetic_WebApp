@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
-import { payRpc } from '../../lib/payRpc'
+import { payRpc, stampPaid } from '../../lib/payRpc'
 import { Button } from '../ui/Button'
 import { PayReason } from './PayReason'
 
@@ -96,6 +96,7 @@ export function InvoicePayments({ invoiceId, savedAt, onChanged }: { invoiceId: 
       res = { data: r.data, error: r.error ? { message: r.error } : null }
     }
     if (res.error) { setMsg({ ok: false, text: res.error.message }); return false }
+    if (!out) void stampPaid([invoiceId])
     const tds = Number((res.data as { tds?: number } | null)?.tds ?? 0)
     setMsg({ ok: true, text: out ? 'Refund linked.' : `Payment linked and recorded.${tds > 0 ? ` ${cash(tds, s.currency)} was taken as TDS.` : ''}` })
     setOpen(false); await read(); onChanged()

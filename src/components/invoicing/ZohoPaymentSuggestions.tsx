@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { stampPaid } from '../../lib/payRpc'
 import { Button } from '../ui/Button'
 import { fmtDate } from '../../lib/dates'
 
@@ -21,7 +22,7 @@ export function ZohoPaymentSuggestions({ invoiceId, onChanged }: { invoiceId: st
   const confirm = async (s: Sug) => {
     const { error } = await supabase.rpc('confirm_zoho_payment', { p_suggestion: s.id, p_reference: ref[s.id] ?? null, p_mode: 'Bank transfer' })
     setMsg(error ? error.message : 'Receipt recorded.')
-    if (!error) { await load(); await onChanged() }
+    if (!error) { void stampPaid([invoiceId]); await load(); await onChanged() }
   }
   const dismiss = async (s: Sug) => {
     const { error } = await supabase.rpc('dismiss_zoho_payment', { p_suggestion: s.id })
