@@ -48,6 +48,7 @@ const MnrPage = lazy(() => import('./pages/kinetic/MnrPage').then((m) => ({ defa
 const AgreementsPage = lazy(() => import('./pages/kinetic/AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
 const SettlementListPage = lazy(() => import('./pages/kinetic/SettlementPage').then((m) => ({ default: m.SettlementListPage })))
 const SettlementDetailPage = lazy(() => import('./pages/kinetic/SettlementPage').then((m) => ({ default: m.SettlementDetailPage })))
+const KlMnrBookingPage = lazy(() => import('./pages/mnr/KlMnrBookingPage').then((m) => ({ default: m.KlMnrBookingPage })))
 const MnrBookingPage = lazy(() => import('./pages/mnr/MnrBookingPage').then((m) => ({ default: m.MnrBookingPage })))
 const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPositionReportPage').then((m) => ({ default: m.ContainerPositionReportPage })))
 const CompanyReportPage = lazy(() => import('./pages/rks/CompanyReportPage').then((m) => ({ default: m.CompanyReportPage })))
@@ -401,6 +402,7 @@ export default function App() {
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
           <Route path="/mnr-tracking" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="tracking" /> : <Guard module="freight"><MnrHome /></Guard>} />
           {/* 18 Dec (Siddharth): a booking opened from MNR shows only its MNR dates and container info, styled like the booking page */}
+          {kind === 'kinetic' && <Route path="/mnr-tracking/nvocc/:id" element={<Guard module="nvocc"><KlMnrBookingPage /></Guard>} />}
           <Route path="/mnr-tracking/:id" element={<Guard module="freight"><MnrOneBooking /></Guard>} />
           <Route path="/mnr" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="repairs" /> : <Guard module="mnr"><MnrPage /></Guard>} />
           <Route

@@ -186,7 +186,7 @@ begin
   if p_to < p_from then raise exception 'The release day (%) is before the day it was held (%).', public._day(p_to), public._day(p_from) using errcode = 'check_violation'; end if;
   v_start := case when b.direction = 'Export' then public._kl_box_date(p_booking, p_container, v_no, 'gate_out') else coalesce(public._kl_box_date(p_booking, p_container, v_no, 'discharge'), public._kl_box_date(p_booking, p_container, v_no, 'port_in')) end;
   if p_from < v_start then raise exception 'Customs cannot have held % on %: it was % on %.', v_no, public._day(p_from), case when b.direction = 'Export' then 'picked up' else 'discharged' end, public._day(v_start) using errcode = 'check_violation'; end if;
-  if p_certificate is not null and not (jsonb_typeof(p_certificate) = 'object' and p_certificate ->> 'path' like b.tenant_id::text || '/%') then raise exception 'The certificate file is not in this company''s folder.' using errcode = '42501'; end if;
+  if p_certificate is not null and not (jsonb_typeof(p_certificate) = 'object' and p_certificate ->> 'path' like p_booking::text || '/customs/%') then raise exception 'The certificate file is not in this booking''s folder.' using errcode = '42501'; end if;
   if exists (select 1 from public.kl_customs_holds o where o.booking_id = p_booking and o.container_id = p_container and o.id is distinct from p_id and o.status in ('open', 'waiting', 'approved') and daterange(o.held_from, coalesce(o.held_to, 'infinity'::date), '[]') && daterange(p_from, coalesce(p_to, 'infinity'::date), '[]')) then
     raise exception 'These days are already in another Customs hold of %.', v_no using errcode = 'check_violation'; end if;
   v_me := coalesce((select p.name from public.profiles p where p.id = auth.uid()), 'Staff');

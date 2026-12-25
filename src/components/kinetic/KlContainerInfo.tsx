@@ -18,7 +18,9 @@ import { ContainerNoCell } from '../booking/ContainerNoCell'
 import { BkCard } from '../rks-booking/ui'
 import { klRpc, type KlBookingBox } from '../../pages/kinetic/klBookings'
 import { KlContainersCroTab, boxState } from './KlContainersCroTab'
-import { KlBoxDatesGrid } from './KlLifecycle'
+import { KlBoxWork, useKlBooking } from './KlBoxWork'
+import { useKlLc } from './KlLifecycle'
+import { klBoxNos } from './klLifecycleSteps'
 import { useKlBookingFacts } from './useKlBookingFacts'
 import { isoContainerProblem } from './klBookingRules'
 
@@ -197,10 +199,21 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
         </div>
       </BkCard>
 
-      <BkCard title={`Container dates${booking.direction ? ` (${booking.direction})` : ''}`}>
-        <p className="bk-caption mb-3">The same dates as the Lifecycle's container steps and MNR tracking. Set one box in its cell, or every box or the boxes picked with the bar.</p>
-        <KlBoxDatesGrid booking={booking} allocated={allocated} canEdit={!locked} />
-      </BkCard>
+      <BoxDates booking={booking} allocated={allocated} locked={locked} />
     </div>
   )
+}
+
+/** The container dates, free days and Customs holds, the same panel as on MNR. A number typed on the booking that is not in its allocated list is dated here too. */
+function BoxDates({ booking, allocated, locked }: { booking: Booking; allocated: string[]; locked: boolean }) {
+  const { b, loading, error } = useKlBooking(booking.dbId)
+  const lc = useKlLc(booking.dbId)
+  const extra = useMemo(() => {
+    const known = new Set(b?.boxes.map((r) => r.no) ?? [])
+    return klBoxNos(booking, allocated).filter((no) => !known.has(no)).map((no) => ({ no, size: null, d: Object.fromEntries(lc.marks.filter((m) => m.containerNo === no && m.completedAt).map((m) => [m.key, (m.completedAt as string).slice(0, 10)])) }))
+  }, [b, booking, allocated, lc.marks])
+  if (!booking.dbId) return <BkCard title="Container dates"><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
+  if (error) return <p className="bk-note bk-note-danger" role="alert">{error}</p>
+  if (loading || !b) return <BkCard title="Container dates"><p className="bk-muted text-[13px]">{loading ? 'Loading…' : 'The container dates could not be read.'}</p></BkCard>
+  return <KlBoxWork b={b} extra={extra} locked={locked} />
 }

@@ -466,7 +466,7 @@ function ContainersStep({ form, set, msds, setMsds }: { form: NvForm; set: SetFn
           <Field label="Free days at destination *">
             <input className="bk-input" inputMode="numeric" value={form.freeDaysDest} onChange={(e) => set('freeDaysDest', e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
           </Field>
-          <p className="bk-caption sm:col-span-2">Default {FREE_DAYS_DEFAULT.origin} / {FREE_DAYS_DEFAULT.dest}, change if agreed otherwise.</p>
+          <p className="bk-caption sm:col-span-2">Default {FREE_DAYS_DEFAULT.origin} / {FREE_DAYS_DEFAULT.dest}, change if agreed otherwise. They count as confirmed only once somebody has checked them on Container info.</p>
           <Field label="Empty container yard" pending={form.emptyYard.pending} note="Can be added later. Needed before the CRO goes out.">
             <MasterPicker master="empty_yard" value={form.emptyYard.name} onPick={(p) => set('emptyYard', pick(p))} onClear={() => set('emptyYard', NO_PICK)} placeholder="Search or add a yard" />
           </Field>

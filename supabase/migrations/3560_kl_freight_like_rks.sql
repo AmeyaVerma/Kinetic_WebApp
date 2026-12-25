@@ -64,6 +64,7 @@ select '346b813c-572d-487a-ba55-e800f04753fd'::uuid, x.u::uuid, x.l from (values
 -- ---------- who may change what (F37, F41): Chitra and Dhananjay hold the date tick at Kinetic already; Dhananjay gets the container and repair ticks as on RKS
 select pg_temp.swap(3560, 'public.can_set_container_dates()', 'public.is_rks_tenant(public.auth_tenant_id())', 'public.box_rights_rule(public.auth_tenant_id())');
 select pg_temp.swap(3560, 'public.container_return_dates(uuid,jsonb)', 'public.is_rks_tenant(public.auth_tenant_id())', 'public.box_rights_rule(public.auth_tenant_id())', 2);
+select pg_temp.swap(3560, 'public.rks_mnr_repairs(uuid)', 'public.is_rks_tenant(v_ten)', 'public.box_rights_rule(v_ten)');
 select pg_temp.swap(3560, 'public.guard_container_remove()', 'public.is_rks_tenant(old.tenant_id)', 'public.box_rights_rule(old.tenant_id)');
 insert into public.access_grants (tenant_id, user_id, key, granted_by)
 select '346b813c-572d-487a-ba55-e800f04753fd'::uuid, '8b16fab2-7df4-442e-adf7-4275c75bc2cd'::uuid, k, '3560: Siddharth, same people as RKS' from unnest(array['rb.container.use', 'rb.container.repairs.use']) k

@@ -11,6 +11,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { FieldPill, TextInput, Select } from '../components/ui/Field'
 import { DocumentsTab } from '../components/booking/DocumentsTab'
 import { CutoffFlag } from '../components/booking/CutoffFlag'
+import { KlStageLine } from '../components/kinetic/KlStageLine'
 import { KlCutoffStrip } from '../components/kinetic/KlCutoffStrip'
 import { VgmPanel } from '../components/booking/VgmPanel'
 import { RollCargoPanel } from '../components/booking/RollCargoPanel'
@@ -533,6 +534,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
       <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${booking.id}:${tab}`}>
         {tab === 'overview' && (
           <div className="space-y-4">
+            {booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
             <Card className="p-5"><BookingOverviewTab booking={booking} /></Card>
             <KlAgentsDepotCard booking={booking} onEdit={() => setTab('shipment')} />
           </div>

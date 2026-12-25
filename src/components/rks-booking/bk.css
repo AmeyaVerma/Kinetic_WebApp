@@ -181,10 +181,10 @@ button.bk-step-open:disabled { cursor: not-allowed; opacity: .5; }
 /* RKS MNR (24 Dec). The glass theme frames every field in the page; a filter's select already stands inside a frame with its name, and the dates of the
    container table read as plain text until pointed at (mockup 7). The class is repeated to outweigh the theme's own rule. */
 html[data-tenant='rks'] .mnr-sel.mnr-sel.mnr-sel.mnr-sel.mnr-sel.mnr-sel { border: 0 !important; background-color: transparent !important; box-shadow: none !important; border-radius: 0 !important; min-height: 0; }
-html[data-tenant='rks'] .cd-tight :is(.cd-date, .cd-no).cd-quiet.cd-quiet.cd-quiet.cd-quiet.cd-quiet { border-color: transparent !important; background-color: transparent !important; box-shadow: none !important; }
-html[data-tenant='rks'] .cd-tight :is(.cd-date, .cd-no).cd-quiet.cd-quiet.cd-quiet.cd-quiet.cd-quiet:hover:not(:disabled) { border-color: var(--bk-border) !important; }
-html[data-tenant='rks'] .cd-tight :is(.cd-date, .cd-no).cd-quiet.cd-quiet.cd-quiet.cd-quiet.cd-quiet:focus { border-color: var(--bk-accent) !important; background-color: var(--bk-surface) !important; box-shadow: 0 0 0 1px var(--bk-accent) !important; }
-html[data-tenant='rks'] .cd-tight .cd-date::placeholder { color: var(--bk-muted); }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .cd-tight :is(.cd-date, .cd-no).cd-quiet.cd-quiet.cd-quiet.cd-quiet.cd-quiet { border-color: transparent !important; background-color: transparent !important; box-shadow: none !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .cd-tight :is(.cd-date, .cd-no).cd-quiet.cd-quiet.cd-quiet.cd-quiet.cd-quiet:hover:not(:disabled) { border-color: var(--bk-border) !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .cd-tight :is(.cd-date, .cd-no).cd-quiet.cd-quiet.cd-quiet.cd-quiet.cd-quiet:focus { border-color: var(--bk-accent) !important; background-color: var(--bk-surface) !important; box-shadow: 0 0 0 1px var(--bk-accent) !important; }
+html:is([data-tenant='rks'], [data-tenant='kinetic']) .cd-tight .cd-date::placeholder { color: var(--bk-muted); }
 .cd-tight .cd-date-wrap { width: 7.6rem; }
 .cd-tight .cd-date-wrap .cd-date { width: 100%; }
 .cd-tight .cd-date-wrap button { opacity: 0; }
