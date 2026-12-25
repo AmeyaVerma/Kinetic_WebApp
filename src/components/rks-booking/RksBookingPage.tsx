@@ -302,8 +302,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
           {tab === 'lifecycle' && (
             <div className="space-y-4">
-              {/* the ship across the 8 phases moved here from the top of the page (mockup 5) */}
-              {rks && f.workflowStatus !== 'Cancelled' && <BkCard><PhaseVoyage shipment={f} steps={steps} fallback={<HeaderShip shipment={f} />} /></BkCard>}
+              {/* the 8 phases; the ship itself sails at the top of the page */}
+              {rks && f.workflowStatus !== 'Cancelled' && <BkCard><PhaseVoyage bare shipment={f} steps={steps} fallback={null} /></BkCard>}
               <LifecycleView shipment={f} />
             </div>
           )}

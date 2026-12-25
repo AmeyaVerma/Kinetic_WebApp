@@ -38,6 +38,8 @@ export interface LifecycleVesselLineProps {
   /** RKS booking page (PhaseVoyage): the ship moves by phase, but the words and the % give the booking's real step count. */
   countText?: string
   pctOverride?: number
+  /** RKS booking page top (25 Dec): only the water, the ports and the ship; the seven stops under it say the rest. */
+  bare?: boolean
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -84,6 +86,7 @@ export function LifecycleVesselLine({
   vehicle = 'ship',
   countText,
   pctOverride,
+  bare = false,
 }: LifecycleVesselLineProps) {
   const storeReduce = useUiStore((s) => s.reduceMotion)
   const storeCelebrate = useUiStore((s) => s.celebrationsEnabled)
@@ -245,7 +248,7 @@ export function LifecycleVesselLine({
 
   return (
     <div ref={stageRef} className="relative select-none">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1" role="status" aria-live="polite">
+      {!bare && <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1" role="status" aria-live="polite">
         <div className="min-w-0">
           <p className="text-xs font-medium text-heading sm:text-[13px]">
             {stepsDone === 0 ? (
@@ -304,9 +307,9 @@ export function LifecycleVesselLine({
           </p>
         </div>
         <span className="rounded-btn border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-heading">{pctOverride ?? pct}%</span>
-      </div>
+      </div>}
 
-      {(originLabel || destinationLabel) && (
+      {!bare && (originLabel || destinationLabel) && (
         <div className="mt-1.5 flex items-center justify-between gap-3 font-mono text-[11px] font-semibold uppercase tracking-wide text-muted">
           <span className="min-w-0 max-w-[48%] truncate">{originLabel || 'Origin'}</span>
           <span className="min-w-0 max-w-[48%] truncate text-right">{destinationLabel || 'Destination'}</span>

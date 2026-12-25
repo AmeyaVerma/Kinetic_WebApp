@@ -60,6 +60,12 @@ export function stopsOf(g: Glance, quiet = false): Stop[] {
   return list
 }
 
+/** Where the ship stands on the water above the stops, 0 to 1: on its way to the first stop that is not done; at the far port once all are done. */
+export function shipAt(list: Stop[]): number {
+  const i = list.findIndex((x) => x.state !== 'done')
+  return !list.length ? 0 : i < 0 ? 1 : i / list.length
+}
+
 /** What each lifecycle step asks for, as a button of two to four words, and the tab it is done on. */
 const STEP_BUTTON: Record<string, [string, TabName]> = {
   imp_request: ['Enter booking request date', 'lifecycle'], exp_request: ['Enter booking request date', 'lifecycle'], exp_enquiry: ['Tick enquiry', 'lifecycle'], exp_quote: ['Tick quote shared', 'lifecycle'],

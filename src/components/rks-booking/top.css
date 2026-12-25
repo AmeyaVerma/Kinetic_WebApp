@@ -7,6 +7,10 @@
 /* the thin line that joins the stops: behind us in green, ahead in grey */
 .bkt-stop + .bkt-stop::before { content: ''; position: absolute; top: 10px; right: calc(50% + 15px); left: calc(-50% + 15px); height: 2px; border-radius: 2px; background: var(--bk-row); }
 .bkt-stop.is-done + .bkt-stop.is-done::before { background: color-mix(in srgb, var(--bk-success) 45%, transparent); }
+/* with the ship, the water is the line that joins the stops */
+.bkt-sea { margin-top: 4px; }
+.bkt-stops.has-ship { margin-top: 2px; }
+.bkt-stops.has-ship .bkt-stop + .bkt-stop::before { display: none; }
 /* top: an empty dot sits as high as one with a mark, so all names stand on one line */
 .bkt-dot { display: inline-grid; vertical-align: top; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 800; }
 .is-done .bkt-dot { background: var(--bk-success); }

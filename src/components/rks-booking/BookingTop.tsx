@@ -1,10 +1,11 @@
+import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import './top.css'
 import { useState, type ReactNode } from 'react'
 import { Check, ChevronLeft } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
 import { bookingStatus, containersLabel } from '../../lib/rksBookingStatus'
 import { holdLine, retiredMark } from '../../lib/holdReasons'
-import { mainAction, stopsOf, type Glance, type May, type TabName } from '../../lib/bookingGlance'
+import { mainAction, shipAt, stopsOf, type Glance, type May, type TabName } from '../../lib/bookingGlance'
 import { useAccess, useFreightRights } from '../../lib/access'
 import { bookingLocked } from '../../lib/bookingLock'
 import { AtRiskBadge } from '../list/InlineCells'
@@ -81,19 +82,22 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
       {extra}
       {notes}
       {!f.bookingType && <p className="bk-note bk-note-warn mt-3">Choose Import or Export first (Edit, then Shipment). The steps start after that.</p>}
-      {f.bookingType && g !== null && <Stops glance={g} quiet={!!f.onHold || cancelled} />}
+      {f.bookingType && g !== null && <Stops glance={g} quiet={!!f.onHold || cancelled} ship={{ air: f.mode === 'Air', hold: !!f.onHold, cancelled, reason: f.holdReason ?? null }} />}
     </header>
   )
 }
 
 /** undefined: still loading (the same height is kept, so nothing jumps). */
-export function Stops({ glance, quiet }: { glance: Glance | undefined; quiet?: boolean }) {
-  if (!glance) return <div className="bkt-stops" aria-hidden="true"><Skel h={64} /></div>
+export function Stops({ glance, quiet, ship }: { glance: Glance | undefined; quiet?: boolean; ship?: { air: boolean; hold: boolean; cancelled: boolean; reason: string | null } }) {
+  if (!glance) return <div className="bkt-stops" aria-hidden="true"><Skel h={ship ? 122 : 64} /></div>
   const list = stopsOf(glance, quiet)
   const said = list.filter((s) => s.state === 'alert' || s.state === 'now')
   return (
     <>
-      <ol className="bkt-stops keep-grid" aria-label="Where this shipment is" data-testid="booking-stops">
+      {/* the ship on the water (Ameya, 21 Dec; Siddharth, 25 Dec: "put it back"): it stands on its way to the next stop, and sails on when a stop is done */}
+      {ship && <div className="bkt-sea" data-testid="booking-ship"><LifecycleVesselLine bare compact stepsDone={Math.round(shipAt(list) * 1000)} totalSteps={1000} mode={ship.air ? 'air' : 'sea'}
+        status={ship.cancelled ? 'cancelled' : ship.hold ? 'hold' : 'normal'} holdReason={ship.reason} currentStepName={list.filter((x) => x.state === 'done').at(-1)?.label ?? null} /></div>}
+      <ol className={`bkt-stops keep-grid ${ship ? 'has-ship' : ''}`} aria-label="Where this shipment is" data-testid="booking-stops">
         {list.map((s) => (
           <li key={s.key} className={`bkt-stop is-${s.state}`} title={[s.label, s.sub].filter(Boolean).join(': ')} aria-current={s.state === 'now' ? 'step' : undefined}>
             <span className="bkt-dot" aria-hidden="true">{s.state === 'done' ? <Check size={13} strokeWidth={3.2} /> : s.state === 'alert' ? '!' : null}</span>

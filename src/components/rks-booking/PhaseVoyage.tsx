@@ -44,7 +44,7 @@ export function voyageFraction(rows: PhaseRow[]): number {
  * its own name, a fill bar and its count, so the old 5-stop strip and the separate step count are no longer needed.
  * Bookings whose steps carry no phase (Kinetic's lists) get the ship alone, as before.
  */
-export function PhaseVoyage({ shipment: f, steps, fallback }: { shipment: FfShipment; steps: BookingSteps; fallback: ReactNode }) {
+export function PhaseVoyage({ shipment: f, steps, fallback, bare = false }: { shipment: FfShipment; steps: BookingSteps; fallback: ReactNode; /** the ship is already at the top of the page: only the phases */ bare?: boolean }) {
   const type = f.bookingType === 'Export' ? 'Export' : f.bookingType === 'Import' ? 'Import' : null
   if (!type || !steps.ready) return <>{fallback}</>
   const rows = phaseRows(steps, type)
@@ -60,7 +60,7 @@ export function PhaseVoyage({ shipment: f, steps, fallback }: { shipment: FfShip
   })
   return (
     <div data-testid="phase-voyage">
-      <LifecycleVesselLine
+      {!bare && <LifecycleVesselLine
         stepsDone={Math.round(frac * scale)} totalSteps={scale}
         mode={f.mode === 'Air' ? 'air' : 'sea'} status={status}
         originLabel={f.portOfLoading || f.origin} destinationLabel={f.destination}
@@ -69,7 +69,7 @@ export function PhaseVoyage({ shipment: f, steps, fallback }: { shipment: FfShip
         holdReason={f.holdReason} cancelledReason={f.cancelledReason} overdueDays={overdueDays} nameLateStep hideNextAction
         countText={curIdx >= 0 ? `Phase ${curIdx + 1} of ${rows.length}` : `${steps.done} of ${steps.total} steps done`}
         pctOverride={steps.total ? Math.round((steps.done / steps.total) * 100) : 0}
-      />
+      />}
       <ol className="mt-2 grid gap-1 px-[16px]" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))` }} aria-label="Lifecycle phases">
         {rows.map((r, i) => {
           const done = r.total > 0 && r.done >= r.total
