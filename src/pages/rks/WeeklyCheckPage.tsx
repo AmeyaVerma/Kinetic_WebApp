@@ -139,7 +139,7 @@ function Rule({ g, rep, onFine }: { g: CheckGroup; rep: CheckReport; onFine: (r:
           {(all ? g.rows : g.rows.slice(0, SHOW)).map((r) => {
             const age = ageText(r, rep)
             return (
-              <li key={r.id} className="flex items-center justify-between gap-3 py-1.5">
+              <li key={r.id} className="keep-grid grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1.5">
                 <div className="min-w-0 text-fs-body text-text-2">
                   {r.link ? <Link to={r.link} className="mr-2 inline-block py-0.5 font-semibold text-link hover:underline max-sm:py-1.5">{r.ref}</Link> : <span className="mr-2 font-semibold text-text">{r.ref}</span>}
                   <span className="break-words">{r.what}</span>

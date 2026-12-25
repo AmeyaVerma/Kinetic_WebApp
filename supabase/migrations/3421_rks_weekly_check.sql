@@ -101,11 +101,11 @@ begin
     from jsonb_to_recordset(coalesce(f, '[]')) x(rule text, item_key text, mark text, item uuid, ref text, what text, should text, link text, failed text) join public.rks_check_rules q on q.code = x.rule
     left join lateral (select min(p.first_seen) first_seen from public.rks_check_rows p where p.report_id = v_prev and p.item_key = x.item_key and p.state <> 'fixed' and not q.one_week) o on true
    where x.failed is null and not exists (select 1 from public.rks_check_fine n where n.tenant_id = p_tenant and n.for_user = v_user and n.undone_at is null and n.item_key = x.item_key and n.mark = x.mark);
-  -- last week's open rows: gone from the facts = corrected; a check that could not run says nothing, so its rows stay open
+  -- last week's open rows: gone from the facts = corrected; a check that could not run says nothing, so its rows stay open; one that was switched off is not called corrected
   insert into public.rks_check_rows (report_id, tenant_id, for_user, state, rule, grp, dept, who, title, fix, sort, item_key, mark, item, ref, what, link, first_seen)
   select v_id, p_tenant, v_user, case when b.bad then 'open' else 'fixed' end, p.rule, p.grp, p.dept, p.who, p.title, p.fix, p.sort, p.item_key, p.mark, p.item, p.ref, p.what, p.link, p.first_seen
     from public.rks_check_rows p cross join lateral (select exists (select 1 from jsonb_array_elements(coalesce(f, '[]')) e where e ->> 'rule' = p.rule and e ->> 'failed' is not null) bad) b
-   where p.report_id = v_prev and p.state = 'open' and not exists (select 1 from public.rks_check_rules q where q.code = p.rule and q.one_week) and not exists (select 1 from jsonb_array_elements(coalesce(f, '[]')) e where e ->> 'item_key' = p.item_key);
+   where p.report_id = v_prev and p.state = 'open' and not exists (select 1 from public.rks_check_rules q where q.code = p.rule and (q.one_week or not q.active or not p_kind = any (q.reports))) and not exists (select 1 from jsonb_array_elements(coalesce(f, '[]')) e where e ->> 'item_key' = p.item_key);
 
   select count(*) filter (where grp = 'correct'), count(*) filter (where grp = 'missing') into v_c, v_m from public.rks_check_rows where report_id = v_id and state = 'open';
   select string_agg(distinct q.title, ', ') into v_bad from jsonb_array_elements(coalesce(f, '[]')) e join public.rks_check_rules q on q.code = e ->> 'rule' where e ->> 'failed' is not null;

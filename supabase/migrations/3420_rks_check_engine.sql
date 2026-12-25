@@ -97,7 +97,7 @@ language sql stable security definer set search_path to 'public' as $$
      and coalesce(s.hold_reason, '') !~* '^(cancelled by customer|number free to reuse)'
   union all
   -- missing: a few days after sailing, so a normal delay is not listed
-  select 'bl_number', b.id, '', b.ref, array_to_string(array_remove(array[case when nullif(btrim(b.mbl_no), '') is null then 'MBL' end, case when nullif(btrim(b.hbl_no), '') is null then 'HBL' end], null), ' and ') || ' number is blank, sailed ' || public._day(b.sailed_on),
+  select 'bl_number', b.id, '', b.ref, array_to_string(array_remove(array[case when nullif(btrim(b.mbl_no), '') is null then 'MBL' end, case when nullif(btrim(b.hbl_no), '') is null then 'HBL' end], null), ' and ') || case when nullif(btrim(b.mbl_no), '') is null and nullif(btrim(b.hbl_no), '') is null then ' numbers are' else ' number is' end || ' blank, sailed ' || public._day(b.sailed_on),
          null, '/freight/' || b.id || '?tab=shipment', '' from b where b.sailed_on <= p_day - 4 and (nullif(btrim(b.mbl_no), '') is null or nullif(btrim(b.hbl_no), '') is null)
   union all
   select 'eta_blank', b.id, '', b.ref, 'No ETA, sailed ' || public._day(b.sailed_on), null, '/freight/' || b.id || '?tab=shipment', '' from b where b.sailed_on < p_day and b.eta is null
@@ -114,7 +114,7 @@ returns table(rule text, item uuid, sub text, ref text, what text, should text, 
 language sql stable security definer set search_path to 'public' as $$
   with b as materialized (select * from public._rks_chk_open(p_tenant, p_day)),
   c as materialized (select x.*, b.ref bref, b.btype, upper(btrim(x.container_no)) no from public.ff_containers x join b on b.id = x.ff_shipment_id)
-  select 'box_number', c.ff_shipment_id, c.no, c.bref, 'Container ' || c.no || ' is not a valid number (check digit)', null, '/freight/' || c.ff_shipment_id || '?tab=containers', '' from c where c.no <> '' and not public.iso6346_valid(c.no)
+  select 'box_number', c.ff_shipment_id, c.no, c.bref, 'Container ' || c.no || ' is not a valid number: a letter or figure in it is mistyped', null, '/freight/' || c.ff_shipment_id || '?tab=containers', '' from c where c.no <> '' and not public.iso6346_valid(c.no)
   union all
   select 'box_twice', c.ff_shipment_id, c.no, c.bref, 'Container ' || c.no || ' is also on ' || string_agg(distinct o.bref, ', '), null, '/freight/' || c.ff_shipment_id || '?tab=containers', ''
     from c join c o on o.no = c.no and o.ff_shipment_id <> c.ff_shipment_id where c.no <> '' group by c.ff_shipment_id, c.no, c.bref
@@ -160,14 +160,16 @@ language sql stable security definer set search_path to 'public' as $$
     -- total less received less credit notes, worked out here: 3351 puts credit notes inside _invoice_balance, so taking them off that again would count them twice
     select i.ff_shipment_id fid, string_agg(i.no, ', ' order by i.no) nos, count(*) n from i join b on b.id = i.ff_shipment_id
      where i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void')
-       and ((i.doc_kind = 'Proforma' and i.made_in_erp) or (i.doc_kind = 'Tax Invoice' and coalesce(i.grand_total, i.total_inr, 0) - public._invoice_settled(i.id) + least(public._note_adjust(i.id), 0) > 0.005)) group by 1),
+       and coalesce(i.status, '') <> 'Paid' and (i.doc_kind = 'Tax Invoice' or (i.doc_kind = 'Proforma' and i.made_in_erp))
+       and coalesce(i.grand_total, i.total_inr, 0) - public._invoice_settled(i.id) + least(public._note_adjust(i.id), 0) > 0.005 group by 1),
   bank as materialized (select t.*, public._bank_txn_left(p_tenant, t.txn_id) lft from public.zoho_bank_txns t cross join st where t.tenant_id = p_tenant and t.removed_at is null and t.direction = 'in' and t.date >= st.bank_from - 7),
-  twin as materialized (select a.txn_id, a.payee, a.amount, a.currency, a.date d1, x.date d2 from bank a join bank x on x.account_id = a.account_id and x.amount = a.amount and x.txn_id <> a.txn_id and x.date between a.date and a.date + 5
+  twin as materialized (select a.txn_id, x.txn_id txn2, a.payee, a.amount, a.currency, a.date d1, x.date d2 from bank a join bank x on x.account_id = a.account_id and x.amount = a.amount and x.txn_id <> a.txn_id and x.date between a.date and a.date + 5
      and left(upper(regexp_replace(coalesce(x.description, ''), '\s', '', 'g')), 30) = left(upper(regexp_replace(coalesce(a.description, ''), '\s', '', 'g')), 30) and coalesce(a.description, '') ~ '[0-9]{3}' and (x.date > a.date or x.txn_id > a.txn_id)),
   arrived as (select b.* from b where b.btype = 'Import' and coalesce(b.arrived_on, b.eta) <= p_day - 4),
   lined as (select b.id, public._rks_line_invoice_missing(b.id) miss from arrived b where coalesce(b.arrived_on, b.eta) <= p_day - 7 and exists (select 1 from i where i.ff_shipment_id = b.id and i.doc_kind = 'Tax Invoice' and i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft')))
+  -- up to one rupee is a round-off (3302), not a fault
   select 'paid_open_zoho', i.id, '', i.no, public._rks_chk_money(z.balance, z.currency) || case when z.balance >= z.total then ', the whole invoice,' else '' end || ' is open in Zoho', null, i.lnk, ''
-    from i join z on z.balance >= 1 and lower(z.status) <> 'paid' and (z.zoho_id = i.zoho_invoice_id or (i.zoho_invoice_id is null and upper(btrim(z.number)) = upper(btrim(i.no))))
+    from i join z on z.balance > 1 and lower(z.status) <> 'paid' and (z.zoho_id = i.zoho_invoice_id or (i.zoho_invoice_id is null and upper(btrim(z.number)) = upper(btrim(i.no))))
    where i.deleted_at is null and i.doc_kind in ('Tax Invoice', 'Debit Note') and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft')
      and (i.status = 'Paid' or (public._invoice_balance(i.id) <= 0.005 and exists (select 1 from public.invoice_receipts r where r.invoice_id = i.id and r.voided_at is null)))
   union all
@@ -198,10 +200,15 @@ language sql stable security definer set search_path to 'public' as $$
   union all
   select 'bank_not_tied', null, t.txn_id, coalesce(nullif(t.payee, ''), 'Bank line'), case when t.lft < t.amount then public._rks_chk_money(t.lft, t.currency) || ' of ' else '' end || public._rks_chk_money(t.amount, t.currency) || ' received on ' || public._day(t.date) || ' is not matched to an invoice'
          || coalesce('. Typed by hand from it: ' || (select string_agg(r.doc_no, ', ' order by r.doc_no) from public._bank_line_receipts(p_tenant, t.txn_id) r where r.by_hand), ''), null, '/finance/bank', t.lft::text
-    from bank t cross join st where t.date >= st.bank_from and t.date <= p_day - 2 and t.lft >= 1 and not exists (select 1 from twin w where w.d2 = t.date and w.amount = t.amount and w.txn_id <> t.txn_id)
+    from bank t cross join st where t.date >= st.bank_from and t.date <= p_day - 2 and t.lft >= 1 and not exists (select 1 from twin w where w.txn2 = t.txn_id)
   union all
   select 'proforma_not_sent', i.id, '', i.no, coalesce(i.party_name || ', ', '') || public._rks_chk_money(coalesce(i.grand_total, i.total_inr), i.currency) || ', made ' || public._day(public.rks_ist_date(i.created_at)) || ', not sent', null, i.lnk, ''
     from i where i.deleted_at is null and i.made_in_erp and i.doc_kind = 'Proforma' and i.status = 'Draft' and public.rks_ist_date(i.created_at) <= p_day - 3 and not exists (select 1 from public.rks_invoice_approvals a where a.invoice_id = i.id)
+  union all
+  -- the tax invoice is made once the proforma is paid
+  select 'tax_invoice_due', i.id, '', i.no, coalesce(i.party_name || ', ', '') || public._rks_chk_money(coalesce(i.grand_total, i.total_inr), i.currency) || ', paid on ' || public._day(x.d), null, i.lnk, ''
+    from i join lateral (select max(r.received_on) d, max(public.rks_ist_date(r.created_at)) typed from public.invoice_receipts r where r.invoice_id = i.id and r.voided_at is null) x on x.typed <= p_day - 3
+   where i.deleted_at is null and i.made_in_erp and i.doc_kind = 'Proforma' and coalesce(i.status, '') not in ('Cancelled', 'Void') and coalesce(i.grand_total, i.total_inr, 0) - public._invoice_settled(i.id) <= 0.005
   union all
   select 'no_zoho_item', i.id, x.n, i.no, '"' || x.n || '" cannot go to Zoho', null, i.lnk, ''
     from i join lateral (select distinct btrim(l.particulars) n from public.invoice_lines l where l.invoice_id = i.id and nullif(btrim(l.particulars), '') is not null
@@ -244,7 +251,7 @@ returns table(rule text, item uuid, sub text, ref text, what text, should text, 
 language sql stable security definer set search_path to 'public' as $$
   with b as materialized (select party_id, count(*) n, string_agg(ref, ', ' order by ref) refs from public._rks_chk_open(p_tenant, p_day) where party_id is not null group by 1),
   p as materialized (select x.*, coalesce(nullif(btrim(x.display_name), ''), x.legal_name) nm, '/customers/' || x.id lnk from public.parties x where x.tenant_id = p_tenant and x.merged_into is null and not coalesce(x.is_test, false) and coalesce(x.status, 'Active') = 'Active')
-  select 'gstin_wrong', p.id, '', p.nm, 'GSTIN ' || p.gstin || ' is wrong: its check digit does not fit', null, p.lnk, p.gstin from p where nullif(btrim(p.gstin), '') is not null and not public._gstin_ok(upper(btrim(p.gstin)))
+  select 'gstin_wrong', p.id, '', p.nm, 'GSTIN ' || p.gstin || ' is not a valid number: a letter or figure in it is mistyped', null, p.lnk, p.gstin from p where nullif(btrim(p.gstin), '') is not null and not public._gstin_ok(upper(btrim(p.gstin)))
   union all
   select 'gst_treatment', p.id, '', p.nm, 'Has GSTIN ' || p.gstin || ', but is saved as not registered for GST', null, p.lnk, p.gstin from p where nullif(btrim(p.gstin), '') is not null and p.gst_treatment = 'business_none'
   union all
@@ -253,7 +260,7 @@ language sql stable security definer set search_path to 'public' as $$
     from p join b on b.party_id = p.id where (nullif(btrim(p.gstin), '') is null and p.gst_none_confirmed_at is null) or coalesce(nullif(btrim(p.address_line), ''), nullif(btrim(p.address_raw), '')) is null
   union all
   -- papers count as soon as staff upload them; an Admin's exemption counts too
-  select 'kyc', p.id, '', p.nm, case when g.missing = '{}' then 'Papers missing' else array_to_string(g.missing, ', ') end, null, p.lnk, '' from p join b on b.party_id = p.id cross join lateral public.party_kyc_gate_row(p.id) g where g.status in ('Partial', 'None') and g.override_id is null
+  select 'kyc', p.id, '', p.nm, case when g.missing = '{}' then 'Papers missing' when g.missing = array['Firm type not set'] then 'Firm type not set' else 'Missing: ' || array_to_string(g.missing, ', ') end, null, p.lnk, '' from p join b on b.party_id = p.id cross join lateral public.party_kyc_gate_row(p.id) g where g.status in ('Partial', 'None') and g.override_id is null
 $$;
 
 -- The list of checks. The order is the order on the page and in the PDF: money first.
@@ -264,7 +271,7 @@ insert into public.rks_check_rules (sort, code, grp, dept, who, title, fix, sour
   (40, 'bank_twice', 'correct', 'Accounts', 'Sudarshan', 'The same bank receipt twice', 'Check the bank statement, and remove the extra one in Zoho.', 'public._rks_chk_accounts'),
   (50, 'do_released_block', 'correct', 'Bookings', 'Chitra', 'DO released, but an invoice is missing or unpaid', 'Collect the payment, or an admin records why it was released.', 'public._rks_chk_bookings'),
   (60, 'do_not_marked', 'correct', 'Bookings', 'Chitra', 'Containers are out, DO not marked released', 'Tick "DO release to CHA" on the Lifecycle with the real date.', 'public._rks_chk_bookings'),
-  (70, 'paid_step', 'correct', 'Accounts', 'Sudarshan', 'Payment received is ticked, money is still due', 'Untick Payment received until every invoice is paid.', 'public._rks_chk_accounts'),
+  (70, 'paid_step', 'correct', 'Accounts', 'Sudarshan', 'Payment received is ticked, money is still due', 'Untick Payment received until every invoice is paid. If a proforma is not needed, delete it.', 'public._rks_chk_accounts'),
   (80, 'gstin_wrong', 'correct', 'Customers', 'Chitra', 'Wrong GSTIN', 'Copy the GSTIN from the certificate again.', 'public._rks_chk_customers'),
   (90, 'gst_treatment', 'correct', 'Customers', 'Sudarshan', 'GST registration does not match the GSTIN', 'Change the customer to registered for GST.', 'public._rks_chk_customers'),
   (100, 'invoice_date_order', 'correct', 'Accounts', 'Sudarshan', 'Tax invoice dated before the number ahead of it', 'Check the date. If it is right, press This is fine.', 'public._rks_chk_accounts'),
@@ -279,6 +286,7 @@ insert into public.rks_check_rules (sort, code, grp, dept, who, title, fix, sour
   (190, 'hold_undecided', 'correct', 'Bookings', 'Chitra', 'On hold, and nobody has decided', 'Pick "Cancelled by customer" or "Number free to reuse", or take it off hold.', 'public._rks_chk_bookings'),
   (200, 'sales_invoice', 'missing', 'Accounts', 'Sudarshan', 'Arrived, customer not invoiced', 'Make the proforma.', 'public._rks_chk_accounts'),
   (210, 'proforma_not_sent', 'missing', 'Accounts', 'Sudarshan', 'Proforma never sent for approval', 'Send it for approval, or delete it.', 'public._rks_chk_accounts'),
+  (215, 'tax_invoice_due', 'missing', 'Accounts', 'Sudarshan', 'Paid, but no tax invoice', 'Make the tax invoice from the proforma.', 'public._rks_chk_accounts'),
   (220, 'bank_not_tied', 'missing', 'Accounts', 'Sudarshan', 'Money received, not matched', 'Match it to its invoices in the bank feed.', 'public._rks_chk_accounts'),
   (230, 'not_in_zoho', 'missing', 'Accounts', 'Sudarshan', 'Not in Zoho', 'Press Link to Zoho.', 'public._rks_chk_accounts'),
   (240, 'not_in_erp', 'missing', 'Accounts', 'Sudarshan', 'In Zoho, not in the ERP', 'Make it here with the same number, or void it in Zoho.', 'public._rks_chk_accounts'),
