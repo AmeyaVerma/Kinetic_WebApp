@@ -195,3 +195,8 @@ html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) .r
   box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.45) !important;
 }
 html[data-tenant='rks'].dark .rks-topnav-wrap.is-stuck::before { background: rgba(10, 18, 40, 0.78) !important; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) !important; }
+/* 25 Dec: with Delivery orders on the row, a 1280 wide laptop needs the search box and the links a little tighter, or the last menu item slides under it (RKS) */
+@media (min-width: 1280px) and (max-width: 1359.98px) {
+  html[data-tenant='rks'] .rks-topnav .rks-search { max-width: 8rem !important; min-width: 6.5rem !important; }
+  html[data-tenant='rks'] .rks-topnav .rks-nav-link { padding-left: 8px !important; padding-right: 8px !important; }
+}
