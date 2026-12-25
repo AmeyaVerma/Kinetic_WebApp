@@ -42,6 +42,7 @@ language sql stable security definer set search_path to 'public' as $function$
     select q.booking_id, count(*)::int n, count(*) filter (where q.d ? 'gate_out')::int n_out, min(q.d ->> 'gate_out') d_out, count(*) filter (where q.d ? 'gate_in')::int n_in, max(q.d ->> 'gate_in') d_in,
            count(*) filter (where q.d ? 'vessel_sailed')::int n_sail, min(q.d ->> 'vessel_sailed') d_sail,
            count(*) filter (where q.d ?| array['vessel_arrived', 'discharge', 'port_in', 'port_out', 'cfs_in'])::int n_arr, min(least(q.d ->> 'vessel_arrived', q.d ->> 'discharge', q.d ->> 'port_in', q.d ->> 'port_out', q.d ->> 'cfs_in')) d_arr,
+           count(*) filter (where q.d ?| array['discharge', 'port_in'] and not q.back)::int n_dis,
            count(*) filter (where q.d ?| array['delivery', 'cfs_out'])::int n_del, min(least(q.d ->> 'delivery', q.d ->> 'cfs_out')) d_del, count(*) filter (where q.back)::int n_back, max(q.back_on)::text d_back
       from bx q group by 1),
   m as (select z.booking_id, jsonb_object_agg(z.key, public.kl_local_date(z.completed_at)) j from public.booking_milestones z join b on b.id = z.booking_id where z.completed_at is not null group by 1),
@@ -69,7 +70,8 @@ language sql stable security definer set search_path to 'public' as $function$
             from (values (0, 'Booked', true, null::date, null::int, false), (1, 'Empty picked up', g.s1, g.d_out::date, g.n_out, true), (2, 'Gated in', g.s2, g.d_in::date, g.n_in, true), (3, 'Sailed', g.s3, g.d3, g.n_sail, true),
               (4, 'BL released', g.s4, coalesce((g.mj ->> 'lc_hbl_released')::date, (g.mj ->> 'lc_hbl_surrendered')::date), null, false), (5, 'Arrived', g.s5, g.d5, g.n_arr, true), (6, 'Delivered', g.s6, g.d_del::date, g.n_del, true), (7, 'Empty back', g.s7, g.d_back::date, g.n_back, true)) v(i, name, done, d, n, per_box)),
          g.nb,
-         case when g.cancelled or g.closed or g.held or g.no >= 5 then null
+         case when g.cancelled or g.closed or g.held or g.no > 5 or g.no = 5 and (g.direction <> 'Import' or g.nb = 0 or g.n_dis + g.n_back >= g.nb) then null
+              when g.no = 5 then 'It arrived' || coalesce(' on ' || public._day(g.d5), '') || '. Enter the Discharged date of every container: the free days start from it.'
               when g.no < 3 and public.kl_local_date(g.etd) < (select d from t) then 'The ship was due to sail on ' || public._day(public.kl_local_date(g.etd)) || '. Did it sail? Enter the Sailed date.'
               when g.no in (3, 4) and public.kl_local_date(g.eta) < (select d from t) then 'The ship was due on ' || public._day(public.kl_local_date(g.eta)) || '. Has it arrived? Enter the Discharged date.' end,
          g.closed, g.held

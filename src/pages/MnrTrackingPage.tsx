@@ -13,6 +13,7 @@ import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrP
 import { DoCell, useMnrDo } from '../components/rks-booking/mnrDo'
 import { Modal } from '../components/ui/Modal'
 import { shownNo } from '../lib/containerSlots'
+import { UrgentCounts } from '../components/kinetic/UrgentCounts'
 import { useInTab } from '../components/ui/inTab'
 import { EmptyOffloadHome, useDoReleased } from '../components/ops/EmptyOffload'
 import { emptyOffload } from '../lib/emptyOffload'
@@ -202,13 +203,15 @@ export function MnrTrackingPage() {
             </div>
           </header>
           {/* F172 (Siddharth, 24 Dec): only the urgent counts above the list; the route and the job orders open from one line, closed at first */}
-          {(tab === 'All' || tab === 'Import') && <HeroFigures testId="mnr-urgent" items={URGENT.map(([key, label]) => ({ label, value: boxes === null ? undefined : impChip[key], onClick: () => pickImport({ filter: key }) }))} />}
-          {(tab === 'All' || tab === 'Import') && (
+          {(tab === 'All' || tab === 'Import') && inTab && <UrgentCounts testId="mnr-urgent" active={tab === 'Import' ? filter : null} onPick={(key) => pickImport({ filter: key })}
+            items={URGENT.map(([key, label]) => ({ id: key, label, n: boxes === null ? undefined : impChip[key], hot: key === 'over' || key === 'notset' }))} />}
+          {(tab === 'All' || tab === 'Import') && !inTab && <HeroFigures testId="mnr-urgent" items={URGENT.map(([key, label]) => ({ label, value: boxes === null ? undefined : impChip[key], onClick: () => pickImport({ filter: key }) }))} />}
+          {(tab === 'All' || tab === 'Import') && !inTab && (
             <button type="button" className="inline-flex min-h-[40px] items-center gap-2 text-[13px] font-semibold text-white/90 hover:text-white" aria-expanded={routeOpen} onClick={() => setRouteOpen(!routeOpen)} data-testid="mnr-route-toggle">
               <ChevronDown size={16} aria-hidden="true" className={`transition-transform ${routeOpen ? 'rotate-180' : ''}`} />Where the containers are{jobOrders?.rows.length ? ` · ${jobOrders.rows.length} job order${jobOrders.rows.length === 1 ? '' : 's'} to send` : ''}
             </button>
           )}
-          {routeOpen && (tab === 'All' || tab === 'Import') && (
+          {routeOpen && !inTab && (tab === 'All' || tab === 'Import') && (
             <HeroRoute title="Import containers, where they are" note="Bookings at each stop; click to filter" testId="mnr-route"
               aside={jobOrders === null ? undefined : <JobOrdersHero data={jobOrders} />}
               stops={[

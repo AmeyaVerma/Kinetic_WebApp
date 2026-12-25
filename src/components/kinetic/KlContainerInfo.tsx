@@ -20,6 +20,7 @@ import { klRpc, type KlBookingBox } from '../../pages/kinetic/klBookings'
 import { KlContainersCroTab, boxState } from './KlContainersCroTab'
 import { KlBoxWork, useKlBooking } from './KlBoxWork'
 import { useKlLc } from './KlLifecycle'
+import { boxSteps } from '../../lib/klBoxes'
 import { klBoxNos } from './klLifecycleSteps'
 import { useKlBookingFacts } from './useKlBookingFacts'
 import { isoContainerProblem } from './klBookingRules'
@@ -119,6 +120,12 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   }
   const takeOff = async (b: KlBookingBox) => { const e = await klRpc('kl_unallocate_box', { p_booking_container: b.id }); if (e) window.alert(e); facts.reload() }
 
+  // the furthest date the team typed says where the container is; the Fleet page's own state only when nothing is typed
+  const lc = useKlLc(booking.dbId)
+  const typedState = (no: string) => {
+    const s = boxSteps(booking.direction, booking.vesselLegs?.length ?? 1).filter((x) => lc.marks.some((m) => m.key === x.key && m.containerNo === no && m.completedAt)).at(-1)
+    return s ? { label: s.label, tone: s.seq >= 12 ? 'delivered' as const : s.seq >= 8 ? 'arrived' as const : 'transit' as const } : null
+  }
   const text = (v: string | null | undefined) => (v && v.trim() ? v : <span className="bk-muted">—</span>)
   const qty = facts.qty || count
 
@@ -153,7 +160,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                 </thead>
                 <tbody>
                   {rows.map((r) => {
-                    const st = r.box ? boxState(r.box) : null
+                    const st = r.box ? typedState(r.no) ?? boxState(r.box) : null
                     const bad = r.no ? isoContainerProblem(r.no) : null
                     return (
                       <tr key={`${r.idx}-${r.no}`}>

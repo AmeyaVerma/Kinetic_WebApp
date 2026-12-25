@@ -5,8 +5,9 @@ import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
 import { readGateList, type GateLine, type GateState } from '../../lib/containerDates'
 import {
-  asGateBoxes, asGateCol, boxSteps, klBookings, klDateProblem, klLeftText, klTone, readKlBoxes, shownSteps, type BoxStep, type KlBooking, type KlBoxRow, type WorkBox,
+  asGateBoxes, asGateCol, boxSteps, klBookings, klDateProblem, klLeftText, klTone, shownSteps, type BoxStep, type KlBooking, type KlBoxRow, type WorkBox,
 } from '../../lib/klBoxes'
+import { readKlBoxes } from '../../lib/klBoxesRead'
 import type { MnrBox, Tone } from '../../lib/rksMnr'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { Button } from '../ui/Button'
@@ -146,8 +147,8 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
               <thead><tr>
                 <th scope="col" className="cd-first"><span className="flex items-center gap-3">{canEdit && <input type="checkbox" className={TICK} aria-label="Tick every container that is not back" checked={open.length > 0 && open.every((x) => ticked.has(x.no))}
                   onChange={(e) => { setAsk(false); setTicked(e.target.checked ? new Set(open.map((x) => x.no)) : new Set()) }} />}Container</span></th>
-                {cols.map((c) => { const done = boxes.filter((x) => x.d[c.key]).length; return <th scope="col" key={c.key}>{c.label}<span className={`mt-0.5 block text-[12px] font-normal normal-case tracking-normal tabular-nums ${done === n ? 'text-success' : 'text-text-muted'}`}>{done} of {n}</span></th> })}
                 <th scope="col">{b.imp ? 'Last free day' : 'Gate in by'}</th>
+                {cols.map((c) => { const done = boxes.filter((x) => x.d[c.key]).length; return <th scope="col" key={c.key}>{c.label}<span className={`mt-0.5 block text-[12px] font-normal normal-case tracking-normal tabular-nums ${done === n ? 'text-success' : 'text-text-muted'}`}>{done} of {n}</span></th> })}
               </tr></thead>
               <tbody>{boxes.map((x) => {
                 const r = x.row, h = r?.customs
@@ -166,10 +167,10 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
                         </div>
                       </div>
                     </th>
+                    <td>{r ? <LastDays r={r} /> : null}</td>
                     {cols.map((c) => <td key={c.key}>{canEdit
                       ? <DateInput aria-label={`${c.label}, ${x.no}`} value={x.d[c.key] ?? ''} max={today} disabled={busy} className="cd-date-wrap" inputClassName="cd-date cd-quiet" placeholder="—" onChange={(v) => void save(c, [{ no: x.no, d: v || null, old: x.d[c.key] ?? null }])} />
                       : <span className={`tabular-nums ${x.d[c.key] ? 'text-text' : 'text-text-muted'}`}>{bkDate(x.d[c.key], true) || '—'}</span>}</td>)}
-                    <td>{r ? <LastDays r={r} /> : null}</td>
                   </tr>
                 )
               })}</tbody>

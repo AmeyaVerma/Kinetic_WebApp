@@ -68,8 +68,8 @@ export function KlCloseList({ only }: { only?: Set<string> }) {
               <Link className="font-semibold text-accent hover:underline" to={r.kind === 'NVOCC' ? `/mnr-tracking/nvocc/${r.booking_id}` : `/freight/${r.booking_id}`}>{r.booking_ref}</Link>
               <span className="ml-2 text-text">{r.customer}</span><span className="ml-2 text-text-muted">{r.containers} container{r.containers === 1 ? '' : 's'}{r.last_back ? `, last one back ${bkDate(r.last_back, true)}` : ''}</span>
               {r.would_close ? <span className="block text-[12.5px] font-medium text-success">Finished, nothing is open</span> : <>
-                {r.blockers.map((x) => <span key={x} className="block text-[12.5px] text-danger">Cannot close: {x}</span>)}
-                {r.waits.map((x) => <span key={x} className="block text-[12.5px] text-text-muted">Still open: {x}</span>)}</>}
+                {r.blockers.length > 0 && <span className="block text-[12.5px] text-danger">Cannot close: {r.blockers.join('; ')}</span>}
+                {r.waits.length > 0 && <span className="block text-[12.5px] text-text-muted">Still open: {r.waits.join('; ')}</span>}</>}
             </span>
           </li>
         ))}

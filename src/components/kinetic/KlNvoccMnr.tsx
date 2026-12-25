@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronDown, Download, X } from 'lucide-react'
-import { KL_FILTERS, klBookings, klLeftText, klMatches, readKlBoxes, type KlBooking, type KlBoxRow } from '../../lib/klBoxes'
+import { KL_FILTERS, klBookings, klLeftText, klMatches, type KlBooking, type KlBoxRow } from '../../lib/klBoxes'
 import type { Tone } from '../../lib/rksMnr'
+import { readKlBoxes } from '../../lib/klBoxesRead'
 import { useBackState } from '../../lib/backState'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
@@ -11,6 +12,7 @@ import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { Bk, bkDate, todayIst } from '../rks-booking/ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../rks-booking/mnrUi'
 import { KlPill } from './KlBoxWork'
+import { UrgentCounts } from './UrgentCounts'
 import { KlCloseList } from './KlCloseList'
 import { useBoxesChanged } from './klBoxesChanged'
 
@@ -62,18 +64,8 @@ export function KlNvoccMnr() {
   if (err) return <p className="bk-note bk-note-danger" role="alert">{err}</p>
   return (
     <Bk className="space-y-4">
-      <section aria-label="What needs somebody today" className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="kl-mnr-urgent">
-        {KL_FILTERS.filter((x) => x.urgent).map((x) => {
-          const n = rows === null ? undefined : counts[x.id], hot = !!n && (x.id === 'over' || x.id === 'check')
-          return (
-            <button key={x.id} type="button" aria-pressed={filter === x.id} onClick={() => setFilter(filter === x.id ? 'all' : x.id)}
-              className={`rounded-card border bg-surface px-4 py-3 text-left shadow-card hover:border-accent/60 ${filter === x.id ? 'border-accent ring-1 ring-accent' : 'border-border'}`}>
-              <span className={`block text-[24px] font-bold leading-tight tabular-nums ${hot ? 'text-danger' : 'text-text'}`}>{n ?? '–'}</span>
-              <span className="block text-[12.5px] text-text-2">{x.label}</span>
-            </button>
-          )
-        })}
-      </section>
+      <UrgentCounts testId="kl-mnr-urgent" active={filter} onPick={(id) => setFilter(filter === id ? 'all' : id)}
+        items={KL_FILTERS.filter((x) => x.urgent).map((x) => ({ id: x.id, label: x.label, n: rows === null ? undefined : counts[x.id], hot: x.id === 'over' || x.id === 'check' }))} />
       <MnrPanel testId="kl-mnr" top={<>
         <div className="flex flex-wrap items-center gap-2">
           <MnrSearch className="min-w-[14rem] flex-1 md:max-w-md" placeholder="Booking, container, customer, HBL or MBL" value={q} onChange={setQ} />
@@ -120,7 +112,9 @@ function Row({ b, onOpen }: { b: KlBooking; onOpen: () => void }) {
       <td><div className="flex items-start gap-2"><span aria-hidden="true" className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${DOT[b.notChecked && b.tone !== 'red' ? 'amber' : b.tone]}`} />
         <div className="min-w-0"><Link to={`/mnr-tracking/nvocc/${b.id}`} className="font-semibold text-accent hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center" onClick={(e) => e.stopPropagation()}>{b.ref}</Link>
           <span className="ml-2 rounded-full bg-surface-head px-2 py-px text-[12px] font-medium text-text-2">{h.direction}</span>{h.held && <span className="ml-1.5 text-[12px] font-semibold text-warning">On hold</span>}
-          <span className="block text-[12px] text-text-muted">{b.route}</span></div></div></td>
+          <span className="block text-[12px] text-text-muted">{b.route}</span>
+          {/* a phone shows this column first: what is urgent stands in it */}
+          <span className="block space-y-1 md:hidden"><span className="block text-[12px] text-text">{h.customer}</span>{w && <KlPill tone={b.tone}>{klLeftText(w.left)}</KlPill>} {b.notChecked && <KlPill tone="amber">Free days {h.free_days ? 'not checked' : 'not set'}</KlPill>}{notes[0] && <span className="block text-[12px] text-warning">{notes[0]}</span>}</span></div></div></td>
       <td><span className="block font-medium text-text">{h.customer || '—'}</span><span className="block text-[12px] text-text-muted">{h.vessel ?? 'No vessel'}</span></td>
       <td>{b.sizes || <span className="text-text-muted">None yet</span>}{b.back > 0 && <span className="block text-[12px] text-text-muted">{b.back} of {b.boxes.length} back</span>}</td>
       <td><span className="block text-text">{h.stage}</span>{notes.slice(0, 2).map((t) => <span key={t} className="block max-w-[17rem] text-[12px] text-warning">{t}</span>)}</td>

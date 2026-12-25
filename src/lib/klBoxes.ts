@@ -1,4 +1,3 @@
-import { supabase } from './supabaseClient'
 import type { DateCol } from './containerDates'
 import type { MnrBox, Tone } from './rksMnr'
 
@@ -17,11 +16,6 @@ export interface KlBoxRow {
   container_id: string | null; no: string | null; size: string | null; seal: string | null; d: Record<string, string>; back: boolean; back_on: string | null; old_erp: boolean
   start: string | null; stop: string | null; used: number | null; box_free: number | null; waived: number | null; last_day: string | null; left: number | null; over: number | null
   line_last_day: string | null; line_left: number | null; customs: KlHold | null; slip: boolean
-}
-
-export const readKlBoxes = async (bookingId?: string): Promise<{ rows: KlBoxRow[] | null; error: string | null }> => {
-  const { data, error } = await supabase.rpc('kl_mnr_boxes', bookingId ? { p_booking: bookingId } : {})
-  return error ? { rows: null, error: error.message } : { rows: (data as KlBoxRow[] | null) ?? [], error: null }
 }
 
 /** A container's steps in the order it moves; the same list and order as the database check (_kl_box_steps, SQL 3562). Equal numbers may come in either order. */
