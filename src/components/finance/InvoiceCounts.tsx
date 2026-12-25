@@ -52,7 +52,7 @@ export type CountTile = 'unbilled' | 'raised' | 'overdue' | 'waiting'
  * Sweep item 9 (Kinetic only, nvoccBookings given): NVOCC bookings with no Tax Invoice are counted beside the freight jobs, the step
  * chooser is not offered (NVOCC has no freight lifecycle step), and an empty Waiting for Zoho says nothing was issued.
  */
-export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = null, onPick, route = false }: { invoices: unknown[]; ffShipments: FfShipment[]; nvoccBookings?: Booking[]; active?: CountTile | null; onPick?: (t: CountTile | null) => void; route?: boolean }) {
+export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = null, onPick, route = false, late = null }: { invoices: unknown[]; /** RKS: the overdue ones by the one rule, unpaid proformas too, with what is left on each (overdueHere) */ late?: Map<string, number> | null; ffShipments: FfShipment[]; nvoccBookings?: Booking[]; active?: CountTile | null; onPick?: (t: CountTile | null) => void; route?: boolean }) {
   const withNvocc = !!nvoccBookings
   const rks = useCompanyKind() === 'rks'
   const admin = useIsAdmin()
@@ -114,7 +114,7 @@ export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = n
     const raised = issuedThisMonth.filter((r) => r.doc_kind === 'Tax Invoice')
     const proformas = issuedThisMonth.filter((r) => r.doc_kind === 'Proforma').length
     const today = todayIst()
-    const overdue = sales.filter((r) => r.status === 'Overdue' || (r.status !== 'Paid' && r.status !== 'Draft' && r.due_date && r.due_date < today))
+    const overdue = late ? sales.filter((r) => late.has(r.id)) : sales.filter((r) => r.status === 'Overdue' || (r.status !== 'Paid' && r.status !== 'Draft' && r.due_date && r.due_date < today))
     const oldestDue = overdue.map((r) => r.due_date).filter(Boolean).sort()[0] ?? null
     const oldestDays = oldestDue ? Math.round((Date.parse(today) - Date.parse(oldestDue)) / 86400000) : 0
     const waiting = sales.filter((r) => !r.zoho_invoice_id && !!r.locked_at)
@@ -128,10 +128,10 @@ export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = n
     return {
       unbilled: { n: unbilledShips.length + unbilledNvocc.length, amt: byCur(unbilledAmt), ships: unbilledShips, nvocc: unbilledNvocc },
       raised: { n: raised.length, amt: byCur(raised.map(cur)), proformas },
-      overdue: { n: overdue.length, amt: byCur(overdue.map(cur)), oldestDays },
+      overdue: { n: overdue.length, amt: byCur(late ? overdue.map((r) => ({ currency: 'INR', v: late.get(r.id) ?? 0 })) : overdue.map(cur)), oldestDays },
       waiting: { n: waiting.length, amt: byCur(waiting.map(cur)), issued },
     }
-  }, [rows, liveShips, priced, pick, steps, ticks, nvoccBookings, rks, shared])
+  }, [rows, liveShips, priced, pick, steps, ticks, nvoccBookings, rks, shared, late])
 
   const stepNames = (dir: string) => Array.from(new Set(steps.filter((s) => s.direction.toLowerCase() === dir.toLowerCase()).map((s) => s.name)))
   const pickLine = withNvocc

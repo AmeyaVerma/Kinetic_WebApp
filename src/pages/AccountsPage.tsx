@@ -31,6 +31,7 @@ import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
 import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
+import { customersOwe, overdueHere } from '../lib/customersOwe'
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
 import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
@@ -193,6 +194,8 @@ export function AccountsPage() {
   useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
+  // F62: the overdue ones by the rule every screen uses, unpaid proformas too; null at the other companies or when it cannot be read
+  const [late, setLate] = useState<Map<string, number> | null>(null)
   const [receiptFor, setReceiptFor] = useStepState<ReceiptInvoice>('receipt', () => false)
   const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
   // 22 Dec (SQL 2660, RKS): invoices with the three approvers; the list calls them "Pending approval"
@@ -216,6 +219,8 @@ export function AccountsPage() {
     const { data } = await query
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
+    if (rksCoOnly) void customersOwe(true).then((o) => setLate(overdueHere(o, istToday())))
+    else setLate(null)
     if (companyKind === 'rks') {
       // BUG-2: issued Debit Notes take receipts too
       const ids = list.filter((r) => r.type === 'AR' && (r.doc_kind === 'Tax Invoice' || (r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
@@ -293,13 +298,13 @@ export function AccountsPage() {
       if (dTo && (r.invoice_date ?? '').slice(0, 10) > dTo) return false
       // a tile picked above the list (the same rules the tile counts by)
       if (tile === 'raised' && !(r.type === 'AR' && r.doc_kind === 'Tax Invoice' && r.status !== 'Draft' && !['Cancelled', 'Void'].includes(r.status) && r.invoice_date >= mFrom && r.invoice_date.slice(0, 10) <= mTo)) return false
-      if (tile === 'overdue' && !(r.type === 'AR' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
+      if (tile === 'overdue' && !(late ? late.has(r.id) : r.type === 'AR' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
       if (tile === 'waiting' && !(r.type === 'AR' && !['Cancelled', 'Void'].includes(r.status) && !r.zoho_invoice_id && !!r.locked_at)) return false
       if (!needle) return true
       const src = sourceOf(r)
       return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
-  }, [live, q, typeChip, status, zoho, sourceOf, statusOf, dFrom, dTo, tile, today])
+  }, [live, q, typeChip, status, zoho, sourceOf, statusOf, dFrom, dTo, tile, today, late])
   // Final decisions: a totals line under the list, the filtered totals per currency (never two currencies added), Admin only
   const totals = useMemo(() => {
     const o: Record<string, { total: number; owed: number }> = {}
@@ -390,7 +395,7 @@ export function AccountsPage() {
 
       {companyKind === 'rks' && (
         <>
-          <InvoiceCounts route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
+          <InvoiceCounts late={late} route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },

@@ -15,6 +15,10 @@ export async function customersOwe(rows = false): Promise<CustomersOwe | null> {
   return error ? null : (data as CustomersOwe | null)
 }
 
+/** The invoices and proformas made here that are past their due date, with what is still to come on each: the Overdue tile and its list on Invoicing. */
+export const overdueHere = (o: CustomersOwe | null, today: string): Map<string, number> | null =>
+  o?.rows ? new Map(o.rows.filter((r) => r.src === 'erp' && r.part !== 'group' && !!r.due && r.due < today).map((r) => [r.id, Number(r.inr)])) : null
+
 /** The parts as lines, in one order and with one set of words; empty parts are left out. Group companies come last and only when asked for. */
 export function owedParts(o: Pick<CustomersOwe, 'parts'>, group = false): { part: OwedPart; label: string; n: number; inr: number }[] {
   return (['tax', 'proforma', 'zoho', ...(group ? ['group' as const] : [])] as OwedPart[]).flatMap((part) => { const p = o.parts[part]; return p?.n ? [{ part, label: OWED_WORD[part], n: p.n, inr: Number(p.inr) }] : [] })
