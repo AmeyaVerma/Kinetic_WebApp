@@ -26,7 +26,8 @@ import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
 import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
 import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
 import { useHomeCards, type HomeCards } from './homeCards'
-import { useSimpleBookings } from '../../lib/simpleView'
+import { useMdView, useSimpleBookings } from '../../lib/simpleView'
+import { MdHome } from '../md/MdHome'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -354,6 +355,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const nav = useNavigate()
   const staff = !cards.admin
   const freight = useFreightRights()
+  const md = useMdView() && !kl // 25 Dec: Capt. Khurana's and Seema's own Home at RKS
   const simple = useSimpleBookings() // 22 Dec: the MD's view has no New booking button
   const moneyCard = cards.has('money')
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
@@ -424,6 +426,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   // Final decisions (Home): containers still in the CFS after their free days ran out (the count, not the money)
   const underDetention = free ? free.filter((r) => !r.returned && r.over > 0).length : undefined
 
+  if (md) return <MdHome err={err} ready={ready} live={liveB} all={base?.bookings} free={free} owed={owed} collected={collected} />
   if (rks && rksCo) {
     // Home redesign (Ameya 21 Dec, "RKS fixes mockups"): no route card here; the hero holds plain figures and the page mixes card kinds:
     // a to-do list, the week's arrivals, a split bar of containers, money (Admin), invoices not in Zoho yet and what is missing on bookings.

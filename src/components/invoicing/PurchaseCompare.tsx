@@ -51,7 +51,7 @@ export function PurchaseCompare({ invoiceId, sales, phone, word = 'Sales invoice
   )
 }
 
-function PurchaseFile({ d, lead }: { d: Doc; lead: ReactNode }) {
+export function PurchaseFile({ d, lead }: { d: Doc; lead: ReactNode }) {
   const [blob, setBlob] = useState<Blob | null>(null)
   const [img, setImg] = useState('')
   const [bad, setBad] = useState(false)

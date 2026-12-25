@@ -6,6 +6,11 @@
  * A list of what is kept, so a staff page added later stays off by itself.
  */
 const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/help', '/my-settings', '/my-kyc']
+/**
+ * RKS only (audit F160, 25 Dec 2026): the one MD view that Capt. Khurana and Seema share also keeps the agent SOA, which Seema makes, and an
+ * agent's own page, where the country a debit note needs is filled in. Kinetic's simple view does not have them.
+ */
+const KEPT_MD = ['/soa', '/agents']
 /** Inside a kept page: matching bills and bank lines, splitting line bills, chasing certificates, Form 16A entry, quotations and rate cards. */
 const SHUT = ['/finance/zoho-bookings', '/finance/line-freight', '/finance/no-dues', '/finance/taxes', '/freight/quotations', '/freight/rate-cards']
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`)
@@ -13,17 +18,25 @@ const under = (path: string, root: string) => path === root || path.startsWith(`
 /** The invoice pages: his Invoicing item stands for all of them. */
 const INVOICE_PAGES = ['/accounts', '/payables', '/inbox', '/portal-requests']
 
-export function simplePageOpen(path: string, invoicing: string): boolean {
-  return under(path, invoicing) || (KEPT.some((p) => under(path, p)) && !SHUT.some((p) => under(path, p)))
+export function simplePageOpen(path: string, invoicing: string, md = false): boolean {
+  return under(path, invoicing) || (md && KEPT_MD.some((p) => under(path, p))) || (KEPT.some((p) => under(path, p)) && !SHUT.some((p) => under(path, p)))
 }
 /** Where an address that is not kept goes instead; null when the page opens as asked. */
-export function simpleRedirect(path: string, invoicing: string): string | null {
-  if (simplePageOpen(path, invoicing)) return null
+export function simpleRedirect(path: string, invoicing: string, md = false): string | null {
+  if (simplePageOpen(path, invoicing, md)) return null
   if (INVOICE_PAGES.some((p) => under(path, p))) return invoicing
   return under(path, '/finance') ? '/finance' : under(path, '/freight') ? '/freight' : '/home'
 }
 
-/** The bell on the simple view: what waits for his approval, and a message that names him. Not cut-offs, documents, stages or Zoho. */
+/** The report pages that sit inside Company report on the RKS MD view, so the menu always fits (mockup 1): the row above them and Company report. */
+export const MD_REPORTS: { path: string; label: string }[] = [
+  { path: '/company', label: 'Company report' }, { path: '/customer-summary', label: 'Customer summary' }, { path: '/reports', label: 'Reports' }, { path: '/finance', label: 'Finance' },
+]
+export const mdReportOf = (path: string): string | null => MD_REPORTS.find((r) => under(path, r.path))?.path ?? null
+
+/** The bell on the simple view: what waits for his approval, and a message that names him. Not cut-offs, documents, stages or Zoho.
+ *  RKS (the owner's rule for container notices, 25 Dec): also a container past its last day, which the database sends to Capt. Khurana, an SOA reopened, and staff asking to go ahead without full KYC. */
+export const MD_NOTE_TYPES = ['detention_started', 'soa_reopened']
 export const SIMPLE_NOTE_TYPES = ['invoice_approval', 'credit_note_do', 'mention', 'approval_waiting']
-export const simpleNote = (n: { type: string; body: string | null }): boolean =>
-  n.type === 'invoice_approval' || n.type === 'credit_note_do' || n.type === 'mention' || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? ''))
+export const simpleNote = (n: { type: string; title?: string | null; body: string | null; live?: boolean }, md = false): boolean =>
+  (md && !n.live && (MD_NOTE_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Reminder: )?KYC approval/.test(n.title ?? '')))) || n.type === 'invoice_approval' || n.type === 'credit_note_do' || n.type === 'mention' || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? ''))

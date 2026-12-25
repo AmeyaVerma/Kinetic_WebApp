@@ -1,3 +1,4 @@
+import { useMdView } from '../../lib/simpleView'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ShieldAlert, ShieldOff } from 'lucide-react'
@@ -97,6 +98,7 @@ export function KycRequestsCard() {
   )
 }
 function KycRequestRow({ r, onSaid }: { r: KycRequestWaiting; onSaid: (s: { ok: boolean; text: string }) => void }) {
+  const md = useMdView() // the MD view has no customer pages, so the name is not a link there
   const partyLink = useChecklistLink()
   const [no, setNo] = useState(false)
   const [note, setNote] = useState('')
@@ -106,7 +108,7 @@ function KycRequestRow({ r, onSaid }: { r: KycRequestWaiting; onSaid: (s: { ok: 
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
       <span className="min-w-0 flex-1 basis-64">
-        <Link to={partyLink(r.party_id)} className="font-semibold text-link hover:underline">{r.party ?? 'Customer'}</Link>
+        {md ? <b className="font-semibold text-heading">{r.party ?? 'Customer'}</b> : <Link to={partyLink(r.party_id)} className="font-semibold text-link hover:underline">{r.party ?? 'Customer'}</Link>}
         <span className="block text-body">{r.reason}</span>
         <span className="block text-xs text-muted">Asked by {r.by}, {fmtDate(r.at)}{r.times > 1 ? ` · sent ${r.times} times` : ''} · KYC {r.status}, missing: {(r.missing ?? []).join(', ') || 'papers'}</span>
       </span>

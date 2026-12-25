@@ -21,6 +21,16 @@ export function useSimpleView(): boolean {
 }
 
 /**
+ * The MD view (mockups 1 and 2, 25 Dec 2026): the simple view at RKS, the same for Capt. Khurana and Seema. Its Home, menu, SOA, "Booking at a
+ * glance" and approval facts are RKS only, so Kinetic's simple view stays as it was. Screens only: both stay full Admins in the database.
+ */
+export function useMdView(): boolean {
+  const simple = useSimpleView()
+  const rks = useAuthStore((s) => companyKindOf(s.companies.find((x) => x.id === s.activeCompanyId)?.name) === 'rks')
+  return simple && rks
+}
+
+/**
  * The bookings list of the simple view. MNR and the menu went live first (Siddharth, 22 Dec: "Put it live" on those two); the list waits for his
  * own yes. Until then Bookings, a booking's page and Home's New booking button stay as they are for everyone. Set to true to switch it on.
  */

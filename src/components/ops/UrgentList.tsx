@@ -15,8 +15,8 @@ export function Pill({ tone = 'muted', children }: { tone?: 'ok' | 'warn' | 'dan
 export const Ref = ({ id, r }: { id: string | null; r: string }) => (id && r ? <Link className={link} to={`/freight/${id}`}>{r}</Link> : <span className="text-text-muted">{r || 'Not linked'}</span>)
 const whenWords = (n: number) => (n < 0 ? `${plural(-n, 'day')} late` : n === 0 ? 'Today' : `In ${plural(n, 'day')}`)
 /** What is due within 5 days or already late, by kind; each opens to its bookings. */
-export function UrgentList({ urgent, open }: { urgent: Urgent[]; open?: boolean }) {
-  const [at, setAt] = useState<string | null>(null)
+export function UrgentList({ urgent, open, start = null }: { urgent: Urgent[]; open?: boolean; /** the kind that is open at first (a link from the MD's Home) */ start?: string | null }) {
+  const [at, setAt] = useState<string | null>(start)
   if (!urgent.length) return <p className="px-5 py-5 text-[13px] text-text-muted">Nothing is due in the next 5 days.</p>
   return <ul className="divide-y divide-border" data-testid="urgent-list">{urgent.map((u) => {
     const on = open && at === u.key

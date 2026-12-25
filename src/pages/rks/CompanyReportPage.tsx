@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Download, Siren } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +10,9 @@ import { IcdPendencyCard, useIcdPendency } from '../../components/ops/IcdPendenc
 import { Pill, Ref, UrgentList } from '../../components/ops/UrgentList'
 import { useCompanyReport } from '../../components/ops/useCompanyReport'
 import { fmtDay, plural } from '../../components/ops/format'
+import { DocPdf, docOf, type DocToOpen } from '../../components/md/DocPdf'
+import { useMdView } from '../../lib/simpleView'
+import { slideTo } from '../../lib/slideRow'
 import { useIsAdmin } from '../../components/rks-booking/ui'
 import { companyKindOf } from '../../lib/companyKind'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -30,7 +33,7 @@ const sheetWord = (n: number, ships: number) => `${plural(n, 'container')} · ${
 
 interface Col<T> { h: string; cell: (r: T) => ReactNode; right?: boolean; /** phone: the row's own line at the right of its title */ side?: boolean; /** left off the phone card */ wide?: boolean }
 /** A table on a laptop; on a phone each row is a short card (first column the title). */
-function List<T extends { id: string }>({ rows, cols, empty, max = 10, testId }: { rows: T[]; cols: Col<T>[]; empty: string; max?: number; testId?: string }) {
+function List<T extends { id: string }>({ rows, cols, empty, max = 10, testId, fold }: { /** phone: one line per row, a tap opens the rest (F162, the MD view) */ fold?: boolean; rows: T[]; cols: Col<T>[]; empty: string; max?: number; testId?: string }) {
   const [all, setAll] = useState(false)
   if (!rows.length) return <p className="px-5 py-6 text-[13px] text-text-muted">{empty}</p>
   const shown = all ? rows : rows.slice(0, max)
@@ -43,7 +46,12 @@ function List<T extends { id: string }>({ rows, cols, empty, max = 10, testId }:
           <tbody>{shown.map((r) => <tr key={r.id} className="border-b border-border align-top last:border-0">{cols.map((c) => <td key={c.h} className={`px-4 py-2.5 text-text ${c.right ? 'text-right tabular-nums' : ''}`}>{c.cell(r)}</td>)}</tr>)}</tbody>
         </table>
       </div>
-      <ul className="divide-y divide-border md:hidden">{shown.map((r) => (
+      <ul className="divide-y divide-border md:hidden">{shown.map((r) => fold ? (
+        <li key={r.id}><details className="group text-[13px]">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden"><span className="min-w-0 text-[14px]">{cols[0].cell(r)}</span><span className="flex shrink-0 items-center gap-1.5 tabular-nums">{side?.cell(r)}<ChevronRight size={16} aria-hidden="true" className="text-text-muted transition-transform group-open:rotate-90" /></span></summary>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-4 pb-3">{cols.slice(1).filter((c) => c !== side && !c.wide).map((c) => <div key={c.h} className="min-w-0"><dt className="text-[11.5px] text-text-muted">{c.h}</dt><dd className="text-text">{c.cell(r)}</dd></div>)}</dl>
+        </details></li>
+      ) : (
         <li key={r.id} className="px-4 py-3 text-[13px]">
           <div className="flex items-start justify-between gap-3"><div className="min-w-0 text-[14px]">{cols[0].cell(r)}</div>{side && <div className="shrink-0 text-right tabular-nums">{side.cell(r)}</div>}</div>
           <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5">{cols.slice(1).filter((c) => c !== side && !c.wide).map((c) => <div key={c.h} className="min-w-0"><dt className="text-[11.5px] text-text-muted">{c.h}</dt><dd className="text-text">{c.cell(r)}</dd></div>)}</dl>
@@ -96,14 +104,14 @@ function RouteTable({ ships, onPick }: { ships: Ship[]; onPick?: (dest: string) 
   )
 }
 
-function Overview({ r, ym }: { r: Report; ym: string }) {
+function Overview({ r, ym, urgent }: { r: Report; ym: string; /** the kind of urgent item a link from Home opened */ urgent: string | null }) {
   const f = useMemo(() => fundsOf(r), [r])
   const m = monthOf(r, ym), nx = monthOf(r, ymAdd(ym, 1)), c = countStates(r), here = r.open.filter((s) => s.type === 'Import' && s.stage === 'arrived')
   const pipe = r.open.filter((s) => s.stage === 'pipeline'), pre = pipe.filter((s) => !s.firm), gone = r.open.filter((s) => s.stage !== 'pipeline' && !s.firm).length, inAll = sumInr(r.receivable), out = sumInr(r.payable), go = (t: Tab) => `/company?tab=${t}`
   const more = (t: Tab) => <Link className="ops-link" to={go(t)}>Full report</Link>
   return (
     <div className="grid gap-3 lg:grid-cols-2">
-      <Card className="lg:col-span-2" title={<span className="inline-flex items-center gap-2 text-danger"><Siren size={17} aria-hidden="true" />Urgent: due in 5 days or late</span>}><UrgentList urgent={r.urgent} open /></Card>
+      <Card className="lg:col-span-2" title={<span className="inline-flex items-center gap-2 text-danger"><Siren size={17} aria-hidden="true" />Urgent: due in 5 days or late</span>}><UrgentList key={urgent ?? ''} urgent={r.urgent} open start={urgent} /></Card>
       <Card title="Where shipments are going" right={more('ships')}><RouteTable ships={r.open} /></Card>
       <div className="flex min-w-0 flex-col gap-3">
         <Card title={`Containers arriving in ${ymWord(ym)}`} right={more('month')}>
@@ -187,6 +195,12 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
     : show === 'out' ? save('To pay', ['Bill', 'Vendor', 'Booking', 'Date', 'Due', 'Days late', 'Amount INR'], outs.map((x) => [x.no, x.party, x.ref, day(x.date), day(x.due), Math.max(0, x.days), x.inr]))
       : save('Missing links', [show === 'noZoho' ? 'Invoice' : 'What is there', show === 'noZoho' ? 'Party' : 'Customer', 'Booking', 'What is missing', 'Amount INR'], g.map((x) => [x.no, x.party, x.ref, x.note, x.inr])))
   const bills = outs.filter((p) => p.ref).length
+  // F161 (25 Dec): on the MD view an invoice number opens its PDF. One that is only in Zoho has no file here, so it stays plain
+  const md = useMdView(), [doc, setDoc] = useState<DocToOpen | null>(null)
+  const No = ({ id, no, party, wrap }: { id: string; no: string; party?: string; wrap?: boolean }) => {
+    const d = md ? docOf(r, id, no, party) : null, cls = `${wrap ? 'break-all ' : ''}font-semibold`
+    return d ? <button type="button" className={`${cls} min-h-6 text-left text-link hover:underline max-md:min-h-10`} title="Open the PDF" onClick={() => setDoc(d)}>{no}</button> : <b className={cls}>{no}</b>
+  }
   return <div className="space-y-3">
     <Card title="Money in and out">
       <Lines rows={[
@@ -202,7 +216,7 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
     <Card title="Details" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>
       <div className="px-5 pb-2 pt-3"><Chips label="Show" value={show} onPick={(v) => set({ show: v === 'in' ? null : v })} items={[{ v: 'in', label: 'To receive', n: r.receivable.length }, { v: 'out', label: 'To pay', n: outs.length }, { v: 'buyNoSale', label: 'Line invoices, nothing billed', n: r.gaps.buyNoSale.length }, { v: 'saleNoBuy', label: 'Billed, no line invoice', n: r.gaps.saleNoBuy.length }, { v: 'noZoho', label: 'Not linked to Zoho', n: r.gaps.noZoho.length }]} /></div>
       {show === 'in' ? <List key="in" rows={r.receivable} empty="Nothing to receive." cols={[
-        { h: 'Invoice', cell: (x) => <><b className="font-semibold">{x.no}</b><span className={`block ${muted}`}>{x.kind}</span></> },
+        { h: 'Invoice', cell: (x) => <>{No({ id: x.id, no: x.no, party: x.party })}<span className={`block ${muted}`}>{x.kind}</span></> },
         { h: 'Customer', cell: (x) => x.party || '—' },
         { h: 'Booking', cell: (x) => (x.where === 'zoho' ? <span className="text-text-muted">Only in Zoho</span> : <Ref id={x.ff} r={x.ref} />) },
         { h: 'Date', wide: true, cell: (x) => day(x.date) }, { h: 'Due', cell: (x) => late(x.days, x.due) },
@@ -210,14 +224,15 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
       ]} /> : show === 'out' ? <>
         <p className={`px-5 pb-2 ${muted}`}>{bills} of {outs.length} are tied to a booking. The rest are bills in Zoho whose line invoice is not uploaded in the ERP.</p>
         <List key="out" rows={outs} empty="Nothing to pay." cols={[
-          { h: 'Bill', cell: (x) => <b className="break-all font-semibold">{x.no}</b> }, { h: 'Line or vendor', cell: (x) => x.party || '—' }, { h: 'For booking', cell: (x) => <Ref id={x.ff} r={x.ref} /> },
+          { h: 'Bill', cell: (x) => No({ id: x.id, no: x.no, party: x.party, wrap: true }) }, { h: 'Line or vendor', cell: (x) => x.party || '—' }, { h: 'For booking', cell: (x) => <Ref id={x.ff} r={x.ref} /> },
           { h: 'Date', wide: true, cell: (x) => day(x.date) }, { h: 'Due', cell: (x) => (x.inr === null ? <span className="text-text-muted">No bill in Zoho</span> : late(x.days, x.due)) },
           { h: 'Pending', right: true, side: true, cell: (x) => (x.inr === null ? <span className="text-text-muted">Not known</span> : <b className="font-semibold">{inrShort(x.inr)}</b>) },
         ]} /></> : <List key={show} rows={g} empty={show === 'buyNoSale' ? 'Every booking with a line invoice has been billed.' : show === 'saleNoBuy' ? 'Every billed booking has a line invoice.' : 'Nothing is missing.'} cols={[
-        { h: show === 'noZoho' ? 'Invoice' : 'What is there', cell: (x) => <b className="break-all font-semibold">{x.no}</b> }, { h: show === 'noZoho' ? 'Party' : 'Customer', cell: (x) => x.party || '—' }, { h: 'Booking', cell: (x) => <Ref id={x.ff} r={x.ref} /> }, { h: 'What is missing', cell: (x) => x.note },
+        { h: show === 'noZoho' ? 'Invoice' : 'What is there', cell: (x) => No({ id: x.id, no: x.no, party: x.party, wrap: true }) }, { h: show === 'noZoho' ? 'Party' : 'Customer', cell: (x) => x.party || '—' }, { h: 'Booking', cell: (x) => <Ref id={x.ff} r={x.ref} /> }, { h: 'What is missing', cell: (x) => x.note },
         { h: 'Amount', right: true, side: true, cell: (x) => (x.inr === null ? '—' : inrShort(x.inr)) },
       ]} />}
     </Card>
+    <DocPdf doc={doc} onClose={() => setDoc(null)} />
   </div>
 }
 
@@ -227,6 +242,7 @@ const weekWord = (k: string, label: string) => (k === '00' || k === 'zz' ? label
 
 /** Money needed against money coming, week by week. Buy and sell are ocean freight; the line's locals are learned from past bills. */
 function Funds({ r, save }: { r: Report; save: Save }) {
+  const md = useMdView()
   const f = useMemo(() => fundsOf(r), [r]), short = f.next30.need - f.next30.come
   const learnt = f.lineLocal.map((a) => ({ ...a, id: `${a.line}|${a.place}` }))
   const rows = f.rows.map((x) => ({ ...x, id: x.ship.id })), weeks = f.weeks.map((w) => ({ ...w, id: w.key }))
@@ -248,19 +264,19 @@ function Funds({ r, save }: { r: Report; save: Save }) {
       )}
       {!left && notes.length > 0 && <p className="border-t border-border px-5 py-2.5 text-[12.5px] text-danger">Not counted yet, so needed and coming will both rise: {notes.join('; ')}.</p>}
     </Card>
-    <Card title="Week by week, by ETA"><List rows={weeks} max={12} empty="Nothing is due." testId="fund-weeks" cols={[
+    <Card title="Week by week, by ETA"><List rows={weeks} max={12} fold={md} empty="Nothing is due." testId="fund-weeks" cols={[
       { h: 'Week', cell: (w) => <b className="font-semibold">{weekWord(w.key, w.label)}</b> },
       { h: 'Bills open', right: true, cell: (w) => est(w.bills) }, { h: 'Freight to lines', right: true, cell: (w) => est(w.freight) }, { h: 'Line locals', right: true, cell: (w) => est(w.locals) },
       { h: 'Needed', right: true, cell: (w) => <b className="font-semibold">{inrShort(w.need)}</b> }, { h: 'Coming', right: true, cell: (w) => <b className="font-semibold">{inrShort(w.come)}</b> },
       { h: 'Gap', right: true, side: true, cell: (w) => <b className={`font-semibold ${w.gap < 0 ? 'text-danger' : 'text-ok'}`}>{inrShort(w.gap)}</b> }, { h: 'Running total', right: true, cell: (w) => <span className={w.run < 0 ? 'text-danger' : 'text-ok'}>{inrShort(w.run)}</span> },
     ]} /></Card>
-    <Card title="Each shipment still coming" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}><List<FundRow & { id: string }> rows={rows} empty="No import is on the way." cols={[
+    <Card title="Each shipment still coming" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}><List<FundRow & { id: string }> fold={md} rows={rows} empty="No import is on the way." cols={[
       { h: 'Booking', cell: (x) => <><Ref id={x.ship.id} r={x.ship.ref} /><span className={`block ${muted}`}>{x.ship.customer}</span></> },
       { h: 'Line', cell: (x) => <>{x.ship.line || '—'}<span className={`block ${muted}`}>{localPlace(x.ship)}, {plural(x.ship.n, 'container')}</span></> }, { h: 'ETA', cell: (x) => day(x.when) },
       { h: 'MBL', cell: (x) => x.terms.mbl ?? <span className="text-danger">Not set</span> }, { h: 'Freight to line', right: true, cell: (x) => (x.terms.mbl === 'Prepaid' ? <span className="text-text-muted">Prepaid</span> : est(x.freight)) }, { h: 'Line locals', right: true, cell: (x) => est(x.locals) },
       { h: 'To invoice', right: true, side: true, cell: (x) => est(x.coming) }, { h: 'Missing', cell: (x) => <Missing m={x.missing} /> },
     ]} /></Card>
-    <Card title="Line locals learned, per container with GST"><List rows={learnt} empty="No line bill is uploaded yet." cols={[
+    <Card title="Line locals learned, per container with GST"><List fold={md} rows={learnt} empty="No line bill is uploaded yet." cols={[
       { h: 'Line', cell: (a) => <b className="font-semibold">{a.line}</b> }, { h: 'To', cell: (a) => a.place }, { h: 'From bookings', cell: (a) => <span className="text-[12.5px]">{a.from.join(', ')}</span> }, { h: 'Per container', right: true, side: true, cell: (a) => <b className="font-semibold">₹{a.perBox.toLocaleString('en-IN')}</b> },
     ]} /></Card>
   </div>
@@ -359,6 +375,8 @@ export function CompanyReportPage() {
   const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks'), admin = useIsAdmin() && rks
   const [sp, setSp] = useSearchParams()
   const r = useCompanyReport(admin), [msg, setMsg] = useState('')
+  const md = useMdView(), tabRow = useRef<HTMLDivElement>(null), at = sp.get('tab')
+  useLayoutEffect(() => { if (md) return slideTo(tabRow.current?.querySelector<HTMLElement>('[role="tablist"]') ?? null, '[aria-selected="true"]') }, [md, at])
   if (!admin) return <Navigate to="/home" replace />
   const tab = (TABS.some((t) => t.id === sp.get('tab')) ? sp.get('tab') : 'all') as Tab
   const set = (k: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [a, b] of Object.entries(k)) if (b === null) n.delete(a); else n.set(a, b); setSp(n, { replace: true }) }
@@ -369,13 +387,15 @@ export function CompanyReportPage() {
   const ym = /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : r?.today.slice(0, 7) ?? ''
   return (
     <OpsPage title="Company report" sub={r ? `As on ${fmtDay(r.today)}` : undefined}>
-      <InHero><HeroFigures testId="company-stages" items={[fig('pipeline', 'going to sail'), fig('ongoing', 'sailed'), fig('arrived', 'at POD or beyond'), fig('closed', 'DO out, empties back, paid')]} /></InHero>
-      <Tabs tabs={TABS} value={tab} onChange={pick} />
+      {/* F162 (the MD view): the four boxes stand on Overview; the other tabs have them as one thin line, still links, so what was opened starts at the top */}
+      <InHero>{md && tab !== 'all' ? <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-white/80" data-testid="company-stages-line">{(['pipeline', 'ongoing', 'arrived', 'closed'] as Stage[]).map((s) => <Link key={s} to={`/company?tab=ships&stage=${s}`} className="inline-flex min-h-8 items-center gap-1 text-white/85 no-underline hover:underline">{STAGE_WORD[s]} <b className="tabular-nums text-white">{r ? st(s).length : '–'}</b></Link>)}</p>
+        : <HeroFigures testId="company-stages" items={[fig('pipeline', 'going to sail'), fig('ongoing', 'sailed'), fig('arrived', 'at POD or beyond'), fig('closed', 'DO out, empties back, paid')]} />}</InHero>
+      <div ref={tabRow}><Tabs tabs={TABS} value={tab} onChange={pick} /></div>
       {msg && <p role="alert" className="text-[13px] text-danger">{msg}</p>}
       {r === null ? <Card><p className="px-5 py-6 text-[13px] text-text">The report could not be read just now. Reload to try again.</p></Card>
         : r === undefined ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
           : tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
-            : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} />}
+            : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />}
     </OpsPage>
   )
 }
