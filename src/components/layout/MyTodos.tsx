@@ -6,6 +6,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
 import { reducedMotion } from '../ui/motion'
 import { WeeklyTodoButtons } from './WeeklyTodoButtons'
+import { MorningButton } from './MorningButton'
 import { byOrder, dueLabel, localDay, useMyTodos, type Todo } from '../../lib/myTodos'
 
 /**
@@ -415,6 +416,9 @@ export function MyTodos() {
             </div>
             <button type="button" aria-label="Close" onClick={close} className="rounded-btn p-1.5 text-text-muted hover:bg-accent-tint"><X size={14} /></button>
           </div>
+
+          {/* M1: only for the one person the morning summary is made for */}
+          <MorningButton onOpen={close} />
 
           {status === 'missing' && <p className="px-4 py-10 text-center text-fs-body text-text-muted">Your to-do list starts once SQL 2410 is run on the database.</p>}
           {status === 'error' && <p className="px-4 py-10 text-center text-fs-body text-text-muted">Your list could not be loaded. <button type="button" className="font-semibold text-accent" onClick={() => user && void load(user.id)}>Try again</button></p>}

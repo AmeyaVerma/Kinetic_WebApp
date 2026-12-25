@@ -77,6 +77,14 @@ export function BankFeed() {
   const [tick, setTick] = useState(0)
   const [openLine, setOpenLine] = useState<MatchLine | null>(null)
   const [onlySuggested, setOnlySuggested] = useState(false)
+  // M1: a line of the morning summary opens its own bank line (?line=), once
+  const wanted = useRef(new URLSearchParams(window.location.search).get('line'))
+  useEffect(() => {
+    if (!wanted.current || !txns || !canMatch) return
+    const hit = txns.find((x) => x.txn_id === wanted.current)
+    wanted.current = null
+    if (hit) setOpenLine(hit)
+  }, [txns, canMatch])
   const matches = useBankMatches(addDays(today, -90), canMatch, tick)
   // RKS animation 50: a line that has just been matched shows a tick, then slides out of a list it no longer belongs in
   // (kept on screen for that moment); a matched line that stays rises into its new state. Off for Kinetic and under reduce motion.

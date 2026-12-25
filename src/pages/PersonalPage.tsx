@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link as RouterLink, useParams } from 'react-router-dom'
 import { Plus, Mail } from 'lucide-react'
 import { WeeklyTodoCard } from '../components/layout/WeeklyTodoButtons'
+import { MorningButton } from '../components/layout/MorningButton'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Chip } from '../components/ui/Chip'
@@ -122,6 +123,7 @@ export function PersonalPage() {
       />
       {msg && <p className="mb-3 rounded-card bg-surface-head px-3 py-2 text-fs-body text-text">{msg}</p>}
 
+      {mine && <MorningButton card />}
       {mine && <WeeklyTodoCard />}
       {mine && (
         <div className="mb-4 grid gap-4 lg:grid-cols-2">
