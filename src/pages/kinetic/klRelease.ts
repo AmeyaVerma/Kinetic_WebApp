@@ -22,6 +22,7 @@ export interface ReleaseRow { key: string; part: 'money' | 'paper'; bl: boolean;
 export interface ReleaseState {
   direction: string; terms: string | null; agent_collects: boolean; rows: ReleaseRow[]; bl_problem: string | null; do_problem: string | null
   confirmations: AgentConfirmation[]; passes: { what: string; reason: string; by: string; at: string }[]
+  /** a DO is out: only an Admin takes a paper's mark away now */ do_out: boolean
   may_confirm: boolean; may_ask: boolean; may_pass: boolean
 }
 export type ReleaseDoor = 'BL' | 'DO'

@@ -13,6 +13,12 @@ declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
     array['public.kl_customer_booking(uuid)', $a$then public._kl_do_problem_portal(b.id) end$a$, $b$then public.kl_do_problem(b.id) end$b$],
+    array['public.kl_set_do_check(uuid,text,boolean)', $a$  if not p_done and p_check <> 'ooc' and not public.is_admin() and exists (select 1 from public.kl_delivery_orders d where d.booking_id = p_booking and d.voided_at is null) then -- 3521
+    raise exception 'The DO has already gone out on this mark. Only an Admin can take it away now.' using errcode = 'insufficient_privilege';
+  end if;
+  select name into v_me from public.profiles where id = auth.uid();
+$a$, $b$  select name into v_me from public.profiles where id = auth.uid();
+$b$],
     array['public.kl_void_do(uuid,text)', $a$do_valid_upto = null where id = r.booking_id and do_number = r.do_no;
   update public.booking_milestones set completed_at = null, completed_by = null where booking_id = r.booking_id and key = 'lc_do_released'; -- 3521: the step it ticked$a$, $b$do_valid_upto = null where id = r.booking_id and do_number = r.do_no;$b$],
     array['public.kl_issue_do(uuid,text,date,text,uuid)', $a$exists (select 1 from public._kl_release_rows(p_booking) x where x.for_do and not x.ok and x.pass_do)); -- 3521$a$, $b$exists (select 1 from public.release_overrides o where o.booking_id = p_booking));$b$],

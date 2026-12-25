@@ -374,7 +374,7 @@ begin
     'bl_problem', public._kl_release_text(p_booking, 'BL'), 'do_problem', case when b.direction = 'Import' then public.kl_do_problem(p_booking) end,
     'confirmations', public.kl_agent_collection_list(p_booking, null),
     'passes', (select coalesce(jsonb_agg(jsonb_build_object('what', coalesce(o.what, 'BL and DO'), 'reason', o.reason, 'by', o.approved_by, 'at', o.approved_at) order by o.approved_at desc), '[]') from public.release_overrides o where o.booking_id = p_booking and o.tenant_id = b.tenant_id),
-    'may_confirm', public._kl_may_agent_collect(), 'may_ask', v_ask, 'may_pass', v_adm);
+    'do_out', exists (select 1 from public.kl_delivery_orders d where d.booking_id = b.id and d.voided_at is null), 'may_confirm', public._kl_may_agent_collect(), 'may_ask', v_ask, 'may_pass', v_adm);
 end $$;
 revoke all on function public.kl_release_state(uuid) from public, anon;
 grant execute on function public.kl_release_state(uuid) to authenticated;
@@ -392,6 +392,12 @@ begin
     array['public.kl_issue_do(uuid,text,date,text,uuid)', $a$exists (select 1 from public.release_overrides o where o.booking_id = p_booking));$a$, $b$exists (select 1 from public._kl_release_rows(p_booking) x where x.for_do and not x.ok and x.pass_do)); -- 3521$b$],
     array['public.kl_void_do(uuid,text)', $a$do_valid_upto = null where id = r.booking_id and do_number = r.do_no;$a$, $b$do_valid_upto = null where id = r.booking_id and do_number = r.do_no;
   update public.booking_milestones set completed_at = null, completed_by = null where booking_id = r.booking_id and key = 'lc_do_released'; -- 3521: the step it ticked$b$],
+    array['public.kl_set_do_check(uuid,text,boolean)', $a$  select name into v_me from public.profiles where id = auth.uid();
+$a$, $b$  if not p_done and p_check <> 'ooc' and not public.is_admin() and exists (select 1 from public.kl_delivery_orders d where d.booking_id = p_booking and d.voided_at is null) then -- 3521
+    raise exception 'The DO has already gone out on this mark. Only an Admin can take it away now.' using errcode = 'insufficient_privilege';
+  end if;
+  select name into v_me from public.profiles where id = auth.uid();
+$b$],
     array['public.kl_customer_booking(uuid)', $a$then public.kl_do_problem(b.id) end$a$, $b$then public._kl_do_problem_portal(b.id) end$b$]
   ] loop
     d := pg_get_functiondef(e[1]::regprocedure);

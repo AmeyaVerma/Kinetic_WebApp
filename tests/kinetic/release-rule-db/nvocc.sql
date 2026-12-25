@@ -60,6 +60,7 @@ select pg_temp.t('dha','issues the DO',format('select kl_issue_do(%L,%L,current_
 select 'step ticked itself: '||count(*) from booking_milestones where booking_id=pg_temp.g('ip') and key='lc_do_released' and completed_at is not null;
 select 'override flag '||released_by_override from kl_delivery_orders where booking_id=pg_temp.g('ip');
 select pg_temp.t('dha','takes back the confirmation after the DO',format($q$select kl_agent_collected_undo((select (x->>'id')::uuid from jsonb_array_elements(kl_agent_collection_list(%L,null)) x where x->>'undone_at' is null),'not true')$q$,pg_temp.g('ip')),'already gone out');
+select pg_temp.t('dha','takes the House BL mark away after the DO',format('select kl_set_do_check(%L,%L,false)',pg_temp.g('ip'),'hbl_surrendered'),'already gone out');
 select pg_temp.t('sid','cancels the DO',format($q$select kl_void_do((select id from kl_delivery_orders where booking_id=%L and voided_at is null),'wrong consignee')$q$,pg_temp.g('ip')),'');
 select 'step unticked: '||count(*) from booking_milestones where booking_id=pg_temp.g('ip') and key='lc_do_released' and completed_at is null;
 \echo == a pass: BL and DO apart, and later invoices are asked again

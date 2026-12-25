@@ -111,6 +111,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
     return { v: 'hold' as const, t: 'Missing' }
   }
   const act1 = (r: ReleaseRow) => {
+    if (r.part === 'paper' && r.ok && s.do_out && !s.may_pass) return null
     if (r.key === 'agent') return <AgentCollected bookingId={bookingId} bookingRef={bookingRef} list={s.confirmations} mayConfirm={s.may_confirm} onChanged={changed} />
     if (r.key === 'hbl' && desk) return <button type="button" className={link} disabled={busy} data-testid="mark-hbl" onClick={() => void run('kl_set_do_check', { p_booking: bookingId, p_check: 'hbl_surrendered', p_done: !r.ok }, r.ok ? 'The mark is taken away.' : 'Marked: the House BL is back or surrendered.')}>{r.ok ? 'Take the mark away' : 'It is back or surrendered'}</button>
     if (r.key === 'line_do' && desk) {
