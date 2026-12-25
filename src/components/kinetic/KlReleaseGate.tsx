@@ -5,7 +5,7 @@ import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { DialogFocus } from '../ui/DialogFocus'
 import { Modal } from '../ui/Modal'
-import { AgentCollected } from './AgentCollected'
+import { AgentCollected, DARK_INK } from './AgentCollected'
 import { useAccess } from '../../lib/access'
 import { fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -173,7 +173,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
       )}
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 md:px-5">
-        {s.may_pass && pending && <><Button className="min-h-10" disabled={busy} data-testid="release-approve" onClick={() => void approve()}>Approve the request</Button><Button className="min-h-10" variant="secondary" onClick={() => start('decline')}>Decline</Button></>}
+        {s.may_pass && pending && <><Button className={`min-h-10 ${DARK_INK}`} disabled={busy} data-testid="release-approve" onClick={() => void approve()}>Approve the request</Button><Button className="min-h-10" variant="secondary" onClick={() => start('decline')}>Decline</Button></>}
         {s.may_pass && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-pass" onClick={() => start('pass')}>Release before payment</Button>}
         {!s.may_pass && s.may_ask && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-ask" onClick={() => start('ask')}>Ask an Admin to release</Button>}
         {!s.may_pass && pending && <Chip className={chip12} variant="customs">Waiting for an Admin</Chip>}
@@ -182,7 +182,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
       </footer>
 
       <Modal open={!!ask} onClose={() => setAsk(null)} title={title} subtitle={ask?.kind === 'ask' ? 'An Admin decides. Your reason goes with the request; no amount does.' : undefined}
-        footer={<><Button variant="secondary" onClick={() => setAsk(null)}>Cancel</Button><Button disabled={busy} data-testid="release-yes" onClick={() => void act()}>{ask?.kind === 'ask' ? 'Send to an Admin' : ask?.kind === 'decline' ? 'Decline' : ask?.kind === 'no_line_do' ? 'Not needed' : 'Release'}</Button></>}>
+        footer={<><Button variant="secondary" onClick={() => setAsk(null)}>Cancel</Button><Button className={DARK_INK} disabled={busy} data-testid="release-yes" onClick={() => void act()}>{ask?.kind === 'ask' ? 'Send to an Admin' : ask?.kind === 'decline' ? 'Decline' : ask?.kind === 'no_line_do' ? 'Not needed' : 'Release'}</Button></>}>
         <DialogFocus />
         <div className="space-y-4 text-[13px] text-text">
           {(ask?.kind === 'ask' || ask?.kind === 'pass') && <>

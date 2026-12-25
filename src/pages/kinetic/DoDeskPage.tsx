@@ -85,7 +85,7 @@ export function DoDeskPage() {
               {shown.map((r) => (
                 <tr key={r.bookingId} onClick={() => setSel(r.bookingId)} className={`cursor-pointer border-t border-border hover:bg-surface-head ${row?.bookingId === r.bookingId ? 'bg-surface-head' : ''}`}>
                   <td className="px-4 py-2.5">
-                    <Link to={`/nvocc/${encodeURIComponent(r.bookingRef)}?tab=documents`} onClick={(e) => e.stopPropagation()} className="font-mono text-text underline-offset-2 hover:underline">{r.bookingRef}</Link>
+                    <Link to={`/nvocc/${encodeURIComponent(r.bookingRef)}?tab=documents`} onClick={(e) => e.stopPropagation()} className="inline-flex min-h-6 items-center font-mono text-text underline-offset-2 hover:underline max-md:min-h-10">{r.bookingRef}</Link>
                     {r.hblNo && <p className="font-mono text-fs-caption text-text-muted">{r.hblNo}</p>}
                   </td>
                   <td className="px-4 py-2.5 text-text">{r.consignee ?? ''}</td>
@@ -94,7 +94,7 @@ export function DoDeskPage() {
                   <td className="px-4 py-2.5 text-[12px] text-text-2">{r.doId ? '' : r.waits.join(', ') || 'Nothing'}</td>
                   <td className="px-4 py-2.5 text-text">{fmtDate(r.freeTill)}</td>
                   <td className="px-4 py-2.5"><Chip variant={STATE_CHIP[r.state]}>{r.state === 'Issued' ? `Issued ${fmtDate(r.doIssuedAt)}` : LABEL[r.state] ?? r.state}</Chip>
-                    <button type="button" aria-pressed={row?.bookingId === r.bookingId} aria-label={`Show the release of ${r.bookingRef}`} onClick={(e) => { e.stopPropagation(); setSel(r.bookingId) }} className="ml-2 min-h-6 text-[12px] font-semibold text-link hover:underline max-md:min-h-10">{row?.bookingId === r.bookingId ? 'Shown' : 'Show'}</button></td>
+                    <button type="button" aria-pressed={row?.bookingId === r.bookingId} aria-label={`${row?.bookingId === r.bookingId ? 'Shown' : 'Show'} the release of ${r.bookingRef}`} onClick={(e) => { e.stopPropagation(); setSel(r.bookingId) }} className="ml-2 min-h-6 min-w-6 text-[12px] font-semibold text-link hover:underline max-md:!min-h-10 max-md:min-w-10">{row?.bookingId === r.bookingId ? 'Shown' : 'Show'}</button></td>
                 </tr>
               ))}
             </tbody>

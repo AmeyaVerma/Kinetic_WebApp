@@ -23,6 +23,9 @@ $b$],
        and not exists (select 1 from public.kl_agent_collections a where a.ff_shipment_id = p_ff and a.undone_at is null) then
       v := v || 'The House BL is Prepaid, so the agent collects the freight. The agent''s confirmation of collection is not marked yet.'::text;
     end if;
+    if exists (select 1 from public.ff_shipments s where s.id = p_ff and s.booking_type = 'Import' and public._freight_terms(s.hbl_freight_terms) is null) then
+      v := v || 'The House BL is not marked Prepaid or Collect on the booking.'::text;
+    end if;
   elsif 'prepaid' = any (m) then v$a$, $b$  if 'prepaid' = any (m) then v$b$],
     array['public._rks_do_block_reason(uuid)', $a$not public._do_rules(v_t)$a$, $b$not public._rks_tenant(v_t)$b$]
   ] loop

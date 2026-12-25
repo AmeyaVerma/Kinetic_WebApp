@@ -15,6 +15,8 @@ import { useAuthStore } from '../../store/useAuthStore'
  */
 export interface AgentConfirmation { id: string; agent: string | null; on: string; note: string | null; path: string | null; file: string | null; by: string; at: string; undone_at: string | null; undone_by: string | null; undo_reason: string | null; may_undo: boolean }
 
+/** White on Kinetic's light teal is too pale in dark mode (2.5 to 1); dark ink on it is 6 to 1 or more */
+export const DARK_INK = 'dark:!text-[#04211d]'
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const link = 'min-h-6 font-semibold text-link underline-offset-2 hover:underline max-md:min-h-10'
 
@@ -67,11 +69,11 @@ export function AgentCollected({ bookingId, ffId, bookingRef, list, mayConfirm, 
             {live.may_undo && <> <button type="button" className={link} data-testid="agent-undo" onClick={() => start('undo')}>Take back</button></>}
           </p>
         : mayConfirm
-          ? <Button size="sm" className="min-h-9 max-md:min-h-10" data-testid="agent-mark" onClick={() => start('mark')}>Agent has collected</Button>
+          ? <Button size="sm" className={`min-h-9 max-md:min-h-10 ${DARK_INK}`} data-testid="agent-mark" onClick={() => start('mark')}>Agent has collected</Button>
           : <p className="text-text-muted">Documents, Accounts or an Admin marks it.</p>}
       {old.map((x) => <p key={x.id} className="mt-1 text-[12px] text-text-muted">Marked by {x.by} for {fmtDate(x.on)}, taken back by {x.undone_by} on {fmtDate(x.undone_at)}: {x.undo_reason}</p>)}
       <Modal open={!!open} onClose={() => setOpen(null)} title={open === 'undo' ? 'Take back the confirmation' : 'Agent has collected'} subtitle={open === 'undo' ? `${bookingRef}: the release waits again` : `${bookingRef}: the agent told us the freight is collected`}
-        footer={<><Button variant="secondary" onClick={() => setOpen(null)}>Cancel</Button><Button disabled={busy} data-testid="agent-save" onClick={() => void save()}>{open === 'undo' ? 'Take back' : 'Mark collected'}</Button></>}>
+        footer={<><Button variant="secondary" onClick={() => setOpen(null)}>Cancel</Button><Button className={DARK_INK} disabled={busy} data-testid="agent-save" onClick={() => void save()}>{open === 'undo' ? 'Take back' : 'Mark collected'}</Button></>}>
         <DialogFocus />
         <div className="space-y-4 text-[13px] font-medium text-text">
           {open === 'mark' && <label className="block">Day the agent confirmed it<DateInput className="mt-1 max-w-48" value={day} max={today()} onChange={setDay} /></label>}
