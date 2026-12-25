@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { REASON_MIN, asksForNote, releaseNeeds } from '../../lib/doRelease'
+import { asksForNote, releaseNeeds } from '../../lib/doRelease'
 import { releaseDoOn } from '../../lib/quickSteps'
 import { Button } from '../ui/Button'
 import { TextInput, Textarea } from '../ui/Field'
@@ -54,7 +54,7 @@ export function ReleaseDo({ open, onClose, ship, onDone }: { open: boolean; onCl
           <label className="block text-xs text-muted">Date of release{ship.doIn ? ` (DO received ${fmtDay(ship.doIn)})` : ''}
             <span className="mt-1 block"><TextInput type="date" value={date} min={ship.doIn?.slice(0, 10)} max={today} onChange={(e) => setDate(e.target.value)} /></span>
           </label>
-          {(block || needNote) && <label className="block text-xs text-muted">{block ? `Reason for releasing it now, ${REASON_MIN} letters or more (kept in the history)` : 'Why the date is earlier (kept in the history)'}
+          {(block || needNote) && <label className="block text-xs text-muted">{block ? 'Reason for releasing it now (kept in the history)' : 'Why the date is earlier (kept in the history)'}
             <span className="mt-1 block"><Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></span>
           </label>}
           <p className="min-h-[18px] text-[12px] text-text-muted" aria-live="polite">{needs}</p>
