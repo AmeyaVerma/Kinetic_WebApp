@@ -78,12 +78,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const [pending, setPending] = useState<{ file: File; slot: string }[]>([])
   const [dragOver, setDragOver] = useState(false)
   const dropInput = useRef<HTMLInputElement | null>(null)
-  // removing an uploaded file: anyone with the upload tick (1141); an issued, numbered document: the remove tick (Admin)
   // 19 Dec (Siddharth: "the sync should be automatic, and discrepancies should be available on the documents page beside the document"):
   // the HBL and MBL are read (again, when the reader has improved) and the booking is filled by itself; each BL's discrepancies show on
   // its own row, each with "Show where" to point the reader at the right place on the page (blAuto.ts, blTeach.ts, BlShowWhere)
   const rks = useCompanyKind() === 'rks'
-  // F137 (SQL 3400), RKS: your own uploads, or the Remove right. The papers of Accounts are not on this tab; the database checks all of it again
+  // F137 (SQL 3400), RKS: your own uploads, or the Remove right. The papers of Accounts are not on this tab; the database checks all of it again. Elsewhere (1141): an upload, anyone with the upload tick; an issued document, the Remove right
   const canRemove = (v: DocFile) => (rks ? realAdmin || isAdmin || (v.kind === 'upload' && !!me && v.uploaded_by === me.id) : v.kind === 'issued' ? isAdmin : canUpload || isAdmin)
   const canMove = (v: DocFile) => rks && canUpload && v.kind === 'upload' && v.status !== 'Superseded' && v.slot !== 'MSDS' && canRemove(v)
   const [moving, setMoving] = useState<{ id: string; to: string } | null>(null)

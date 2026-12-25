@@ -9,9 +9,8 @@
 --   (000007, 000008, 000015 and 000016 are drafts by name only: a person decides.)
 -- F107, the wrong row:
 --   000030 SI -> MBL_DRAFT 961bd31b and SI -> HBL_DRAFT 5526434a. Proof: the same name and the same size stand in those two rows already; checked again below.
---   000009 DO -> OFFLOADING_LETTER 79371141 (OFFLOAD.pdf, beside DO.pdf uploaded the same second)
---   BOOKING_REQUEST_MAIL -> BOOKING_COPY, the line's Global_Booking_Confirmation_EBKG...: d35c20ca on 000019 · b262a28b on 000021 · a3459df9 on 000026 · aecf287a on 000027 · b7c8f4ad on 000044
---   (000046, and release order 580119 on both 000006 and 000007: a person decides.)
+--   BOOKING_REQUEST_MAIL -> BOOKING_COPY, the line's Global_Booking_Confirmation_EBKG...: d35c20ca on 000019 · b262a28b on 000021 · a3459df9 on 000026 · aecf287a on 000027 · b7c8f4ad on 000044. Proof: the line's own file name, not typed by a person
+--   (OFFLOAD.pdf in the DO row of 000009 has a name typed by a person, so it is not proof; 000046; release order 580119 on both 000006 and 000007: a person decides.)
 -- F79, the newest stored check of each current MBL is scored again without the questions an MBL cannot answer; unread "MBL check ... delivery agent is not RKS" bells are
 --   marked read; BL check mails still Queued (never sent, no sender) become Expired, so they do not go out one day. Old values are kept in public._data_before_3404.
 -- F104, "Payment received" comes off where an invoice is unpaid: 000008, 000010, 000011, 000012, 000040, 000042 (all ticked by Invoicing on 19 Dec). A booking paid since is left.
@@ -30,7 +29,6 @@ begin
     ['362f46ae-d834-4476-a675-d7123a98da15', 'RKSF2627000013', 'HBL', 'HBL_DRAFT', 'text'], ['ab0d3c5a-3a64-4cd1-9624-2398c0f13023', 'RKSF2627000047', 'HBL', 'HBL_DRAFT', 'text'],
     ['c6598096-90e4-4356-bd5f-3931cb54439d', 'RKSF2627000047', 'MBL', 'MBL_DRAFT', 'text'],
     ['961bd31b-b2ed-4786-9ef4-191e1ef9198e', 'RKSF2627000030', 'SI', 'MBL_DRAFT', 'same'], ['5526434a-ed9f-4930-b74d-e458d3d1fc6e', 'RKSF2627000030', 'SI', 'HBL_DRAFT', 'same'],
-    ['79371141-8acc-412b-97a9-26e46238a7ab', 'RKSF2627000009', 'DO', 'OFFLOADING_LETTER', 'name'],
     ['d35c20ca-d5b4-43a1-a557-f9cd33bedb5f', 'RKSF2627000019', 'BOOKING_REQUEST_MAIL', 'BOOKING_COPY', 'name'], ['b262a28b-d789-4c54-a331-f53ee87c280b', 'RKSF2627000021', 'BOOKING_REQUEST_MAIL', 'BOOKING_COPY', 'name'],
     ['a3459df9-e49c-46a8-8e52-6c7a5cdfa619', 'RKSF2627000026', 'BOOKING_REQUEST_MAIL', 'BOOKING_COPY', 'name'], ['aecf287a-0c67-4361-86f0-e74a32ac1d09', 'RKSF2627000027', 'BOOKING_REQUEST_MAIL', 'BOOKING_COPY', 'name'],
     ['b7c8f4ad-7584-4ca9-b533-975aa864c152', 'RKSF2627000044', 'BOOKING_REQUEST_MAIL', 'BOOKING_COPY', 'name']
@@ -38,7 +36,7 @@ begin
     select * into f from public.ff_doc_files where id = e[1]::uuid and tenant_id = c;
     select ref into v_ref from public.ff_shipments where id = f.ff_shipment_id;
     v_ok := f.id is not null and v_ref = e[2] and f.slot = e[3] and f.deleted_at is null and case e[5]
-      when 'name' then f.storage_path ~ '(ADVICE_PAYMENT_SUCCESS|OFFLOAD|Global_Booking_Confirmation_EBKG\d+)\.pdf$'
+      when 'name' then f.storage_path ~ '(ADVICE_PAYMENT_SUCCESS|Global_Booking_Confirmation_EBKG\d+)\.pdf$'
       when 'same' then exists (select 1 from public.ff_doc_files o where o.ff_shipment_id = f.ff_shipment_id and o.slot = e[4] and o.deleted_at is null and o.id <> f.id and o.size_bytes = f.size_bytes
                                   and regexp_replace(o.storage_path, '^.*/\d+-', '') = regexp_replace(f.storage_path, '^.*/\d+-', ''))
       else coalesce((select k.read ->> '_text' ~* '\mDRAFT\M' from public.bl_checks k where k.doc_file_id = f.id order by k.created_at desc limit 1), false) end;
