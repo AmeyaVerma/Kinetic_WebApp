@@ -41,8 +41,10 @@ begin
 end $$;
 
 select pg_temp.swap('public.audit_row_change()', $a$  begin v_dev := nullif(left(current_setting('request.headers', true)::json ->> 'user-agent', 300), ''); exception when others then v_dev := null; end;$a$, $a$  v_dev := public._request_device(); -- 3411$a$);
-select pg_temp.swap('public.rks_booking_history_detail(uuid)', $a$select a.changed_at, coalesce((select p.name from public.profiles p where p.id = a.actor_id), 'System'), 'Booking'::text,$a$,
-  $a$select a.changed_at, coalesce(public._audit_who(a.actor_id, a.device, a.action, a.old_data, a.new_data, a.changed_at), 'By system'), 'Booking'::text,$a$);
+-- the booking and container lines come from 3391's list, which carries the login; the device is looked up from the same history line
+select pg_temp.swap('public.rks_booking_history_detail(uuid)', $a$coalesce((select p.name from public.profiles p where p.id = h.actor), 'System')$a$,
+  $a$coalesce((select public._audit_who(a.actor_id, a.device, a.action, a.old_data, a.new_data, a.changed_at) from public.audit_log a where a.changed_at = h.at and a.actor_id = h.actor and a.tenant_id = v_t
+                  and a.table_name in ('ff_shipments', 'ff_containers') limit 1), (select p.name from public.profiles p where p.id = h.actor), 'By system')$a$);
 select pg_temp.swap('public.rks_booking_history(uuid)', $a$coalesce((select p.name from public.profiles p where p.id = a.actor_id), 'System') as who,$a$,
   $a$coalesce(public._audit_who(a.actor_id, a.device, a.action, a.old_data, a.new_data, a.changed_at), 'By system') as who,$a$);
 select pg_temp.swap('public.last_update_of(uuid)', 'select a.changed_at, p.name', 'select a.changed_at, public._audit_who(a.actor_id, a.device, a.action, a.old_data, a.new_data, a.changed_at)');

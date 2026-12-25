@@ -1,4 +1,3 @@
-import { useCompanyKind } from '../../lib/company'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
