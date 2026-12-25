@@ -15,6 +15,7 @@ import { fmtDate } from '../../lib/dates'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
+import { OwedNote } from '../ops/OwedNote'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useBackState } from '../../lib/backState'
@@ -370,6 +371,7 @@ export function RksInvoiceReports() {
 
       {view === 'outstanding' && !blocked && (
         <>
+          <OwedNote here="This report lists what was billed here; the older ones are on Finance." />
           <div className="flex flex-wrap items-end gap-2 text-[13px]">{customerF}{polF}{podF}{curF}</div>
           <p className="text-[12px] text-text-muted">What each customer still owes on drafts and Tax Invoices, after cash and TDS{outstanding.length ? `: ${sumByCur(outstanding.map((o) => ({ currency: o.currency, v: o.due })))} in all` : ''}. Click a customer to open their unpaid invoices here.</p>
           <div className="overflow-x-auto">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { useCompanyKind } from '../../lib/company'
 import { Card } from '../ui/Card'
 import { CsvButton } from '../ui/CsvButton'
 import { Pill } from '../ui/Pill'
@@ -19,6 +20,7 @@ export function ProfitUsdInr({ userId }: { userId: string }) {
   const [main, setMain] = useState<'USD' | 'INR'>(() => (localStorage.getItem(key) === 'USD' ? 'USD' : 'INR'))
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
+  const rks = useCompanyKind() === 'rks'
   useEffect(() => {
     void Promise.resolve(supabase.rpc('profit_by_shipment')).then(({ data, error }) => { if (error) setErr(error.message); setRows((data as Row[] | null) ?? []) })
   }, [])
@@ -35,7 +37,7 @@ export function ProfitUsdInr({ userId }: { userId: string }) {
   return (
     <Card className="space-y-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><p className="text-sm font-semibold text-heading">Profit from invoices and vendor bills</p><p className="text-xs text-muted">Admin only. Sell is the invoice lines less credit notes; cost is vendor bills not rejected. INR uses the rate on each invoice line. Test bookings are left out.</p></div>
+        <div><p className="text-sm font-semibold text-heading">{rks ? 'Profit per booking' : 'Profit from invoices and vendor bills'}</p><p className="text-xs text-muted">{rks ? 'Admin only. Bookings with every invoice in, by the same rule as Company report, Profit. Dollars at the exchange rate of the day the booking was made.' : 'Admin only. Sell is the invoice lines less credit notes; cost is vendor bills not rejected. INR uses the rate on each invoice line. Test bookings are left out.'}</p></div>
         <div className="flex items-center gap-2">
           <div className="inline-flex overflow-hidden rounded-btn border border-line text-xs">{(['INR', 'USD'] as const).map((c) => <button key={c} type="button" onClick={() => pick(c)} className={`px-3 py-1.5 font-semibold ${main === c ? 'bg-primary text-white' : 'text-body hover:bg-hov'}`}>{c}</button>)}</div>
           <CsvButton filename="profit-usd-inr" rows={csv} />

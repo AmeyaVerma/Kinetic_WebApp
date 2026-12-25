@@ -10,7 +10,8 @@ import {
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, reportStem, useFinanceAccess } from './financeAccess'
-import { FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { UNBILLED_RULE } from '../../../lib/unbilled'
+import { ageColors, FeedView, FinTable, RKS_PROFIT_RULE, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 import { profitTone } from '../../../lib/profitTone'
 import { useCompanyKind } from '../../../lib/company'
 import { STAFF_REPORT_BODY } from './StaffFinance'
@@ -36,7 +37,7 @@ export const FINANCE_REPORTS: { key: string; label: string; what: string; source
   { key: 'tds', label: 'TDS', what: 'Tax deducted at source, deducted and payable.', source: 'zoho' },
   { key: 'unbilled-jobs', label: 'Unbilled jobs', what: 'Bookings that have sailed with no issued Tax Invoice.', source: 'erp' },
   { key: 'margin-alerts', label: 'Margin alerts', what: 'Bookings where the margin dropped below the estimate or turned negative.', source: 'engine' },
-  { key: 'cash-collections', label: 'Cash and collections', what: 'Overdue Tax Invoices by customer and by age (the old overdue-invoices view).', source: 'erp' },
+  { key: 'cash-collections', label: 'Cash and collections', what: 'Overdue invoices by customer and by age.', source: 'erp' },
   { key: 'agent-scorecard', label: 'Agent scorecard', what: 'The money side of each agent: GP, rebate, open statement and days to settle.', source: 'engine' },
   { key: 'customer-profitability', label: 'Customer profitability', what: 'Revenue, GP, margin and overdue per customer (the invoice party).', source: 'engine' },
 ]
@@ -282,12 +283,13 @@ function AgentScorecardReport() {
 }
 
 function CustomerProfitReport() {
+  const rks = useCompanyKind() === 'rks'
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const rows = useFeed(() => customerProfit(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <div className="space-y-3">
-      <RuleNote>Customer profit follows the invoice party, not the booking party.</RuleNote>
+      <RuleNote>Customer profit follows the invoice party, not the booking party.{rks && ` ${RKS_PROFIT_RULE}`}</RuleNote>
       <FeedView feed={rows}>
         {(data) => (
           <div className="space-y-3">
@@ -319,12 +321,13 @@ function TdsReport() {
 /* ── Live reports (on file today) ────────────────────────────────────────────── */
 
 function UnbilledJobsReport() {
+  const rks = useCompanyKind() === 'rks'
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const rows = useFeed(() => unbilledJobs(f.query, f.today), [f.query.company, f.query.from, f.query.to, f.today])
   return (
     <div className="space-y-3">
-      <RuleNote>Bookings created in the period that have sailed (or have no sailing date) and have no issued Tax Invoice. A proforma alone still counts as unbilled.</RuleNote>
+      <RuleNote>{rks ? `Bookings created in the period. ${UNBILLED_RULE}` : 'Bookings created in the period that have sailed (or have no sailing date) and have no issued Tax Invoice. A proforma alone still counts as unbilled.'}</RuleNote>
       <FeedView feed={rows}>
         {(data) => <FinTable title="Unbilled jobs" subtitle={[f.label]} rows={data} initialSort={{ col: 'days', desc: true }} onRow={go.drill ? (r) => go.booking(r.id) : undefined}
           cols={[
@@ -349,6 +352,7 @@ const ageOf = (d: number) => (d <= 30 ? AGE[0] : d <= 60 ? AGE[1] : d <= 90 ? AG
 
 /** The old overdue-invoices view, now inside Finance: issued Tax Invoices past their due date and not paid. */
 function CashCollectionsReport() {
+  const kind = useCompanyKind(), ages4 = kind === 'rks' ? ageColors(kind).slice(1) : []
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const nav = useNavigate()
@@ -358,7 +362,7 @@ function CashCollectionsReport() {
   const setParty = (p: string) => { const next = new URLSearchParams(params); if (p) next.set('party', p); else next.delete('party'); nav({ search: next.toString() }, { replace: true }) }
   return (
     <div className="space-y-3">
-      <RuleNote>Issued Tax Invoices and Debit Notes past their due date and not yet paid, as of today, whatever the period. Amounts stay in each invoice's own currency.</RuleNote>
+      <RuleNote>{kind === 'rks' ? 'Tax invoices, unpaid proformas and older invoices in Zoho only, past their due date, as of today, whatever the period. The amount is what is still to come. Kinetic and Fedrex are left out.' : "Issued Tax Invoices and Debit Notes past their due date and not yet paid, as of today, whatever the period. Amounts stay in each invoice's own currency."}</RuleNote>
       <FeedView feed={rows}>
         {(all) => {
           const data = party ? all.filter((r) => r.party === party) : all
@@ -382,7 +386,7 @@ function CashCollectionsReport() {
                 </Panel>
                 <Panel title={party ? `Ageing for ${party}` : 'Ageing'}>
                   <table className="w-full text-[12px]"><tbody>
-                    {ages.map((a, i) => <tr key={a.age} className="h-9 border-t border-border first:border-0"><td className="px-2"><span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{a.age}</td><td className="px-2 text-right font-mono text-text-muted">{a.n}</td><td className="px-2 text-right font-mono text-text"><SplitText split={a.split} /></td></tr>)}
+                    {ages.map((a, i) => <tr key={a.age} className="h-9 border-t border-border first:border-0"><td className="px-2"><span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: ages4[i] ?? VIZ[i + 3] }} />{a.age}</td><td className="px-2 text-right font-mono text-text-muted">{a.n}</td><td className="px-2 text-right font-mono text-text"><SplitText split={a.split} /></td></tr>)}
                     <tr className="h-9 border-t-2 border-border font-semibold"><td className="px-2">Total</td><td className="px-2 text-right font-mono">{data.length}</td><td className="px-2 text-right font-mono"><SplitText split={sumSplit(data)} /></td></tr>
                   </tbody></table>
                 </Panel>

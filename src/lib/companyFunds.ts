@@ -95,7 +95,13 @@ export function fundsOf(r: Report) {
   const next30 = weeks.filter((w) => w.key === '00' || (w.key !== 'zz' && daysBetween(today, w.key) <= 30))
 
   /* profit per booking */
-  const profits: ProfitRow[] = r.ships.filter((s) => invOf(s.id).length > 0 || (billsOf.get(s.id) ?? []).length > 0).map((s) => {
+  // 3360: the database works the profit out once for every screen; the rule below serves a report read before that and the tests
+  const shipOf = new Map(r.ships.map((s) => [s.id, s]))
+  const given = d.profit?.flatMap((p): ProfitRow[] => {
+    const s = shipOf.get(p.ff), should = p.should === null ? null : Number(p.should), lineFr = Number(p.line_fr)
+    return s ? [{ ship: s, terms: { mbl: p.terms, hbl: term(s.hbl_t) }, sales: Number(p.sales), cost: Number(p.cost), frMargin: p.margin === null ? null : Number(p.margin), profit: Number(p.profit), missing: p.missing, lineFr, should, diff: lineFr && should ? lineFr - should : null }] : []
+  })
+  const worked = () => r.ships.filter((s) => invOf(s.id).length > 0 || (billsOf.get(s.id) ?? []).length > 0).map((s): ProfitRow => {
     const terms: Terms = { mbl: term(s.mbl_t), hbl: term(s.hbl_t) }, bills = billsOf.get(s.id) ?? [], own = invOf(s.id), missing: string[] = []
     const sales = own.reduce((a, i) => a + Number(i.net ?? 0), 0), fr = own.reduce((a, i) => a + Number(i.fr ?? 0), 0), cost = bills.reduce((a, b) => a + Number(b.net ?? 0), 0)
     if (!terms.mbl) missing.push('MBL freight terms')
@@ -115,7 +121,8 @@ export function fundsOf(r: Report) {
     // the check: the line's freight invoice against what it should be
     const lineFr = bills.filter((b) => isFreightBill(b) && !isBoth(b)).reduce((a, b) => a + Number(b.net ?? 0), 0), should = terms.mbl === 'Collect' ? freightInr(s, fx, (x) => x.line ?? x.buy) : null
     return { ship: s, terms, sales, cost, frMargin, profit, missing, lineFr, should, diff: lineFr && should ? lineFr - should : null }
-  }).sort((a, b) => a.missing.length - b.missing.length || b.ship.ref.localeCompare(a.ship.ref))
+  })
+  const profits = (given ?? worked()).sort((a, b) => a.missing.length - b.missing.length || b.ship.ref.localeCompare(a.ship.ref))
   const done = profits.filter((p) => !p.missing.length)
   return { rows, weeks, need, come, next30: { need: next30.reduce((a, w) => a + w.need, 0), come: next30.reduce((a, w) => a + w.come, 0) }, lineLocal: [...lineLocal.values()], ourLocal: [...ourLocal.values()], profits, done, profit: done.reduce((a, p) => a + p.profit, 0), sales: done.reduce((a, p) => a + p.sales, 0), fx,
     noBuy: rows.filter((x) => x.missing.includes('Buy')).length, noTerms: rows.filter((x) => x.missing.includes('MBL freight terms')).length, noLocal: [...new Set(rows.flatMap((x) => x.missing.filter((m) => / locals to /.test(m))))] }

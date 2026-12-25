@@ -1,6 +1,7 @@
 import { InHero } from '../components/ui/heroSlot'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { ActualProfit } from '../components/reports/ActualProfit'
+import { OwedNote } from '../components/ops/OwedNote'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
 import { ZohoCollectionsReport } from '../components/reports/ZohoCollections'
@@ -524,6 +525,7 @@ function LegacyReportsPage() {
 
       {tab === 'ageing' && financeOk && (
         <div className="space-y-5">
+          <OwedNote here="This report ages the tax invoices made here." />
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             {R.AGE_BUCKETS.map((b) => (
               <StatKpi
@@ -668,8 +670,8 @@ function LegacyReportsPage() {
       {tab === 'more' && <ExtraReports />}
       {kind !== 'rks' && tab === 'kreports' && <KineticReports />}
       {ffRks && may('rep.shipments.view') && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
-      {ffRks && may('rep.overdue.view') && tab === 'overdue' && <OverdueInvoicesReport />}
-      {ffRks && !rksStaff && may('rep.overdue.view') && tab === 'zoho_collections' && <ZohoCollectionsReport />}
+      {ffRks && may('rep.overdue.view') && tab === 'overdue' && <div className="space-y-5"><OwedNote here="This report lists the overdue tax invoices made here." /><OverdueInvoicesReport /></div>}
+      {ffRks && !rksStaff && may('rep.overdue.view') && tab === 'zoho_collections' && <div className="space-y-5"><OwedNote here="This report shows Zoho's own open invoices as last read, Kinetic and Fedrex included." /><ZohoCollectionsReport /></div>}
       {ffRks && may('rep.exceptions.view') && tab === 'exceptions' && <OpenExceptionsReport />}
       </>
     </div>

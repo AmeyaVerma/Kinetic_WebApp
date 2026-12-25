@@ -94,6 +94,17 @@ export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazma
   return f.hazmatStatus === 'Haz' ? [msds, ...items] : items
 }
 
+/**
+ * F168: whether a mandatory document should be in by now, for the "Documents pending" count and list (never for closing, which needs them all).
+ *   Import: the BL drafts and the BLs once the ship has sailed; the DO and the freight certificate once it has arrived.
+ *   Export: the booking confirmation once the line's booking number is in; the shipping bill, LEO and BL once the ship has sailed.
+ */
+export function docDue(slot: SlotKey, b: { type: string | null; sailed: boolean; arrived: boolean; lineNo: boolean }): boolean {
+  if (b.type === 'Import' && (slot === 'DO' || slot === 'FREIGHT_CERT')) return b.arrived
+  if (b.type === 'Export' && slot === 'BOOKING_COPY') return b.lineNo || b.sailed
+  return b.sailed || b.arrived
+}
+
 export type ItemState = 'Missing' | 'Uploaded' | 'Approved'
 
 /** Missing, Uploaded (or Issued) or Approved, from the current (not superseded) files of the slot. */

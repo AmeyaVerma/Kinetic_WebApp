@@ -26,7 +26,11 @@ export interface CrInvoice {
 export interface CrZoho { id: string; no: string; ref: D; party: D; date: D; due: D; cur: string; bal: number; inr: number; ff?: D }
 export interface CrBuy { id: string; ff: D; kind: string; vendor: D; no: D; file: D; at: string; sales: number; bill: D; paid: boolean; /** the Zoho bill with this invoice's number, linked or not */ zb: CrBill | null; /** what the uploaded invoice itself says (SQL 3050), used until its Zoho bill is in */ rd?: CrBill | null }
 export interface CrBill { id: string; ff?: D; no: string; status: string; inr: number; bal?: number; net?: number | null; txt?: D; date?: D; due?: D }
-export interface CrData { bookings: CrBooking[]; invoices: CrInvoice[]; zinv: CrZoho[]; zbills: CrZoho[]; buys: CrBuy[]; /** Zoho bills already on a booking */ bkbills?: CrBill[]; /** INR per USD, latest */ fx?: number | null }
+/** 3360: what customers owe (_rks_owed) and the profit per booking (_rks_profit), worked out in the database for every screen. */
+export type OwedPart = 'tax' | 'proforma' | 'zoho' | 'group'
+export interface CrOwed { id: string; where: 'erp' | 'zoho'; part: OwedPart; no: string; kind: string; party: D; date: D; due: D; inr: number; ff: D }
+export interface CrProfit { ff: string; terms: 'Collect' | 'Prepaid' | null; sales: number; cost: number; margin: number | null; profit: number; missing: string[]; line_fr: number; should: number | null }
+export interface CrData { owed?: CrOwed[] | null; profit?: CrProfit[] | null; bookings: CrBooking[]; invoices: CrInvoice[]; zinv: CrZoho[]; zbills: CrZoho[]; buys: CrBuy[]; /** Zoho bills already on a booking */ bkbills?: CrBill[]; /** INR per USD, latest */ fx?: number | null }
 
 export type Stage = 'pipeline' | 'ongoing' | 'arrived' | 'closed'
 export const STAGE_WORD: Record<Stage, string> = { pipeline: 'Pipeline', ongoing: 'Ongoing', arrived: 'Arrived', closed: 'Closed' }
@@ -38,7 +42,7 @@ export interface Ship extends CrBooking {
   firm: boolean; bl: D; blOk: boolean; doIn: D; doOut: D; agentHold: boolean; states: BoxState[]
   invoices: Receivable[]; owed: number; invoiced: boolean
 }
-export interface Receivable { id: string; no: string; kind: string; party: string; date: D; due: D; inr: number; ff: D; ref: string; days: number; where: 'erp' | 'zoho' }
+export interface Receivable { id: string; no: string; kind: string; party: string; date: D; due: D; inr: number; ff: D; ref: string; days: number; where: 'erp' | 'zoho'; part: OwedPart }
 export interface Payable { id: string; no: string; party: string; date: D; due: D; inr: number | null; days: number; ff: D; ref: string; /** the booking is read from the bill number in an uploaded line invoice */ guess: boolean }
 
 const num = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z') / 86_400_000
@@ -63,11 +67,14 @@ export function buildReport(d: CrData, today: string) {
     const total = Number(i.total) || 0, bal = Math.max(0, i.open != null ? Number(i.open) : total - Number(i.got))
     return bal <= 1 ? 0 : Math.round((Number(i.inr ?? total) || 0) * (total ? bal / total : 1))
   }
-  const erpOpen: Receivable[] = live.filter((i) => left(i) > 0).map((i) => ({ id: i.id, no: i.no, kind: i.kind, party: i.party ?? '', date: i.date, due: i.due, inr: left(i), ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', days: late(i.due), where: 'erp' }))
+  const own = (o: CrOwed): Receivable => ({ id: o.id, no: o.no, kind: o.kind, party: o.party ?? '', date: o.date, due: o.due, inr: Number(o.inr), ff: o.ff, ref: refOf.get(o.ff ?? '') ?? '', days: late(o.due ?? o.date), where: o.where, part: o.part })
+  const erpOpen: Receivable[] = d.owed ? d.owed.filter((o) => o.where === 'erp' && Number(o.inr) > 1).map(own) : live.filter((i) => left(i) > 0).map((i) => ({ id: i.id, no: i.no, kind: i.kind, party: i.party ?? '', date: i.date, due: i.due, inr: left(i), ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', days: late(i.due), where: 'erp', part: isSister(i.party) ? 'group' : i.kind === 'Proforma' ? 'proforma' : 'tax' }))
   // the same bill standing in both: the same number, or the same amount for the same customer
   const inErp = (z: CrZoho) => live.some((i) => key(i.no) === key(z.no) || (Math.round(Number(i.inr ?? i.total)) === Math.round(z.inr) && first(i.party) === first(z.party) && !!i.date && !!z.date && Math.abs(daysBetween(i.date, z.date)) <= 15))
   // Siddharth, 23 Dec: "show only rks data in rks": what Kinetic and Fedrex owe RKS, or RKS owes them, is left out of every figure
-  const receivable = [...erpOpen, ...d.zinv.filter((z) => !inErp(z) && z.inr >= 1).map((z): Receivable => ({ id: z.id, no: z.no, kind: 'Tax Invoice', party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, ff: null, ref: '', days: late(z.due), where: 'zoho' }))].filter((x) => !isSister(x.party)).sort((a, b) => b.days - a.days || b.inr - a.inr)
+  const oldZoho: Receivable[] = d.owed ? d.owed.filter((o) => o.where === 'zoho').map(own) : d.zinv.filter((z) => !inErp(z) && z.inr >= 1).map((z): Receivable => ({ id: z.id, no: z.no, kind: 'Tax Invoice', party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, ff: null, ref: '', days: late(z.due), where: 'zoho', part: isSister(z.party) ? 'group' : 'zoho' }))
+  const allOwed = [...erpOpen, ...oldZoho], group = allOwed.filter((x) => x.part === 'group')
+  const receivable = allOwed.filter((x) => x.part !== 'group').sort((a, b) => b.days - a.days || b.inr - a.inr)
 
   /* money out: open Zoho bills. An uploaded line invoice carries the bill number in its number or file name, which tells the booking. */
   const payable: Payable[] = d.zbills.filter((z) => z.inr >= 1 && !isSister(z.party)).map((z) => { const b = d.buys.find((x) => x.zb?.id === z.id), ff = z.ff ?? b?.ff ?? null; return { id: z.id, no: z.no, party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, days: late(z.due), ff, ref: refOf.get(ff ?? '') ?? '', guess: !z.ff && !!b } })
@@ -114,8 +121,16 @@ export function buildReport(d: CrData, today: string) {
 
   /* papers and links that are missing */
   const gaps = {
-    buyNoSale: d.buys.filter((b) => !b.sales).map((b) => ({ id: b.id, no: b.no || b.file || '', party: b.vendor ?? '', ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', inr: (b.zb ?? b.rd)?.inr ?? null, note: 'No sales invoice made' })),
-    saleNoBuy: live.filter((i) => !i.buys).map((i) => ({ id: i.id, no: i.no, party: i.party ?? '', ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', inr: Number(i.inr ?? i.total), note: 'No purchase invoice linked' })),
+    // F169: judged by booking. A booking's freight, local and storage invoices are linked to different sales invoices, so one invoice alone says nothing
+    buyNoSale: d.bookings.filter((b) => !live.some((i) => i.ff === b.id)).flatMap((b): Gap[] => {
+      const l = d.buys.filter((x) => x.ff === b.id && !x.sales)
+      return l.length ? [{ id: b.id, no: count(l.length, 'line invoice'), party: b.customer ?? '', ff: b.id, ref: b.ref, inr: l.every((x) => x.zb ?? x.rd) ? l.reduce((a, x) => a + (x.zb ?? x.rd)!.inr, 0) : null, note: 'Nothing billed to the customer' }] : []
+    }).concat(d.buys.filter((b) => !b.ff && !b.sales).map((b) => ({ id: b.id, no: b.no || b.file || '', party: b.vendor ?? '', ff: null, ref: '', inr: (b.zb ?? b.rd)?.inr ?? null, note: 'No booking and no sales invoice' }))),
+    // a proforma is not counted here: the line's invoice may still be on its way while the customer has not paid
+    saleNoBuy: d.bookings.flatMap((b): Gap[] => {
+      const l = live.filter((i) => i.ff === b.id && i.kind === 'Tax Invoice')
+      return l.length && !d.buys.some((x) => x.ff === b.id) && !(d.bkbills ?? []).some((x) => x.ff === b.id) ? [{ id: b.id, no: count(l.length, 'tax invoice'), party: b.customer ?? '', ff: b.id, ref: b.ref, inr: l.reduce((a, i) => a + Number(i.inr ?? i.total), 0), note: 'No line invoice uploaded' }] : []
+    }),
     noZoho: [
       ...live.filter((i) => i.kind !== 'Proforma' && !i.zoho && !d.zinv.some((z) => key(z.no) === key(i.no))).map((i) => ({ id: i.id, no: i.no, party: i.party ?? '', ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', inr: Number(i.inr ?? i.total), note: 'Sales: not in Zoho' })),
       ...live.filter((i) => i.kind !== 'Proforma' && i.paid && (i.zbal ?? 0) > 1).map((i) => ({ id: `${i.id}p`, no: i.no, party: i.party ?? '', ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', inr: Math.round(i.zbal!), note: 'Sales: paid in the ERP, still open in Zoho' })),
@@ -140,8 +155,12 @@ export function buildReport(d: CrData, today: string) {
     return { ...u, rows, sub: [sum ? inrShort(sum) : '', over ? `${over} ${word}` : '', rows.length - over ? `${rows.length - over} in the next 5 days` : ''].filter(Boolean).join(', ') }
   })
 
-  return { today, data: d, ships, open, receivable, payable, linePending, gaps, urgent, invoices: live }
+  return { today, data: d, ships, open, receivable, group, payable, linePending, gaps, urgent, invoices: live }
 }
+interface Gap { id: string; no: string; party: string; ff: D; ref: string; inr: number | null; note: string }
+const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+/** What customers owe by its parts, in the order every screen shows them. */
+export const OWED_WORD: Record<OwedPart, string> = { tax: 'Tax invoices', proforma: 'Proformas', zoho: 'Older invoices, in Zoho only', group: 'Kinetic and Fedrex, not counted' }
 export const URGENT_DAYS = 5
 export interface Urgent { key: string; title: string; sub: string; tab: 'money' | 'bldo' | 'ships'; rows: { id: string; ref: string; party: string; days: number; note: string }[] }
 export type Report = ReturnType<typeof buildReport>

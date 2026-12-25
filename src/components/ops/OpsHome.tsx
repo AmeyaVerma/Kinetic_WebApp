@@ -15,6 +15,8 @@ import { addDays, arrivalWords, fmtDay, fmtTime, inr, isoDay, plural, todayIso, 
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
 import { firstName } from '../../lib/firstName'
+import { loadUnbilled } from '../../lib/unbilled'
+import { customersOwe, type CustomersOwe } from '../../lib/customersOwe'
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { loadBlPending } from '../../lib/blPending'
 import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/releaseHold'
@@ -282,7 +284,7 @@ export interface AdminMoney { overdueInr: number; overdueUsd: number; overdueN: 
 const NO_MONEY: AdminMoney = { overdueInr: 0, overdueUsd: 0, overdueN: 0, unbilled: 0, exposureUsd: 0, exposureN: 0, soaOpen: 0, soa: { draft: 0, reopened: 0, settled: 0 } }
 
 /** Admin, or a staff login holding the Money card (SQL 2430). Called from AdminHome, never from the staff layout. */
-export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): Promise<AdminMoney> {
+export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[], rks = false): Promise<AdminMoney> {
   const today = todayIso()
   const [od, inv, soa] = await Promise.all([
     readAll((from, to) => supabase.from('invoices').select('id, due_date, created_at, currency, grand_total, total_inr').eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false)
@@ -296,7 +298,9 @@ export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): P
   const overdueUsd = rows.filter((r) => r.currency === 'USD').reduce((a, r) => a + Number(r.grand_total ?? 0), 0)
   const billed = new Set(((inv.data as { ff_shipment_id: string }[] | null) ?? []).map((r) => r.ff_shipment_id))
   // unbilled: the shipment has moved (sailed, arrived, delivered or closed) and has no tax invoice yet
-  const unbilled = bookings.filter((b) => !b.cancelled && ['transit', 'arrived', 'customs', 'delivered'].includes(chipOf({ ...b, onHold: false }).kind) && !billed.has(b.id)).length
+  // F63: at RKS the one list Home, Invoicing and Finance share (rks_unbilled)
+  const shared = rks ? await loadUnbilled() : null
+  const unbilled = shared ? shared.length : bookings.filter((b) => !b.cancelled && ['transit', 'arrived', 'customs', 'delivered'].includes(chipOf({ ...b, onHold: false }).kind) && !billed.has(b.id)).length
   const over = free.filter((r) => !r.returned && r.over > 0)
   const exposureUsd = over.filter((r) => (r.currency ?? 'USD') === 'USD').reduce((a, r) => a + (r.exposure ?? 0), 0)
   const st = ((soa.data as { status: string }[] | null) ?? []).map((r) => r.status)
@@ -306,7 +310,12 @@ export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): P
 
 /** RKS (Ameya 20 Dec): what customers still owe on drafts and Tax Invoices, the same figure as Finance > Invoice payments > Outstanding payments.
  *  Card review (20 Dec): also the proformas still open, for their own card. ShippingDesk data only (Ameya: no Zoho outside Finance). */
-export async function loadRksOutstanding(): Promise<{ inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number } } | null> {
+export async function loadRksOutstanding(rks = false): Promise<{ inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts'] } | null> {
+  // F62 (25 Dec): one figure for Home, Invoicing, Finance and the Company report, with its parts; the invoices that stand only in Zoho are a line of their own
+  if (rks) {
+    const o = await customersOwe()
+    return o && { inr: Number(o.inr), usd: 0, n: o.n, customers: o.customers, pf: { n: o.parts.proforma?.n ?? 0, inr: Number(o.parts.proforma?.inr ?? 0), usd: 0 }, parts: o.parts }
+  }
   const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false })
   if (error) return null
   const open = ((data as { balance: number; currency: string; party_id: string | null; party_name: string | null; doc: string | null }[] | null) ?? []).filter((r) => Number(r.balance) > 0.005)
@@ -372,7 +381,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
     if (!rksCo) return
     if (!moneyCard) { setOwed(null); setCollected(null); return }
     let live = true
-    void loadRksOutstanding().then((r) => { if (live) setOwed(r) })
+    void loadRksOutstanding(!kl).then((r) => { if (live) setOwed(r) })
     void loadCollectedThisMonth().then((r) => { if (live) setCollected(r) })
     return () => { live = false }
   }, [rksCo, moneyCard])
@@ -389,7 +398,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
         ])
         if (!live) return
         // a staff login's money read may be refused by the database; the page still draws, with no money rows
-        const m: AdminMoney = staff && !moneyCard ? NO_MONEY : staff ? await loadAdminMoney(b.bookings, f.rows).catch(() => NO_MONEY) : await loadAdminMoney(b.bookings, f.rows)
+        const m: AdminMoney = staff && !moneyCard ? NO_MONEY : staff ? await loadAdminMoney(b.bookings, f.rows, rksCo && !kl).catch(() => NO_MONEY) : await loadAdminMoney(b.bookings, f.rows, rksCo && !kl)
         const liveB = b.bookings.filter(isLive)
         const [si, moved] = await Promise.all([noSiBeforeCutoff(liveB, b.steps), etaMoved(liveB)])
         if (!live) return

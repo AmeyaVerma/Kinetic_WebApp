@@ -25,4 +25,7 @@ assert.equal(x.p1.freight, 0); assert.equal(x.p1.locals, 60000); assert.ok(x.n1.
 assert.equal(x.done.locals, 60000); assert.ok(!x.hold && !x.old)
 const w = Object.fromEntries(f.weeks.map((y) => [y.key, y])); assert.equal(w['00'].bills, 50000); assert.equal(w['00'].owed, 0); assert.equal(w['2026-12-28'].owed, 210000) // owed on a ship still coming is expected by its ETA
 assert.equal(f.need, f.weeks.reduce((a, y) => a + y.need, 0)); assert.equal(f.weeks.at(-1).run, f.come - f.need)
+// 3360: the profit the database gives is shown as it is
+{ const g = fundsOf(buildReport({ ...data, profit: [{ ff: 'old', terms: 'Collect', sales: 10, cost: 4, margin: null, profit: 6, missing: [], line_fr: 3, should: 2 }, { ff: 'pre', terms: null, sales: 9, cost: 0, margin: null, profit: 9, missing: ['MBL freight terms'], line_fr: 0, should: null }] }, '2026-12-24'))
+  assert.equal(g.profit, 6); assert.equal(g.done.length, 1); assert.equal(g.profits.length, 2); assert.equal(g.profits[0].diff, 1) }
 console.log('companyFunds: ok')

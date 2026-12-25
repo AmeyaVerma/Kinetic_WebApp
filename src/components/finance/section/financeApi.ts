@@ -3,6 +3,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { companyKindOf, type CompanyKind } from '../../../lib/company'
 import { todayIst } from '../../../lib/kpi'
 import { zohoFunctionError } from '../../../lib/zohoErrors'
+import { customersOwe } from '../../../lib/customersOwe'
 import { bookingRebate, loadAgentRateRows, loadPartyNames, rebateLabel } from '../../../lib/agentRates'
 
 /**
@@ -45,7 +46,11 @@ export type ShowIn = 'INR' | 'USD'
  * USD line at that day's rate), `usd` the same whole amount in dollars (for the USD switch), `usdPart` the part that was billed
  * or paid in dollars, and `noRate` the number of lines left out because that day has no rate.
  */
-export interface Money { inr: number; usd: number; usdPart: number; noRate: number }
+export interface Money {
+  inr: number; usd: number; usdPart: number; noRate: number
+  /** RKS profit (SQL 3361): bookings left out because something is missing, the sales the profit was made on, and for one booking what is missing. */
+  open?: number; on?: number; missing?: string
+}
 
 /** A plain amount read from documents, kept per currency (never converted here). */
 export type Split = Record<string, number>
@@ -201,7 +206,7 @@ const ZERO: Money = { inr: 0, usd: 0, usdPart: 0, noRate: 0 }
 export function toMoney(v: unknown): Money {
   if (!v || typeof v !== 'object') return ZERO
   const o = v as Rec
-  return { inr: n(o.inr), usd: n(o.usd), usdPart: n(o.usd_part), noRate: n(o.no_rate) }
+  return { inr: n(o.inr), usd: n(o.usd), usdPart: n(o.usd_part), noRate: n(o.no_rate), ...('on' in o ? { on: n(o.on), open: n(o.open), missing: s(o.missing) || undefined } : {}) }
 }
 const moneyOrNull = (v: unknown): Money | null => (v && typeof v === 'object' ? toMoney(v) : null)
 const pctOrNull = (v: unknown): number | null => (v == null || v === '' ? null : n(v))
@@ -460,6 +465,13 @@ export function receivables(q: FinanceQuery): Promise<Feed<InvoiceLite[]>> {
 /** Overdue as of a day: issued, due before that day, and not paid by that day. Same definition as the old overdue-invoices view. */
 export function overdueAsOf(day: string, company: CompanyPick | null = null): Promise<Feed<InvoiceLite[]>> {
   return plain(company ? { company, from: day, to: day } : null, async (tenant) => {
+    // F62: at RKS the one list of what customers owe (SQL 3360), proformas and invoices in Zoho only included
+    if (activeTenant().kind === 'rks') {
+      const owe = await customersOwe(true)
+      if (owe) return (owe.rows ?? []).filter((r) => r.part !== 'group' && !!r.due && r.due < day).map((r): InvoiceLite => ({
+        id: r.id, number: r.no, docKind: r.kind, party: r.party, invoiceDate: r.date, dueDate: r.due, currency: r.currency, amount: r.balance, status: 'Overdue', zohoStatus: r.src === 'zoho' ? 'In Zoho only' : '', paidAt: null, bookingId: r.ff,
+      }))
+    }
     const rows = (await arDocs('overdue', day, day)) ?? await pages((a, b) => issuedSales(tenant).lt('due_date', day).or(`paid_at.is.null,paid_at.gt.${day}`).not('status', 'in', '("Cancelled","Void")').order('due_date').range(a, b))
     return rows.map(toInvoice).filter((i) => i.paidAt !== null || (i.status !== 'Paid' && i.zohoStatus !== 'Paid'))
   })
@@ -662,11 +674,12 @@ export async function ownerFigures(q: FinanceQuery, today: string): Promise<Owne
   const netProfit: F = npNow.failed ? (npNow.failed as unknown as F)
     : npNow.net == null ? failed<FigurePair<Split>>(new Error('Zoho answered, but its Profit and Loss has no net profit line for this period.'))
     : ready<FigurePair<Split>>({ now: { INR: npNow.net }, before: npBefore.net == null ? null : { INR: npBefore.net } })
+  const rks = activeTenant().kind === 'rks'
   return [
-    { key: 'gp', label: "Month's GP", hint: 'Issued Tax Invoices, Debit and Credit Notes less bills matched in Zoho, by profit month.', feed: pick("This month's GP", (o) => o.gp) },
+    { key: 'gp', label: rks ? "Month's profit" : "Month's GP", hint: rks ? 'Bookings with every invoice in, by profit month. The same figures as Company report, Profit.' : 'Issued Tax Invoices, Debit and Credit Notes less bills matched in Zoho, by profit month.', feed: pick("This month's GP", (o) => o.gp) },
     { key: 'net_profit', label: 'Net profit', hint: 'Zoho Books Profit and Loss for this month, against last month.', feed: netProfit },
     { key: 'bank_balance', label: 'Bank balance', hint: 'All active bank accounts as Zoho Books shows them now. Each currency kept apart.', feed: bank },
-    { key: 'overdue_receivables', label: 'Overdue receivables', hint: 'Issued Tax Invoices and Debit Notes past due and not paid, at the invoice day\'s rate. Against the end of last month.', feed: overdue },
+    { key: 'overdue_receivables', label: 'Overdue receivables', hint: rks ? 'Tax invoices, unpaid proformas and older invoices in Zoho only, past their due date.' : 'Issued Tax Invoices and Debit Notes past due and not paid, at the invoice day\'s rate. Against the end of last month.', feed: overdue },
     { key: 'payables_due_week', label: 'Payables due this week', hint: 'Open vendor bills falling due in the next 7 days. Against the same week last month.', feed: pick('Payables due this week', (o) => o.payablesDueWeek) },
     { key: 'gp_per_teu', label: 'GP per TEU', hint: "This month's GP divided by its TEU.", feed: pick('GP per TEU', (o) => o.gpPerTeu) },
   ]
