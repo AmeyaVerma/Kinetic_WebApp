@@ -42,6 +42,14 @@ select pg_temp.swap('public.ff_container_totals()', 'where id = v_id and public.
      and v_cnt > 0 -- 3410
      and ((v_pk > 0 and public._num_or_null(packages) is distinct from v_pk) or (v_net > 0 and net_weight_kg is distinct from v_net) or (v_gr > 0 and public._num_or_null(gross_weight_kg) is distinct from v_gr));');
 
+-- writing the booking each time also refused a container change on a closed booking of a closed month. That rule stays, now said by itself.
+select pg_temp.swap('public.ff_container_totals()', E'begin\n  select count(*)', E'begin
+  if exists (select 1 from public.ff_shipments s where s.id = v_id and public.ff_rules_tenant(s.tenant_id) and coalesce(s.lc_closed, false) and s.period_unlocked_at is null
+               and public.period_is_closed(s.tenant_id, s.created_at::date)) then -- 3410: as tg_period_lock
+    raise exception ''This record is dated in a closed period. Ask an Admin to reopen the period first.'' using errcode = ''restrict_violation'';
+  end if;
+  select count(*)');
+
 -- the 300 newest REAL changes of a record (old empty lines are skipped here, not deleted)
 select pg_temp.swap('public.record_history(text,uuid)', 'and a.record_id = p_record and a.table_name = p_table',
  E'and a.record_id = p_record and a.table_name = p_table

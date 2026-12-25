@@ -5,7 +5,7 @@
 -- 2. Lines already stored are recognised by their "device": the automated test browser names itself, and a change made with no browser at all was a script.
 --    That column came on 13 Dec 2026, so lines before the 14th without it are left as they are.
 insert into public._functions_before (migration, signature, body) select 3411, s, pg_get_functiondef(s::regprocedure)
-  from unnest(array['public.audit_row_change()', 'public.record_history(text,uuid)', 'public.access_changes(uuid,integer)', 'public.rks_booking_history_detail(uuid)', 'public.rks_booking_history(uuid)']) s on conflict do nothing;
+  from unnest(array['public.audit_row_change()', 'public.record_history(text,uuid)', 'public.access_changes(uuid,integer)', 'public.rks_booking_history_detail(uuid)', 'public.rks_booking_history(uuid)', 'public.last_update_of(uuid)']) s on conflict do nothing;
 
 create or replace function public._request_device() returns text language plpgsql stable set search_path to 'public' as $$
 declare v text := nullif(btrim(coalesce(current_setting('app.by_system', true), '')), '');
@@ -45,6 +45,9 @@ select pg_temp.swap('public.rks_booking_history_detail(uuid)', $a$select a.chang
   $a$select a.changed_at, coalesce(public._audit_who(a.actor_id, a.device, a.action, a.old_data, a.new_data, a.changed_at), 'By system'), 'Booking'::text,$a$);
 select pg_temp.swap('public.rks_booking_history(uuid)', $a$coalesce((select p.name from public.profiles p where p.id = a.actor_id), 'System') as who,$a$,
   $a$coalesce(public._audit_who(a.actor_id, a.device, a.action, a.old_data, a.new_data, a.changed_at), 'By system') as who,$a$);
+select pg_temp.swap('public.last_update_of(uuid)', 'select a.changed_at, p.name', 'select a.changed_at, public._audit_who(a.actor_id, a.device, a.action, a.old_data, a.new_data, a.changed_at)');
+-- staff may ask this for any record, and the approval lines written below carry an approver: staff never see those names
+select pg_temp.swap('public.last_update_of(uuid)', 'where public.is_staff() and a.record_id = p_record', $a$where public.is_staff() and (a.table_name <> 'rks_invoice_approvals' or public.is_admin()) and a.record_id = p_record$a$);
 select pg_temp.swap('public.access_changes(uuid,integer)', $a$coalesce(pa.name, 'system'), pp.name$a$, $a$coalesce(public._audit_who(a.actor_id, a.device, a.action, a.old_data, a.new_data, a.changed_at), 'By system'), pp.name$a$);
 -- "given by" held a login's code for some ticks: show the person's name
 select pg_temp.swap('public.access_changes(uuid,integer)', $a$coalesce(a.new_data ->> 'granted_by', a.old_data ->> 'granted_by')

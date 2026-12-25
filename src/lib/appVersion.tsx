@@ -88,7 +88,7 @@ export function NewVersionWatch() {
   if (!isStale || covered) return null
   return (
     <div role="status" data-testid="new-version" className="fixed bottom-4 left-1/2 z-[60] max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3 rounded-btn border border-border bg-surface py-1.5 pl-4 pr-1.5 text-fs-table text-text shadow-card print:hidden">
-      <span>{ask ? 'What you typed here may not be saved.' : 'New version ready'}</span>
+      <span>{ask ? 'What you entered here may not be saved.' : 'New version ready'}</span>
       {ask && <button type="button" onClick={() => setAsk(false)} className="press min-h-8 rounded-btn px-2 font-semibold text-link max-md:min-h-10">Not now</button>}
       <button type="button" onClick={() => { if (!ask && typedHere()) setAsk(true); else refresh() }} className={REFRESH_BTN}>{ask ? 'Refresh anyway' : 'Refresh'}</button>
     </div>

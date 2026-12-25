@@ -24,7 +24,7 @@ const U = 'https://x.supabase.co'
 const rpc = (f) => isActionCall(`${U}/rest/v1/rpc/${f}`, 'POST')
 
 await check("a person's actions are told from readings and from the app's own calls", () => {
-  for (const f of ['tick_ff_step', 'save_invoice', 'rks_invoice_approval_decide', 'rks_invoice_approval_take_back', 'rks_invoice_approval_comment', 'pay_with_reason', 'decide_bank_match', 'rks_new_booking', 'set_grant', 'work_set_status', 'undo_ff_tick', 'purchase_doc_pay', 'void_receipt', 'rks_do_credit_yes', 'set_ff_container_dates', 'bl_learned_place_off', 'mfa_make_backup_codes'])
+  for (const f of ['tick_ff_step', 'save_invoice', 'rks_invoice_approval_decide', 'rks_invoice_approval_take_back', 'rks_invoice_approval_comment', 'pay_with_reason', 'decide_bank_match', 'rks_new_booking', 'set_grant', 'work_set_status', 'undo_ff_tick', 'purchase_doc_pay', 'void_receipt', 'rks_do_credit_yes', 'set_ff_container_dates', 'bl_learned_place_off', 'mfa_make_backup_codes', 'change_sailing_dates'])
     assert.ok(rpc(f), f)
   for (const f of ['ff_steps_for', 'rks_do_release_block', 'rks_release_hold', 'rks_alerts', 'record_history', 'rks_invoice_approval_list', 'rks_invoice_approval_count', 'link_suggestions', 'unpaid_release_invoices', 'maintenance_status', 'claim_invoice_edit', 'release_invoice_edit', 'notifications_mark_read', 'record_login', 'invoice_check'])
     assert.ok(!rpc(f), f)
@@ -63,6 +63,22 @@ await check('text in a box that left the page still counts, until another page i
   box.value = 'ab'; assert.ok(m.typedHere())
   box.isConnected = false; assert.ok(m.typedHere()); assert.ok(m.pageState().unsaved)
   m.newPage(); assert.ok(!m.typedHere())
+  // a customer picked from the list under a "Search" box: a plain button, pressed while the box is in use, and nothing typed
+  const search = new El(''); search.placeholder = 'Search or add a customer'
+  on.focusin.forEach((f) => f({ target: search }))
+  const press = (inHeader) => { const b = { closest: (q) => (q.startsWith('button') ? b : inHeader ? b : null) }; on.pointerdown.forEach((f) => f({ target: b })) }
+  document.activeElement = null
+  press(false); assert.ok(!m.pageState().unsaved) // a button above a plain list
+  document.activeElement = search
+  press(true); assert.ok(!m.typedHere()) // the top bar
+  press(false); assert.ok(m.typedHere()); assert.ok(m.pageState().unsaved)
+  m.newPage(); assert.ok(!m.pageState().unsaved)
+  // a date taken from the calendar
+  const day = new El('2026-12-25'); day.type = 'date'
+  on.input.forEach((f) => f({ target: day })); assert.ok(m.typedHere())
+  m.newPage()
+  on.paste.forEach((f) => f({ clipboardData: { files: [1] } })); assert.ok(m.typedHere())
+  m.newPage()
   assert.ok(!m.windowOpen())
   panels = [{ style: { pointerEvents: 'none' }, getClientRects: () => [1] }]; assert.ok(!m.windowOpen())
   panels = [{ style: { pointerEvents: 'auto' }, getClientRects: () => [1] }]; assert.ok(m.windowOpen())
