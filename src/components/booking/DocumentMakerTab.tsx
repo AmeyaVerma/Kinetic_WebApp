@@ -37,7 +37,8 @@ import {
 import { buildBlSnapshot, isTranshipped, type CompanySettingsLite } from '../../lib/pdf/buildBlSnapshot'
 import { blLane, blNumberLaneProblem, portLocode, type PortRow } from '../../lib/pdf/klBlNumber'
 import { KL_SELF_DELIVERY_AGENT } from '../../lib/pdf/klBlCargo'
-import { KL_BACKSIDE } from '../../lib/pdf/templates/KlBlDocument'
+import { blPdfBlob, klBacksideBlob } from '../../lib/pdf/blPdf'
+import { KlBlPreview } from './KlBlPreview'
 import { loadBlReleaseProblem } from '../../pages/kinetic/klRelease'
 import { consigneeBox, notifyBox } from '../../lib/pdf/blRoute'
 import {
@@ -710,7 +711,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       edits: kinetic ? readBlEdits(bl.current_fields) : null,
     })
     const fileName = (bl.bl_number ?? 'BL') + '_' + bl.bl_type.toUpperCase() + '_AMENDED.pdf'
-    const blob = await pdf(<BlDocument snapshot={snapshot} backsideSrc={backsideSrc} />).toBlob()
+    const blob = await blPdfBlob(snapshot, backsideSrc)
     const version = await storeVersion('bl', bl.bl_number ?? '', snapshot, fileName, blob)
     const { error: err } = await supabase.rpc('record_bl_reissue', {
       p_amendment: amendmentId,
@@ -755,7 +756,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       })
       if (!snapshot.placeAndDateOfIssue.trim()) throw new Error('The place and date of issue came out empty. Nothing was issued.')
       const fileName = snapshot.blNumber + '_' + bl.bl_type.toUpperCase() + '.pdf'
-      const blob = await pdf(<BlDocument snapshot={snapshot} backsideSrc={backsideSrc} />).toBlob()
+      const blob = await blPdfBlob(snapshot, backsideSrc)
       await storeVersion('bl', bl.bl_number ?? '', snapshot, fileName, blob)
       const { error: issueErr } = await supabase
         .from('bls')
@@ -1036,8 +1037,11 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             <Button
               variant="ghost"
               onClick={async () => {
-                const blob = await pdf(<BlDocument snapshot={blSnapshot} backsideSrc={backsideSrc} />).toBlob()
-                download(blob, bl.bl_number + '_' + bl.bl_type.toUpperCase() + '.pdf')
+                try {
+                  download(await blPdfBlob(blSnapshot, backsideSrc), bl.bl_number + '_' + bl.bl_type.toUpperCase() + '.pdf')
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Could not print the BL')
+                }
               }}
             >
               Print BL
@@ -1046,12 +1050,20 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
               <Button
                 variant="ghost"
                 onClick={async () => {
+                  if (kinetic) {
+                    try {
+                      download(await klBacksideBlob(), bl.bl_number + '_BACKSIDE.pdf')
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : 'Could not open the backside')
+                    }
+                    return
+                  }
                   const { Document } = await import('@react-pdf/renderer')
                   const blob = await pdf(
                     <Document title={bl.bl_number + ' backside'}>
                       <BlBackside
                         scan={isMonochromeBl(bl.bl_type, bl.print_mode)}
-                        src={kinetic ? (isMonochromeBl(bl.bl_type, bl.print_mode) ? KL_BACKSIDE.grey : KL_BACKSIDE.colour) : backsideSrc}
+                        src={backsideSrc}
                       />
                     </Document>,
                   ).toBlob()
@@ -1126,9 +1138,13 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           <VersionHistory rows={versions.filter((v) => v.doc_type === 'bl')} />
 
-          <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
-            <BlDocument snapshot={blSnapshot} backsideSrc={backsideSrc} />
-          </PDFViewer>
+          {blSnapshot.kl ? (
+            <KlBlPreview key={'KlBlPreview-' + bl.id} snapshot={blSnapshot} />
+          ) : (
+            <PDFViewer className="min-h-[70vh] w-full rounded border" showToolbar>
+              <BlDocument snapshot={blSnapshot} backsideSrc={backsideSrc} />
+            </PDFViewer>
+          )}
         </Card>
       )}
 
