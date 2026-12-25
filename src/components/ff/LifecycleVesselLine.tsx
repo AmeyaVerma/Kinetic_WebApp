@@ -334,15 +334,15 @@ export function LifecycleVesselLine({
           </g>
         </svg>
         <span ref={flagRef} className="absolute bottom-[6px] right-0 block h-[34px] w-[18px]">
-          <svg width="18" height="34" viewBox="0 0 18 34">
+          <svg className={bare ? 'overflow-visible' : undefined} width="18" height="34" viewBox="0 0 18 34">
             <g stroke={craneStroke} strokeWidth="1.4" fill="none">
               {mode === 'air' ? <path d="M3,32 H15 M9,32 V18" /> : <><path d="M4,32 L7,10 L13,10 L16,32" /><line x1="2" y1="16" x2="17" y2="16" /></>}
             </g>
             {/* on the RKS booking page the flag goes up once the ship is in; it rises only for the person who has just closed the booking */}
             {complete && (!bare || pos > 0.999) && (
               <g className={bare && effectiveCelebrate ? 'bkt-flag' : undefined}>
-                <line x1="9" y1="10" x2="9" y2="-2" stroke="var(--heading)" strokeWidth="1.6" />
-                <path d="M9,-2 L17,1 L9,4 Z" fill="var(--primary)" />
+                <line x1="9" y1="10" x2="9" y2={bare ? -13 : -2} stroke="var(--heading)" strokeWidth="1.6" />
+                <path d={bare ? 'M9,-13 L20,-9 L9,-5 Z' : 'M9,-2 L17,1 L9,4 Z'} fill="var(--primary)" />
               </g>
             )}
           </svg>
