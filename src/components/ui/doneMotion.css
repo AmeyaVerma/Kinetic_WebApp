@@ -26,7 +26,7 @@
 /* a finished line slides out (three times the class: it has to win over the list's own rise); a row on its way passes over the others */
 .dm-leave.dm-leave.dm-leave.dm-leave { animation: dm-leave 220ms ease-in forwards; pointer-events: none; }
 @keyframes dm-leave { to { opacity: 0; transform: translateX(-32px) } }
-.dm-lead { position: relative; z-index: 2; background: var(--surface, #fff); }
+.dm-lead.dm-lead { position: relative; z-index: 2; background: var(--surface, #fff) !important; }
 
 /* My work today, empty: the ship crosses once and stays at the other side */
 .dm-sea { --ss-0: #2457D6; --ss-1: #D9454F; --ss-2: #0E9F8E; --ss-hull: #14234F; --dm-water: #B4C8F5; position: relative; width: min(340px, 100%); height: 52px; margin: 0 auto; container-type: inline-size; overflow: hidden; }
