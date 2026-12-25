@@ -142,7 +142,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
         <Card title={<span className="inline-flex items-center gap-2.5">My work today, most urgent first{ready && <span className="rkc-pill rkc-count">{rows.length}</span>}</span>}>
           {!ready ? <div className="space-y-3 border-t border-border p-5" aria-busy="true">{[1, 2, 3, 4, 5].map((i) => <span key={i} className="shimmer block h-12 rounded-chip" />)}</div>
             : !rows.length ? <p className="border-t border-border px-5 py-10 text-center text-[13.5px] text-text-muted">{whole ? 'Nothing needs you today.' : 'Nothing found so far.'}</p>
-            : <ul className="divide-y divide-border border-t border-border" data-testid="my-work">
+            : <ul className="m-stagger divide-y divide-border border-t border-border" data-testid="my-work">
               {shown.map((r) => {
                 const chip = whenChip(r.days)
                 return (
@@ -165,7 +165,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
         <div className="flex min-w-0 flex-col gap-4">
           {(!ready || waiting.length > 0) && <Card title="Waiting on someone else" right={waiting.length > 5 ? <Link className="ops-link" to="/delivery-orders">All {waiting.length}</Link> : undefined}>
             {!ready ? <div className="border-t border-border p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>
-              : <ul className="divide-y divide-border border-t border-border" data-testid="waiting-others">{waiting.slice(0, 5).map((w) => (
+              : <ul className="m-stagger divide-y divide-border border-t border-border" data-testid="waiting-others">{waiting.slice(0, 5).map((w) => (
                 <li key={w.key}><Link to={w.to} className="flex min-h-12 items-center justify-between gap-3 px-5 py-2.5 hover:bg-accent-tint">
                   <span className="min-w-0"><span className="block text-[14px] font-semibold text-text">{w.title}</span><span className="block text-[13px] text-text-muted">{w.sub}</span></span>
                   <span className="shrink-0"><WorkPill tone={w.who === 'Customer' || w.who === 'Line' ? 'muted' : 'accent'}>{w.who}</WorkPill></span>
@@ -174,7 +174,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
           {arriving !== null && <Card title="Arriving in the next 15 days" right={arriving && arriving.length > 4 && rights.list ? <Link className="ops-link" to="/freight?view=arriving">All {arriving.length}</Link> : undefined}>
             {!arriving ? <div className="border-t border-border p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>
               : !arriving.length ? <p className="border-t border-border px-5 py-6 text-[13px] text-text-muted">No import is due in the next 15 days.</p>
-              : <ul className="divide-y divide-border border-t border-border" data-testid="arriving-next">{arriving.slice(0, 4).map((b) => {
+              : <ul className="m-stagger divide-y divide-border border-t border-border" data-testid="arriving-next">{arriving.slice(0, 4).map((b) => {
                 const n = daysBetween(today, isoDay(b.eta) ?? today)
                 return <li key={b.id}><Link to={`/freight/${b.id}`} className="flex min-h-12 items-center justify-between gap-3 px-5 py-2.5 hover:bg-accent-tint">
                   <span className="min-w-0"><span className="block text-[14px] font-semibold text-text">{b.ref}{b.containers ? ` · ${b.containers} ${b.containers === 1 ? 'container' : 'containers'}` : ''}</span><span className="block text-[13px] text-text-muted">{[b.pod, b.customer].filter(Boolean).join(' · ')}</span></span>
