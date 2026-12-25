@@ -80,7 +80,7 @@ revoke all on function public._kl_stages(uuid, uuid[]) from public, anon, authen
 create or replace function public.kl_stages(p_ids uuid[] default null)
 returns table(booking_id uuid, stage_no integer, stage text, status text, steps jsonb, boxes integer, ask text, closed boolean, held boolean)
 language sql stable security definer set search_path to 'public' as $function$
-  select s.* from public._kl_stages(public.auth_tenant_id(), p_ids) s where public.kl_tenant(public.auth_tenant_id()) and (select public.can_read_nvocc())
+  select s.* from public._kl_stages(public.auth_tenant_id(), p_ids) s where public.kl_tenant(public.auth_tenant_id()) and (select public.is_staff()) and (select public.can_read_nvocc())
 $function$;
 revoke all on function public.kl_stages(uuid[]) from public, anon;
 grant execute on function public.kl_stages(uuid[]) to authenticated;

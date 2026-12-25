@@ -34,7 +34,7 @@ $function$;
 revoke all on function public._kl_mnr_boxes(uuid) from public, anon, authenticated;
 create or replace function public.kl_mnr_boxes() returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$
 begin
-  if auth.uid() is null or not public.kl_tenant(public.auth_tenant_id()) or not (public.can_read_nvocc() or public.can('kl.dnd.view')) then return '[]'; end if;
+  if auth.uid() is null or not public.is_staff() or not public.kl_tenant(public.auth_tenant_id()) or not (public.can_read_nvocc() or public.can('kl.dnd.view')) then return '[]'; end if;
   return public._kl_mnr_boxes(public.auth_tenant_id());
 end $function$;
 revoke all on function public.kl_mnr_boxes() from public, anon;

@@ -57,7 +57,7 @@ revoke all on function public._kl_close_state(uuid) from public, anon, authentic
 create or replace function public.kl_close_state(p_booking uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$
 declare s record;
 begin
-  if not public.can_read_nvocc() or not exists (select 1 from public.bookings b where b.id = p_booking and b.tenant_id = public.auth_tenant_id() and b.module = 'nvocc') or not public.kl_tenant(public.auth_tenant_id()) then return null; end if;
+  if not public.is_staff() or not public.can_read_nvocc() or not exists (select 1 from public.bookings b where b.id = p_booking and b.tenant_id = public.auth_tenant_id() and b.module = 'nvocc') or not public.kl_tenant(public.auth_tenant_id()) then return null; end if;
   select * into s from public._kl_close_state(p_booking);
   return jsonb_build_object('blockers', to_jsonb(s.blockers), 'waits', to_jsonb(s.waits), 'closed', public._kl_closed(p_booking), 'may', public.is_admin());
 end $function$;
@@ -105,11 +105,7 @@ declare v_t uuid := public.auth_tenant_id(); n int := 0;
 begin
   if not public.is_admin() or not public.kl_tenant(v_t) then raise exception 'Only an Admin switches this.' using errcode = '42501'; end if;
   update public.kl_settings set value = to_jsonb(p_on), updated_by = coalesce((select name from public.profiles where id = auth.uid()), 'Admin'), updated_at = now() where tenant_id = v_t and key = 'auto_close_on';
-  if p_on then
-    perform set_config('app.kl_auto', '1', true);
-    n := public.kl_auto_close() + public.rks_auto_close();
-    perform set_config('app.kl_auto', '', true);
-  end if;
+  if p_on then n := public.kl_auto_close(); end if; -- freight follows with the 30 minute job
   return n;
 end $function$;
 create or replace function public.kl_auto_close_is_on() returns boolean language sql stable security definer set search_path to 'public' as $function$ select public._kl_feature(public.auth_tenant_id(), 'auto_close_on') and public.is_staff() $function$;
