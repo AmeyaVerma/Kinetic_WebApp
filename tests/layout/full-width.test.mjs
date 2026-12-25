@@ -39,7 +39,7 @@ ok(!/FedrexSidebar/.test(layout), 'Layout never draws the Fedrex side menu')
 for (const f of ['src/components/layout/RksTopNav.tsx', 'src/components/layout/FedrexTopNav.tsx']) {
   const src = read(f)
   ok(!/toggleSidebar/.test(src), `${f} has no button that opens a side menu`)
-  ok(/className="rks-mainnav"/.test(src) && !/xl:flex/.test(src), `${f} shows its menu at every width`)
+  ok(/className=("rks-mainnav"|\{`rks-mainnav)/.test(src) && !/xl:flex/.test(src), `${f} shows its menu at every width`)
 }
 ok(/\.rks-topnav \.rks-mainnav \{[^}]*overflow-x: auto/.test(css), 'under 1280 px the menu row scrolls sideways')
 
