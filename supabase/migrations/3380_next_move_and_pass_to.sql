@@ -199,6 +199,10 @@ begin
   b := pg_get_functiondef('public.work_set_status(uuid,text)'::regprocedure);
   if (length(b) - length(replace(b, 'else null end where id = p_id;', ''))) / length('else null end where id = p_id;') <> 1 then raise exception '3380: work_set_status has changed'; end if;
   execute replace(b, 'else null end where id = p_id;', 'else null end where id = p_id;
+  -- 3380: a job that is done or taken back no longer stands as new in the bell
+  if p_status in (''Done'', ''Cancelled'') and public.is_rks_tenant(w.tenant_id) then
+    update public.notifications set read_at = now() where tenant_id = w.tenant_id and user_id = w.assignee and type = ''work_assigned'' and title = ''New work: '' || w.what and link = ''/freight/'' || w.ff_shipment_id and read_at is null;
+  end if;
   -- 3380: the person who passed it is told once it is done
   if p_status = ''Done'' and w.status <> ''Done'' and w.created_by is not null and w.created_by is distinct from auth.uid() and public.is_rks_tenant(w.tenant_id) then
     perform public.notify_user(w.tenant_id, w.created_by, ''work_done'', ''Done: '' || w.what, (select ref from public.ff_shipments where id = w.ff_shipment_id) || '' · by '' || coalesce((select name from public.profiles where id = auth.uid()), ''a colleague''), ''/freight/'' || w.ff_shipment_id);
