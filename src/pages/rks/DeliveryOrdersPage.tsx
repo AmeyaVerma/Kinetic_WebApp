@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -9,6 +9,8 @@ import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { doChips, doOrder, doTurn, freeDayTone, isMine, whoName, type DoRow, type DoTurn } from '../../lib/deliveryOrders'
 import { shortDate } from '../../lib/myWork'
 import { clearLinePaid, markLinePaid, releaseDo } from '../../lib/quickSteps'
+import { LEAVE_MS, inHeldOrder, rksMotion } from '../../lib/doneMotion'
+import { useSlide } from '../../components/ui/doneMotion'
 import { Card, OpsPage } from '../../components/ops/ui'
 import { useDeliveryOrders, useMyLanes } from '../../components/ops/useDeliveryOrders'
 import { StepDot, WorkButton, WorkPill } from '../../components/ops/WorkPills'
@@ -56,9 +58,48 @@ function List() {
   const chips = useMemo(() => doChips(rows, data?.people ?? {}, lanes, today), [rows, data, lanes, today])
   const on = chips.some((c) => c.key === pick) ? pick : 'all'
   // mine first, then by last free day and arrival
-  const shown = rows.map((r) => ({ r, t: doTurn(r, today) })).filter(({ t }) => on === 'all' || (on === 'mine' ? isMine(t.who, lanes) : t.who === on)).sort((a, b) => Number(isMine(b.t.who, lanes)) - Number(isMine(a.t.who, lanes)))
+  const all = rows.map((r) => ({ r, t: doTurn(r, today) }))
+  const now = all.filter(({ t }) => on === 'all' || (on === 'mine' ? isMine(t.who, lanes) : t.who === on)).sort((a, b) => Number(isMine(b.t.who, lanes)) - Number(isMine(a.t.who, lanes)))
 
-  const act = async (work: Promise<string>) => { setMsg(null); const why = await work; if (why) setMsg({ text: why, bad: true }); await reload() }
+  /**
+   * What the press on this screen did (25 Dec): the row stays where it is while its new tick draws itself, then slides to its new place, or out when it no
+   * longer belongs to the chip. Only the order waits, for a moment; the save, the figures and the buttons do not.
+   */
+  const slide = useSlide<HTMLDivElement>()
+  const [held, setHeld] = useState<{ ids: string[]; step?: { id: string; i: number }; out?: string[] } | null>(null)
+  const shown = inHeldOrder(all, now, held?.ids ?? null, (x) => x.r.id)
+  const turn = useRef(0), timer = useRef(0), nowIds = useRef<string[]>([]), seenIds = useRef<string[]>([])
+  nowIds.current = now.map((x) => x.r.id); seenIds.current = shown.map((x) => x.r.id)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  /** `i`: the step this press is to tick. */
+  const act = async (id: string, work: Promise<string>, i?: number) => {
+    setMsg(null)
+    const mine = ++turn.current, was = data?.rows.find((r) => r.id === id)
+    window.clearTimeout(timer.current)
+    if (rksMotion()) setHeld({ ids: seenIds.current })
+    let got = null, why = ''
+    try { why = await work; if (why) setMsg({ text: why, bad: true }); got = await reload() } finally {
+      if (turn.current === mine) {
+        const r = got?.rows.find((x) => x.id === id)
+        const ticked = !why && i !== undefined && !!was && !!r && !steps(was, doTurn(was, today))[i].on && steps(r, doTurn(r, today))[i].on
+        const settle = () => { slide.arm(id); setHeld(null) }
+        if (!rksMotion()) setHeld(null)
+        else {
+          if (ticked) setHeld((h) => h && { ...h, step: { id, i: i! } })
+          timer.current = window.setTimeout(() => {
+            // every row that no longer belongs here goes together: two pressed quickly leave as two
+            const out = seenIds.current.filter((x) => !nowIds.current.includes(x))
+            if (!out.length) { settle(); return }
+            setHeld((h) => h && { ...h, out })
+            timer.current = window.setTimeout(settle, LEAVE_MS)
+          }, ticked ? 650 : 0)
+        }
+      }
+    }
+  }
+  const choose = (k: string) => { turn.current++; window.clearTimeout(timer.current); setHeld(null); setPick(k) }
+  const fresh = (r: DoRow, i: number) => held?.step?.id === r.id && held.step.i === i
   const remind = async (r: DoRow, t: DoTurn) => {
     setMsg(null)
     const { data: d, error } = await supabase.rpc('rks_do_remind', { p_ff: r.id, p_lane: t.who })
@@ -69,11 +110,11 @@ function List() {
   // a mark pressed by mistake can be taken back until the DO is out, not only in the 10 seconds of Undo
   const takeBack = (r: DoRow) => r.line_paid_mark && r.line_paid_on && !r.do_out_on && data?.may_mark_paid
     ? <button type="button" aria-label={`Take back: the line of ${r.ref} is not paid`} className="min-h-7 text-[12.5px] font-semibold text-link hover:underline max-lg:min-h-10"
-        onClick={() => { if (window.confirm(`${r.ref}: mark the line as not paid?`)) void act(clearLinePaid(r.id)) }}>Take back</button> : null
+        onClick={() => { if (window.confirm(`${r.ref}: mark the line as not paid?`)) void act(r.id, clearLinePaid(r.id)) }}>Take back</button> : null
   const button = (r: DoRow, t: DoTurn) => {
     const mine = isMine(t.who, lanes) || (lanes.admin && !!data)
-    if (t.act === 'release' && mine && data?.may_release) return <WorkButton main onClick={() => act(releaseDo(r.id, r.ref, () => void reload()))} label={`Release the DO of ${r.ref}`}>Release DO</WorkButton>
-    if (t.act === 'line_paid' && isMine(t.who, lanes)) return <WorkButton main onClick={() => act(markLinePaid(r.id, r.ref, () => void reload()))} label={`The line is paid for ${r.ref}`}>Line is paid</WorkButton>
+    if (t.act === 'release' && mine && data?.may_release) return <WorkButton main onClick={() => act(r.id, releaseDo(r.id, r.ref, () => void act(r.id, Promise.resolve(''))), 5)} label={`Release the DO of ${r.ref}`}>Release DO</WorkButton>
+    if (t.act === 'line_paid' && isMine(t.who, lanes)) return <WorkButton main onClick={() => act(r.id, markLinePaid(r.id, r.ref, () => void act(r.id, Promise.resolve(''))), 3)} label={`The line is paid for ${r.ref}`}>Line is paid</WorkButton>
     if (t.act === 'containers') return <WorkButton to={`/mnr-tracking/${r.id}`} label={`Containers of ${r.ref}`}>Containers</WorkButton>
     if (t.act === 'upload' && isMine(t.who, lanes)) return <WorkButton to={`/freight/${r.id}?tab=documents`} label={`Upload for ${r.ref}`}>Upload</WorkButton>
     if (t.act === 'invoice' && isMine(t.who, lanes)) return <WorkButton to={`/freight/${r.id}?tab=invoicing`} label={`Invoices of ${r.ref}`}>Invoices</WorkButton>
@@ -102,46 +143,46 @@ function List() {
       <Card>
         <div className="flex flex-wrap gap-2 px-4 pb-3 pt-4 sm:px-6" role="group" aria-label="Whose turn" data-testid="do-chips">
           {chips.map((c) => (
-            <button key={c.key} type="button" aria-pressed={on === c.key} onClick={() => setPick(c.key)}
+            <button key={c.key} type="button" aria-pressed={on === c.key} onClick={() => choose(c.key)}
               className={`inline-flex min-h-8 items-center rounded-full px-3.5 text-[13px] font-semibold max-md:min-h-10 ${on === c.key ? 'bg-primary text-primary-ink' : c.mine ? 'bg-ers text-er' : 'bg-surface-2 text-text-2 hover:bg-accent-tint'}`}>{c.label}&nbsp;{c.n}</button>
           ))}
         </div>
         {data === undefined ? <div className="space-y-3 px-6 pb-6" aria-busy="true">{[1, 2, 3, 4].map((i) => <span key={i} className="shimmer block h-12 rounded-chip" />)}</div>
           : data === null ? <p className="px-6 pb-8 pt-2 text-[13.5px] text-er">{err || 'The delivery orders could not be read. Reload to try again.'}</p>
           : !shown.length ? <p className="px-6 pb-10 pt-4 text-center text-[13.5px] text-text-muted">No delivery order is open.</p>
-          : <>
+          : <div ref={slide.box}>
             <div className="overflow-x-auto max-lg:hidden"><table className="w-full border-collapse text-left text-[13.5px]" data-testid="do-table">
               <thead><tr className="border-y border-border bg-surface-head text-[13px] text-text-muted">
                 <th className="py-2.5 pl-6 pr-3 font-medium">Booking</th>{COLS.map((c) => <th key={c} className="px-2 py-2.5 font-medium">{c}</th>)}<th className="px-2 py-2.5 font-medium">Last free day</th><th className="px-2 py-2.5 font-medium">Waiting on</th><th className="py-2.5 pl-2 pr-6"><span className="sr-only">Action</span></th>
               </tr></thead>
               <tbody className="divide-y divide-border">
                 {shown.map(({ r, t }) => (
-                  <tr key={r.id} className="hover:bg-accent-tint/40">
+                  <tr key={r.id} data-slide={`t${r.id}`} className={`hover:bg-accent-tint/40 ${held?.out?.includes(r.id) ? 'dm-leave' : ''}`}>
                     <td className="max-w-[270px] py-3 pl-6 pr-3"><Link to={`/freight/${r.id}?tab=lifecycle`} className="font-semibold text-text hover:underline">{r.ref}</Link><span className="block text-[12.5px] text-text-muted">{about(r)}</span></td>
-                    {steps(r, t).map((s, i) => <td key={i} className="px-2 py-3"><StepDot {...s} />{i === 3 && <div>{takeBack(r)}</div>}</td>)}
+                    {steps(r, t).map((s, i) => <td key={i} className="px-2 py-3"><StepDot {...s} fresh={fresh(r, i)} />{i === 3 && <div>{takeBack(r)}</div>}</td>)}
                     <td className="whitespace-nowrap px-2 py-3">{free(r)}</td>
                     <td className="px-2 py-3">{turnPill(t)}</td>
-                    <td className="py-3 pl-2 pr-6 text-right">{button(r, t)}</td>
+                    <td key={t.act} className="py-3 pl-2 pr-6 text-right">{button(r, t)}</td>
                   </tr>
                 ))}
               </tbody>
             </table></div>
             <ul className="divide-y divide-border border-t border-border lg:hidden" data-testid="do-cards">
               {shown.map(({ r, t }) => (
-                <li key={r.id} className="space-y-3 px-4 py-4">
+                <li key={r.id} data-slide={`c${r.id}`} className={`space-y-3 px-4 py-4 ${held?.out?.includes(r.id) ? 'dm-leave' : ''}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0"><Link to={`/freight/${r.id}?tab=lifecycle`} className="inline-block py-0.5 text-[15px] font-semibold text-text">{r.ref}</Link><span className="block text-[13px] text-text-muted">{about(r)}</span></div>
-                    <div className="shrink-0">{button(r, t)}</div>
+                    <div key={t.act} className="shrink-0">{button(r, t)}</div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">{turnPill(t)}</div>
                   <ol className="flex gap-1 text-center text-[11.5px] leading-tight text-text-muted">
-                    {steps(r, t).map((s, i) => <li key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1"><StepDot {...s} />{["Line's invoice", 'Our invoice', 'Cust. paid', 'Line paid', 'DO in', 'DO out'][i]}</li>)}
+                    {steps(r, t).map((s, i) => <li key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1"><StepDot {...s} fresh={fresh(r, i)} />{["Line's invoice", 'Our invoice', 'Cust. paid', 'Line paid', 'DO in', 'DO out'][i]}</li>)}
                   </ol>
                   <p className="flex flex-wrap items-center gap-2 text-[13px] text-text-muted">Last free day {free(r)}{takeBack(r) && <span className="ml-auto">Line paid: {takeBack(r)}</span>}</p>
                 </li>
               ))}
             </ul>
-          </>}
+          </div>}
       </Card>
       <p className="px-1 text-[12.5px] text-text-muted">A DO can be released once every invoice on the booking is paid. An Admin can release it earlier, with a reason, on the booking's Lifecycle.</p>
     </OpsPage>

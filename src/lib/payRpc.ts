@@ -1,3 +1,4 @@
+import { onRks, paidNow } from './doneMotion'
 import { supabase } from './supabaseClient'
 
 /**
@@ -12,4 +13,15 @@ export async function payRpc<T = unknown>(call: PayCall, args: Record<string, un
   if (!error) return { data: data as T, error: '', ask: '' }
   const hint = (error as { hint?: string | null }).hint
   return { data: null, error: error.message, ask: hint === 'reason' ? 'anyone' : hint === 'admin_reason' ? 'admin' : '' }
+}
+
+/** After a payment was recorded here: the invoices with nothing left get their Paid stamp (RKS). The database says what is left, not the screen. */
+export async function stampPaid(ids: string[]): Promise<string[]> {
+  if (!ids.length || !onRks()) return []
+  const { data, error } = await supabase.rpc('invoice_balances', { p_ids: ids })
+  if (error) return []
+  const left = new Map(((data as { invoice_id: string; balance: number }[] | null) ?? []).map((b) => [b.invoice_id, Number(b.balance)]))
+  const paid = ids.filter((i) => (left.get(i) ?? 1) <= 0.005)
+  paidNow(paid)
+  return paid
 }

@@ -22,6 +22,8 @@ import { useCompanyReport } from '../../components/ops/useCompanyReport'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { InvoicePdfView } from '../../components/invoicing/InvoicePdfView'
 import { useWideReview } from './useWideReview'
+import { useApprovalPlay } from './useApprovalPlay'
+import type { ApprovalPlay } from '../../lib/doneMotion'
 import { ApprovalRow, InvoiceApprovalsPage } from './InvoiceApprovalsPage'
 
 /**
@@ -84,9 +86,10 @@ export function SimpleInvoicingPage() {
   const facts = (r: ApprovalRequest) => (md ? <DecideFacts r={r} out={out} report={report} /> : undefined)
 
   // a list that is already on screen stays there when a later read fails (a phone that lost its signal)
-  const load = useCallback(async () => {
+  const load = useCallback(async (withRows?: (list: ApprovalRequest[]) => void) => {
     const [a, o] = await Promise.all([approvalList(), supabase.rpc('rks_invoice_report', { p_include_test: false })])
     setAskErr(a.error ?? ''); setAsks((was) => (a.error ? was ?? [] : a.rows))
+    if (!a.error) withRows?.(a.rows)
     setOwedErr(o.error?.message ?? ''); setOwed((was) => (o.error ? was : (o.data as OwedRow[] | null) ?? []))
   }, [])
   useEffect(() => {
@@ -114,7 +117,13 @@ export function SimpleInvoicingPage() {
   const stepped = useRef(false)
   const show = (what: { open: string } | { pdf: string }) => { setSaid(''); stepped.current = phone && !openId && !pdfId; setSp(what, { replace: !stepped.current }) }
   const close = () => { if (stepped.current) { stepped.current = false; nav(-1) } else setSp({}, { replace: true }) }
-  const done = async (line: string) => { setSaid(line); close(); await load(); window.scrollTo({ top: 0 }) }
+  const row = useApprovalPlay()
+  const done = async (r: ApprovalRequest, line: string, play?: ApprovalPlay, sheet?: () => void) => {
+    const at = mine.findIndex((x) => x.id === r.id)
+    let plays = false
+    setSaid(line); close(); await load(play && ((list) => { plays = row.start('mine', at, r, list, play, sheet) })); if (!plays) sheet?.(); window.scrollTo({ top: 0 })
+  }
+  const waiting = row.rowsOf('mine', mine)
 
   // while an invoice fills the phone screen the page behind does not scroll
   const covers = phone && !!(ask || pdf)
@@ -144,9 +153,9 @@ export function SimpleInvoicingPage() {
                 {mine.length > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[12px] font-bold leading-none text-white">{mine.length}</span>}
               </h2>
               {asks === null ? <div className="py-8"><Loading /></div>
-                : askErr ? <Problem text="The invoices waiting for you could not be read." onAgain={load} />
-                  : mine.length === 0 ? <p className="px-4 py-5 text-fs-body text-text-muted">No invoice is waiting for you.</p>
-                    : <ul className="divide-y divide-[color:var(--row-line)]" data-testid="approval-list">{mine.map((r) => <ApprovalRow key={r.id} r={r} on={!phone && besideAsk?.id === r.id} onOpen={() => show({ open: r.id })} />)}</ul>}
+                : askErr ? <Problem text="The invoices waiting for you could not be read." onAgain={() => load()} />
+                  : waiting.length === 0 ? <p className="px-4 py-5 text-fs-body text-text-muted">No invoice is waiting for you.</p>
+                    : <ul className="divide-y divide-[color:var(--row-line)]" ref={row.box} data-testid="approval-list">{waiting.map(({ r, play }) => <ApprovalRow key={r.id} r={r} play={play} on={!play && !phone && besideAsk?.id === r.id} onOpen={() => show({ open: r.id })} />)}</ul>}
             </Card>
           )}
           {early.length > 0 && (
@@ -169,21 +178,21 @@ export function SimpleInvoicingPage() {
                 </div>
               ))}
             </div>
-            {!out ? (owedErr ? <Problem text="The outstanding invoices could not be read." onAgain={load} /> : <div className="py-10"><Loading /></div>)
+            {!out ? (owedErr ? <Problem text="The outstanding invoices could not be read." onAgain={() => load()} /> : <div className="py-10"><Loading /></div>)
               : out.customers.length === 0 ? <EmptyState title="Nothing is outstanding" hint="Every invoice is paid in full." />
                 : <ul className="divide-y divide-[color:var(--row-line)]">{out.customers.map((c) => <Customer key={c.key} c={c} books={books} open={openCust.includes(c.key)} on={phone ? null : pdfId} onToggle={() => toggle(c.key)} onPdf={(i) => show({ pdf: i.id })} />)}</ul>}
           </Card>
         </div>
         {!phone && (
           <div ref={panel} className={`sticky top-4 scroll-mt-2 min-h-[560px] ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-11rem)]'}`}>
-            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} facts={facts(besideAsk)} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(l) => void done(l)} />
+            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} facts={facts(besideAsk)} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(...a) => void done(besideAsk, ...a)} />
               : pdf ? <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full={false} onClose={close} />
                 : <Card className="flex h-full items-center justify-center"><EmptyState title="Pick an invoice to see its PDF" hint="Open a customer on the left, then an invoice." /></Card>}
           </div>
         )}
       </div>
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}
-      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} facts={facts(ask)} full onClose={close} onDone={(l) => void done(l)} />
+      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} facts={facts(ask)} full onClose={close} onDone={(...a) => void done(ask, ...a)} />
         : pdf && <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full onClose={close} />, document.body)}
     </div>
   )

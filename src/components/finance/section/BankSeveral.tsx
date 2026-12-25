@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
 import { containerShort } from '../../../lib/containerLabel'
@@ -7,7 +7,9 @@ import { amountIn } from '../shared'
 import { Button } from '../../ui/Button'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { companyKindOf } from '../../../lib/companyKind'
-import { payRpc } from '../../../lib/payRpc'
+import { payRpc, stampPaid } from '../../../lib/payRpc'
+import { inHeldOrder, rksMotion, stampGap } from '../../../lib/doneMotion'
+import { PaidStamp } from '../../ui/doneMotion'
 import { PayReason } from '../../invoicing/PayReason'
 import { fitsWithTds, planOf, type OpenDoc, type RowPick } from './bankSeveral'
 
@@ -16,8 +18,8 @@ import { fitsWithTds, planOf, type OpenDoc, type RowPick } from './bankSeveral'
  * first. Tick what the payment covers; the amounts fill in and can be changed. All are saved in one step or none. Less than is due leaves the rest
  * due; more than the ticked ones leaves the extra on the payment, not matched.
  */
-export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onSaved }: {
-  txnId: string; isAdmin: boolean; isIn: boolean; currency: string; left: number; /** an invoice ticked from the start (opened from its Paid panel) */ preTick?: string; onSaved: (text: string) => void
+export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onSaved, onStamping }: {
+  txnId: string; isAdmin: boolean; isIn: boolean; currency: string; left: number; /** an invoice ticked from the start (opened from its Paid panel) */ preTick?: string; onSaved: (text: string) => void; /** the rows just paid are being stamped: keep the list on screen for that moment */ onStamping?: (on: boolean) => void
 }) {
   const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks') // the round-off without TDS is RKS only (SQL 3302)
   const [q, setQ] = useState('')
@@ -25,6 +27,11 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
   const [kept, setKept] = useState<OpenDoc[]>([]) // ticked rows stay on the list while another name is searched
   const [picks, setPicks] = useState<Record<string, RowPick>>({})
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('')
+  const [stamped, setStamped] = useState<OpenDoc[]>([]) // paid by the press just made: stamped one after another, then off the list
+  const [held, setHeld] = useState<string[] | null>(null) // and until then every row keeps its place
+  const stampEnd = useRef(0), here = useRef(true), hush = useRef(onStamping)
+  hush.current = onStamping
+  useEffect(() => { here.current = true; return () => { here.current = false; window.clearTimeout(stampEnd.current); hush.current?.(false) } }, [])
   const word = isIn ? 'invoice' : 'bill'
 
   const load = useCallback(async (term: string) => {
@@ -35,7 +42,7 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
   useEffect(() => { const t = window.setTimeout(() => void load(q), q ? 300 : 0); return () => window.clearTimeout(t) }, [q, load])
   useEffect(() => { if (preTick && docs?.some((d) => d.id === preTick)) setPicks((p) => (Object.keys(p).length ? p : { [preTick]: { rate: 0 } })) }, [preTick, docs])
 
-  const list = useMemo(() => { const here = new Set((docs ?? []).map((d) => d.id)); return [...kept.filter((d) => picks[d.id] && !here.has(d.id)), ...(docs ?? [])] }, [docs, kept, picks])
+  const list = useMemo(() => { const here = new Set((docs ?? []).map((d) => d.id)); const all = [...kept.filter((d) => picks[d.id] && !here.has(d.id)), ...stamped.filter((d) => !here.has(d.id)), ...(docs ?? [])]; return inHeldOrder(all, all, held, (d) => d.id) }, [docs, kept, picks, stamped, held])
   const plan = useMemo(() => planOf(list, picks, left, isIn && rks && (currency || 'INR') === 'INR'), [list, picks, left, isIn, rks, currency])
   const row = useMemo(() => new Map(plan.rows.map((r) => [r.doc.id, r])), [plan])
   const toggle = (d: OpenDoc) => { setErr(''); setAsk(''); setKept((k) => (k.some((x) => x.id === d.id) ? k : [...k, d])); setPicks((p) => { const n = { ...p }; if (n[d.id]) delete n[d.id]; else n[d.id] = { rate: 0 }; return n }) }
@@ -48,10 +55,19 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
     const { data, error, ask: who } = await payRpc('bank_match_many', { p_txn: txnId, p_items: items }, reason)
     setBusy(false)
     if (error) { setErr(error); setAsk(who); return }
+    const mine = isIn && rksMotion() ? plan.rows.map((r) => r.doc) : []
+    if (mine.length) { onStamping?.(true); setHeld(list.map((x) => x.id)); setStamped([]); window.clearTimeout(stampEnd.current) }
     const d = data as { saved: number; amount: number; tds: number; pending: string[]; left: number }
     setPicks({}); setKept([])
     onSaved(`${amountIn(currency, d.amount)} ${isIn ? 'recorded on' : 'matched to'} ${d.saved} ${word}${d.saved === 1 ? '' : 's'}${d.tds > 0 ? `, with TDS ${amountIn(currency, d.tds)}` : ''}.${d.pending.length ? ` TDS declaration not received yet: ${d.pending.join(', ')}.` : ''}${d.left > 0.005 ? ` ${amountIn(currency, d.left)} of the payment is not matched yet.` : ''}`)
-    void load(q)
+    if (!mine.length) { void load(q); return }
+    // the payment is saved and said above; the rows it paid in full stay a moment longer, stamped, while the list reads itself again
+    const ids = await stampPaid(mine.map((x) => x.id)), paid = mine.filter((x) => ids.includes(x.id))
+    setStamped(paid)
+    await load(q)
+    if (!here.current) return
+    window.clearTimeout(stampEnd.current)
+    stampEnd.current = window.setTimeout(() => { setStamped([]); setHeld(null); onStamping?.(false) }, paid.length ? 1500 : 0)
   }
 
   const input = 'h-8 rounded-btn border border-border bg-surface px-2 text-[12.5px] text-text outline-none focus:border-accent'
@@ -67,6 +83,13 @@ export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onS
       ) : (
         <ul className="mt-2 max-h-[52vh] divide-y divide-border overflow-y-auto rounded-btn border border-border">
           {list.map((d) => {
+            const nth = stamped.findIndex((x) => x.id === d.id)
+            if (nth >= 0) return (
+              <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-2.5" data-testid="bank-several-paid">
+                <span className="min-w-0"><span className="block truncate font-semibold text-text">{d.kind} {d.doc_no}</span><span className="block truncate text-[11.5px] text-text-muted">{[d.party, d.booking_ref].filter(Boolean).join(' · ')}</span></span>
+                <PaidStamp after={nth * stampGap(stamped.length)} className="mr-2" />
+              </li>
+            )
             const p = picks[d.id], r = row.get(d.id), cont = containerShort({ count: d.count, size: d.size, type: d.type })
             return (
               <li key={d.id} className={`px-3 py-2.5 ${p ? 'bg-accent-tint/40' : ''}`} data-testid="bank-several-row">
