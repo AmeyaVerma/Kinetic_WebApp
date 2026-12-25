@@ -1,0 +1,48 @@
+name: RKS release 25 Dec (one time)
+
+# Siddharth, 25 Dec 2026: runs the approved and tested release migrations once, with the backup's database key. Removed right after the release.
+# 1. rehearses all of them on the live database in one transaction and rolls it back; 2. only if that is clean, applies them one by one, in order, each in its
+# own transaction together with its line in the migration list, and stops at the first problem. A file already in the list is skipped.
+on:
+  push:
+    branches: [claude/compassionate-darwin-roc6f3]
+    paths: ['.github/workflows/rks-release-once.yml']
+permissions:
+  contents: read
+concurrency: { group: rks-release-once, cancel-in-progress: false }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REL: 2881a9a222f45c948f3382be754b7460dba7317f
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Take the release files from the tested commit
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sql"
+          for f in $(git ls-tree --name-only "$REL" supabase/migrations/ | grep -E '/3[34][0-9]{2}_' | grep -v '_undo\.sql' | grep -v '/3300_' | sort); do git show "$REL:$f" > "$RUNNER_TEMP/sql/$(basename "$f")"; done
+          ls "$RUNNER_TEMP/sql" | wc -l
+          test "$(ls "$RUNNER_TEMP/sql" | wc -l)" = "81"
+      - name: Rehearse on the live database, rolled back
+        run: |
+          set -euo pipefail
+          # small helper functions of one file must not meet those of the next (each file has its own session when applied for real)
+          cat > "$RUNNER_TEMP/clean.sql" <<'SQL'
+          do $c$ declare r record; begin for r in select oid::regprocedure f from pg_proc where pronamespace = pg_my_temp_schema() loop execute 'drop function ' || r.f; end loop; end $c$;
+          SQL
+          { echo "begin;"; echo "set local search_path = public, extensions; set local lock_timeout = '8s'; set local client_min_messages = warning;"; for f in $(ls "$RUNNER_TEMP/sql" | sort); do n=${f%.sql}; echo "\\echo $n"; echo "\\i $RUNNER_TEMP/sql/$f"; cat "$RUNNER_TEMP/clean.sql"; done; echo "rollback;"; } > "$RUNNER_TEMP/dry.sql"
+          psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -f "$RUNNER_TEMP/dry.sql" 2>&1 | grep -v '^ *$' | tail -90
+      - name: Apply
+        run: |
+          set -euo pipefail
+          i=0
+          for f in $(ls "$RUNNER_TEMP/sql" | sort); do
+            n=${f%.sql}; i=$((i+1)); v=2026122508$(printf '%04d' $i)
+            if [ "$(psql "$SUPABASE_DB_URL" -X -Atc "select count(*) from supabase_migrations.schema_migrations where name = '$n'")" != "0" ]; then echo "skip $n"; continue; fi
+            psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse -1 -c "set local search_path = public, extensions" -c "set local lock_timeout = '8s'" -c "set local client_min_messages = warning" -f "$RUNNER_TEMP/sql/$f" -c "insert into supabase_migrations.schema_migrations (version, name) values ('$v', '$n')" > /dev/null
+            echo "ok $i $n"
+          done
