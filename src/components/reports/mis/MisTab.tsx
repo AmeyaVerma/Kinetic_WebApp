@@ -26,19 +26,19 @@ const Box = ({ title, sub, right, children }: { title: ReactNode; sub?: ReactNod
 /** a chart, or its figures as a table */
 function Both({ title, sub, chart, table, name }: { title: string; sub?: ReactNode; name: string; chart: ReactNode; table: ReactNode }) {
   const [t, setT] = useState(false)
-  return <Box title={title} sub={sub} right={<button type="button" className="mis-flip -my-1 shrink-0" aria-pressed={t} aria-label={`${name} as a table`} onClick={() => setT((x) => !x)}>{t ? 'Chart' : 'Table'}</button>}>{t ? <div className="mt-2">{table}</div> : <div className="mt-3">{chart}</div>}</Box>
+  return <Box title={title} sub={sub} right={<button type="button" className="mis-flip -my-1 shrink-0 max-md:-my-2.5" aria-label={`${t ? 'Chart' : 'Table'}: ${name}`} onClick={() => setT((x) => !x)}>{t ? 'Chart' : 'Table'}</button>}>{t ? <div className="mt-2">{table}</div> : <div className="mt-3">{chart}</div>}</Box>
 }
-const Table = ({ heads, rows }: { heads: string[]; rows: ReactNode[][] }) => <table className="mis-table"><thead><tr>{heads.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => (j ? <td key={j}>{c}</td> : <th key={j} scope="row">{c}</th>))}</tr>)}</tbody></table>
+const Table = ({ heads, rows }: { heads: string[]; rows: ReactNode[][] }) => <table className="mis-table keep"><thead><tr>{heads.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => (j ? <td key={j}>{c}</td> : <th key={j} scope="row">{c}</th>))}</tr>)}</tbody></table>
 function Rank({ rows, show, empty, name }: { rows: { name: string; v: number }[]; show: (v: number) => string; empty: string; name: string }) {
   const max = Math.max(1, ...rows.map((r) => r.v))
-  return !rows.length ? <p className="mis-mut mt-2">{empty}</p> : <table className="mis-rank"><caption className="sr-only">{name}</caption><tbody>{rows.map((r) => <tr key={r.name}><th scope="row">{r.name}</th><td aria-hidden="true"><span className="mis-bar" style={{ width: `${(Math.max(0, r.v) / max) * 100}%` }} /></td><td>{show(r.v)}</td></tr>)}</tbody></table>
+  return !rows.length ? <p className="mis-mut mt-2">{empty}</p> : <table className="mis-rank keep"><caption className="sr-only">{name}</caption><tbody>{rows.map((r) => <tr key={r.name}><th scope="row">{r.name}</th><td aria-hidden="true"><span className="mis-bar" style={{ width: `${(Math.max(0, r.v) / max) * 100}%` }} /></td><td>{show(r.v)}</td></tr>)}</tbody></table>
 }
 const AGE = ['var(--mis-a0)', 'var(--mis-a1)', 'var(--mis-a2)', 'var(--mis-a3)']
 function Ages({ title, rows, to, none, today }: { title: string; rows: Mis['owedAge']; to: string; none?: string; today: string }) {
   const all = rows.reduce((a, r) => a + r.inr, 0)
-  return <Box title={none ? title : <>{title} <span className="whitespace-nowrap">{inrWord(all)}</span></>} right={<Link to={to} className="mis-flip -my-1 inline-flex shrink-0 items-center no-underline" aria-label={`${title}: open the list`}>List</Link>} sub={none ?? `As on ${dmy(today)}`}>
+  return <Box title={none ? title : <>{title} <span className="whitespace-nowrap">{inrWord(all)}</span></>} right={<Link to={to} className="mis-flip -my-1 max-md:-my-2.5 inline-flex shrink-0 items-center no-underline" aria-label={`List: ${title}`}>List</Link>} sub={none ?? `As on ${dmy(today)}`}>
     {!none && all > 0 && <><div className="mis-age" aria-hidden="true">{rows.map((r, i) => r.inr > 0 && <span key={r.label} title={`${r.label}: ${inrShort(r.inr)}`} style={{ flex: r.inr, background: AGE[i] }} />)}</div>
-      <table className="mis-table"><caption className="sr-only">{title} by age</caption><tbody>{rows.map((r, i) => <tr key={r.label}><th scope="row"><span className="mis-key" style={{ background: AGE[i] }} aria-hidden="true" />{r.label}</th><td><b>{inrWord(r.inr)}</b></td><td className="mis-mut" style={{ width: 60, color: 'var(--text-muted)' }}>{Math.round((r.inr / all) * 100)}%</td></tr>)}</tbody></table></>}
+      <table className="mis-table keep"><caption className="sr-only">{title} by age</caption><tbody>{rows.map((r, i) => <tr key={r.label}><th scope="row"><span className="mis-key" style={{ background: AGE[i] }} aria-hidden="true" />{r.label}</th><td><b>{inrWord(r.inr)}</b></td><td className="mis-mut" style={{ width: 60, color: 'var(--text-muted)' }}>{Math.round((r.inr / all) * 100)}%</td></tr>)}</tbody></table></>}
   </Box>
 }
 
@@ -99,11 +99,11 @@ export function MisTab({ r, sp, set }: { r: Report; sp: URLSearchParams; set: (k
       <Box title="Busiest lanes, TEU"><Rank name="Busiest lanes, TEU" rows={lanes.map((l) => ({ name: l.name, v: l.teu }))} show={String} empty="No new booking in this month." /></Box>
     </div>
     <div className="mis-g2">
-      <Box title={office.rows.length ? `Office expenses ${inrWord(offSum)}` : 'Office expenses'} right={<Link to={`/finance/office-expenses${ym === now ? '' : `?m=${ym}`}`} className="mis-flip -my-1 inline-flex shrink-0 items-center no-underline" aria-label="Office expenses: open the list">List</Link>}>
+      <Box title={office.rows.length ? `Office expenses ${inrWord(offSum)}` : 'Office expenses'} right={<Link to={`/finance/office-expenses${ym === now ? '' : `?m=${ym}`}`} className="mis-flip -my-1 max-md:-my-2.5 inline-flex shrink-0 items-center no-underline" aria-label="List: office expenses">List</Link>}>
         <Rank name="Office expenses" rows={offRows.map((x) => ({ name: x.name, v: x.inr }))} show={(v) => `₹${Math.round(v).toLocaleString('en-IN')}`} empty={`No office expense is typed for ${monthName(ym)}.`} />
         <p className="mis-mut mt-3 text-[12px]">Before GST that is claimed back. Salaries are not included.</p></Box>
       <Box title="What to look at" sub={`As on ${dmy(r.today)}`}>{look.length ? <ul className="mis-look">{look.map((l) => <li key={l.key}><Link to={l.to}><span><b className="font-semibold">{l.bold}</b> {l.text}</span></Link></li>)}</ul> : <p className="mis-mut mt-2">Nothing needs a look.</p>}</Box>
     </div>
-    <p className="px-1 text-[12px] mis-mut">Sales and costs count in the month of their invoice or bill date, without GST. {sumInr(r.group) ? 'What group companies owe is left out. ' : ''}Salaries are not in this report.</p>
+    <p className="px-1 text-[12px]" style={{ color: 'var(--text-2)' }}>Sales and costs count in the month of their invoice or bill date, without GST. {sumInr(r.group) ? 'What group companies owe is left out. ' : ''}Salaries are not in this report.</p>
   </>
 }

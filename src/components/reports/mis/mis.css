@@ -33,3 +33,7 @@
 @media (max-width: 1023px) { .mis-hero { grid-template-columns: 1fr; gap: 14px; } }
 @media (max-width: 860px) { .mis-g2 { grid-template-columns: minmax(0, 1fr); } .mis-kp { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) { .mis-big { font-size: 42px; } .mis-kp b { font-size: 20px; } .mis-rank th { width: 34%; } .mis-flip, .mis-look a { min-height: 40px; } }
+/* these small tables fit a phone, so they stay tables there (index.css turns wide ones into sliding boxes), and a row's name is plain text, not a heading */
+.mis-card :is(.mis-table, .mis-rank).keep { display: table !important; overflow: visible !important; }
+.mis-card :is(.mis-table, .mis-rank).keep :is(th, td) { position: static !important; background: transparent !important; box-shadow: none !important; white-space: normal; }
+.mis-card :is(.mis-table, .mis-rank).keep tbody th { font-weight: 400 !important; text-transform: none; } .mis-card .mis-table.keep td { white-space: nowrap; }

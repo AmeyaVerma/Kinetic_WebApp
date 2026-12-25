@@ -50,10 +50,11 @@ export function OfficeExpenses() {
   const go = (where: 'bills' | 'tds' | 'renewals') => { if (where === 'tds') setOpen({ kind: 'tds' }); else { const el = document.getElementById(where); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) } }
   const can = !!d?.can_use, t = shown ? totalsOf(shown.bills) : null, list = d ? monthTabs(d.months, d.today) : monthTabs([], `${now}-01`)
 
-  const Bill = ({ b }: { b: { id: string | null; name: string; file_path?: string | null } }) => !b.id ? null
+  // plain functions, not components: the button that opened a pop-up must still be there when it closes
+  const billCell = (b: { id: string | null; name: string; file_path?: string | null }) => !b.id ? null
     : b.file_path ? <button type="button" className="oex-link" aria-label={`View the bill of ${b.name}`} onClick={() => view(b.file_path!)}>View</button>
       : can ? <button type="button" className="oex-link" disabled={busy === b.id} aria-label={`Upload the bill of ${b.name}`} onClick={() => pickFile('bill', b.id!)}>{busy === b.id ? 'Uploading' : 'Upload'}</button> : none()
-  const Name = ({ text, onOpen, sub }: { text: string; onOpen: () => void; sub?: string }) => <>{can ? <button type="button" className="oex-name" onClick={onOpen}>{text}</button> : <span className="oex-name">{text}</span>}{sub && <span className="block text-[12px] oex-mut">{sub}</span>}</>
+  const nameCell = (text: string, onOpen: () => void, sub?: string) => <>{can ? <button type="button" className="oex-name" onClick={onOpen}>{text}</button> : <span className="oex-name">{text}</span>}{sub && <span className="block text-[12px] oex-mut">{sub}</span>}</>
 
   return (
     <div className="space-y-3.5" data-testid="office-expenses">
@@ -81,10 +82,10 @@ export function OfficeExpenses() {
                 <thead><tr><th scope="col">Expense</th><th scope="col">Bill date</th><th scope="col">Due date</th><th scope="col">Payment date</th><th scope="col" className="r">Amount paid</th><th scope="col" className="r">{t.tdsHead}</th><th scope="col">Bill</th><th scope="col">Status</th></tr></thead>
                 <tbody>{shown.bills.map((b) => { const s = billStatus(b, shown.today); return (
                   <tr key={b.id ?? b.item_id}>
-                    <td><Name text={b.name} onOpen={() => setOpen({ kind: 'bill', bill: b })} sub={b.monthly ? undefined : 'Only this month'} /></td>
+                    <td>{nameCell(b.name, () => setOpen({ kind: 'bill', bill: b }), b.monthly ? undefined : 'Only this month')}</td>
                     <td>{b.bill_date ? dmy(b.bill_date) : b.id ? none() : ''}</td><td>{b.due_date ? dmy(b.due_date) : b.id ? none() : ''}</td><td>{b.paid_on ? dmy(b.paid_on) : b.id ? none('Not paid') : ''}</td>
-                    <td className="r">{b.id ? <>{inr2(Number(b.amount))}{!b.paid_on && <span className="block text-[12px] oex-mut">to pay</span>}</> : can ? <button type="button" className="oex-link" aria-label={`Type the bill of ${b.name}`} onClick={() => setOpen({ kind: 'bill', bill: b })}>Type it</button> : ''}</td>
-                    <td className="r">{Number(b.tds_amt) ? inr2(Number(b.tds_amt)) : ''}</td><td><Bill b={b} /></td>
+                    <td className="r">{b.id ? <>{inr2(Number(b.amount))}{!b.paid_on && <span className="block text-[12px] oex-mut">to pay</span>}</> : can ? <button type="button" className="oex-link" aria-label={`Type it: ${b.name}`} onClick={() => setOpen({ kind: 'bill', bill: b })}>Type it</button> : ''}</td>
+                    <td className="r">{Number(b.tds_amt) ? inr2(Number(b.tds_amt)) : ''}</td><td>{billCell(b)}</td>
                     <td><Pill s={s} />{s.note && <span className="mt-[3px] block text-[12px] oex-mut">{s.note}</span>}</td>
                   </tr>) })}</tbody>
                 <tfoot><tr><td colSpan={4}>Total</td><td className="r">{inr2(t.amount)}</td><td className="r">{t.tds ? inr2(t.tds) : ''}</td><td colSpan={2} /></tr></tfoot>
@@ -106,7 +107,7 @@ export function OfficeExpenses() {
             <table className="oex-table">
               <thead><tr><th scope="col">Renewal</th><th scope="col">Last renewed</th><th scope="col">Renew by</th><th scope="col" className="r">Amount</th><th scope="col">Status</th>{can && <th scope="col"><span className="sr-only">Renew</span></th>}</tr></thead>
               <tbody>{d.renewals.map((r) => <tr key={r.id}>
-                <td><Name text={r.name} onOpen={() => setOpen({ kind: 'renewal', row: r })} /></td><td>{r.last_renewed ? dmy(r.last_renewed) : none('Not typed yet')}</td><td>{dmy(r.renew_by)}</td>
+                <td>{nameCell(r.name, () => setOpen({ kind: 'renewal', row: r }))}</td><td>{r.last_renewed ? dmy(r.last_renewed) : none('Not typed yet')}</td><td>{dmy(r.renew_by)}</td>
                 <td className="r">{r.amount === null ? none('Not typed yet') : inr2(Number(r.amount))}</td><td><Pill s={renewalStatus(r, d.today)} /></td>
                 {can && <td className="r"><button type="button" className="oex-link" aria-label={`Renewed: ${r.name}`} onClick={() => setOpen({ kind: 'renewal', row: r, renew: true })}>Renewed</button></td>}
               </tr>)}</tbody>

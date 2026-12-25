@@ -29,6 +29,8 @@ export interface SheetSpec {
   repeatHead?: boolean
   /** F85: amounts and counts are written as numbers, totals too. Set for RKS by the downloader; the other companies' sheets are as before. */
   numbers?: boolean
+  /** A report whose columns hold words and numbers under each other (the MIS): every cell that reads as a number is written as one. */
+  mixed?: boolean
   /** Printed at the foot of every page: "Prepared by ..." */
   footer?: string
 }
@@ -109,7 +111,7 @@ export function buildXlsx(spec: SheetSpec, logo?: PreparedLogo | null): Blob {
   const logoH = 52, logoW = logo ? Math.round((logo.w / logo.h) * logoH) : 0   // pixels on the sheet (band row is 42pt = 56px)
   const kinds = spec.rowKinds ?? spec.rows.map(() => 'row' as const)
   const isNum = spec.cols.map((c) => NUM_LABEL.test(c.label.trim()))
-  const nums = spec.numbers ? numberColumns(spec.cols.map((c) => c.label), spec.rows, kinds) : null
+  const nums = spec.mixed ? spec.cols.map(() => 'count' as const) : spec.numbers ? numberColumns(spec.cols.map((c) => c.label), spec.rows, kinds) : null
   // styles 13 to 18: money, money alt, plain, plain alt, total money, total count
   const numStyle = { money: [13, 14, 17], count: [4, 5, 18], plain: [15, 16, 18] } as const
   // style ids: 0 text, 1 text alt, 2 date, 3 date alt, 4 number, 5 number alt, 6 table header, 7 lane band, 8 totals, 9 title band, 10 plain line, 11 title line
