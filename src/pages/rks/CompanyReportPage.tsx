@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Download, Siren } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -13,9 +13,12 @@ import { fmtDay, plural } from '../../components/ops/format'
 import { DocPdf, docOf, type DocToOpen } from '../../components/md/DocPdf'
 import { useMdView } from '../../lib/simpleView'
 import { slideTo } from '../../lib/slideRow'
+import { portShown } from '../../lib/portDisplay'
 import { useIsAdmin } from '../../components/rks-booking/ui'
 import { companyKindOf } from '../../lib/companyKind'
 import { useAuthStore } from '../../store/useAuthStore'
+import { useCompanyBrand } from '../../lib/useCompanyBrand'
+import { noBill } from '../../lib/misReport'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
 import { boxesOf, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
@@ -24,8 +27,9 @@ import { boxesOf, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, ty
  * Company report (Siddharth, 23 Dec, for Capt. Khurana: "he needs to manage funds, inform customers, overlook everything going on, just
  * through the system"). Overview says everything in one screen; each other tab is one full report. All rules are in lib/companyReport.ts.
  */
-type Tab = 'all' | 'ships' | 'money' | 'funds' | 'profit' | 'bldo' | 'month' | 'boxes'
-const TABS: { id: Tab; label: string }[] = [{ id: 'all', label: 'Overview' }, { id: 'ships', label: 'Shipments' }, { id: 'money', label: 'Money' }, { id: 'funds', label: 'Funds' }, { id: 'profit', label: 'Profit' }, { id: 'bldo', label: 'BL and DO' }, { id: 'month', label: 'Month' }, { id: 'boxes', label: 'Containers' }]
+const MisTab = lazy(() => import('../../components/reports/mis/MisTab').then((m) => ({ default: m.MisTab })))
+type Tab = 'all' | 'mis' | 'ships' | 'money' | 'funds' | 'profit' | 'bldo' | 'month' | 'boxes'
+const TABS: { id: Tab; label: string }[] = [{ id: 'all', label: 'Overview' }, { id: 'mis', label: 'MIS' }, { id: 'ships', label: 'Shipments' }, { id: 'money', label: 'Money' }, { id: 'funds', label: 'Funds' }, { id: 'profit', label: 'Profit' }, { id: 'bldo', label: 'BL and DO' }, { id: 'month', label: 'Month' }, { id: 'boxes', label: 'Containers' }]
 const day = (d: string | null | undefined) => (d ? fmtDay(d) : '—')
 const link = 'font-semibold text-link hover:underline'
 const muted = 'text-[12.5px] text-text-muted'
@@ -123,17 +127,17 @@ function Overview({ r, ym, urgent }: { r: Report; ym: string; /** the kind of ur
         </Card>
         <Card title="Firm and pre-bookings" right={<Link className="ops-link" to="/company?tab=ships&stage=pipeline">Full report</Link>}>
           <Lines rows={[
-            { k: 'f', label: 'Firm', sub: "Line's booking no. received, not sailed", v: pipe.length - pre.length, to: '/company?tab=ships&stage=firm' },
-            { k: 'p', label: 'Pre-bookings', sub: "Line's booking no. not received", v: pre.length, tone: pre.length ? 'danger' : undefined, to: '/company?tab=ships&stage=pre' },
-            ...(gone ? [{ k: 'g', label: 'Sailed or arrived, booking no. still missing', sub: 'With those on hold or delivered, which Home leaves out', v: gone, tone: 'danger' as const }] : []),
+            { k: 'f', label: 'Firm', sub: r.kl ? 'Vessel or booking no. in, not sailed' : "Line's booking no. received, not sailed", v: pipe.length - pre.length, to: '/company?tab=ships&stage=firm' },
+            { k: 'p', label: 'Pre-bookings', sub: r.kl ? 'No vessel or booking no. yet' : "Line's booking no. not received", v: pre.length, tone: pre.length ? 'danger' : undefined, to: '/company?tab=ships&stage=pre' },
+            ...(gone ? [{ k: 'g', label: r.kl ? 'Sailed or arrived, vessel or booking no. missing' : 'Sailed or arrived, booking no. still missing', sub: 'With those on hold or delivered, which Home leaves out', v: gone, tone: 'danger' as const }] : []),
           ]} />
         </Card>
       </div>
       <Card title="Money" right={more('money')}>
         <Lines rows={[
           { k: 'in', label: 'To receive from customers', sub: `${plural(r.receivable.length, 'invoice')}, unpaid proformas included`, v: inrShort(inAll), to: '/company?tab=money' },
-          { k: 'out', label: 'To pay lines and vendors', sub: `${plural(r.payable.length, 'open bill')}`, v: inrShort(out), tone: 'danger' },
-          { k: 'n', label: 'Money needed, next 30 days', sub: `${inrShort(f.next30.come)} expected in`, v: inrShort(f.next30.need), tone: f.next30.need > f.next30.come ? 'danger' : undefined, to: go('funds') },
+          { k: 'out', label: 'To pay lines and vendors', sub: r.noBills ? 'No bill is in the ERP' : `${plural(r.payable.length, 'open bill')}`, v: r.noBills ? 'Not entered' : inrShort(out), tone: r.noBills ? undefined : 'danger' },
+          { k: 'n', label: 'Money needed, next 30 days', sub: `${inrShort(f.next30.come)} expected in`, v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: !r.noBills && f.next30.need > f.next30.come ? 'danger' : undefined, to: go('funds') },
           { k: 'g', label: 'Billed, no line invoice uploaded', sub: plural(r.gaps.saleNoBuy.length, 'booking'), v: r.gaps.saleNoBuy.length, to: '/company?tab=money&show=saleNoBuy' },
           { k: 'h', label: 'Line invoices in, nothing billed', v: r.gaps.buyNoSale.length, tone: r.gaps.buyNoSale.length ? 'danger' : 'ok', to: '/company?tab=money&show=buyNoSale' },
           { k: 'z', label: 'Not linked to Zoho', v: r.gaps.noZoho.length, to: '/company?tab=money&show=noZoho' },
@@ -142,12 +146,14 @@ function Overview({ r, ym, urgent }: { r: Report; ym: string; /** the kind of ur
       <Card title="BL and DO, arrived imports" right={more('bldo')}>
         <Lines rows={[
           { k: 'b', label: 'Release BL not received', v: here.filter((s) => !s.blOk).length, tone: 'danger', to: go('bldo') },
-          { k: 'd', label: 'DO not received from the line', v: here.filter((s) => !s.doIn && !s.doOut).length, to: go('bldo') },
-          { k: 'o', label: 'DO received, not released to the customer', v: here.filter((s) => s.doIn && !s.doOut).length, to: go('bldo') },
+          // Kinetic is the line on its NVOCC bookings, so there is no DO to receive: it is released or not
+          ...(r.kl ? [{ k: 'n', label: 'DO not released', v: here.filter((s) => !s.doOut).length, to: go('bldo') }] : [
+            { k: 'd', label: 'DO not received from the line', v: here.filter((s) => !s.doIn && !s.doOut).length, to: go('bldo') },
+            { k: 'o', label: 'DO received, not released to the customer', v: here.filter((s) => s.doIn && !s.doOut).length, to: go('bldo') }]),
           { k: 'x', label: 'DO released', v: here.filter((s) => s.doOut).length, tone: 'ok', to: go('bldo') },
         ]} />
       </Card>
-      <Card className="lg:col-span-2" title="Import containers right now" right={more('boxes')}><BoxStrip c={c} /></Card>
+      <Card className="lg:col-span-2" title={r.kl ? 'Containers right now' : 'Import containers right now'} right={more('boxes')}><BoxStrip c={c} /></Card>
     </div>
   )
 }
@@ -158,9 +164,9 @@ function BoxStrip({ c }: { c: Record<BoxState, number> }) {
 
 type ShipView = 'all' | Stage | 'firm' | 'pre'
 function Shipments({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: Record<string, string | null>) => void; save: Save }) {
-  const stage = (sp.get('stage') ?? 'all') as ShipView, to = sp.get('to') ?? ''
+  const stage = (sp.get('stage') ?? 'all') as ShipView, to = sp.get('to') ?? '', bare = sp.get('bill') === 'none' ? new Set(noBill(r).map((s) => s.id)) : null
   const of = (v: ShipView) => r.ships.filter((s) => (v === 'all' ? s.stage !== 'closed' : v === 'firm' ? s.stage === 'pipeline' && s.firm : v === 'pre' ? s.stage === 'pipeline' && !s.firm : s.stage === v))
-  const rows = of(stage).filter((s) => !to || s.dest === to).sort((a, b) => (a.eta ?? '9999').localeCompare(b.eta ?? '9999'))
+  const rows = of(stage).filter((s) => (!to || s.dest === to) && (!bare || bare.has(s.id))).sort((a, b) => (a.eta ?? '9999').localeCompare(b.eta ?? '9999'))
   const excel = () => save('Shipment summary', ['Booking', 'Type', 'Stage', 'Shipper', 'Customer', 'Consignee', 'Line', 'Line booking no.', 'POL', 'POD', 'Going to', 'Containers', 'Vessel', 'ETD', 'ETA', 'HBL', 'MBL', 'CHA', 'Release BL', 'DO received', 'DO released', 'Pending payment'],
     rows.map((s) => [s.ref, s.type, STAGE_WORD[s.stage], s.shipper, s.customer, s.consignee, s.line, s.line_no, s.pol, s.pod_name, s.dest, s.n, s.vessel, day(s.etd), day(s.eta), s.hbl, s.mbl, s.cha, s.bl ? day(s.bl) : s.blOk ? 'Yes' : 'No', day(s.doIn), day(s.doOut), s.owed || '']))
   return <div className="space-y-3">
@@ -168,17 +174,17 @@ function Shipments({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: 
     <Card title="Shipment summary" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>
       <div className="space-y-2 px-5 pb-2 pt-3">
         <Chips label="Stage" value={stage} onPick={(v) => set({ stage: v === 'all' ? null : v })} items={[{ v: 'all', label: 'All open', n: of('all').length }, { v: 'pipeline', label: 'Pipeline', n: of('pipeline').length }, { v: 'firm', label: 'Firm', n: of('firm').length }, { v: 'pre', label: 'Pre-booking', n: of('pre').length }, { v: 'ongoing', label: 'Ongoing', n: of('ongoing').length }, { v: 'arrived', label: 'Arrived', n: of('arrived').length }, { v: 'closed', label: 'Closed', n: of('closed').length }]} />
-        <p className={muted}>{sheetWord(boxesOf(rows), rows.length)}{to && <> going to <b className="text-text">{to}</b> <button type="button" className={link} onClick={() => set({ to: null })}>Show all</button></>}</p>
+        <p className={muted}>{sheetWord(boxesOf(rows), rows.length)}{to && <> going to <b className="text-text">{to}</b> <button type="button" className={link} onClick={() => set({ to: null })}>Show all</button></>}{bare && <>, sailed with no line invoice yet <button type="button" className={link} onClick={() => set({ bill: null })}>Show all</button></>}</p>
       </div>
       <List testId="ship-rows" rows={rows} empty="No shipment here." cols={[
         { h: 'Booking', cell: (s) => <><Ref id={s.id} r={s.ref} /><span className={`block ${muted}`}>{s.type}</span></> },
         { h: 'Customer', cell: (s) => <Party s={s} /> },
-        { h: 'Route', cell: (s) => <><span className="block">{s.pol || '—'} to {s.pod_name}</span>{s.type === 'Import' && s.dest !== s.pod_name && <span className={`block ${s.destKind === 'none' ? 'text-[12.5px] text-danger' : muted}`}>{s.dest}</span>}</> },
+        { h: 'Route', cell: (s) => <><span className="block">{(s.nv ? portShown(s.pol) : s.pol) || '—'} to {s.pod_name}</span>{(s.type === 'Import' || s.nv) && s.dest !== s.pod_name && <span className={`block ${s.destKind === 'none' ? 'text-[12.5px] text-danger' : muted}`}>{s.dest}</span>}</> },
         { h: 'Containers', right: true, cell: (s) => <>{s.n}{s.size ? <span className={`block ${muted}`}>{s.size}</span> : null}</> },
-        { h: 'Line', cell: (s) => <><span className="block">{s.line || '—'}</span><span className={`block ${s.firm ? muted : 'text-[12.5px] text-danger'}`}>{s.line_no ?? 'No booking no.'}</span></> },
+        { h: r.kl ? 'Line or vessel' : 'Line', cell: (s) => <>{!s.nv && <span className="block">{s.line || '—'}</span>}<span className={`block ${s.firm ? muted : 'text-[12.5px] text-danger'}`}>{s.nv ? s.vessel ?? 'No vessel yet' : s.line_no ?? 'No booking no.'}</span></> },
         { h: 'ETD', wide: true, cell: (s) => <span className="whitespace-nowrap">{day(s.etd)}</span> },
         { h: 'ETA', cell: (s) => <span className="whitespace-nowrap">{day(s.eta)}</span> },
-        { h: 'Status', side: true, cell: (s) => <StagePill s={s} /> },
+        { h: 'Status', side: true, cell: (s) => <><StagePill s={s} />{s.toClose && <span className="mt-0.5 block text-[12px] text-danger">Empties back, to be closed</span>}</> },
         { h: 'Payment', cell: (s) => <Paid s={s} /> },
       ]} />
     </Card>
@@ -190,8 +196,8 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
   const show = (sp.get('show') ?? 'in') as 'in' | 'out' | 'buyNoSale' | 'saleNoBuy' | 'noZoho'
   const inAll = sumInr(r.receivable), out = sumInr(r.payable), g = show === 'buyNoSale' || show === 'saleNoBuy' || show === 'noZoho' ? r.gaps[show] : []
   const late = (n: number, due: string | null) => (due === null ? <span className="text-text-muted">No due date</span> : n > 0 ? <span className="text-danger">{plural(n, 'day')} late</span> : <span className="text-text-muted">Due {day(due)}</span>)
-  const outs = [...r.payable, ...r.linePending]
-  const excel = () => (show === 'in' ? save('To receive', ['Invoice', 'Type', 'Customer', 'Booking', 'Date', 'Due', 'Days late', 'Amount INR'], r.receivable.map((x) => [x.no, x.kind, x.party, x.ref, day(x.date), day(x.due), Math.max(0, x.days), x.inr]))
+  const outs = [...r.payable, ...r.linePending], old = show === 'in' && sp.get('late') === '60', ins = old ? r.receivable.filter((x) => x.days > 60) : r.receivable
+  const excel = () => (show === 'in' ? save('To receive', ['Invoice', 'Type', 'Customer', 'Booking', 'Date', 'Due', 'Days late', 'Amount INR'], ins.map((x) => [x.no, x.kind, x.party, x.ref, day(x.date), day(x.due), Math.max(0, x.days), x.inr]))
     : show === 'out' ? save('To pay', ['Bill', 'Vendor', 'Booking', 'Date', 'Due', 'Days late', 'Amount INR'], outs.map((x) => [x.no, x.party, x.ref, day(x.date), day(x.due), Math.max(0, x.days), x.inr]))
       : save('Missing links', [show === 'noZoho' ? 'Invoice' : 'What is there', show === 'noZoho' ? 'Party' : 'Customer', 'Booking', 'What is missing', 'Amount INR'], g.map((x) => [x.no, x.party, x.ref, x.note, x.inr])))
   const bills = outs.filter((p) => p.ref).length
@@ -211,11 +217,12 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
     </Card>
     <Card title="What customers owe, by its parts"><Lines rows={(['tax', 'proforma', 'zoho', 'group'] as OwedPart[]).flatMap((k) => {
       const l = k === 'group' ? r.group : r.receivable.filter((x) => x.part === k)
-      return l.length ? [{ k, label: OWED_WORD[k], sub: k === 'proforma' ? `${plural(l.length, 'invoice')}. The tax invoice is made once it is paid` : plural(l.length, 'invoice'), v: k === 'group' ? <span className="font-semibold text-text-muted">{inrShort(sumInr(l))}</span> : inrShort(sumInr(l)) }] : []
+      return l.length ? [{ k, label: k === 'group' && r.kl ? 'RKS and Fedrex, not counted' : OWED_WORD[k], sub: k === 'proforma' ? `${plural(l.length, 'invoice')}. The tax invoice is made once it is paid` : plural(l.length, 'invoice'), v: k === 'group' ? <span className="font-semibold text-text-muted">{inrShort(sumInr(l))}</span> : inrShort(sumInr(l)) }] : []
     })} /></Card>
     <Card title="Details" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>
       <div className="px-5 pb-2 pt-3"><Chips label="Show" value={show} onPick={(v) => set({ show: v === 'in' ? null : v })} items={[{ v: 'in', label: 'To receive', n: r.receivable.length }, { v: 'out', label: 'To pay', n: outs.length }, { v: 'buyNoSale', label: 'Line invoices, nothing billed', n: r.gaps.buyNoSale.length }, { v: 'saleNoBuy', label: 'Billed, no line invoice', n: r.gaps.saleNoBuy.length }, { v: 'noZoho', label: 'Not linked to Zoho', n: r.gaps.noZoho.length }]} /></div>
-      {show === 'in' ? <List key="in" rows={r.receivable} empty="Nothing to receive." cols={[
+      {old && <p className={`px-5 pb-2 ${muted}`}>More than 60 days late, {inrShort(sumInr(ins))} <button type="button" className={link} onClick={() => set({ late: null })}>Show all</button></p>}
+      {show === 'in' ? <List key="in" rows={ins} empty="Nothing to receive." cols={[
         { h: 'Invoice', cell: (x) => <>{No({ id: x.id, no: x.no, party: x.party })}<span className={`block ${muted}`}>{x.kind}</span></> },
         { h: 'Customer', cell: (x) => x.party || '—' },
         { h: 'Booking', cell: (x) => (x.where === 'zoho' ? <span className="text-text-muted">Only in Zoho</span> : <Ref id={x.ff} r={x.ref} />) },
@@ -252,7 +259,7 @@ function Funds({ r, save }: { r: Report; save: Save }) {
   return <div className="space-y-3">
     <Card title="Next 30 days">
       <Lines rows={[
-        { k: 'n', label: 'Money needed', sub: 'Open bills, freight to lines on Collect shipments, and line locals', v: inrShort(f.next30.need), tone: 'danger' },
+        { k: 'n', label: 'Money needed', sub: 'Open bills, freight to lines on Collect shipments, and line locals', v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: 'danger' },
         { k: 'c', label: 'Money coming', sub: 'Unpaid customer invoices, and what is still to be invoiced', v: inrShort(f.next30.come) },
         { k: 's', label: short > 0 ? 'Short by' : 'Left over', sub: 'Bank balance is not counted', v: inrShort(Math.abs(short)), tone: short > 0 ? 'danger' : 'ok' },
       ]} />
@@ -282,15 +289,15 @@ function Funds({ r, save }: { r: Report; save: Save }) {
   </div>
 }
 
-function Profit({ r, save }: { r: Report; save: Save }) {
-  const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.map((p) => ({ ...p, id: p.ship.id }))
+function Profit({ r, save, loss, all }: { r: Report; save: Save; /** only the bookings that made a loss (from the MIS) */ loss?: boolean; all: () => void }) {
+  const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.filter((p) => !loss || (!p.missing.length && p.profit < 0)).map((p) => ({ ...p, id: p.ship.id }))
   const excel = () => save('Profit', ['Booking', 'Customer', 'Type', 'MBL terms', 'Sales without GST', 'Line invoices without GST', 'Prepaid freight, sell less buy', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]))
   return <div className="space-y-3">
     <Card title="Profit so far"><Lines rows={[
       { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(f.profits.length, 'booking')} have every invoice in, without GST`, v: inrShort(f.profit), tone: f.profit < 0 ? 'danger' : 'ok' },
       { k: 's', label: 'On sales of', v: inrShort(f.sales) },
     ]} /><p className="border-t border-border px-5 py-2.5 text-[12.5px] text-text-muted">Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Agent rebates are settled in the SOA and are not in here.</p></Card>
-    <Card title="Each booking" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}><List<ProfitRow & { id: string }> rows={rows} max={15} empty="No booking has an invoice yet." cols={[
+    <Card title="Each booking" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>{loss && <p className={`px-5 pb-2 ${muted}`}>Only bookings that made a loss <button type="button" className={link} onClick={all}>Show all</button></p>}<List<ProfitRow & { id: string }> rows={rows} max={15} empty="No booking has an invoice yet." cols={[
       { h: 'Booking', cell: (p) => <><Ref id={p.ship.id} r={p.ship.ref} /><span className={`block ${muted}`}>{p.ship.customer}</span></> }, { h: 'MBL', cell: (p) => p.terms.mbl ?? <span className="text-danger">Not set</span> },
       { h: 'Sales', right: true, cell: (p) => inrShort(p.sales) }, { h: 'Line invoices', right: true, cell: (p) => est(p.cost) },
       { h: "Line's freight check", cell: (p) => (p.diff === null ? <span className="text-text-muted">{p.terms.mbl === 'Prepaid' ? 'Prepaid' : p.lineFr ? 'Buy not entered' : '—'}</span> : Math.abs(p.diff) <= (p.should ?? 0) * 0.02 ? <Pill tone="ok">Matches</Pill> : <span className="text-danger">{inrShort(Math.abs(p.diff))} {p.diff > 0 ? 'more than agreed' : 'less than agreed'}</span>) },
@@ -301,7 +308,7 @@ function Profit({ r, save }: { r: Report; save: Save }) {
 
 function BlDo({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: Record<string, string | null>) => void; save: Save }) {
   const base = r.ships.filter((s) => s.stage === 'arrived' && s.type === 'Import'), exp = r.open.filter((s) => s.type === 'Export' && s.stage !== 'pipeline')
-  const lists = { bl: base.filter((s) => !s.blOk), do: base.filter((s) => !s.doIn && !s.doOut), out: base.filter((s) => s.doIn && !s.doOut), done: base.filter((s) => s.doOut), all: base, exp }
+  const lists = { bl: base.filter((s) => !s.blOk), do: base.filter((s) => !s.nv && !s.doIn && !s.doOut), out: base.filter((s) => (s.doIn || s.nv) && !s.doOut), done: base.filter((s) => s.doOut), all: base, exp }
   const v = (sp.get('bl') ?? 'all') as keyof typeof lists, rows = [...(lists[v] ?? base)].sort((a, b) => (a.arrivedOn ?? '').localeCompare(b.arrivedOn ?? ''))
   const yes = (d: string | null, ok = false) => (d ? <><Pill tone="ok">Yes</Pill><span className={`block ${muted}`}>{day(d)}</span></> : ok ? <Pill tone="ok">Yes</Pill> : <Pill tone="danger">No</Pill>)
   const excel = () => save('BL and DO', ['Booking', 'Customer', 'Shipper', 'Containers', 'Arrived', 'Release BL', 'DO received', 'DO released', 'DO valid till', 'Pending payment'], rows.map((s) => [s.ref, s.customer, s.shipper, s.n, day(s.arrivedOn), s.bl ? day(s.bl) : s.blOk ? 'Yes' : 'No', day(s.doIn), day(s.doOut), day(s.do_valid), s.owed || '']))
@@ -311,7 +318,7 @@ function BlDo({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: R
       { h: 'Booking', cell: (s) => <><Ref id={s.id} r={s.ref} /><span className={`block ${muted}`}>{plural(s.n, 'container')}</span></> }, { h: 'Customer', cell: (s) => <Party s={s} /> },
       { h: v === 'exp' ? 'ETA' : 'Arrived', cell: (s) => <span className="whitespace-nowrap">{day(v === 'exp' ? s.eta : s.arrivedOn)}{s.byDate && <span className="block text-[12px] text-danger">By {s.stage === 'arrived' ? 'ETA' : 'ETD'}, not entered</span>}</span> },
       { h: v === 'exp' ? 'BL released' : 'Release BL', cell: (s) => <>{yes(s.bl, s.type === 'Import' && s.blOk)}{s.agentHold && !s.blOk && <span className="block text-[12px] text-danger">On hold by agent</span>}</> },
-      ...(v === 'exp' ? [] : [{ h: 'DO received', cell: (s: Ship) => yes(s.doIn, !!s.doOut) }, { h: 'DO released', cell: (s: Ship) => yes(s.doOut) }]),
+      ...(v === 'exp' ? [] : [{ h: 'DO received', cell: (s: Ship) => (s.nv ? <span className="text-text-muted">Own DO</span> : yes(s.doIn, !!s.doOut)) }, { h: 'DO released', cell: (s: Ship) => yes(s.doOut) }]),
       { h: 'Payment', right: true, side: true, cell: (s) => <Paid s={s} /> },
     ]} />
   </Card>
@@ -359,7 +366,7 @@ function Containers({ r }: { r: Report }) {
   const [k, setK] = useState<BoxState>('pod')
   const rows = (boxes.find((b) => b.k === k)?.l ?? []).map((x) => ({ ...x, id: x.s.id }))
   return <div className="space-y-3">
-    <Card title="Import containers right now"><BoxStrip c={c} />
+    <Card title={r.kl ? 'Containers right now' : 'Import containers right now'}><BoxStrip c={c} />
       <div className="border-t border-border px-5 pb-2 pt-3"><Chips label="Containers" value={k} onPick={setK} items={boxes.map((b) => ({ v: b.k, label: BOX_WORD[b.k], n: c[b.k] ?? 0 }))} /></div>
       <List key={k} rows={rows} empty="No container is here right now." cols={[
         { h: 'Booking', cell: (x) => <Ref id={x.s.id} r={x.s.ref} /> }, { h: 'Customer', cell: (x) => <Party s={x.s} /> }, { h: 'Line', cell: (x) => x.s.line || '—' }, { h: 'Going to', cell: (x) => x.s.dest }, { h: 'ETA', cell: (x) => day(x.s.eta) },
@@ -372,7 +379,8 @@ function Containers({ r }: { r: Report }) {
 }
 
 export function CompanyReportPage() {
-  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks'), admin = useIsAdmin() && rks
+  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks'), kl = useAuthStore((s) => s.companies.some((c) => c.id === s.activeCompanyId && companyKindOf(c.name) === 'kinetic')), admin = useIsAdmin() && (rks || kl), logo = useCompanyBrand().logoUrl
+  const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const [sp, setSp] = useSearchParams()
   const r = useCompanyReport(admin), [msg, setMsg] = useState('')
   const md = useMdView(), tabRow = useRef<HTMLDivElement>(null), at = sp.get('tab')
@@ -381,20 +389,23 @@ export function CompanyReportPage() {
   const tab = (TABS.some((t) => t.id === sp.get('tab')) ? sp.get('tab') : 'all') as Tab
   const set = (k: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [a, b] of Object.entries(k)) if (b === null) n.delete(a); else n.set(a, b); setSp(n, { replace: true }) }
   const pick = (t: Tab) => setSp(t === 'all' ? {} : { tab: t })
-  const save: Save = (title, cols, rows) => { void downloadXlsx({ title, ...sheetBrand('RKS Global Logistics'), heading: [title, `As on ${r ? fmtDay(r.today) : ''}`], noGroups: true, cols: cols.map((label) => ({ label, group: 'Report' })), rows: rows.map((x) => x.map((v) => (v === null || v === undefined || v === '—' ? '' : String(v)))) }, `RKS ${title} ${r?.today ?? ''}.xlsx`).then(setMsg) }
+  const save: Save = (title, cols, rows) => { void downloadXlsx({ title, ...(rks ? sheetBrand('RKS Global Logistics') : sheetBrand(company, logo)), heading: [title, `As on ${r ? fmtDay(r.today) : ''}`], noGroups: true, cols: cols.map((label) => ({ label, group: 'Report' })), rows: rows.map((x) => x.map((v) => (v === null || v === undefined || v === '—' ? '' : String(v)))) }, `${rks ? 'RKS' : 'Kinetic'} ${title} ${r?.today ?? ''}.xlsx`).then(setMsg) }
   const st = (s: Stage) => r?.ships.filter((x) => x.stage === s) ?? []
   const fig = (s: Stage, note: string) => ({ label: STAGE_WORD[s], value: r ? st(s).length : undefined, note: r ? `${note} · ${plural(boxesOf(st(s)), 'container')}` : undefined, to: `/company?tab=ships&stage=${s}` })
   const ym = /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : r?.today.slice(0, 7) ?? ''
+  const tabRowEl = <div ref={tabRow}><Tabs tabs={TABS} value={tab} onChange={pick} /></div>
+  // the MIS has a hero of its own (the month and what is left), so the page's title and figures give way to it
+  if (tab === 'mis' && r) return <div className="ops space-y-3.5" data-testid="mis-tab">{tabRowEl}<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MisTab r={r} sp={sp} set={set} /></Suspense></div>
   return (
     <OpsPage title="Company report" sub={r ? `As on ${fmtDay(r.today)}` : undefined}>
       {/* F162 (the MD view): the four boxes stand on Overview; the other tabs have them as one thin line, still links, so what was opened starts at the top */}
       <InHero>{md && tab !== 'all' ? <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-white/80" data-testid="company-stages-line">{(['pipeline', 'ongoing', 'arrived', 'closed'] as Stage[]).map((s) => <Link key={s} to={`/company?tab=ships&stage=${s}`} className="inline-flex min-h-8 items-center gap-1 text-white/85 no-underline hover:underline">{STAGE_WORD[s]} <b className="tabular-nums text-white">{r ? st(s).length : '–'}</b></Link>)}</p>
         : <HeroFigures testId="company-stages" items={[fig('pipeline', 'going to sail'), fig('ongoing', 'sailed'), fig('arrived', 'at POD or beyond'), fig('closed', 'DO out, empties back, paid')]} />}</InHero>
-      <div ref={tabRow}><Tabs tabs={TABS} value={tab} onChange={pick} /></div>
+      {tabRowEl}
       {msg && <p role="alert" className="text-[13px] text-danger">{msg}</p>}
       {r === null ? <Card><p className="px-5 py-6 text-[13px] text-text">The report could not be read just now. Reload to try again.</p></Card>
         : r === undefined ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
-          : tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
+          : tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} all={() => set({ loss: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
             : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />}
     </OpsPage>
   )

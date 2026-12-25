@@ -160,6 +160,8 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, modules: ['reports'], group: 'control' },
+  // 3581: Company report with the MIS as its tab, as at RKS; Admins only
+  { label: 'Company report', path: '/company', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
   { label: 'Master data', path: '/master', icon: Database, modules: ['master', 'agents', 'agreements'], group: 'control', also: ['/agreements', '/portal/agent', '/agents', '/customers'] },
   { label: 'People and Permissions', path: '/admin/users', icon: ShieldCheck, modules: ['users'], group: 'control', adminOnly: true, also: ['/hr', '/people'] },
   { label: 'Settings', path: '/settings', icon: Settings, modules: ['settings'], group: 'control', also: ['/admin/safety', '/admin/database'] },
@@ -178,4 +180,4 @@ export function klActivePath(pathname: string): string | null {
 }
 
 /** Kinetic pages guarded as Admin only on top of their ticks (row 003c). Agency agreements and Finance were Admin only already. */
-export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/enquiries']
+export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/enquiries', '/company']

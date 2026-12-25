@@ -332,7 +332,7 @@ export function StaffReceivables() {
   const lp = useListParams()
   const open = useOpenDoc()
   const [q, setQ] = useState('')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (SQL 3581): one definition of what customers owe
   const feed = useFeed(() => staffArWithGroup(), [])
   const view = lp.view === 'invoice' ? 'invoice' : 'customer'
   return (
@@ -375,11 +375,11 @@ export function StaffReceivables() {
 
 /** What the open balance is made of, in the words Home and the Company report use. */
 function OwedPartsLine({ rows, group }: { rows: ArDoc[]; group: ArDoc[] }) {
-  const parts = arParts(rows)
+  const parts = arParts(rows), kl = useCompanyKind() === 'kinetic'
   if (!parts.length && !group.length) return null
   return (
     <dl className="grid gap-x-6 gap-y-2 rounded-card border border-border bg-surface px-4 py-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="owed-parts">
-      {[...parts.map((p) => ({ label: OWED_WORD[p.key], n: p.n, inr: p.inr, out: false })), ...(group.length ? [{ label: OWED_WORD.group, n: group.length, inr: group.reduce((a, r) => a + r.balance_inr, 0), out: true }] : [])].map((p) => (
+      {[...parts.map((p) => ({ label: OWED_WORD[p.key], n: p.n, inr: p.inr, out: false })), ...(group.length ? [{ label: kl ? 'RKS and Fedrex, not counted' : OWED_WORD.group, n: group.length, inr: group.reduce((a, r) => a + r.balance_inr, 0), out: true }] : [])].map((p) => (
         <div key={p.label} className={`min-w-0 ${p.out ? 'text-text-muted' : 'text-text'}`}><dt className="text-[12px] text-text-muted">{p.label}</dt><dd className="text-[15px] font-semibold tabular-nums">{inrShort(p.inr)} <span className="text-[12px] font-normal text-text-muted">{p.n} {p.n === 1 ? 'invoice' : 'invoices'}</span></dd></div>
       ))}
     </dl>

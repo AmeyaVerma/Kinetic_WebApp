@@ -20,7 +20,7 @@ export const RKS_ACCESS_SETS: Record<RksAccessSet, { about: string; keys: string
   'acc.invoice.discount_request.use acc.invoice.edit.use acc.invoice.po.use acc.invoice.publish.use acc.invoice.request_change.use ' +
   'acc.invoice.request_release.use acc.invoice.restore.use acc.invoice.tax_invoice.use acc.invoice_amounts.view acc.invoices.view acc.payables.view ' +
   'acc.receipts.use acc.receipts.view acc.receipts.void.use acc.zoho.use acc.zoho.view cust.list.view cust.profile.view cust.shipments.view ' +
-  'cust.statement.view fin.bank.view fin.no_dues.use fin.no_dues.view fin.payables.use fin.payables.view fin.purchases.use fin.purchases.view ' +
+  'cust.statement.view fin.bank.view fin.no_dues.use fin.no_dues.view fin.office.use fin.office.view fin.payables.use fin.payables.view fin.purchases.use fin.purchases.view ' +
   'fin.receivables.use fin.receivables.view fin.rep.cash_collections.use fin.rep.cash_collections.view fin.rep.tds.use fin.rep.tds.view ' +
   'fin.rep.unbilled_jobs.use fin.rep.unbilled_jobs.view fin.sales_register.view fin.taxes.use fin.taxes.view fin.unmatched_bills.use ' +
   'fin.unmatched_bills.view home.card.freight.view home.card.money.view home.card.todo.view home.card.week.view home.card.zoho.view home.fx_rate.view ' +
