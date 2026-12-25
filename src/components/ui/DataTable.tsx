@@ -92,8 +92,8 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-md:[&>label]:min-w-0 max-md:[&>label]:max-w-full max-md:[&_select]:min-w-0 max-md:[&_select]:max-w-full max-md:[&_select]:text-ellipsis max-md:[&>[role=tablist]]:max-w-full max-md:[&>[role=tablist]]:flex-wrap">{toolbar}</div>
       {(toolbarEnd || (columnsChooser && screen)) && <div className="ml-auto flex shrink-0 items-center gap-3">
         {columnsChooser && screen && (
-          <ColumnChooser columns={columns.filter((c) => c.optional).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible}
-            fixed={columns.filter((c) => !c.optional).map((c) => c.header)} defaults={columns.filter((c) => c.optional && !c.hiddenByDefault).map((c) => c.key)} />
+          <span className={phoneCard ? 'max-md:hidden' : 'contents'}><ColumnChooser columns={columns.filter((c) => c.optional).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible}
+            fixed={columns.filter((c) => !c.optional).map((c) => c.header)} defaults={columns.filter((c) => c.optional && !c.hiddenByDefault).map((c) => c.key)} /></span>
         )}
         {toolbarEnd}
       </div>}

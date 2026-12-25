@@ -242,6 +242,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     const { error } = await supabase.rpc('untick_ff_step', { p_tick: t.id, p_reason: 'Unticked from the lifecycle' })
     setBusy(false)
     if (error) { setMsg({ text: error.message, bad: true }); return }
+    useUndo.getState().clear() // F88: the Undo of the tick just taken off has nothing left to undo
     setMsg({ text: `${cleanStepName(t.step_name)}: unticked.` })
     await after()
   }

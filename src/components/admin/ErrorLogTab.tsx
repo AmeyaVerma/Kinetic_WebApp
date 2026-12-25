@@ -31,7 +31,7 @@ export function ErrorLogTab() {
       const ids = Array.from(new Set(list.map((r) => r.user_id).filter((x): x is string => !!x)))
       const names = new Map<string, string | null>()
       if (ids.length > 0) {
-        const { data: ps } = await supabase.from('profiles').select('id, name').in('id', ids)
+        const { data: ps } = await supabase.rpc('people_names', { p_ids: ids })
         for (const p of (ps as { id: string; name: string | null }[]) ?? []) names.set(p.id, p.name)
       }
       setRows(list.map((r) => ({ ...r, profiles: r.user_id ? { name: names.get(r.user_id) ?? null } : null })))

@@ -11,6 +11,7 @@ import { useCompanyKind, useRksLook } from '../../lib/company'
 import { KL_VOYAGE_TIMES, istShort, istToDb, istWall, type KlTimeCol } from '../kinetic/klVoyage'
 import { KlVoyageBookings } from '../kinetic/KlVoyageBookings'
 import { VoyageBookings } from './VoyageBookings'
+import { useSailingDates } from '../rks-booking/SailingDates'
 
 interface Voy {
   id: string; voyage: string | null; pol: string | null; pod: string | null; pol_port_id: string | null; pod_port_id: string | null
@@ -41,6 +42,8 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
   const rks = useRksLook()
   // Siddharth, 21 Dec 2026: Kinetic's voyages carry the cut-offs, berthing and sailing, kept in sync with every booking on them (SQL 2480).
   const kl = useCompanyKind() === 'kinetic'
+  const rksOnly = useCompanyKind() === 'rks'
+  const sailing = useSailingDates()
   const [openId, setOpenId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -57,10 +60,19 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
   })
   const save = async () => {
     if (!draft.voyage.trim()) { setErr('The voyage number is required.'); return }
+    // F171: at RKS new dates typed here move other bookings too, so the same window lists them and asks where the dates came from, before anything is saved
+    const was = rksOnly && editId ? rows.find((v) => v.id === editId) : undefined
+    if (was && (['pol_eta', 'pol_etd', 'pod_eta'] as const).some((k) => (was[k] ?? '').slice(0, 10) !== draft[k].slice(0, 10))) {
+      setErr('')
+      const moved = await sailing.askSailing({ voyageId: was.id, voyageName: was.voyage ?? '', now: { polEta: was.pol_eta ?? '', polEtd: was.pol_etd ?? '', podEta: was.pod_eta ?? '' }, typed: { polEta: draft.pol_eta, polEtd: draft.pol_etd, podEta: draft.pod_eta } })
+      if (moved === null) { setErr('Nothing was saved: the sailing dates were not changed.'); return }
+    }
     setBusy(true); setErr('')
     let error: { message: string } | null = null
     if (editId) {
-      const res = await supabase.from('vessel_voyages').update(values(draft)).eq('id', editId).select('id')
+      const vals: Record<string, unknown> = values(draft)
+      if (was) { delete vals.pol_eta; delete vals.pol_etd; delete vals.pod_eta } // the window above has saved the dates
+      const res = await supabase.from('vessel_voyages').update(vals).eq('id', editId).select('id')
       error = res.error ?? (!res.data || res.data.length === 0 ? { message: 'Not saved: you do not have access to change this voyage.' } : null)
     } else if (canWrite) {
       const res = await supabase.from('vessel_voyages').insert({ vessel_id: vesselId, ...values(draft) }).select('id')
@@ -94,7 +106,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
         ))}
       </div>
       {kl && editId && <p className="mt-2 text-xs text-muted">A change here goes to every open booking on this voyage: dates, cut-offs, berthing, sailing and terminal.</p>}
-      {rks && !kl && editId && <p className="mt-2 text-xs text-muted">New POL ETA, POL ETD or POD ETA dates here also change every open booking on this voyage. To see that list first, open the voyage and use Change dates for all.</p>}
+      {rks && !kl && editId && <p className="mt-2 text-xs text-muted">{rksOnly ? 'New POL ETA, POL ETD or POD ETA dates also change the open bookings on this voyage. You will see that list before anything is saved.' : 'New POL ETA, POL ETD or POD ETA dates here also change every open booking on this voyage. To see that list first, open the voyage and use Change dates for all.'}</p>}
       {!canWrite && !rks && !editId && <p className="mt-2 text-xs text-muted">This voyage goes to an Admin for approval. Until then only you can use it.</p>}
       {err && <p className="mt-2 text-xs text-er">{err}</p>}
       <div className="mt-3 flex justify-end gap-2">
@@ -106,6 +118,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
 
   return (
     <section>
+      {sailing.node}
       <div className="mb-2 flex items-center justify-between">
         <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Voyage Schedule ({rows.length})</p>
         {(canWrite || canPropose) && (

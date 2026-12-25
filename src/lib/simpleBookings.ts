@@ -5,7 +5,7 @@ import type { OpsBooking } from '../components/ops/data'
 const norm = (v: string | null | undefined): string => (v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** Everything a person may type to find a booking: its number, a container, HBL, MBL, the line's booking no., the names, the ports, the vessel. */
-export type Findable = Pick<OpsBooking, 'ref' | 'containerNos' | 'hbl' | 'mbl' | 'lineBookingNo' | 'theirRef' | 'customer' | 'partyName' | 'shipper' | 'consignee' | 'line' | 'agent' | 'pol' | 'pod' | 'fpod' | 'vessel' | 'voyage'>
+export type Findable = Pick<OpsBooking, 'ref' | 'containerNos' | 'hbl' | 'mbl' | 'lineBookingNo' | 'theirRef' | 'customer' | 'partyName' | 'shipper' | 'consignee' | 'line' | 'agent' | 'pol' | 'pod' | 'fpod' | 'vessel' | 'voyage'> & { customerRef?: string }
 
 /**
  * Every word typed must be found somewhere on the booking, in any order ("maersk istanbul", "TGHU 1234567").
@@ -14,7 +14,7 @@ export type Findable = Pick<OpsBooking, 'ref' | 'containerNos' | 'hbl' | 'mbl' |
 export function findsBooking(b: Findable, query: string): boolean {
   const words = query.split(/\s+/).map(norm).filter(Boolean)
   if (!words.length) return true
-  const fields = [b.ref, ...b.containerNos, b.hbl, b.mbl, b.lineBookingNo, b.theirRef, b.customer, b.partyName, b.shipper, b.consignee, b.line, b.agent, b.pol, b.pod, b.fpod, b.vessel, b.voyage].map(norm)
+  const fields = [b.ref, ...b.containerNos, b.hbl, b.mbl, b.lineBookingNo, b.theirRef, b.customerRef, b.customer, b.partyName, b.shipper, b.consignee, b.line, b.agent, b.pol, b.pod, b.fpod, b.vessel, b.voyage].map(norm)
   const whole = words.join('')
   return fields.some((f) => f.includes(whole)) || words.every((w) => fields.some((f) => f.includes(w)))
 }

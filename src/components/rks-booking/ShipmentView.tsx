@@ -132,6 +132,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <FieldPill label="Booking no." value={f.ref} />
           <FieldPill label="Created" value={bkDate(f.createdAt)} />
           <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
+          {rksCo && <TextF label="Customer reference" k="customerReference" max={60} />}
           {sea && <div><TextF label="Line booking no." k="lineBookingNo" /><LineBookingNoWarning value={String(c.val('lineBookingNo') ?? '')} exclude={f.dbId} /></div>}
           {sea && <TextF label="MBL no." k="mblNo" upper dup="mbl" />}
           {sea && <TextF label="MBL date" k="mblDate" type="date" />}

@@ -4,7 +4,10 @@ interface Tab {
   key: string
   label: string
   badge?: number
+  /** a word beside the label that says what is waiting inside, before it is opened ("1 missing", "Paid") */
+  chip?: { text: string; tone: 'amber' | 'green' | 'red' }
 }
+const CHIP = { amber: 'bg-chip-customs-bg text-chip-customs-fg', green: 'bg-chip-delivered-bg text-chip-delivered-fg', red: 'bg-chip-hold-bg text-chip-hold-fg' }
 
 /** Motion 63 (RKS): a 7 px amber dot on the active tab while the screen has unsaved changes (any SaveScope on the page). */
 function UnsavedDot() {
@@ -36,6 +39,7 @@ export function Tabs({ tabs, active, onChange }: Props) {
         >
           {t.label}
           {unsaved && active === t.key && <UnsavedDot />}
+          {t.chip && <span className={`rounded-chip px-1.5 py-px text-fs-caption font-semibold ${CHIP[t.chip.tone]}`}>{t.chip.text}</span>}
           {t.badge !== undefined && t.badge > 0 && (
             <span className={`rounded-chip px-1.5 py-px text-fs-caption font-semibold ${active === t.key ? 'bg-accent-tint text-accent' : 'bg-surface-head text-text-2'}`}>
               {t.badge}

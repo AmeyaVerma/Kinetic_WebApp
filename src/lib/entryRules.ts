@@ -47,3 +47,5 @@ export const phoneProblem = (v: string): string | null => (!v || /^\+\d{1,3}[\s-
 /** Free text pasted from elsewhere: line breaks and runs of spaces become single spaces. */
 export const cleanPasted = (v: string): string => v.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ')
 export const TEXT_MAX = 255
+
+export { netOverGross } from './weights'

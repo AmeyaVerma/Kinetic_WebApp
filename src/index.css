@@ -235,6 +235,10 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   html[data-company='rks'] header :is(button, [role='button'], a) { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
   /* ...but the rows of a menu that opens from the bar stay one under the other, starting at the left (22 Dec: they ran side by side) */
   html[data-company='rks'] header :is([role='menu'], [role='listbox']) :is(button, a) { display: flex; justify-content: flex-start; }
+  /* the grey DD/MM/YYYY fits in a half-width date box; a date that is typed keeps its size */
+  html[data-company='rks'] main input[placeholder='DD/MM/YYYY']::placeholder { font-size: 12px; }
+  /* F177: a search result is its number, then its details under it, from the left edge */
+  html[data-company='rks'] header button[data-hit] { display: block; text-align: left; }
   /* the first data column stays put; when the first cell is only a tick box, the second one does */
   html[data-company='rks'] main table :is(th, td):first-child:not(:has(input[type='checkbox'])),
   html[data-company='rks'] main table :is(th, td):first-child:has(input[type='checkbox']) + :is(th, td) { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
@@ -478,4 +482,33 @@ html.dark:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 :is(.sh
    Save bar). While a Save bar is on the page the button moves up, clear of it. A phone already keeps it higher (max-md:bottom-24). */
 @media (min-width: 768px) {
   body:has([data-save-bar]) [data-testid='report-problem-fab'] { bottom: 4.75rem; }
+}
+
+/* RKS audit F179: a wide table on a phone reads as cards, one under the other, instead of sliding sideways. The table itself is the same.
+   .phone-cards = the shared part; .inv-cards = a booking's invoices and bills; .cmp-cards = SI against the HBL draft. */
+@media (max-width: 767px) {
+  html[data-company='rks'] main table.phone-cards.phone-cards { display: block; min-width: 0; width: 100%; overflow: visible; }
+  html[data-company='rks'] main .phone-cards thead { display: none; }
+  html[data-company='rks'] main .phone-cards tbody { display: block; }
+  html[data-company='rks'] main .phone-cards tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  html[data-company='rks'] main .phone-cards tr > td { position: static !important; display: block; height: auto; padding: 0 !important; border: 0; box-shadow: none !important; background: transparent !important; overflow-wrap: anywhere; }
+  html[data-company='rks'] main .phone-cards tr > td[colspan] { grid-column: 1 / -1; }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(1) { grid-column: 1 / -1; }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(2) { grid-column: span 4; font-size: 14px; font-weight: 600; }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(3) { grid-column: span 2; text-align: right; }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(4) { grid-column: 1 / -1; color: var(--text-muted); }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(5), html[data-company='rks'] main .inv-cards tr > td:nth-child(6), html[data-company='rks'] main .inv-cards tr > td:nth-child(7) { grid-column: span 2; text-align: left; }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(7) { text-align: right; font-weight: 700; }
+  html[data-company='rks'] main .inv-cards tr > td:is(:nth-child(5), :nth-child(6), :nth-child(7)):not([colspan])::before { display: block; font: 500 12px/1.4 var(--font-sans, inherit); color: var(--text-muted); }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(5)::before { content: 'Taxable'; }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(6)::before { content: 'Tax'; }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(7)::before { content: 'Total'; }
+  html[data-company='rks'] main .inv-cards tr > td:nth-child(n + 8) { grid-column: 1 / -1; }
+  html[data-company='rks'] main .inv-cards tr > td:last-child :is(button, a) { min-height: 40px; display: inline-flex; align-items: center; }
+  html[data-company='rks'] main .cmp-cards tr { padding: 10px 8px; }
+  html[data-company='rks'] main .cmp-cards tr > td:nth-child(1) { grid-column: span 4; font-weight: 600; }
+  html[data-company='rks'] main .cmp-cards tr > td:nth-child(4) { grid-column: span 2; grid-row: 1; }
+  html[data-company='rks'] main .cmp-cards tr > td:nth-child(2), html[data-company='rks'] main .cmp-cards tr > td:nth-child(3) { grid-column: span 3; }
+  html[data-company='rks'] main .cmp-cards tr > td:is(:nth-child(2), :nth-child(3))::before { display: block; font-size: 12px; color: var(--text-muted); content: var(--says-a); }
+  html[data-company='rks'] main .cmp-cards tr > td:nth-child(3)::before { content: 'HBL draft says'; }
 }

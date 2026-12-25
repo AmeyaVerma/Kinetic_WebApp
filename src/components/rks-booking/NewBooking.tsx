@@ -23,6 +23,8 @@ import { PartyKycBlockLine } from '../kyc/KycBlock'
 import { cutoffToSave } from '../../lib/rksCutoff'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
+import { useCompanyKind } from '../../lib/company'
+import { useSailingDates } from './SailingDates'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
@@ -192,6 +194,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   }, [open, busy, saveDraft])
 
   const dateWrong = sea ? dateProblem({}, { polEtd: form.polEtd, podEta: form.podEta }, todayIst()) : null
+  const rks = useCompanyKind() === 'rks'
+  const sailing = useSailingDates()
   // what each step still needs
   const need = (s: string): string[] => {
     const m: string[] = []
@@ -231,6 +235,19 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     const form = trimForm(typed)
     // dates typed over a picked voyage are saved on the voyage first: the database fills every booking's dates from its voyage
     if (form.mode.startsWith('Sea') && form.voyageId && (form.datesTyped?.polEtd || form.datesTyped?.podEta)) {
+      if (rks) {
+        // F171: the bookings that move are shown, and the source of the new dates is asked, before the booking is made
+        const { data } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', form.voyageId).maybeSingle()
+        const v = data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
+        if (!v) { setBusy(false); setError('The booking is not made yet: the voyage could not be read. Try again.'); return }
+        const at = { polEta: v.pol_eta ?? '', polEtd: form.datesTyped.polEtd ? form.polEtd : v.pol_etd ?? '', podEta: form.datesTyped.podEta ? form.podEta : v.pod_eta ?? '' }
+        if (at.polEtd !== (v.pol_etd ?? '') || at.podEta !== (v.pod_eta ?? '')) {
+          setBusy(false)
+          const moved = await sailing.askSailing({ voyageId: form.voyageId, voyageName: [form.vessel.name, form.voyage].filter(Boolean).join(' '), now: { polEta: v.pol_eta ?? '', polEtd: v.pol_etd ?? '', podEta: v.pod_eta ?? '' }, typed: at })
+          if (moved === null) { setError('The booking is not made yet: the sailing dates were not changed.'); return }
+          setBusy(true)
+        }
+      } else {
       const now = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', form.voyageId).maybeSingle()
       const at = now.data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
       // F119: a date moving more than 21 days on a voyage other bookings share is asked once
@@ -240,6 +257,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
         p_voyage: form.voyageId, p_pol_eta: at.pol_eta, p_pol_etd: form.datesTyped.polEtd ? form.polEtd : at.pol_etd, p_pod_eta: form.datesTyped.podEta ? form.podEta : at.pod_eta,
       })
       if (res.error) { setBusy(false); setError(`The booking is not made yet: the ETD and ETA could not be saved on voyage ${form.voyage}. ${res.error.message}`); return }
+      }
     }
     // F70: everything typed here goes in one save (SQL 3326). A number the database refuses stops the whole save, so nothing typed is lost
     const rows = fcl ? form.cons.filter((x) => x.type.trim() || x.no.trim()) : []
@@ -258,7 +276,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       origin: form.loading.name, originPortId: form.loading.id, portOfLoading: form.loading.name, portOfLoadingId: form.loading.id,
       destination: form.destination.name, destinationPortId: form.destination.id, fpod: form.fpod.name || undefined, fpodPortId: form.fpod.id,
       commodity: form.commodity.trim(), packages: form.packages.trim(),
-      netWeightKg: form.grossWeight.trim() && Number.isFinite(Number(form.grossWeight)) ? Number(form.grossWeight) : null,
+      grossWeightKg: form.grossWeight.trim() && Number.isFinite(Number(form.grossWeight)) ? form.grossWeight.trim() : undefined, // F88: it was saved as the net weight
       vesselName: sea ? form.vessel.name || undefined : undefined, vesselId: sea ? form.vessel.id : null, voyageId: sea ? form.voyageId ?? null : null, voyageNo: sea ? form.voyage.trim().toUpperCase() || undefined : undefined,
       polEtd: sea ? form.polEtd || null : null, podEta: sea ? form.podEta || null : null,
       lineId: form.line.id, lineName: form.line.name || null,
@@ -285,6 +303,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const go = (n: number) => { void saveDraft(); setStep(n) }
 
   return (
+    <>
+    {sailing.node}
     <Modal
       open={open}
       onClose={close}
@@ -491,6 +511,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
         </div>
       </div>
     </Modal>
+    </>
   )
 }
 

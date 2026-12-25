@@ -25,8 +25,8 @@ export function DevicesSection() {
     setRows(list)
     const ids = Array.from(new Set(list.map((d) => d.user_id)))
     if (isAdmin && ids.length) {
-      const { data: ps } = await supabase.from('profiles').select('id, name, email').in('id', ids)
-      setNames(new Map(((ps as { id: string; name: string | null; email: string }[]) ?? []).map((p) => [p.id, p.name || p.email])))
+      const { data: ps } = await supabase.rpc('people_names', { p_ids: ids })
+      setNames(new Map(((ps as { id: string; name: string }[] | null) ?? []).map((p) => [p.id, p.name])))
     }
     if (isAdmin) { const { data: o } = await supabase.rpc('otp_enabled'); setOtp(o === true) }
   }, [isAdmin])

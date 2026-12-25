@@ -172,6 +172,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     setBusy(false)
     if (error) { setMsg(error.message); return }
     setMsg(simple ? 'Rates saved.' : 'Agent rates saved.')
+    window.dispatchEvent(new Event('rks-rates-saved')) // the Rates card on the Overview reads them again
     setHist(null)
     await load()
   }
@@ -308,7 +309,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     <section className="space-y-3 rounded-card border border-line bg-card p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-heading">Agent rates (Admin only)</p>
+          <p className="text-sm font-semibold text-heading">Rates per container type</p>
           <p className="text-[11px] text-muted">One row per container type on this booking. Types and quantities come from Container info. Rates are per unit, and none is required.</p>
           {prepaid && <p className="mt-1 text-[11px] text-muted"><span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold">Prepaid</span> Only Sell and Buy count on a prepaid booking. Payable to line and the rebate are not used.</p>}
         </div>
@@ -355,7 +356,35 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       {rows.length === 0 ? (
         <p className="rounded-btn border border-dashed border-line px-3 py-4 text-center text-sm text-muted">No containers on this booking yet. Add them in Container info and a row appears here for each type.</p>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-line">
+        <>
+        {/* F176: on a phone every admin gets one block per container type, as in Capt. Khurana's form, with the payable, rebate and incentive too */}
+        {rks && (
+          <div className="space-y-3 md:hidden" data-testid="rates-stacked">
+            {rows.map((r, i) => (
+              <section key={r.type} className="rounded-card border border-line p-3" aria-label={`Rates for ${r.type}`}>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[14px] font-semibold text-heading">{r.type} <span className="ml-1 text-[13px] font-normal text-muted">{r.qty} container{r.qty === 1 ? '' : 's'}</span></p>
+                  <span className="w-24"><Select aria-label={`Currency for ${r.type}`} disabled={!mayEdit} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></span>
+                </div>
+                <div className="space-y-2">
+                  {([['sell', 'Sell'], ['buy', 'Buy'], ...(prepaid ? [] : [['paid', 'Payable to line'], ['rebate', rebHead]]), ...(incOn ? [['incentive', 'Incentive']] : [])] as ['sell' | 'buy' | 'paid' | 'rebate' | 'incentive', string][]).map(([k, label]) => {
+                    const off = k === 'buy' && calc.per[i].expectedBuy !== null
+                    return (
+                      <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-2 text-[13px] text-heading">
+                        <span className="min-w-0 break-words">{label} <span className="text-muted">/ unit</span></span>
+                        <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                        {off && <span className="col-span-2 text-right text-[13px] font-semibold text-warn">Should be {money(calc.per[i].expectedBuy as number)}</span>}
+                      </label>
+                    )
+                  })}
+                </div>
+                {showProfit && <p className="mt-2 flex justify-between border-t border-line pt-2 text-[13px]"><span className="text-muted">Profit, all containers</span><b className={`font-mono ${profitTone(calc.per[i].profitUsd)}`}>{calc.per[i].profitUsd === null ? 'no exchange rate' : `USD ${money(calc.per[i].profitUsd as number)}`}</b></p>}
+              </section>
+            ))}
+            {rows.length > 1 && showProfit && <p className="flex justify-between px-3 text-[13px] font-semibold"><span>Total profit</span><span className={`font-mono ${profitTone(calc.profitUsd)}`}>{calc.profitUsd === null ? 'no exchange rate' : `USD ${money(calc.profitUsd)}`}</span></p>}
+          </div>
+        )}
+        <div className={`overflow-x-auto rounded-card border border-line ${rks ? 'max-md:hidden' : ''}`}>
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
@@ -416,6 +445,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {showProfit && rows.length > 0 && (

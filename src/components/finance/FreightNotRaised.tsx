@@ -1,3 +1,4 @@
+import { DueRow } from '../ops/DueRow'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -5,7 +6,7 @@ import { readAll } from '../../lib/readAll'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { Card } from '../ops/ui'
-import { arrivalWords, fmtDay, isoDay, todayIso } from '../ops/format'
+import { arrivalWords, isoDay, todayIso } from '../ops/format'
 import { FREIGHT_LEAD_DAYS, FREIGHT_STEP_CODES, freightNotRaised, lateWords, type FreightDueRow, type FreightShip } from '../../lib/freightDue'
 import { NoEtaNote } from '../ops/NoEtaNote'
 
@@ -90,19 +91,7 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
         ) : (
           <ul className={`rkc-week-list !mt-0${compact ? '' : ' max-h-[420px] overflow-y-auto'}`}>
             {shown.map((r) => (
-              <li key={r.id}>
-                <Link to={`/freight/${r.id}?tab=invoicing`} className="rkc-week-row" title={allTo ? 'Open the booking' : "Open the booking's Invoicing tab"}
-                  style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }}>
-                  <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
-                  <span className="min-w-0">
-                    <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
-                    <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set'].join(' · ')}
-                    </span>
-                  </span>
-                  <span className="flex flex-col items-end gap-1"><span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{lateWords(r.late)}</span><span className="whitespace-nowrap text-[12px] text-text-muted">{arrivalWords(r.eta)}</span></span>
-                </Link>
-              </li>
+              <li key={r.id}><DueRow r={r} to={`/freight/${r.id}?tab=invoicing`} title={allTo ? 'Open the booking' : "Open the booking's Invoicing tab"} words={lateWords(r.late)} arrival={arrivalWords(r.eta)} wide={!compact} /></li>
             ))}
           </ul>
         )}

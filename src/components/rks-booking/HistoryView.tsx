@@ -26,6 +26,9 @@ const show = (v: string | null) => {
   return ddmmyyyy(v)
 }
 
+/** Lines that end something: what was there is the whole story, with no arrow to a blank. */
+const gone = (what: string) => /^(Taken off hold|.*: removed)$/.test(what)
+
 /**
  * 16 History (T3). Written by the server, never edited here. Search, filter by person and by change type. Columns: when, who,
  * what, before, after. Rate changes reach staff as "Changed rates · Admin only" with no figures (the server decides; needs 0625).
@@ -74,24 +77,24 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
   return (
     <BkCard title="History" tag={rows ? <span className="bk-caption">{shown.length} of {rows.length}</span> : undefined}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-[200px] flex-1">
-          <Search size={13} className="bk-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
-          <input className="bk-input pl-8" placeholder="Search history" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search history" />
+        <label className="relative min-w-[200px] flex-1 max-sm:basis-full">
+          <Search size={13} className="bk-muted pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2" aria-hidden="true" />
+          <input className="bk-input !pl-9" placeholder="Search history" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search history" />
         </label>
-        <select className="bk-input w-auto" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filter by person">
+        <select className="bk-input !w-auto max-sm:!w-[calc(50%-4px)]" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filter by person">
           <option value="">Everyone</option>
           {people.map((p) => <option key={p}>{p}</option>)}
         </select>
-        <select className="bk-input w-auto" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filter by change type">
+        <select className="bk-input !w-auto max-sm:!w-[calc(50%-4px)]" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filter by change type">
           <option value="">All changes</option>
           {kinds.map((k) => <option key={k}>{k}</option>)}
         </select>
         {/* Siddharth 82: one search row: words, person, change type, and a from / to date, with Clear when anything is set */}
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5 max-sm:w-full">
           <span className="bk-caption">From</span>
-          <DateInput value={from} onChange={setFrom} max={to || undefined} className="w-[9.5rem]" aria-label="History from date" />
+          <DateInput value={from} onChange={setFrom} max={to || undefined} className="w-[9.5rem] min-w-0 max-sm:w-auto max-sm:flex-1" aria-label="History from date" />
           <span className="bk-caption">to</span>
-          <DateInput value={to} onChange={setTo} min={from || undefined} className="w-[9.5rem]" aria-label="History to date" />
+          <DateInput value={to} onChange={setTo} min={from || undefined} className="w-[9.5rem] min-w-0 max-sm:w-auto max-sm:flex-1" aria-label="History to date" />
         </span>
         {filtered && <button type="button" className="bk-link text-[12px] font-semibold" onClick={clear}>Clear</button>}
       </div>
@@ -99,7 +102,18 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
         : rows === null ? <p className="bk-caption">Loading</p>
         : shown.length === 0 ? <p className="bk-muted text-[13px]">{rows.length ? 'Nothing matches these filters.' : 'Nothing recorded for this booking yet.'}</p>
         : (
-          <div className="overflow-x-auto">
+          <>
+          {/* on a phone one change under the other: what, from and to, then who and when */}
+          <ul className="md:hidden" data-testid="history-lines">
+            {shown.map((r, i) => (
+              <li key={`${r.at}-${i}`} className="block border-b border-line py-2.5 text-[13px] last:border-0">
+                <p className="font-semibold" style={{ color: 'var(--bk-text)' }}>{slotWords(r.what)}</p>
+                {(show(r.before) || show(r.after)) && <p className="break-words">{show(r.before) && <><span className="bk-muted">{show(r.before)}</span>{show(r.after) ? ' → ' : gone(r.what) ? '' : ' → blank'}</>}{show(r.after)}</p>}
+                <p className="bk-muted">{r.who} · {bkDateTime(r.at, true)}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="overflow-x-auto max-md:hidden">
             <table className="bk-table min-w-[44rem]">
               <thead><tr><th>When</th><th>Who</th><th>What</th><th>Before</th><th>After</th></tr></thead>
               <tbody>
@@ -115,6 +129,7 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       <p className="bk-caption mt-3">{fallback ? 'Booking field changes only, in plain words. The full history (before and after, lifecycle and documents) is not switched on yet.' : 'Recorded automatically. Nobody can edit or delete it.'}</p>
     </BkCard>

@@ -6,6 +6,8 @@ import { toast } from '../ui/Toast'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
+import { useCompanyKind } from '../../lib/company'
+import { useSailingDates } from '../rks-booking/SailingDates'
 
 /** The booking columns this panel reads, named (staff may not read whole booking rows). No money columns. */
 const COLS = 'id, ref, customer_name, booking_type, pol_eta, pol_etd, pod_eta, lc_closed, closed_at, workflow_status'
@@ -56,6 +58,15 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
   const kept = useMemo(() => (rows ?? []).filter((b) => !follows(b)), [rows])
   const changed = draft.pol_eta !== d10(voyage.pol_eta) || draft.pol_etd !== d10(voyage.pol_etd) || draft.pod_eta !== d10(voyage.pod_eta)
 
+  // F171: RKS changes a sailing's dates in one window everywhere, with the bookings that move and where the dates came from
+  const rks = useCompanyKind() === 'rks'
+  const sailing = useSailingDates()
+  const ask = async () => {
+    const moved = await sailing.askSailing({ voyageId: voyage.id, voyageName: voyage.voyage ?? '', now: { polEta: d10(voyage.pol_eta), polEtd: d10(voyage.pol_etd), podEta: d10(voyage.pod_eta) } })
+    if (moved === null) return
+    toast(`Dates changed on voyage ${voyage.voyage ?? ''} and ${moved} booking${moved === 1 ? '' : 's'}`)
+    onChanged(); void load()
+  }
   const start = () => { setDraft({ pol_eta: d10(voyage.pol_eta), pol_etd: d10(voyage.pol_etd), pod_eta: d10(voyage.pod_eta) }); setEditing(true); setConfirm(false); setErr('') }
   const save = async () => {
     const before = { polEta: voyage.pol_eta, polEtd: voyage.pol_etd, podEta: voyage.pod_eta }, after = { polEta: draft.pol_eta, polEtd: draft.pol_etd, podEta: draft.pod_eta }
@@ -100,11 +111,12 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
 
   return (
     <div className="space-y-3 bg-surface-2/60 p-3">
+      {sailing.node}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-heading">
           Bookings on voyage {voyage.voyage ?? ''}{rows ? ` (${rows.length}: ${open.length} open${kept.length ? `, ${kept.length} closed or cancelled` : ''})` : ''}
         </p>
-        {canChange && !editing && rows && <Button size="sm" variant="secondary" onClick={start} disabled={!!voyage.pending_by} title={voyage.pending_by ? 'This voyage is waiting for Admin approval' : undefined}>Change dates for all</Button>}
+        {canChange && !editing && rows && <Button size="sm" variant="secondary" onClick={() => (rks ? void ask() : start())} disabled={!!voyage.pending_by} title={voyage.pending_by ? 'This voyage is waiting for Admin approval' : undefined}>Change dates for all</Button>}
       </div>
 
       {editing && (

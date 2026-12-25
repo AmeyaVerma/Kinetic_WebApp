@@ -12,16 +12,20 @@ import { systemCheckLine, type CheckLine } from '../../lib/systemCheck'
  * E1.7: a Send button for any document. Contacts are pre-filled, a template is filled in, the PDF is named as the attachment, and every use is logged.
  * A person always presses Send. Email is OFF until the sender is set: until then nothing about email shows at RKS (audit F74), and the other companies see the button switched off, as before. WhatsApp only opens WhatsApp with the message.
  */
-export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf, systemCheck }: {
+export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf, systemCheck, menu }: {
   kind: string; refNo: string; company: string; customer?: string | null; email?: string | null; phone?: string | null
   recordTable: string; recordId: string; getPdf?: () => Promise<void>
   /** Change 8 (RKS invoices): end the message with "Approved by system" when the document passed its system check (SQL 1580). */
   systemCheck?: boolean
+  /** Opened from a menu: no button of its own */
+  menu?: { open: boolean; onClose: () => void }
 }) {
   const hasPdf = kind !== 'Booking'
   const showEmail = EMAIL_SENDER_READY || useCompanyKind() !== 'rks'
   const t = sendTemplate(kind, refNo, company, customer, hasPdf)
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const open = menu ? menu.open : own
+  const setOpen = (v: boolean) => { if (menu) { if (!v) menu.onClose() } else setOwn(v) }
   const [to, setTo] = useState(email ?? '')
   const [subject, setSubject] = useState(t.subject)
   const [body, setBody] = useState(t.body)
@@ -56,7 +60,7 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   }
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)} data-testid="send-button"><Send size={13} /> Send</Button>
+      {!menu && <Button size="sm" variant="secondary" onClick={() => setOpen(true)} data-testid="send-button"><Send size={13} /> Send</Button>}
       {/* on the page itself: inside the booking's glass header it stood in the header, under the tabs */}
       {open && createPortal(
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label={`Send ${kind}`}>

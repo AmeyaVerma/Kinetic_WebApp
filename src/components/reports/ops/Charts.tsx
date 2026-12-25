@@ -62,7 +62,7 @@ export function Bars({ data, x, series, height = 260, stacked = false }: { data:
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="22%">
           <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
-          <XAxis dataKey={x} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={4} />
+          <XAxis dataKey={x} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval="equidistantPreserveStart" minTickGap={6} />
           <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} width={axisWidth(data, series, stacked)} tickFormatter={(v: number) => fmtNum(v)} />
           <Tooltip cursor={{ fill: 'var(--surface-head)' }} contentStyle={tipStyle} labelStyle={tipLabel} itemStyle={tipItem} formatter={(v) => fmtNum(Number(v))} />
           {series.length > 1 && <Legend iconType="square" iconSize={10} formatter={legendFmt} />}
@@ -85,7 +85,7 @@ export function Trend({ data, x, series, height = 240 }: { data: object[]; x: st
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
-          <XAxis dataKey={x} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={4} />
+          <XAxis dataKey={x} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval="equidistantPreserveStart" minTickGap={6} />
           <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} width={axisWidth(data, series, false)} tickFormatter={(v: number) => fmtNum(v)} />
           <Tooltip cursor={{ stroke: 'var(--border)' }} contentStyle={tipStyle} labelStyle={tipLabel} itemStyle={tipItem} formatter={(v) => fmtNum(Number(v))} />
           {series.length > 1 && <Legend iconType="plainline" iconSize={14} formatter={legendFmt} />}

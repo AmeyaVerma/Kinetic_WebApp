@@ -115,7 +115,11 @@ export function RksPeriodBar({ currency = true }: { currency?: boolean }) {
   const sel = 'rounded-input border border-border bg-surface px-2 py-1 text-[12px] text-text'
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="finance-filters">
-      <div className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-surface p-0.5" role="group" aria-label="Period">
+      {/* F179: five choices do not fit on a phone; there it is one list */}
+      <select aria-label="Period" value={f.period} onChange={(e) => f.set({ period: e.target.value as PeriodKey })} className={`${sel} md:hidden`} data-testid="period-pick-phone">
+        {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+      </select>
+      <div className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-surface p-0.5 max-md:hidden" role="group" aria-label="Period">
         {quick.map((k) => <button key={k} type="button" className={chip(f.period === k)} aria-pressed={f.period === k} onClick={() => f.set({ period: k })}>{PERIODS.find((p) => p.key === k)!.label.replace('This financial year', 'This FY')}</button>)}
         <label className={`${chip(!quick.includes(f.period))} inline-flex items-center gap-1`}>
           <CalendarRange size={12} />

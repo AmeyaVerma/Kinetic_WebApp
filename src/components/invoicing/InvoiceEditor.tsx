@@ -168,7 +168,7 @@ export function InvoiceEditor({
   const [row, setRow] = useState<InvoiceRow | null>(null)
   const [party, setParty] = useState<PartyInfo | null>(null)
   const [company, setCompany] = useState<{ state_code: string | null; lut_number: string | null } | null>(null)
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) // today in India: before 5:30 in the morning it was yesterday (F88)
   const [currency, setCurrency] = useState(against?.currency ?? 'INR')
   const [currencies, setCurrencies] = useState<string[]>(['INR', 'USD'])
   const [heldBy, setHeldBy] = useState('')

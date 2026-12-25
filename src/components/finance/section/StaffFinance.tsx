@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowUpRight, FileSpreadsheet, Lock, Search, X } from 'lucide-react'
+import { ArrowUpRight, FileSpreadsheet, Search, X } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
@@ -15,6 +15,7 @@ import { OWED_WORD } from '../../../lib/companyReport'
 import { ZohoLateCard } from './ZohoLateCard'
 import { ZohoOpenCard } from './ZohoOpenCard'
 import { MetricCard } from '../../ui/MetricCard'
+import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
 import { bankToMatch } from './bankToMatch'
 import {
   AGE_BUCKETS, ageing, arParts, isGroupCompany, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
@@ -240,7 +241,7 @@ export function FinanceOverview() {
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
       {a.full && (seeSales || seeBuy) && (
         <section className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[14px] border border-warning/40 bg-surface px-5 py-3.5" style={{ borderColor: 'color-mix(in srgb, var(--warning) 45%, transparent)' }}>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-warning"><Lock size={12} />Admin only</span>
+          <AdminOnlyTag />
           <button type="button" onClick={() => go('/finance/sales-register', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">Sales this FY</span><b className="font-mono text-[17px] text-text">{sl ? inrShort(sum(sl.map((r) => r.total_inr))) : dots}</b></button>
           <button type="button" onClick={() => go('/finance/purchases', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">Purchases this FY</span><b className="font-mono text-[17px] text-text">{bl ? inrShort(sum(bl.map((r) => r.total_inr))) : dots}</b></button>
           <span className="ml-auto flex flex-wrap gap-3">

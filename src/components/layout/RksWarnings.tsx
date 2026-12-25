@@ -305,8 +305,9 @@ export function RksWarnings() {
                   {!closed && (
                     <ul className="divide-y divide-line">
                       {g.rows.map((w) => (
-                        <li key={w.key} className="flex items-center gap-2 px-4 py-1.5">
-                          <p className="min-w-0 flex-1 truncate text-[13px] text-body" title={w.message}>{w.ref && <b className={`mr-1.5 ${kl ? '' : 'font-mono '}text-[12px] text-heading`}>{w.ref}</b>}{w.message}</p>
+                        <li key={w.key} className="flex items-center gap-2 px-4 py-1.5 max-sm:flex-wrap max-sm:gap-x-3 max-sm:py-2.5">
+                          {/* F177: a phone shows the whole message, with the buttons under it */}
+                          <p className="min-w-0 flex-1 truncate text-[13px] text-body max-sm:basis-full max-sm:whitespace-normal" title={w.message}>{w.ref && <b className={`mr-1.5 ${kl ? '' : 'font-mono '}text-[12px] text-heading`}>{w.ref}</b>}{w.message}</p>
                           <button type="button" onClick={() => go(w.link)} className="shrink-0 rounded-btn border border-line px-2.5 py-0.5 text-[12px] font-medium text-link hover:bg-surface-2">{w.today || w.type === 'soa_unsent' || w.type === 'close_waiting' || w.type.startsWith('kl_') ? OPEN_BUTTON(w.type) : 'Fix'}</button>
                           {w.today && <button type="button" onClick={() => void mark(w, 'not_today')} className="shrink-0 text-[12px] text-muted hover:text-heading">Not today</button>}
                           {w.today && <button type="button" onClick={() => void mark(w, 'done')} className="shrink-0 text-[12px] text-muted hover:text-heading">Done</button>}

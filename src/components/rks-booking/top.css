@@ -1,0 +1,40 @@
+/* The RKS booking page's top and Overview (mockup 5, RKS audit F176, F185). Colours come from the shared tokens only. */
+/* above the tabs and cards under it, or the More menu opens behind them; below the top bar */
+.bkt { position: relative; z-index: 20; padding: 14px 18px 12px; }
+.bkt-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--bk-text); }
+.bkt-stops { display: flex; margin-top: 12px; }
+.bkt-stop { position: relative; flex: 1 1 0; min-width: 0; text-align: center; padding: 0 4px; }
+/* the thin line that joins the stops: behind us in green, ahead in grey */
+.bkt-stop + .bkt-stop::before { content: ''; position: absolute; top: 10px; right: calc(50% + 15px); left: calc(-50% + 15px); height: 2px; border-radius: 2px; background: var(--bk-row); }
+.bkt-stop.is-done + .bkt-stop.is-done::before { background: color-mix(in srgb, var(--bk-success) 45%, transparent); }
+/* top: an empty dot sits as high as one with a mark, so all names stand on one line */
+.bkt-dot { display: inline-grid; vertical-align: top; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 800; }
+.is-done .bkt-dot { background: var(--bk-success); }
+.is-alert .bkt-dot { background: var(--bk-danger); }
+.is-now .bkt-dot { background: transparent; border: 2px solid var(--bk-accent); }
+.is-now .bkt-dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--bk-accent); }
+.is-todo .bkt-dot { background: transparent; border: 2px dashed color-mix(in srgb, var(--bk-muted) 55%, transparent); }
+.dark .is-done .bkt-dot, .dark .is-alert .bkt-dot { color: #0b1220; }
+.bkt-name { margin-top: 4px; font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--bk-text); }
+.is-todo .bkt-name { font-weight: 600; color: var(--bk-text-2); }
+.bkt-sub { font-size: 12px; line-height: 1.35; color: var(--bk-muted); overflow-wrap: anywhere; }
+.is-alert .bkt-sub { color: var(--bk-danger); font-weight: 600; }
+.bkt-row { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-top: 1px solid var(--bk-row); }
+.bkt-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.bkt-pair .v { font-size: 13px; font-weight: 600; color: var(--bk-text); overflow-wrap: anywhere; }
+.bkt-pair .k { font-size: 12px; color: var(--bk-muted); }
+.bkt-tabs { position: relative; }
+@media (max-width: 767px) {
+  .bkt { padding: 12px 14px; }
+  .bkt .bk-menu { left: 0; right: auto; }
+  .bkt-title { font-size: 18px !important; }
+  /* seven stops on a phone: the dots stay in one line, and only the stop that needs somebody says more */
+  .bkt-stop { padding: 0 1px; }
+  .bkt-name { font-size: 10.5px; line-height: 1.2; }
+  .bkt-stop .bkt-sub { display: none; }
+  /* the tab row stays at the top of the screen, so a tapped tab always shows its content */
+  .bkt-tabs { position: sticky; top: 0; z-index: 15; margin: 0 -16px; padding: 0 16px; background: var(--bg); }
+  /* the page area hides what is too wide by scrolling inside itself, and a row inside such a box cannot stay at the top of the screen; clip hides the same without that */
+  html[data-company='rks'] main:has(.bkt-tabs) { overflow-x: clip; }
+  .bkt-back { min-height: 40px; display: inline-flex; align-items: center; }
+}

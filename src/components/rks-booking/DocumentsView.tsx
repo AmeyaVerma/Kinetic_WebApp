@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Lock } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -221,7 +221,7 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
       ) : !vals ? <p className="bk-caption">Reading both files</p> : (
         <>
           <div className="overflow-x-auto">
-            <table className="bk-table min-w-[36rem]">
+            <table className="bk-table phone-cards cmp-cards min-w-[36rem]" style={{ '--says-a': `"${label} says"` } as CSSProperties}>
               <thead><tr><th>Field</th><th>{label} says</th><th>HBL draft says</th><th aria-label="Result" /></tr></thead>
               <tbody>
                 {COMPARE_FIELDS.map((k) => {

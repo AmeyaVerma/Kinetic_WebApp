@@ -29,15 +29,16 @@ import { AlertTriangle, ArrowRightLeft, CheckCircle2, HelpCircle, MapPin } from 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
 /** Counts for the booking tab label and header: "Mandatory 2/4 · All 9/13" (R5e). Files of the old slots (job order, DO request) are not counted. */
-export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | undefined): { done: number; total: number; mandDone: number; mandTotal: number; reload: () => void } {
-  const [files, setFiles] = useState<DocFile[]>([])
+export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | undefined): { done: number; total: number; mandDone: number; mandTotal: number; files: DocFile[] | null; reload: () => void } {
+  const [read, setFiles] = useState<DocFile[] | null>(null)
+  const files = read ?? []
   const reload = useCallback(() => {
     if (!shipmentDbId) return
     void listFiles(shipmentDbId).then(setFiles)
   }, [shipmentDbId])
   useEffect(() => { reload() }, [reload])
   const c = f ? docCounts(checklistFor(f, files), files) : { done: 0, total: 0, mandDone: 0, mandTotal: 0 }
-  return { ...c, reload }
+  return { ...c, files: read, reload }
 }
 
 const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Approved: 'ok' }

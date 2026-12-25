@@ -9,7 +9,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
-import { cleanContainerNo, containerNoFormatProblem, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
+import { cleanContainerNo, containerNoFormatProblem, netOverGross, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import type { FfShipment } from '../../lib/types'
 import { ContainerDateColumns } from './ContainerDateColumns'
 import { clearContainerNo, insertBlankContainers, NOT_SAVED, saveContainer, shownNo } from '../../lib/containerSlots'
@@ -52,6 +52,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   }
   const { edit: canEdit, remove: canRemove, dates: canDates } = useContainerRights()
   const rks = useCompanyKind() === 'rks'
+  const [allCards, setAllCards] = useState(false)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [rows, setRows] = useState<ContainerRow[]>([])
   const [editing, setEditing] = useState<string | null>(null)
@@ -203,6 +204,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     if (net != null) { const p = netWeightProblem(net); if (p) { setMsg(p); return } }
     const gross = draft.gross.trim() ? Number(draft.gross) : null
     if (gross != null && (!Number.isFinite(gross) || gross <= 0)) { setMsg('Gross weight must be a number above 0.'); return }
+    if (rks) { const over = netOverGross(net, gross); if (over) { setMsg(`Not saved: ${over}`); return } } // F64
     const tareKg = draft.tare.trim() ? Number(draft.tare) : null
     if (tareKg != null && (!Number.isFinite(tareKg) || tareKg <= 0)) { setMsg('Tare weight must be a number above 0.'); return }
     // 7 Dec (Phase 11): VGM is gross + tare for 20' and 40' (the server computes it); any other size is typed.
@@ -305,25 +307,58 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         </div>
         {canEdit && editing === null && shipment.dbId && (
           <div className="flex flex-wrap items-end gap-2">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+            <label className={`text-[11px] font-semibold uppercase tracking-wide text-muted ${rks ? 'max-md:w-16' : ''}`}>
               Add
               <TextInput aria-label="How many containers to add" className="mt-1 w-16" type="number" min={1} max={99} value={addQty} disabled={busy} onChange={(e) => setAddQty(e.target.value)} />
             </label>
             <span className="pb-2 text-xs text-muted">×</span>
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+            <label className={`text-[11px] font-semibold uppercase tracking-wide text-muted ${rks ? 'max-md:flex-1' : ''}`}>
               Type
               <Select aria-label="Type of the containers to add" className="mt-1 min-w-[7rem]" value={addType || defaultType || ''} disabled={busy} onChange={(e) => setAddType(e.target.value)}>
                 <option value="">Pick…</option>
                 {types.map((t) => <option key={t.name}>{t.name}</option>)}
               </Select>
             </label>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void addContainers()}><Plus size={13} /> Add containers</Button>
+            <Button size="sm" variant="secondary" className={rks ? 'max-md:w-full' : undefined} disabled={busy} onClick={() => void addContainers()}><Plus size={13} /> Add containers</Button>
             {missing > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void addMissing()}>Add the {missing} booked blank{missing === 1 ? '' : 's'}</Button>}
           </div>
         )}
       </div>
-      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : '; an Admin removes one'}. To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</p>}
-      <div className="overflow-x-auto rounded-card border border-line">
+      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : '; an Admin removes one'}.<span className={rks ? 'max-md:hidden' : ''}> To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</span></p>}
+      {rks && rows.length > 0 && (
+        <ul className="space-y-2 md:hidden" data-testid="container-cards">
+          {rows.map((c, i) => (!allCards && i >= 4 && editing !== c.id ? null :
+            <li key={c.id} className="!block rounded-card border border-line px-3 py-2">
+              {editing === c.id ? (
+                <div className="keep-grid grid grid-cols-2 gap-x-3 gap-y-2 text-[13px]">
+                  <label className="col-span-2 text-muted">Container no.<TextInput className="mt-0.5" value={draft.container_no} maxLength={11} placeholder="Blank until it is known" onChange={(e) => setDraft((d) => ({ ...d, container_no: cleanContainerNo(e.target.value) }))} />{formatProblem && <span className="mt-0.5 block text-accent-coral">{formatProblem}</span>}</label>
+                  <label className="text-muted">Type<Select className="mt-0.5" value={draft.type} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value }))}><option value="">Pick…</option>{draft.type && !types.some((t) => t.name === draft.type) && <option value={draft.type}>{draft.type}</option>}{types.map((t) => <option key={t.name}>{t.name}</option>)}</Select></label>
+                  <label className="text-muted">Seal no.<TextInput className="mt-0.5" value={draft.seal} onChange={(e) => setDraft((d) => ({ ...d, seal: e.target.value }))} /></label>
+                  {!imp && <label className="text-muted">Custom seal<TextInput className="mt-0.5" value={draft.custom} onChange={(e) => setDraft((d) => ({ ...d, custom: e.target.value }))} /></label>}
+                  <label className="text-muted">Packages<TextInput className="mt-0.5" inputMode="numeric" value={draft.packages} onChange={(e) => setDraft((d) => ({ ...d, packages: e.target.value }))} /></label>
+                  <label className="text-muted">Net kg<TextInput className="mt-0.5" type="number" inputMode="decimal" value={draft.net} onChange={(e) => setDraft((d) => ({ ...d, net: e.target.value }))} /></label>
+                  <label className="text-muted">Gross kg<TextInput className="mt-0.5" type="number" inputMode="decimal" value={draft.gross} onChange={(e) => setDraft((d) => ({ ...d, gross: e.target.value }))} /></label>
+                  <label className="text-muted">Tare kg<TextInput className="mt-0.5" type="number" inputMode="decimal" value={draft.tare} onChange={(e) => setDraft((d) => ({ ...d, tare: e.target.value }))} /></label>
+                  {netWarn && <p className="col-span-2 text-wa">{netWarn}</p>}
+                  <div className="col-span-2 flex justify-end gap-2">
+                    {canRemove && <Button size="sm" variant="ghost" className="mr-auto" onClick={() => { if (window.confirm(`Remove ${shownNo(c.container_no) || `container ${i + 1}`} from this booking?`)) { setEditing(null); void remove(c.id) } }}><Trash2 size={13} /> Remove</Button>}
+                    <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setMsg('') }}>Cancel</Button><Button size="sm" onClick={() => void save()}>Save</Button></div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-mono text-[14px] font-semibold text-heading">{shownNo(c.container_no) || <span className="font-sans font-normal text-muted">Container {i + 1}, no number yet</span>}<span className="ml-2 font-sans text-[13px] font-normal text-muted">{c.size_type ?? 'Type not set'}</span></p>
+                    {canEdit && editing === null && <button type="button" className="min-h-10 px-2 text-[13px] font-semibold text-link" onClick={() => startEdit(c)}>Edit</button>}
+                  </div>
+                  <p className="text-[13px] text-muted">{[c.seal_no ? `Seal ${c.seal_no}` : '', c.packages ? `${c.packages} packages` : '', c.gross_weight_kg ? `Gross ${Number(c.gross_weight_kg).toLocaleString('en-IN')} kg` : '', c.net_weight_kg ? `Net ${Number(c.net_weight_kg).toLocaleString('en-IN')} kg` : ''].filter(Boolean).join(' · ') || 'No seal or weight yet'}</p>
+                </>
+              )}
+            </li>
+          ))}
+          {rows.length > 4 && <li className="!block"><button type="button" className="min-h-10 text-[13px] font-semibold text-link" onClick={() => setAllCards((v) => !v)}>{allCards ? 'Show fewer' : `Show all ${rows.length} containers`}</button></li>}
+        </ul>
+      )}
+      <div className={`overflow-x-auto rounded-card border border-line ${rks && rows.length > 0 ? 'max-md:hidden' : ''}`}>
         <table className="w-full min-w-[48rem] text-left text-sm">
           <thead>
             <tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">

@@ -1,5 +1,5 @@
 // Final decisions (15 Dec): the BL reader reads every field and compares HBL, MBL, booking and rules. Run: node tests/booking/bl-reader.test.mjs
-import { linesFromItems, parseBl, blDate, iso6346Ok } from '../../src/lib/blParse.ts'
+import { linesFromItems, parseBl, blDate, iso6346Ok, junk } from '../../src/lib/blParse.ts'
 import { compareWithBooking, compareHblMbl, containerAgreement, checkRules, DEFAULT_RULES, samePort } from '../../src/lib/blCompare.ts'
 
 let bad = 0
@@ -86,6 +86,10 @@ eq(res.some((r) => r.rule.field === 'origin_agent'), false, 'export rule skipped
 eq(by('seals_match', 'HBL'), 'fails', 'seal rule')
 eq(by('hbl_mbl_agree', 'HBL and MBL'), 'fails', 'hbl mbl rule')
 eq(by('containers_match', 'MBL'), 'passes', 'containers rule')
+
+// 25 Dec (F88): printed wording that was still taken as a commodity or vessel
+for (const w of ['AS STATED BY SHIPPER', "SHIPPER 'S LOAD STOW AND COUNT", '& VOYNO', '(Continued on attached Bill of Lading Rider pages(s), if applicable)', 'other than the Port of Discharge.']) eq(junk(w), true, `printed wording: ${w}`)
+for (const w of ['CERAMIC TILES', 'MSC ANNA', 'POLISHED MARBLE SLABS', 'NHAVA SHEVA, INDIA']) eq(junk(w), false, `a real value: ${w}`)
 
 if (bad) process.exit(1)
 console.log('bl-reader ok')
