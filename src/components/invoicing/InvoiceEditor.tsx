@@ -562,7 +562,7 @@ export function InvoiceEditor({
         <div>
           <button onClick={onClose} className="text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-heading">← Invoicing</button>
           <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">
-            {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.erp_ref ?? row.invoice_no ?? '') : row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
+            {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.erp_ref ?? row.invoice_no ?? '') : row.erp_ref ?? ''}` : isRks && docType === 'sales' ? 'New proforma' : `New ${TITLE[docType]}`}
             <span className={`rounded-badge px-2.5 py-0.5 text-[10px] font-bold ${chip[1]}`}>{chip[0]}</span>
           </h2>
           {isRks && (ff?.id ?? row?.ff_shipment_id) && <InvoiceBookingLine ffId={(ff?.id ?? row?.ff_shipment_id) as string} />}
@@ -614,7 +614,7 @@ export function InvoiceEditor({
       {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <span className={label}>Bill to (Parties master)</span>
+          <span className={label}>{isRks ? 'Bill to (Customers)' : 'Bill to (Parties master)'}</span>
           {locked || against ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
             <>
               <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => { setAddingParty(null); void loadParty(p.id) }} onClear={() => setParty(null)} onAddNew={canAddBillTo ? (t) => setAddingParty(t) : undefined} />
@@ -822,7 +822,7 @@ export function InvoiceEditor({
       )}
       {payFirst && rksBlocked && (
         <p className="rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="pay-before-tax">
-          {!row?.id ? `Save the draft, then press ${payWord}. A Tax Invoice is made only once the draft is paid with the UTR and the payment advice.`
+          {!row?.id ? isRks && apprKind === 'Proforma' ? 'Save the proforma, then send it for approval. The tax invoice is made once the customer has paid it.' : `Save the draft, then press ${payWord}. A Tax Invoice is made only once the draft is paid with the UTR and the payment advice.`
             : `Pending for the Tax Invoice: ${rksPending || 'checking…'}${pfDue != null && pfDue > 0.005 ? ` (${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due)` : ''}. ${[rksPayOpen ? ((rksCheck?.docs ?? []).length > 0 ? `Press ${payWord} for the payment items` : `Press ${payWord} to add them`) : '', rksPapers.length > 0 ? 'the papers go on the booking' : '', rksKyc.length > 0 ? "the customer's KYC is completed on their party" : ''].filter(Boolean).join('; ').replace(/^./, (c) => c.toUpperCase()) || `Press ${payWord} to add them`}.`}
           {/* 1530 (change 10): the papers on the company's list are added on the booking's Documents tab */}
           {row?.id && rksPapers.length > 0 && dmFf && <Link to={`/freight/${dmFf}?tab=documents`} className="ml-2 font-semibold underline">Open Documents</Link>}
@@ -887,7 +887,7 @@ export function InvoiceEditor({
       {docType === 'sales' && (row?.doc_kind ?? 'Proforma') !== 'Credit Note' && <DitFiles invoiceId={row?.id ?? null} saveFirst={save} />}
       {row && (isRks || klNvocc) && <InvoicePayments invoiceId={row.id} savedAt={`${row.saved_at ?? ''}${row.locked_at ?? ''}`} onChanged={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }); void loadPfDue(); void reloadRksCheck(); void reloadTds() }} />}
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
-      {row && (isRks || klNvocc) && !appr?.hold && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}
+      {row && (isRks || klNvocc) && !appr?.hold && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} customer={party?.name ?? row.party_name} recordTable="invoices" recordId={row.id} systemCheck={isRks || klNvocc} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}
     </div>
   )

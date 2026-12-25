@@ -625,7 +625,7 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
     return () => { live = false }
   }, [customer.id, pol.id, pod.id])
   return (
-    <BkCard title="Lane memory" tag={<AdminOnlyTag />}>
+    <BkCard title="Last bookings on this lane" tag={<AdminOnlyTag />}>
       {!customer.id || !pol.id || !pod.id ? <p className="bk-caption">Pick the customer, POL and POD to see the last 3 bookings on this lane.</p>
         : missing ? <p className="bk-caption">Past bookings for this lane are not available yet.</p>
         : rows === null ? <p className="bk-caption">Loading</p>

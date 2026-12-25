@@ -36,6 +36,9 @@ import type { CustomersOwe } from '../../lib/customersOwe'
 import { useSimpleView } from '../../lib/simpleView'
 import { useInvoicesToApprove } from '../../lib/simpleHome'
 import { simpleTodo } from '../../lib/simpleTodo'
+import { usePasses } from './useDeliveryOrders'
+import { PassLine } from '../rks-booking/PassTo'
+import { useCallsDue } from '../../lib/enquiryCalls'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -106,6 +109,10 @@ export function RksAdminHome(p: {
   const pendency = useIcdPendency(show('pendency'))
   // Siddharth, 23 Dec: on everyone's RKS Home, Capt. Khurana's too, so no card tick
   const offload = useEmptyOffload(!p.kl)
+  // audit F190, F192: jobs a colleague passed to this Admin, and enquiries whose call is due (RKS, not the MD view)
+  const rksAdmin = p.cards.admin && !simple && !p.kl
+  const passes = usePasses(rksAdmin)
+  const calls = useCallsDue(rksAdmin)
   const today = todayIso()
   const days = weekDays()
 
@@ -134,6 +141,7 @@ export function RksAdminHome(p: {
     ...(linePending ? [{ key: 'line', title: 'Line booking no. missing', sub: 'Booking pending with the line', count: linePending, tone: 'warn' as const, to: '/freight?view=line', button: 'Fix' }] : []),
     ...(p.base && p.base.docsIncomplete.size ? [{ key: 'docs', title: 'Documents pending', sub: p.kl ? 'Mandatory documents not all uploaded' : 'A document that should be in by now is missing', count: p.base.docsIncomplete.size, tone: 'warn' as const, to: '/freight?view=docs', button: 'Open' }] : []),
     // free days ending is not a line here: the Containers card counts it ("Ending in 3 days") on every login that would get the line
+    ...(calls ? [{ key: 'calls', title: 'Enquiries to call today', sub: 'The day you set has come', count: calls, tone: 'accent' as const, to: '/enquiries', button: 'Open' }] : []),
     ...(p.approvals ? [{ key: 'close', title: 'Close requests', sub: 'Waiting for your decision', count: p.approvals, tone: 'accent' as const, onClick: () => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS)), button: 'Decide' }] : []),
     ...(p.attention ?? []).filter((a) => a.key !== 'free').map((a) => ({ key: a.key, title: a.title, sub: a.line, tone: a.tone, to: a.to, button: 'Open' })),
   ]
@@ -180,6 +188,7 @@ export function RksAdminHome(p: {
       <InHero>
         {p.kl ? p.kl.hero : <RksHeroStrip ongoing={simple ? report : null} all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
+      {!!passes.rows?.some((x) => x.status === 'Open') && <Card title="Passed between colleagues"><div className="space-y-2 px-5 pb-4" data-testid="home-passes">{passes.rows.filter((x) => x.status === 'Open').map((x) => <PassLine key={x.id} p={x} withRef />)}</div></Card>}
       {mineSent && <MyApprovalsCard rows={awaiting!} />}
       {/* Siddharth, 23 Dec: for Sudarshan, himself, Capt. Khurana and Seema, at the top while a line or vendor invoice has no sales invoice */}
       {makesSales && !!toMake?.length && <SalesYetToMakeCard rows={toMake} />}

@@ -55,7 +55,10 @@ export const NAV_ITEMS: NavItem[] = [
   // MNR panel (RKS 16 Dec; Kinetic KR2): freight containers still with MNR. Kinetic's NVOCC repair page is /mnr ("M&R"), a different
   // thing, so at Kinetic this one is called "MNR tracking".
   { label: 'MNR', path: '/mnr-tracking', icon: Container, module: 'freight', only: ['rks', 'kinetic'], labelFor: { kinetic: 'MNR tracking' }, group: 'main' },
-  // 20 Dec (page plan, Ameya's pick): Inbox, customer and agent portal requests plus Mail and documents (they were in the profile menu); RKS only
+  // audit F187: where each delivery order stands and whose turn it is (whoever sees a booking's Lifecycle: RksSidebar)
+  { label: 'Delivery orders', path: '/delivery-orders', icon: ClipboardCheck, module: 'freight', group: 'main', only: 'rks' },
+  // 20 Dec (page plan, Ameya's pick): Inbox, customer and agent portal requests plus Mail and documents (they were in the profile menu); RKS only.
+  // audit F178: off the menu until a customer login or the mailbox is live (RksSidebar, useInboxLive); /inbox still opens
   { label: 'Inbox', path: '/inbox', icon: Inbox, module: 'home', group: 'main', only: 'rks' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
   // Finance section (owner dashboard, profit, reports): Admin only (or Finance ticks). Shared with Kinetic since P0.

@@ -32,6 +32,10 @@ interface Form {
   fpod: Pick
   agent: Pick
   boxes: EnquiryBoxes[]
+  /** RKS: the quoted rate of each line of boxes, as typed */
+  rates: string[]
+  nextCall: string
+  validTill: string
   quoted: string
   currency: string
   comments: string
@@ -42,13 +46,13 @@ interface Form {
 }
 const blank = (): Form => ({
   date: todayIst(), direction: '', customer: NONE, shipper: NONE, pol: NONE, pod: NONE, fpod: NONE, agent: NONE,
-  boxes: [{ type: '', n: 1 }], quoted: '', currency: 'USD', comments: '', status: 'Open', reason: '', wanted: '', lossNote: '',
+  boxes: [{ type: '', n: 1 }], rates: [''], nextCall: '', validTill: '', quoted: '', currency: 'USD', comments: '', status: 'Open', reason: '', wanted: '', lossNote: '',
 })
 const fromRow = (e: Enquiry): Form => ({
   date: e.enquiry_date, direction: e.direction ?? '', customer: { id: e.customer_party_id, name: e.customer_name },
   shipper: { id: e.shipper_party_id, name: e.shipper_name ?? '' }, pol: { id: e.pol_id, name: e.pol ?? '' }, pod: { id: e.pod_id, name: e.pod ?? '' },
   fpod: { id: e.fpod_id, name: e.fpod ?? '' }, agent: { id: e.agent_id, name: e.agent_name ?? '' },
-  boxes: e.containers.length ? e.containers : [{ type: '', n: 1 }], quoted: e.quoted_rate == null ? '' : String(e.quoted_rate), currency: e.quoted_currency || 'USD',
+  boxes: e.containers.length ? e.containers : [{ type: '', n: 1 }], rates: e.containers.length ? e.containers.map((c) => { const r = c.rate ?? e.quoted_rate; return r == null ? '' : String(r) }) : [''], nextCall: e.next_call_on ?? '', validTill: e.valid_till ?? '', quoted: e.quoted_rate == null ? '' : String(e.quoted_rate), currency: e.quoted_currency || 'USD',
   comments: e.comments ?? '', status: e.status, reason: e.loss_reason ?? '', wanted: e.wanted_rate == null ? '' : String(e.wanted_rate), lossNote: e.loss_note ?? '',
 })
 const num = (v: string) => (v.trim() === '' ? null : Number(v))
@@ -82,14 +86,18 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }))
   const pick = (p: { id: string | null; name: string }): Pick => ({ id: p.id, name: p.name })
 
-  const boxes = f.boxes.filter((b) => b.n > 0 && b.type.trim())
+  // audit F192 (RKS): a rate for each container type; it lands in the booking's Sell. Kinetic keeps its one rate
+  const lines = f.boxes.map((b, i) => ({ ...b, rate: kinetic ? undefined : num(f.rates[i] ?? '') }))
+  const boxes = lines.filter((b) => b.n > 0 && b.type.trim())
+  const firstRate = kinetic ? num(f.quoted) : boxes.find((b) => b.rate != null)?.rate ?? null
   const missing: string[] = []
   if (!f.customer.name.trim()) missing.push('customer')
   if (!f.pol.name.trim()) missing.push('POL')
   if (!f.pod.name.trim()) missing.push('POD')
   if (!boxes.length) missing.push('the boxes (count and type)')
   if (f.boxes.some((b) => b.n > 0 && !b.type.trim())) missing.push('a type for every line of boxes')
-  if (badNum(f.quoted)) missing.push('a quoted rate as a number')
+  if (kinetic ? badNum(f.quoted) : f.rates.some(badNum)) missing.push('a quoted rate as a number')
+  if (f.validTill && f.validTill < f.date) missing.push('a valid-till day after the enquiry')
   if (f.status === 'Lost' && !f.reason) missing.push('the reason it was lost')
   if (f.status === 'Lost' && f.reason === 'rate' && (f.wanted.trim() === '' || badNum(f.wanted))) missing.push('the rate the customer wanted')
   const samePort = !!f.pol.name && f.pol.name.trim().toLowerCase() === f.pod.name.trim().toLowerCase()
@@ -99,10 +107,11 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
     enquiry_date: f.date || todayIst(), direction: f.direction || null,
     customer_party_id: f.customer.id, customer_name: f.customer.name.trim(),
     shipper_party_id: f.shipper.id, shipper_name: f.shipper.name.trim() || null,
-    containers: boxes.map((b) => ({ type: b.type.trim(), n: b.n })),
+    containers: boxes.map((b) => ({ type: b.type.trim(), n: b.n, ...(b.rate == null ? {} : { rate: b.rate }) })),
     pol_id: f.pol.id, pol: f.pol.name, pod_id: f.pod.id, pod: f.pod.name, fpod_id: f.fpod.id, fpod: f.fpod.name || null,
     agent_id: f.agent.id, agent_name: f.agent.name || null,
-    quoted_rate: num(f.quoted), quoted_currency: f.currency,
+    quoted_rate: firstRate, quoted_currency: f.currency,
+    ...(kinetic ? {} : { next_call_on: f.status === 'Open' ? f.nextCall || null : null, valid_till: f.validTill || null }),
     comments: f.comments.trim() || null,
     status: f.status, loss_reason: f.status === 'Lost' ? f.reason || null : null,
     wanted_rate: f.status === 'Lost' && f.reason === 'rate' ? num(f.wanted) : null,
@@ -152,8 +161,8 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
         <button type="button" className="ops-btn" onClick={onClose}>Cancel</button>
         {f.status === 'Won' && !linked && kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert('freight')} data-testid="enquiry-convert-freight">Save and convert to freight booking</button>}
         {f.status === 'Won' && !linked && kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert('nvocc')} data-testid="enquiry-convert-nvocc">Save and convert to NVOCC booking</button>}
-        {f.status === 'Won' && !linked && !kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert()} data-testid="enquiry-convert">Save and convert to booking</button>}
-        <button type="button" className="ops-btn ops-btn-primary" disabled={!!missing.length || busy} onClick={() => void saveAndClose()} data-testid="enquiry-save">{busy ? 'Saving…' : enquiry ? 'Save' : 'Add enquiry'}</button>
+        {f.status === 'Won' && !linked && !kinetic && <button type="button" className="ops-btn ops-btn-primary" disabled={!!missing.length || busy} onClick={() => void convert()} data-testid="enquiry-convert">Save and make the booking</button>}
+        <button type="button" className={`ops-btn ${f.status === 'Won' && !linked && !kinetic ? '' : 'ops-btn-primary'}`} disabled={!!missing.length || busy} onClick={() => void saveAndClose()} data-testid="enquiry-save">{busy ? 'Saving…' : enquiry ? 'Save' : 'Add enquiry'}</button>
       </div>}>
       <div className="ops space-y-5" data-testid="enquiry-form">
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -182,15 +191,17 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
         </section>
 
         <section>
-          <p className="ops-cap">Boxes*</p>
+          <p className="ops-cap">{kinetic ? 'Boxes*' : 'Containers and the rate we quoted for one*'}</p>
           <div className="mt-1 space-y-2">
             {f.boxes.map((b, i) => (
-              <div key={i} className="flex items-center gap-2">
+              <div key={i} className="flex flex-wrap items-center gap-2">
                 <input className="ops-input w-16 text-right" inputMode="numeric" aria-label="How many" value={b.n || ''}
                   onChange={(e) => set('boxes', f.boxes.map((x, j) => (j === i ? { ...x, n: Math.min(999, Number(e.target.value.replace(/[^0-9]/g, '')) || 0) } : x)))} />
                 <span className="ops-muted">×</span>
                 <div className="w-48"><MasterPicker master="container_type" value={b.type} onPick={(p) => set('boxes', f.boxes.map((x, j) => (j === i ? { ...x, type: p.name } : x)))} onClear={() => set('boxes', f.boxes.map((x, j) => (j === i ? { ...x, type: '' } : x)))} placeholder="20GP, 40HC" /></div>
-                {f.boxes.length > 1 && <button type="button" className="ops-btn ops-btn-sm" aria-label="Remove this line" onClick={() => set('boxes', f.boxes.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button>}
+                {!kinetic && <input className="ops-input w-28 text-right" inputMode="decimal" aria-label={`Rate quoted for one ${b.type || 'container'}, ${f.currency}`} placeholder={`Rate, ${f.currency}`} value={f.rates[i] ?? ''}
+                  onChange={(e) => set('rates', f.boxes.map((_, j) => (j === i ? e.target.value.replace(/[^0-9.]/g, '') : f.rates[j] ?? '')))} />}
+                {f.boxes.length > 1 && <button type="button" className="ops-btn ops-btn-sm" aria-label="Remove this line" onClick={() => setF((x) => ({ ...x, boxes: x.boxes.filter((_, j) => j !== i), rates: x.boxes.map((_, j) => x.rates[j] ?? '').filter((_, j) => j !== i) }))}><Trash2 size={13} aria-hidden="true" /></button>}
               </div>
             ))}
             <button type="button" className="ops-btn ops-btn-sm" onClick={() => set('boxes', [...f.boxes, { type: '', n: 1 }])}>Add another type</button>
@@ -198,12 +209,20 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
         </section>
 
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className={L}>Rate we quoted (per box)
+          {!kinetic && <>
+            <label className={L}>Currency of the rates
+              <select className={I} value={f.currency} onChange={(e) => set('currency', e.target.value)}><option>USD</option><option>INR</option><option>EUR</option></select></label>
+            <label className={L}>Rate valid till
+              <div className="mt-1"><DateInput value={f.validTill} onChange={(v: string) => set('validTill', v)} /></div></label>
+            {f.status === 'Open' && <label className={L}>Call the customer next on
+              <div className="mt-1"><DateInput value={f.nextCall} onChange={(v: string) => set('nextCall', v)} /></div></label>}
+          </>}
+          {kinetic && <label className={L}>Rate we quoted (per box)
             <div className="mt-1 flex gap-1">
               <select className="ops-input w-20" aria-label="Currency" value={f.currency} onChange={(e) => set('currency', e.target.value)}><option>USD</option><option>INR</option><option>EUR</option></select>
               <input className="ops-input w-full text-right" inputMode="decimal" value={f.quoted} onChange={(e) => set('quoted', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" />
-            </div></label>
-          <label className={`${L} sm:col-span-2`}>Comments
+            </div></label>}
+          <label className={`${L} ${kinetic ? 'sm:col-span-2' : 'sm:col-span-3'}`}>Comments
             <textarea className={I} rows={2} value={f.comments} onChange={(e) => set('comments', e.target.value)} maxLength={1000} placeholder="Anything worth keeping: cargo, timing, what they said" /></label>
         </section>
 
@@ -219,7 +238,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
             {linked && enquiry?.booking_id && <span className="ops-cap">Booking <Link className="ops-link font-semibold" to={`/freight/${enquiry.booking_id}`}>{bookingRef ?? 'linked'}</Link></span>}
             {linked && !enquiry?.booking_id && nvoccBooking && <span className="ops-cap">NVOCC booking <Link className="ops-link font-semibold" to={`/nvocc/${nvoccBooking.ref || nvoccBooking.id}`}>{nvoccBooking.ref || 'linked'}</Link></span>}
           </div>
-          {f.status === 'Won' && !linked && !kinetic && <p className="ops-cap mt-2">Convert to booking opens New booking filled from this enquiry. Once you confirm the booking, it is linked here.</p>}
+          {f.status === 'Won' && !linked && !kinetic && <p className="ops-cap mt-2">Make the booking opens New booking with everything from this enquiry, the USD rates as Sell too. Until the booking is made, the list shows "booking not made".</p>}
           {f.status === 'Won' && !linked && kinetic && <p className="ops-cap mt-2">Convert opens a new NVOCC booking or a new freight booking filled from this enquiry. Once you confirm the booking, it is linked here.</p>}
           {f.status === 'Lost' && (
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">

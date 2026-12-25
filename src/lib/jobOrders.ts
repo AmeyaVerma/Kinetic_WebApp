@@ -17,7 +17,7 @@ export const JOB_ORDER_STEP_CODE = 'imp_job_order'
 
 /**
  * Which bookings need a job order. 'cfs' = the FPOD is the POD (or no FPOD is set), so the box goes to a CFS at the port;
- * bookings moving on to an ICD are left out. Flip to 'onward' for the opposite reading. Ameya to confirm (21 Dec).
+ * bookings moving on to an ICD are left out: Siddharth, 25 Dec (audit F76), an ICD booking needs no job order. The cards say so.
  */
 export const JOB_ORDER_ROUTE: 'cfs' | 'onward' = 'cfs'
 

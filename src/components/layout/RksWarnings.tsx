@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { loadBookings, isMine, type OpsBooking } from '../ops/data'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -278,9 +278,10 @@ export function RksWarnings() {
       </button>
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(0,0,0,.18)]">
-          <div className="border-b border-line px-4 py-2.5">
-            <p className="text-sm font-semibold text-heading">Warnings and to-do ({shown.length}{shown.length !== total ? ` of ${total}` : ''})</p>
-            <p className="text-[11px] text-muted">A warning goes away when the problem is fixed, or for 7 days when you snooze it. The red count on the icon is urgent items only.</p>
+          <div className="relative border-b border-line px-4 py-2.5 pr-12">
+            <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="absolute right-1.5 top-1 flex h-10 w-10 items-center justify-center rounded-btn text-muted hover:bg-surface-2"><X size={16} /></button>
+            <p className="text-sm font-semibold text-heading">{kl ? 'Warnings and to-do' : 'To fix'} ({shown.length}{shown.length !== total ? ` of ${total}` : ''})</p>
+            <p className="text-[11px] text-muted">{kl ? '' : 'What is wrong or missing in your part of the work. '}A warning goes away when the problem is fixed, or for 7 days when you snooze it. The red count on the icon is urgent items only.</p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Booking no." aria-label="Search by booking number" className={`${sel} w-28`} />
               <select value={fType} onChange={(e) => setFType(e.target.value)} aria-label="Type" className={sel}><option value="">All types</option>{types.map((t) => <option key={t} value={t}>{TITLE[t] ?? t}</option>)}</select>

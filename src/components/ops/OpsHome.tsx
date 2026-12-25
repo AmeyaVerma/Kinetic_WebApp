@@ -28,6 +28,7 @@ import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
 import { useHomeCards, type HomeCards } from './homeCards'
 import { useMdView, useSimpleBookings } from '../../lib/simpleView'
 import { MdHome } from '../md/MdHome'
+import { StaffWorkHome } from './StaffWorkHome'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -100,7 +101,8 @@ export function OpsHome({ kl }: { kl?: KlHomeParts } = {}) {
   // (Chitra: all but Money; Sudarshan: Money, freight invoices, Zoho; Dhananjay: containers, the week, ICD pendency).
   if (admin) return <AdminHome cards={cards} />
   if (rksCo && !cards.loaded) return null
-  return rksCo && cards.any ? <AdminHome cards={cards} /> : <StaffHome />
+  // audit F167 (mockup 3): RKS staff open on one list of their own work; the card Home stays for Admins and the MD view
+  return rksCo && cards.any ? <StaffWorkHome cards={cards} /> : <StaffHome />
 }
 
 /* ── shared pieces ───────────────────────────────────────── */

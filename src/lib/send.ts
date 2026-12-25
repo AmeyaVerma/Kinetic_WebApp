@@ -3,11 +3,12 @@ export const EMAIL_SENDER_READY = false // email stays OFF until the sender is s
 
 export interface SendTemplate { subject: string; body: string }
 
-export function sendTemplate(kind: string, ref: string, company: string, customer?: string | null): SendTemplate {
+/** `attached` false: nothing is promised as attached (a booking has no PDF of its own). */
+export function sendTemplate(kind: string, ref: string, company: string, customer?: string | null, attached = true): SendTemplate {
   const hello = customer ? `Dear ${customer},` : 'Dear Sir or Madam,'
   return {
     subject: `${kind} ${ref} from ${company}`,
-    body: `${hello}\n\nPlease find the ${kind} ${ref} attached.\n\nKindly acknowledge receipt. For any question, reply to this message.\n\nRegards,\n${company}`,
+    body: `${hello}\n\n${attached ? `Please find the ${kind} ${ref} attached.\n\nKindly acknowledge receipt. For` : `This is about your ${kind.toLowerCase()} ${ref}. For`} any question, reply to this message.\n\nRegards,\n${company}`,
   }
 }
 
