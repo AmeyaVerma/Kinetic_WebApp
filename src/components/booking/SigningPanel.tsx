@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { pdf } from '@react-pdf/renderer'
 import { Download, KeyRound, PenLine, Stamp } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
-import { BlDocument, blFrontSheetCount } from '../../lib/pdf/templates/BlFrontSheet'
+import { blFrontSheetCount } from '../../lib/pdf/templates/BlFrontSheet'
+import { blPdfBlob } from '../../lib/pdf/blPdf'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
 import { timeAt } from '../../lib/klClock'
 import { loadSignProblem } from '../../pages/kinetic/klRelease'
@@ -112,7 +112,7 @@ export function SigningPanel({
       const held = await loadSignProblem(bookingId, blNumber)
       if (held) throw new Error(held)
       // Render the unsigned document, then let the server composite onto it.
-      const blob = await pdf(<BlDocument snapshot={snapshot} />).toBlob()
+      const blob = await blPdfBlob(snapshot)
       const base64 = await blobToBase64(blob)
       const totalFrontSheets = blFrontSheetCount(snapshot)
 

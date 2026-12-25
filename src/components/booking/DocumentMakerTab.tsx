@@ -35,6 +35,7 @@ import {
 } from '../../lib/pdf/opDocSnapshot'
 import { buildBlSnapshot, isTranshipped, type CompanySettingsLite } from '../../lib/pdf/buildBlSnapshot'
 import { agentBoxText, downloadPdf as download, storeDocVersion } from '../../lib/pdf/docVersions'
+import { blPdfBlob } from '../../lib/pdf/blPdf'
 import {
   missingBlFields,
   formatBlNumber,
@@ -554,7 +555,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       portNames,
     })
     const fileName = (bl.bl_number ?? 'BL') + '_' + bl.bl_type.toUpperCase() + '_AMENDED.pdf'
-    const blob = await pdf(<BlDocument snapshot={snapshot} backsideSrc={backsideSrc} />).toBlob()
+    const blob = await blPdfBlob(snapshot, backsideSrc)
     const version = await storeVersion('bl', bl.bl_number ?? '', snapshot, fileName, blob)
     const { error: err } = await supabase.rpc('record_bl_reissue', {
       p_amendment: amendmentId,
@@ -597,7 +598,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       })
       if (!snapshot.placeAndDateOfIssue.trim()) throw new Error('The place and date of issue came out empty. Nothing was issued.')
       const fileName = snapshot.blNumber + '_' + bl.bl_type.toUpperCase() + '.pdf'
-      const blob = await pdf(<BlDocument snapshot={snapshot} backsideSrc={backsideSrc} />).toBlob()
+      const blob = await blPdfBlob(snapshot, backsideSrc)
       await storeVersion('bl', bl.bl_number ?? '', snapshot, fileName, blob)
       const { error: issueErr } = await supabase
         .from('bls')
@@ -854,8 +855,11 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             <Button
               variant="ghost"
               onClick={async () => {
-                const blob = await pdf(<BlDocument snapshot={blSnapshot} backsideSrc={backsideSrc} />).toBlob()
-                download(blob, bl.bl_number + '_' + bl.bl_type.toUpperCase() + '.pdf')
+                try {
+                  download(await blPdfBlob(blSnapshot, backsideSrc), bl.bl_number + '_' + bl.bl_type.toUpperCase() + '.pdf')
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Could not print the BL')
+                }
               }}
             >
               Print BL
