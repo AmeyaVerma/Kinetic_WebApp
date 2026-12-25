@@ -24,8 +24,8 @@ export function ZohoContactLink({ partyId, partyName, gstin }: { partyId: string
   const [same, setSame] = useState<Hit[]>([])
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('party_zoho_links').select('zoho_contact_id').eq('party_id', partyId).maybeSingle()
-    const now = (data?.zoho_contact_id as string) ?? null
+    const { data } = await supabase.from('party_zoho_links').select('zoho_contact_id').eq('party_id', partyId).order('linked_at', { ascending: false }).limit(1) // a party may have one link for each GSTIN
+    const now = (data?.[0]?.zoho_contact_id as string) ?? null
     setCurrent(now)
     // F158 (SQL 3401): the contact with this customer's own GSTIN, offered for one press
     const same = rks && !now ? await supabase.rpc('party_zoho_same_gstin', { p_party: partyId }) : null
