@@ -499,11 +499,13 @@ begin
    where s.tenant_id = v_ten and s.month < v_this and s.status <> 'settled' and (p_agent is null or s.agent_id = p_agent)
      and (s.status <> 'draft' or exists (select 1 from public.kl_settlement_lines l where l.settlement_id = s.id and not l.removed))
   union all
-  select g.agent_id, a.name, null::uuid, null::text, v_last, 'not started', null::text, null::numeric
-    from (select distinct x.agent_id from public.kl_agency_agreements x where x.tenant_id = v_ten and x.status = 'active' and x.valid_from < v_this and (x.valid_to is null or x.valid_to >= v_last) and (p_agent is null or x.agent_id = p_agent)) g
+  select g.agent_id, a.name, null::uuid, null::text, m.mon, 'not started', null::text, null::numeric
+    from (select distinct x.agent_id from public.kl_agency_agreements x where x.tenant_id = v_ten and x.status = 'active' and x.valid_from < v_this and (p_agent is null or x.agent_id = p_agent)) g
     join public.agents a on a.id = g.agent_id
-   where not exists (select 1 from public.kl_settlements s where s.tenant_id = v_ten and s.agent_id = g.agent_id and s.month = v_last)
-     and exists (select 1 from public._kl_soa_bookings(v_ten, g.agent_id) k where k.day >= v_last and k.day < v_this)
+    -- last month, and any month skipped since this agent's first statement
+    cross join lateral (select distinct date_trunc('month', k.day)::date mon from public._kl_soa_bookings(v_ten, g.agent_id) k
+                         where k.day < v_this and k.day >= least(v_last, coalesce((select min(s.month) from public.kl_settlements s where s.tenant_id = v_ten and s.agent_id = g.agent_id), v_last))) m
+   where not exists (select 1 from public.kl_settlements s where s.tenant_id = v_ten and s.agent_id = g.agent_id and s.month = m.mon)
    order by 5, 2;
 end $$;
 

@@ -64,7 +64,7 @@ export function Letterhead({ c, logo, w }: { c: CompanyBlock; logo: string | nul
         </Text>}
       </View>
       <View style={{ flex: 1, alignItems: 'flex-end' }}>
-        <FitText bw={bw} style={{ ...w(700), fontSize: sz(11), color: C.navy, textAlign: 'right' }}>{c.legalName}</FitText>
+        <FitText bw={bw} style={{ ...w(700), fontSize: sz(11), color: C.navy, textAlign: 'right', ...(c.taxLine !== undefined ? { marginBottom: 4 } : {}) }}>{c.legalName}</FitText>
         <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{c.addressLine}</FitText>
         <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{[c.tel, c.email, c.website].filter(Boolean).join(' · ')}</FitText>
         <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{c.taxLine ?? [`GSTIN ${c.gstin}`, `PAN ${c.pan}`, `CIN ${c.cin}`].join(' · ')}</FitText>

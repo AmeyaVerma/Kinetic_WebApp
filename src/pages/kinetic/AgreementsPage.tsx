@@ -14,6 +14,7 @@ import { AgreementEditor, field, fieldLabel } from '../../components/agents/Agre
 import { AgentDueNote } from '../../components/kinetic/AgentDueNote'
 import { useAuthStore } from '../../store/useAuthStore'
 import { NotSwitchedOn } from './KlState'
+import { todayIst } from './klHomeData'
 import { klRpc } from './klRelease'
 import {
   attachSigned, daysLeft, draftFrom, loadAgents, loadAgreements, openStored,
@@ -116,7 +117,7 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
       )}
       {missing ? <NotSwitchedOn what="Agency agreements" file="1009" /> : (
         <>
-          <Tabs tabs={[{ key: 'active', label: 'Active', badge: counts.active }, { key: 'ending', label: 'Ending in 30 days', badge: counts.ending }, { key: 'expired', label: 'Expired', badge: counts.expired }]}
+          <Tabs tabs={[{ key: 'active', label: 'Active and drafts', badge: counts.active }, { key: 'ending', label: 'Ending in 30 days', badge: counts.ending }, { key: 'expired', label: 'Expired', badge: counts.expired }]}
             active={tab} onChange={(k) => { setTab(k as TabKey); setSel(null) }} />
           {error && <p className="text-fs-body text-danger" role="alert">{error}</p>}
           {msg && <p className="text-fs-body text-text-2" role="status">{msg}</p>}
@@ -228,7 +229,7 @@ function ChargeTable({ title, rows }: { title: string; rows: AgreementCharge[] }
 }
 
 function EndModal({ a, onClose, onDone }: { a: Agreement; onClose: () => void; onDone: (on: string, why: string) => void | Promise<void> }) {
-  const [on, setOn] = useState(new Date().toISOString().slice(0, 10))
+  const [on, setOn] = useState(todayIst())
   const [why, setWhy] = useState('')
   return (
     <Modal open onClose={onClose} title={`End ${a.ref} early`} subtitle="Bookings after this date find no agreement and land on the statement in red, for you to price."
@@ -243,7 +244,7 @@ function EndModal({ a, onClose, onDone }: { a: Agreement; onClose: () => void; o
 }
 
 function VersionModal({ a, onClose, onDone }: { a: Agreement; onClose: () => void; onDone: (from: string) => void | Promise<void> }) {
-  const [from, setFrom] = useState(new Date().toISOString().slice(0, 10))
+  const [from, setFrom] = useState(todayIst())
   return (
     <Modal open onClose={onClose} title={`New version of ${a.ref}`} subtitle="A draft copy from this date. When you make it active, the current one ends the day before."
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={() => void onDone(from)}>Make the draft</Button></div>}>

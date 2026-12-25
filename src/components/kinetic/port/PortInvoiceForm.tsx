@@ -7,7 +7,7 @@ import { Card, CardHeader } from '../../ui/Card'
 import { Button } from '../../ui/Button'
 import { DateInput } from '../../ui/DateInput'
 import { UploadButton } from '../../ui/UploadButton'
-import { field, fieldLabel } from '../../agents/AgreementEditor'
+import { field, fieldBox, fieldLabel } from '../../agents/AgreementEditor'
 import { containerNoProblem } from '../../../lib/containerNo'
 import { fmtDate } from '../../../lib/dates'
 import { linesOfFile } from '../../../lib/lineInvoiceRead'
@@ -52,8 +52,8 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
   const [paste, setPaste] = useState<string | null>(null)
   const [others, setOthers] = useState({ q20: '', q40: '' })
   const key = useRef(1)
-  const title = useRef<HTMLDivElement>(null)
-  useEffect(() => { title.current?.focus() }, [])
+  const back = useRef<HTMLButtonElement>(null)
+  useEffect(() => { back.current?.focus({ preventScroll: true }) }, [])
   const row = (r: Partial<PortRow> = {}, who = ''): Row => ({ key: key.current++, no: r.containerNo ?? '', size: r.size ?? '', charge: r.charge ?? '', amount: r.amount == null ? '' : String(r.amount), who })
   const set = (k: keyof typeof h) => (v: string) => setH((x) => ({ ...x, [k]: v }))
   const patch = (k: number, p: Partial<Row>) => { setChecked(false); setRows((x) => x.map((r) => (r.key === k ? { ...r, ...p } : r))) }
@@ -129,8 +129,8 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
   const other = rows.length - mine.length
   return (
     <div className="space-y-5" data-testid="port-form">
-      <button type="button" className={`text-fs-body font-semibold text-link hover:underline ${tap}`} onClick={onClose}>← Port invoices</button>
-      <div ref={title} tabIndex={-1} className="outline-none"><PageHeader title="Add a port invoice" subtitle="Our containers are found by their numbers. Containers of other parties stay on the list and are left out" /></div>
+      <button ref={back} type="button" className={`text-fs-body font-semibold text-link hover:underline ${tap}`} onClick={onClose}>← Port invoices</button>
+      <PageHeader title="Add a port invoice" subtitle="Our containers are found by their numbers. Containers of other parties stay on the list and are left out" />
 
       <Card className="flex flex-wrap items-center gap-3 px-5 py-4">
         <UploadButton busy={reading} onFile={(f) => void read(f)} testId="port-file">{file ? 'Choose another file' : 'Choose the invoice (PDF or photo)'}</UploadButton>
@@ -149,7 +149,7 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
       </div></Card>
 
       <Card>
-        <CardHeader title="Containers" action={<span className="text-fs-body text-text-2">{mine.length} ours, {other} other parties</span>} />
+        <CardHeader title="Containers" action={<span className="text-fs-body text-text-2">{new Set(mine.map((r) => tight(r.no))).size} of our containers, {other} row{other === 1 ? '' : 's'} left out</span>} />
         <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border px-5 py-3 text-fs-body text-text"><legend className="sr-only">How the invoice is priced</legend>
           <label className={`inline-flex items-center gap-2 ${tap}`}><input type="radio" name="port-mode" checked={mode === 'container'} onChange={() => { setMode('container'); setHow(''); setChecked(false) }} /> An amount for each container</label>
           <label className={`inline-flex items-center gap-2 ${tap}`}><input type="radio" name="port-mode" checked={mode === 'lump'} onChange={() => { setMode('lump'); setChecked(false) }} /> One lump sum</label>
@@ -174,7 +174,7 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
         <div className="flex flex-wrap items-end gap-3 border-t border-border px-5 py-3">
           <Button size="sm" variant="secondary" className={tap} onClick={() => { setRows((x) => [...x, row({ charge: x.at(-1)?.charge })]); setHow('') }}>+ Add a container</Button>
           <Button size="sm" variant="secondary" className={tap} onClick={() => setPaste(paste === null ? '' : null)}>Paste from Excel</Button>
-          <span className="flex flex-wrap items-end gap-2"><label className={fieldLabel}>Other parties: 20'<input className={`${field} w-16`} inputMode="numeric" value={others.q20} onChange={(e) => setOthers({ ...others, q20: e.target.value })} /></label><label className={fieldLabel}>40'<input className={`${field} w-16`} inputMode="numeric" value={others.q40} onChange={(e) => setOthers({ ...others, q40: e.target.value })} /></label>
+          <span className="flex flex-wrap items-end gap-2"><label className={fieldLabel}>Other parties: 20'<input className={`${fieldBox} block w-16`} inputMode="numeric" value={others.q20} onChange={(e) => setOthers({ ...others, q20: e.target.value })} /></label><label className={fieldLabel}>40'<input className={`${fieldBox} block w-16`} inputMode="numeric" value={others.q40} onChange={(e) => setOthers({ ...others, q40: e.target.value })} /></label>
             <Button size="sm" variant="secondary" className={tap} disabled={!(Number(others.q20) + Number(others.q40) > 0)} why="Type how many" onClick={() => { const add = [...Array(Math.min(200, Number(others.q20) || 0)).fill('20'), ...Array(Math.min(200, Number(others.q40) || 0)).fill('40')].map((z) => row({ size: z, charge: '' }, 'other')); setRows((x) => [...x, ...add]); setOthers({ q20: '', q40: '' }); setHow(''); setChecked(false) }}>Add them</Button></span>
         </div>
         {paste !== null && <div className="space-y-2 border-t border-border px-5 py-3"><label className={fieldLabel}>Paste rows with the container number, size, charge and amount, in any order<textarea autoFocus rows={4} className={`${field} mt-1 font-mono`} value={paste} onChange={(e) => setPaste(e.target.value)} /></label>
@@ -191,8 +191,8 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
           <dl className="min-w-[220px] max-sm:w-full"><div className="flex justify-between gap-6"><dt className="text-text-2">Our share before tax</dt><dd className="tabular-nums">{money(h.currency, share.ours)}</dd></div><div className="flex justify-between gap-6"><dt className="text-text-2">Our part of the tax</dt><dd className="tabular-nums">{money(h.currency, share.tax)}</dd></div><div className="mt-1 flex justify-between gap-6 border-t border-border pt-1 text-fs-section font-semibold"><dt>We pay</dt><dd className="tabular-nums" data-testid="port-pay">{money(h.currency, share.total)}</dd></div></dl>
         </div>
         <label className={`${fieldLabel} mt-3`}>Note<input className={field} value={h.note} onChange={(e) => set('note')(e.target.value)} /></label>
-        <label className={`mt-3 flex items-center gap-2 ${tap}`}><input type="checkbox" className="h-4 w-4" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I checked the containers and the split against the paper</label>
-        <div className="mt-3 flex flex-wrap items-center gap-3"><Button className={tap} disabled={busy || reading} onClick={() => save()}>{busy ? 'Saving…' : 'Save'}</Button><Button variant="ghost" className={tap} onClick={onClose}>Cancel</Button>{err && <p role="alert" className="text-danger">{err}</p>}</div>
+        <label className={`mt-3 flex items-center gap-2 ${tap}`}><input type="checkbox" className="h-4 w-4" checked={checked} onChange={(e) => { setChecked(e.target.checked); setErr('') }} /> I checked the containers and the split against the paper</label>
+        <div className="mt-3 flex flex-wrap items-center gap-3"><Button className={tap} disabled={busy || reading} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button><Button variant="ghost" className={tap} onClick={onClose}>Cancel</Button>{err && <p role="alert" className="text-danger">{err}</p>}</div>
       </Card>
     </div>
   )

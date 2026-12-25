@@ -33,7 +33,7 @@ export function AgentNoteCard({ settlementId, month, currency, agentId, final }:
           : <p className="text-text-2">{currency} {amt(s.to_invoice)} is ours for {month}.{final ? '' : ' The debit note can be raised once this SOA is finalised.'}</p>}
         {!s.note && s.to_invoice > 0 && s.missing.length > 0 && <div className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-chip-customs-fg"><p className="font-semibold">Missing before it can be made:</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">{s.missing.map((m) => <li key={m}>{m} {/Settings/.test(m) ? <Link className="font-semibold underline" to="/settings?tab=company">Open Settings</Link> : /country/.test(m) ? <Link className="font-semibold underline" to={`/agents/${agentId}`}>Open the agent</Link> : null}</li>)}</ul></div>}
-        {!s.note && final && s.to_invoice > 0 && !s.missing.length && <Button size="sm" className={tap} onClick={() => act('kl_agent_note_raise', { p_settlement: settlementId }, 'The debit note is made. Open the PDF and send it to the agent.')}>Raise the debit note</Button>}
+        {!s.note && final && s.to_invoice > 0 && !s.missing.length && <Button size="sm" className={tap} onClick={() => void act('kl_agent_note_raise', { p_settlement: settlementId }, 'The debit note is made. Open the PDF and send it to the agent.')}>Raise the debit note</Button>}
         {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? '' : 'text-danger'}>{msg.text}</p>}
         {s.cancelled.map((c) => <p key={c.no} className="text-fs-caption text-text-2">{c.no} ({amt(c.amount)}) cancelled by {c.by ?? 'an Admin'}: {c.reason}</p>)}
       </div>

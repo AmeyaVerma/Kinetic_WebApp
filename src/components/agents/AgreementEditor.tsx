@@ -13,7 +13,8 @@ import { blankCharge, chargeProblem, copyDirection, isBlank, nextCell, pasteChar
  * that must make 100. Made to be typed fast: Enter or the arrow keys move down a column, a table can be pasted from Excel, one direction can be copied to
  * the other, and the charges of another agent's agreement can be taken over.
  */
-export const field = 'w-full min-w-0 rounded-input border border-border bg-surface px-3 py-1.5 text-fs-body text-text focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent max-md:min-h-[40px]'
+export const fieldBox = 'min-w-0 rounded-input border border-border bg-surface px-3 py-1.5 text-fs-body text-text focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent max-md:min-h-[40px]'
+export const field = `w-full ${fieldBox}`
 export const fieldLabel = 'block text-fs-caption font-medium text-text-2'
 const COMMON = ['THC', 'BL fee', 'DO fee', 'Seal charge', 'Container cleaning', 'Lift on / lift off', 'Documentation fee', 'Port charges', 'Customs manifest', 'Handling']
 type Col = 'chargeName' | 'rate20' | 'rate40' | 'rateBl' | 'currency' | 'collectedBy' | 'us' | 'agent' | 'port' | 'rateText'
@@ -95,7 +96,7 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
 
   return (
     <Modal open onClose={onClose} wide title={d.id ? 'Change the draft agreement' : 'New agent agreement'} subtitle="Saved as a draft. It counts on the monthly SOA only once it is made active."
-      footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p className="mr-auto text-fs-body text-danger" role="alert">{err}</p>}<Button variant="ghost" className="max-md:min-h-[40px]" onClick={onClose}>Cancel</Button><Button className="max-md:min-h-[40px]" disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : 'Save draft'}</Button></div>}>
+      footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p className="mr-auto text-fs-body text-danger" role="alert">{err}</p>}<Button variant="ghost" className="max-md:min-h-[40px]" onClick={onClose}>Cancel</Button><Button className="max-md:min-h-[40px]" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save draft'}</Button></div>}>
       <DialogFocus />
       <div className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -121,7 +122,7 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="secondary" className="max-md:min-h-[40px]" onClick={() => setPaste('')}>Paste from Excel</Button>
               <Button size="sm" variant="secondary" className="max-md:min-h-[40px]" disabled={!count(dir)} why={`No ${dir.toLowerCase()} charges yet`} onClick={() => { const t = dir === 'Import' ? 'Export' : 'Import'; set('charges', copyDirection(d.charges, dir)); setDir(t); setNote(`Copied to ${t}. Change what is different.`) }}>Copy to {dir === 'Import' ? 'Export' : 'Import'}</Button>
-              {others.length > 0 && <select aria-label="Copy the charges of another agreement" className={`${field} w-auto max-w-[240px]`} value="" onChange={(e) => copyFrom(e.target.value)}><option value="">Copy from another agent…</option>{others.map((a) => <option key={a.id} value={a.id}>{a.agentName}, {a.port} ({a.ref})</option>)}</select>}
+              {others.length > 0 && <select aria-label="Copy the charges of another agreement" className={`${fieldBox} max-w-[240px]`} value="" onChange={(e) => copyFrom(e.target.value)}><option value="">Copy from another agent…</option>{others.map((a) => <option key={a.id} value={a.id}>{a.agentName}, {a.port} ({a.ref})</option>)}</select>}
             </div>
           </div>
           <p className="text-fs-caption text-text-2">Charges at the agent’s port when the booking is our {dir.toLowerCase()}. Rates are per container, or per BL. The shares are ours, the agent’s and the port’s, and make 100. Enter goes down a column.</p>

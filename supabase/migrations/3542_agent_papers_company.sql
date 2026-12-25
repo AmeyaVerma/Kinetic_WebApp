@@ -154,8 +154,8 @@ begin
   if exists (select 1 from public.kl_agent_notes n where n.settlement_id = s.id and n.status = 'Raised') then raise exception 'The debit note for this month is already raised.'; end if;
   v_miss := public._kl_note_missing(s.agent_id);
   if cardinality(v_miss) > 0 then raise exception 'The debit note cannot be made yet. %', array_to_string(v_miss, ' '); end if;
-  select coalesce(sum(l.kinetic_due), 0), jsonb_agg(jsonb_build_object('what', coalesce(l.charge, l.what), 'ref', b.booking_ref, 'amount', l.kinetic_due,
-           'mix', nullif(concat_ws(' + ', case when n.n20 > 0 then n.n20 || 'X20' end, case when n.n40 > 0 then n.n40 || 'X40' end), '')) order by b.booking_ref nulls last, l.created_at)
+  select coalesce(sum(l.kinetic_due), 0), jsonb_agg(jsonb_build_object('what', coalesce(l.charge, l.what), 'ref', b.booking_ref, 'amount', l.kinetic_due, 'bl', (select string_agg(nullif(trim(x.bl_number), ''), ', ' order by x.bl_number) from public.bls x where x.booking_id = b.id and lower(x.role) = 'house' and x.cancelled_at is null),
+           'mix', nullif(concat_ws(' + ', case when n.n20 > 0 then n.n20 || 'X20' end, case when n.n40 > 0 then n.n40 || 'X40' end), '')) order by b.booking_ref nulls last, case l.kind when 'freight_collect' then 1 when 'local_charge' then 2 else 3 end, l.charge)
     into v_amt, v_lines from public.kl_settlement_lines l left join public.bookings b on b.id = l.booking_id left join lateral public._kl_soa_boxes(b.id) n on true
    where l.settlement_id = s.id and not l.removed and l.kinetic_due > 0;
   if coalesce(v_amt, 0) <= 0 then raise exception 'The agent owes us nothing for this month, so there is nothing to put on a debit note.'; end if;

@@ -48,13 +48,14 @@ const table = [line(700, [40, 'TEST MARINE SURVEYORS']), line(680, [40, 'Invoice
   line(560, [40, '2'], [80, 'MSCU 123456-6'], [180, '40HC'], [245, '2,000.00'], [345, '250.00'], [465, '2,250.00']),
   line(500, [340, 'Sub Total'], [465, '3,500.00']), line(480, [340, 'Total GST'], [465, '630.00']), line(460, [340, 'Grand Total'], [465, '4,130.00'])]
 const r = readPortInvoice(table)
-eq([r.no, r.date, r.taxable, r.gst, r.total, r.perContainer], ['SV/2627/101', '2026-12-14', 3500, 630, 4130, true], 'heading of the invoice')
+eq([r.vendor, r.no, r.date, r.taxable, r.gst, r.total, r.perContainer], ['TEST MARINE SURVEYORS', 'SV/2627/101', '2026-12-14', 3500, 630, 4130, true], 'heading of the invoice')
 eq(r.rows.map((x) => [x.containerNo, x.size, x.charge, x.amount]), [['CSQU3054383', '20GP', 'Port additional', 1000], ['CSQU3054383', '20GP', 'Survey', 250], ['MSCU1234566', '40HC', 'Port additional', 2000], ['MSCU1234566', '40HC', 'Survey', 250]], 'a charge per container')
 const lump = readPortInvoice([line(700, [40, 'Invoice No: SV/102'], [300, 'Invoice Date: 15/12/2026']), line(600, [40, 'Containers: CSQU3054383, MSCU1234566']), line(500, [40, 'Port charges'], [300, '3,000.00']), line(480, [40, 'Grand Total'], [300, '3,000.00'])])
 eq([lump.perContainer, lump.rows.map((x) => x.containerNo), lump.rows.every((x) => x.amount === null), lump.taxable], [false, ['CSQU3054383', 'MSCU1234566'], true, 3000], 'a lump sum gives the containers without amounts')
 eq(splitLump(1000, [{ size: '20GP' }, { size: '40HC' }], 'teu'), [333.33, 666.67], 'by TEU, to the paisa')
 eq(splitLump(100, [{ size: '' }, { size: '' }, { size: '' }], 'equal'), [33.33, 33.33, 33.34], 'equal per container needs no size')
 eq(splitLump(100, [{ size: '20' }, { size: '' }], 'teu'), null, 'by TEU cannot be done without a size')
+eq(ourShare([{ amount: 1000, ours: true }], 3000, 540), { sum: 1000, ours: 1000, tax: 180, total: 1180, left: 2000 }, 'the tax does not grow while rows are missing')
 eq(ourShare([{ amount: 1000, ours: true }, { amount: 2000, ours: false }], 3000, 540), { sum: 3000, ours: 1000, tax: 180, total: 1180, left: 0 }, 'our third and its tax')
 eq(pastePortRows("CSQU 305438-3\t20GP\tPort charge\t1,000\nOther party\t2,000"), [{ containerNo: 'CSQU3054383', size: '20GP', charge: 'Port charge', amount: 1000 }, { containerNo: '', size: '', charge: 'Other party', amount: 2000 }], 'pasted from Excel')
 console.log(`\n${n} checks passed (agreement, SOA sheets, port invoice)`)

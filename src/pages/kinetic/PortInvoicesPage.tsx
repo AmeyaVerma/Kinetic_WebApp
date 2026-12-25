@@ -9,7 +9,7 @@ import { Loading } from '../../components/ui/Loading'
 import { UploadButton } from '../../components/ui/UploadButton'
 import { DialogFocus } from '../../components/kinetic/DialogFocus'
 import { PortInvoiceForm, uploadPortFile } from '../../components/kinetic/port/PortInvoiceForm'
-import { field, fieldLabel } from '../../components/agents/AgreementEditor'
+import { field, fieldBox, fieldLabel } from '../../components/agents/AgreementEditor'
 import { fmtDate } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
@@ -39,7 +39,7 @@ export function PortInvoicesPage() {
   return (
     <div className="space-y-4" data-testid="port-invoices">
       <PageHeader title="Port invoices" subtitle="The surveyor's invoices. Only our containers' share is booked, on their bookings"
-        actions={<><input type="search" aria-label="Search vendor, invoice or booking" placeholder="Vendor, invoice or booking" className={`${field} w-56 max-md:w-full`} value={q} onChange={(e) => setQ(e.target.value)} /><Button className={tap} onClick={() => { setMsg(null); setParams({ new: '1' }) }}>Add an invoice</Button></>} />
+        actions={<><input type="search" aria-label="Search vendor, invoice or booking" placeholder="Vendor, invoice or booking" className={`${fieldBox} w-56 max-md:w-full`} value={q} onChange={(e) => setQ(e.target.value)} /><Button className={tap} onClick={() => { setMsg(null); setParams({ new: '1' }) }}>Add an invoice</Button></>} />
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-danger/40 text-danger'}`}>{msg.text}</p>}
       {state.error && <p role="alert" className="text-fs-body text-danger">{state.error}</p>}
       {!rows ? <Loading /> : (
@@ -83,7 +83,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
   return (
     <Modal open wide onClose={onClose} title={r ? `${r.no} of ${r.vendor}` : 'Port invoice'} subtitle={r ? `${fmtDate(r.date)} · ${SPLIT_WORD[r.split]} · saved by ${r.by ?? 'somebody'}, ${fmtDate(r.at)}` : undefined}
       footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p role="alert" className="mr-auto text-fs-body text-danger">{err}</p>}
-        {why !== null ? <><label className={`${fieldLabel} mr-auto min-w-[200px] flex-1`}>Reason for taking it off<input autoFocus className={field} value={why} onChange={(e) => setWhy(e.target.value)} /></label><Button variant="ghost" className={tap} onClick={() => setWhy(null)}>Keep it</Button><Button className={tap} disabled={!why.trim()} why="Type the reason" onClick={() => remove()}>Take it off</Button></>
+        {why !== null ? <><label className={`${fieldLabel} mr-auto min-w-[200px] flex-1`}>Reason for taking it off<input autoFocus className={field} value={why} onChange={(e) => setWhy(e.target.value)} /></label><Button variant="ghost" className={tap} onClick={() => setWhy(null)}>Keep it</Button><Button className={tap} disabled={!why.trim()} why="Type the reason" onClick={() => void remove()}>Take it off</Button></>
           : <>{r?.may_remove && !r.paid && <Button variant="ghost" className={tap} onClick={() => setWhy('')}>Take it off</Button>}{r?.path && <Button variant="secondary" className={tap} onClick={async () => { const e = await openStored(r.path!); if (e) setErr(e) }}>Open the file</Button>}{r && !r.has_file && <UploadButton busy={busy} onFile={(f) => void addFile(f)}>Add the file</UploadButton>}<Button className={tap} onClick={onClose}>Close</Button></>}</div>}>
       <DialogFocus />
       {!r ? (err ? null : <Loading />) : <div className="space-y-4 text-fs-body text-text">

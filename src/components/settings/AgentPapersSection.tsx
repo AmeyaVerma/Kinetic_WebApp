@@ -55,11 +55,11 @@ export function AgentPapersSection() {
           {text('legal_name', 'Full legal name', { need: true })}{text('tax_no', 'Tax number (TRN)', { need: true })}
           <label className={`${label} sm:col-span-2`}>Address<span aria-hidden="true"> *</span><textarea rows={2} required className={input} value={f.address} onChange={(e) => set('address')(e.target.value)} /></label>
           {text('country', 'Country')}{text('phone', 'Phone')}{text('email', 'Email')}{text('website', 'Website')}
-          {text('bank_name', 'Bank', { need: true })}{text('bank_address', 'Bank address')}{text('account_name', 'Account name', { hint: 'Blank: the legal name' })}{text('account_no', 'Account number (or IBAN)', { need: true })}{text('iban', 'IBAN')}{text('swift', 'SWIFT', { need: true })}
+          {text('bank_name', 'Bank', { need: true })}{text('bank_address', 'Bank address')}{text('account_name', 'Account name', { hint: 'Blank: the legal name' })}{text('account_no', 'Account number (this or the IBAN is needed)')}{text('iban', 'IBAN')}{text('swift', 'SWIFT', { need: true })}
         </div>
         <div className="flex flex-wrap items-center gap-3"><span className={label}>Logo</span>{f.logo ? <img src={f.logo} alt="Logo of the company" className="h-12 max-w-[180px] rounded border border-border bg-white object-contain p-1" /> : <span className="text-fs-body text-text-2">None: the name is printed alone.</span>}
           <UploadButton variant="secondary" accept=".png,.jpg,.jpeg" onFile={pick}>{f.logo ? 'Change the logo' : 'Upload a logo'}</UploadButton>{f.logo && <Button type="button" size="sm" variant="ghost" className={tap} onClick={() => set('logo')('')}>Remove the logo</Button>}</div>
-        <div className="flex flex-wrap items-center gap-3"><Button type="button" className={tap} onClick={() => save()}>Save</Button><Button type="button" variant="secondary" className={tap} onClick={() => preview()}>See a sample note</Button>
+        <div className="flex flex-wrap items-center gap-3"><Button type="button" className={tap} onClick={() => void save()}>Save</Button><Button type="button" variant="secondary" className={tap} onClick={() => void preview()}>See a sample note</Button>
           {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-fs-body ${msg.ok ? 'text-text' : 'text-danger'}`}>{msg.text}</p>}</div>
         {s.company?.updated_at && <p className="text-fs-caption text-text-2">Last saved by {s.company.updated_by_name ?? 'an Admin'}, {fmtDateTime(s.company.updated_at)}.</p>}
       </form>

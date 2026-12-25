@@ -31,7 +31,7 @@ export interface Agreement {
 }
 export interface AgentLite { id: string; name: string; code: string | null; ports: string[]; country: string | null }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 export function daysLeft(a: Agreement): number | null {
   if (!a.validTo) return null
   return Math.round((Date.parse(a.validTo) - Date.parse(today())) / 86400000)

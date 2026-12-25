@@ -1,4 +1,4 @@
-import { containersAnywhere, type Line } from './blParse.ts'
+import type { Line } from './blParse.ts'
 import { readLineInvoice } from './lineInvoice.ts'
 
 /**
@@ -12,7 +12,8 @@ export interface PortRead { vendor: string | null; no: string | null; date: stri
 const AMOUNT = /^(?:INR|USD|RS\.?|₹|\$)?\s*(\d[\d,]*(?:\.\d{1,2})?)$/i
 const up = (s: string) => s.toUpperCase().replace(/\s+/g, ' ').trim()
 const money = (s: string): number | null => { const m = up(s).match(AMOUNT); return m ? Number(m[1].replace(/,/g, '')) : null }
-const boxOf = (t: string) => containersAnywhere({ containers: [], _text: t })
+// also a number whose check digit is wrong: the row is on the paper, and the form says what is wrong with the number
+const boxOf = (t: string) => [...new Set([...t.toUpperCase().matchAll(/\b([A-Z]{3}[UJZ])[\s-]?(\d{6})[\s/-]?(\d)\b/g)].map((m) => m[1] + m[2] + m[3]))]
 const SIZE = /^(20|40|45)\s?'?\s?(GP|DV|DC|HC|HQ|RF|RH|OT|FR|TK|STD|FT|HD)?$/i
 const NOT_MONEY = /^(SR|S)\.? ?NO|^#$|\bNO\b|\bQTY|DAYS?|DATE|SIZE|TYPE|SAC|HSN|BL\b|RATE|WEIGHT|SEAL|VESSEL|TEU/
 const TAX = /\b(GST|CGST|SGST|IGST|TAX)\b/
@@ -45,7 +46,9 @@ export function readPortInvoice(lines: Line[]): PortRead {
     }
   }
   const perContainer = rows.length > 0 && rows.every((r) => r.amount !== null)
-  return { vendor: head.vendor, no: head.no, date: head.date, due: head.due, currency: head.currency, taxable: head.taxable ?? (head.gst === null ? head.total : null), gst: head.gst, total: head.total, rows: perContainer ? rows : rows.map((r) => ({ ...r, amount: null })), perContainer }
+  // the sender stands at the top; a shipping line named further down is somebody's vessel or BL
+  const top = lines.slice(0, 6).map((l) => l.cells[0]?.text.trim() ?? '').find((t) => /[A-Za-z]{3,}.*\s.*[A-Za-z]{2,}/.test(t) && !/\d|:|invoice|original|duplicate|gstin/i.test(t))
+  return { vendor: top ?? head.vendor, no: head.no, date: head.date, due: head.due, currency: head.currency, taxable: head.taxable ?? (head.gst === null ? head.total : null), gst: head.gst, total: head.total, rows: perContainer ? rows : rows.map((r) => ({ ...r, amount: null })), perContainer }
 }
 const sentence = (s: string) => (s ? s[0] + s.slice(1).toLowerCase() : '')
 
@@ -68,7 +71,7 @@ export function splitLump(total: number, rows: { size: string }[], how: 'teu' | 
 /** Our part of an invoice: our rows, and the tax in the same proportion. */
 export function ourShare(rows: { amount: number | null; ours: boolean }[], taxable: number, gst: number) {
   const sum = r2(rows.reduce((s, r) => s + (r.amount ?? 0), 0)), ours = r2(rows.reduce((s, r) => s + (r.ours ? r.amount ?? 0 : 0), 0))
-  const tax = sum > 0 ? r2((gst * ours) / sum) : 0
+  const all = Math.max(sum, taxable), tax = all > 0 ? r2((gst * ours) / (Math.abs(taxable - sum) <= 1 ? sum : all)) : 0
   return { sum, ours, tax, total: r2(ours + tax), left: r2(taxable - sum) }
 }
 
