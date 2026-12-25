@@ -91,7 +91,7 @@ export const useMorning = create<MorningState>((set, get) => ({
     const rep = get().report
     if (!rep || rep.opened_at) return
     set({ report: { ...rep, opened_at: new Date().toISOString() } })
-    void supabase.rpc('rks_morning_opened', { p_report: rep.id })
+    supabase.rpc('rks_morning_opened', { p_report: rep.id }).then(() => undefined, () => undefined) // it is sent only once it is waited for
   },
 }))
 
