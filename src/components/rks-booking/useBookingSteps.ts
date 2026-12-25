@@ -109,6 +109,6 @@ export function useBookingSteps(f: FfShipment): BookingSteps {
       })
     })()
     return () => { live = false }
-  }, [f.dbId, type, f.lcDone, f.lcTotal, f.lcClosed, f.podEta, version])
+  }, [f.dbId, type, f.lcDone, f.lcTotal, f.lcClosed, f.closedAt, f.podEta, version])
   return state
 }

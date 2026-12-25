@@ -178,6 +178,7 @@ export function LifecycleVesselLine({
     }
     if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null }
     const dur = live.current.reduce || live.current.status === 'cancelled' ? 0 : !enteredRef.current ? 1100 : delta > 0 ? 1200 : 1600
+    const waits = !enteredRef.current // a booking opened by its link: the ship sails once the company's loading screen is gone (never longer than 4 s)
     enteredRef.current = true
     if (dur === 0 || Math.abs(tgt - posRef.current) < 0.0001) {
       posRef.current = tgt
@@ -188,7 +189,9 @@ export function LifecycleVesselLine({
     }
     const from = posRef.current
     let t0: number | null = null
+    const asked = performance.now()
     const step = (ts: number) => {
+      if (waits && t0 === null && performance.now() - asked < 4000 && document.querySelector('.sd-veil')) { rafRef.current = requestAnimationFrame(step); return }
       if (t0 === null) t0 = ts
       const t = Math.min(1, (ts - t0) / dur)
       const cur = from + (tgt - from) * (1 - Math.pow(1 - t, 3))
