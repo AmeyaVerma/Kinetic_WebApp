@@ -1,3 +1,4 @@
+import { SaveView } from '../../list/SaveView'
 import { useBackState } from '../../../lib/backState'
 import { InHero } from '../../ui/heroSlot'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
@@ -220,7 +221,7 @@ export function SoaHub() {
                   {MONTH_CHOICES.map((m) => <option key={m} value={m}>{monthTitle(m)}</option>)}
                 </select>
               </label>
-              <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={tab === 'customers' ? 'Search a customer' : 'Search an agent'} placeholder={tab === 'customers' ? 'Search a customer' : 'Search an agent'} className="h-8 w-56 rounded-input border border-border bg-surface px-3 text-[13px] text-text" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={tab === 'customers' ? 'Search a customer' : 'Search an agent'} placeholder={tab === 'customers' ? 'Search a customer' : 'Search an agent'} className="h-8 w-56 rounded-input border border-border bg-surface px-3 text-[13px] text-text" /><SaveView />
             </>
           )}
         </div>

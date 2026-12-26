@@ -3,11 +3,18 @@
 set -euo pipefail
 psql -XAtq -v ON_ERROR_STOP=1 -d "$1" <<'SQL'
 begin;
-create temp table w on commit drop as select r.user_id u, r.tenant_id t, row_number() over (order by r.tenant_id, r.user_id) n from user_roles r;
-create temp table p on commit drop as select (select u from w where n = 1) a, (select t from w where n = 1) t, (select w2.u from w w2 where w2.t = (select t from w where n = 1) and w2.u <> (select u from w where n = 1) limit 1) b;
+create temp table w (u uuid, t uuid, n serial) on commit drop;
+-- people who can really work: their login, asked the way the app asks, has a company
+do $$ declare r record; c uuid; begin
+  for r in select p.id from profiles p join auth.users a on a.id = p.id where p.status = 'Active' order by p.id loop
+    perform set_config('request.jwt.claims', json_build_object('sub', r.id, 'role', 'authenticated')::text, true); perform set_config('app.auth_tenant_c', '', true);
+    c := auth_tenant_id(); if c is not null then insert into w (u, t) values (r.id, c); end if;
+  end loop;
+end $$;
+create temp table p on commit drop as select x.u a, y.u b, x.t from w x join w y on y.t = x.t and y.n > x.n order by x.n, y.n limit 1;
 grant select on p to authenticated;
 do $$
-declare v p; k int; tn text := (select 1::text);
+declare v p; k int;
 begin
   select * into v from p;
   assert v.b is not null, 'needs two people in one company';

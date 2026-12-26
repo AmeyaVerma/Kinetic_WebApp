@@ -10,9 +10,14 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 
 | No. | Branch | What it is | Built by | SQL | Status | Tests | Merge commit |
 |---|---|---|---|---|---|---|---|
-| 001 | `claude/fedrex-dev` (old name kept) | The CFS app like RKS, customer's tariff on invoices, Zoho bank lines, boxes and documents from uploads | Fedrex Dev | 3900 to 3905 | approved by Siddharth, 27 Dec; Fedrex Dev takes it live | 99 of 99 on main `914475f5`, 27 Dec | |
+| 001 | `claude/fedrex-dev` (old name kept) | The CFS app like RKS, customer's tariff on invoices, Zoho bank lines, boxes and documents from uploads | Fedrex Dev | 3900 to 3905 | merged and live, 27 Dec | 99 of 99 on main `914475f5`, 27 Dec | `7584aa59` |
 
 ## Kin/Rks (kr)
 
 | No. | Branch | What it is | Built by | SQL | Status | Tests | Merge commit |
 |---|---|---|---|---|---|---|---|
+| 001 | `kr/001-ctrl-k-actions` | Ctrl+K does things: open any page, new booking for a customer, new invoice, DSR, My settings | Kin/Rks Dev | none | approved by Siddharth, 27 Dec | offline suites passed, walked in both companies | |
+| 002 | `kr/002-filters-stay` | Filters, tab and search stay on every list after opening a record and going Back | Kin/Rks Dev | none | approved by Siddharth, 27 Dec | offline suites passed, 10 lists walked | |
+| 003 | `kr/003-my-views` | My Views: a person's own saved filters, with counts, in the top bar, side menu and Ctrl+K | Kin/Rks Dev | 4000 | approved by Siddharth, 27 Dec | own-rows-only proof passed, walked on computer and phone size | |
+| 004 | `kr/004-doc-drop` | Doc Drop on Home | Kin/Rks Dev | 4001 on | building | | |
+| 005 | `kr/005-reefer-locals` | Reefer 40' export local charges of Kinetic | Kin/Rks Dev | after 004 | not started; preview first | | |

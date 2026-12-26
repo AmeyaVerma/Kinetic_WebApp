@@ -1,3 +1,4 @@
+import { SaveView } from '../../list/SaveView'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
@@ -149,6 +150,7 @@ export function RksPeriodBar({ currency = true, part }: { currency?: boolean; /*
             className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${f.showIn === c ? 'bg-text text-surface' : 'text-text-2 hover:bg-surface-head'}`}>{c === 'INR' ? '₹' : '$'} {c}</button>)}
         </span>
       )}
+      <SaveView />
     </div>
   )
 }

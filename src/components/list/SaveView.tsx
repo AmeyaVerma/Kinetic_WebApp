@@ -4,12 +4,13 @@ import { Star } from 'lucide-react'
 import { create } from 'zustand'
 import { keptNow, useMyViews } from '../../lib/myViews'
 import { useDismiss } from '../../lib/useDismiss'
+import { useCompanyKind } from '../../lib/company'
 import { useAuthStore } from '../../store/useAuthStore'
 
 /** Pages that are lists with something to filter. A page of one record (/freight/<id>) is not one, so it carries no star. */
 const LISTS = ['/freight', '/nvocc', '/fleet', '/free-days', '/dnd', '/mnr', '/mnr-tracking', '/documents', '/bl', '/do', '/delivery-orders', '/accounts', '/payables', '/port-invoices', '/invoice-approvals', '/bl-approvals', '/approvals',
   '/enquiries', '/finance', '/soa', '/agents', '/customers', '/tracker', '/reports', '/local-charges', '/agreements', '/everything', '/ageing', '/company', '/inbox', '/portal-requests', '/hr', '/tdr', '/detention', '/admin/users', '/bookings', '/requests']
-export const isListPage = (path: string) => LISTS.includes(path) || /^\/(master|finance|reports|soa)\/[a-z][a-z-]*$/.test(path)
+export const isListPage = (path: string) => LISTS.includes(path) || /^\/finance\/reports\/[a-z-]+$/.test(path) || /^\/(master|finance|reports|soa)\/[a-z][a-z-]*$/.test(path)
 
 /** One star per page: the filter bar of the list has it when there is one, else the page's title row. */
 const useHosts = create<{ hosts: { id: string; bar: boolean }[] }>(() => ({ hosts: [] }))
@@ -32,8 +33,8 @@ export function useViewCount(n: number | null, on = true) {
 }
 
 export function SaveView({ bar = false }: { bar?: boolean }) {
-  const me = useId(), { pathname } = useLocation(), ready = useMyViews((s) => s.ready), previewing = useAuthStore((s) => !!s.previewAs)
-  const able = ready && !previewing && isListPage(pathname)
+  const me = useId(), { pathname } = useLocation(), ready = useMyViews((s) => s.ready), previewing = useAuthStore((s) => !!s.previewAs), kind = useCompanyKind()
+  const able = ready && kind !== 'fedrex' && !previewing && isListPage(pathname)
   useEffect(() => {
     if (!able) return
     useHosts.setState((s) => ({ hosts: [...s.hosts, { id: me, bar }] }))
