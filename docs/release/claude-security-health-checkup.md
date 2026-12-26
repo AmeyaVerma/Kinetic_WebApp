@@ -9,7 +9,7 @@ Not live. Nothing here has been run or deployed on the live project. Based on `m
 2. Deploy these functions, keeping each one's current JWT setting: `sign-document` (JWT on, needs step 1 first), `invite-member` (on), `report-mail` (on), `push-send` (off), `bl-auto-check` (off).
 3. Merge to `main`.
 
-**Tested:** type-check, lint, build, edge function type-check, 34 test files; the PIN function in a rolled-back run on the live database; sign-in page on desktop and phone with the new headers.
+**Tested:** type-check, lint, build, edge function type-check, 34 test files (the subdomain checks, `npm run test:subdomains`, are now part of `npm run check`); the PIN function in a rolled-back run on the live database; sign-in page on desktop and phone with the new headers.
 
 **Not tested:** `tests/booking/readback.mjs`, `tests/roles/run.mjs`, `tests/smoke/run.mjs` (need test logins) and every signed-in screen.
 
