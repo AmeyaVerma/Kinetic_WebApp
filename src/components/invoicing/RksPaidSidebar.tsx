@@ -89,7 +89,7 @@ export function useRksTaxCheck(invoiceId?: string | null, enabled = true) {
 /** The two ways a payment comes in, in Siddharth's words (23 Dec); the reports use the same. */
 export const TDS_CUT = 'Paid after TDS deduction', TDS_NONE = 'Paid in full (No TDS deducted)'
 
-export const PAID_GREEN = '!border-green-700 !bg-green-700 !text-white hover:!bg-green-800 hover:!border-green-800 font-semibold' // one step darker, so the white words on it can be read (4.5 to 1)
+export const PAID_GREEN = '!border-green-600 !bg-green-600 !text-white hover:!bg-green-700 hover:!border-green-700 font-semibold'
 
 export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
   const user = useCurrentUser()
@@ -433,7 +433,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                   <div>
                     {step(how === 'without' ? 3 : 2, hasAdvice && hasUtr, 'Payment advice and UTR')}
                     <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                      <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} aria-invalid={!!cashWords || undefined} aria-describedby={cashWords ? 'paid-cash-no' : undefined} />{cashWords && <span id="paid-cash-no" role="alert" className="mt-1 block text-[11px] text-accent-coral" data-testid="paid-cash-no">{cashWords}</span>}</Field>
+                      <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} aria-invalid={!!cashWords || undefined} aria-describedby={cashWords ? 'paid-cash-no' : undefined} />{cashWords && <span id="paid-cash-no" role="alert" className="mt-1 block text-[12px] text-accent-coral" data-testid="paid-cash-no">{cashWords}</span>}</Field>
                       <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} />{tooOld && <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200" data-testid="paid-too-old">More than 60 days before this proforma ({fmtDate(inv.invoice_date)}). Check the date.</span>}</Field>
                       <Field label="Mode" required><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
                       <Field label={mode === 'Cash' ? 'Cash receipt no.' : 'UTR / reference no.'} required>
