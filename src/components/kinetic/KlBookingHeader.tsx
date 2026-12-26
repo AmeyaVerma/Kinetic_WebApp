@@ -16,9 +16,9 @@ import { BackLink } from '../../components/ui/BackLink'
 /**
  * Part 3 (18 Dec): the Kinetic NVOCC booking header in the RKS pattern (BookingHeader): breadcrumb, booking number, type and status
  * chips, the one line of party, lane and vessel, Edit on the right with a More menu (Print, Copy booking no., Hold or Resume,
- * Reuse booking, Copy link), and the small lifecycle ship (KlHeaderShip) underneath. Hold keeps its reason box and its rules (anyone
+ * Copy booking, Copy link), and the small lifecycle ship (KlHeaderShip) underneath. Hold keeps its reason box and its rules (anyone
  * who edits NVOCC bookings resumes at once; a booking held by the credit check waits for an Admin, the server says so).
- * Reuse booking is the old Clone booking button. The old "Latest update" line, the read-only bar and Assign (Sales owner) are gone:
+ * Copy booking is the old Clone booking button. The old "Latest update" line, the read-only bar and Assign (Sales owner) are gone:
  * everyone owns every booking, and the History tab keeps every change.
  */
 export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmin, ship, notes }: {
@@ -41,7 +41,7 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(booking.bookingRef) },
     { label: 'Hold booking', run: hold.startHold, show: live && !onHold },
     { label: hold.canResume ? 'Resume booking' : 'Ask an Admin to resume', run: hold.resume, show: live && onHold },
-    { label: 'Reuse booking', run: () => void reuse.run(), show: reuse.can && !reuse.busy },
+    { label: 'Copy booking', run: () => void reuse.run(), show: reuse.can && !reuse.busy },
     { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/nvocc/${booking.dbId ?? booking.id}`) },
   ]
   const type = bookingTypeLabel(booking)

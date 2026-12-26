@@ -19,6 +19,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { useSailingDates, voyageNow } from '../rks-booking/SailingDates'
 import { toast } from '../ui/Toast'
 import { useNvoccHold } from '../booking/HoldControl'
+import { retiredMark } from '../../lib/holdReasons'
 import { useCloneBooking } from '../booking/CloneBookingButton'
 import { BackLink } from '../ui/BackLink'
 import { KL_STATUS_CHIP } from './klStatusChip'
@@ -195,13 +196,13 @@ export function KlBookingTopWired({ booking, onHold, isAdmin, ...p }: Omit<Param
     { label: 'Pass to a colleague', run: () => setPassing(true), show: passOn },
     { label: 'Hold booking', run: hold.startHold, show: live && !onHold },
     { label: hold.canResume ? 'Resume booking' : 'Ask an Admin to resume', run: hold.resume, show: live && onHold },
-    { label: 'Reuse booking', run: () => void reuse.run(), show: reuse.can && !reuse.busy },
+    { label: 'Copy booking', run: () => void reuse.run(), show: reuse.can && !reuse.busy },
     { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/nvocc/${booking.dbId ?? booking.id}`) },
   ]
   const below = (onHold || hold.form || hold.message || reuse.busy || reuse.error) ? (
     <div className="mt-2 space-y-2">
       {hold.form}
-      {onHold && <p className="bk-note bk-note-warn" data-testid="kl-on-hold"><strong>On hold.</strong> {hold.heldFor ?? ''}</p>}
+      {onHold && <p className="bk-note bk-note-warn" data-testid="kl-on-hold">{retiredMark(hold.heldFor) ? <strong>{hold.heldFor}</strong> : <><strong>On hold.</strong> {hold.heldFor ?? ''}</>}</p>}
       {hold.message}
       {reuse.busy && <p className="bk-caption" role="status">Making the new booking…</p>}
       {reuse.error && <p className="bk-note bk-note-danger" role="alert">{reuse.error}</p>}
