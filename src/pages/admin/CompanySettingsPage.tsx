@@ -15,7 +15,7 @@ import { StateSelect } from '../../components/ui/GeoPicker'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { forgetBrand } from '../../lib/useCompanyBrand'
-import { useRksLook, useCompanyKind } from '../../lib/company'
+import { useRksLook, useCompanyKind, rksLook } from '../../lib/company'
 import { gstinProblem } from '../../lib/gstin'
 import { InvoiceIdentitySection } from '../../components/settings/InvoiceIdentitySection'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -316,13 +316,13 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
                     {!slot.readable && (
                       <span
                         className="inline-flex items-center gap-1 text-xs text-muted"
-                        title={kind === 'rks' ? 'You can replace this file, but nobody can open or download it from here' : 'Write-only: can be uploaded, never read back by any browser'}
+                        title={rksLook(kind) ? 'You can replace this file, but nobody can open or download it from here' : 'Write-only: can be uploaded, never read back by any browser'}
                       >
-                        <Lock size={12} /> {kind === 'rks' ? 'kept locked' : 'write-only'}
+                        <Lock size={12} /> {rksLook(kind) ? 'kept locked' : 'write-only'}
                       </span>
                     )}
                   </p>
-                  <p className="text-xs text-muted">{(kind === 'rks' && slot.plain) || slot.hint}</p>
+                  <p className="text-xs text-muted">{(rksLook(kind) && slot.plain) || slot.hint}</p>
                 </div>
 
                 <input
@@ -354,7 +354,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
         </div>
         <p className="text-xs text-muted">
           PNG or JPEG, up to 5 MB. A multi-page or vector original should be
-          exported to a single image first — {kind === 'rks' ? 'a PDF cannot be used here.' : 'documents embed images, not PDFs.'}
+          exported to a single image first — {rksLook(kind) ? 'a PDF cannot be used here.' : 'documents embed images, not PDFs.'}
         </p>
       </Card>
 
