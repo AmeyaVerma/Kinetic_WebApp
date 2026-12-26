@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { useFeature } from '../../lib/features'
 import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
 import { readGateList, type GateLine, type GateState } from '../../lib/containerDates'
@@ -68,6 +69,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
   const today = todayIst()
   const boxes: WorkBox[] = useMemo(() => [...b.boxes.map((r) => ({ no: r.no as string, size: r.size, d: r.d, row: r })), ...extra.filter((x) => !b.boxes.some((r) => r.no === x.no))], [b, extra])
   const steps = useMemo(() => boxSteps(b.head.direction, b.head.legs), [b])
+  const cards = useFeature('booking_small') // C13: one card per container on a phone
   const [all, setAll] = useState(false)
   const cols = useMemo(() => shownSteps(b.head.direction, b.head.legs, boxes.map((x) => x.d), all), [b, boxes, all])
   const [ticked, setTicked] = useState<Set<string>>(new Set())
@@ -149,7 +151,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
             {!busy && last && <button type="button" className={`ml-3 ${LINK}`} onClick={() => { const l = last; void save(l.step, l.rows, true) }} data-testid="kl-undo">Undo</button>}</p>}</div>
 
           <div className="cd-scroll border-t border-border" tabIndex={0} role="region" aria-label={`Container dates of ${b.ref}, scrolls sideways`}>
-            <table className="cd-table cd-tight" style={{ minWidth: `${15 + cols.length * 8.2 + 10}rem` }}>
+            <table className={`cd-table cd-tight ${cards ? 'kl-cards' : ''}`} style={{ minWidth: `${15 + cols.length * 8.2 + 10}rem` }}>
               <thead><tr>
                 <th scope="col" className="cd-first"><span className="flex items-center gap-3">{canEdit && <input type="checkbox" className={TICK} aria-label="Tick every container that is not back" checked={open.length > 0 && open.every((x) => ticked.has(x.no))}
                   onChange={(e) => { setAsk(false); setTicked(e.target.checked ? new Set(open.map((x) => x.no)) : new Set()) }} />}Container</span></th>
@@ -162,9 +164,9 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
                   <tr key={x.no}>
                     <th scope="row" className="cd-first !bg-surface !text-left !font-normal !normal-case !tracking-normal">
                       <div className="flex items-start gap-3">
-                        {canEdit && <input type="checkbox" className={TICK} aria-label={`Tick ${x.no}`} checked={ticked.has(x.no)} onChange={() => toggle(x.no)} />}
+                        {canEdit && <input type="checkbox" className={TICK} aria-label={`Tick ${x.no}`} checked={ticked.has(x.no)} onChange={() => toggle(x.no)} id={`kl-tick-${x.no}`} />}
                         <div className="min-w-0 space-y-0.5">
-                          <span className="bk-mono block text-[13px] font-semibold text-text">{x.no}</span>
+                          <label htmlFor={`kl-tick-${x.no}`} className="bk-mono block text-[13px] font-semibold text-text">{x.no}</label>
                           <span className="block text-[12px] text-text-muted">{[x.size, r?.seal && `Seal ${r.seal}`].filter(Boolean).join(' · ')}</span>
                           {r?.old_erp && <span className="block text-[12px] text-text-muted">Back, from the old ERP</span>}
                           {r && b.noSlip.includes(x.no) && <span className="block text-[12px] font-medium text-warning">Gate slip missing</span>}
@@ -173,8 +175,8 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
                         </div>
                       </div>
                     </th>
-                    <td>{r ? <LastDays r={r} /> : null}</td>
-                    {cols.map((c) => <td key={c.key}>{canEdit
+                    <td data-label="Last free day" className="kl-wide">{r ? <LastDays r={r} /> : null}</td>
+                    {cols.map((c) => <td key={c.key} data-label={c.label}>{canEdit
                       ? <DateInput aria-label={`${c.label}, ${x.no}`} value={x.d[c.key] ?? ''} max={today} disabled={busy} className="cd-date-wrap" inputClassName="cd-date cd-quiet" placeholder="—" onChange={(v) => void save(c, [{ no: x.no, d: v || null, old: x.d[c.key] ?? null }])} />
                       : <span className={`tabular-nums ${x.d[c.key] ? 'text-text' : 'text-text-muted'}`}>{bkDate(x.d[c.key], true) || '—'}</span>}</td>)}
                   </tr>

@@ -4,12 +4,28 @@
   table.kl-cards thead { display: none; }
   table.kl-cards tbody { display: grid; gap: 12px; border: 0; }
   table.kl-cards tbody > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
-  table.kl-cards tbody > tr > td { display: block; min-width: 0; padding: 0 !important; border: 0; white-space: normal; text-align: left; }
+  table.kl-cards tbody > tr > td { display: block; min-width: 0; padding: 0 !important; border: 0; box-shadow: none; height: auto; white-space: normal; text-align: left; }
   table.kl-cards tbody > tr > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 12px; line-height: 16px; color: var(--text-muted); font-family: inherit; }
   table.kl-cards tbody > tr > td.kl-head { grid-column: 1 / -1; font-size: 14px; }
   table.kl-cards tbody > tr:has(> .kl-pick) > td.kl-head { grid-column: 1; grid-row: 1; align-self: center; }
   table.kl-cards tbody > tr > td.kl-pick { grid-column: 2; grid-row: 1; justify-self: end; display: flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; }
+  table.kl-cards td.kl-head a { display: inline-flex; align-items: center; min-height: 40px; }
+  /* the date table of Container dates: its head keeps only "tick every container", its row head is the top of the card */
+  table.cd-table.kl-cards thead { display: block; position: static; padding: 0 4px 10px; }
+  table.cd-table.kl-cards thead tr, table.cd-table.kl-cards thead .cd-first { display: block; border: 0; background: none; box-shadow: none; padding: 0; }
+  table.cd-table.kl-cards thead th:not(.cd-first) { display: none; }
+  table.cd-table.kl-cards tbody > tr > .cd-first, table.cd-table.kl-cards tbody > tr > .kl-wide { display: block; position: static; grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; box-shadow: none; background: none !important; }
+  .cd-scroll:has(> table.kl-cards) { overflow: visible; max-height: none; padding: 12px; }
   table.kl-cards td.kl-pick input { width: 20px; height: 20px; }
-  table.kl-cards td :is(input:not([type='checkbox']), button, select) { min-height: 40px; }
+  table.kl-cards td :is(input:not([type='checkbox']), button, select) { min-height: 40px !important; }
+  table.kl-cards .cd-first button { min-height: 40px !important; }
+  table.cd-table.kl-cards tbody .cd-first label { display: flex; align-items: center; min-height: 40px; margin: -6px 0 -8px -44px; padding-left: 44px; }
   table.kl-cards td input:not([type='checkbox']) { width: 100%; }
 }
+/* C15: a warning on the tinted row of the next step reads at 4.5 : 1 (it was 4.39). Dark needs nothing. */
+html[data-tenant='kinetic']:not(.dark) li[id^='lc-step-'] :is(.bk-warning, .text-warning, .text-wa) { color: #8A5905; }
+/* The "Not yet confirmed" box above the freight list kept its cream ground in dark, with light words on it. */
+html[data-tenant='kinetic'].dark [data-testid='draft-bookings'] { background: color-mix(in srgb, var(--warning) 14%, var(--surface)); }
+html[data-tenant='kinetic'].dark [data-testid='draft-bookings'] > p:first-child { color: var(--warning); }
+/* The two small buttons of a container row (Edit, Remove) do not overlap: 24 px each. */
+html[data-tenant='kinetic'] button[aria-label='Edit container'] { margin-right: 6px; }

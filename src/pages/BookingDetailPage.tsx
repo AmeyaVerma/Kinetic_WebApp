@@ -1106,6 +1106,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
             <input
               type="text"
               inputMode="numeric"
+              aria-label="Number of packages"
               defaultValue={binding.value('packages')}
               disabled={!!pendingFor('packages') || !binding.canType}
               key={`${editing}-${binding.value('packages')}`}

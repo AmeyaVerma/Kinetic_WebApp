@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react'
 import { useAnyUnsaved } from './SaveScope'
 
 interface Tab {
@@ -24,8 +25,17 @@ interface Props {
 /** Underlined tabs: accent line under the active tab, a count chip that stays readable (light text on dark, dark on light). */
 export function Tabs({ tabs, active, onChange }: Props) {
   const unsaved = useAnyUnsaved() && isRks()
+  // the arrows, Home and End move along the tabs; Enter or Space opens the one with the focus (Tab still goes through them as before)
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')], at = all.indexOf(document.activeElement as HTMLButtonElement)
+    if (at < 0) return
+    const to = e.key === 'ArrowRight' ? (at + 1) % all.length : e.key === 'ArrowLeft' ? (at || all.length) - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1
+    if (to < 0) return
+    e.preventDefault()
+    all[to].focus()
+  }
   return (
-    <div role="tablist" className="flex flex-wrap gap-1 border-b border-border max-md:flex-nowrap max-md:overflow-x-auto max-md:[mask-image:linear-gradient(to_right,black_90%,transparent)]">
+    <div role="tablist" onKeyDown={move} className="flex flex-wrap gap-1 border-b border-border max-md:flex-nowrap max-md:overflow-x-auto max-md:[mask-image:linear-gradient(to_right,black_90%,transparent)]">
       {tabs.map((t) => (
         <button
           key={t.key}

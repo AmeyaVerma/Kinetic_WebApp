@@ -398,8 +398,8 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
                 <td className="px-2 py-2 text-right whitespace-nowrap">
                   {canEdit && editing === null && (
                     <>
-                      <button type="button" onClick={() => startEdit(c)} className="mr-2 text-muted hover:text-heading" title="Edit" aria-label="Edit container"><Pencil size={13} /></button>
-                      {canRemove && <button type="button" onClick={() => void remove(c.id)} className="text-muted hover:text-accent-coral" title="Remove" aria-label="Remove container"><Trash2 size={13} /></button>}
+                      <button type="button" onClick={() => startEdit(c)} className="-m-1.5 mr-0.5 p-1.5 text-muted hover:text-heading" title="Edit" aria-label="Edit container"><Pencil size={13} /></button>
+                      {canRemove && <button type="button" onClick={() => void remove(c.id)} className="-m-1.5 p-1.5 text-muted hover:text-accent-coral" title="Remove" aria-label="Remove container"><Trash2 size={13} /></button>}
                     </>
                   )}
                 </td>
