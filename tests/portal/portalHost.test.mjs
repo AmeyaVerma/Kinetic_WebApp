@@ -7,7 +7,7 @@ import {
   companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER, portalHostAllowed,
 } from '../../src/lib/portalHost.ts';
-import { withBalance, boxLine } from '../../src/pages/rks/portal/rksPortalCalc.ts';
+import { withBalance, boxLine, bookingAskText } from '../../src/pages/rks/portal/rksPortalCalc.ts';
 import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
 import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
 import { parseFiles, requestFilePath, requestFileProblem } from '../../src/lib/portalFiles.ts';
@@ -145,6 +145,11 @@ t('RKS logins only on rks.shippingdesk.in (1620)', () => {
   assert.ok(!portalHostAllowed('rks', 'www.shippingdesk.in')); assert.ok(!portalHostAllowed('rks', 'shippingdesk.in'));
   assert.ok(!portalHostAllowed('rks', 'kinetic.shippingdesk.in')); assert.ok(!portalHostAllowed('rks', 'kinetic-web-app.vercel.app'));
   assert.ok(!portalHostAllowed('rks', 'rks-evil.example.com')); assert.ok(portalHostAllowed('rks', 'localhost'));
+});
+t('booking form reads as a request, hold shows the customer line', () => {
+  const { topic, body } = bookingAskText({ want: 'Rate', direction: 'Import', pol: ' Shanghai ', pod: 'Nhava Sheva', container: "40' HC", count: '2', cargo: 'Tiles', ready: '2027-01-05', note: ' ' });
+  assert.equal(topic, 'Rate request: Shanghai to Nhava Sheva'); assert.ok(body.includes("Container: 2 x 40' HC") && body.includes('5 Jan 2027') && !body.includes('Note'));
+  assert.equal(portalStatus({ onHold: true, holdLine: 'Payment is pending' }, 'rks').note, 'Payment is pending');
 });
 t('statement running balance (1620)', () => {
   const r = withBalance(100, [

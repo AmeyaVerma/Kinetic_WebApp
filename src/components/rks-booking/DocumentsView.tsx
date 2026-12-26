@@ -316,8 +316,8 @@ function HblDraftConfirm({ draft, reviews, current, sending, canSend, onSend, on
   }
   return (
     <BkCard title="HBL draft: customer confirmation" tag={<Chip kind="outline">Version {draft.version}</Chip>}
-      action={canSend ? (!current ? <button type="button" className="bk-btn bk-btn-sm" disabled={sending} onClick={() => onSend(true)}>Send to customer portal</button>
-        : current.status === 'Waiting' ? <button type="button" className="bk-btn bk-btn-sm" disabled={sending} onClick={() => onSend(false)}>Take back from portal</button> : undefined) : undefined}>
+      action={canSend ? (!current ? <button type="button" className="bk-btn bk-btn-sm" disabled={sending} onClick={() => onSend(true)}>Send to customer</button>
+        : current.status === 'Waiting' ? <button type="button" className="bk-btn bk-btn-sm" disabled={sending} onClick={() => onSend(false)}>Take back from customer</button> : undefined) : undefined}>
       <div className="space-y-2" data-testid="hbl-confirm">
         {portal && <ReviewRow r={current} />}
         <div className="flex flex-wrap items-center justify-between gap-3">

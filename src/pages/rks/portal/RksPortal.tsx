@@ -25,6 +25,7 @@ import { RequestsPage, NotificationsPage } from '../../../components/portalShell
 import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
 import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
 import { ProfilePage } from '../../../components/portalShell/PortalProfile'
+import { AskBooking } from './AskBooking'
 import { roleCan } from '../../../lib/portalRoles'
 
 /**
@@ -78,6 +79,7 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
           <Route path="/hbl-drafts" element={<HblPage company={company} />} />
           <Route path="/documents" element={<DocumentsPage company={company} />} />
           {seesMoney && <Route path="/invoices" element={<InvoicesPage company={company} tenantId={home.tenantId} invoices={invoices} onChanged={reloadInvoices} />} />}
+          {home.companyCode === 'rks' && <Route path="/ask-booking" element={<AskBooking tenantId={home.tenantId} canWrite={roleCan(home.portalRole, 'requests')} />} />}
           <Route path="/requests" element={<RksRequests company={company} tenantId={home.tenantId} rows={rows} canWrite={roleCan(home.portalRole, 'requests')} />} />
           <Route path="/notifications" element={<RksNotifications company={company} />} />
           <Route path="/profile" element={<RksProfile company={company} tenantId={home.tenantId} />} />
@@ -169,8 +171,8 @@ function ShipmentsPage({ company, rows }: { company: RksHome['companyCode']; row
     <>
       <PageHead title="Shipments" note="Every import and export booked with us, all modes."
         actions={<div className="flex items-center gap-2">
-          {/* Features 19 Dec, section 4: a booking request goes to RKS as a request (Requests screen, no new form) */}
-          <Link to={`/requests?topic=${encodeURIComponent('Booking request')}`} className={BTN_MAIN}>Ask for a booking</Link>
+          {/* rule 13: a form at RKS; it reaches staff as a request */}
+          <Link to={company === 'rks' ? '/ask-booking' : `/requests?topic=${encodeURIComponent('Booking request')}`} className={BTN_MAIN}>Ask for a booking</Link>
           <button type="button" onClick={exportCsv} className={BTN}>Export list</button>
         </div>} />
       <TabBar value={tab} onChange={(t) => { setTab(t); setPage(0) }}
@@ -187,7 +189,7 @@ function ShipmentsPage({ company, rows }: { company: RksHome['companyCode']; row
         })}
       </div>
       <PCard pad={false}>
-        {shown.length === 0 ? <Empty>No shipments match.</Empty> : (
+        {shown.length === 0 ? <Empty>{company === 'rks' && q.trim().length >= 5 ? <OpenOld no={q.trim().toUpperCase()} /> : 'No shipments match.'}</Empty> : (
           <>
             <ShipmentTable company={company} rows={shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((x) => x.r)} />
             <Pager page={page} total={shown.length} onPage={setPage} />
@@ -276,7 +278,7 @@ function ShipmentPage({ company, tenantId, invoices, onChanged }: { company: Rks
           The HBL draft is waiting for your approval.
         </Banner>
       )}
-      {d.doIssued && import_ && <Banner tone="ok">The delivery order is ready. Your CHA can collect it from us.</Banner>}
+      {(company === 'rks' ? d.documents.some((x) => x.slot === 'DO') : d.doIssued) && import_ && <Banner tone="ok">The delivery order is ready. Your CHA can collect it from us.</Banner>}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
         {mine && <PCard title="Invoices" pad={false}><InvoiceList invoices={mine} tenantId={tenantId} companyShort={company === 'rks' ? 'RKS' : site.name} onChanged={onChanged} empty="No invoices for this shipment yet." /></PCard>}
@@ -321,7 +323,7 @@ function HblPage({ company }: { company: RksHome['companyCode'] }) {
   useTab(company, 'HBL drafts')
   return (
     <>
-      <PageHead title="HBL drafts" note="Approve the draft, or tell us what should change. Only your booking login can approve." />
+      <PageHead title="HBL drafts" note="Approve the draft, or tell us what should change. Once the HBL is issued it cannot be changed here." />
       <div className="-mt-5"><HblDraftApprovals /></div>
     </>
   )
@@ -393,6 +395,18 @@ function DocList({ docs, withBooking }: { docs: RksDoc[]; withBooking?: boolean 
 
 // R07 Invoices and payments -------------------------------------------------------------------------------------------
 type InvTab = 'due' | 'sent' | 'paid' | 'receipts'
+/** Rule 9: older closed shipments are not in the list; they open by our booking number. */
+function OpenOld({ no }: { no: string }) {
+  const [state, setState] = useState<'' | 'busy' | 'no'>('')
+  const go = useNavigate()
+  useEffect(() => setState(''), [no])
+  const open = async () => { setState('busy'); const d = await loadRksShipment(no).catch(() => null); if (d) void go(`/shipments/${encodeURIComponent(d.ref)}`); else setState('no') }
+  return <span className="inline-flex flex-col items-center gap-2">
+    <span>{state === 'no' ? `No shipment of yours has the number ${no}.` : 'Not in this list. Older closed shipments open by our booking number.'}</span>
+    {state !== 'no' && <button type="button" className={BTN} disabled={state === 'busy'} onClick={() => void open()} data-testid="open-old">{state === 'busy' ? 'Looking…' : `Find ${no}`}</button>}
+  </span>
+}
+
 function InvoicesPage({ company, tenantId, invoices, onChanged }: { company: RksHome['companyCode']; tenantId: string; invoices: RksInvoice[]; onChanged: () => void }) {
   const site = PORTAL_SITES[company]
   useTab(company, 'Invoices')
@@ -437,7 +451,9 @@ function InvoicesPage({ company, tenantId, invoices, onChanged }: { company: Rks
           <InvoiceList key={tab} invoices={shown} tenantId={tenantId} companyShort={company === 'rks' ? 'RKS' : site.name} onChanged={onChanged} withBooking empty="No invoices here." />
         </PCard>
       )}
-      <StatementCard />
+      {company === 'rks'
+        ? <p className="mt-5 text-[13px] text-text-muted">Need a statement of account? <Link to={`/requests?topic=${encodeURIComponent('Statement of account')}`} className="font-medium text-link hover:underline">Ask RKS for it</Link></p>
+        : <StatementCard />}
     </>
   )
 }

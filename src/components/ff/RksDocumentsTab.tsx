@@ -198,7 +198,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const portal = async (f: DocFile) => {
     // W3: an HBL draft goes to the customer for approval, so it uses the same send and take back as the card above (review kept, 0650)
     if (f.slot === 'HBL_DRAFT') { const r = f.visible_to_portal ? await hideHblDraftFromPortal(f.id) : await sendHblDraftToPortal(f.id); setMsg(r.message); await changed(); return }
-    const err = await setPortalVisible(f.id, !f.visible_to_portal); setMsg(err ?? (f.visible_to_portal ? 'Hidden from the portal.' : 'Now visible on the portal.')); await changed()
+    const err = await setPortalVisible(f.id, !f.visible_to_portal); setMsg(err ?? (f.visible_to_portal ? 'Taken back from the customer.' : 'Sent to the customer.')); await changed()
   }
   /** Several files dropped at once: each file waits with a guessed type until Upload all. */
   const addPending = (list: File[]) => setPending((p) => [...p, ...list.map((file) => ({ file, slot: guessSlot(file.name, rows.map((r) => r.slot.key)) }))])
@@ -428,11 +428,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       {usedForChecks && v.id === latest?.id && <span className="rounded-badge bg-ins px-1.5 py-px text-[10px] font-semibold text-in" title="The checks on this document read the newest file">Newest, used for checks</span>}
                       {v.status === 'Superseded' && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] font-semibold text-muted">SUPERSEDED</span>}
                       {v.approved_at && <span className="text-[10px] text-ok" title={`${v.approved_by_name ?? ''} ${fmtDateTime(v.approved_at)}`}>Approved</span>}
-                      {v.visible_to_portal && <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> On portal</span>}
+                      {v.visible_to_portal && <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> Sent to customer</span>}
                       <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
                       <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>
                       {v.status !== 'Superseded' && compareSource(slot.key) && <Button size="sm" variant="ghost" onClick={() => setCmp(cmp === v.id ? null : v.id)}>Compare with {compareSource(slot.key)!.label}</Button>}
-                      {canPortal && v.status !== 'Superseded' && (v.visible_to_portal || portalSlotOk(slot.key)) && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="The customer sees this file in their portal">{v.visible_to_portal ? 'Hide from portal' : 'Show on portal'}</Button>}
+                      {canPortal && v.status !== 'Superseded' && (v.visible_to_portal || portalSlotOk(slot.key)) && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="The customer sees this file in their portal">{v.visible_to_portal ? 'Take back from customer' : 'Send to customer'}</Button>}
                       {canMove(v) && moving?.id !== v.id && <Button size="sm" variant="ghost" onClick={() => setMoving({ id: v.id, to: '' })} title="It belongs under another document">Move</Button>}
                       {moving?.id === v.id && (
                         <span className="flex w-full flex-wrap items-center gap-2">

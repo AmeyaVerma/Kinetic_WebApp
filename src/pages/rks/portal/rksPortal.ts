@@ -48,6 +48,7 @@ export interface RksDoc { id: string; bookingRef?: string; slot: string; version
 
 export interface RksShipmentDetail extends Omit<RksShipmentRow, 'createdAt' | 'containerType' | 'numberOfContainers'> {
   fpodEta: string | null
+  holdLine: string | null
   lineName: string | null
   vesselName: string | null
   voyageNo: string | null
@@ -125,7 +126,7 @@ export async function loadRksShipment(ref: string): Promise<RksShipmentDetail | 
   const base = toShipment(r)
   return {
     ...base,
-    fpodEta: s(r.fpod_eta), lineName: s(r.line_name), vesselName: s(r.vessel_name), voyageNo: s(r.voyage_no), shipper: s(r.shipper), consignee: s(r.consignee),
+    fpodEta: s(r.fpod_eta), holdLine: s(r.hold_line), lineName: s(r.line_name), vesselName: s(r.vessel_name), voyageNo: s(r.voyage_no), shipper: s(r.shipper), consignee: s(r.consignee),
     notifyParty: s(r.notify_party), commodity: s(r.commodity), packages: s(r.packages), packageType: s(r.package_type),
     grossWeightKg: s(r.gross_weight_kg), freeDays: Number(r.free_days ?? 0), freeUntil: s(r.free_until),
     containers: ((r.containers ?? []) as Row[]).map((c) => ({ containerNo: String(c.container_no), sizeType: s(c.size_type), sealNo: s(c.seal_no) })),

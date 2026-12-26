@@ -360,6 +360,7 @@ select who(1); update invoices set doc_kind = 'Tax Invoice', locked_at = now(), 
 select who(2); select ok('as a Tax Invoice it needs its own copy', want(410) <> current_setting('t.path'));
 update invoices set pdf_path = 'x/hand.pdf' where id = u(401); select ok('a PDF attached by hand is left alone', want(401) is null);
 select who(11); select ok('and still opens', (select pdf_path = 'x/hand.pdf' from portal_invoice_file(u(401)))); select who(3);
+\ir rules-db.sql
 \ir ../../supabase/migrations/3471_undo.sql
 select ok('3471 undone', to_regprocedure('public.rks_portal_pdf_wanted(uuid[])') is null and not exists (select 1 from invoices where pdf_path like '%portal-invoices%') and not exists (select 1 from _functions_before where migration = 3471));
 

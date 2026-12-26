@@ -43,6 +43,8 @@ export interface PortalHblDraft {
   correction: string | null
   can_open: boolean
   can_answer: boolean
+  /** Approved already, HBL not issued yet: a correction can still be asked (SQL 3472). */
+  can_correct?: boolean
 }
 
 // Siddharth 70: plain words on screen (it waits for database update 0650; the number stays in the code, not on the page)

@@ -50,3 +50,15 @@ export function boxLine(x: RksBox): { text: string; tone: 'ok' | 'warn' | 'bad' 
   return { text: `Free until ${day(x.freeEndsOn)} · ${left} ${left === 1 ? 'day' : 'days'} left`, tone: left <= 3 ? 'warn' : 'ok' }
 }
 
+
+export interface BookingAsk { want: string; direction: string; pol: string; pod: string; container: string; count: string; cargo: string; ready: string; note: string }
+export const SHIP_TODAY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+/** The booking or rate form, written out as the request staff read. */
+export function bookingAskText(f: BookingAsk): { topic: string; body: string } {
+  const t = (v: string) => v.trim()
+  return {
+    topic: `${f.want} request: ${t(f.pol)} to ${t(f.pod)}`.slice(0, 120),
+    body: [`${f.want} request, ${f.direction.toLowerCase()}`, `Port of loading: ${t(f.pol)}`, `Port of discharge: ${t(f.pod)}`, `Container: ${f.count} x ${f.container}`,
+      `Cargo: ${t(f.cargo)}`, `Ready on: ${day(f.ready)}`, ...(t(f.note) ? [`Note: ${t(f.note)}`] : [])].join('\n'),
+  }
+}

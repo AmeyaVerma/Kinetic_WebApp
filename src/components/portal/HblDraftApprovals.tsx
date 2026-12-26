@@ -79,6 +79,7 @@ export function HblDraftApprovals({ onCount }: { onCount?: (waiting: number) => 
                 <Button size="sm" variant="ghost" onClick={() => { setOpen(d.id); setConfirm(null); setText(''); setMsg(null) }}><PencilLine size={13} /> Ask for a correction</Button>
               </>
             )}
+            {d.can_correct && open !== d.id && <Button size="sm" variant="ghost" onClick={() => { setOpen(d.id); setConfirm(null); setText(''); setMsg(null) }}><PencilLine size={13} /> Ask for a correction</Button>}
             {d.status === 'Waiting' && !d.can_answer && <span className="text-[11px] text-muted">Your login is view-only. Your company Admin or an Operations login can approve it.</span>}
           </div>
           {confirm === d.id && (
@@ -90,6 +91,7 @@ export function HblDraftApprovals({ onCount }: { onCount?: (waiting: number) => 
           )}
           {open === d.id && (
             <div className="space-y-2">
+              {d.status === 'Approved' && <p className="text-xs text-body">This takes back the approval. We send you a new draft to approve.</p>}
               <label className="block text-xs text-muted" htmlFor={`corr-${d.id}`}>What needs correcting</label>
               <textarea id={`corr-${d.id}`} className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" rows={4} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: consignee address should read …" />
               <div className="flex flex-wrap gap-2">

@@ -16,6 +16,8 @@ export interface PortalStatus {
 export interface PortalStatusInput {
   workflowStatus?: string | null
   onHold?: boolean | null
+  /** The reason in the customer's words (SQL 3472); never the internal one. */
+  holdLine?: string | null
   lcClosed?: boolean | null
   lcStage?: string | null
   doIssued?: boolean | null
@@ -30,7 +32,7 @@ const SHORT: Record<CompanyKind, string> = { rks: 'RKS', kinetic: 'Kinetic', fed
 export function portalStatus(s: PortalStatusInput, company: CompanyKind): PortalStatus {
   const wf = (s.workflowStatus ?? '').trim().toLowerCase()
   if (wf === 'cancelled') return { label: 'Cancelled', tone: 'grey' }
-  if (s.onHold || wf === 'on hold' || wf === 'hold') return { label: 'On hold', tone: 'red', note: `${SHORT[company]} will contact you` }
+  if (s.onHold || wf === 'on hold' || wf === 'hold') return { label: 'On hold', tone: 'red', note: s.holdLine || `${SHORT[company]} will contact you` }
   if (s.requested) return { label: 'Requested', tone: 'purple' }
   if (s.lcClosed || wf === 'completed' || wf === 'closed' || wf === 'returned') return { label: 'Delivered', tone: 'grey' }
   if (s.doIssued) return { label: 'DO ready', tone: 'green' }
