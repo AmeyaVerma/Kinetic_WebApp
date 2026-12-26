@@ -318,8 +318,9 @@ export function SalaryRunsTab() {
   const canBank = feed && ((user?.role === 'admin' && !previewAs) || access.can('fin.bank.view'))
 
   // only the newest read is shown: without this, changing month quickly could leave the old month's lines under the new month
-  const seq = useRef(0)
+  const seq = useRef(0), shownMonth = useRef(month)
   const load = useCallback(async () => {
+    if (month !== shownMonth.current) return // an action started in the month before reloads that month: another one is open now
     const n = ++seq.current
     if (!tenantId) return
     const r = await supabase.from('rks_salary_runs').select('id').eq('tenant_id', tenantId).eq('month', month).maybeSingle()
@@ -342,7 +343,7 @@ export function SalaryRunsTab() {
     } else { setLines([]); setLinks([]) }
   }, [month, tenantId])
   // the message is cleared here and not in load(): every action reloads, which wiped its own error before anyone could read it
-  useEffect(() => { setMsg(''); void load() }, [load])
+  useEffect(() => { shownMonth.current = month; setMsg(''); void load() }, [load, month])
 
   const refresh = async (runId: string) => {
     setMsg('')

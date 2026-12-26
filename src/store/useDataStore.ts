@@ -12,6 +12,7 @@ import { create } from 'zustand'
 import { toast } from '../components/ui/Toast'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, assertActiveCompany } from './useAuthStore'
+import { takeOffCharge } from '../components/kinetic/klTakeOffCharge'
 
 /** Company wall, second layer: the database rules already scope rows to the active company, and every list also
     asks for it by name, so a stale or shared "active company" can never put the other company's rows on screen. */
@@ -1733,6 +1734,30 @@ function stopBooking(
   return null
 }
 
+// two reads of the charges at once: the older answer must not come in over the newer one
+let chargesAsked = 0, chargesShown = 0
+
+/** Saves charge lines the store shows already and gives each its database id, so a later read knows them again. A line that was not saved is taken
+    off: it must not be put on an invoice. A read that ran meanwhile may have brought the saved line: then it stands there once, not twice. */
+async function saveCharges(bookingDbId: string, lines: ChargeLine[], label: string) {
+  const { data, error } = await supabase.from('booking_charges').insert(lines.map((c) => ({
+    booking_id: bookingDbId,
+    charge_code_id: c.chargeCodeId,
+    item_id: /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.chargeCodeId) ? c.chargeCodeId : null,
+    charge_name: c.chargeName,
+    type: c.type,
+    amount: c.amount,
+    currency: c.currency,
+    vendor_id: c.vendorId,
+  }))).select('id')
+  if (error) saveFailed(label, error)
+  const ids = new Map(lines.map((c, i) => [c.id, (data as { id: string }[] | null)?.[i]?.id]))
+  useDataStore.setState((s) => {
+    const held = new Set(s.charges.map((c) => c.id))
+    return { charges: s.charges.flatMap((c) => { if (!ids.has(c.id)) return [c]; const dbId = ids.get(c.id); return dbId && !held.has(dbId) ? [{ ...c, dbId }] : [] }) }
+  })
+}
+
 // simultaneous callers share one read of the shipments (ten effects on one page used to cause ten)
 const fetchFfShipmentsOnce: () => Promise<void> = coalesce<void>(() => useDataStore.getState().fetchFfShipmentsImpl())
 
@@ -1839,12 +1864,18 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchCharges: async () => {
+    const n = ++chargesAsked
+    // the lines below are read as saved or removed, so they must be this company's (as for the shipments)
+    await assertActiveCompany({ throttleMs: 15000 })
+    // the lines that were saved when the read began: only those can be missing from it because they were removed
+    const saved = new Set(get().charges.map((c) => c.dbId).filter(Boolean))
     // K1: the money lock. Only an Admin may read the table; everyone else reads this view (Admin all lines, Accounts sell lines, others none).
     const { data, error } = await readAll((from, to) => supabase
       .from('booking_charge_lines')
       .select('id, booking_id, charge_code_id, charge_name, type, amount, currency, vendor_id')
       .order('id').range(from, to))
-    if (error || !data) return
+    if (error || !data || n < chargesShown) return // a newer read was quicker
+    chargesShown = n
     set((s) => {
       // booking_charges is keyed by the booking's database id; the store
       // keys everything by the booking ref, so the rows are translated back.
@@ -1870,10 +1901,11 @@ export const useDataStore = create<DataState>((set, get) => ({
         })
         .filter(Boolean) as typeof s.charges
 
-      // Keep whatever is already held for bookings the fetch did not cover
-      // (seeded rows, and anything optimistically added a moment ago).
-      const covered = new Set(fetched.map((c) => c.bookingId))
-      const kept = s.charges.filter((c) => !covered.has(c.bookingId))
+      // The read holds every line this person may see. A saved line of a known booking that is not in it was removed: it goes, also when
+      // it was the last one of its booking (it used to stay, and Invoicing could put it on an invoice). Kept: a line that is not saved
+      // yet or was saved while this read ran, seeded rows, and lines of a booking the store does not know yet.
+      const there = new Set(fetched.map((c) => c.id)), known = new Set(localIdOf.values())
+      const kept = s.charges.filter((c) => !c.dbId || (!there.has(c.dbId) && (!saved.has(c.dbId) || !known.has(c.bookingId))))
       return { charges: [...fetched, ...kept] }
     })
   },
@@ -2286,10 +2318,11 @@ export const useDataStore = create<DataState>((set, get) => ({
       createdAt: now(),
       workflowStatus: 'Booked',
     }
+    const newLines = chargeLines.map((c) => ({ ...c, id: uid('ch'), bookingId: id }))
     set((s) => ({
       bookings: [booking, ...s.bookings],
       charges: applyChargesDirectly
-        ? [...chargeLines.map((c) => ({ ...c, id: uid('ch'), bookingId: id })), ...s.charges]
+        ? [...newLines, ...s.charges]
         : s.charges,
       activities: log(s.activities, id, actor, `Booking created — ${bookingRef}`),
     }))
@@ -2320,20 +2353,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       set((s) => ({
         bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId, freeDays: data.free_days ?? null, freeDaysOrigin: data.free_days_origin ?? x.freeDaysOrigin, freeDaysDest: data.free_days_dest ?? x.freeDaysDest } : x)),
       }))
-      if (applyChargesDirectly && chargeLines.length) {
-        const rows = chargeLines.map((c) => ({
-          booking_id: dbId,
-          charge_code_id: c.chargeCodeId,
-          item_id: /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.chargeCodeId) ? c.chargeCodeId : null,
-          charge_name: c.chargeName,
-          type: c.type,
-          amount: c.amount,
-          currency: c.currency,
-          vendor_id: c.vendorId,
-        }))
-        const { error: chargeErr } = await supabase.from('booking_charges').insert(rows)
-        if (chargeErr) saveFailed('createBooking: failed to persist charges', chargeErr)
-      }
+      if (applyChargesDirectly && chargeLines.length) await saveCharges(dbId, newLines, 'createBooking: failed to persist charges')
     })()
 
     return id
@@ -3134,45 +3154,21 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   addCharge: (c) => {
-    const localId = uid('ch')
-    set((s) => ({ charges: [...s.charges, { ...c, id: localId }] }))
+    const line = { ...c, id: uid('ch') }
+    set((s) => ({ charges: [...s.charges, line] }))
     const dbId = findDbId(get().bookings, c.bookingId)
-    if (dbId) {
-      ;(async () => {
-        const { data, error } = await supabase
-          .from('booking_charges')
-          .insert({
-            booking_id: dbId,
-            charge_code_id: c.chargeCodeId,
-          item_id: /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.chargeCodeId) ? c.chargeCodeId : null,
-            charge_name: c.chargeName,
-            type: c.type,
-            amount: c.amount,
-            currency: c.currency,
-            vendor_id: c.vendorId,
-          })
-          .select()
-          .single()
-        if (error || !data) {
-          saveFailed('addCharge: failed to persist', error)
-          return
-        }
-        set((s) => ({
-          charges: s.charges.map((x) => (x.id === localId ? { ...x, dbId: data.id as string } : x)),
-        }))
-      })()
-    }
+    if (dbId) void saveCharges(dbId, [line], 'addCharge: failed to persist')
   },
 
   removeCharge: async (chargeId, why) => {
     const charge = get().charges.find((c) => c.id === chargeId)
     set((s) => ({ charges: s.charges.filter((c) => c.id !== chargeId) }))
     if (!charge?.dbId) return null
-    const { error } = why !== undefined ? await supabase.rpc('hide_record', { p_kind: 'charge', p_id: charge.dbId, p_reason: why }) : await supabase.from('booking_charges').delete().eq('id', charge.dbId)
-    if (!error) return null
-    console.error('removeCharge: failed to persist', error)
+    const bad = await takeOffCharge(charge.dbId, why) // nothing deleted is said too, like on the Rates tab
+    if (!bad) return null
+    console.error('removeCharge: failed to persist', bad)
     set((s) => ({ charges: s.charges.some((c) => c.id === chargeId) ? s.charges : [...s.charges, charge] })) // it is still there
-    return error.message
+    return bad
   },
 
   requestChargeApproval: (bookingId, chargeLines, summary, actor) => {
@@ -4961,25 +4957,10 @@ export const useDataStore = create<DataState>((set, get) => ({
             ),
           }
         } else if (ap.entityType === 'booking_costing' && ap.bookingId && ap.chargePayload) {
-          const chargePayload = ap.chargePayload
-          const newCharges = chargePayload.map((c) => ({ ...c, id: uid('ch') }))
+          const newCharges = ap.chargePayload.map((c) => ({ ...c, id: uid('ch') }))
           const dbId = findDbId(s.bookings, ap.bookingId)
-          if (dbId) {
-            ;(async () => {
-              const rows = chargePayload.map((c) => ({
-                booking_id: dbId,
-                charge_code_id: c.chargeCodeId,
-          item_id: /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.chargeCodeId) ? c.chargeCodeId : null,
-                charge_name: c.chargeName,
-                type: c.type,
-                amount: c.amount,
-                currency: c.currency,
-                vendor_id: c.vendorId,
-              }))
-              const { error } = await supabase.from('booking_charges').insert(rows)
-              if (error) saveFailed('decideApproval:booking_costing failed to persist', error)
-            })()
-          }
+          // after this step, so the lines stand in the store when their ids come back
+          if (dbId) void Promise.resolve().then(() => saveCharges(dbId, newCharges, 'decideApproval:booking_costing failed to persist'))
           patch = { charges: [...s.charges, ...newCharges] }
         } else if (ap.entityType === 'booking_field_edit' && ap.bookingId && ap.fieldChange) {
           const { field, value } = ap.fieldChange
