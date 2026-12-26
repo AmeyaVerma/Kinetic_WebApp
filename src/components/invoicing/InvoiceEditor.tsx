@@ -16,7 +16,6 @@ import { Modal } from '../ui/Modal'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BillToAddForm, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from './BillToMaster'
 import { ItemSearch, type InvoiceItem } from './ItemSearch'
-import { isFreightLine } from '../../lib/freightDue'
 import { UomSelect } from './UomSelect'
 import { InvoicePayments } from './ZohoPayPicker'
 import { BookingPick, type PickedBooking } from './BookingPick'
@@ -26,7 +25,8 @@ import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { DocsMissingNote } from './DocsMissing'
 import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
-import { featureOn } from '../../lib/features'
+import { featureOn, useFeature } from '../../lib/features'
+import { BILL_NAME, isLocalBill, startType, type BillType } from '../../lib/billType'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
@@ -55,9 +55,6 @@ import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
 
-/** 25 Dec (SQL 3240): an additional local invoice is a local one with its own name */
-type BillType = 'freight' | 'local' | 'additional_local'
-const BILL_NAME: Record<BillType, string> = { freight: 'Freight invoice', local: 'Local invoice', additional_local: 'Additional local invoice' }
 export interface InvoiceRow {
   id: string
   invoice_no: string | null
@@ -167,6 +164,7 @@ export function InvoiceEditor({
   // KR3: the RKS invoicing rules (notes and discounts need no approval) also cover a Kinetic freight invoice; a Kinetic NVOCC
   // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
   const rksCo = coKind === 'rks' || isRksEd
+  const notesFree = useFeature('notes_like_rks') || rksCo // SQL 3672: on Kinetic NVOCC too a note needs a reason, not an approval
   const brandShort = BRAND[coKind].short
   const payWord = coKind !== 'fedrex' ? 'Record payment' : 'Paid' // F164, Kinetic too
 
@@ -414,11 +412,12 @@ export function InvoiceEditor({
   // Siddharth, 23 Dec (SQL 2960): Freight (one per booking) or Local (many); the invoice then stands on that Lifecycle step by itself
   const [billPick, setBillPick] = useState<BillType | null>(null)
   const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
-  const billType = billPick ?? row?.bill_type ?? (lines.some((l) => isFreightLine(l.name)) ? 'freight' : 'local')
+  const nvTypes = useFeature('nv_bill_types') && klNvocc && !!(booking?.id ?? row?.booking_id) // SQL 3673: Detention, Repair recovery, and a freight invoice for each customer
+  const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name), nvTypes)
   // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
   const lc = useLocalOnInvoice({
     on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
-    lines, setLines, local: billType !== 'freight', auto: !row && !invoiceId && !prefillLines?.length && (pickBooking ? billPick === 'local' : billType === 'local'), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
+    lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && !prefillLines?.length && (pickBooking ? billPick === 'local' : billType === 'local'), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
   })
 
   const payload = () => ({
@@ -502,7 +501,7 @@ export function InvoiceEditor({
       if (r.error) return setMsg({ ok: false, text: r.error.message })
       const approved = !!row?.note_approved_at
       const needs = docType === 'credit_note' || !isAdminUser
-      if (needs && !approved && !isAdminUser && !rksCo) { // Ameya 14 Dec: on RKS a note needs no approval (server: 0839)
+      if (needs && !approved && !isAdminUser && !notesFree) { // Ameya 14 Dec: on RKS a note needs no approval (server: 0839)
         const q = await supabase.rpc('request_note_approval', { p_id: id })
         return setMsg(q.error ? { ok: false, text: q.error.message } : { ok: true, text: 'Saved and sent to an Admin for approval. Issue it once it is approved.' })
       }
@@ -591,8 +590,8 @@ export function InvoiceEditor({
                 {NOTE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
               <input aria-label="Reason note" value={noteNote || row?.note_reason_note || ''} onChange={(e) => setNoteNote(e.target.value)} placeholder="Note (printed under the header)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" />
-              {isAdminUser && !rksCo && row?.id && !row.note_approved_at && <Button size="sm" variant="secondary" onClick={async () => { const r = await supabase.rpc('approve_note', { p_id: row.id }); if (r.error) setMsg({ ok: false, text: r.error.message }); else { const { data: inv } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (inv) setRow(inv as InvoiceRow); setMsg({ ok: true, text: 'Approved.' }) } }}>Approve</Button>}
-              {row?.note_approved_at && !rksCo && <span className="rounded-badge bg-oks px-2 py-0.5 text-[11px] font-semibold text-ok">Approved</span>}
+              {isAdminUser && !notesFree && row?.id && !row.note_approved_at && <Button size="sm" variant="secondary" onClick={async () => { const r = await supabase.rpc('approve_note', { p_id: row.id }); if (r.error) setMsg({ ok: false, text: r.error.message }); else { const { data: inv } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (inv) setRow(inv as InvoiceRow); setMsg({ ok: true, text: 'Approved.' }) } }}>Approve</Button>}
+              {row?.note_approved_at && !notesFree && <span className="rounded-badge bg-oks px-2 py-0.5 text-[11px] font-semibold text-ok">Approved</span>}
             </div>
           )}
         </div>
@@ -661,7 +660,7 @@ export function InvoiceEditor({
           void pickBooking(b).then((start) => { if (start?.length) setLines((ls) => (ls.length ? ls : start)) })
         }} /> : <div className={fieldBox}>{booking?.ref ?? ff?.ref ?? (pickBooking ? 'No booking' : '—')}</div>}</div>
         {typed && <div><span className={label}>Invoice type</span>{locked ? <div className={fieldBox}>{BILL_NAME[billType]}</div>
-          : <select value={billType} onChange={(e) => setBillPick(e.target.value as BillType)} data-testid="invoice-bill-type" title="Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many." className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice (one per booking)</option><option value="local">Local invoice</option><option value="additional_local">Additional local invoice</option></select>}</div>}
+          : <select value={billType} onChange={(e) => setBillPick(e.target.value as BillType)} data-testid="invoice-bill-type" title={nvTypes ? 'Files the invoice on that Lifecycle step. One freight invoice for each customer; local ones can be many.' : 'Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many.'} className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice ({nvTypes ? 'one for each customer' : 'one per booking'})</option><option value="local">Local invoice</option><option value="additional_local">Additional local invoice</option>{nvTypes && <><option value="detention">Detention invoice</option><option value="repair">Repair recovery invoice</option></>}</select>}</div>}
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}
@@ -862,7 +861,7 @@ export function InvoiceEditor({
         subtitle="This cannot be undone"
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>{createLabel}</Button></>}
       >
-        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : rksCo ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
+        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : notesFree ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
       <Modal
         open={sending}

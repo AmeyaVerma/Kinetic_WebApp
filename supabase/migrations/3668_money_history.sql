@@ -3,6 +3,7 @@ do $once$ begin if exists (select 1 from public._functions_before where migratio
 -- 3668 Full history on the money records that had none (D7): who, when, before and after. RKS and Kinetic only (switch: money_history); Fedrex writes no more lines than before.
 -- Read by Admins only (audit_log and record_history were already so): these records hold what we pay. What a reading job writes leaves no line: _audit_core leaves out its fields, and the
 -- tables a job fills are recorded only when a person is signed in. 3669 adds the containers, leases, empty moves and repairs.
+-- The yes for a credit note (rks_credit_note_yes) already writes its own line, so it gets no second one.
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$
 declare d text := pg_get_functiondef(p_fn::regprocedure); n int := (length(d) - length(replace(d, p_old, ''))) / length(p_old);
 begin
@@ -48,7 +49,7 @@ select pg_temp.swap(3668, 'public._audit_core(text,jsonb)', $a$    else p - 'upd
 
 do $t$ declare t text; begin
   foreach t in array array['vendor_bills', 'vendor_bill_lines', 'purchase_payments', 'bank_txn_links', 'paid_line_ok', 'soa_rebate_invoices', 'sales_purchase_docs', 'sales_purchase_links', 'agent_statement_payments',
-    'zoho_bank_matches', 'zoho_bills', 'rks_credit_note_yes', 'ff_line_paid'] loop
+    'zoho_bank_matches', 'zoho_bills', 'ff_line_paid'] loop
     execute format('drop trigger if exists %I on public.%I', t || '_history', t);
     execute format('create trigger %I after insert or update or delete on public.%I for each row execute function public.money_history_line()', t || '_history', t);
   end loop;
