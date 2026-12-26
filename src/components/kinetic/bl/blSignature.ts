@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
+import { callSignDocument } from '../../../lib/signDocument'
 import { blFrontSheetCount } from '../../../lib/pdf/templates/BlFrontSheet'
 import { blPdfBlob } from '../../../lib/pdf/blPdf'
 import { ownPortAt } from '../../../lib/klOwnPorts'
@@ -38,7 +39,7 @@ export function useBlSignatures(bookingId: string | undefined, /** read again wh
 }
 
 async function ask(body: Record<string, unknown>): Promise<{ data: Record<string, unknown> } | { error: string }> {
-  const { data, error } = await supabase.functions.invoke('sign-document', { body })
+  const { data, error } = await callSignDocument(body)
   if (!error) return { data: data as Record<string, unknown> }
   // the server says why in the answer itself; without one it was not reached
   const res = (error as { context?: unknown }).context

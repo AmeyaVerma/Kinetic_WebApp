@@ -3,9 +3,11 @@
 //   GW (gateway address), DB (the copy), FILES (its files), JWT_SECRET. Run: node tests/kinetic/bl-auto-sign/api.mjs
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { deflateSync } from 'node:zlib'
 import { PDFDocument, PDFName } from 'pdf-lib'
+import { rolldown } from 'rolldown'
 import { token } from './gateway.mjs'
 
 const { GW, DB, FILES } = process.env
@@ -147,6 +149,19 @@ const at = (who, home, open) => sql(`set session_replication_role = replica; upd
 const role = (who, company, r) => sql(`set session_replication_role = replica; insert into memberships (user_id, tenant_id, role) values ('${ID[who]}', '${COS[company]}', '${r}') on conflict (user_id, tenant_id) do update set role = excluded.role`)
 const signedIn = () => sql(`select coalesce(string_agg(t || ' ' || n, ', ' order by t), '') from (select (select portal_code from tenants where id = tenant_id) t, count(*) n from audit_log where action = 'BL_SIGNED' group by 1) x`)
 const company = async (who, body, x) => { const r = await fetch(`${GW}/functions/v1/sign-document`, { method: 'POST', headers: { ...head(who), ...(x ? { 'x-sd-company': x } : {}) }, body: JSON.stringify(body) }); return { s: r.status, d: await r.json() } }
+/** The site's own call to the function, in a tab that has this company open; the client is the real one, with the headers the site gives it. */
+const sitePage = async (who, open) => {
+  const here = import.meta.dirname, f = ['entry', 'client', 'bundle'].map((x) => `${here}/_site.${x}.mjs`), clean = () => f.forEach((x) => rmSync(x, { force: true }))
+  globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} }
+  try {
+    writeFileSync(f[1], `import { createClient } from '@supabase/supabase-js'\nimport { withCompanyHeader } from '../../../src/lib/portalHost'\nexport const supabase = createClient(${JSON.stringify(GW)}, 'anon', { auth: { persistSession: false }, global: { headers: { Authorization: ${JSON.stringify(head(who).authorization)} }, fetch: (u, i) => fetch(u, withCompanyHeader(String(u), i)) } })\nexport const AUTH_STORAGE_KEY = 'x', SHARED_SESSION = false`)
+    writeFileSync(f[0], `export { callSignDocument } from '../../../src/lib/signDocument'\nexport { setTabCompany } from '../../../src/lib/portalHost'\nexport { useAuthStore } from '../../../src/store/useAuthStore'`)
+    const b = await rolldown({ input: f[0], platform: 'node', logLevel: 'silent', transform: { define: { 'import.meta.env': '{}' } }, plugins: [{ name: 'client', resolveId: (id) => (/\/supabaseClient$/.test(id) ? f[1] : null) }] })
+    await b.write({ file: f[2], format: 'esm', codeSplitting: false })
+    const page = await import(pathToFileURL(f[2]).href); page.useAuthStore.setState({ session: { user: { id: ID[who] } }, activeCompanyId: open }); page.setTabCompany('rks') // the address of RKS
+    return { page, clean }
+  } catch (e) { clean(); throw e }
+}
 sql(`insert into bookings (tenant_id, booking_ref, module, direction) select id, 'HOMETEST' || portal_code, 'nvocc', 'Export' from tenants where id <> '${KIN}'`)
 sql(`insert into bls (tenant_id, booking_id, role, bl_type, bl_number, status, lifecycle, current_fields) select tenant_id, booking_id, 'House', 'Draft', 'KLSOHJEA00000' || n, 'Draft', 'Draft', '{}' from bls, generate_series(7, 9) n where bl_number = 'KLSOHJEA000000' and not exists (select 1 from bls x where x.bl_number = 'KLSOHJEA00000' || n)`)
 const BOOK = { kinetic: BK, rks: sql(`select id from bookings where booking_ref = 'HOMETESTrks'`), fedrex: sql(`select id from bookings where booking_ref = 'HOMETESTfedrex'`) }
@@ -162,7 +177,17 @@ for (const co of Object.keys(COS)) { at('siddharth', co === 'kinetic' ? 'rks' : 
   ok(await widths(g.d.pdf) === `${w + 1}` && await widths(u.d.pdf) === `${w} ${w + 2}` && await widths(ug.d.pdf) === `${w + 1} ${w + 3}`, `${co}, at home elsewhere: the scan copy, the surrender stamp and its scan copy are ${co}'s`) }
 { at('siddharth', 'kinetic', 'kinetic'); const a = await by('siddharth', 'rks', {}, 'rks'), b = await by('siddharth', 'kinetic', {}, 'rks'); ok(a.s === 200 && await widths(a.d.pdf) === '31' && b.s === 409, 'the address of RKS (x-sd-company) counts as the open company, whatever is saved') }
 const FF = { rks: sql(`select id from ff_shipments where tenant_id = '${RKS}' and booking_type = 'Export' limit 1`), kinetic: sql(`select id from ff_shipments where tenant_id = '${KIN}' limit 1`) }
-{ at('siddharth', 'kinetic', 'rks'); const a = await by('siddharth', 'rks', { bookingId: FF.rks }), b = await by('siddharth', 'rks', { bookingId: FF.kinetic }); ok(a.s === 200 && await widths(a.d.pdf) === '31' && b.s === 409, 'a freight shipment: by its own company too') }
+{ at('siddharth', 'kinetic', 'rks'); const own = { blNumber: 'SAMPLEHBL1' }, a = await by('siddharth', 'rks', { bookingId: FF.rks, ...own }), b = await by('siddharth', 'rks', { bookingId: FF.kinetic, ...own }); ok(a.s === 200 && await widths(a.d.pdf) === '31' && b.s === 409, 'a freight shipment: by its own company too') }
+// the number of a booking's own BL with the id of a freight shipment: the rule of that BL must not be got round
+sql(`insert into bls (tenant_id, booking_id, role, bl_type, bl_number, status, lifecycle, current_fields) select tenant_id, booking_id, 'House', 'Draft', 'KLSOHJEA000010', 'Draft', 'Draft', '{}' from bls where bl_number = 'KLSOHJEA000000' and not exists (select 1 from bls x where x.bl_number = 'KLSOHJEA000010')`)
+{ at('siddharth', 'kinetic', 'kinetic'); const n = { blNumber: 'KLSOHJEA000010' }, before = signedIn(), a = await by('siddharth', 'kinetic', n), b = await by('siddharth', 'kinetic', { ...n, bookingId: FF.kinetic }), c = await by('siddharth', 'kinetic', { blNumber: ' klsohjea000010 ', bookingId: FF.kinetic })
+  ok(a.s === 409 && /Issue the BL/.test(a.d.error), `a House BL not issued, with its own booking: ${a.d.error}`); ok([b, c].every((r) => r.s === 409 && /another booking/.test(r.d.error) && !r.d.pdf) && signedIn() === before, `and with a freight shipment: ${b.d.error}`)
+  at('siddharth', 'kinetic', 'rks'); const d = await by('siddharth', 'rks', { ...n, bookingId: FF.rks }); ok(d.s === 409 && /another booking/.test(d.d.error), 'also with a shipment of another company') }
+// two companies in two tabs: the site puts the saved company back to its own before it asks, with the page's own code
+{ const { page, clean } = await sitePage('siddharth', RKS); at('siddharth', 'kinetic', 'kinetic')
+  const body = { action: 'sign', option: 'signed', pin: '482913', pdf: PDF3, frontSheets: 2, blNumber: 'SAMPLEHBL1', bookingId: BOOK.rks }, plain = await company('siddharth', body), r = await page.callSignDocument(body); clean()
+  ok(plain.s === 409 && !r.error && await widths(r.data.pdf) === '31', 'another tab saved Kinetic: a BL of RKS on screen is signed, with the signature of RKS')
+  at('siddharth', 'kinetic', 'kinetic'); await page.callSignDocument({ action: 'set_pin', pin: '482913', currentPin: '482913' }); ok(sql(`select tenant_id from audit_log where action = 'SIGNING_PIN_SET' order by changed_at desc limit 1`) === RKS, 'and a new PIN is noted at RKS') }
 { const c = [await by('siddharth', 'rks', { bookingId: null }), await by('siddharth', 'rks', { bookingId: crypto.randomUUID() }), await by('siddharth', 'rks', { bookingId: 'x' }), await by('siddharth', 'rks', { bookingId: { id: BOOK.rks } }), await by('siddharth', 'rks', { bookingId: BOOK.kinetic, tenant: RKS, tenant_id: RKS })]; ok(c.map((r) => r.s).join(' ') === '400 409 409 409 409' && c.every((r) => !r.d.pdf), 'no booking, one that does not exist, and a company named in what is sent: refused') }
 { sql(`update company_settings set signature_path = null, stamp_path = null where tenant_id = '${RKS}'`); const r = await by('siddharth', 'rks'); ok(r.s === 409 && /No artwork uploaded/.test(r.d.error), `RKS has no artwork: refused, Kinetic's is not taken. ${r.d.error}`); sql(`update company_settings set signature_path = tenant_id || '/sig.png' where tenant_id = '${RKS}'`) }
 // Admin by membership only, and Admin only elsewhere

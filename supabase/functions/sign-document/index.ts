@@ -231,6 +231,13 @@ Deno.serve(async (req) => {
       const own = await companyOfBooking(admin, body.bookingId)
       if (!own) return fail(500, 'The booking could not be read just now. Try again.')
       if (own.tenant !== profile.tenant_id) return fail(409, 'This booking is not in the company you have open. Open its own company, then sign the BL.')
+      // A number that is a booking's own BL is never signed with a freight shipment: the rule of that BL (issued, paid) would not be asked.
+      const number = String(body.blNumber ?? '').trim()
+      if (own.freight && number) {
+        const { data: other, error } = await admin.from('bls').select('id').ilike('bl_number', number.replace(/[\\%_]/g, '\\$&')).limit(1)
+        if (error) return fail(500, 'The BL could not be read just now. Try again.')
+        if (other?.length) return fail(409, 'This BL belongs to another booking. Sign it from its own booking.')
+      }
       // 2460: bl_sign_problem is main's rule for RKS and Fedrex, and on Kinetic NVOCC also needs the BL issued and the
       // tax invoice raised and paid. Before 2460 runs the function is missing, so main's rule is asked as before.
       // A freight shipment is asked about as one: bl_sign_problem looks among the bookings only and finds nothing unpaid on it.
