@@ -14,6 +14,7 @@
 - Customer's SI and papers: checked under Portal requests. The SI form stands beside the BL only after Accept.
 - Hold: the reason comes from the fixed list, the note stays with us.
 - Old unpaid detention holds BL and DO until paid or passed by an Admin. A later one holds again.
+- Freight: a House BL or DO that the old button already showed is checked again by 3830. One that does not pass is taken back without a notice; staff send it again. The rules for invoice files, unsent Tax Invoices, step names, money notices, the login limit and "View as" are as in the RKS note.
 - Booking party changed or parties merged: papers, drafts and answers of the old customer are taken back. A first party on a booking without one keeps the mail tick.
 
 ## Order
@@ -22,18 +23,23 @@
 3. 3810, 3811, 3812, 3820, 3821, 3822, 3823, 3824. Each in one transaction, then its proof in `supabase/proofs/`. Nothing changes yet for Kinetic, but 3824 closes four old customer calls that no page of this branch uses. **3801, 3811 and 3820 change rules on the file storage: use the role that owns the storage tables.**
 4. Edge function `portal-login-create`, once, before the web app. `portal-download` does not change.
 5. The web app.
-6. 3830, last, once the web app is live: from then on a House BL needs the customer's answer or the mail tick, and only the new page has that tick. It stops if a file before it is missing.
+6. 3830, last, once the web app is live: from then on a House BL needs the customer's answer or the mail tick, and only the new page has that tick. It stops and names them if any of 3800 to 3804, 3810 to 3812 or 3820 to 3824 is missing.
+
+**Between 5 and 6** Kinetic staff keep their screens, but for these:
+- Customer's page, Portal: the "Portal logins" card is not there until 3830. No Kinetic customer login exists yet.
+- Freight, Documents tab: the buttons say "Send to customer" and "Take back from customer" instead of the old words, and the customer's answer to the HBL draft has its own card. Approving works as before. The mail tick comes with 3830.
+- Portal requests: some words and the Reject button of customer papers are new.
 
 ## Tested
-- `bash tests/kinetic/kl-portal-db.sh <local copy up to 3758>`: 3800 to 3830 in order with default settings, all proofs, second runs stop, undos in reverse give the same database back. 359 cases as every role, two cases with two people at the same moment, and the switch off. The ERP's code is still in all 69 functions we change.
-- `bash tests/portal/kl-shared-db.sh`: RKS the same 168 checks before and after 3810 to 3830, Kinetic 83. `bash tests/portal/pay-db.sh`: 173.
+- `bash tests/kinetic/kl-portal-db.sh <local copy up to 3758>`: 3800 to 3830 in order with default settings, all proofs, second runs stop, undos in reverse give the same database back. 363 cases as every role, two cases with two people at the same moment, the switch off, and 3830 stopping when a file is missing. The ERP's code is still in all 70 functions we change.
+- `bash tests/portal/kl-shared-db.sh`: RKS the same 186 checks before and after 3810 to 3830, Kinetic 85. `bash tests/portal/pay-db.sh`: 194.
 - `bash tests/portal/portal-answers-db.sh <same copy>`: no login reads a planted secret, RKS answers the same with and without the Kinetic files.
-- Types, lint, build, all 72 offline suites.
+- Types, lint, build, all 88 suites that need no copy of the database (74 without a local Postgres).
 - The ERP's suites on a copy (31 of `scripts/test-release.mjs --db`), once without and once with our files, with made-up bookings and staff. The local copy has no real rows, so 15 suites pass to the end and 16 stop or fail on missing rows, with and without our files alike. Run all of them on a copy with real rows.
-  - With the rules switched off: the same result, but for one that needs real rows and could not be run again after the ERP took over rule 21 itself: `access/open-doors-db`.
-  - With the rules on, these stop or differ because the owner's rules hold: `kl-bl-maker`, `bl-auto-sign`, `bl-ui`, `release-rule`, `whole-way` (the customer has not approved the draft), `kl-roles` and `release-rule/gaps` (old calls closed by 3824), `features` (a portal login also hears of `portal_rules`), `open-doors` (statement).
+  - With the rules switched off: the same result for all 31.
+  - With the rules on, these stop or differ because the owner's rules hold: `kl-bl-maker`, `bl-auto-sign`, `bl-ui`, `release-rule`, `whole-way` (the customer has not approved the draft), `kl-roles` and `release-rule/gaps` (old calls closed by 3824), `features` (a portal login also hears of `portal_rules`).
   - So for Release & QA: on the copy with 3830 run `psql -v ON_ERROR_STOP=1 -d <copy> -f tests/portal/rules-off.sql` first, then the ERP's command. Never on the live database.
-  - `tests/release/fedrex-db.sh`: 4,068 Fedrex answers, all the same with and without our files (rules off, made-up rows).
+  - `tests/release/fedrex-db.sh`: 4,071 Fedrex answers, all the same with and without our files (rules off, made-up rows).
 
 ## Not tested
 - The live database, storage and real rows; the edge function; a real login, password and download; "View as" on Kinetic's own address.
@@ -41,7 +47,9 @@
 - The ERP suites on real rows, see above.
 
 ## Undo
-3830_undo first (the rules are off again), then the web app of before, then 3824, 3823, 3822, 3821, 3820, 3812, 3811, 3810 (`_undo.sql`). RKS after that by its note, the ERP last. 3810_undo deletes the record of what was sent to customers. 3822_undo renames accepted customer papers to "Internal: ...", so agents still do not see them.
+**Kinetic alone: run only `3830_undo.sql`.** The rules are off again, the screens follow by themselves, and what 3830 took back shows again, unless a newer version was sent since. Keep the web app: the one of before also takes away the RKS portal. The other files change nothing for Kinetic without 3830, but 3824 keeps the four old customer calls closed.
+
+Everything, RKS too: 3830_undo, then the web app of before, then 3824, 3823, 3822, 3821, 3820, 3812, 3811, 3810 (`_undo.sql`). RKS after that by its note, the ERP last. 3810_undo deletes the record of what was sent to customers. 3822_undo renames accepted customer papers to "Internal: ...", so agents still do not see them.
 
 ## For the owner, before the first login
 - KYC: on 26 Dec no matched Kinetic customer had full KYC. No login until the papers are in.

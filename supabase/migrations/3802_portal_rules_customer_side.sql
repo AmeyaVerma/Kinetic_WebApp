@@ -6,7 +6,7 @@ insert into public._functions_before (migration, signature, body)
 select 3802, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('rks_portal_shipments', 'rks_portal_shipment', 'rks_portal_document_file', 'rks_portal_detention', 'rks_portal_statement',
    'rks_portal_decide_hbl_draft', 'rks_portal_hbl_drafts', 'tg_ff_doc_portal_guard', 'tg_portal_ff_events', 'rks_portal_invoices', 'portal_invoice_file', 'portal_new_thread', 'notify_invoice_events', 'rks_payment_report_reject', 'account_statement',
-   'tg_portal_hbl_draft_sent', 'portal_send_reminders', 'booking_close_blockers', 'unpaid_release_invoices', 'ff_missing_mandatory', 'rks_arrival_missing', 'ff_steps_for', 'party_gstin_gap', 'customer_overdue') on conflict do nothing;
+   'tg_portal_hbl_draft_sent', 'portal_send_reminders', 'booking_close_blockers', 'unpaid_release_invoices', 'ff_missing_mandatory', 'rks_arrival_missing', 'ff_steps_for', 'party_gstin_gap', 'customer_overdue', 'rks_portal_documents', 'portal_my_invoices', 'rks_portal_report_payments') on conflict do nothing;
 
 -- Rule 9: the list starts on the day the first real customer login is made; older shipments show while open. Any own booking still opens by its number.
 alter table public.tenants add column if not exists portal_since date;
@@ -83,6 +83,55 @@ create or replace function public._portal_hbl_wait(p_ff uuid) returns text langu
                        when 'Correction' then 'The customer asked for a correction. Send the corrected draft first; the HBL goes after they approve it.' end
     from (select r.status from public.ff_hbl_draft_reviews r join public.ff_doc_files d on d.id = r.doc_file_id where r.ff_shipment_id = p_ff and r.status <> 'Withdrawn' and (r.status = 'Correction' or d.deleted_at is null) order by r.sent_at desc, r.version desc limit 1) x $$;
 
+-- Rule 19, the invoice as a file on the Documents tab: only once every invoice of that kind on the booking is approved, and there is one. Null when it can go. Asked again each time the customer opens it.
+create or replace function public._portal_paper_wait(p_ff uuid, p_slot text) returns text language sql stable security definer set search_path to 'public' as $$
+  select case when p_slot is null or p_slot not in ('CUST_FREIGHT_INV', 'CUST_LOCAL_INV') then null
+              when x.waits then 'The ' || k.kind || ' invoice on this booking is not approved yet. It goes to the customer after that.'
+              when not x.ready then 'There is no approved ' || k.kind || ' invoice on this booking, so its file does not go to the customer.' end
+    from (select case p_slot when 'CUST_LOCAL_INV' then 'local' else 'freight' end kind) k
+   cross join lateral (select coalesce(bool_or(public._portal_invoice_unapproved(i.id)), false) waits, coalesce(bool_or(i.doc_kind = 'Proforma' or coalesce(i.status, '') <> 'Draft'), false) ready from public.invoices i
+      where p_slot in ('CUST_FREIGHT_INV', 'CUST_LOCAL_INV') and i.ff_shipment_id = p_ff and i.type = 'AR' and i.doc_kind in ('Proforma', 'Tax Invoice') and i.deleted_at is null and i.cancelled_at is null
+        and coalesce(i.status, '') not in ('Cancelled', 'Void')
+        and (k.kind = any (public._rks_invoice_kinds(i.id)) or k.kind = 'local' and public._rks_invoice_kinds(i.id) && array['detention', 'repair'])) x $$; -- those two have no slot of their own: they count as local
+create or replace function public._portal_paper_ok(p_tenant uuid, p_ff uuid, p_slot text) returns boolean language sql stable security definer set search_path to 'public' as $$
+  select not public.is_rks_tenant(p_tenant) or public._portal_paper_wait(p_ff, p_slot) is null $$;
+
+-- Where the shipment is, in the five words the portal pages show (src/lib/portalStatus.ts). Our own step names stay with us.
+create or replace function public._portal_stage(p_stage text) returns text language sql immutable set search_path to 'public' as $$
+  select case when p_stage ~* 'deliver' then 'Delivered' when p_stage ~* '(arriv|discharg|\mpod\M)' then 'Arrived' when p_stage ~* '(sail|on board|transit|depart|flown|on water)' then 'Sailed'
+              when p_stage ~* '(gate|cfs|received|stuff|handed over)' then 'Gated in' when p_stage is not null then 'Booked' end $$;
+
+-- An HBL or DO shown with the old button before these rules never met the payment and approval checks. Those that do not pass now are taken back, and staff send them again; the undo puts them back.
+-- 3802 does it for RKS, 3830 for Kinetic freight. A file sent again leaves the list.
+create table if not exists public.portal_docs_taken_back (doc_file_id uuid primary key, migration int not null, slot text not null, party_id uuid, at timestamptz not null default now());
+alter table public.portal_docs_taken_back enable row level security;
+revoke all on public.portal_docs_taken_back from public, anon, authenticated;
+comment on table public.portal_docs_taken_back is 'HBL and DO files that were visible to customers before the portal rules and did not pass them. Taken back by 3802 (RKS) and 3830 (Kinetic); their undo files put them back.';
+create or replace function public._portal_take_back_old(p_mig int, p_tenant uuid) returns int language plpgsql security definer set search_path to 'public' as $$
+declare n int;
+begin
+  with old as (
+    insert into public.portal_docs_taken_back (doc_file_id, migration, slot, party_id)
+    select d.id, p_mig, d.slot, coalesce(f.booking_party_id, public.try_uuid(f.customer_id::text)) from public.ff_doc_files d join public.ff_shipments f on f.id = d.ff_shipment_id
+     where d.tenant_id = p_tenant and d.visible_to_portal and d.slot in ('HBL', 'DO') and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded' and (case d.slot when 'DO' then public._portal_do_wait(d.ff_shipment_id) else public._portal_hbl_wait(d.ff_shipment_id) end) is not null
+    on conflict (doc_file_id) do nothing returning doc_file_id)
+  update public.ff_doc_files d set visible_to_portal = false from old where d.id = old.doc_file_id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+-- for the undo files, once the checks are off again: only a file that is still there, under the same document, for the same customer
+create or replace function public._portal_put_back_old(p_mig int) returns int language plpgsql security definer set search_path to 'public' as $$
+declare n int;
+begin
+  update public.ff_doc_files d set visible_to_portal = true from public.portal_docs_taken_back b, public.ff_shipments f
+   where b.migration = p_mig and d.id = b.doc_file_id and f.id = d.ff_shipment_id and not d.visible_to_portal and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded' and d.slot = b.slot
+     and coalesce(f.booking_party_id, public.try_uuid(f.customer_id::text)) is not distinct from b.party_id
+     and not exists (select 1 from public.ff_doc_files n where n.ff_shipment_id = d.ff_shipment_id and n.slot = d.slot and n.version > d.version and n.visible_to_portal and n.deleted_at is null and coalesce(n.status, '') <> 'Superseded'); -- a newer one was sent since
+  get diagnostics n = row_count;
+  delete from public.portal_docs_taken_back where migration = p_mig;
+  return n;
+end $$;
+
 -- Rule 8: another booking party on a booking is another customer. What the first one was sent, wrote or approved is taken back: staff send it again to the new one.
 create or replace function public.tg_portal_party_changed() returns trigger language plpgsql security definer set search_path to 'public' as $$
 declare v_me text := coalesce((select coalesce(nullif(btrim(p.name), ''), p.email) from public.profiles p where p.id = auth.uid()), 'Staff'); v_was text := coalesce(current_setting('app.booking_close', true), '');
@@ -106,6 +155,7 @@ create trigger zz_portal_party_changed after update on public.ff_shipments for e
 create or replace function public.tg_portal_doc_sent() returns trigger language plpgsql security definer set search_path to 'public' as $$
 declare s record; v text;
 begin
+  if new.visible_to_portal then delete from public.portal_docs_taken_back where doc_file_id = new.id; end if; -- sent again
   if not new.visible_to_portal or (tg_op = 'UPDATE' and old.visible_to_portal) or new.slot not in ('HBL', 'CAN', 'DO') or new.deleted_at is not null or not public.is_rks_tenant(new.tenant_id) then return null; end if;
   select f.ref, f.is_test, coalesce(f.booking_party_id, public.try_uuid(f.customer_id::text)) party into s from public.ff_shipments f where f.id = new.ff_shipment_id;
   if s.party is null or coalesce(s.is_test, false) then return null; end if;
@@ -150,7 +200,7 @@ language sql stable security definer set search_path to 'public' as $$
   select d.tenant_id, d.storage_path, d.file_name from public.ff_doc_files d join public.ff_shipments s on s.id = d.ff_shipment_id
    where d.id = p_file and public.rks_portal_party() is not null and d.tenant_id = public.auth_tenant_id() and public.rks_portal_owns_ff(d.ff_shipment_id) and not s.is_consol_parent
      and (not coalesce(s.is_test, false) or public.rks_portal_is_test_login())
-     and d.visible_to_portal and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded' and public._rks_portal_slot_mine(d.slot) $$;
+     and d.visible_to_portal and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded' and public._portal_paper_ok(d.tenant_id, d.ff_shipment_id, d.slot) and public._rks_portal_slot_mine(d.slot) $$;
 
 -- Changes inside existing functions; each stops the whole update if its line is not there exactly once.
 do $x$
@@ -161,6 +211,11 @@ begin
     ('rks_portal_shipments', $a$     and not f.is_consol_parent$a$, $b$     and not f.is_consol_parent
      and (not public.is_rks_tenant(f.tenant_id) or (coalesce(f.hold_reason, '') not like 'Number free to reuse%' -- 3802
           and (not (coalesce(f.lc_closed, false) or f.closed_at is not null) or (f.created_at at time zone 'Asia/Kolkata')::date >= (select t.portal_since from public.tenants t where t.id = f.tenant_id))))$b$),
+    ('rks_portal_shipments', $a$f.workflow_status, f.lc_stage,$a$, $b$f.workflow_status, case when public.is_rks_tenant(f.tenant_id) then public._portal_stage(f.lc_stage) else f.lc_stage end,$b$),
+    ('rks_portal_shipment', $a$'lc_stage', f.lc_stage,$a$, $b$'lc_stage', case when public.is_rks_tenant(f.tenant_id) then public._portal_stage(f.lc_stage) else f.lc_stage end,$b$),
+    -- rule 19: the invoice as a file
+    ('rks_portal_shipment', $a$public._rks_portal_slot_mine(d.slot)$a$, $b$public._portal_paper_ok(d.tenant_id, d.ff_shipment_id, d.slot) and public._rks_portal_slot_mine(d.slot)$b$),
+    ('rks_portal_documents', $a$public._rks_portal_slot_mine(d.slot)$a$, $b$public._portal_paper_ok(d.tenant_id, d.ff_shipment_id, d.slot) /* 3802 */ and public._rks_portal_slot_mine(d.slot)$b$),
     ('rks_portal_shipment', $a$'on_hold', f.on_hold,$a$, $b$'on_hold', f.on_hold, 'hold_line', case when f.on_hold and public.is_rks_tenant(f.tenant_id) then public._portal_hold_line(f.hold_reason) end, -- 3802
    $b$),
     ('rks_portal_shipment', $a$r.ff_shipment_id = f.id and r.status = 'Waiting')$a$, $b$r.ff_shipment_id = f.id and r.status = 'Waiting' and public._portal_draft_open(r.doc_file_id, r.withdrawn_at)) and not (public.is_rks_tenant(f.tenant_id) and public._portal_hbl_issued(f.id))$b$),
@@ -170,6 +225,8 @@ begin
     ('notify_invoice_events', $a$old.paid_at is null and new.published_to_portal then$a$, $b$old.paid_at is null and (new.published_to_portal or public._portal_proforma_kept(new.id)) then /* 3802 */$b$),
     ('notify_invoice_events', $a$'Payment received for invoice ' || coalesce(new.zoho_invoice_id, new.invoice_no)$a$, $b$'Payment received for invoice ' || case when new.published_to_portal then coalesce(new.zoho_invoice_id, new.invoice_no) else coalesce(new.proforma_no, new.invoice_no) end$b$),
     ('notify_invoice_events', $a$your payment for invoice ' || coalesce(new.zoho_invoice_id, new.invoice_no)$a$, $b$your payment for invoice ' || case when new.published_to_portal then coalesce(new.zoho_invoice_id, new.invoice_no) else coalesce(new.proforma_no, new.invoice_no) end$b$),
+    -- only the logins that see invoices hear about them
+    ('notify_invoice_events', $a$pa.tenant_id = new.tenant_id$a$, $b$pa.tenant_id = new.tenant_id and (not public.is_rks_tenant(new.tenant_id) or coalesce(pa.portal_role, 'Admin') in ('Admin', 'Accounts'))$b$),
     ('rks_payment_report_reject', $a$i.party_id is not null and i.published_to_portal then$a$, $b$i.party_id is not null and (i.published_to_portal or public._portal_proforma_kept(i.id)) then$b$),
     ('rks_payment_report_reject', $a$payment for ' || coalesce(i.zoho_invoice_number, i.invoice_no)$a$, $b$payment for ' || case when i.published_to_portal then coalesce(i.zoho_invoice_number, i.invoice_no) else coalesce(i.proforma_no, i.invoice_no) end$b$),
     -- rule 21, the older statement call too
@@ -185,12 +242,13 @@ begin
   elsif r.status <> 'Waiting' then$b$),
     ('rks_portal_decide_hbl_draft', $a$correction = case when p_approve then null else v_note end$a$, $b$correction = case when p_approve then null else v_note end, decided_via = 'Portal', recorded_by_name = null$b$),
     -- rule 18: a DO goes to the customer once released: everything paid, or an Admin released it with a reason
-    ('tg_ff_doc_portal_guard', $a$  return new;$a$, $b$  if new.visible_to_portal and new.slot = 'DO' and (tg_op = 'INSERT' or not coalesce(old.visible_to_portal, false)) and public.is_rks_tenant(new.tenant_id)
+    ('tg_ff_doc_portal_guard', $a$  return new;$a$, $b$  if new.visible_to_portal and new.slot = 'DO' and (tg_op = 'INSERT' or not coalesce(old.visible_to_portal, false) or old.slot is distinct from new.slot) and public.is_rks_tenant(new.tenant_id)
      and public._portal_do_wait(new.ff_shipment_id) is not null then -- 3802
     raise exception '% The DO goes to the customer after payment, or once an Admin releases it with a reason.', public._portal_do_wait(new.ff_shipment_id) using errcode = 'restrict_violation';
   end if;
-  if new.visible_to_portal and new.slot = 'HBL' and (tg_op = 'INSERT' or not coalesce(old.visible_to_portal, false)) and public.is_rks_tenant(new.tenant_id) and public._portal_hbl_wait(new.ff_shipment_id) is not null then
+  if new.visible_to_portal and new.slot = 'HBL' and (tg_op = 'INSERT' or not coalesce(old.visible_to_portal, false) or old.slot is distinct from new.slot) and public.is_rks_tenant(new.tenant_id) and public._portal_hbl_wait(new.ff_shipment_id) is not null then
     raise exception '%', public._portal_hbl_wait(new.ff_shipment_id) using errcode = 'restrict_violation'; end if;
+  if new.visible_to_portal and not public._portal_paper_ok(new.tenant_id, new.ff_shipment_id, new.slot) then raise exception '%', public._portal_paper_wait(new.ff_shipment_id, new.slot) using errcode = 'restrict_violation'; end if; -- rule 19
   return new;$b$),
     -- the drafts page has the buttons, the documents page has not
     ('tg_portal_hbl_draft_sent', $a$    '/documents');$a$, $b$    '/hbl-drafts');$b$),
@@ -206,7 +264,13 @@ begin
     ('rks_portal_invoices', $a$    left join public.ff_shipments s on s.id = i.ff_shipment_id$a$, $b$    left join public.ff_shipments s on s.id = i.ff_shipment_id
    cross join lateral (select not i.published_to_portal and public._portal_proforma_kept(i.id) kept) k$b$),
     ('rks_portal_invoices', $a$     and i.published_to_portal$a$, $b$     and (i.published_to_portal or k.kept)$b$),
-    ('portal_invoice_file', $a$public._portal_pdf_current(i.id, i.pdf_path), i.receipt_path$a$, $b$case when i.published_to_portal then public._portal_pdf_current(i.id, i.pdf_path) end, i.receipt_path$b$),
+    ('portal_invoice_file', $a$public._portal_pdf_current(i.id, i.pdf_path), i.receipt_path, i.receipt_name,$a$, $b$case when i.published_to_portal then public._portal_pdf_current(i.id, i.pdf_path) end, case when i.published_to_portal then i.receipt_path end, case when i.published_to_portal then i.receipt_name end,$b$),
+    ('portal_invoice_file', $a$coalesce(i.zoho_invoice_id, i.invoice_no),$a$, $b$case when i.published_to_portal then coalesce(i.zoho_invoice_id, i.invoice_no) else coalesce(i.proforma_no, i.invoice_no) end,$b$),
+    -- the older list too: a Tax Invoice that is not sent yet is still the proforma they know, and a receipt names the Tax Invoice
+    ('portal_my_invoices', $a$coalesce(i.zoho_invoice_number, i.invoice_no),$a$, $b$case when i.published_to_portal then coalesce(i.zoho_invoice_number, i.invoice_no) else coalesce(i.proforma_no, i.invoice_no) end,$b$),
+    ('portal_my_invoices', $a$i.status, i.doc_kind,$a$, $b$i.status, case when i.published_to_portal or not public._portal_proforma_kept(i.id) then i.doc_kind else 'Proforma' end,$b$),
+    ('portal_my_invoices', $a$i.pdf_path is not null,$a$, $b$coalesce(i.published_to_portal, false) and public._portal_pdf_current(i.id, i.pdf_path) is not null,$b$),
+    ('portal_my_invoices', $a$i.receipt_path is not null$a$, $b$coalesce(i.published_to_portal, false) and i.receipt_path is not null /* 3802 */$b$),
     ('portal_new_thread', $a$      select x.id into v_ship from public.rks_portal_shipments() x where x.ref = btrim(p_ref);$a$, $b$      v_ship := public.try_uuid(public.rks_portal_shipment(btrim(p_ref)) ->> 'id'); /* 3802: older closed ones too */$b$)
   ) v(fn, a, b) loop
     select count(*), max(pg_get_functiondef(p.oid)) into n, d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = c.fn;
@@ -216,6 +280,12 @@ begin
   perform set_config('check_function_bodies', 'on', true);
   execute pg_get_functiondef('public.rks_portal_invoices()'::regprocedure); -- the finished one must be valid
   perform set_config('check_function_bodies', chk, true);
+end $x$;
+
+-- the refusals of a payment report name the invoice as the customer knows it
+do $x$ declare d text := pg_get_functiondef('public.rks_portal_report_payments(jsonb,date,text,text)'::regprocedure); a constant text := 'coalesce(i.zoho_invoice_number, i.invoice_no)'; begin
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 4 then raise exception '3802: rks_portal_report_payments is not as expected'; end if;
+  execute replace(d, a, 'case when i.published_to_portal then coalesce(i.zoho_invoice_number, i.invoice_no) else coalesce(i.proforma_no, i.invoice_no) end');
 end $x$;
 
 -- Rules 12 and 19: why a document waits. Our own words name invoices, also proformas nobody approved, and any login could ask about any booking. A portal login hears only that it waits; staff get the same answer as before.
@@ -274,6 +344,7 @@ begin
 end $x$;
 revoke all on function public.rks_portal_shipments() from public, anon;
 grant execute on function public.rks_portal_shipments() to authenticated, service_role;
-revoke all on function public._portal_hold_line(text), public._portal_no_statement(uuid), public._portal_draft_open(uuid, timestamptz), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_released(uuid), public._portal_hbl_wait(uuid), public.tg_portal_party_changed(), public._portal_do_sent(uuid), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent() from public, anon, authenticated;
+revoke all on function public._portal_hold_line(text), public._portal_no_statement(uuid), public._portal_draft_open(uuid, timestamptz), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_released(uuid), public._portal_hbl_wait(uuid), public.tg_portal_party_changed(), public._portal_do_sent(uuid), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent(), public._portal_paper_wait(uuid, text), public._portal_paper_ok(uuid, uuid, text), public._portal_stage(text), public._portal_take_back_old(int, uuid), public._portal_put_back_old(int) from public, anon, authenticated;
+select public._portal_take_back_old(3802, t.id) from public.tenants t where public.is_rks_tenant(t.id);
 insert into public._functions_before (migration, signature, body) values (3802, '(done)', 'select 1');
 notify pgrst, 'reload schema';

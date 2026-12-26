@@ -7,13 +7,14 @@ import {
   companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER, portalHostAllowed,
 } from '../../src/lib/portalHost.ts';
+import { readFileSync } from 'node:fs';
 import { viewHeader, viewBlocks } from '../../src/lib/portalView.ts';
 import { withBalance, boxLine, bookingAskText } from '../../src/pages/rks/portal/rksPortalCalc.ts';
 import { toSheetRow, sheetSections, sheetStatusText, sheetPayment, vesselLine } from '../../src/pages/rks/portal/sheetRows.ts';
 import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
 import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
 import { parseFiles, requestFilePath, requestFileProblem } from '../../src/lib/portalFiles.ts';
-import { isAgentLoginPath } from '../../src/lib/portalHost.ts';
+import { isAgentLoginPath, pageWithoutHome } from '../../src/lib/portalHost.ts';
 import { parseProfile, kycFilePath, expiryState } from '../../src/lib/portalProfile.ts';
 
 let n = 0;
@@ -196,5 +197,31 @@ t('customer sheet: sections, status words, payment word', () => {
   assert.equal(sheetPayment('A', [inv('Tax Invoice', '2026-12-01'), inv('Credit Note', null)]), 'Paid');
   assert.equal(sheetPayment('A', [inv('Tax Invoice', '2026-12-01'), inv('Proforma', null)]), 'Pending');
   assert.equal(vesselLine({ vessel: 'DEMO STAR', voyage: '044W' }), 'DEMO STAR 044W');
+});
+t('no home: a customer of RKS or Kinetic never gets the old page with the statement', () => {
+  for (const failed of [true, false]) for (const at of [null, 'rks', 'kinetic', 'fedrex']) {
+    const said = failed ? 'retry' : 'closed';
+    assert.equal(pageWithoutHome(failed, 'customer', null, at), said);
+    assert.equal(pageWithoutHome(failed, null, 'customer', at), said);
+    assert.equal(pageWithoutHome(failed, 'agent', 'customer', at), said);
+    assert.equal(pageWithoutHome(failed, 'unavailable', null, at), 'retry');
+    assert.equal(pageWithoutHome(failed, null, 'unavailable', at), 'retry');
+  }
+  assert.equal(pageWithoutHome(false, null, null, 'rks'), 'closed'); // every login closed, still signed in
+  assert.equal(pageWithoutHome(true, null, null, 'kinetic'), 'retry');
+});
+t('no home: Fedrex and agents keep the page they have', () => {
+  for (const failed of [true, false]) {
+    assert.equal(pageWithoutHome(failed, null, null, 'fedrex'), 'old');
+    assert.equal(pageWithoutHome(failed, null, null, null), 'old');
+    assert.equal(pageWithoutHome(failed, null, 'agent', null), 'old');
+  }
+});
+t('the pages ask that rule: a failed home call is not read as "no home", and nothing else opens the old page', () => {
+  const page = readFileSync(new URL('../../src/pages/ExternalPortal.tsx', import.meta.url), 'utf8');
+  const lib = readFileSync(new URL('../../src/pages/rks/portal/rksPortal.ts', import.meta.url), 'utf8');
+  assert.equal(page.split('<LegacyPortal').length, 2);
+  assert.ok(page.includes("if (page === 'retry') setFailed(true)") && page.includes("else if (page === 'closed') setClosed(true)"));
+  assert.ok(/rpc\('rks_portal_home'\)\s*\n\s*if \(error\) throw/.test(lib));
 });
 console.log(`portal host: ${n} groups passed`);

@@ -72,7 +72,12 @@ create table public._stubs as select pg_get_functiondef(p.oid) d from pg_proc p 
 select ok('nine stubs', (select count(*) = 9 from _stubs));
 
 \i :here/kl-shared-fill.sql
+-- Kinetic freight files shown with the old button: a HBL whose draft waits, and one without a draft
+insert into ff_shipments (id, tenant_id, ref, booking_party_id) values (u(1390), u(1100), 'KBEFORE', u(1209)), (u(1391), u(1100), 'KBEFORE2', u(1209));
+insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, visible_to_portal) values (u(1590), u(1100), u(1390), 'HBL', 1, true), (u(1591), u(1100), u(1391), 'HBL', 1, true), (u(1592), u(1100), u(1390), 'HBL_DRAFT', 1, false);
+insert into ff_hbl_draft_reviews (tenant_id, ff_shipment_id, doc_file_id, version) values (u(1100), u(1390), u(1592), 1);
 \i :mig/3830_portal_rules_on.sql
+select ok('16: the one that waits is taken back by 3830, the other stays', (select not visible_to_portal from ff_doc_files where id = u(1590)) and (select visible_to_portal from ff_doc_files where id = u(1591)));
 \i :mig/../proofs/3830_proof.sql
 select ok('RKS: every answer is the same after 3830', rks_answers() = a) from _before;
 select who(1, 1200); select ok('Fedrex: off', not _portal_rules_on(u(1200)));
@@ -177,6 +182,7 @@ select who(1001, 1100); select ok('26: one press closes all', portal_staff_login
 
 -- ---------- every undo, in reverse
 \i :mig/3830_undo.sql
+select ok('and it shows again after the undo', (select visible_to_portal from ff_doc_files where id = u(1590)) and not exists (select 1 from portal_docs_taken_back)); delete from _functions_before where migration between 3820 and 3824;
 select ok('3830 undone', not _portal_rules_on(u(1100)) and _portal_rules_on(u(100)));
 do $$ declare r record; begin for r in select d from _stubs loop execute r.d; end loop; end $$; drop function _t_kl_mine(); -- as 3821_undo and its like do
 \i :mig/3812_undo.sql

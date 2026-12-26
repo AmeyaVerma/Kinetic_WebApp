@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
+import { useFeature } from '../../lib/features'
 import { approveFile, listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, tickHblDraftMail, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
 import { COMPARE_FIELDS, compareValueOf, readCompare, sameValue, teachCompare, type CompareField, type CompareValues } from '../../lib/docCompare'
@@ -298,6 +299,7 @@ function HblDraftConfirm({ draft, reviews, current, sending, canSend, onSend, on
 }) {
   const access = useAccess()
   const canApprove = access.can('rb.documents.approve_file.use')
+  const rules = useFeature('portal_rules') // Kinetic before SQL 3830: we approve without the customer, and there is no mail tick, as before
   const [all, setAll] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -322,7 +324,7 @@ function HblDraftConfirm({ draft, reviews, current, sending, canSend, onSend, on
       <div className="space-y-2" data-testid="hbl-confirm">
         {portal && <ReviewRow r={current} />}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {current?.status === 'Correction' ? <span className="bk-muted text-[13px]">Upload the corrected draft. The customer confirms that one.</span> : portal && yes ? <span /> : (
+          {current?.status === 'Correction' ? <span className="bk-muted text-[13px]">Upload the corrected draft. The customer confirms that one.</span> : (portal && yes) || !rules ? <span /> : (
             <label className="inline-flex items-center gap-2 text-[13px]">
               <input type="checkbox" className="h-4 w-4" checked={tick ?? onMail} disabled={busy || !canSend} onChange={(e) => { const on = e.target.checked; setTick(on); void run(() => tickHblDraftMail(draft.id, on)) }} />
               Customer confirmed on mail
@@ -332,7 +334,7 @@ function HblDraftConfirm({ draft, reviews, current, sending, canSend, onSend, on
           {draft.approved_at
             ? <span className="inline-flex flex-wrap items-center gap-2 text-[13px]"><Chip kind="delivered">Approved by us</Chip><span className="bk-muted">{draft.approved_by_name || 'staff'}, {bkDateTime(draft.approved_at)}</span>
                 {canApprove && <button type="button" className="bk-caption underline" disabled={busy} onClick={() => void run(() => approveFile(draft.id, false))}>Undo</button>}</span>
-            : canApprove && <button type="button" className={`bk-btn bk-btn-sm ${yes ? 'bk-btn-primary' : ''}`} disabled={busy || !yes} title={yes ? undefined : 'The customer confirms first'} onClick={() => void run(() => approveFile(draft.id, true))}>Approve HBL draft</button>}
+            : canApprove && <button type="button" className={`bk-btn bk-btn-sm ${yes ? 'bk-btn-primary' : ''}`} disabled={busy || (rules && !yes)} title={yes || !rules ? undefined : 'The customer confirms first'} onClick={() => void run(() => approveFile(draft.id, true))}>Approve HBL draft</button>}
         </div>
         {err && <p className="bk-note bk-note-warn" role="alert">{err}</p>}
         {earlier.length > 0 && <button type="button" className="bk-caption underline" onClick={() => setAll((v) => !v)}>{all ? 'Hide earlier answers' : `Earlier answers (${earlier.length})`}</button>}

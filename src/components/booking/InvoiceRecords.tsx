@@ -67,6 +67,7 @@ type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
 import { useCompanyKind, useFfKind, useTicksOn } from '../../lib/company'
 import { useAccess } from '../../lib/access'
+import { useFeature } from '../../lib/features'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { money as fmtMoney } from '../../lib/invoiceCalc'
@@ -88,6 +89,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, oldOnly =
   const rks = useFfKind() === 'rks' && ff // KP4: an NVOCC booking's invoices keep Kinetic's own rules
   // F1 (SQL 3520): Kinetic too, NVOCC included. Paid comes from a recorded payment; "Mark as paid" by request is closed there
   const kind = useCompanyKind()
+  const rules = useFeature('portal_rules') // freight: from SQL 3830 the portal asks for these too, so we no longer call them paid
   const receipts = kind !== 'fedrex'
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
@@ -258,7 +260,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, oldOnly =
                         <Badge tone={INVOICE_TONE.Paid} label={`Paid · ${r.paid_method ?? ''}`} />
                       ) : waiting ? (
                         <Badge tone={INVOICE_TONE['Payment awaiting approval']} label="Payment awaiting approval" />
-                      ) : kind === 'kinetic' && !ff && !r.made_in_erp ? (
+                      ) : kind === 'kinetic' && !(ff && rules) && !r.made_in_erp ? (
                         <Badge tone="neutral" label="Old invoice, counts as paid" />
                       ) : (
                         <Badge tone={INVOICE_TONE.Unpaid} label="Unpaid" />

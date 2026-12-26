@@ -3,5 +3,6 @@ set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; 
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3830 and signature <> '(done)' loop execute r.body; end loop;
 end $u$;
+select public._portal_put_back_old(3830); -- the old HBL and DO files that 3830 took back show again; nobody is told
 delete from public._functions_before where migration = 3830;
 notify pgrst, 'reload schema';

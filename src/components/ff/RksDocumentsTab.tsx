@@ -11,7 +11,7 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
 import { fmtDateTime } from '../../lib/dates'
-import { SLOTS, portalSlotOk, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
+import { SLOTS, portalSlotOk, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, papersHeld, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
@@ -137,6 +137,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   // RKS motion 40: a file that arrives after the first load (an upload, a new version) pops in; nothing pops on first load
   const knownFiles = useRef<Set<string> | null>(null)
   const [freshFiles, setFreshFiles] = useState<Set<string>>(() => new Set())
+  const [held, setHeld] = useState<Record<string, string>>({})
   const load = useCallback(async () => {
     if (!shipment.dbId) return
     const got = await listFiles(shipment.dbId)
@@ -144,6 +145,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     knownFiles.current = new Set(got.map((x) => x.id))
     setFreshFiles(before && motionOn() ? new Set(got.filter((x) => !before.has(x.id)).map((x) => x.id)) : new Set())
     setFiles(got)
+    setHeld(got.some((x) => x.visible_to_portal && (x.slot === 'CUST_FREIGHT_INV' || x.slot === 'CUST_LOCAL_INV')) ? await papersHeld(shipment.dbId) : {})
     setDrafts(await listDraftKinds(shipment.dbId))
   }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
@@ -433,7 +435,9 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       {usedForChecks && v.id === latest?.id && <span className="rounded-badge bg-ins px-1.5 py-px text-[10px] font-semibold text-in" title="The checks on this document read the newest file">Newest, used for checks</span>}
                       {v.status === 'Superseded' && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] font-semibold text-muted">SUPERSEDED</span>}
                       {v.approved_at && <span className="text-[10px] text-ok" title={`${v.approved_by_name ?? ''} ${fmtDateTime(v.approved_at)}`}>Approved</span>}
-                      {v.visible_to_portal && <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> Sent to customer</span>}
+                      {v.visible_to_portal && (held[slot.key]
+                        ? <span className="inline-flex items-center gap-0.5 text-[11px] text-wa"><Globe2 size={10} className="shrink-0" /> Sent, but the customer does not see it now. {held[slot.key]}</span>
+                        : <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> Sent to customer</span>)}
                       <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
                       <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>
                       {v.status !== 'Superseded' && compareSource(slot.key) && <Button size="sm" variant="ghost" onClick={() => setCmp(cmp === v.id ? null : v.id)}>Compare with {compareSource(slot.key)!.label}</Button>}

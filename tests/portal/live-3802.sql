@@ -255,3 +255,33 @@ language sql stable security definer set search_path to 'public' as $function$
 $function$;
 -- why a document waits: a stand-in, as the real one reads the Lifecycle (tested on the real one in rks-on-erp-db.sql)
 create or replace function public.release_blocked_reason(p_booking uuid, p_ff uuid) returns text language sql stable security definer set search_path to 'public' as $$ select 'Payment is pending on an invoice'::text /* the real one asks public.unpaid_release_invoices(p_booking, null) and public.unpaid_release_invoices(p_booking, p_ff) */ $$;
+
+CREATE OR REPLACE FUNCTION public.rks_portal_documents()
+ RETURNS TABLE(id uuid, booking_ref text, slot text, version integer, file_name text, published_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select d.id, s.ref, d.slot, d.version, d.file_name, d.uploaded_at
+    from public.ff_doc_files d
+    join public.rks_portal_shipments() s on s.id = d.ff_shipment_id
+   where d.visible_to_portal and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded' and public._rks_portal_slot_mine(d.slot)
+   order by d.uploaded_at desc
+$function$;
+-- the older invoice list, and what an invoice is for (stand-in: by the letter in its number)
+create function public._rks_invoice_kinds(p uuid) returns text[] language sql stable as $$ select array[case when i.invoice_no like '%L%' then 'local' else 'freight' end] from public.invoices i where i.id = p $$;
+alter table public.invoices add if not exists subtotal numeric, add if not exists status text;
+CREATE OR REPLACE FUNCTION public.portal_my_invoices()
+ RETURNS TABLE(id uuid, invoice_no text, invoice_date date, due_date date, total_inr numeric, subtotal numeric, grand_total numeric, currency text, status text, doc_kind text, published_to_portal boolean, has_pdf boolean, has_receipt boolean, paid_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select i.id, coalesce(i.zoho_invoice_number, i.invoice_no), i.invoice_date, i.due_date, i.total_inr, i.subtotal, i.grand_total,
+         coalesce(i.currency, 'INR'), i.status, i.doc_kind, coalesce(i.published_to_portal, false), i.pdf_path is not null,
+         i.receipt_path is not null, i.paid_at
+    from public.invoices i
+   where i.id in (select public._portal_invoice_ids())
+   order by i.invoice_date desc nulls last
+$function$
+;

@@ -10,9 +10,18 @@
 - Pay now for one or several invoices: bank details, then the UTR. No gateway, nothing is marked paid by it. The old single call follows the same rules, so it can stay.
 - Staff, Invoicing tab: "Send to customer", "Customer says paid", "Not in our bank". A proforma shows only once approved, and leaves the portal when it is changed afterwards. A Tax Invoice needs its own press.
 - HBL draft: the customer approves on the portal, or staff tick "Customer confirmed on mail". Only then do we approve it. A draft with a correction waiting is replaced first. The HBL itself is not released while a draft waits for an answer or a correction. Once the HBL is issued, no draft is answered any more.
+  - This also holds for RKS customers without a login: tick the mail. The HBL counts for the Tax Invoice, so a draft without an answer can hold the Tax Invoice too. Tell staff.
 - HBL, arrival notice and DO reach the customer only on "Send to customer". The DO waits for payment. Only an Admin's early release passes it, and only for the invoices of that moment: a later one holds the DO again.
+- A HBL or DO that the old button already showed to an RKS customer is checked again by 3802. One that does not pass is taken back, without a notice, and kept in `portal_docs_taken_back`. Staff send it again. On 26 Dec none was visible on live.
+- An invoice as a file (freight, local) goes out only when every invoice of that kind on the booking is approved. If one is not, or is changed later, the file is hidden until it is, and the Documents tab tells staff so with the reason. Detention and repair invoices count as local.
+- A Tax Invoice that is made but not sent yet shows its proforma number everywhere, without PDF and receipt, also in the older list and the refusals of Pay now.
+- Customers no longer get our internal step name, only Booked, Gated in, Sailed, Arrived or Delivered.
+- Money notices (invoice sent, paid, payment not found) go only to logins that see invoices: Admin and Accounts.
 - Booking party changed on a booking: papers, drafts and answers of the old customer are taken back. Send them again. The same happens to the bookings of two parties that are merged.
 - Logins: Admins only, full KYC, 5 per customer, temporary password, new password, close all, "View as" (read only). A merge that would move logins to a customer without full KYC, or over the limit, is refused.
+  - Only an Admin changes the login limit. A new password leaves history (who, for whom). The first `view_as_portal` (0122, no page uses it) is for Admins only at RKS; agents and Fedrex as before. A login request always starts as waiting.
+  - "Close all logins": the portal opens nothing for them any more. The sign-in account itself stays, and the page now says so.
+- When the portal does not open, an RKS or Kinetic customer sees that, with "Try again" and "Sign out". The old page with the statement is never shown to them. Fedrex and agents keep theirs.
 - No statement of account on the portal (rule 21). The ERP's 3735 hides it too (owner, 26 Dec: hidden for now, decided later). To give it back, change both: `_portal_no_statement` in 3802 and the RKS condition of 3735.
 - A portal login no longer gets answers from inner staff calls (what blocks closing, missing papers, open invoices of others).
 
@@ -26,16 +35,17 @@ Try first with one login, then mark it as a test login: add, sign in with the te
 If the ERP and this go in one evening, the website is built once from this branch: ERP database files, 3800 to 3804, both functions, the website, then the ERP's switch files and 3693. This order was not rehearsed; the plain one above was.
 
 ## Tested
-- `bash tests/kinetic/kl-portal-db.sh <local copy up to 3758>`: 3800 to 3804 alone with default settings: proofs, a second run stops, undo in reverse gives the same database back. 58 cases as customer and staff. The ERP's code is still in all 41 functions we change.
-- `bash tests/portal/pay-db.sh`: 173 checks. `node tests/portal/run.mjs`. Types, lint, build and all 72 offline suites of `scripts/test-release.mjs --quick`.
+- `bash tests/kinetic/kl-portal-db.sh <local copy up to 3758>`: 3800 to 3804 alone with default settings: proofs, a second run stops, undo in reverse gives the same database back. 105 cases as customer and staff. The ERP's code is still in all 43 functions we change.
+- `bash tests/portal/pay-db.sh`: 194 checks. `node tests/portal/run.mjs`. Types, lint, build and all 88 suites that need no copy of the database (74 without a local Postgres) of `scripts/test-release.mjs --quick`.
 - `bash tests/portal/portal-answers-db.sh <same copy>`: no login reads a planted secret (MBL, agent, vendor, our notes). RKS staff read the same as before, but for the calls that are meant to differ.
 - The ERP's own suites on a copy: see the Kinetic note.
 
 ## Not tested
-- The live database, its storage and its real rows. The edge function itself, a real login, a real download. Staff screens on a phone.
+- The live database, its storage and its real rows. The edge function itself, a real login, a real download. The new words on the Documents tab in a browser. Staff screens on a phone.
 
 ## Undo
-Kinetic first if it is on (its note). Then the web app of before, 3804, 3803, 3802, 3801, 3800 (`_undo.sql`), then the function of before. All of it before any undo of the ERP files.
+Kinetic first if it is on (its note). Then the web app of before, 3804, 3803, 3802, 3801, 3800 (`_undo.sql`), then the function of before. All of it before any undo of the ERP files. 3802_undo shows the HBLs and DOs again that 3802 took back, unless they were sent since, a newer version was sent since, or the booking has another customer now. Replaced versions are neither taken back nor shown again.
+**To undo Kinetic alone, run only `3830_undo.sql` and keep the web app**: the web app of before has no new RKS portal either.
 
 ## For the owner
 - On 26 Dec only 2 RKS customers had full KYC and 26 needed none. The others get a login once their papers are in. No login until the first customers are named.

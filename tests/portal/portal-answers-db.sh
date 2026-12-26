@@ -21,8 +21,8 @@ planted='SECRET|424242|535353|636363|747474|434343|313131|626262|919191'
 # an agent login sees its own agent name
 for s in alone all; do cat "$w/$s".* | grep -aE '^[rk](c(adm|view|acc)|other|agent)\|' | sed 's/SECRETAGENT//g' | grep -aE "$planted" > "$w/diff"; say "$s: no customer or agent login reads what our rules hide"; done
 cat "$w"/all.* | grep -aE '^[rk](c(adm|view|acc)|agent)\|' | grep -a 818181 > "$w/diff"; say "all: nobody reads the invoice of another customer"
-# meant: the customer approves a HBL draft before we do, and the staff list says how; a login needs a full KYC, and an Admin or the box for it
-MEANT='approve_ff_doc_file|rks_hbl_draft_reviews|portal_staff_login_precheck|portal_staff_login_remove|portal_staff_login_role|portal_staff_logins'
+# meant: the first "view as" is for Admins only (rule 24); the customer approves a HBL draft before we do, and the staff list says how; a login needs a full KYC, and an Admin or the box for it
+MEANT='view_as_portal|approve_ff_doc_file|rks_hbl_draft_reviews|portal_staff_login_precheck|portal_staff_login_remove|portal_staff_login_role|portal_staff_logins'
 # without the clock, without the words of a refusal (who is refused must stay the same), and without the fields the shared rules add for the pages: kind, status_text, portal_rules
 lines() { cat "$w/$1".$2 | grep -a '^r' | grep -avE '^[a-z]+\|(rows of |_|erp_alive)' | sed -E 's/, "(kind": "(ff|bk)|status_text": (null|"[^"]*")|portal_rules": (true|false))"?//g; s/-1[0-9]{9}-/-T-/g; s/\|REFUSED .*/|REFUSED/' | sort; }
 fns() { cat "$w/$1".$2 | grep -a '^r' | cut -d'|' -f2 | sort -u; }

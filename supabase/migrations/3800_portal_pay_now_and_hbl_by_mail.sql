@@ -117,7 +117,7 @@ $$;
 -- Staff: the money is not in our bank (wrong UTR, transfer failed). The invoice goes back to "To pay" on the portal and the customer is told.
 create or replace function public.rks_payment_report_reject(p_invoice uuid, p_reason text) returns void
 language plpgsql security definer set search_path to 'public' as $$
-declare i public.invoices%rowtype; v_why text := btrim(coalesce(p_reason, ''));
+declare i public.invoices%rowtype; v_why text := btrim(coalesce(p_reason, '')); u uuid;
 begin
   if coalesce(public.auth_role(), '') in ('', 'customer', 'agent') or not public.acc_gate('acc.receipts.use', public.can_write_accounts()) then
     raise exception 'Only Finance and Admin can do this.' using errcode = 'insufficient_privilege'; end if;
@@ -129,8 +129,11 @@ begin
   update public.invoices set reported_paid_on = null, reported_amount = null, reported_reference = null, reported_proof_path = null, reported_at = null, reported_by = null where id = i.id;
   perform set_config('app.booking_close', '', true), set_config('app.payment_report', '', true);
   if i.party_id is not null and i.published_to_portal then
-    perform public.portal_notify_party(i.tenant_id, i.party_id, 'customer', 'payment_not_found', 'We could not find your payment for ' || coalesce(i.zoho_invoice_number, i.invoice_no),
-      'UTR ' || coalesce(i.reported_reference, '-') || ': ' || left(v_why, 300) || ' Please check it and tell us again.', '/invoices');
+    -- only the logins that see invoices (Admin, Accounts)
+    for u in select distinct pa.user_id from public.portal_accounts pa where pa.tenant_id = i.tenant_id and pa.kind = 'customer' and pa.party_id = i.party_id and coalesce(pa.portal_role, 'Admin') in ('Admin', 'Accounts') loop
+      perform public.portal_notify(i.tenant_id, u, 'payment_not_found', 'We could not find your payment for ' || coalesce(i.zoho_invoice_number, i.invoice_no),
+        'UTR ' || coalesce(i.reported_reference, '-') || ': ' || left(v_why, 300) || ' Please check it and tell us again.', '/invoices');
+    end loop;
   end if;
 end $$;
 

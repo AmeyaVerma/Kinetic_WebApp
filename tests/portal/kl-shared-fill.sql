@@ -1,3 +1,4 @@
+insert into public._functions_before (migration, signature, body) select m, '(done)', 'select 1' from generate_series(3820, 3824) m on conflict do nothing;
 -- Stand-ins for 3820 to 3823: one NVOCC booking 'NV1' of the customer u(1200 + 1), so the shared functions can be seen joining both trades.
 create function public._t_kl_mine() returns boolean language sql stable security definer set search_path to 'public' as $$
   select public._portal_rules_on(public.auth_tenant_id()) and public.kl_tenant(public.auth_tenant_id()) and public.rks_portal_party() = '00000000-0000-0000-0000-000000001201'::uuid $$;

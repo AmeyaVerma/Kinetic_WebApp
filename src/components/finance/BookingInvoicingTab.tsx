@@ -12,6 +12,7 @@ import { InvoicePdfButton } from '../invoicing/InvoicePdfButton'
 import { fmtDate } from '../../lib/dates'
 import { AdminTag, amountIn, thCls, useIsAdmin } from './shared'
 import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
@@ -68,6 +69,7 @@ export function BookingInvoicingTab(props: Props) {
   const coKind = useCompanyKind()
   const rks = coKind !== 'fedrex' // Kinetic too (SQL 3520)
   const kineticCo = coKind === 'kinetic'
+  const sends = useFeature('portal_rules') // "Send to customer" and what the customer says they paid: RKS, and Kinetic from SQL 3830. Before it Kinetic keeps the table it had
   const [recs, setRecs] = useState<Rec[]>([])
   const [credits, setCredits] = useState<Map<string, number>>(new Map())
   const [portal, setPortal] = useState<Map<string, OnPortal>>(new Map())
@@ -80,7 +82,7 @@ export function BookingInvoicingTab(props: Props) {
 
   const load = useCallback(async () => {
     if (!id) { setInv([]); return }
-    const { data } = await supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, made_in_erp, currency, grand_total, total_inr, invoice_date, due_date, locked_at, zoho_invoice_id, zoho_status, type, tax_treatment, party_name').eq(col, id).eq('type', 'AR').is('deleted_at', null).in('doc_kind', rks ? ['Proforma', 'Tax Invoice', 'Debit Note'] : ['Proforma', 'Tax Invoice']).neq('status', 'Cancelled').order('created_at', { ascending: false })
+    const { data } = await supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, made_in_erp, currency, grand_total, total_inr, invoice_date, due_date, locked_at, zoho_invoice_id, zoho_status, type, tax_treatment, party_name').eq(col, id).eq('type', 'AR').is('deleted_at', null).in('doc_kind', sends ? ['Proforma', 'Tax Invoice', 'Debit Note'] : ['Proforma', 'Tax Invoice']).neq('status', 'Cancelled').order('created_at', { ascending: false })
     const list = ((data as Inv[]) ?? []).filter((x) => !props.paymentOnly || x.made_in_erp) // older Zoho records keep their own list
     setInv(list)
     if (list.length) {
@@ -92,6 +94,8 @@ export function BookingInvoicingTab(props: Props) {
         setRecs((r as Rec[]) ?? [])
         if (rks) {
           setCredits(await creditsAgainst(tax))
+        }
+        if (sends) {
           const { data: p } = await supabase.from('invoices').select('id, published_to_portal, reported_at, reported_paid_on, reported_amount, reported_reference, reported_proof_path').in('id', tax)
           setAppr(await approvalStates(tax))
           setPortal(new Map(((p as OnPortal[]) ?? []).map((x) => [x.id, x])))
@@ -104,7 +108,7 @@ export function BookingInvoicingTab(props: Props) {
       for (const r of (v as { currency: string; amount: number }[]) ?? []) c[r.currency] = (c[r.currency] ?? 0) + Number(r.amount)
       setCost(c)
     }
-  }, [id, col, admin, rks, props.paymentOnly])
+  }, [id, col, admin, rks, sends, props.paymentOnly])
   useEffect(() => { void load() }, [load])
 
   // the customer's PDF copy follows the invoice (SQL 3801): saved again when the one on the portal no longer matches
@@ -198,7 +202,7 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{noDecl && <span className="ml-2 text-[11px] text-warning" data-testid="tds-not-received">TDS declaration not received</span>}{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
-                        {op?.published_to_portal ? <span className="text-[11px] text-text-muted">Sent to customer{noPdf.includes(i.id) && <> · <button className="text-link hover:underline disabled:opacity-50" disabled={busy === i.id} title="The customer sees this invoice without its PDF" onClick={() => void retryPdf(i)}>{busy === i.id ? 'Saving PDF…' : 'PDF not saved, retry'}</button></>}</span>
+                        {!sends ? null : op?.published_to_portal ? <span className="text-[11px] text-text-muted">Sent to customer{noPdf.includes(i.id) && <> · <button className="text-link hover:underline disabled:opacity-50" disabled={busy === i.id} title="The customer sees this invoice without its PDF" onClick={() => void retryPdf(i)}>{busy === i.id ? 'Saving PDF…' : 'PDF not saved, retry'}</button></>}</span>
                           // Siddharth, 26 Dec: a proforma goes to the customer only once it is approved and somebody presses this (the database refuses it too)
                           : i.doc_kind === 'Proforma' && (appr.get(i.id)?.hold !== false || appr.get(i.id)?.request?.status !== 'Approved') ? <span className="text-[11px] text-text-muted" data-testid="send-after-approval">Send after approval</span>
                           : mayPublish && op && <button className="text-[12px] font-medium text-link hover:underline disabled:opacity-50" disabled={busy === i.id} onClick={() => void publish(i)} data-testid="publish-portal">Send to customer</button>}

@@ -32,7 +32,7 @@ import { Loading } from '../components/ui/Loading'
 import { KlPortal } from './kinetic/portal/KlPortal'
 import { loadPortalMe, type PortalMe } from './kinetic/portal/klPortal'
 import { hostCompanyKind } from '../lib/hostCompany'
-import { applyPortalTab, portalHostAllowed, PORTAL_SITES } from '../lib/portalHost'
+import { applyPortalTab, pageWithoutHome, portalHostAllowed, PORTAL_SITES, type LoginCheck } from '../lib/portalHost'
 import { RksPortal } from './rks/portal/RksPortal'
 import { FirstPassword } from './rks/portal/FirstPassword'
 import { supabase } from '../lib/supabaseClient'
@@ -60,10 +60,11 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
   const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3803)
   const [failed, setFailed] = useState(false)
+  const [closed, setClosed] = useState(false)
   const [tries, setTries] = useState(0)
   const ask = () => void supabase.rpc('portal_must_change_password').then(({ data, error }) => {
     if (error && error.code !== 'PGRST202' && error.code !== '42883') return setFailed(true) // not "no": the wrong page would open. A database without 3803 has no such call.
-    setFailed(false); setFirst(data === true); setTries((n) => n + 1)
+    setFailed(false); setClosed(false); setFirst(data === true); setTries((n) => n + 1)
   })
   useEffect(ask, [])
   // Pack 2.1: the tab shows the company of the address and its icon ("Kinetic Line · Agent portal").
@@ -71,18 +72,20 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   useEffect(() => {
     if (first !== false) return
     let cancelled = false
-    // Portal phase 3: an RKS customer login gets the new RKS portal once SQL 1201 is applied. Before that,
-    // rks_portal_home is missing, loadRksHome answers null and the portal below shows exactly as before.
+    // No home: who may still get the old page is decided in pageWithoutHome (never a customer of RKS or Kinetic).
     void loadPortalMe().then(async (r) => {
       const me = r.me?.kind === 'agent' ? r.me : null
-      const rks = me ? null : await loadRksHome()
+      const got = me ? { home: null, failed: false } : await loadRksHome().then((home) => ({ home, failed: false }), () => ({ home: null, failed: true }))
+      const page = me || got.home ? null : pageWithoutHome(got.failed || !!r.me, await loginAt('rks'), await loginAt('kinetic'), user.role === 'customer' ? hostCompanyKind() : null)
       if (cancelled) return
-      if (r.me && !me && !rks) setFailed(true) // a Kinetic customer always has a home; no answer is a failed call, not another portal
-      else setKl({ me, rks })
+      if (page === 'retry') setFailed(true)
+      else if (page === 'closed') setClosed(true)
+      else setKl({ me, rks: got.home })
     })
     return () => { cancelled = true }
-  }, [first, tries])
-  if (failed) return <p className="p-8 text-center text-sm" role="alert">The portal did not open. Check your connection. <button type="button" className="font-medium text-link hover:underline" onClick={ask}>Try again</button></p>
+  }, [first, tries, user.role])
+  if (failed) return <NoPortal onRetry={ask}>The portal did not open. Check your connection.</NoPortal>
+  if (closed) return <NoPortal onRetry={ask}>This login does not open a portal here at the moment. Please write to us.</NoPortal>
   if (first) return <FirstPassword onDone={() => setFirst(false)} />
   if (!kl) return <Loading />
   if (kl.me) return <KlPortal user={user} me={kl.me} />
@@ -91,6 +94,26 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   if ((code === 'rks' || code === 'kinetic') && !portalHostAllowed(code, window.location.hostname)) return <WrongAddress company={code} />
   if (kl.rks) return <RksPortal user={user} home={kl.rks} />
   return <LegacyPortal user={user} />
+}
+
+/** Has this person a login at the company, and which kind (SQL 1200)? */
+async function loginAt(company: 'rks' | 'kinetic'): Promise<LoginCheck | 'unavailable'> {
+  const { data, error } = await supabase.rpc('portal_login_check', { p_company: company })
+  return error ? 'unavailable' : ((data as LoginCheck) ?? null)
+}
+
+/** Nothing to show, said plainly: no company name, because we may not know it. */
+function NoPortal({ onRetry, children }: { onRetry: () => void; children: string }) {
+  const { signOut } = useAuthStore()
+  return (
+    <div className="p-8 text-center text-sm" role="alert" data-testid="no-portal">
+      <p>{children}</p>
+      <p className="mt-3 flex justify-center gap-4">
+        <button type="button" className="font-medium text-link hover:underline" onClick={onRetry}>Try again</button>
+        <button type="button" className="font-medium text-link hover:underline" onClick={() => void signOut()}>Sign out</button>
+      </p>
+    </div>
+  )
 }
 
 /** A company's customer login opened on another address: point to the right one, show no data. */

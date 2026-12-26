@@ -28,19 +28,7 @@ create function public.portal_can_see_booking(b uuid) returns boolean language s
 create function public.portal_agent_id() returns uuid language sql stable security definer as $$ select a.agent_id from public.portal_accounts a where a.user_id = auth.uid() $$;
 create or replace function public.portal_me_agent() returns uuid language sql stable as $$ select public.portal_agent_id() $$;
 create policy "portal-payment-proofs insert" on storage.objects for insert to authenticated with check (bucket_id = 'portal-payment-proofs' and split_part(name, '/', 3)::uuid in (select x.id from public.rks_portal_invoices() x where x.paid_at is null));
--- live bodies of 26 Dec 2026 not used by the RKS tests: the call with a file, and the two that 3811 and 3812 change
-CREATE OR REPLACE FUNCTION public.rks_portal_documents()
- RETURNS TABLE(id uuid, booking_ref text, slot text, version integer, file_name text, published_at timestamp with time zone)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select d.id, s.ref, d.slot, d.version, d.file_name, d.uploaded_at
-    from public.ff_doc_files d
-    join public.rks_portal_shipments() s on s.id = d.ff_shipment_id
-   where d.visible_to_portal and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded' and public._rks_portal_slot_mine(d.slot)
-   order by d.uploaded_at desc
-$function$;
+-- live bodies of 26 Dec 2026 not used by the RKS tests: the draft file, and the two that 3811 and 3812 change
 CREATE OR REPLACE FUNCTION public.rks_portal_hbl_draft_file(p_review uuid)
  RETURNS TABLE(tenant_id uuid, storage_path text, file_name text)
  LANGUAGE plpgsql

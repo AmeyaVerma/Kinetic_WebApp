@@ -242,3 +242,16 @@ begin
   insert into public.audit_log (tenant_id, table_name, record_id, action, actor_id, new_data)
   values (v_t, 'portal_accounts', p_account, 'PORTAL_LOGIN_REMOVED', auth.uid(), jsonb_build_object('party_id', r.party_id, 'user_id', r.user_id));
 end $function$;
+
+-- the first "view as" (0122), as far as 3803 changes it
+create function public.is_staff_writer() returns boolean language sql stable as $$ select public.auth_role() in ('admin', 'finance', 'documentation') $$;
+create function public.view_as_portal(p_account uuid) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_acc public.portal_accounts%rowtype; v_who text;
+begin
+  if not public.is_staff_writer() then raise exception 'Only staff can view a portal account.' using errcode = 'insufficient_privilege'; end if;
+  select * into v_acc from public.portal_accounts where id = p_account and tenant_id = public.auth_tenant_id();
+  if not found then raise exception 'That portal account does not exist.' using errcode = 'no_data_found'; end if;
+  select name into v_who from public.profiles where id = auth.uid();
+  return jsonb_build_object('viewer', v_who);
+end $$;

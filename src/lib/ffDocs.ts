@@ -450,6 +450,11 @@ export async function setPortalVisible(id: string, visible: boolean): Promise<st
   const { error } = await supabase.rpc('set_ff_doc_portal', { p_id: id, p_visible: visible })
   return error?.message ?? null
 }
+/** Portal rule 19: slots whose invoice file the customer does not see now, though it was sent, and why (SQL 3803). */
+export async function papersHeld(shipmentDbId: string): Promise<Record<string, string>> {
+  const { data } = await supabase.rpc('staff_portal_papers_held', { p_ff: shipmentDbId })
+  return Object.fromEntries(((data as { slot: string; why: string }[] | null) ?? []).map((r) => [r.slot, r.why]))
+}
 export async function approveFile(id: string, approved: boolean): Promise<string | null> {
   const { error } = await supabase.rpc('approve_ff_doc_file', { p_id: id, p_approved: approved })
   return error?.message ?? null

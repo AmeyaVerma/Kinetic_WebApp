@@ -38,6 +38,7 @@ create function public.rks_portal_party() returns uuid language sql stable secur
 create function public.portal_role_can(a text) returns boolean language sql stable security definer as $$ select portal_role in ('Admin', 'Accounts') from public.portal_accounts where user_id = auth.uid() $$;
 create function public._invoice_balance(p uuid) returns numeric language sql stable as $$ select i.grand_total - coalesce((select sum(amount) from public.invoice_receipts r where r.invoice_id = i.id and voided_at is null), 0) from public.invoices i where i.id = p $$;
 create function public.notify_user(a uuid, b uuid, c text, d text, e text, f text) returns void language sql as $$ insert into public.notifications values (a, b, c, d, e, f) $$;
+create function public.portal_notify(a uuid, b uuid, c text, d text, e text, f text) returns void language sql as $$ insert into public.notifications values (a, b, c, d, e, f) $$;
 create function public.portal_notify_party(a uuid, p uuid, k text, c text, d text, e text, f text) returns void language sql as $$ insert into public.notifications select a, user_id, c, d, e, f from public.portal_accounts where party_id = p $$;
 create table public.notification_outbox (tenant_id uuid, event_type text, channel text, recipient text, recipient_user uuid, subject text, body text, entity_type text, entity_id text, status text, provider text, last_error text);
 create table public.closed_months (tenant_id uuid, m date);
@@ -306,6 +307,7 @@ select who(11); select refused('customer cannot reject', format('select rks_paym
 do $$ begin execute pay('[' || it(406, 300) || ']', 'WRONG12345'); end $$;
 select who(2); select refused('reason needed', format('select rks_payment_report_reject(%L, %L)', u(406), ''), 'Say what');
 select rks_payment_report_reject(u(406), 'No credit with this UTR.');
+select ok('5: a login that sees no invoices hears nothing of it', not exists (select 1 from notifications n join portal_accounts a on a.user_id = n.user_id where n.type = 'payment_not_found' and a.portal_role not in ('Admin', 'Accounts')) and exists (select 1 from portal_accounts a where a.party_id = u(200) and a.portal_role not in ('Admin', 'Accounts')));
 select ok('customer is told, with the UTR', exists (select 1 from notifications where type = 'payment_not_found' and body like '%WRONG12345%No credit%'));
 select who(11); select ok('and can pay again', (select payable from rks_portal_payable() where id = u(406)));
 select who(2); select rks_payment_report_reject(u(402), 'No credit with this UTR.'); select who(11);

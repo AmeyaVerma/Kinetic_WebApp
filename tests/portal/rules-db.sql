@@ -13,7 +13,7 @@ alter table public.ff_doc_files add if not exists storage_path text, add if not 
 alter table public.invoices add if not exists proforma_no text;
 create function public.rks_portal_is_test_login() returns boolean language sql stable as $$ select false $$;
 create function public._rks_portal_slot_mine(t text) returns boolean language sql stable as $$ select true $$;
-create function public._rks_portal_slot_ok(t text) returns boolean language sql stable as $$ select t in ('HBL', 'HBL_DRAFT', 'CAN', 'DO') $$;
+create function public._rks_portal_slot_ok(t text) returns boolean language sql stable as $$ select t in ('HBL', 'HBL_DRAFT', 'CAN', 'DO', 'CUST_FREIGHT_INV', 'CUST_LOCAL_INV') $$;
 create function public._container_days(t uuid, b boolean, f uuid) returns table(last_day date, returned_on date) language sql stable as $$ select null::date, null::date where false $$;
 create function public._detention_rows(t uuid, b boolean) returns table(ff_id uuid, ref text, container_no text, size_type text, discharged_on date, returned_on date, free_days int, free_ends_on date, days_used int, days_left int, over_days int,
   expected numeric, currency text, risk text, risk_rank int) language sql stable as $$ select public.u(300), 'DEMO1', 'DEMU1234567', '20GP', current_date - 20, null::date, 14, current_date - 6, 20, -6, 6, 45000::numeric, 'INR', 'late', 1 $$;
@@ -24,7 +24,16 @@ create function public._rks_do_block_reason(p uuid) returns text language sql st
 create trigger portal_hbl_draft_sent after insert or update of status on public.ff_hbl_draft_reviews for each row execute function public.tg_portal_hbl_draft_sent();
 create trigger guard before insert or update on public.ff_doc_files for each row execute function public.tg_ff_doc_portal_guard();
 create trigger ev after update on public.ff_shipments for each row execute function public.tg_portal_ff_events();
+-- shown with the old button before the rules: a DO that is not paid, a HBL whose draft waits, a HBL without a draft, and a DO of a booking that changes hands later
+insert into ff_shipments (id, tenant_id, ref, booking_party_id) values (u(390), u(100), 'BEFORE1', u(209)), (u(391), u(100), 'BEFORE2', u(209)), (u(392), u(100), 'BEFORE3', u(209));
+insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, visible_to_portal) values (u(590), u(100), u(390), 'DO', 1, true), (u(591), u(100), u(390), 'HBL', 1, true), (u(592), u(100), u(391), 'HBL', 1, true), (u(593), u(100), u(391), 'DO', 1, true), (u(594), u(100), u(392), 'DO', 1, true), (u(595), u(100), u(390), 'CAN', 1, true), (u(596), u(100), u(390), 'HBL_DRAFT', 1, false);
+insert into ff_hbl_draft_reviews (tenant_id, ff_shipment_id, doc_file_id, version) values (u(100), u(390), u(596), 1);
+select set_config('t.block', 'Payment is still pending on TI9.', false);
 \ir ../../supabase/migrations/3802_portal_rules_customer_side.sql
+select set_config('t.block', '', false);
+select ok('18, 16: old files that do not pass the checks are taken back, the others stay', (select array_agg(id order by id) from ff_doc_files where id between u(590) and u(595) and visible_to_portal) = array[u(592), u(595)] and (select count(*) = 4 from portal_docs_taken_back));
+update ff_doc_files set visible_to_portal = true where id = u(593); select ok('one that is sent again leaves the list', not exists (select 1 from portal_docs_taken_back where doc_file_id = u(593)));
+update ff_doc_files set visible_to_portal = false where id = u(593); update ff_shipments set booking_party_id = u(208) where id = u(392);
 \ir ../../supabase/proofs/3802_proof.sql
 
 insert into profiles (id, name) values (u(13), 'Cust Viewer');
@@ -75,6 +84,20 @@ update ff_doc_files set visible_to_portal = false where id = u(530); delete from
 insert into invoices (id, tenant_id, invoice_no, ff_shipment_id, party_id, grand_total, doc_kind, type) values (u(460), u(100), 'DN60', u(311), u(200), 50, 'Debit Note', 'AR');
 select refused('18: an unpaid debit note holds it too', format('select set_ff_doc_portal(%L, true)', u(530)), 'debit note DN60'); update invoices set deleted_at = now() where id = u(460);
 do $$ begin perform set_ff_doc_portal(u(530), true); end $$; select ok('18: or once all is paid', (select visible_to_portal from ff_doc_files where id = u(530)));
+-- 19: the invoice as a file (freight is the stand-in's word for a number without an L)
+insert into ff_shipments (id, tenant_id, ref, booking_party_id, lc_stage) values (u(318), u(100), 'PAPER', u(200), 'Docs pending (MBL check)');
+insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, storage_path) values (u(560), u(100), u(318), 'CUST_FREIGHT_INV', 1, 'p/f.pdf'), (u(561), u(100), u(318), 'CUST_LOCAL_INV', 1, 'p/l.pdf');
+select refused('19: no invoice, no file', format('select set_ff_doc_portal(%L, true)', u(560)), 'no approved freight invoice');
+insert into invoices (id, tenant_id, invoice_no, ff_shipment_id, party_id, grand_total, doc_kind, locked_at, published_to_portal) values (u(461), u(100), 'PF61', u(318), u(200), 100, 'Proforma', null, false);
+select refused('19: not approved yet', format('select set_ff_doc_portal(%L, true)', u(560)), 'freight invoice on this booking is not approved yet');
+select refused('19: nor under another name', format('update ff_doc_files set slot = %L, visible_to_portal = true where id = %L', 'CUST_FREIGHT_INV', u(561)), 'not approved yet');
+insert into approved values (u(461), 100); do $$ begin perform set_ff_doc_portal(u(560), true); end $$;
+select refused('19: approved freight says nothing about local', format('select set_ff_doc_portal(%L, true)', u(561)), 'no approved local invoice');
+select who(11); select ok('19: approved, so it is there', (select count(*) = 1 from rks_portal_documents() where id = u(560)) and exists (select 1 from rks_portal_document_file(u(560))) and jsonb_array_length(rks_portal_shipment('PAPER') -> 'documents') = 1);
+delete from approved where id = u(461); select ok('19: changed since: gone from the list, the booking and the download', not exists (select 1 from rks_portal_documents() where id = u(560)) and not exists (select 1 from rks_portal_document_file(u(560))) and jsonb_array_length(rks_portal_shipment('PAPER') -> 'documents') = 0);
+select ok('our step name stays with us', (select lc_stage = 'Booked' from rks_portal_shipments() where ref = 'PAPER') and rks_portal_shipment('PAPER') ->> 'lc_stage' = 'Booked');
+select ok('the five words read as the pages read our steps', (select array_agg(_portal_stage(s) order by n) from unnest(array['Vessel sailed', 'Flight departed', 'Arrived at POD', 'Gate in at CFS', 'Docs pending (MBL check)', 'DO delivered', 'Not started', null]) with ordinality x(s, n)) = array['Sailed', 'Sailed', 'Arrived', 'Gated in', 'Booked', 'Delivered', 'Booked', null]);
+select who(1); update invoices set deleted_at = now() where id = u(461); delete from ff_doc_files where id in (u(560), u(561));
 -- 15, 16: HBL draft
 insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, visible_to_portal) values (u(540), u(100), u(311), 'HBL_DRAFT', 1, true);
 insert into ff_hbl_draft_reviews (id, tenant_id, ff_shipment_id, doc_file_id, version) values (u(640), u(100), u(311), u(540), 1);
@@ -103,6 +126,9 @@ update invoices set doc_kind = 'Tax Invoice', locked_at = now(), proforma_no = i
 delete from told; update invoices set paid_at = now() where id in (u(450), u(451));
 select ok('19: "payment received" still reaches them, by the number they know', (select count(*) > 0 and bool_and(event = 'invoice.paid' and subject like '%PF50') from told));
 select who(11); select ok('19: the customer still sees the paid proforma, not the Tax Invoice', (select invoice_no = 'PF50' and doc_kind = 'Proforma' and paid_at is not null and not has_pdf from rks_portal_invoices() where id = u(450)) and (select pdf_path is null from portal_invoice_file(u(450))));
+select ok('19: nor through the older list and the file call', (select invoice_no = 'PF50' and doc_kind = 'Proforma' and not has_pdf and not has_receipt from portal_my_invoices() where id = u(450)) and (select label = 'PF50' and receipt_path is null from portal_invoice_file(u(450))));
+select refused('19: nor in the answer to a payment report', format('select rks_portal_report_payment(%L, current_date, 1, %L)', u(450), 'UTRKEPT12345'), 'PF50 is already paid');
+select ok('5: only logins that see invoices hear of a payment', (select bool_and(a.portal_role in ('Admin', 'Accounts')) from told t join portal_accounts a on a.user_id = t.usr) and exists (select 1 from portal_accounts where party_id = u(200) and portal_role = 'Viewer'));
 select ok('19: one never sent stays unseen', not exists (select 1 from rks_portal_invoices() where id = u(451)));
 select who(1); update invoices set published_to_portal = true where id = u(450);
 select who(11); select ok('19: after the press it is the Tax Invoice', (select invoice_no = 'TI50' and doc_kind = 'Tax Invoice' and has_pdf from rks_portal_invoices() where id = u(450)) and not exists (select 1 from portal_proforma_kept where invoice_id = u(450)));
@@ -113,5 +139,6 @@ update invoices set doc_kind = 'Tax Invoice', locked_at = now() where id = u(452
 delete from told;
 \ir ../../supabase/migrations/3802_undo.sql
 select ok('the undo tells no customer anything', not exists (select 1 from told));
+select ok('the old files show again, but not one that was sent since or whose booking went to another customer', (select array_agg(id order by id) from ff_doc_files where id between u(590) and u(595) and visible_to_portal) = array[u(590), u(591), u(592), u(595)] and to_regclass('public.portal_docs_taken_back') is null);
 select ok('3802 undone', to_regclass('public.portal_proforma_kept') is null and (select published_to_portal from invoices where id = u(452)) and not exists (select 1 from _functions_before where migration = 3802) and not exists (select 1 from pg_trigger where tgname in ('portal_since', 'zz_portal_doc_sent')));
 select who(3);

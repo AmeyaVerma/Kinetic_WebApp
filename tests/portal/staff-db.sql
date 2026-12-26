@@ -56,11 +56,17 @@ update auth.users set encrypted_password = 'own' where id = u(50);
 select ok('4: it opens once they set their own', not portal_must_change_password() and rks_portal_home() ->> 'portal_role' = 'Admin' and (select count(*) = 1 from rks_portal_shipments()));
 select refused('4: a customer cannot reset anyone', format('select portal_staff_login_reset_check(%L)', (select id from portal_accounts where user_id = u(50))), 'Only an Admin');
 select who(1); select ok('4: an Admin can give a new one', portal_staff_login_reset_check((select id from portal_accounts where user_id = u(50))) = u(50));
+select ok('25: nothing written yet for the first password', not exists (select 1 from audit_log where new_data ? 'new_temporary_password'));
+do $$ begin perform portal_temp_password_mark(u(50), u(1)); end $$;
+select ok('25: a new password leaves history: who gave it, to whom', (select count(*) = 1 and bool_and(actor_id = u(1) and new_data ->> 'user_id' = u(50)::text) from audit_log where new_data ? 'new_temporary_password') and (select user_id = u(1) and party_id = u(210) from portal_activity where action = 'Gave a new password'));
+delete from portal_activity; delete from portal_temp_passwords where user_id = u(50);
 -- 3
 do $$ begin for i in 51..54 loop perform new_login(i, 210); end loop; end $$;
 select refused('3: five is the limit', 'select new_login(55, 210)', 'already has 5');
 select ok('3: an Admin allows one more', portal_login_limit_raise(u(210)) = 6 and new_login(55, 210) is not null);
-select who(4); select refused('3: staff cannot', format('select portal_login_limit_raise(%L)', u(210)), 'Only an Admin');
+select who(4); select refused('3: nor by writing the customer row', format('update parties set portal_login_max = 50 where id = %L', u(210)), 'Only an Admin can allow more');
+select refused('3: nor on a new customer', format('insert into parties (id, display_name, portal_login_max) values (%L, %L, 9)', u(219), 'x'), 'Only an Admin can allow more'); update parties set display_name = 'Fresh Co', portal_login_max = portal_login_max where id = u(210);
+select refused('3: staff cannot', format('select portal_login_limit_raise(%L)', u(210)), 'Only an Admin');
 -- 2
 insert into portal_login_requests (id, tenant_id, party_id, requested_by, name, email, portal_role) values (u(700), u(100), u(210), u(50), 'New', 'new@example.com', 'Viewer'), (u(701), u(100), u(210), u(50), 'Two', 'two@example.com', 'Viewer');
 update memberships set is_approver = true where user_id = u(2);
@@ -99,7 +105,8 @@ begin; select refused('24: no message', format('select as_seen(%L)', format('sel
 begin; select refused('24: no answer', format('select as_seen(%L)', format('select rks_portal_decide_hbl_draft(%L, false, %L)', u(650), 'wrong')), 'read-only'); rollback;
 select who(3); begin; select refused('24: staff cannot', format('select as_seen(%L)', 'select portal_kind()'), 'Only an Admin'); rollback;
 select who(11); begin; select refused('24: nor another customer', format('select as_seen(%L)', 'select portal_kind()'), 'Only an Admin'); rollback;
-select set_config('request.headers', '', false); select who(1); select ok('24: without it an Admin is staff again', portal_kind() is null);
+select set_config('request.headers', '', false); select who(3); select refused('24: staff cannot through the first view as either', format('select view_as_portal(%L)', current_setting('t.acc')), 'Only an Admin');
+select who(1); select ok('24: an Admin can', view_as_portal(current_setting('t.acc')::uuid) is not null); select ok('24: without it an Admin is staff again', portal_kind() is null);
 -- 7
 update portal_accounts set created_at = now() - interval '100 days' where user_id = u(52);
 select ok('7: unused logins stand first and still work', (select array_agg(email) filter (where unused) = array['p52@example.com'] from portal_staff_all_logins()));

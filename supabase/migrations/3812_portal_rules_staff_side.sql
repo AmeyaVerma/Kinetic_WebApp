@@ -15,7 +15,7 @@ do $x$
 declare c record;
 begin
   for c in select * from (values ('public._portal_view_as()'), ('public.portal_view_as_start(uuid)'), ('public._portal_login_room(uuid)'), ('public.tg_portal_login_room()'), ('public.portal_log(text,text)'), ('public.tg_portal_activity()'),
-    ('public.rks_portal_send_paper(text,text,jsonb,uuid)'), ('public._portal_staff_can(uuid,uuid)')) v(fn) loop
+    ('public.rks_portal_send_paper(text,text,jsonb,uuid)'), ('public._portal_staff_can(uuid,uuid)'), ('public.view_as_portal(uuid)')) v(fn) loop
     perform pg_temp.swap(3812, c.fn, 'public.is_rks_tenant(', 'public._portal_rules_on(');
   end loop;
 end $x$;

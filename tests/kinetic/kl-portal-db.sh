@@ -23,7 +23,12 @@ round() {
   local name="$1" files="$2" n again; shift 2
   fresh; state > "$w/before"
   for n in $files; do
-    if [ "$n" = 3830 ]; then psql -X -v ON_ERROR_STOP=1 -d "$db" -f "$root/tests/kinetic/kl-portal-off.sql" > "$w/off" 2>&1; grep -E '^(PASS|FAIL)|ERROR' "$w/off"; grep -qE '^FAIL|ERROR' "$w/off" && bad=1; fi
+    if [ "$n" = 3830 ]; then psql -X -v ON_ERROR_STOP=1 -d "$db" -f "$root/tests/kinetic/kl-portal-off.sql" > "$w/off" 2>&1; grep -E '^(PASS|FAIL)|ERROR' "$w/off"; grep -qE '^FAIL|ERROR' "$w/off" && bad=1
+      for x in 3804 3821 3822 3823 3824; do
+        again="$({ echo "update _functions_before set signature = '(hidden)' where migration = $x and signature = '(done)';"; cat "$(file 3830)"; } | psql -qX -v ON_ERROR_STOP=1 -1 -d "$db" -f - 2>&1)"
+        grep -q "run these files first: $x\." <<<"$again" && echo "PASS 3830 stops when $x is missing" || fail "3830 without $x"
+      done
+    fi
     run "$(file "$n")"; psql -qXAt -d "$db" -f "$m/../proofs/${n}_proof.sql" 2>&1 | grep -v '|ok$' && fail "${n}_proof.sql"
   done
   state > "$w/after"

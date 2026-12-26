@@ -7,8 +7,8 @@ export { day, money, whole, withBalance, boxLine, type StatementLine, type RksBo
 /**
  * RKS customer portal reads (pack R02 to R07). Everything comes through the SQL 1201/1202 functions, which name their
  * columns, so no MBL number, cost or agent field can reach the screen. The shipping line shows (Siddharth, 25 Dec: "Line only"). Amounts go only to Admin
- * and Accounts logins (SQL 3332). Before 1201 is applied the home call
- * fails and the old portal shows instead (ExternalPortal).
+ * and Accounts logins (SQL 3332). When the home call fails, ExternalPortal
+ * says so and offers Try again; the old portal is never shown to these customers.
  */
 export interface RksHome {
   tenantId: string
@@ -113,10 +113,11 @@ function toShipment(r: Row): RksShipmentRow {
   }
 }
 
-/** null: not an RKS-style customer portal login, or 1201 is not applied yet. */
+/** null: this login has no home on the new portal. A call that fails throws, so nobody takes it for that. */
 export async function loadRksHome(): Promise<RksHome | null> {
   const { data, error } = await supabase.rpc('rks_portal_home')
-  if (error || !data) return null
+  if (error) throw new Error(error.message)
+  if (!data) return null
   const r = data as Row
   const code = String(r.company_code ?? '')
   if (code !== 'rks' && code !== 'kinetic' && code !== 'fedrex') return null

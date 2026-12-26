@@ -456,5 +456,10 @@ select pg_temp.va('sees the customer''s bookings', $q$select count(*) from rks_p
 select pg_temp.va('answers a draft', format(:'answer', (select id from t where k = 'd3'), true, null), 'read-only');
 select pg_temp.va('asks for a DO', $q$select kl_portal_request_do('ZT-EARLY')$q$, 'read-only');
 select pg_temp.va('sends an SI', format($q$select kl_portal_send_si('ZT-EARLY', %L, null)$q$, :'si'), 'read-only');
+\echo == freight: the points of the retest hold at Kinetic too
+select pg_temp.pg() \g /dev/null
+set local session_replication_role = replica; update ff_shipments set lc_stage = 'Docs pending (MBL check)' where id = pg_temp.g('ff'); insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, kind, status, file_name, storage_path) values (pg_temp.id('pfre'), pg_temp.g('K'), pg_temp.g('ff'), 'CUST_FREIGHT_INV', 1, 'upload', 'Uploaded', 'f.pdf', 'x/pfre.pdf'); set local session_replication_role = origin;
+select pg_temp.t('admin', 'an invoice file without an approved invoice', format('select set_ff_doc_portal(%L, true)', pg_temp.g('pfre')), 'approved'); select pg_temp.v('aadm', 'our step name', $q$select (select lc_stage from rks_portal_shipments() where ref = 'ZTF-1') || '|' || (rks_portal_shipment('ZTF-1') ->> 'lc_stage')$q$, 'Booked|Booked');
+select pg_temp.t('docs', 'the first view as', format('select view_as_portal(%L)', (select id from portal_accounts where user_id = pg_temp.g('aadm') and tenant_id = pg_temp.g('K'))), 'Only an Admin'); select pg_temp.v('docs', 'an agent login, as before', format('select view_as_portal(%L) #>> ''{account,kind}''', (select id from portal_accounts where user_id = pg_temp.g('agt'))), 'agent');
 \echo kl-portal-db ok
 rollback;

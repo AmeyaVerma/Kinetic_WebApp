@@ -5,12 +5,25 @@ set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; 
 insert into public._functions_before (migration, signature, body)
 select 3803, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('_portal_staff_can', 'portal_staff_login_precheck', 'portal_staff_login_finish', 'decide_login_request', 'portal_party_id', 'portal_kind', 'portal_role',
-   'rks_portal_home', 'rks_portal_is_test_login', 'rks_portal_decide_hbl_draft', 'tg_portal_message_to_staff', 'portal_kyc_add', 'staff_doc_ask_set') on conflict do nothing;
+   'rks_portal_home', 'rks_portal_is_test_login', 'rks_portal_decide_hbl_draft', 'tg_portal_message_to_staff', 'portal_kyc_add', 'staff_doc_ask_set', 'view_as_portal') on conflict do nothing;
 
 -- Rule 3: up to 5 logins for one customer; an Admin can allow more
 alter table public.parties add column if not exists portal_login_max int check (portal_login_max between 1 and 50);
+-- only an Admin, also for somebody who may edit customers and writes the table directly
+create or replace function public.tg_portal_login_max() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if new.portal_login_max is distinct from (case when tg_op = 'UPDATE' then old.portal_login_max end) and auth.uid() is not null and not public.is_admin() then
+    raise exception 'Only an Admin can allow more logins.' using errcode = 'insufficient_privilege'; end if;
+  return new;
+end $$;
+drop trigger if exists portal_login_max on public.parties;
+create trigger portal_login_max before insert or update of portal_login_max on public.parties for each row execute function public.tg_portal_login_max();
 -- set once the login a colleague asked for is made, so the request does not come back when that login is removed later
 alter table public.portal_login_requests add column if not exists made_at timestamptz;
+-- Rule 2: a request always starts as waiting. Only our side writes the rest.
+drop policy if exists "portal login requests start waiting" on public.portal_login_requests;
+create policy "portal login requests start waiting" on public.portal_login_requests as restrictive for insert to authenticated
+  with check (status = 'Pending' and approval_id is null and made_at is null and created_at = now());
 -- Rule 4: the stamp is of the password we gave. Once the person sets their own, it no longer matches and the portal opens.
 create table if not exists public.portal_temp_passwords (user_id uuid primary key, stamp text not null, set_at timestamptz not null default now(), set_by uuid);
 -- Rule 25
@@ -28,6 +41,11 @@ begin
   insert into public.portal_temp_passwords (user_id, stamp, set_by) select u.id, md5(coalesce(u.encrypted_password, '')), p_actor from auth.users u where u.id = p_user
   on conflict (user_id) do update set stamp = excluded.stamp, set_at = now(), set_by = excluded.set_by;
   if not found then raise exception 'That login was not found.'; end if;
+  -- history of a new password for a login that exists (a login being made has its own line, and no account yet)
+  insert into public.audit_log (tenant_id, table_name, record_id, action, actor_id, new_data)
+  select a.tenant_id, 'portal_accounts', a.id, 'UPDATE', p_actor, jsonb_build_object('party_id', a.party_id, 'user_id', a.user_id, 'new_temporary_password', true) from public.portal_accounts a where a.user_id = p_user and a.kind = 'customer';
+  insert into public.portal_activity (tenant_id, party_id, user_id, action, ref)
+  select a.tenant_id, a.party_id, p_actor, 'Gave a new password', (select coalesce(nullif(p.name, ''), p.email) from public.profiles p where p.id = p_user) from public.portal_accounts a where a.user_id = p_user and a.kind = 'customer';
 end $$;
 
 -- Rule 24: an Admin opens the portal as one login sees it. The screen names the login in a header; from then on that request can only read.
@@ -117,7 +135,7 @@ begin
   if exists (select 1 from public.portal_accounts a where a.user_id = u and a.tenant_id <> v_t) then raise exception 'This person also uses the portal of our other company. Ask them to use Forgot password.' using errcode = 'restrict_violation'; end if;
   return u;
 end $$;
--- Rule 26
+-- Rule 26: the portal opens nothing for them from then on. The sign-in account itself stays, because the same person may use the portal of our other company
 create or replace function public.portal_staff_logins_close(p_party uuid) returns int language plpgsql security definer set search_path to 'public' as $$
 declare v_t uuid := public.auth_tenant_id(); r record; n int := 0;
 begin
@@ -197,6 +215,11 @@ begin
   update public.portal_doc_asks set status = 'Open', answered_at = null where id = a.id;
 end $$;
 
+-- Rule 19: why the customer does not see an invoice file that was sent (an invoice of that kind is not approved any more)
+create or replace function public.staff_portal_papers_held(p_ff uuid) returns table(slot text, why text) language sql stable security definer set search_path to 'public' as $$
+  select x.slot, public._portal_paper_wait(f.id, x.slot) from public.ff_shipments f cross join unnest(array['CUST_FREIGHT_INV', 'CUST_LOCAL_INV']) x(slot)
+   where f.id = p_ff and f.tenant_id = public.auth_tenant_id() and f.deleted_at is null and public.is_staff() and public.acc_gate('rb.documents.view', false) and not public._portal_paper_ok(f.tenant_id, f.id, x.slot) $$;
+
 -- Rules 22 and 23: Admins, and the staff whose access covers it
 create or replace function public._portal_alert(p_tenant uuid, p_key text) returns setof uuid language sql stable security definer set search_path to 'public' as $$
   select distinct m.user_id from public.memberships m join public.profiles p on p.id = m.user_id
@@ -220,6 +243,9 @@ begin
     -- rule 2
     ('decide_login_request', $a$  if r.requested_by = auth.uid() then$a$, $b$  if public.is_rks_tenant(r.tenant_id) and not public.is_admin() then raise exception 'Only an Admin can decide this.' using errcode = 'insufficient_privilege'; end if; -- 3803
   if r.requested_by = auth.uid() then$b$),
+    -- rule 24, the first "view as" of 0122: no page uses it, but it still answered any staff member
+    ('view_as_portal', $a$  select name into v_who from$a$, $b$  if v_acc.kind = 'customer' and public.is_rks_tenant(v_acc.tenant_id) and not public.is_admin() then raise exception 'Only an Admin can view the portal as a customer.' using errcode = 'insufficient_privilege'; end if; /* 3803 */
+  select name into v_who from$b$),
     ('rks_portal_home', $a$(select pa.portal_role from public.portal_accounts pa where pa.user_id = auth.uid() and pa.tenant_id = public.auth_tenant_id())$a$, $b$public.portal_role()$b$),
     ('rks_portal_decide_hbl_draft', $a$(m.role in ('admin', 'documentation') or m.user_id = r.sent_by)$a$, $b$(m.role in ('admin', 'documentation') or m.user_id = r.sent_by or m.user_id in (select public._portal_alert(r.tenant_id, 'rb.documents.approve_file.use')))$b$),
     ('tg_portal_message_to_staff', $a$select m.user_id from public.memberships m where m.tenant_id = th.tenant_id and m.role = 'admin' loop$a$, $b$select a user_id from public._portal_alert(th.tenant_id, 'cust.portal.view') a
@@ -234,10 +260,10 @@ end $x$;
 
 do $g$ declare s text; begin
   foreach s in array array['portal_must_change_password()', 'portal_view_as_start(uuid)', 'portal_staff_overview(uuid)', 'portal_login_limit_raise(uuid)', 'portal_staff_login_reset_check(uuid)', 'portal_staff_logins_close(uuid)',
-                           'portal_staff_all_logins()', 'portal_log(text,text)', 'rks_portal_send_paper(text,text,jsonb,uuid)', 'staff_doc_ask_reject(uuid,text)'] loop
+                           'portal_staff_all_logins()', 'portal_log(text,text)', 'rks_portal_send_paper(text,text,jsonb,uuid)', 'staff_doc_ask_reject(uuid,text)', 'staff_portal_papers_held(uuid)'] loop
     execute format('revoke all on function public.%s from public, anon', s); execute format('grant execute on function public.%s to authenticated', s);
   end loop;
-  foreach s in array array['_portal_must_change(uuid)', 'portal_temp_password_mark(uuid,uuid)', '_portal_view_as()', '_portal_me()', '_portal_login_room(uuid)', '_portal_note(uuid,uuid,uuid,text,text)', '_portal_alert(uuid,text)', 'tg_portal_activity()', 'tg_portal_login_room()'] loop
+  foreach s in array array['_portal_must_change(uuid)', 'portal_temp_password_mark(uuid,uuid)', '_portal_view_as()', '_portal_me()', '_portal_login_room(uuid)', '_portal_note(uuid,uuid,uuid,text,text)', '_portal_alert(uuid,text)', 'tg_portal_activity()', 'tg_portal_login_room()', 'tg_portal_login_max()'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', s);
   end loop;
 end $g$;

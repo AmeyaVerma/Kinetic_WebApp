@@ -17,8 +17,8 @@ declare c record;
 begin
   for c in select * from (values
     ('public.rks_hbl_draft_mail_tick(uuid,boolean)', 1), ('public.approve_ff_doc_file(uuid,boolean)', 1), ('public.tg_portal_tax_needs_send()', 1), ('public.tg_portal_doc_sent()', 1), ('public.rks_portal_hbl_drafts()', 3),
-    ('public.rks_portal_shipment(text)', 5), ('public.rks_portal_detention()', 1), ('public._portal_no_statement(uuid)', 1), ('public.rks_portal_decide_hbl_draft(uuid,boolean,text)', 3),
-    ('public.tg_ff_doc_portal_guard()', 2), ('public.tg_portal_party_changed()', 1), ('public.portal_send_reminders(date)', 1), ('public.tg_portal_ff_events()', 3), ('public.rks_portal_sheet()', 1), ('public._portal_pdf_path(uuid)', 1)) v(fn, n) loop
+    ('public.rks_portal_shipment(text)', 6), ('public.rks_portal_detention()', 1), ('public._portal_no_statement(uuid)', 1), ('public.rks_portal_decide_hbl_draft(uuid,boolean,text)', 3),
+    ('public.tg_ff_doc_portal_guard()', 2), ('public.tg_portal_party_changed()', 1), ('public.portal_send_reminders(date)', 1), ('public.tg_portal_ff_events()', 3), ('public.rks_portal_sheet()', 1), ('public._portal_pdf_path(uuid)', 1), ('public._portal_paper_ok(uuid,uuid,text)', 1), ('public.notify_invoice_events()', 1)) v(fn, n) loop
     perform pg_temp.swap(3811, c.fn, 'public.is_rks_tenant(', 'public._portal_rules_on(', c.n);
   end loop;
 end $x$;
@@ -33,7 +33,7 @@ begin
   insert into public._functions_before (migration, signature, body) values (3811, 'public.rks_portal_shipments()', d);
   for c in select * from (values
     ('hbl_draft_waiting boolean, hold_line text)', 'hbl_draft_waiting boolean, hold_line text, kind text, status_text text)', 1),
-    ('public.is_rks_tenant(', 'public._portal_rules_on(', 5),
+    ('public.is_rks_tenant(', 'public._portal_rules_on(', 6),
     ('public._portal_hold_line(f.hold_reason) end', 'public._portal_hold_line(f.hold_reason) end, ''ff''::text, null::text /* 3811 */', 1),
     ('   order by f.created_at desc', '   union all select * from public._kl_portal_rows()
    order by 20 desc', 1)) x(a, b, n) loop

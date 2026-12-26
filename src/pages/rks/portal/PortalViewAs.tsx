@@ -17,7 +17,7 @@ export function PortalViewAs({ user, account }: { user: AppUser; account: string
       if (!live) return
       if (error) return setErr(error.message)
       setActiveView(account)
-      const home = await loadRksHome()
+      const home = await loadRksHome().catch(() => null)
       if (!live) return
       if (home) setGot({ home, who: String(data ?? '') }); else setErr('The portal did not open for this login.')
     })()

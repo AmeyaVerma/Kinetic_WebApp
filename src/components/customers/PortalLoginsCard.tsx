@@ -104,7 +104,7 @@ export function PortalLoginsCard({ partyId }: { partyId: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="flex items-center gap-2 text-sm font-semibold text-heading"><KeyRound size={15} className="text-primary" /> Customer portal logins</h4>
         <span className="text-xs text-muted">{real} of {ov.limit}</span>
-        {rows.length > 0 && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => { if (window.confirm('Close every portal login of this customer? They can no longer sign in. Our records stay.')) void run(supabase.rpc('portal_staff_logins_close', { p_party: partyId }), 'All logins closed.') }}>Close all logins</Button>}
+        {rows.length > 0 && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => { if (window.confirm('Close every portal login of this customer? The portal opens nothing for them from now on. Our records stay.')) void run(supabase.rpc('portal_staff_logins_close', { p_party: partyId }), 'Closed. The portal opens nothing for them any more.') }}>Close all logins</Button>}
       </div>
       {pass && (
         <div className="mt-3 rounded-btn border border-line bg-surface-2/60 p-3 text-[13px]" role="status" data-testid="temp-password">

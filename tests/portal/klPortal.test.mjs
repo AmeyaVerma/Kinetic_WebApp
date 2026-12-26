@@ -61,4 +61,17 @@ t('the SI under any of its names; BL in place of HBL at Kinetic only', () => {
   // a paper's name goes through the company's own word
   eq(fs.readFileSync('src/pages/rks/portal/RksPortal.tsx', 'utf8').split('\n').filter((l) => /DOC_SLOT_LABEL\[/.test(l) && !/blWords\(company, DOC_SLOT_LABEL/.test(l)).length, 0);
 });
+t('Kinetic staff keep the invoice table and the HBL draft step they have until 3830', () => {
+  const src = (f) => fs.readFileSync(`src/components/${f}`, 'utf8');
+  const tab = src('finance/BookingInvoicingTab.tsx'), old = src('booking/InvoiceRecords.tsx'), docs = src('rks-booking/DocumentsView.tsx');
+  ok(tab.includes("const sends = useFeature('portal_rules')") && tab.includes("sends ? ['Proforma', 'Tax Invoice', 'Debit Note'] : ['Proforma', 'Tax Invoice']"));
+  ok(tab.includes('if (sends) {') && tab.includes('{!sends ? null : op?.published_to_portal ?'), 'the send cell');
+  ok(old.includes("kind === 'kinetic' && !(ff && rules) && !r.made_in_erp"), 'old invoice, counts as paid');
+  ok(docs.includes('busy || (rules && !yes)') && docs.includes('(portal && yes) || !rules'), 'approve without the customer');
+});
+t('staff see when a sent invoice file is hidden from the customer, and why', () => {
+  const tab = fs.readFileSync('src/components/ff/RksDocumentsTab.tsx', 'utf8');
+  ok(tab.includes('{v.visible_to_portal && (held[slot.key]') && tab.includes('the customer does not see it now. {held[slot.key]}'), 'the mark');
+  ok(tab.includes("x.slot === 'CUST_FREIGHT_INV' || x.slot === 'CUST_LOCAL_INV'") && fs.readFileSync('src/lib/ffDocs.ts', 'utf8').includes("rpc('staff_portal_papers_held', { p_ff: shipmentDbId })"), 'the question');
+});
 console.log(`klPortal: ${n} checks passed`);
