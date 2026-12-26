@@ -149,8 +149,8 @@ const at = (who, home, open) => sql(`set session_replication_role = replica; upd
 const role = (who, company, r) => sql(`set session_replication_role = replica; insert into memberships (user_id, tenant_id, role) values ('${ID[who]}', '${COS[company]}', '${r}') on conflict (user_id, tenant_id) do update set role = excluded.role`)
 const signedIn = () => sql(`select coalesce(string_agg(t || ' ' || n, ', ' order by t), '') from (select (select portal_code from tenants where id = tenant_id) t, count(*) n from audit_log where action = 'BL_SIGNED' group by 1) x`)
 const company = async (who, body, x) => { const r = await fetch(`${GW}/functions/v1/sign-document`, { method: 'POST', headers: { ...head(who), ...(x ? { 'x-sd-company': x } : {}) }, body: JSON.stringify(body) }); return { s: r.status, d: await r.json() } }
-/** The site's own call to the function, in a tab that has this company open; the client is the real one, with the headers the site gives it. */
-const sitePage = async (who, open) => {
+/** The site's own call to the function; the client is the real one, with the headers the site gives it. show() opens a company on its own address, or on one without a company name (www, vercel.app, localhost). */
+const sitePage = async (who) => {
   const here = import.meta.dirname, f = ['entry', 'client', 'bundle'].map((x) => `${here}/_site.${x}.mjs`), clean = () => f.forEach((x) => rmSync(x, { force: true }))
   globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} }
   try {
@@ -158,8 +158,9 @@ const sitePage = async (who, open) => {
     writeFileSync(f[0], `export { callSignDocument } from '../../../src/lib/signDocument'\nexport { setTabCompany } from '../../../src/lib/portalHost'\nexport { useAuthStore } from '../../../src/store/useAuthStore'`)
     const b = await rolldown({ input: f[0], platform: 'node', logLevel: 'silent', transform: { define: { 'import.meta.env': '{}' } }, plugins: [{ name: 'client', resolveId: (id) => (/\/supabaseClient$/.test(id) ? f[1] : null) }] })
     await b.write({ file: f[2], format: 'esm', codeSplitting: false })
-    const page = await import(pathToFileURL(f[2]).href); page.useAuthStore.setState({ session: { user: { id: ID[who] } }, activeCompanyId: open }); page.setTabCompany('rks') // the address of RKS
-    return { page, clean }
+    const page = await import(pathToFileURL(f[2]).href); const companies = Object.entries(COS).map(([kind, id]) => ({ id, kind, name: kind, role: 'admin' }))
+    const show = (co, own) => { page.useAuthStore.setState({ session: { user: { id: ID[who] } }, companies, activeCompanyId: COS[co] }); page.setTabCompany(own ? co : null) }
+    return { page, show, clean }
   } catch (e) { clean(); throw e }
 }
 sql(`insert into bookings (tenant_id, booking_ref, module, direction) select id, 'HOMETEST' || portal_code, 'nvocc', 'Export' from tenants where id <> '${KIN}'`)
@@ -183,11 +184,37 @@ sql(`insert into bls (tenant_id, booking_id, role, bl_type, bl_number, status, l
 { at('siddharth', 'kinetic', 'kinetic'); const n = { blNumber: 'KLSOHJEA000010' }, before = signedIn(), a = await by('siddharth', 'kinetic', n), b = await by('siddharth', 'kinetic', { ...n, bookingId: FF.kinetic }), c = await by('siddharth', 'kinetic', { blNumber: ' klsohjea000010 ', bookingId: FF.kinetic })
   ok(a.s === 409 && /Issue the BL/.test(a.d.error), `a House BL not issued, with its own booking: ${a.d.error}`); ok([b, c].every((r) => r.s === 409 && /another booking/.test(r.d.error) && !r.d.pdf) && signedIn() === before, `and with a freight shipment: ${b.d.error}`)
   at('siddharth', 'kinetic', 'rks'); const d = await by('siddharth', 'rks', { ...n, bookingId: FF.rks }); ok(d.s === 409 && /another booking/.test(d.d.error), 'also with a shipment of another company') }
-// two companies in two tabs: the site puts the saved company back to its own before it asks, with the page's own code
-{ const { page, clean } = await sitePage('siddharth', RKS); at('siddharth', 'kinetic', 'kinetic')
-  const body = { action: 'sign', option: 'signed', pin: '482913', pdf: PDF3, frontSheets: 2, blNumber: 'SAMPLEHBL1', bookingId: BOOK.rks }, plain = await company('siddharth', body), r = await page.callSignDocument(body); clean()
-  ok(plain.s === 409 && !r.error && await widths(r.data.pdf) === '31', 'another tab saved Kinetic: a BL of RKS on screen is signed, with the signature of RKS')
-  at('siddharth', 'kinetic', 'kinetic'); await page.callSignDocument({ action: 'set_pin', pin: '482913', currentPin: '482913' }); ok(sql(`select tenant_id from audit_log where action = 'SIGNING_PIN_SET' order by changed_at desc limit 1`) === RKS, 'and a new PIN is noted at RKS') }
+// two companies in two windows: the call names the company on screen, and the saved one, which the other window goes by, is not touched
+{ const { page, show, clean } = await sitePage('siddharth'), saved = () => sql(`select active_tenant_id from profiles where id = '${SIDD}'`)
+  for (const [co, other] of [['rks', 'kinetic'], ['kinetic', 'rks'], ['fedrex', 'kinetic']]) for (const own of [false, true]) {
+    const where = `${co} on screen ${own ? 'on its own address' : 'on www, vercel.app or localhost'}, ${other} saved by another window`; at('siddharth', 'kinetic', other); show(co, own)
+    const st = await page.callSignDocument({ action: 'pin_status' }); ok(!st.error && st.data.hasPin === true && saved() === COS[other], `${where}: opening Signing works and leaves the saved company alone`)
+    const body = { action: 'sign', option: 'signed', pin: '482913', pdf: PDF3, frontSheets: 2, blNumber: 'KLSOHJEA000000', bookingId: BOOK[co] }, plain = await company('siddharth', body), r = await page.callSignDocument(body)
+    ok(plain.s === 409 && !r.error && await widths(r.data.pdf) === `${WIDTH[co]}` && saved() === COS[other], `${where}: its BL gets the signature of ${co}; still saved: ${other}`)
+    await page.callSignDocument({ action: 'set_pin', pin: '482913', currentPin: '482913' }); ok(sql(`select tenant_id from audit_log where action = 'SIGNING_PIN_SET' order by changed_at desc limit 1`) === COS[co] && saved() === COS[other], `${where}: a new PIN is noted at ${co}`) }
+  clean() }
+// the browser asks first whether the header may go along, and reads a refusal only when that answer lets it: both from the function itself
+{ const f = `${GW}/functions/v1/sign-document`, pre = await fetch(f, { method: 'OPTIONS', headers: { origin: 'https://www.example.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type,x-sd-company' } }), takes = (pre.headers.get('access-control-allow-headers') ?? '').split(/, */)
+  ok(pre.status === 200 && ['authorization', 'apikey', 'content-type', 'x-client-info', 'x-sd-company'].every((h) => takes.includes(h)) && pre.headers.get('access-control-allow-origin') === '*', 'the preflight takes the company header, from every address')
+  at('siddharth', 'kinetic', 'kinetic'); const no = [[null, '{}'], ['chitra', '{"action":"sign"}'], ['siddharth', '{"action":"x"}'], ['siddharth', JSON.stringify({ action: 'sign', option: 'signed', pin: '482913', bookingId: BOOK.rks })], ['siddharth', '{oops']], got = []
+  for (const [who, b] of no) { const r = await fetch(f, { method: 'POST', headers: { ...head(who), 'x-sd-company': 'kinetic' }, body: b }); got.push([r.status, r.headers.get('access-control-allow-origin'), !!(await r.json()).error]) }
+  ok(JSON.stringify(got) === JSON.stringify([401, 403, 400, 409, 500].map((x) => [x, '*', true])), `and every refusal can be read there (${got.map((x) => x[0]).join(' ')})`)
+  const wrong = await company('chitra', { action: 'pin_status' }, 'fedrex'); ok(wrong.s === 403, 'the header of a company the person is no member of opens nothing') }
+// the saved company is moved while the request runs (here: the moment the PIN is counted): the unpaid invoice is still looked for at RKS
+{ sql(`set session_replication_role = replica; insert into invoices (series, tenant_id, booking_id, type, doc_kind, made_in_erp, status, erp_ref) select 'SAMPLE', '${RKS}', '${BOOK.rks}', 'AR', 'Tax Invoice', true, 'Approved', 'SAMPLE-INV-1'`)
+  sql(`create function public._test_move() returns trigger language plpgsql security definer as $f$ begin update public.profiles set active_tenant_id = '${KIN}' where id = new.user_id; return new; end $f$; create trigger _test_move after update on public.signing_pins for each row execute function public._test_move()`)
+  const before = signedIn(), got = []; for (const x of [undefined, 'rks']) { at('siddharth', 'kinetic', 'rks'); got.push(await by('siddharth', 'rks', {}, x)) }
+  const moved = sql(`select active_tenant_id from profiles where id = '${SIDD}'`) === KIN; sql(`drop trigger _test_move on public.signing_pins; drop function public._test_move()`)
+  ok(moved && got.every((r) => r.s === 409 && /not paid/.test(r.d.error) && !r.d.pdf) && signedIn() === before, `another window moves the saved company while the request runs: the unpaid invoice still holds the BL. ${got[0].d.error}`)
+  sql(`set session_replication_role = replica; delete from invoices where erp_ref = 'SAMPLE-INV-1' and booking_id = '${BOOK.rks}'`); at('siddharth', 'kinetic', 'rks'); ok((await by('siddharth', 'rks')).s === 200, 'and without it the BL is signed') }
+// a freight shipment without a House BL number: the check for another booking's BL has nothing to go by
+{ const before = signedIn(), got = []; for (const blNumber of [undefined, null, '', '  ']) got.push(await by('siddharth', 'rks', { bookingId: FF.rks, blNumber })); ok(got.every((r) => r.s === 409 && /no House BL number yet/.test(r.d.error) && !r.d.pdf) && signedIn() === before, `a freight shipment without a number: ${got[0].d.error}`) }
+// a stamp but no signature: the signatory box would be empty
+{ const set = (a, b) => sql(`update company_settings set signature_path = ${a ? `tenant_id || '/sig.png'` : 'null'}, signature_grey_path = ${b ? `tenant_id || '/sig_grey.png'` : 'null'}, stamp_path = tenant_id || '/sur.png', stamp_grey_path = tenant_id || '/sur_grey.png' where tenant_id = '${RKS}'`), before = signedIn(); at('siddharth', 'kinetic', 'rks')
+  set(false, true); const a = await by('siddharth', 'rks', { option: 'surrender' }), a2 = await by('siddharth', 'rks'); set(true, false); const b = await by('siddharth', 'rks', { option: 'surrender', scan: true }), b2 = await by('siddharth', 'rks', { scan: true })
+  ok([a, a2].every((r) => r.s === 409 && /signature is not uploaded/.test(r.d.error) && !r.d.pdf) && signedIn() === before, `stamps but no signature: neither surrendered nor signed. ${a.d.error}`)
+  ok([b, b2].every((r) => r.s === 409 && /in grey, for the scan copy/.test(r.d.error) && !r.d.pdf) && signedIn() === before, `the scan copy too, when the grey signature is missing. ${b.d.error}`)
+  sql(`update company_settings set signature_path = tenant_id || '/sig.png', signature_grey_path = tenant_id || '/sig_grey.png', stamp_path = null, stamp_grey_path = null where tenant_id = '${RKS}'`); ok((await by('siddharth', 'rks', { option: 'surrender' })).s === 200, 'with it the surrender goes through') }
 { const c = [await by('siddharth', 'rks', { bookingId: null }), await by('siddharth', 'rks', { bookingId: crypto.randomUUID() }), await by('siddharth', 'rks', { bookingId: 'x' }), await by('siddharth', 'rks', { bookingId: { id: BOOK.rks } }), await by('siddharth', 'rks', { bookingId: BOOK.kinetic, tenant: RKS, tenant_id: RKS })]; ok(c.map((r) => r.s).join(' ') === '400 409 409 409 409' && c.every((r) => !r.d.pdf), 'no booking, one that does not exist, and a company named in what is sent: refused') }
 { sql(`update company_settings set signature_path = null, stamp_path = null where tenant_id = '${RKS}'`); const r = await by('siddharth', 'rks'); ok(r.s === 409 && /No artwork uploaded/.test(r.d.error), `RKS has no artwork: refused, Kinetic's is not taken. ${r.d.error}`); sql(`update company_settings set signature_path = tenant_id || '/sig.png' where tenant_id = '${RKS}'`) }
 // Admin by membership only, and Admin only elsewhere

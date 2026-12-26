@@ -1,12 +1,16 @@
+import { companyKindFrom } from './company'
+import { COMPANY_HEADER, tabCompanyKind } from './portalHost'
 import { supabase } from './supabaseClient'
-import { assertActiveCompany } from '../store/useAuthStore'
+import { useAuthStore } from '../store/useAuthStore'
 
 /**
- * The one way to the sign-document function. It signs for the company that is open, and a call to a function does not carry the company of
- * this tab, so the saved one is put back to it first: another tab or device may have moved it, and then a BL of the company on screen was
- * refused as "not in the company you have open", and a new PIN was noted at the other company.
+ * The one way to the sign-document function. The call names the company on screen itself (x-sd-company, which the function and
+ * auth_tenant_id take on every address), because the saved one is one for each login and another window may have moved it. The saved
+ * one is not written: that other window goes by it, and would save into the wrong company.
  */
 export async function callSignDocument(body: Record<string, unknown>) {
-  await assertActiveCompany()
-  return supabase.functions.invoke('sign-document', { body })
+  const { companies, activeCompanyId } = useAuthStore.getState()
+  const open = companies.find((c) => c.id === activeCompanyId)
+  const kind = open ? companyKindFrom(open) : tabCompanyKind()
+  return supabase.functions.invoke('sign-document', { body, ...(kind ? { headers: { [COMPANY_HEADER]: kind } } : {}) })
 }

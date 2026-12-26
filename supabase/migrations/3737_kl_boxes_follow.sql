@@ -87,7 +87,7 @@ $o$, $n$     where c.id = r.container_id and (c.current_booking_id is null or c.
            depot = case when b.return_depot_id is null then null else (select d.name from public.empty_depots d where d.id = public._depot_now(b.return_depot_id)) end
       from public.bookings b
      where b.id = new.booking_id and c.id = r.container_id and (c.current_booking_id is null or c.current_booking_id = new.booking_id) and c.fleet_status in ('available', 'empty_returned')
-       and not exists (select 1 from public.booking_containers o where o.container_id = c.id and o.booking_id <> new.booking_id and (o.released_at is null or o.allocated_at::date > r.back_on))
+       and not exists (select 1 from public.booking_containers o where o.container_id = c.id and o.booking_id <> new.booking_id and (o.released_at is null or public.kl_local_date(o.allocated_at) > r.back_on))
        and not exists (select 1 from public.container_events e where e.container_id = c.id and e.cancelled_at is null and (e.booking_id = new.booking_id and e.event = 'gate_in_depot' or public.kl_local_date(e.event_at) > r.back_on));
 $n$);
 

@@ -98,5 +98,12 @@ begin
   perform pg_temp.ok(not has_function_privilege('anon', '_nv_doc_never(text,text)', 'execute') and not has_function_privilege('anon', '_nv_doc_places()', 'execute'), 'word lists without a login');
   perform pg_temp.ok(not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'serialization_failure|40001'), 'a refusal the server repeats for ever');
   raise notice 'ok the small doors';
+  -- a login that was closed: portal_staff_login_remove takes the portal account away, the person stays a customer of RKS
+  delete from portal_accounts where user_id = u; delete from memberships where user_id = u; set local session_replication_role = replica; update profiles set tenant_id = rks, active_tenant_id = rks where id = u; set local session_replication_role = origin; perform pg_temp.be(u, rks);
+  perform pg_temp.ok(portal_kind() is null and auth_tenant_id() = rks, 'the closed login still stands in RKS, as on the running system');
+  foreach c in array array[format('select booking_reuse_blockers(%L)::text', ff), format('select agent_rates_context(%L)::text', ff), format('select booking_vgm_missing(%L)', bk), 'select allocate_booking_ref()', 'select kl_next_no(''KLMTD'')'] loop perform pg_temp.ok(pg_temp.err(c) like '42501%', 'closed login: ' || c); end loop;
+  foreach c in array array['doc_system_checks', 'bl_learned_blocked', 'bl_layout_hints'] loop execute 'select count(*) from ' || c into n; perform pg_temp.ok(n = 0, 'a closed login reads ' || c); end loop;
+  perform pg_temp.ok(ff_discount_reference(ff) is null and not exists (select 1 from rks_previous_uses(ff)), 'a closed login reads the quoted sell or the previous use'); perform set_config('role', 'postgres', true);
+  raise notice 'ok a closed login';
 end $$;
 rollback;
