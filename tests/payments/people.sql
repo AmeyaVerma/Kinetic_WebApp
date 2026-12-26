@@ -35,9 +35,10 @@ create or replace function pg_temp.id(n text) returns uuid language sql as $$ se
 create or replace function pg_temp.keep(n text, i uuid, x text default null) returns uuid language sql as $$ insert into k_ values (n, i, x) on conflict (name) do update set id = excluded.id, v = excluded.v returning id $$;
 -- a sales document made in the ERP, 18% GST on p_sub. Called as the database owner.
 create or replace function pg_temp.inv(n text, c text, p_bk uuid, p_ff uuid, p_sub numeric, p_party text default 'SAMPLE IMPORTS PVT LTD', p_kind text default 'Proforma', p_type text default 'local', p_on date default current_date, p_cur text default 'INR', p_fx numeric default 1, p_against uuid default null) returns uuid language plpgsql as $$
-declare v uuid := gen_random_uuid(); x numeric := round(p_sub * case when p_cur = 'INR' then 0.18 else 0 end, 2); issued boolean := p_kind <> 'Proforma'; was text := current_setting('request.jwt.claims', true); begin
+declare v uuid := gen_random_uuid(); x numeric := round(p_sub * case when p_cur = 'INR' then 0.18 else 0 end, 2); issued boolean := p_kind <> 'Proforma'; was text := current_setting('request.jwt.claims', true); wasrole text := current_setting('role', true); begin
+  perform set_config('role', 'postgres', true);
   perform set_config('request.jwt.claims', '', true); -- made by nobody signed in, so the guards for people do not ask
   insert into public.invoices (id, tenant_id, series, type, doc_kind, status, booking_id, ff_shipment_id, party_name, currency, fx_rate, subtotal, tax_total, grand_total, total_inr, invoice_date, made_in_erp, erp_ref, invoice_no, bill_type, against_invoice_id, locked_at, tax_invoice_at)
   values (v, pg_temp.co(c), 'T', 'AR', p_kind, case when issued then 'Issued' else 'Draft' end, p_bk, p_ff, p_party, p_cur, p_fx, p_sub, x, p_sub + x, round((p_sub + x) * p_fx, 2), p_on, true, 'T-' || n, 'T-' || n, case when p_kind in ('Proforma', 'Tax Invoice') then p_type end, p_against, case when issued then now() end, case when p_kind = 'Tax Invoice' then now() end);
-  perform set_config('request.jwt.claims', coalesce(was, ''), true); perform pg_temp.keep(n, v, 'T-' || n); return v; end $$;
+  perform set_config('request.jwt.claims', coalesce(was, ''), true); perform pg_temp.keep(n, v, 'T-' || n); perform set_config('role', coalesce(nullif(wasrole, ''), 'none'), true); return v; end $$;
 create or replace function pg_temp.bal(n text) returns numeric language sql security definer as $$ select public._invoice_balance(id) from k_ where name = n $$;

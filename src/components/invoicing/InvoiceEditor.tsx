@@ -25,7 +25,8 @@ import { ZohoControls } from './ZohoControls'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { DocsMissingNote } from './DocsMissing'
 import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
-import { InvoicePdfButton } from './InvoicePdfButton'
+import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
+import { featureOn } from '../../lib/features'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
@@ -512,6 +513,7 @@ export function InvoiceEditor({
     if (error) return setMsg({ ok: false, text: error.message })
     const { data: inv } = await supabase.from('invoices').select('*').eq('id', id).maybeSingle()
     if (inv) setRow(inv as InvoiceRow)
+    if (!rksCo && featureOn('issued_copy')) void buildInvoicePdf(id).catch(() => undefined) // SQL 3670: kept now, not when somebody first opens it
     setMsg(editsLost.current
       ? { ok: true, text: 'Tax Invoice created with the names and GST % the database saved (the Invoice Items master), not the changed ones. Per-line changes are kept once Ameya runs SQL 1271. Its figures are now locked.' }
       : { ok: true, text: 'Tax Invoice created. Its figures are now locked.' })
