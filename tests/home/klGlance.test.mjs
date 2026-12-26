@@ -42,6 +42,9 @@ assert.equal(main({ ask: 'The ship was to sail on 20 Dec. Enter the date.' }), '
 assert.equal(main({ stage_no: 3, hbl: [hbl({ status: 'Issued' })] }, new Set(['container'])), null)
 
 // C16: the lifecycle's next step
+{ const all = (cross) => klStepStates(klLifecycleSteps('Export', 1, false, cross), new Map(), [], []).map((s) => (s.step.key === 'lc_local_invoice' ? s : { ...s, done: true })) // everything but the local invoice is done
+  assert.equal(nextOpen(all(false), 7)?.step.key, 'lc_local_invoice', 'an export still asks for it'); assert.equal(nextOpen(all(true), 7), null, 'a cross trade does not (3734)')
+  assert.match(all(true).find((s) => s.step.key === 'lc_local_invoice').step.why, /cross trade/) }
 const steps = klLifecycleSteps('Export', 1), none = klStepStates(steps, new Map(), [], ['AAAU1111111'])
 assert.equal(klProgress(none).nextName, 'Booking received', 'a new booking starts at the first step')
 assert.ok(!/received/.test(klProgress(none, 3).nextName) && nextOpen(none, 3).step.stage === 3, 'a booking that has sailed never asks for "Booking received"')

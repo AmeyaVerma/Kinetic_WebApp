@@ -35,6 +35,8 @@ export interface KlLcStep {
   stage: number
   /** Not needed to close the booking (BL pending steps, change 11: a seaway or telex BL may never need them) */
   optional?: boolean
+  /** Said under the step when this booking does not need it */
+  why?: string
 }
 
 const op = (key: string, name: string, stage: number, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key: `lc_${key}`, name, group: 'Operational', stage, ...extra })
@@ -114,10 +116,12 @@ const IMPORT_STEPS: KlLcStep[] = [
 const CFS_STEPS = ['lc_cfs_nomination', 'cfs_in', 'cfs_out']
 /**
  * The steps for one booking, in the order they happen. Transhipment only shows when the booking has more than one vessel leg. `noCfs`: the import goes on to a final place
- * after its POD and the switch nv_icd_no_cfs is on (off until the owner answers), so no job order and no CFS dates are asked for.
+ * after its POD and the switch nv_icd_no_cfs is on (off until the owner answers), so no job order and no CFS dates are asked for. A cross trade gets no
+ * local invoice from us (the owner, 26 Dec; SQL 3734): the step stays, so an invoice made anyway can be ticked, but nothing asks for it.
  */
-export function klLifecycleSteps(direction: Direction, legs = 1, noCfs = false): KlLcStep[] {
+export function klLifecycleSteps(direction: Direction, legs = 1, noCfs = false, crossTrade = false): KlLcStep[] {
   return (direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS).filter((s) => (!s.legsOnly || legs > 1) && !(noCfs && CFS_STEPS.includes(s.key)))
+    .map((s) => (crossTrade && s.key === 'lc_local_invoice' ? { ...s, optional: true, why: 'Not needed: we raise no local invoice on a cross trade.' } : s))
 }
 
 /** Box steps only, in order: the date columns of the Container info grid and MNR tracking. */
@@ -271,7 +275,7 @@ export function conflicts(marks: KlMark[], key: string, boxNos: string[], day: s
 export function useStepsFor(booking: Booking): KlLcStep[] {
   const on = useFeature('nv_icd_no_cfs'), noCfs = on && booking.direction === 'Import' && fpodDiffersFrom(booking.finalPlaceOfDischarge, booking.pod)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => klLifecycleSteps(booking.direction, booking.vesselLegs?.length ?? 1, noCfs), [booking.direction, booking.vesselLegs?.length, noCfs])
+  return useMemo(() => klLifecycleSteps(booking.direction, booking.vesselLegs?.length ?? 1, noCfs, !!booking.crossTrade), [booking.direction, booking.vesselLegs?.length, noCfs, booking.crossTrade])
 }
 
 /** Container numbers of the boxes allocated to a booking (released boxes left out). Empty while loading or when nothing is allocated. */

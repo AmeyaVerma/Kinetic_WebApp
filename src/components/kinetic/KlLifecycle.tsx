@@ -326,10 +326,10 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           </p>
                           {bill === 'freight' && mine.map((r) => <InvoiceLine key={r.id} r={r} />)}
                           {bill === 'freight' && mine.length > 0 && !done && !mine[0].ready && <p className="bk-muted text-[11px]">Can be marked sent once it is approved.</p>}
-                          {bill === 'local' && inv.data && !done && <p className="bk-muted text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step.'}</p>}
+                          {bill === 'local' && inv.data && !done && !s.why && <p className="bk-muted text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step.'}</p>}
                           {refused?.key === s.key && !done && <p role="alert" className="bk-danger text-[12px] font-medium">{refused.text}</p>}
                           {box && boxNos.length > 0 && !done && <p className="bk-caption">{boxesDone} of {boxNos.length} boxes</p>}
-                          {s.optional && !done && <p className="bk-caption">Also on Bookings, BL pending. Not needed to close the booking.</p>}
+                          {s.optional && !done && <p className="bk-caption">{s.why ?? 'Also on Bookings, BL pending. Not needed to close the booking.'}</p>}
                           {planned && planned === today && <p className="bk-warning text-[11px]">Planned for today, not ticked yet.</p>}
                           {planned && planned > today && <p className="bk-muted text-[11px]">Planned for {bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.</p>}
                         </div>

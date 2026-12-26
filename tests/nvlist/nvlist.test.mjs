@@ -78,6 +78,7 @@ assert.ok(nvNeed('Route and vessel', { ...full, destination: P('Nhava Sheva', 'I
 assert.ok(podIsPol({ loading: P('Mundra'), destination: { id: 'x', name: 'mundra' } })); ok('same port by name');
 assert.ok(laneProblem({ direction: 'Export', loading: P('Jebel Ali', 'AE'), destination: P('Mundra', 'IN') })); ok('export from a foreign port is refused');
 assert.equal(laneProblem({ direction: 'Export', loading: { id: 'p', name: 'Nhava Sheva' }, destination: P('X') }), null); ok('lane not checked when country is unknown');
+assert.deepEqual([['AE', 'IN'], ['IN', 'AE'], ['AE', 'OM']].map(([a, b]) => !!laneProblem({ direction: 'Export', crossTrade: true, loading: P('X', a), destination: P('Y', b) })), [true, true, false]); ok('a cross trade has no port in India');
 assert.ok(nvNeed('Containers and cargo', { ...full, freeTyped: { '20 dry|t': '121' } }, TODAY).some((w) => w.includes('free days'))); assert.ok(!nvNeed('Containers and cargo', { ...full, freeTyped: { '20 dry|t': '' } }, TODAY).some((w) => w.includes('free days'))); ok('typed free days are 0 to 120');
 
 // parties
