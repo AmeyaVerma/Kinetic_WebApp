@@ -51,4 +51,53 @@ select pg_temp.is('switched off: no answer', kl_booking_glance(pg_temp.g('n3')):
 select pg_temp.pg(); select pg_temp.sw('nv_booking_top', true); select pg_temp.sw('nv_glance', true);
 select pg_temp.is('nobody signed in: refused', has_function_privilege('anon', 'kl_booking_glance(uuid)', 'execute')::text, 'false');
 
+\echo == C4 Pass to, your turn, alerts by job
+create or replace function pg_temp.bell(who text, k text) returns text language sql as $$ select count(*)::text from notifications n where n.user_id = pg_temp.g(who) and n.type = k and n.created_at >= now() $$;
+select pg_temp.pg();
+insert into pg_temp.t values ('uchi', '0137b53c-1264-43df-82ca-938a564fc977'), ('udha', '8b16fab2-7df4-442e-adf7-4275c75bc2cd'), ('usud', 'be7d3715-3883-4584-82d2-323e96d64cc8'), ('usid', '594349ec-eea9-40e1-82c9-3cf75ec36ac2') on conflict do nothing;
+select pg_temp.is('no old booking rang on the day it went in', count(*)::text, '0') from notifications where type = 'next_move' and tenant_id = :K;
+select pg_temp.me('chi');
+select pg_temp.is('colleagues who may open it: no test login, nobody on the MD view, not yourself', (select string_agg(name, ',' order by name) from pass_members(null, pg_temp.g('n3'))), (select string_agg(name, ',' order by name) from pass_members(null, pg_temp.g('n3')) where name !~* '^test' and name not like 'Capt%' and name not like 'Chitra%'));
+select pg_temp.is('Dhananjay is offered', (exists (select 1 from pass_members(null, pg_temp.g('n3')) where user_id = pg_temp.g('udha')))::text, 'true');
+select pg_temp.t('chi', 'passes an NVOCC booking', format('select work_assign(jsonb_build_object(''booking_id'', %L, ''assignee'', %L, ''what'', ''Please enter the gate-in dates''))', pg_temp.g('n1'), pg_temp.g('udha')), '');
+select pg_temp.t('chi', 'one booking, not two', format('select work_assign(jsonb_build_object(''booking_id'', %L, ''ff_shipment_id'', %L, ''assignee'', %L, ''what'', ''x y z''))', pg_temp.g('n1'), pg_temp.g('fimp'), pg_temp.g('udha')), 'Choose one booking');
+select pg_temp.pg(); select pg_temp.is('one notice', pg_temp.bell('udha', 'work_assigned'), '1');
+select pg_temp.is('with a link to the booking', (select link from notifications where user_id = pg_temp.g('udha') and type = 'work_assigned' order by created_at desc limit 1), '/nvocc/' || pg_temp.g('n1'));
+select pg_temp.me('dha'); select pg_temp.is('it is on his list', (select ref || ' ' || to_me || ' ' || (booking_id = pg_temp.g('n1')) || ' ' || coalesce(ff_id::text, 'no freight') from rks_my_passes()), 'TN-1 true true no freight');
+select work_set_status((select id from rks_my_passes()), 'Done') \gset x_
+select pg_temp.pg(); select pg_temp.is('Done tells her', pg_temp.bell('uchi', 'work_done'), '1'); select pg_temp.is('and his notice reads itself', (select count(*) from notifications where user_id = pg_temp.g('udha') and type = 'work_assigned' and read_at is null and created_at >= now())::text, '0');
+select pg_temp.sw('pass_to', false); select pg_temp.me('chi'); select pg_temp.is('switched off: nothing on the list', (select count(*) from rks_my_passes())::text, '0'); select pg_temp.pg(); select pg_temp.sw('pass_to', true);
+-- the next move: the import at Arrived, all paid by an Admin's pass, line's DO and House BL in: Chitra is rung once
+set constraints all immediate;
+set local session_replication_role = replica; insert into bls (tenant_id, booking_id, role, bl_type, bl_number, status) values (:K, pg_temp.g('n3'), 'House', 'Original', 'TSTHBL3', 'Issued'); set local session_replication_role = origin;
+select pg_temp.is('unpaid: no ring', pg_temp.bell('uchi', 'next_move'), '0');
+insert into release_overrides (tenant_id, booking_id, reason, approved_by, what) values (:K, pg_temp.g('n3'), 'a reason of ten', 'Test', 'BL');
+select pg_temp.is('the House BL can go: Chitra once', pg_temp.bell('uchi', 'next_move'), '1');
+update bls set status = 'Issued', lifecycle = 'Approved' where bl_number = 'TSTHBL3';
+select pg_temp.is('the next save does not ring again', pg_temp.bell('uchi', 'next_move'), '1');
+select pg_temp.is('nobody else is rung', pg_temp.bell('udha', 'next_move') || pg_temp.bell('usud', 'next_move') || pg_temp.bell('usid', 'next_move'), '000');
+-- the real thing: two invoices, the last payment recorded
+set local session_replication_role = replica;
+insert into bls (tenant_id, booking_id, role, bl_type, bl_number, status) values (:K, pg_temp.g('n5'), 'House', 'Original', 'TSTHBL5', 'Issued'); delete from booking_milestones where booking_id = pg_temp.g('n5');
+insert into invoices (id, tenant_id, series, type, doc_kind, status, booking_id, party_name, invoice_date, currency, grand_total, total_inr, made_in_erp, bill_type, erp_ref) values
+  ('00000000-0000-4000-8000-0000000d0001', :K, 'T', 'AR', 'Tax Invoice', 'Tax Invoice', pg_temp.g('n5'), 'TEST ONE', current_date, 'INR', 100, 100, true, 'freight', 'T/1'), ('00000000-0000-4000-8000-0000000d0002', :K, 'T', 'AR', 'Tax Invoice', 'Tax Invoice', pg_temp.g('n5'), 'TEST ONE', current_date, 'INR', 50, 50, true, 'local', 'T/2');
+insert into invoice_receipts (tenant_id, invoice_id, amount, received_on, currency, mode, reference, proof_path, proof_name) values (:K, '00000000-0000-4000-8000-0000000d0001', 100, current_date, 'INR', 'UPI', 'TESTREF1', 'x/y.pdf', 'y.pdf');
+set local session_replication_role = origin;
+select pg_temp.is('one invoice still open: no ring', pg_temp.bell('uchi', 'next_move'), '1');
+insert into invoice_receipts (tenant_id, invoice_id, amount, received_on, currency, mode, reference, proof_path, proof_name) values (:K, '00000000-0000-4000-8000-0000000d0002', 50, current_date, 'INR', 'UPI', 'TESTREF1', 'x/y.pdf', 'y.pdf');
+select pg_temp.is('the last payment recorded: Chitra is rung once', pg_temp.bell('uchi', 'next_move'), '2');
+select pg_temp.is('in these words', (select title from notifications where user_id = pg_temp.g('uchi') and type = 'next_move' and link like '%' || pg_temp.g('n5') || '%'), 'Customer has paid in full, the House BL can go: TN-5');
+insert into kl_delivery_orders (tenant_id, booking_id, do_no, deliver_to, valid_till, issued_by) values (:K, pg_temp.g('n8'), 'DO/T/8', 'TEST ONE', current_date + 5, 'Test');
+select pg_temp.is('our DO is out: Dhananjay once', pg_temp.bell('udha', 'next_move'), '1');
+insert into container_activity_marks (tenant_id, booking_id, key, container_no, completed_at) values (:K, pg_temp.g('n8'), 'port_out', 'TSTU0000008', now());
+select pg_temp.is('container out: the empty is due back', pg_temp.bell('udha', 'next_move'), '2');
+insert into notifications (tenant_id, user_id, type, title, body, link) values (:K, pg_temp.g('udha'), 'detention_started', '1 container past the free days: TN-8', '', '/nvocc/TN-8?tab=container');
+insert into container_activity_marks (tenant_id, booking_id, key, container_no, completed_at) values (:K, pg_temp.g('n8'), 'empty_return', 'TSTU0000008', now());
+select pg_temp.is('empty back: the detention notice reads itself', (select (read_at is not null)::text from notifications where title like '%TN-8' and type = 'detention_started'), 'true');
+set constraints all deferred;
+select pg_temp.me('sud'); select pg_temp.is('Sudarshan has no container alerts', (rks_hidden_alerts() @> array['kl_box_out', 'kl_free_ending', 'free_days', 'container_check'])::text, 'true'); select pg_temp.is('but his money ones', (rks_hidden_alerts() && array['invoice_unpaid', 'zoho_failed'])::text, 'false');
+select pg_temp.me('dha'); select pg_temp.is('Dhananjay has the containers, not the money', (rks_hidden_alerts() @> array['invoice_unpaid'] and not rks_hidden_alerts() && array['kl_box_out', 'free_days'])::text, 'true');
+select pg_temp.me('sid'); select pg_temp.is('an Admin sees all that matters', (rks_hidden_alerts())::text, '{step_confirm,eta_changed,lifecycle_stale}');
+select pg_temp.pg();
+
 rollback;

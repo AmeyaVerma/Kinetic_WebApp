@@ -12,6 +12,8 @@ import { CopyRef, MoreMenu } from '../rks-booking/BookingHeader'
 import { BkCard, Chip, Skel } from '../rks-booking/ui'
 import { KycBadge } from '../kyc/KycBadge'
 import { KlKycBanner } from '../kyc/KycBlock'
+import { PassToDialog, PassedHere } from '../rks-booking/PassTo'
+import { useFeature } from '../../lib/features'
 import { useNvoccHold } from '../booking/HoldControl'
 import { useCloneBooking } from '../booking/CloneBookingButton'
 import { BackLink } from '../ui/BackLink'
@@ -65,7 +67,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
       {below}
       {!cancelled && <KlKycBanner bookingDbId={b.dbId} className="mt-2" />}
       {notes}
-      <Voyage b={b} g={g} onHold={onHold} tabs={tabs} go={go} />
+      <KlVoyage b={b} g={g} onHold={onHold} tabs={tabs} go={go} />
     </header>
   )
 }
@@ -83,7 +85,8 @@ export function KlEditButtons() {
 }
 
 /** The ship on the water with the eight stages under it. It stands over the stage the booking has reached (kl_stages); a planned date never moves it. */
-function Voyage({ b, g, onHold, tabs, go }: { b: Booking; g: KlGlance | null | undefined; onHold: boolean; tabs: ReadonlySet<string>; go: (tab: KlTab) => void }) {
+/** The ship over the eight stages. Without tabs it is only to look at (Booking at a glance). */
+export function KlVoyage({ b, g, onHold, tabs, go }: { b: Pick<Booking, 'dbId' | 'cancelled' | 'cancelReason'>; g: KlGlance | null | undefined; onHold: boolean; tabs?: ReadonlySet<string>; go?: (tab: KlTab) => void }) {
   const closedHere = useScenes((s) => !!b.dbId && s.closed === b.dbId)
   const box = useRef<HTMLDivElement>(null)
   // closing is pressed further down (the last step of the Lifecycle): the top is brought into sight, so the ship is seen to dock
@@ -98,10 +101,10 @@ function Voyage({ b, g, onHold, tabs, go }: { b: Booking; g: KlGlance | null | u
   const alert = klAlertLine(g)
   return (
     <div ref={box}>
-      <div className="bkt-sea" data-testid="booking-ship"><LifecycleVesselLine key={b.id} bare compact sailIn stepsDone={Math.round(shipAt(g) * 1000)} totalSteps={1000} mode="sea"
+      <div className="bkt-sea" data-testid="booking-ship"><LifecycleVesselLine key={b.dbId} bare compact sailIn stepsDone={Math.round(shipAt(g) * 1000)} totalSteps={1000} mode="sea"
         status={g.cancelled ? 'cancelled' : onHold ? 'hold' : 'normal'} cancelledReason={b.cancelReason ?? null} currentStepName={g.closed ? 'Closed' : g.stage}
         celebrationsEnabled={closedHere ? undefined : false} /></div>
-      <KlStageRow g={g} onPick={(t) => go(t)} tabs={tabs} />
+      <KlStageRow g={g} onPick={go} tabs={tabs} />
       {alert && <p className="bk-danger mt-2 px-[16px] text-[13px] font-semibold max-sm:px-[8px]" data-testid="booking-alert">{alert}</p>}
     </div>
   )
@@ -167,9 +170,11 @@ export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefi
 export function KlBookingTopWired({ booking, onHold, isAdmin, ...p }: Omit<Parameters<typeof KlBookingTop>[0], 'more' | 'below'> & { isAdmin: boolean }) {
   const hold = useNvoccHold({ dbId: booking.dbId, onHold, isAdmin }), reuse = useCloneBooking(booking)
   const live = !booking.cancelled && !booking.demo && !!booking.dbId
+  const passOn = useFeature('pass_to') && !!booking.dbId && !booking.demo, [passing, setPassing] = useState(false)
   const more = [
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(booking.bookingRef) },
+    { label: 'Pass to a colleague', run: () => setPassing(true), show: passOn },
     { label: 'Hold booking', run: hold.startHold, show: live && !onHold },
     { label: hold.canResume ? 'Resume booking' : 'Ask an Admin to resume', run: hold.resume, show: live && onHold },
     { label: 'Reuse booking', run: () => void reuse.run(), show: reuse.can && !reuse.busy },
@@ -184,5 +189,10 @@ export function KlBookingTopWired({ booking, onHold, isAdmin, ...p }: Omit<Param
       {reuse.error && <p className="bk-note bk-note-danger" role="alert">{reuse.error}</p>}
     </div>
   ) : null
-  return <KlBookingTop booking={booking} onHold={onHold} more={more} below={below} {...p} />
+  return (
+    <>
+      <KlBookingTop booking={booking} onHold={onHold} more={more} below={<>{passOn && <PassedHere bookingId={booking.dbId} />}{below}</>} {...p} />
+      {passOn && <PassToDialog bookingId={booking.dbId} refNo={booking.bookingRef} open={passing} onClose={() => setPassing(false)} />}
+    </>
+  )
 }

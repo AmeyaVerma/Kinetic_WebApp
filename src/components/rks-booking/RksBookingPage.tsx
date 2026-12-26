@@ -178,7 +178,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   const [markTest, setMarkTest] = useState(false)
   // audit F190: pass a job on this booking to a colleague (RKS; whoever sees the Lifecycle)
-  const rksCo = useCompanyKind() === 'rks'
+  const passOn = useFeature('pass_to'), rksCo = useCompanyKind() === 'rks'
   const [passing, setPassing] = useState(false)
   const [openPhase, setOpenPhase] = useState<number | null>(null) // a phase pressed at the top
   const phaseOpened = useCallback(() => setOpenPhase(null), [])
@@ -210,7 +210,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const hold = useHoldBooking(f)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
-    { label: 'Pass to a colleague', run: () => setPassing(true), show: rksCo && !!f.dbId && (admin || access.can('rb.lifecycle.view')) },
+    { label: 'Pass to a colleague', run: () => setPassing(true), show: passOn && !!f.dbId && (admin || !rksCo || access.can('rb.lifecycle.view')) },
     { label: 'Change sailing dates', run: () => void changeDates(), show: mayDates },
     { label: 'Send', run: () => setSending(true), show: rks && !!f.dbId },
     { label: 'Print or save as PDF', run: () => window.print() },
@@ -227,7 +227,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   const notes = (
     <>
-      {rksCo && f.dbId && <PassedHere ffId={f.dbId} />}
+      {passOn && f.dbId && <PassedHere ffId={f.dbId} />}
       <div className="mt-2"><PreviousUse shipment={f} /></div>
       {access.loaded && !canEditBooking && !(rks && slim) && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
       {(f.masterRepick?.length ?? 0) > 0 && (
@@ -238,7 +238,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   return (
     <Bk className="space-y-4 pb-10">
-      {rksCo && f.dbId && <PassToDialog ffId={f.dbId} refNo={f.ref} open={passing} onClose={() => setPassing(false)} />}
+      {passOn && f.dbId && <PassToDialog ffId={f.dbId} refNo={f.ref} open={passing} onClose={() => setPassing(false)} />}
       <MarkTestDialog shipment={f} open={markTest} onClose={() => setMarkTest(false)} />
       {sailing.node}
       {rks && f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} menu={{ open: sending, onClose: () => setSending(false) }} />}
