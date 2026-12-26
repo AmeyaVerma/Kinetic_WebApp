@@ -66,14 +66,14 @@ end $$;
 -- 5 two depots become one while a booking has an open CRO of the same size at both: the merge goes through, both CROs stay open, and the newest one counts
 do $$ declare
   k uuid := '346b813c-572d-487a-ba55-e800f04753fd'; sid uuid := '594349ec-eea9-40e1-82c9-3cf75ec36ac2'; chi uuid := '0137b53c-1264-43df-82ca-938a564fc977';
-  b1 uuid := gen_random_uuid(); b2 uuid := gen_random_uuid(); bx uuid := gen_random_uuid(); a uuid := gen_random_uuid(); z uuid := gen_random_uuid(); old_cro uuid; new_cro uuid; other uuid; w uuid;
+  b1 uuid := gen_random_uuid(); b2 uuid := gen_random_uuid(); bx uuid := gen_random_uuid(); a uuid := gen_random_uuid(); z uuid := gen_random_uuid(); old_cro uuid; new_cro uuid; other uuid; w uuid; bz uuid := gen_random_uuid();
 begin
   insert into empty_depots (id, tenant_id, name) values (a, k, 'TEST YARD A'), (z, k, 'TEST YARD Z');
   set local session_replication_role = replica;
   insert into bookings (id, tenant_id, booking_ref, module, direction, pol, pod, booking_date, etd, eta, container_type, container_qty, workflow_status, depot_id)
     select v, k, r, 'nvocc', 'Export', 'NHAVA SHEVA', 'Jebel Ali', current_date, now() + interval '5 days', now() + interval '9 days', '20GP', 2, 'Booked', a from (values (b1, 'TBOX-3'), (b2, 'TBOX-4')) t(v, r);
   insert into containers (id, tenant_id, container_no, size, container_type, fleet_status, current_port, port, current_depot_id, depot)
-    values (bx, k, 'TESU0000009', '20', 'GP', 'available', 'NHAVA SHEVA', 'NHAVA SHEVA', a, 'TEST YARD A');
+    values (bx, k, 'TESU0000009', '20', 'GP', 'available', 'NHAVA SHEVA', 'NHAVA SHEVA', a, 'TEST YARD A'), (bz, k, 'TESU0000008', '20', 'GP', 'available', 'NHAVA SHEVA', 'NHAVA SHEVA', a, 'TEST YARD A');
   set local session_replication_role = origin;
   perform pg_temp.be(chi);
   old_cro := kl_issue_cro(b1, '20GP', 2, z, current_date + 5); new_cro := kl_issue_cro(b1, '20GP', 2, a, current_date + 5); other := kl_issue_cro(b2, '20GP', 2, a, current_date + 5);
@@ -83,6 +83,9 @@ begin
   perform pg_temp.eq('a booking with one CRO: it goes along', (select depot_id::text from cro_documents where id = other), z::text);
   perform pg_temp.be(chi); w := kl_pickup_box(b1, 'TESU0000009', z); reset role;
   perform pg_temp.eq('picked up at the merged depot on the newest CRO', (select cro_id::text from booking_containers where id = w), new_cro::text);
+  perform pg_temp.be(chi); w := kl_pickup_box(b1, 'TESU0000008', null); reset role;
+  perform pg_temp.eq('no depot named: the same CRO', (select cro_id::text from booking_containers where id = w), new_cro::text);
+  perform pg_temp.eq('and gate out of the depot it was merged into', (select depot_id::text from container_events where container_id = bz and event = 'gate_out_depot'), z::text);
 end $$;
 
 -- 6 the one-time statement of the file itself, on open CROs left behind in merged depots: two of a booking come to one depot, one has its place taken, one is free, one is void

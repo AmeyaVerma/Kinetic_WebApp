@@ -8,7 +8,8 @@ set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; 
 --      the port of discharge and the booking's return depot. A container whose empty return was entered as a fleet movement has its place from there already and is left alone.
 --   3. Containers of a depot that was merged into another stayed with the old, inactive depot and could not be picked. They go with the merge, and those left behind go now.
 --      An open CRO goes along too, except where the booking has an open CRO of that size at the depot it would come to (only one may be open per booking, size and depot):
---      it then stays open at its old depot, nothing is voided, and a pick-up from the merged depot finds the newest of the two.
+--      it then stays open at its old depot, nothing is voided, and a pick-up, from the merged depot or without a depot named, finds the newest of the two.
+--      The screens read such a CRO at the depot it was merged into (loadBookingBoxes).
 --   4. A CRO issued again for another depot got the number of the one it replaces. The version counts every CRO of that size on the booking.
 -- several changes of one function at once: old, new, old, new, ... Each old text must stand there exactly once.
 create or replace function pg_temp.swaps(p_mig int, p_fn text, variadic p text[]) returns void language plpgsql as $s$
@@ -74,7 +75,8 @@ update public.cro_documents c set depot_id = m.goes_to
   from (select x.id, public._depot_now(x.depot_id) goes_to, row_number() over (partition by x.booking_id, x.size_group, public._depot_now(x.depot_id) order by x.version desc, x.issued_at desc nulls last, x.id) n
           from public.cro_documents x join public.empty_depots d on d.id = x.depot_id and d.merged_into is not null where x.status = 'Issued' and x.voided_at is null) m
  where c.id = m.id and (c.size_group is null or m.n = 1 and not exists (select 1 from public.cro_documents o where o.booking_id = c.booking_id and o.size_group = c.size_group and o.depot_id = m.goes_to and o.status = 'Issued' and o.voided_at is null));
-select pg_temp.swaps(3737, 'public.kl_pickup_box(uuid,text,uuid,timestamptz,text)', 'depot_id = p_depot)', 'depot_id = p_depot or public._depot_now(depot_id) = p_depot)'); -- a CRO that stayed at a merged depot
+select pg_temp.swaps(3737, 'public.kl_pickup_box(uuid,text,uuid,timestamptz,text)', 'depot_id = p_depot)', 'depot_id = p_depot or public._depot_now(depot_id) = p_depot)', -- a CRO that stayed at a merged depot
+  'coalesce(p_depot, v_cro.depot_id)', 'coalesce(p_depot, public._depot_now(v_cro.depot_id))'); -- and picked up without a depot named: gate out of the depot it was merged into
 
 -- 2. where a container stands after its trip
 select pg_temp.swaps(3737, 'public.kl_close_frees_boxes()',

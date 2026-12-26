@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Taking everything back opens nothing wider and forgets nobody (3521, 3560): a pass for one door of an import is set aside and comes back, a person added to the
-# container notices stays, and closing by itself is off again although an Admin had said yes. On a throwaway copy of a LOCAL copy that has all files run:
+# container notices stays, and closing by itself is off again although an Admin had said yes. A release given up before the switch files is undone the same way. On a throwaway copy of a LOCAL copy that has all files run:
 #   bash tests/release/undo-safe-db.sh <copy>
 set -uo pipefail
 export PGHOST="${PGHOST:-/var/run/postgresql}" PGOPTIONS='-c client_min_messages=warning -c search_path=public,extensions'
@@ -31,5 +31,12 @@ is 'every pass is back' "$passes" 'BL only | DO only | both, BL | both, DO | exp
 is 'nothing left aside' "select to_regclass('public._release_overrides_3521') is null" t
 is 'the people as before' "$people" "$before"
 is 'closing by itself waits for a yes' "select value::text from kl_settings where key = 'auto_close_on'" false
+# given up before the switches: every undo file still goes through, although the files held back to the end were never run
+for f in $(ls "$m"/3[5-7]*_undo.sql | sort -r); do run "$f"; done
+held=' 3637 3659 3693 3699 3710 3721 3749 3758 '
+for f in $(ls "$m"/3[5-7]*.sql | grep -v undo | sort); do case "$held" in *" $(basename "$f" | cut -c1-4) "*) ;; *) run "$f";; esac; done
+is 'the files held back are not run' "select count(*) from _functions_before where signature = '(done)' and migration in (3637, 3659, 3693, 3699, 3710, 3721, 3749, 3758)" 0
+for f in $(ls "$m"/3[5-7]*_undo.sql | sort -r); do run "$f"; done
+is 'nothing is left marked as run' "select count(*) from _functions_before where migration between 3500 and 3799" 0
 [ "$bad" = 0 ] && echo 'the undo opens nothing wider and forgets nobody: passed'
 exit $bad
