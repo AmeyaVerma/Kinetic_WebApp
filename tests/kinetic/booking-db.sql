@@ -100,4 +100,26 @@ select pg_temp.me('dha'); select pg_temp.is('Dhananjay has the containers, not t
 select pg_temp.me('sid'); select pg_temp.is('an Admin sees all that matters', (rks_hidden_alerts())::text, '{step_confirm,eta_changed,lifecycle_stale}');
 select pg_temp.pg();
 
+\echo == C6 Change sailing dates
+
+-- C6: one voyage, one freight and two NVOCC bookings
+set local session_replication_role = replica;
+insert into vessels (id, tenant_id, name) values ('00000000-0000-4000-8000-0000000c6001', :K, 'TEST VESSEL C6');
+insert into vessel_voyages (id, tenant_id, vessel_id, voyage, pol_etd, pod_eta) values ('00000000-0000-4000-8000-0000000c6002', :K, '00000000-0000-4000-8000-0000000c6001', '6T', current_date + 5, current_date + 20), ('00000000-0000-4000-8000-0000000c6003', :K, '00000000-0000-4000-8000-0000000c6001', '7T', current_date + 25, current_date + 40);
+update bookings set voyage_id = '00000000-0000-4000-8000-0000000c6002', vessel_legs = '[]' where id = pg_temp.g('n1');
+update bookings set voyage_id = '00000000-0000-4000-8000-0000000c6002', vessel_legs = '[{"id":"a","voyageId":"00000000-0000-4000-8000-0000000c6002"},{"id":"b","voyageId":"00000000-0000-4000-8000-0000000c6003"}]' where id = pg_temp.g('n2');
+update ff_shipments set voyage_id = '00000000-0000-4000-8000-0000000c6002', lc_closed = false, closed_at = null, workflow_status = null where id = pg_temp.g('fimp');
+set local session_replication_role = origin;
+select pg_temp.me('chi');
+select pg_temp.is('the window names the freight and both NVOCC bookings', (select string_agg(coalesce(booking_type, '') , '; ' order by booking_type) from voyage_moves('00000000-0000-4000-8000-0000000c6002') where follows), 'Import; NVOCC Export; NVOCC Export, vessel 1 of 2');
+select pg_temp.t('chi', 'no source, nothing saved', $$select change_sailing_dates('00000000-0000-4000-8000-0000000c6002', null, null, current_date + 7, current_date + 22, null, ' ')$$, 'came from');
+select pg_temp.is('all three move', change_sailing_dates('00000000-0000-4000-8000-0000000c6002', null, null, current_date + 7, current_date + 22, jsonb_build_object('pol_eta', null, 'pol_etd', current_date + 5, 'pod_eta', current_date + 20), 'Email from the line', 'mail of today')::text, '3');
+select pg_temp.t('chi', 'a second person with the old window is refused', $$select change_sailing_dates('00000000-0000-4000-8000-0000000c6002', null, null, current_date + 8, current_date + 23, jsonb_build_object('pol_eta', null, 'pol_etd', current_date + 5, 'pod_eta', current_date + 20), 'Email from the line')$$, 'Someone changed');
+select pg_temp.t('chi', 'ETA before ETD is refused', $$select change_sailing_dates('00000000-0000-4000-8000-0000000c6002', null, null, current_date + 30, current_date + 23, null, 'Email from the line')$$, 'before');
+select pg_temp.pg();
+select pg_temp.is('the NVOCC dates followed', (select kl_local_date(etd)::text from bookings where id = pg_temp.g('n1')), (current_date + 7)::text);
+select pg_temp.is('the leg of this voyage only', (select left(vessel_legs -> 0 ->> 'etdOrigin', 10) || ' ' || coalesce(vessel_legs -> 1 ->> 'etdOrigin', '-') from bookings where id = pg_temp.g('n2')), (current_date + 7)::text || ' -');
+select pg_temp.is('the freight dates followed', (select rks_ist_date(pol_etd)::text from ff_shipments where id = pg_temp.g('fimp')), (current_date + 7)::text);
+select pg_temp.is('the change says who, from where and which bookings', (select source || ' ' || cardinality(ff_ids) || ' ' || cardinality(booking_ids) || ' ' || (changed_by = pg_temp.g('uchi')) from sailing_date_changes where voyage_id = '00000000-0000-4000-8000-0000000c6002'), 'Email from the line 1 2 true');
+
 rollback;

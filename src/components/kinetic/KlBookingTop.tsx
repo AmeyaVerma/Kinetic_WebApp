@@ -14,6 +14,10 @@ import { KycBadge } from '../kyc/KycBadge'
 import { KlKycBanner } from '../kyc/KycBlock'
 import { PassToDialog, PassedHere } from '../rks-booking/PassTo'
 import { useFeature } from '../../lib/features'
+import { useAccess } from '../../lib/access'
+import { useDataStore } from '../../store/useDataStore'
+import { useSailingDates, voyageNow } from '../rks-booking/SailingDates'
+import { toast } from '../ui/Toast'
 import { useNvoccHold } from '../booking/HoldControl'
 import { useCloneBooking } from '../booking/CloneBookingButton'
 import { BackLink } from '../ui/BackLink'
@@ -171,7 +175,21 @@ export function KlBookingTopWired({ booking, onHold, isAdmin, ...p }: Omit<Param
   const hold = useNvoccHold({ dbId: booking.dbId, onHold, isAdmin }), reuse = useCloneBooking(booking)
   const live = !booking.cancelled && !booking.demo && !!booking.dbId
   const passOn = useFeature('pass_to') && !!booking.dbId && !booking.demo, [passing, setPassing] = useState(false)
+  // C6: the dates of a sailing in one window, with the freight and the NVOCC bookings that move. A transhipment booking has one line per vessel.
+  const access = useAccess()
+  const datesOn = useFeature('sailing_dates') && live && (isAdmin || access.can('kb.shipment.use')), sailing = useSailingDates(), fetchBookings = useDataStore((s) => s.fetchBookings)
+  const legs = (booking.vesselLegs ?? []).filter((l) => l.voyageId), sails = legs.length ? legs.map((l) => ({ id: l.voyageId as string, name: [l.vesselName, l.voyageNo].filter(Boolean).join(' ') })) : [{ id: booking.voyageId ?? null, name: [booking.vesselName, booking.voyageNo].filter(Boolean).join(' ') }]
+  const changeDates = async (x: { id: string | null; name: string }) => {
+    const d = (v: string | null | undefined) => String(v ?? '').slice(0, 10)
+    const now = x.id ? await voyageNow(x.id) : { polEta: '', polEtd: d(booking.etd), podEta: d(booking.eta) }
+    if (!now) { toast('The voyage could not be read. Try again.'); return }
+    const moved = await sailing.askSailing({ voyageId: x.id, voyageName: x.name, ff: booking.dbId ? { id: booking.dbId, ref: booking.bookingRef } : null, now, noPolEta: !x.id })
+    if (moved === null) return
+    toast(`Dates changed on ${moved} booking${moved === 1 ? '' : 's'}`)
+    await fetchBookings()
+  }
   const more = [
+    ...sails.map((x) => ({ label: sails.length > 1 ? `Change sailing dates, ${x.name || 'vessel'}` : 'Change sailing dates', run: () => void changeDates(x), show: datesOn })),
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(booking.bookingRef) },
     { label: 'Pass to a colleague', run: () => setPassing(true), show: passOn },
@@ -191,6 +209,7 @@ export function KlBookingTopWired({ booking, onHold, isAdmin, ...p }: Omit<Param
   ) : null
   return (
     <>
+      {sailing.node}
       <KlBookingTop booking={booking} onHold={onHold} more={more} below={<>{passOn && <PassedHere bookingId={booking.dbId} />}{below}</>} {...p} />
       {passOn && <PassToDialog bookingId={booking.dbId} refNo={booking.bookingRef} open={passing} onClose={() => setPassing(false)} />}
     </>
