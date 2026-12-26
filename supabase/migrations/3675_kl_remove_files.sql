@@ -109,7 +109,7 @@ begin
 end $$;
 do $c$ declare f text; begin
   foreach f in array array['_nv_file_kept(text,timestamptz)', 'nv_doc_makers(uuid)', 'nv_doc_remove(uuid,text)', 'nv_doc_restore(uuid)', 'nv_docs_removed(uuid)', 'nv_doc_move(uuid,text,text)'] loop execute format('revoke all on function public.%s from public, anon', f); execute format('grant execute on function public.%s to authenticated', f); end loop;
-  foreach f in array array['_nv_doc_mine(uuid,boolean)', 'tg_booking_document_kept()'] loop execute format('revoke all on function public.%s from public, anon, authenticated', f); end loop; end $c$;
+  foreach f in array array['_nv_doc_mine(uuid,boolean)', '_nv_doc_never(text,text)', '_nv_doc_places()', 'tg_booking_document_kept()'] loop execute format('revoke all on function public.%s from public, anon, authenticated', f); end loop; end $c$;
 select pg_temp.swap(3675, 'public._kl_docs_missing(uuid,uuid)', $a$where d.booking_id = p_booking and (d.storage_path$a$, $b$where d.booking_id = p_booking and d.removed_at is null and (d.storage_path$b$);
 select pg_temp.swap(3675, 'public.portal_booking_document_file(uuid)', 'where d.id = p_doc', 'where d.id = p_doc and d.removed_at is null');
 select pg_temp.swap(3675, 'public.portal_my_documents()', 'where public.portal_kind() is not null', 'where public.portal_kind() is not null and d.removed_at is null');
