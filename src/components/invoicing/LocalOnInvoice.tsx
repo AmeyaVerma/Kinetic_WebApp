@@ -18,7 +18,7 @@ interface Check { rows: CheckRow[]; differ: number; less: number; compared: numb
 let seq = 0
 const sig = (l: EditorLine) => JSON.stringify([l.name, l.qty, l.uom, l.rate, l.currency, l.exRate, l.narration, l.discount, l.discountPct ?? 0, l.gstRate])
 const net = (l: EditorLine) => (l.discountPct !== undefined ? l.rate * (1 - l.discountPct / 100) : l.qty > 0 ? l.rate - l.discount / (l.qty * (l.exRate > 0 ? l.exRate : 1)) : l.rate)
-const DAY = { sailing: 'sailing date', arrival: 'arrival date', today: "today's date, because the booking has no date yet" } as Record<string, string>
+const DAY = { sailing: 'the sailing date', arrival: 'the arrival date', today: "today's date, because the booking has no date yet" } as Record<string, string>
 
 export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency, invoiceId, lines, setLines, local, auto, percentDiscount, zeroGst }: {
   /** a sales invoice on a booking that can still be changed */
@@ -114,7 +114,7 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
   const strip: ReactNode = !place ? null : (
     <section aria-label="Local charges" data-testid="lc-strip" className="space-y-2 rounded-btn border border-border px-3 py-2.5 text-[14px] text-text empty:hidden">
       {local && <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 flex-1 basis-60">{fill?.port ? <>Local charges for <b>{portName(fill.port)}, {String(fill.dir).toLowerCase()}</b>{boxes ? `: ${boxes}, ${fill.bls} BL${fill.bls === 1 ? '' : 's'}` : ''}. Rates of {fmtDate(fill.day)}, the {DAY[fill.day_kind ?? 'today']}.</> : 'Local charges come from the rates of the port, for the containers and BLs of the booking.'}</p>
+        <p className="min-w-0 flex-1 basis-60">{fill?.port ? <>Local charges for <b>{portName(fill.port)}, {String(fill.dir).toLowerCase()}</b>{boxes ? `: ${boxes}, ${fill.bls} BL${fill.bls === 1 ? '' : 's'}` : ''}. Rates of {fmtDate(fill.day)}, {DAY[fill.day_kind ?? 'today']}.</> : 'Local charges come from the rates of the port, for the containers and BLs of the booking.'}</p>
         <Button type="button" size="sm" variant="secondary" className="max-md:min-h-11 disabled:opacity-60" data-testid="lc-fill" disabled={currency !== 'INR'} why="Local charges are filled on an INR invoice" onClick={byButton as never}>{lines.length ? 'Add missing local charges' : 'Fill local charges'}</Button>
       </div>}
       {local && currency !== 'INR' && <p className="text-text-muted">Local charges are filled on an INR invoice; a charge agreed in USD keeps its own currency and the ERP's rate of the day.</p>}
