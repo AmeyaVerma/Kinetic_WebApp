@@ -60,7 +60,8 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
   }, [autoNow, get, zeroGst])
   // the type was changed to Freight: what was filled by itself and not touched goes again
   useEffect(() => {
-    if (local || !auto || !mine.current.size || !untouched(list.current)) return
+    // not asked of `auto`: it is already false by then, the type being Freight
+    if (local || !mine.current.size || !untouched(list.current)) return
     mine.current = new Map(); setFill(null); setLines(() => [])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [local])
