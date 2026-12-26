@@ -6,8 +6,8 @@ export function RateView({ s, own }: { s: LcSheet; own: boolean }) {
   const types: (LcType | null)[] = s.types.length ? s.types : [null]
   const sum = s.types.map((t) => curList(oneBox(s.rows, t.id)))
   const none = s.rows.length > 0 && s.rows.every((r) => !r.item_id) // said once instead of on every row
-  const rate = (n: number | null | undefined, mine: boolean) => (n == null ? <span className="text-text-muted" title="No rate for this container type"><span aria-hidden="true">–</span><span className="sr-only">No rate</span></span>
-    : <span className={mine ? 'lc-own' : ''}>{Number(n) === 0 ? 'Free' : amt(n)}</span>)
+  const rate = (n: number | null | undefined, mine: boolean, cur = 'INR') => (n == null ? <span className="text-text-muted" title="No rate for this container type"><span aria-hidden="true">–</span><span className="sr-only">No rate</span></span>
+    : <span className={mine ? 'lc-own' : ''}>{Number(n) === 0 ? 'Free' : `${own && cur !== 'INR' ? `${cur} ` : ''}${amt(n)}`}</span>)
   const std = (r: LcSheet['rows'][number]) => (r.per === 'container' ? (s.types.some((t) => r.std_amounts[t.id] != null) ? s.types.map((t) => amt(r.std_amounts[t.id]) || '–').join(' / ') : '–') : amt(r.std_amount) || '–') + (r.std_currency && r.std_currency !== r.currency ? ` ${r.std_currency}` : '')
   return (
     <>
@@ -20,8 +20,8 @@ export function RateView({ s, own }: { s: LcSheet; own: boolean }) {
               <tr key={r.charge_id}>
                 <th scope="row" className="!whitespace-normal !text-[14px] !font-semibold !text-text">{r.name}{r.sac && <span className="block text-[12px] font-normal text-text-muted">SAC {r.sac}</span>}{!r.item_id && !none && <span className="block"><NoItem /></span>}</th>
                 <td>{PER[r.per]}</td>
-                {r.per === 'container' ? types.map((t, i) => <td key={t?.id ?? i} className="r">{rate(t ? r.amounts[t.id] : null, !!t && r.own_types.includes(t.id))}</td>)
-                  : <td className="r" colSpan={types.length}>{rate(r.amount, r.own)} per {PER[r.per]}</td>}
+                {r.per === 'container' ? types.map((t, i) => <td key={t?.id ?? i} className="r">{rate(t ? r.amounts[t.id] : null, !!t && r.own_types.includes(t.id), r.currency)}</td>)
+                  : <td className="r" colSpan={types.length}>{rate(r.amount, r.own, r.currency)} per {PER[r.per]}</td>}
                 {own ? <><td className="r text-text-muted">{r.currency !== 'INR' ? `${r.currency} ` : ''}{std(r)}</td><td><OwnPill own={r.own} /></td></> : <><td>{r.currency}</td><td className="r">{Number(r.gst)}%</td></>}
               </tr>
             ))}
@@ -35,8 +35,8 @@ export function RateView({ s, own }: { s: LcSheet; own: boolean }) {
             <div className="flex items-start justify-between gap-2"><p className="min-w-0 break-words text-[15px] font-semibold text-text">{r.name}</p>{own ? <OwnPill own={r.own} /> : <span className="shrink-0 text-[13px] text-text-muted">GST {Number(r.gst)}%</span>}</div>
             <p className="text-[13px] text-text-muted">Per {PER[r.per]}, {r.currency}{r.sac ? `, SAC ${r.sac}` : ''}</p>
             {!r.item_id && !none && <NoItem />}
-            {r.per === 'container' ? <dl className="mt-1 grid grid-cols-2 gap-x-6">{s.types.map((t) => <div key={t.id} className="flex justify-between gap-2 py-0.5 text-[14px]"><dt className="text-text-muted">{t.name}</dt><dd className="tabular-nums text-text">{rate(r.amounts[t.id], r.own_types.includes(t.id))}</dd></div>)}</dl>
-              : <p className="mt-1 text-right text-[14px] tabular-nums text-text">{rate(r.amount, r.own)} per {PER[r.per]}</p>}
+            {r.per === 'container' ? <dl className="mt-1 grid grid-cols-2 gap-x-6">{s.types.map((t) => <div key={t.id} className="flex justify-between gap-2 py-0.5 text-[14px]"><dt className="text-text-muted">{t.name}</dt><dd className="tabular-nums text-text">{rate(r.amounts[t.id], r.own_types.includes(t.id), r.currency)}</dd></div>)}</dl>
+              : <p className="mt-1 text-right text-[14px] tabular-nums text-text">{rate(r.amount, r.own, r.currency)} per {PER[r.per]}</p>}
             {own && r.own && <p className="text-[13px] text-text-muted">Standard: {std(r)}</p>}
           </li>
         ))}

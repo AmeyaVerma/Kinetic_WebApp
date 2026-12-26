@@ -173,11 +173,11 @@ begin
   perform pg_temp.eq('L  all agreed: Local charges match', (k -> 'ok' ? 'Local charges')::text, 'true');
   v_id := public.save_invoice(jsonb_build_object('doc_type', 'sales', 'bill_type', 'additional_local', 'ff_shipment_id', ff.id, 'party_id', v_party, 'currency', 'INR', 'invoice_date', '2026-12-26', 'lines', '[{"particulars":"TERMINAL HANDLING CHARGES","qty":6,"uom":"20GP","rate":10000,"gst_rate":18}]'::jsonb));
   k := public.invoice_check(v_id); select string_agg(z ->> 'text', ' | ') into v_txt from jsonb_array_elements(k -> 'faults') z where z ->> 'topic' = 'Local charges';
-  perform pg_temp.eq('M  under the rate, no reason yet', v_txt, 'TERMINAL HANDLING CHARGES 20GP: less than the standard local charges: 10,000, agreed 11,000. | TERMINAL HANDLING CHARGES 20GP: last time this customer paid more: 10,103 on RKS2627064, 23/12/2026. | No reason is written for the rate under the agreed one.');
+  perform pg_temp.eq('M  under the rate, no reason yet', v_txt, 'TERMINAL HANDLING CHARGES 20GP: less than the standard local charges: 10,000, agreed 11,000. No reason is written. | TERMINAL HANDLING CHARGES 20GP: last time this customer paid more: 10,103 on RKS2627064, 23/12/2026.');
   perform pg_temp.no('a two letter reason', format('select public.lc_reason_set(%L, ''ok'')', v_id), '%few words%');
   perform public.lc_reason_set(v_id, 'Agreed on the phone for this shipment');
   perform pg_temp.act(cap, rks); k := public.invoice_check(v_id);
-  perform pg_temp.eq('M  Capt. sees the reason and who wrote it', (select count(*)::text from jsonb_array_elements(k -> 'faults') z where z ->> 'text' like 'Reason for the rate under the agreed one: Agreed on the phone%(%'), '1');
+  perform pg_temp.eq('M  Capt. sees the reason and who wrote it', (select count(*)::text from jsonb_array_elements(k -> 'faults') z where z ->> 'text' like '%agreed 11,000. Reason: Agreed on the phone%(%'), '1');
   perform set_config('role', 'postgres', true); perform pg_temp.eq('M  the reason is in the history', (select count(*)::text from public.audit_log where record_id = v_id and new_data ? 'reason_under_agreed_rate'), '1');
   -- Dhananjay and Chitra: as they may on invoices today
   foreach w in array array[chi, dha] loop perform pg_temp.act(w, rks);

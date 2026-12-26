@@ -164,7 +164,7 @@ end $$;
 /* p_lines: [{i, item_id, name, uom, qty, rate (after discount), currency, ex}] -> {rows: [{i, agreed, own, diff, last, last_no, last_on, last_diff, none}], differ, less, compared} */
 create or replace function public._lc_check(p_ten uuid, p_ff uuid, p_booking uuid, p_party uuid, p_invoice uuid, p_lines jsonb) returns jsonb
 language plpgsql stable security definer set search_path to 'public' as $$
-declare f record; f2 record; l record; c record; x record; t record; t2 record; v_only uuid; v_set boolean; v_rows jsonb := '[]'; v_row jsonb; v_d numeric; v_n int := 0; v_sum numeric := 0; v_under boolean := false; v_cmp int := 0; v_made timestamptz; v_port text; v_try int; v_curonly uuid; v_lock timestamptz;
+declare f record; f2 record; l record; c record; x record; t record; t2 record; v_only uuid; v_set boolean; v_rows jsonb := '[]'; v_row jsonb; v_d numeric; v_n int := 0; v_sum numeric := 0; v_under boolean := false; v_cmp int := 0; v_made timestamptz; v_port text; v_curonly uuid; v_lock timestamptz; v_seen jsonb; v_names text[];
 begin
   select * into f from public._lc_facts(p_ten, p_ff, p_booking);
   if not coalesce(f.ok, false) or f.port_id is null then return jsonb_build_object('rows', v_rows, 'differ', 0, 'less', 0, 'compared', 0, 'under', false); end if;
@@ -174,6 +174,9 @@ begin
   select i.locked_at into v_lock from public.invoices i where i.id = p_invoice; -- a finished invoice is compared with the ones before it
   select coalesce((select i.created_at from public.invoices i where i.id = p_invoice), clock_timestamp()) into v_made;
   v_set := exists (select 1 from public.lc_rates r where r.tenant_id = p_ten and r.created_at <= v_made);
+  -- how this customer's charges were ever written, each with its key: worked out once, so a customer with thousands of invoices stays fast
+  select coalesce(jsonb_object_agg(q.w, public._lc_key(q.w)), '{}') into v_seen from (select distinct m.particulars w from public.invoices i join public.invoice_lines m on m.invoice_id = i.id
+    where i.tenant_id = p_ten and i.party_id = p_party and i.type = 'AR' and i.doc_kind = 'Tax Invoice' and i.deleted_at is null) q;
   for l in select (z ->> 'i')::int i, public._lc_item(p_ten, nullif(z ->> 'item_id', '')::uuid, z ->> 'name') item, z ->> 'name' nm, z ->> 'uom' uom, coalesce((z ->> 'qty')::numeric, 0) qty, coalesce((z ->> 'rate')::numeric, 0) rate,
                   coalesce(nullif(z ->> 'currency', ''), 'INR') cur, greatest(coalesce(nullif(z ->> 'ex', '')::numeric, 1), 0) ex
              from jsonb_array_elements(coalesce(p_lines, '[]')) z
@@ -195,11 +198,11 @@ begin
       end if;
     end if;
     -- the last tax invoice of this customer with the same charge, container type and currency; when that one was for another port or direction, nothing is said
-    v_try := 0;
+    select coalesce(array_agg(w.key), '{}') into v_names from jsonb_each_text(v_seen) w where w.value = public._lc_key(l.nm);
     for x in select i.id, i.ff_shipment_id ff, i.booking_id bk, coalesce(i.erp_ref, i.invoice_no) no, i.invoice_date d, m.uom, m.rate - coalesce(m.discount, 0) / nullif(m.qty * coalesce(nullif(m.ex_rate, 0), 1), 0) rate
                from public.invoices i join public.invoice_lines m on m.invoice_id = i.id
               where i.tenant_id = p_ten and i.party_id = p_party and i.type = 'AR' and i.doc_kind = 'Tax Invoice' and i.deleted_at is null and i.cancelled_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft') and not coalesce(i.is_test, false)
-                and i.id is distinct from p_invoice and (v_lock is null or i.created_at < v_made) and m.currency = l.cur and m.rate > 0 and ((l.item is not null and m.item_id = l.item) or public._lc_key(m.particulars) = public._lc_key(l.nm))
+                and i.id is distinct from p_invoice and (v_lock is null or i.created_at < v_made) and m.currency = l.cur and m.rate > 0 and ((l.item is not null and m.item_id = l.item) or m.particulars = any (v_names))
                 and not exists (select 1 from public.ff_shipments s where s.id = i.ff_shipment_id and s.is_test) and not exists (select 1 from public.bookings s where s.id = i.booking_id and s.is_test)
                 and (i.ff_shipment_id is not null or i.booking_id is not null)
               order by i.invoice_date desc, i.created_at desc, m.line_no limit 40 loop
@@ -240,7 +243,7 @@ end $$;
 
 /* the same check in words, for the approvers */
 create or replace function public._lc_check_texts(p_invoice uuid, out faults jsonb, out ok boolean) language plpgsql stable security definer set search_path to 'public' as $$
-declare i public.invoices%rowtype; v jsonb; r record; v_why text; v_t text;
+declare i public.invoices%rowtype; v jsonb; r record; v_why text;
 begin
   faults := '[]'; ok := false;
   select * into i from public.invoices where id = p_invoice;
@@ -249,19 +252,16 @@ begin
            'rate', l.rate * case when coalesce(l.amount, 0) > 0 then 1 - coalesce(l.discount, 0) / l.amount else 1 end, 'currency', l.currency, 'ex', case when l.currency = 'INR' then 1 else l.ex_rate end) order by l.line_no)) into v
     from public.invoice_lines l where l.invoice_id = i.id;
   if v is null then return; end if;
+  select x.reason || case when x.by_name is not null then ' (' || x.by_name || ')' else '' end into v_why from public.lc_rate_reasons x where x.invoice_id = i.id;
   ok := (v ->> 'compared')::int > 0 and (v ->> 'differ')::int = 0;
   for r in select l.particulars || case when l.uom ~ '\d' then ' ' || l.uom else '' end nm, case when l.currency = 'INR' then '' else l.currency || ' ' end cur, round(l.rate * case when coalesce(l.amount, 0) > 0 then 1 - coalesce(l.discount, 0) / l.amount else 1 end, 2) rate, z
              from jsonb_array_elements(v -> 'rows') z join public.invoice_lines l on l.invoice_id = i.id and l.line_no = (z ->> 'i')::int order by l.line_no loop
-    if r.z ? 'diff' then faults := faults || jsonb_build_object('level', 'check', 'topic', 'Local charges', 'text', format('%s: %s than %s: %s%s, agreed %s%s.', r.nm, case when (r.z ->> 'diff')::numeric < 0 then 'less' else 'more' end,
-        case when (r.z ->> 'own')::boolean then 'this customer''s local charges' else 'the standard local charges' end, r.cur, public._inr_text(r.rate), r.cur, public._inr_text((r.z ->> 'agreed')::numeric))); end if;
+    if r.z ? 'diff' then faults := faults || jsonb_build_object('level', 'check', 'topic', 'Local charges', 'text', format('%s: %s than %s: %s%s, agreed %s%s.%s', r.nm, case when (r.z ->> 'diff')::numeric < 0 then 'less' else 'more' end,
+        case when (r.z ->> 'own')::boolean then 'this customer''s local charges' else 'the standard local charges' end, r.cur, public._inr_text(r.rate), r.cur, public._inr_text((r.z ->> 'agreed')::numeric), case when (r.z ->> 'diff')::numeric < 0 then case when v_why is null then ' No reason is written.' else ' Reason: ' || v_why end else '' end)); end if;
     if r.z ? 'last' then faults := faults || jsonb_build_object('level', 'check', 'topic', 'Local charges', 'text', format('%s: last time this customer paid %s: %s%s on %s, %s.', r.nm, case when (r.z ->> 'last_diff')::numeric > 0 then 'less' else 'more' end,
         r.cur, public._inr_text((r.z ->> 'last')::numeric), r.z ->> 'last_no', to_char((r.z ->> 'last_on')::date, 'DD/MM/YYYY'))); end if;
     if r.z ? 'none' then faults := faults || jsonb_build_object('level', 'check', 'topic', 'Local charges', 'text', format('%s: %s.', r.nm, lower(left(r.z ->> 'none', 1)) || substr(r.z ->> 'none', 2))); end if;
   end loop;
-  if (v ->> 'under')::boolean then
-    select x.reason || case when x.by_name is not null then ' (' || x.by_name || ')' else '' end into v_why from public.lc_rate_reasons x where x.invoice_id = i.id;
-    faults := faults || jsonb_build_object('level', 'check', 'topic', 'Local charges', 'text', case when v_why is null then 'No reason is written for the rate under the agreed one.' else 'Reason for the rate under the agreed one: ' || v_why end);
-  end if;
 end $$;
 
 insert into public._functions_before (migration, signature, body) values (3602, 'public.invoice_check(uuid)', pg_get_functiondef('public.invoice_check(uuid)'::regprocedure)) on conflict do nothing;

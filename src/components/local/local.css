@@ -17,6 +17,7 @@
 .lc-input { min-height: 38px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 6px 9px; font-size: 14px; color: var(--text); }
 .lc-input[aria-invalid='true'] { border-color: var(--danger); }
 .lc-num { width: 100px; text-align: right; font-variant-numeric: tabular-nums; }
+html.dark[data-tenant='kinetic'] .lc-seg button[aria-pressed='true'] { color: #06231f; } /* white on Kinetic's light teal is hard to read */
 :is(.lc, .lc-dialog) :is(button, a, input, select, summary):focus-visible, .lc-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lc-seg button:focus-visible { outline-offset: -3px; }
 .lc-seg button[aria-pressed='true']:focus-visible { outline-color: var(--primary-ink); }

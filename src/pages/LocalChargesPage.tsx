@@ -38,7 +38,7 @@ function Standard() {
   const [box, setBox] = useState<null | 'send' | 'excel' | 'port' | 'customer' | 'off'>(null)
   const load = useCallback(async () => { try { setPorts(await loadPorts()); setBad('') } catch (e) { setBad((e as Error).message) } }, [])
   useEffect(() => { void load() }, [load])
-  const port = ports?.find((p) => p.id === sp.get('port')) ?? ports?.[0] ?? null
+  const port = ports?.find((p) => p.id === sp.get('port')) ?? ports?.find((p) => p.export || p.import) ?? ports?.[0] ?? null
   const dir: Dir = sp.get('dir') === 'Export' ? 'Export' : sp.get('dir') === 'Import' ? 'Import' : port && !port.import && port.export ? 'Export' : 'Import'
   const go = (id: string, d: Dir) => setSp((o) => { const x = new URLSearchParams(o); x.set('port', id); x.set('dir', d); return x }, { replace: true })
   const used = async () => { setSay(''); try { const r = await addUsedPorts(); await load(); setSay([r.added.length ? `Added: ${r.added.map(portName).join(', ')}.` : 'Every port of our bookings is here already.', r.unknown.length ? `Not in the sea port master, so not added: ${r.unknown.join(', ')}. Add ${r.unknown.length === 1 ? 'it' : 'them'} under Master data, Ports first.` : ''].filter(Boolean).join(' ')) } catch (e) { setBad((e as Error).message) } }

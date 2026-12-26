@@ -39,7 +39,7 @@ export function LocalSheet({ port, dir, setDir, party, ports, onSaved, right, af
           <ul className="mt-1 space-y-1 text-[14px] text-text">{diffs.map((d, i) => <li key={i}>{d.charge}{d.type ? ` ${d.type}` : ''}: {d.ours} here, {d.theirs} in {d.ref}{d.agent ? ` (${d.agent})` : ''}</li>)}</ul></section>}
         {!party && <section className="border-t border-border pt-4"><h3 className="text-[16px] font-semibold text-text">Customers with their own rates here</h3><p className="text-[14px] text-text-muted">For them, invoices use these and not the standard ones.</p>
           {here.customers.length ? <ul className="mt-2 divide-y divide-border text-[14px]" data-testid="lc-customers">{here.customers.map((c) => <li key={c.party_id} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2"><Link className="min-h-6 font-semibold text-link hover:underline" to={`/local-charges/customer/${c.party_id}?port=${port}&dir=${dir}`}>{c.name}</Link><span className="text-text">{c.charges}</span><span className="text-text-muted">{c.to ? `${fmtDate(c.from)} to ${fmtDate(c.to)}` : c.later ? `From ${fmtDate(c.from)}` : 'Until changed'}</span></li>)}</ul>
-            : <p className="mt-2 text-[14px] text-text">None yet. Add them on the customer, tab Local charges.</p>}</section>}
+            : <p className="mt-2 text-[14px] text-text">None yet. Press One customer at the top to add them.</p>}</section>}
       </>}
       {!edit && after?.(here)}
       {hist && <LocalHistory s={here} party={party} onClose={() => setHist(false)} />}
