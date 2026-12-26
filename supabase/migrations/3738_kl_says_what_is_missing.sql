@@ -5,6 +5,7 @@ do $once$ begin if exists (select 1 from public._functions_before where migratio
 --   2. The check of a proforma compares the ocean freight with the sell rate on an NVOCC booking too, or says that none is entered. It was silent.
 --   3. The release type of a freight import can be set. Kinetic's import steps have no step for the release BL, so every press was refused.
 --   4. The same UTR a second time on the same invoice asks for a reason. One transfer may still pay several invoices without a word.
+--   5. Ticking the step Close shipment closes a Kinetic freight booking. It only marked the lifecycle, so the booking went on asking for work and stood on the list to close.
 -- several changes of one function at once: old, new, old, new, ... Each old text must stand there exactly once.
 create or replace function pg_temp.swaps(p_mig int, p_fn text, variadic p text[]) returns void language plpgsql as $s$
 declare d text := pg_get_functiondef(p_fn::regprocedure); b text := d; n int; i int := 1;
@@ -72,6 +73,22 @@ select pg_temp.swaps(3738, 'public.check_receipt()',
     v_ask := v_ask || format('A payment with the reference %s is on this invoice already. Say why it stands here twice. ', btrim(new.reference));
   end if;
   if new.amount > 0 and coalesce(nullif(i.currency, ''), 'INR') = 'INR' then -- 3520: Kinetic too$n$);
+
+-- 5. the Close step and the booking say the same; taking the tick away opens the booking again
+create or replace function public.tg_kl_close_ticked() returns trigger language plpgsql security definer set search_path to 'public' as $function$
+declare v_on boolean := new.unticked_at is null and not coalesce(new.skipped, false);
+begin
+  if tg_op = 'UPDATE' and (old.unticked_at is null and not coalesce(old.skipped, false)) = v_on then return null; end if;
+  if not public.kl_tenant(new.tenant_id) or not exists (select 1 from public.lifecycle_steps l where l.id = new.step_id and l.is_closing) then return null; end if;
+  perform set_config('app.booking_close', '1', true);
+  if v_on then update public.ff_shipments set closed_at = now(), closed_by = new.ticked_by_name, reopen_until = null where id = new.ff_shipment_id and closed_at is null;
+  elsif tg_op = 'UPDATE' then update public.ff_shipments set closed_at = null, closed_by = null, reopen_until = null where id = new.ff_shipment_id and closed_at is not null; end if;
+  perform set_config('app.booking_close', '', true);
+  return null;
+end $function$;
+revoke all on function public.tg_kl_close_ticked() from public, anon, authenticated;
+drop trigger if exists zz_kl_close_ticked on public.ff_lifecycle_ticks;
+create trigger zz_kl_close_ticked after insert or update on public.ff_lifecycle_ticks for each row execute function public.tg_kl_close_ticked();
 
 insert into public._functions_before (migration, signature, body) values (3738, '(done)', 'select 1');
 notify pgrst, 'reload schema';

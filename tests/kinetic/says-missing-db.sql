@@ -16,7 +16,7 @@ begin
   set local session_replication_role = replica;
   insert into bookings (id, tenant_id, booking_ref, module, direction, pol, pod, booking_date, etd, eta, arrival_date, freight_terms, container_type, container_qty, workflow_status, booking_party_name)
     values (b, k, 'TSAYS-1', 'nvocc', 'Import', 'JEBEL ALI', 'NHAVA SHEVA', current_date - 30, now() - interval '20 days', now() - interval '3 days', current_date - 3, 'Collect', '20GP', 1, 'Booked', 'Sample Imports');
-  insert into ff_shipments (id, tenant_id, ref, booking_type, mode, customer_name, workflow_status) values (s, k, 'TSAYS-F', 'Import', 'Sea FCL', 'Sample Imports', 'Booked');
+  insert into ff_shipments (id, tenant_id, ref, booking_type, mode, customer_name, workflow_status, lc_v3) values (s, k, 'TSAYS-F', 'Import', 'Sea FCL', 'Sample Imports', 'Booked', true);
   insert into invoices (id, tenant_id, booking_id, ff_shipment_id, type, doc_kind, invoice_no, erp_ref, series, invoice_date, total_inr, grand_total, subtotal, currency, status, made_in_erp, bill_type, party_name)
     select x, k, bk, ff, 'AR', 'Proforma', no, no, 'TEST', current_date, 1000, 1000, 1000, 'INR', 'Approved', true, 'freight', 'Sample Imports'
       from (values (a, b, null::uuid, 'TSAYS-PF1'), (c, b, null, 'TSAYS-PF2'), (fa, null, s, 'TSAYS-PF3')) v(x, bk, ff, no);
@@ -51,7 +51,18 @@ begin
   perform pg_temp.be(sid); j := invoice_check(c); reset role; perform pg_temp.eq('the right rate is fine', (j::text ~ 'the sell rate on the booking is')::text, 'false');
 
   -- 3 the release type of a freight import
-  perform pg_temp.be(chi); perform rks_bl_pending_set_type(s, 'Telex'); reset role; perform pg_temp.eq('release type', (select choice from ff_step_dates where ff_shipment_id = s), 'Telex');
+  perform pg_temp.be(chi); perform rks_bl_pending_set_type(s, 'Telex'); reset role; perform pg_temp.eq('release type', (select choice from ff_step_dates where ff_shipment_id = s and step_code = 'imp_obl_received'), 'Telex');
+
+  -- 5 the Close step closes the freight booking; taking the tick away opens it
+  perform pg_temp.be(sid);
+  select id into p from lifecycle_steps where tenant_id = k and code = 'imp_close' and mode = 'Sea FCL' and active;
+  reset role; set local session_replication_role = replica;
+  insert into ff_containers (tenant_id, ff_shipment_id, container_no, empty_dropoff_on) values (k, s, 'TESU0000009', current_date); update invoices set doc_kind = 'Tax Invoice' where id = fa;
+  set local session_replication_role = origin; perform pg_temp.be(sid);
+  perform tick_ff_step(s, p, current_date, 'closed for the test'); reset role;
+  perform pg_temp.eq('closed', (select (closed_at is not null and lc_closed)::text from ff_shipments where id = s), 'true');
+  perform pg_temp.be(sid); perform pg_temp.eq('the page asks for nothing', (rks_booking_glance(s) ->> 'closed_on' is not null)::text, 'true'); perform untick_ff_step((select t.id from ff_lifecycle_ticks t where t.ff_shipment_id = s and t.step_id = p and t.unticked_at is null), 'test'); reset role;
+  perform pg_temp.eq('open again', (select (closed_at is null and not lc_closed)::text from ff_shipments where id = s), 'true');
 end $$;
 rollback;
 \echo Kinetic says what is missing: passed
