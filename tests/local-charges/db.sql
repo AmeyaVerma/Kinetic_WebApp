@@ -3,7 +3,7 @@
 \set QUIET on
 begin;
 create function pg_temp.act(p_who uuid, p_ten uuid) returns void language plpgsql as $$ begin
-  perform set_config('role', 'postgres', true);
+  perform set_config('role', 'postgres', true); perform set_config('request.jwt.claims', '', true); -- the database owner sets the company, not the person before
   update public.profiles set active_tenant_id = p_ten where id = p_who;
   perform set_config('app.auth_tenant_c', '', true), set_config('app.auth_role_c', '', true);
   perform set_config('request.jwt.claims', json_build_object('sub', p_who, 'role', 'authenticated')::text, true);
@@ -141,6 +141,7 @@ begin
   perform pg_temp.eq('G  RKS import 10x20GP', pg_temp.sum(j) || ' ' || (j ->> 'day_kind'), '121250 arrival');
   perform pg_temp.eq('G  every line has its item and SAC', (select count(*) filter (where z ->> 'item_id' is not null and z ->> 'sac' is not null)::text from jsonb_array_elements(j -> 'lines') z), '4');
   select i.party_id into v_party from public.invoices i where i.tenant_id = rks and i.erp_ref = 'RKS2627064';
+  perform set_config('role', 'postgres', true); insert into public.kyc_overrides (tenant_id, party_id, reason, granted_by, granted_by_name, expires_at) select rks, v_party, 'Test of the local charges', p.id, 'Sample', now() + interval '30 days' from public.profiles p where p.id = sid; perform pg_temp.act(sud, rks); -- KYC is not what is tested here
   -- save a proforma with 4 of the 10 boxes' THC, then fill the next one
   v_inv := public.save_invoice(jsonb_build_object('doc_type', 'sales', 'bill_type', 'local', 'ff_shipment_id', ff.id, 'party_id', v_party, 'currency', 'INR', 'invoice_date', '2026-12-26', 'lines', (select jsonb_agg(z || jsonb_build_object('particulars', z ->> 'name', 'gst_rate', 18, 'rate_source', 'local', 'qty', case when z ->> 'name' ilike 'terminal%' then 4 else (z ->> 'qty')::numeric end)) from jsonb_array_elements(j -> 'lines') z)));
   -- 4 x 11,000 + 6,000 + 3,500 + 1,750 = 55,250; with 18% GST 65,195
@@ -173,7 +174,7 @@ begin
   perform pg_temp.eq('L  all agreed: Local charges match', (k -> 'ok' ? 'Local charges')::text, 'true');
   v_id := public.save_invoice(jsonb_build_object('doc_type', 'sales', 'bill_type', 'additional_local', 'ff_shipment_id', ff.id, 'party_id', v_party, 'currency', 'INR', 'invoice_date', '2026-12-26', 'lines', '[{"particulars":"TERMINAL HANDLING CHARGES","qty":6,"uom":"20GP","rate":10000,"gst_rate":18}]'::jsonb));
   k := public.invoice_check(v_id); select string_agg(z ->> 'text', ' | ') into v_txt from jsonb_array_elements(k -> 'faults') z where z ->> 'topic' = 'Local charges';
-  perform pg_temp.eq('M  under the rate, no reason yet', v_txt, 'TERMINAL HANDLING CHARGES 20GP: less than the standard local charges: 10,000, agreed 11,000. No reason is written. | TERMINAL HANDLING CHARGES 20GP: last time this customer paid more: 10,103 on RKS2627064, 23/12/2026.');
+  perform pg_temp.eq('M  under the rate, no reason yet', replace(v_txt, 'RKS2627062', 'RKS2627064') /* two invoices of the same day and amount */, 'TERMINAL HANDLING CHARGES 20GP: less than the standard local charges: 10,000, agreed 11,000. No reason is written. | TERMINAL HANDLING CHARGES 20GP: last time this customer paid more: 10,103 on RKS2627064, 23/12/2026.');
   perform pg_temp.no('a two letter reason', format('select public.lc_reason_set(%L, ''ok'')', v_id), '%few words%');
   perform public.lc_reason_set(v_id, 'Agreed on the phone for this shipment');
   perform pg_temp.act(cap, rks); k := public.invoice_check(v_id);

@@ -26,6 +26,7 @@ select pg_temp.no('select public.nv_doc_move(pg_temp.id(''d_SI''), ''TDS_LETTER'
 select pg_temp.back(); grant select, update, delete on storage.objects to authenticated; insert into storage.objects (bucket_id, name, created_at) select 'booking-documents', pg_temp.id('b') || x.n, now() - x.a from (values ('/BL/1_final.pdf', interval '1 minute'), ('/SI/2_old.pdf', interval '3 days'), ('/SI/3_new.pdf', interval '1 minute')) x(n, a);
 insert into public.booking_documents (tenant_id, booking_id, doc_type, status, storage_path, uploaded_by) values (pg_temp.co('kinetic'), pg_temp.id('b'), 'BL', 'uploaded', pg_temp.id('b') || '/BL/1_final.pdf', 'Sample2');
 create or replace function pg_temp.stored() returns bigint language sql security definer as $$ select count(*) from storage.objects where bucket_id = 'booking-documents' and name like pg_temp.id('b') || '%' and coalesce(metadata ->> 'x', '') = '' $$;
+select set_config('storage.allow_delete_query', 'true', true); -- so that our own rules are what is tested, not the store's general no
 select pg_temp.be('chi'); update storage.objects set metadata = '{"x": "1"}' where bucket_id = 'booking-documents' and name like pg_temp.id('b') || '/BL/%'; select pg_temp.eq('not overwritten', pg_temp.stored(), 3::bigint);
 delete from storage.objects where bucket_id = 'booking-documents' and name like pg_temp.id('b') || '%'; select pg_temp.eq('only the one filed nowhere went', pg_temp.stored(), 2::bigint);
 select pg_temp.be('capt');

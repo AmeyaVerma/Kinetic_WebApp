@@ -20,7 +20,7 @@ begin
   set local session_replication_role = replica;
   update profiles set status = 'Active', role = 'customer' where id = u; delete from memberships where user_id = u; insert into memberships (user_id, tenant_id, role) values (u, kin, 'customer');
   delete from portal_accounts where user_id = u; insert into portal_accounts (user_id, tenant_id, kind, party_id, portal_role) values (u, kin, 'customer', pt, 'Admin');
-  update parties set gstin = null where id in (pt, oparty);
+  update parties set gstin = null, gst_treatment = 'business_none', gst_none_confirmed_at = now() where id in (pt, oparty);
   insert into invoices (id, tenant_id, booking_id, party_id, type, doc_kind, invoice_no, erp_ref, series, invoice_date, total_inr, grand_total, currency, status, locked_at, published_to_portal, made_in_erp) select v.i, kin, v.b, v.p, 'AR', 'Tax Invoice', v.no, v.no, 'TEST', current_date, 100, 100, 'INR', 'Sent', now(), true, true
     from (values (hc, mine, pt, 'HC-O1'), (gen_random_uuid(), other, oparty, 'HC-O2')) v(i, b, p, no);
   insert into issued_invoice_copies (invoice_id, tenant_id, path, snap, saved_by, saved_by_name) select id, kin, 'k/test.pdf', '{}', sid, 'Test' from invoices where invoice_no in ('HC-O1', 'HC-O2');

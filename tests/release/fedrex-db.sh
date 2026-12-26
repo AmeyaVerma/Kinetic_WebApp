@@ -9,7 +9,7 @@ new=${1:?copy with the new files}; old=${2:?copy before them}; t=$(mktemp -d); t
 export PGHOST=${PGHOST:-/var/run/postgresql}
 case "$PGHOST" in /*|localhost|127.0.0.1) ;; *) echo "only on a local Postgres"; exit 2;; esac
 for x in new old; do
-  ten=$(psql -X -Atqc "select id from tenants where company_kind = 'fedrex'" "${!x}")
+  ten=$(psql -X -Atqc "select id from tenants where name ilike 'fedrex%'" "${!x}")
   psql -X -q -d "${!x}" -v ten="$ten" -f tests/release/answers-db.sql 2>/dev/null | grep -vE '\|rows access_items\||\|soa_other_admins\(\)\|' | sort > "$t/$x"
 done
 [ "$(wc -l < "$t/old")" -gt 1000 ] || { echo "FAIL: only $(wc -l < "$t/old") answers read, something is wrong with the copy"; exit 1; }
