@@ -31,6 +31,8 @@ $b$],
     array['public.credit_position(uuid,uuid)', $a$(i.deleted_at is null or not public.is_rks_tenant(i.tenant_id))$a$, $b$(i.deleted_at is null or not public._rks_pay_rules(i.tenant_id))$b$],
     array['public.customer_credit(uuid)', $a$(i.deleted_at is null or not public.is_rks_tenant(i.tenant_id))$a$, $b$(i.deleted_at is null or not public._rks_pay_rules(i.tenant_id))$b$],
     array['public.request_mark_paid(uuid,text,numeric,text,date,text)', $a$if public._rks_tenant(public.auth_tenant_id()) then$a$, $b$if public._rks_pay_rules(public.auth_tenant_id()) then$b$],
+    array['public.document_release_blocked_reason(uuid)', $a$i.document_request_id = v_req.id and i.paid_at is not null) into v_paid;$a$, $b$i.document_request_id = v_req.id and (i.paid_at is not null
+    or public.kl_tenant(i.tenant_id) and i.deleted_at is null and coalesce(i.grand_total, i.total_inr, 0) > 0 and public._invoice_balance(i.id) <= 0.005)) into v_paid; -- 3520: a proforma is paid by its payments$b$],
     array['public.guard_invoice_paid()', $a$not public._rks_tenant(new.tenant_id)$a$, $b$not public._rks_pay_rules(new.tenant_id)$b$]
   ] loop
     d := pg_get_functiondef(e[1]::regprocedure);
@@ -39,15 +41,15 @@ $b$],
   end loop;
 end $x$;
 
--- a document fee is an invoice too: once its payment is recorded, the customer's document request goes on (the closed door did this before)
+-- a document fee is a proforma like any other: once it is paid in full with Record payment, the customer's document request goes on (the closed door did this before)
 create or replace function public.tg_kl_document_fee_paid() returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
   if public.kl_tenant(new.tenant_id) then
-    update public.document_requests set status = 'Paid' where id = new.document_request_id and tenant_id = new.tenant_id and status in ('Approved', 'Invoice sent');
+    update public.document_requests q set status = 'Paid' from public.invoices i
+     where i.id = new.invoice_id and q.id = i.document_request_id and q.tenant_id = new.tenant_id and q.status in ('Approved', 'Invoice sent') and i.deleted_at is null and public._invoice_balance(i.id) <= 0.005;
   end if;
   return null;
 end $$;
 revoke all on function public.tg_kl_document_fee_paid() from public, anon, authenticated;
-drop trigger if exists zz_kl_document_fee_paid on public.invoices;
-create trigger zz_kl_document_fee_paid after update of status, paid_at on public.invoices for each row
-  when (new.document_request_id is not null and new.status = 'Paid' and old.status is distinct from 'Paid') execute function public.tg_kl_document_fee_paid();
+drop trigger if exists zz_kl_document_fee_paid on public.invoice_receipts;
+create trigger zz_kl_document_fee_paid after insert on public.invoice_receipts for each row execute function public.tg_kl_document_fee_paid();

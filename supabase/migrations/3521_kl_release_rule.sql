@@ -49,12 +49,15 @@ create or replace function public._freight_terms(p text) returns text language s
   select case when p ~* 'collect' and p ~* 'prepaid' then null when p ~* 'collect' then 'Collect' when p ~* 'prepaid' then 'Prepaid' end $$;
 revoke all on function public._freight_terms(text) from public, anon, authenticated;
 
--- which charges an invoice bills: 'freight', 'local', or both. Kinetic often bills them on one invoice
+-- which charges an invoice bills: 'freight', 'local', or both. Kinetic often bills them on one invoice.
+-- A document fee, or an invoice made in the ERP with nothing but detention, demurrage, damage or repair on it, is not the local invoice: it has to be paid, but the local invoice is still asked
 create or replace function public._kl_invoice_kinds(p_inv uuid) returns text[] language sql stable security definer set search_path to 'public' as $$
   select array(select distinct k from unnest(array[public._invoice_bill_type(p_inv),
     case when exists (select 1 from public.invoice_lines l where l.invoice_id = p_inv and l.particulars ~* '(ocean|sea) ?freight' and l.particulars !~* 'certificate') then 'freight' end,
     case when exists (select 1 from public.invoice_lines l where l.invoice_id = p_inv
-      and l.particulars ~* '(terminal handling|\mTHC\M|delivery order|\mDO (fee|charge|issu)|\mB/?L\M|\mseal|local charge|documentation|administration)') then 'local' end]) k where k is not null) $$;
+      and l.particulars ~* '(terminal handling|\mTHC\M|delivery order|\mDO (fee|charge|issu)|\mB/?L\M|\mseal|local charge|documentation|administration)') then 'local' end]) k
+     where k is not null and not (k = 'local' and exists (select 1 from public.invoices i where i.id = p_inv and i.made_in_erp and (i.document_request_id is not null
+       or coalesce((select bool_and(l.particulars ~* '(detention|demurrage|damage|repair|document fee)') from public.invoice_lines l where l.invoice_id = p_inv), false))))) $$;
 revoke all on function public._kl_invoice_kinds(uuid) from public, anon, authenticated;
 
 -- everything a release asks of one booking. part: money (an Admin can pass it) or paper (nobody can). for_bl, for_do: which door asks it. ok = it is there; pass_bl, pass_do = an Admin let it go
@@ -66,13 +69,13 @@ create or replace function public._kl_release_rows(p_booking uuid)
            public._freight_terms(x.freight_terms) = case when x.direction = 'Import' then 'Prepaid' else 'Collect' end agent
       from public.bookings x where x.id = p_booking),
   inv as materialized (
-    select i.id, i.doc_kind, i.made_in_erp, coalesce(i.erp_ref, i.invoice_no, 'an invoice') no, i.invoice_date, public._kl_invoice_kinds(i.id) kinds,
+    select i.id, i.doc_kind, i.made_in_erp, coalesce(i.erp_ref, i.invoice_no, 'an invoice') no, i.created_at, public._kl_invoice_kinds(i.id) kinds, not i.made_in_erp or coalesce(i.grand_total, i.total_inr, 0) > 0 worth, -- an invoice of 0 is not made yet
            coalesce(i.status, '') = 'Paid' or coalesce(i.zoho_status, '') = 'Paid' or i.paid_at is not null or public._invoice_balance(i.id) <= 0.005 paid
       from public.invoices i, b
      where i.booking_id = b.id and i.tenant_id = b.tenant_id and i.type = 'AR' and i.deleted_at is null and coalesce(i.is_test, false) = b.tst
        and coalesce(i.status, '') not in ('Cancelled', 'Void') and i.cancelled_at is null
        and (i.made_in_erp and i.doc_kind in ('Proforma', 'Tax Invoice', 'Debit Note') or not i.made_in_erp and i.doc_kind = 'Tax Invoice')),
-  k as (select distinct unnest(kinds) kind from inv where doc_kind <> 'Debit Note'),
+  k as (select distinct unnest(kinds) kind from inv where doc_kind <> 'Debit Note' and worth),
   o as materialized (select o.what, o.covers from public.release_overrides o, b where o.booking_id = b.id and o.tenant_id = b.tenant_id),
   hbl as (select l.status in ('Issued', 'Released') and (l.bl_type in ('Surrender', 'Seaway', 'Express') or exists (select 1 from public.kl_bl_surrenders s where s.bl_id = l.id and s.obl_returned_at is not null)) fine
             from public.bls l, b where l.booking_id = b.id and l.role = 'House' and l.status <> 'Cancelled'),
@@ -84,7 +87,8 @@ create or replace function public._kl_release_rows(p_booking uuid)
     union all
     select 3, 'local', 'money', not b.imp, true, exists (select 1 from k where kind = 'local'), 'Local invoice', case when exists (select 1 from k where kind = 'local') then 'Made.' else 'The local invoice is not made yet.' end, null, '{}' from b
     union all
-    select 4, 'inv:' || i.id, 'money', true, true, i.paid, i.doc_kind || ' ' || i.no, case when i.paid then 'Paid.' else 'Payment is pending on ' || i.no || '.' end, i.no, i.kinds from inv i where i.made_in_erp
+    select 4, 'inv:' || i.id, 'money', true, true, i.paid, i.doc_kind || ' ' || i.no, case when i.paid then 'Paid.' else 'Payment is pending on ' || i.no || '.' end, i.no,
+           array(select z from unnest(i.kinds) z where not exists (select 1 from inv e where e.made_in_erp and e.worth and z = any (e.kinds) and (e.created_at, e.id) < (i.created_at, i.id))) from inv i where i.made_in_erp
     union all
     select 5, 'note:' || n.id, 'money', true, true, false, 'Credit note ' || coalesce(n.erp_ref, n.invoice_no, ''), 'An Admin has to say yes to credit note ' || coalesce(n.erp_ref, n.invoice_no, '') || ' first.', null, '{}'
       from inv i join public.invoices n on n.against_invoice_id = i.id where i.made_in_erp and i.doc_kind = 'Tax Invoice' and public._rks_note_open(n.id) and public._rks_credit_holds(i.id)
@@ -104,7 +108,7 @@ create or replace function public._kl_release_rows(p_booking uuid)
          not r.ok and r.part = 'money' and exists (select 1 from o where coalesce(o.what, 'DO') = 'DO' and (o.covers is null or r.key = any (o.covers) or r.kinds && o.covers)),
          r.label, r.detail, r.ref
     from r $$;
-comment on function public._kl_release_rows(uuid) is '3521: the one release rule of a Kinetic NVOCC booking. A pass for "freight" or "local" also covers the invoice of that kind made afterwards';
+comment on function public._kl_release_rows(uuid) is '3521: the one release rule of a Kinetic NVOCC booking. A pass for "freight" or "local" (not made yet) also covers the first invoice of that kind made afterwards, no later one';
 revoke all on function public._kl_release_rows(uuid) from public, anon, authenticated;
 
 -- one sentence per thing missing, then who can pass it. null = it may go out. p_door: BL or DO
@@ -130,7 +134,7 @@ begin
   select x.id, x.tenant_id, x.module into b from public.bookings x where x.id = p_booking;
   if not found then return 'Booking not found.'; end if;
   if not public.kl_tenant(b.tenant_id) or coalesce(b.module, '') <> 'nvocc' then return public.release_blocked_reason(p_booking, null); end if;
-  if b.tenant_id is distinct from public.auth_tenant_id() then return 'Booking not found.'; end if;
+  if b.tenant_id is distinct from public.auth_tenant_id() or public._portal_fenced() then return 'Booking not found.'; end if; -- a portal login asks kl_customer_booking, never this
   return public._kl_release_text(p_booking, 'BL');
 end $$;
 
@@ -139,7 +143,7 @@ create or replace function public.kl_do_problem(p_booking uuid) returns text lan
 declare b record;
 begin
   select x.id, x.tenant_id, x.module, x.direction, x.cancelled, x.voided into b from public.bookings x where x.id = p_booking;
-  if not found or b.tenant_id is distinct from public.auth_tenant_id() or not public.kl_tenant(b.tenant_id) or b.module is distinct from 'nvocc' then return 'Booking not found.'; end if;
+  if not found or b.tenant_id is distinct from public.auth_tenant_id() or not public.kl_tenant(b.tenant_id) or b.module is distinct from 'nvocc' or public._portal_fenced() then return 'Booking not found.'; end if;
   if b.direction is distinct from 'Import' then return 'A delivery order is for import bookings.'; end if;
   if coalesce(b.cancelled, false) or coalesce(b.voided, false) then return 'The booking is cancelled.'; end if;
   return public._kl_release_text(p_booking, 'DO');
@@ -184,6 +188,21 @@ revoke all on function public.tg_kl_release_ticks() from public, anon, authentic
 drop trigger if exists a3_kl_release_ticks on public.booking_milestones;
 create trigger a3_kl_release_ticks before insert or update of completed_at, key, booking_id on public.booking_milestones for each row
   when (new.key in ('lc_do_released', 'lc_hbl_released', 'lc_hbl_issued', 'lc_hbl_surrendered')) execute function public.tg_kl_release_ticks();
+
+-- while a DO is out its step stays ticked (cancel the DO on the DO desk, which unticks it), and the "Original BL back" step it went out on is an Admin's to take away
+create or replace function public.tg_kl_release_unticks() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if old.completed_at is not null and (tg_op = 'DELETE' or new.completed_at is null) and auth.uid() is not null and pg_trigger_depth() = 1 and public._kl_is_nvocc(old.booking_id)
+     and exists (select 1 from public.kl_delivery_orders d where d.booking_id = old.booking_id and d.voided_at is null) then
+    if old.key = 'lc_do_released' then raise exception 'The DO is out. To take this step back, an Admin cancels the DO on the DO desk.' using errcode = 'restrict_violation'; end if;
+    if not public.is_admin() then raise exception 'The DO has already gone out on this step. Only an Admin can take it away now.' using errcode = 'insufficient_privilege'; end if;
+  end if;
+  return coalesce(new, old);
+end $$;
+revoke all on function public.tg_kl_release_unticks() from public, anon, authenticated;
+drop trigger if exists a3_kl_release_unticks on public.booking_milestones;
+create trigger a3_kl_release_unticks before update of completed_at or delete on public.booking_milestones for each row
+  when (old.key in ('lc_do_released', 'lc_obl_received')) execute function public.tg_kl_release_unticks();
 
 create or replace function public.tg_kl_bl_ticks_step() returns trigger language plpgsql security definer set search_path to 'public' as $$
 declare v_dir text;
@@ -233,6 +252,7 @@ begin
   if p_on > (now() at time zone 'Asia/Kolkata')::date then raise exception 'The day the agent confirmed it cannot be in the future.' using errcode = 'restrict_violation'; end if;
   if v_path is not null and not (split_part(v_path, '/', 2) = 'agent-collection' and case when p_booking is not null then split_part(v_path, '/', 1) = p_booking::text else split_part(v_path, '/', 1) = v_t::text and split_part(v_path, '/', 3) = p_ff::text end) then
     raise exception 'The file is not in this booking''s folder.' using errcode = 'restrict_violation'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('kl_release:' || coalesce(p_booking, p_ff)::text, 0)); -- two people at once: the second reads that it is marked
   if exists (select 1 from public.kl_agent_collections a where a.undone_at is null and (a.booking_id = p_booking or a.ff_shipment_id = p_ff)) then raise exception 'This is already marked. Take it back first to change it.' using errcode = 'restrict_violation'; end if;
   select name into v_me from public.profiles where id = auth.uid();
   insert into public.kl_agent_collections (tenant_id, booking_id, ff_shipment_id, agent_name, confirmed_on, note, file_path, file_name, created_by, created_by_name)
@@ -310,6 +330,7 @@ begin
   if coalesce(p_what, 'BL') not in ('BL', 'DO') then raise exception 'Choose the House BL or the DO.' using errcode = 'restrict_violation'; end if;
   select x.id, x.tenant_id, x.booking_ref, x.module, x.direction into b from public.bookings x where x.id = p_booking;
   if not found or b.tenant_id is distinct from public.auth_tenant_id() or not public.kl_tenant(b.tenant_id) or b.module is distinct from 'nvocc' then raise exception 'Booking not found.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('kl_release:' || p_booking::text, 0));
   if coalesce(p_what, 'BL') = 'BL' then v_bl := array(select key from public._kl_missing_money(p_booking, 'BL')); end if;
   if coalesce(p_what, 'DO') = 'DO' and b.direction = 'Import' then v_do := array(select key from public._kl_missing_money(p_booking, 'DO')); end if;
   v_name := case when coalesce(cardinality(v_bl), 0) > 0 and coalesce(cardinality(v_do), 0) > 0 then 'BL and DO' when coalesce(cardinality(v_bl), 0) > 0 then 'BL' when coalesce(cardinality(v_do), 0) > 0 then 'DO' end;
@@ -348,6 +369,18 @@ begin
   return new;
 end $$;
 
+-- what a release request asks, and what it covers, is written by kl_request_release only: nobody changes it after an Admin has read it. Not security definer on purpose, as guard_invoice_paid
+create or replace function public.tg_kl_release_ask_fixed() returns trigger language plpgsql set search_path to 'public' as $$
+begin
+  if current_user in ('authenticated', 'anon') and public.kl_tenant(new.tenant_id) and (tg_op = 'INSERT' or (new.payload, new.summary, new.booking_id, new.entity_type) is distinct from (old.payload, old.summary, old.booking_id, old.entity_type)) then
+    raise exception 'A release is asked on the release card of the booking. What was asked cannot be changed.' using errcode = 'insufficient_privilege';
+  end if;
+  return new;
+end $$;
+revoke all on function public.tg_kl_release_ask_fixed() from public, anon, authenticated;
+drop trigger if exists ab_kl_release_ask_fixed on public.approvals;
+create trigger ab_kl_release_ask_fixed before insert or update of payload, summary, booking_id, entity_type on public.approvals for each row when (new.entity_type = 'do_release') execute function public.tg_kl_release_ask_fixed();
+
 -- this booking needs no DO from the line (its own slot or box). An Admin says so, with a reason
 create or replace function public.kl_line_do_not_needed(p_booking uuid, p_on boolean, p_reason text default null) returns void language plpgsql security definer set search_path to 'public' as $$
 declare v_me text;
@@ -366,7 +399,7 @@ grant execute on function public.kl_line_do_not_needed(uuid, boolean, text) to a
 create or replace function public.kl_release_state(p_booking uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
 declare b public.bookings%rowtype; v_terms text; v_adm boolean := public.is_admin(); v_ask boolean;
 begin
-  if not public._kl_is_nvocc(p_booking) or not public.can_read_nvocc() then return null; end if;
+  if not public._kl_is_nvocc(p_booking) or not public.can_read_nvocc() or public._portal_fenced() then return null; end if;
   select * into b from public.bookings where id = p_booking; v_terms := public._freight_terms(b.freight_terms);
   v_ask := v_adm or public.can('kl.do_desk.use') or public.can_write_documents();
   return jsonb_build_object('direction', b.direction, 'terms', v_terms, 'agent_collects', coalesce(v_terms = case when b.direction = 'Import' then 'Prepaid' else 'Collect' end, false),
@@ -398,6 +431,8 @@ $a$, $b$  if not p_done and p_check <> 'ooc' and not public.is_admin() and exist
   end if;
   select name into v_me from public.profiles where id = auth.uid();
 $b$],
+    array['public.document_release_blocked_reason(uuid)', $a$where o.booking_id = v_req.booking_id);$a$, $b$where o.booking_id = v_req.booking_id)
+    and (not public._kl_is_nvocc(v_req.booking_id) or exists (select 1 from public.invoices i join public._kl_release_rows(v_req.booking_id) r on r.key = 'inv:' || i.id where i.document_request_id = v_req.id and (r.pass_bl or r.pass_do))); -- 3521: a pass covers what it names$b$],
     array['public.kl_customer_booking(uuid)', $a$then public.kl_do_problem(b.id) end$a$, $b$then public._kl_do_problem_portal(b.id) end$b$]
   ] loop
     d := pg_get_functiondef(e[1]::regprocedure);

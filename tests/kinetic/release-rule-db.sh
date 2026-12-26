@@ -3,7 +3,7 @@
 # Usage: bash tests/kinetic/release-rule-db.sh <database>   (never a live one: it reads only a local Postgres socket)
 set -uo pipefail
 db="${1:?give the name of a local copy}"; bad=0; here="$(cd "$(dirname "$0")" && pwd)/release-rule-db"
-for f in nvocc freight-and-proforma; do
+for f in nvocc freight-and-proforma gaps; do
   out=$(psql -h /var/run/postgresql -X -d "$db" -f "$here/$f.sql" 2>&1)
   echo "$f: $(grep -c '^PASS' <<<"$out") passed, $(grep -cE '^FAIL|ERROR' <<<"$out") failed"
   grep -E '^FAIL|ERROR' <<<"$out" && bad=1

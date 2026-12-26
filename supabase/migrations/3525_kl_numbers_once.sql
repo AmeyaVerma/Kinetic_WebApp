@@ -5,7 +5,7 @@
 -- Only a number that is typed or changed now is checked. RKS and Fedrex: nothing changes.
 
 create or replace function public._no_list(p text) returns text[] language sql immutable set search_path to 'public' as $$
-  select array(select distinct x from unnest(string_to_array(upper(regexp_replace(coalesce(p, ''), '[\s]', '', 'g')), ',')) x where length(x) >= 4) $$;
+  select array(select distinct x from unnest(regexp_split_to_array(upper(coalesce(p, '')), '[,;&\n\r]')) y cross join lateral (select regexp_replace(y, '\s', '', 'g') x) z where length(x) >= 4) $$;
 revoke all on function public._no_list(text) from public, anon, authenticated;
 
 create or replace function public._kl_hbl_used_on(p_tenant uuid, p_nos text[], p_booking uuid, p_ff uuid) returns text language sql stable security definer set search_path to 'public' as $$
@@ -22,6 +22,7 @@ begin
   if tg_table_name = 'bookings' then v_bk := new.id; elsif tg_table_name = 'bls' then v_bk := (v_new ->> 'booking_id')::uuid; else v_ff := new.id; end if;
   v_n := public._no_list(case when tg_table_name = 'bls' then v_new ->> 'bl_number' else v_new ->> 'hbl_no' end);
   if tg_op = 'UPDATE' then v_n := array(select unnest(v_n) except select unnest(public._no_list(case when tg_table_name = 'bls' then v_old ->> 'bl_number' else v_old ->> 'hbl_no' end))); end if;
+  if cardinality(v_n) > 0 then perform pg_advisory_xact_lock(hashtextextended('kl_numbers:' || new.tenant_id::text, 0)); end if; -- two people typing the same number at once
   if cardinality(v_n) > 0 and (tg_table_name <> 'bls' or v_new ->> 'role' = 'House') then
     v_o := public._kl_hbl_used_on(new.tenant_id, v_n, v_bk, v_ff);
     if v_o is not null then raise exception 'House BL number % is already used on %. A House BL number is never used twice, also after a booking is closed.', array_to_string(v_n, ', '), v_o using errcode = 'unique_violation'; end if;

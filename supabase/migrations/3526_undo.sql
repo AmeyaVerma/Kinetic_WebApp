@@ -1,2 +1,3 @@
--- Undo 3526: no stand-in at Kinetic, and nobody away.
-update public.rks_invoice_approval_rules k set stand_in = null, third_away = false, third_away_until = null where public.kl_tenant(k.tenant_id);
+-- Undo 3526: the stand-in it filled is empty again (one chosen by a person since then stays), and nobody is away.
+update public.rks_invoice_approval_rules k set stand_in = null, third_away = false, third_away_until = null
+  from public.rks_invoice_approval_rules r where public.kl_tenant(k.tenant_id) and public.is_rks_tenant(r.tenant_id) and k.stand_in = r.stand_in;

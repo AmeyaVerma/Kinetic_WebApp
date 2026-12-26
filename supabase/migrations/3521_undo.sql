@@ -1,5 +1,7 @@
 -- Undo 3521: the release rules of a Kinetic NVOCC booking as they were: payment only, with the DO on the Documents tab and the Lifecycle ticks not asking for the papers. Undo 3522 first.
 drop trigger if exists a3_kl_release_ticks on public.booking_milestones;
+drop trigger if exists a3_kl_release_unticks on public.booking_milestones;
+drop trigger if exists ab_kl_release_ask_fixed on public.approvals;
 drop trigger if exists zz_kl_bl_ticks_step on public.bls;
 drop trigger if exists zz_kl_do_ticks_step on public.kl_delivery_orders;
 drop trigger if exists zz_kl_do_ticks_step on public.document_versions;
@@ -12,6 +14,8 @@ do $x$
 declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
+    array['public.document_release_blocked_reason(uuid)', $a$where o.booking_id = v_req.booking_id)
+    and (not public._kl_is_nvocc(v_req.booking_id) or exists (select 1 from public.invoices i join public._kl_release_rows(v_req.booking_id) r on r.key = 'inv:' || i.id where i.document_request_id = v_req.id and (r.pass_bl or r.pass_do))); -- 3521: a pass covers what it names$a$, $b$where o.booking_id = v_req.booking_id);$b$],
     array['public.kl_customer_booking(uuid)', $a$then public._kl_do_problem_portal(b.id) end$a$, $b$then public.kl_do_problem(b.id) end$b$],
     array['public.kl_set_do_check(uuid,text,boolean)', $a$  if not p_done and p_check <> 'ooc' and not public.is_admin() and exists (select 1 from public.kl_delivery_orders d where d.booking_id = p_booking and d.voided_at is null) then -- 3521
     raise exception 'The DO has already gone out on this mark. Only an Admin can take it away now.' using errcode = 'insufficient_privilege';
@@ -212,6 +216,8 @@ end $function$;
 revoke all on function public.kl_request_release(uuid, text) from public, anon; grant execute on function public.kl_request_release(uuid, text) to authenticated, service_role;
 revoke all on function public.kl_do_board() from public, anon; grant execute on function public.kl_do_board() to authenticated, service_role;
 drop function if exists public.tg_kl_release_ticks();
+drop function if exists public.tg_kl_release_unticks();
+drop function if exists public.tg_kl_release_ask_fixed();
 drop function if exists public.tg_kl_bl_ticks_step();
 drop function if exists public.tg_kl_do_ticks_step();
 drop function if exists public._kl_tick_by_itself(uuid, text);

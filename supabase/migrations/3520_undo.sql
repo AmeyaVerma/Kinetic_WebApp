@@ -1,10 +1,12 @@
 -- Undo 3520: Kinetic counts credit notes, round-offs and deleted invoices the old way again, and the older "mark paid by request" opens.
-drop trigger if exists zz_kl_document_fee_paid on public.invoices;
+drop trigger if exists zz_kl_document_fee_paid on public.invoice_receipts;
 drop function if exists public.tg_kl_document_fee_paid();
 do $x$
 declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
+    array['public.document_release_blocked_reason(uuid)', $a$i.document_request_id = v_req.id and (i.paid_at is not null
+    or public.kl_tenant(i.tenant_id) and i.deleted_at is null and coalesce(i.grand_total, i.total_inr, 0) > 0 and public._invoice_balance(i.id) <= 0.005)) into v_paid; -- 3520: a proforma is paid by its payments$a$, $b$i.document_request_id = v_req.id and i.paid_at is not null) into v_paid;$b$],
     array['public.guard_invoice_paid()', $a$not public._rks_pay_rules(new.tenant_id)$a$, $b$not public._rks_tenant(new.tenant_id)$b$],
     array['public.request_mark_paid(uuid,text,numeric,text,date,text)', $a$if public._rks_pay_rules(public.auth_tenant_id()) then$a$, $b$if public._rks_tenant(public.auth_tenant_id()) then$b$],
     array['public.customer_credit(uuid)', $a$(i.deleted_at is null or not public._rks_pay_rules(i.tenant_id))$a$, $b$(i.deleted_at is null or not public.is_rks_tenant(i.tenant_id))$b$],
