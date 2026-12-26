@@ -22,6 +22,8 @@ import { INVOICE_TONE as STATUS_TONE } from '../lib/statusTone'
 import { fmtDate } from '../lib/dates'
 import { money } from '../lib/invoiceCalc'
 import { useCompanyKind, useFfKind } from '../lib/company'
+import { featureOn, useFeature } from '../lib/features'
+import { KlToInvoiceCard, useKlToInvoice } from '../components/finance/KlToInvoice'
 import { useAccess } from '../lib/access'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
@@ -174,6 +176,8 @@ export function AccountsPage() {
   // sweep item 9: at Kinetic the Unbilled card also counts NVOCC bookings with no Tax Invoice
   const kineticCo = useCompanyKind() === 'kinetic'
   const rksCoOnly = useCompanyKind() === 'rks'
+  // F165: one line of to-dos in place of the large cards, at Kinetic too (switch money_screens)
+  const lineOn = useFeature('money_screens')
   // Siddharth, 21 Dec ("make Kinetic match RKS in full"): the freight-not-raised card, Zoho not booked and the counts
   // route show at Kinetic too. Deleted invoices stay where they are at Kinetic (the RKS Bin restore is RKS-only in the database).
   const rksInvoicing = useCompanyKind() !== 'fedrex'
@@ -219,7 +223,7 @@ export function AccountsPage() {
     const { data } = await query
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
-    if (rksCoOnly) void customersOwe(true).then((o) => setLate(overdueHere(o, istToday())))
+    if (featureOn('owed_one_figure')) void customersOwe(true).then((o) => setLate(overdueHere(o, istToday())))
     else setLate(null)
     if (companyKind === 'rks') {
       // BUG-2: issued Debit Notes take receipts too
@@ -321,6 +325,7 @@ export function AccountsPage() {
   // Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet, RKS only
   const freightDue = useFreightNotRaised(rksInvoicing)
   const toMake = useSalesYetToMake(rksInvoicing)
+  const klBill = useKlToInvoice(kineticCo && lineOn)
 
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
@@ -442,15 +447,19 @@ export function AccountsPage() {
       )}
 
       {hubTab === 'invoices' && <>
-      {rksInvoicing && !rksCoOnly && <>
+      {rksInvoicing && !lineOn && <>
         {!!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
         <FreightNotRaisedCard data={freightDue} />
         <ZohoNotBookedCard rows={zohoLate} />
       </>}
-      {rksCoOnly && <ToDoLine items={[
-        toMake?.length ? { key: 'make', n: toMake.length, text: toMake.length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: toMake.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={toMake} /> } : null,
+      {lineOn && <ToDoLine items={[
+        ...(kineticCo ? ([['freight', 'freight'], ['nvocc', 'NVOCC']] as const).map(([k, word]) => { const l = (toMake ?? []).filter((r) => (r.ff_id ? 'freight' : 'nvocc') === k)
+          return l.length ? { key: `make-${k}`, n: l.length, text: `${word} ${l.length === 1 ? 'sales invoice' : 'sales invoices'} yet to be made`, late: l.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={l} /> } : null }) : []),
+        !kineticCo && toMake?.length ? { key: 'make', n: toMake.length, text: toMake.length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: toMake.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={toMake} /> } : null,
         freightDue?.rows.length ? { key: 'freight', n: freightDue.rows.length, text: freightDue.rows.length === 1 ? 'freight invoice not raised' : 'freight invoices not raised', late: freightDue.rows.some((r) => r.late > 0), card: <FreightNotRaisedCard data={freightDue} /> } : null,
         zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: 'not booked in Zoho yet', late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,
+        klBill?.detention.length ? { key: 'detention', n: klBill.detention.length, text: klBill.detention.length === 1 ? 'NVOCC booking with detention to invoice' : 'NVOCC bookings with detention to invoice', late: true, card: <KlToInvoiceCard title="Detention still to be invoiced" rows={klBill.detention} /> } : null,
+        klBill?.repairs.length ? { key: 'repairs', n: klBill.repairs.length, text: klBill.repairs.length === 1 ? 'repair to recover' : 'repairs to recover', late: false, card: <KlToInvoiceCard title="Repairs still to be invoiced" rows={klBill.repairs} /> } : null,
       ]} />}
       <FilterChips options={TYPE_CHIPS} value={typeChip} onChange={setTypeChip} />
 
