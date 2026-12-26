@@ -159,7 +159,7 @@ export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefi
       <div data-testid="what-is-left">
         {g === undefined ? <div className="space-y-2 px-5 pb-2"><Skel h={38} /><Skel h={38} /></div>
           : g === null ? <p className="bk-danger px-5 pb-2 text-[13px]">What is left could not be read. Reload the page.</p>
-          : g.cancelled ? say('Nothing. This booking is cancelled.') : g.closed ? say('Nothing. This booking is closed.')
+          : g.cancelled ? say('Nothing. This booking is cancelled.') : g.closed && !list.length ? say('Nothing. This booking is closed.')
           : onHold && !list.length ? say('This booking is on hold. What is left shows again once it is resumed.')
           : !list.length ? <p className="flex items-center gap-2 px-5 pb-2 text-[13px]"><Check size={15} className="bk-success" aria-hidden="true" />Nothing now. The next stage is not here yet.</p>
           : (all ? list : list.slice(0, 5)).map((x) => (

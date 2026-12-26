@@ -36,6 +36,11 @@ assert.equal(stopsOf({ ...water, eta: '2026-12-20' })[2].state, 'alert')
 for (const k of ['hold', 'cancelled', 'locked']) assert.equal(mainAction(base, null, all, { ...free, [k]: true }), null)
 assert.equal(mainAction({ ...base, closed_on: '2026-12-25' }, null, all, free), null)
 assert.deepEqual(whatIsLeft({ ...base, closed_on: '2026-12-25' }, null, ['x'], all), [])
+// Kinetic (3751): closed, and still on the list of Accounts to invoice: the page says the same, and only that
+const shut = (to_invoice, may = all) => whatIsLeft({ ...base, closed_on: '2026-12-25', to_invoice }, null, ['x'], may)
+assert.deepEqual(shut({ part: 'both', proforma: false }).map((x) => [x.title, x.go?.tab]), [['No invoice is made', 'invoicing']])
+assert.equal(shut({ part: 'both', proforma: true })[0].title, 'Tax Invoice not made'); assert.equal(shut({ part: 'local', proforma: true })[0].title, 'Local invoice not made')
+assert.equal(shut({ part: 'both', proforma: false }, new Set(['documents']))[0].go, undefined)
 // a closed, held or cancelled booking asks for nothing
 assert.equal(/alert|now/.test(st({ ...base, closed_on: '2026-12-25' })), false)
 assert.equal(/alert|now/.test(stopsOf({ ...base, pay: 'Pending', do_on: null, last_day: null }, true).map((x) => x.state).join(' ')), false)

@@ -41,6 +41,9 @@ begin
   if not exists (select 1 from jsonb_array_elements(kl_my_work() -> 'rows') j where j::text ~ 'TCROSS-4"' and j::text ~* 'local') then raise exception 'My work forgets the export'; end if;
   if kl_booking_glance(b[1])::text ~* 'local invoice' or kl_booking_glance(b[2])::text ~* 'local invoice' or kl_booking_glance(b[4])::text !~* 'local' then raise exception 'the booking top'; end if;
   if kl_bl_release_problem(b[2]) ~* 'local' or kl_bl_release_problem(b[4]) !~* 'local' then raise exception 'the refusal of the BL: %', kl_bl_release_problem(b[2]); end if;
+  -- step 4 of the BL maker and the checks an Admin sees before he approves a BL read this one answer
+  if kl_bl_checks(b[1]) #>> '{paid,problem}' !~* 'freight' or kl_bl_checks(b[1]) #>> '{paid,problem}' ~* 'local' or coalesce(kl_bl_checks(b[2]) #>> '{paid,problem}', '') ~* 'local' or kl_bl_checks(b[4]) #>> '{paid,problem}' !~* 'local' then
+    raise exception 'the BL maker: % | % | %', kl_bl_checks(b[1]) -> 'paid', kl_bl_checks(b[2]) -> 'paid', kl_bl_checks(b[4]) -> 'paid'; end if;
   perform set_config('role', 'postgres', true);
   if exists (select 1 from _kl_chk_money(k, current_date) c where c::text like '%TCROSS-1%' and c::text ~* 'local invoice') or exists (select 1 from _kl_mng_accounts(k, current_date) c where c::text ~ 'TCROSS-[12]' and c::text ~* 'local invoice') then raise exception 'a report still asks for it'; end if;
 

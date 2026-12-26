@@ -12,7 +12,10 @@ export interface Glance {
   /** Kinetic only (SQL 3680): the agent collects the freight (import on a Prepaid, export on a Collect House BL) and the day the agent confirmed it; the House BL says neither;
    *  a credit note waits for an Admin's yes. The DO waits for the same things. */
   agent_collects?: boolean; agent_on?: string | null; terms_missing?: boolean; credit_waiting?: boolean
+  to_invoice?: ToInvoice
 }
+/** Kinetic only (SQL 3751): the booking is closed and still on the list of Accounts to invoice, in the words of that list. */
+export interface ToInvoice { part: 'freight' | 'local' | 'both'; proforma: boolean }
 /** done: behind us. alert: needs somebody (late, or due within SOON days). now: the next one. todo: later. */
 export type StopState = 'done' | 'alert' | 'now' | 'todo'
 export interface Stop { key: string; label: string; sub: string; state: StopState }
@@ -111,10 +114,16 @@ export function mainAction(g: Glance, next: NextStep | null, may: May, state: { 
   return next?.name && may.has('lifecycle') ? { label: 'Open next step', tab: 'lifecycle' } : null
 }
 
+/** What a closed booking still asks for: its page says the same as the list of Accounts. */
+export const leftAfterClosing = (x: ToInvoice | undefined): { key: string; title: string; sub: string }[] => (x ? [{
+  key: 'to_invoice', title: x.part === 'freight' ? 'Freight invoice not made' : x.part === 'local' ? 'Local invoice not made' : x.proforma ? 'Tax Invoice not made' : 'No invoice is made',
+  sub: `The booking is closed, but Accounts still has it to invoice${x.proforma && x.part === 'both' ? '. Only the proforma is there' : ''}`,
+}] : [])
+
 const COVERED = /^(imp_do_release_cha|imp_empty_drop|(imp|exp)_payment|imp_cust_(freight|local)_inv|exp_(freight|local)_invoice|(imp|exp)_close)$/
 /** "What is left": the most pressing first. `docs`: the mandatory documents not in yet, by name. */
 export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may: May): Todo[] {
-  if (g.closed_on) return []
+  if (g.closed_on) return leftAfterClosing(g.to_invoice).map((x) => ({ ...x, ...(may.has('invoicing') ? { go: { label: 'Open', tab: 'invoicing' as const } } : {}) }))
   const out: (Todo & { rank: number })[] = [], t = g.today
   const go = (label: string, tab: TabName) => (may.has(tab) ? { label, tab } : undefined)
   const add = (rank: number, x: Todo) => out.push({ ...x, rank })

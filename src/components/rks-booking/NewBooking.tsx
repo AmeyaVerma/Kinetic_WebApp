@@ -11,6 +11,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import type { FfMode, FfShipment } from '../../lib/types'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
+import { stopAtBadDate } from '../../lib/badDate'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { VoyageModal, VoyageSelect, draftFromBooking, useVesselVoyages, type VoyageRow } from '../masters/VoyagePick'
 import { PartySearchField } from '../nvocc/PartySearchField'
@@ -307,7 +308,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     onCreated(out.id)
   }
 
-  const go = (n: number) => { void saveDraft(); setStep(n) }
+  const go = (n: number) => { if (stopAtBadDate()) return; void saveDraft(); setStep(n) }
 
   return (
     <>

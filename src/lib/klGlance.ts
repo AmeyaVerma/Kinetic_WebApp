@@ -1,4 +1,4 @@
-import { SOON, daysChip, daysTo, shortDay } from './bookingGlance'
+import { SOON, daysChip, daysTo, leftAfterClosing, shortDay, type ToInvoice } from './bookingGlance'
 
 /**
  * The top of a Kinetic NVOCC booking (S12, D10): the ship over the eight stages, the one next thing to do, and what is left. The facts come from kl_booking_glance
@@ -22,6 +22,7 @@ export interface KlGlance {
   stops: string[]; open: string[]; admin: boolean
   /** imports: the IGM no. is on the booking, the arrival notice went out; the Tax Invoice waits for both */ igm?: boolean; can?: boolean
   /** Lifecycle steps whose work is done on its own page, with the day where one is known */ auto?: Record<string, string | null>
+  /** closed, and still on the list of Accounts to invoice (SQL 3751) */ to_invoice?: ToInvoice
 }
 /** do_desk: the DO desk under Documents, where the DO itself is issued; dnd: the detention page, where days over are charged; the others are tabs of the booking */
 export type KlTab = 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'do_desk' | 'dnd'
@@ -108,7 +109,8 @@ export function klMainAction(g: KlGlance, may: KlMay): { label: string; tab: KlT
 
 /** "What is left", the most pressing first. */
 export function klWhatIsLeft(g: KlGlance, may: KlMay): KlTodo[] {
-  if (g.closed || g.cancelled) return []
+  if (g.cancelled) return []
+  if (g.closed) return leftAfterClosing(g.to_invoice).map((x) => ({ ...x, ...(may.has('invoicing') ? { go: { label: 'Open', tab: 'invoicing' as const } } : {}) }))
   const out: (KlTodo & { rank: number })[] = [], t = g.today, no = g.stage_no, imp = g.import
   const go = (label: string, tab: KlTab) => (may.has(tab) ? { label, tab } : undefined)
   const make = (bill: KlBill) => (may.has('invoicing') ? { label: 'Make', tab: 'invoicing' as const, make: bill } : undefined)

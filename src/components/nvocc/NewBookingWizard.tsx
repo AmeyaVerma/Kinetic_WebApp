@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Check, Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
+import { stopAtBadDate } from '../../lib/badDate'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { PartySearchField } from './PartySearchField'
 import { ItemPickField } from '../invoicing/ItemSearch'
@@ -116,6 +117,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
     onClose()
   }
 
+  const go = (n: number) => { if (!stopAtBadDate()) setStep(n) }
   const confirm = async () => {
     if (allNeeded.length || busy) return
     setBusy(true); setError('')
@@ -243,9 +245,9 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
           <div className="flex items-center gap-2">
             <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={close}>Cancel</button>
             <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
-            {step > 0 && <button type="button" className="bk-btn" disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
+            {step > 0 && <button type="button" className="bk-btn" disabled={busy} onClick={() => go(step - 1)}>Back</button>}
             {step < steps.length - 1
-              ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => setStep(step + 1)}>Next</button>
+              ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => go(step + 1)}>Next</button>
               : <button type="button" className="bk-btn bk-btn-primary" disabled={allNeeded.length > 0 || busy} onClick={() => void confirm()}>{busy ? 'Saving' : 'Confirm booking'}</button>}
           </div>
         </div>
@@ -255,7 +257,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
         <ol ref={stepList} className="flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
-              <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => needOf(x).length > 0)} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
+              <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => needOf(x).length > 0)} onClick={() => go(i)} aria-current={i === step ? 'step' : undefined}>
                 <span className="bk-wizard-num">{i < step ? <Check size={12} aria-hidden="true" /> : i + 1}</span>{s}
               </button>
             </li>

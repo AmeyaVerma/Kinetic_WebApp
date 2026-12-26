@@ -49,6 +49,9 @@ assert.equal(klMainAction({ ...base, stage_no: 3, hbl: [hbl({ status: 'Issued' }
 
 // nothing on hold, closed or cancelled; a planned date that passed is asked for and never moves the ship
 for (const x of [{ held: true }, { closed: true }, { cancelled: true }]) assert.equal(main({ ...x, on_it: 0 }), null)
+// closed, and Accounts still has it to invoice (3751): said here too, and nothing else
+assert.deepEqual(left({ closed: true, on_it: 0 }), []); assert.deepEqual(left({ closed: true, on_it: 0, to_invoice: { part: 'freight', proforma: false } }), ['Freight invoice not made'])
+assert.deepEqual(left({ cancelled: true, to_invoice: { part: 'both', proforma: false } }), [])
 assert.equal(main({ ask: 'The ship was to sail on 20 Dec. Enter the date.' }), 'Enter dates'); assert.match(klAlertLine({ ...base, ask: 'Enter the date.' }), /Enter the date/)
 // a button only for what the person may do
 assert.equal(main({ stage_no: 3, hbl: [hbl({ status: 'Issued' })] }, new Set(['container'])), null)
