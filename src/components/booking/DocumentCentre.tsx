@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { openInTab } from '../../lib/openFile'
 import { useKlMoney } from '../../lib/klMoney'
+import { featureOn } from '../../lib/features'
 
 interface Row {
   key: string
@@ -14,6 +15,7 @@ interface Row {
   at: string | null
   path: string | null
   bucket: string
+  /** an issued BL: its number */ bl?: string
 }
 
 /**
@@ -41,7 +43,7 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
       const out: Row[] = []
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const r of (v.data as any[]) ?? []) {
-        out.push({ key: 'v' + r.id, source: 'Generated', type: String(r.doc_type ?? r.kind ?? 'Document'), version: `v${r.version ?? r.version_no ?? 1}`, who: String(r.created_by ?? r.generated_by ?? ''), at: r.created_at ?? null, path: r.storage_path ?? r.file_path ?? null, bucket: 'generated-documents' })
+        out.push({ key: 'v' + r.id, source: 'Generated', type: String(r.doc_type ?? r.kind ?? 'Document'), version: `v${r.version ?? r.version_no ?? 1}`, who: String(r.created_by ?? r.generated_by ?? ''), at: r.created_at ?? null, path: r.storage_path ?? r.file_path ?? null, bucket: 'generated-documents', ...(r.doc_type === 'bl' ? { bl: String(r.equipment_group ?? '') } : {}) })
       }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const r of (d.data as any[]) ?? []) {
@@ -64,7 +66,14 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
     setError('')
     if (!r.path) return setError('This record has no file attached.')
     let failed = ''
-    const ok = await openInTab(async () => { const { data, error: err } = await supabase.storage.from(r.bucket).createSignedUrl(r.path as string, 60); if (err || !data) { failed = err?.message ?? ''; return null } return data.signedUrl })
+    const ok = await openInTab(async () => {
+      if (r.bl && bookingDbId && featureOn('bl_auto_sign')) { // SQL 3720: the copy it was issued as opens with our signature
+        const got = await import('../kinetic/bl/blSignature').then((m) => m.signedKeptCopy(bookingDbId, r.bl!, r.key.slice(1))).catch(() => null)
+        if (got && 'blob' in got) return URL.createObjectURL(got.blob)
+        if (got) setError(`This copy has no signature on it: ${got.why}`)
+      }
+      const { data, error: err } = await supabase.storage.from(r.bucket).createSignedUrl(r.path as string, 60); if (err || !data) { failed = err?.message ?? ''; return null } return data.signedUrl
+    })
     if (!ok) setError(failed || 'Could not open the file.')
   }
 

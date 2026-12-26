@@ -28,6 +28,8 @@ import { blPdfBlob } from '../../lib/pdf/blPdf'
 import { BlPreview } from '../../components/kinetic/bl/BlPreview'
 import { BlCheck, serverLines, type Own } from '../../components/kinetic/bl/BlCheck'
 import { BlMore, boxesOf } from '../../components/kinetic/bl/BlMore'
+import { putSignature, signedBl } from '../../components/kinetic/bl/blSignature'
+import { useOurSignature } from '../../components/kinetic/bl/OurSignature'
 
 /**
  * The Kinetic BL maker (owner's mockup of 25 Dec): one BL on its own screen. Left, four steps; right, the real BL as it will print, following
@@ -83,6 +85,8 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   const d = useBlDraft(row.id, row.current_fields, row.version, locked, () => void reload())
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [say, setSay] = useState(''), [see, setSee] = useState(false), [asking, setAsking] = useState(false), [adding, setAdding] = useState<'House' | 'Master' | null>(null)
 
+  const { ours, reload: lookAgain } = useOurSignature(booking.dbId!, row, data.bls, admin)
+
   /* what the booking prints, what this BL prints, and the frozen copy once it is issued */
   const base = useMemo(() => build(row, { issuedAt: row.issued_at }), [build, row])
   const from = useMemo(() => (base ? blEditDefaults(applyBlEdits(base, d.draft.boxes ? { boxes: d.draft.boxes } : {})) : null), [base, d.draft.boxes])
@@ -135,7 +139,17 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   /* what staff see before the approval is marked as a draft, never something that looks like the final BL; the date of issue it will carry is shown */
   const shown: BlSnapshot | null = !isDraft ? kept ?? (reading ? null : now) : typeChosen && !approved && !admin ? { ...now, blType: 'Draft' } : now
   const save = async (blob: Promise<Blob>, name: string) => { setErr(''); try { downloadPdf(await blob, name) } catch (e) { setErr(e instanceof Error && /backside/.test(e.message) ? e.message : 'The file could not be made just now. Try again.') } }
-  const print = (scan = false) => { if (shown) void save(blPdfBlob(isDraft ? asDraft(now) : { ...shown, printMode: scan ? 'Scan' : 'Original' }), `${row.bl_number}_${isDraft ? 'DRAFT' : row.bl_type.toUpperCase()}${scan ? '_SCAN' : ''}.pdf`) }
+  const signedName = (scan = false) => `${row.bl_number}_${row.bl_type.toUpperCase()}${scan ? '_SCAN' : ''}_SIGNED.pdf`
+  const print = async (scan = false) => {
+    if (!isDraft && ours?.state === 'on') {
+      setErr(''); setBusy(true)
+      const r = await signedBl(row.id, scan)
+      setBusy(false)
+      if ('blob' in r) { downloadPdf(r.blob, signedName(scan)); return }
+      printPlain(scan); setErr(`The copy you got has no signature on it: ${r.why}`)
+    } else printPlain(scan)
+  }
+  const printPlain = (scan: boolean) => { if (shown) void save(blPdfBlob(isDraft ? asDraft(now) : { ...shown, printMode: scan ? 'Scan' : 'Original' }), `${row.bl_number}_${isDraft ? 'DRAFT' : row.bl_type.toUpperCase()}${scan ? '_SCAN' : ''}.pdf`) }
 
   const pickType = async (t: BlType) => {
     setErr('')
@@ -168,11 +182,14 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
       const { data: done, error } = await supabase.from('bls').update({ status: 'Issued', issued_at: issuedAt }).eq('id', r.id).eq('version', r.version).select('id')
       if (error) throw new Error(error.message)
       if (!done?.length) throw new Error('Somebody else changed this BL just now. Look at it once more, then press Issue again.')
-      downloadPdf(blob, name)
-      setAsking(false); setSay(`${r.bl_type} BL ${r.bl_number} is issued. The file is in your downloads.`)
+      // our signature: an Admin's issue is the approval, so it goes on now; one approved before is signed already
+      let got: Awaited<ReturnType<typeof signedBl>> | null = null
+      if (ours) { const why = admin ? (await putSignature(r.id)).why : ''; got = why ? { why } : await signedBl(r.id) }
+      if (got && 'blob' in got) downloadPdf(got.blob, signedName()); else downloadPdf(blob, name)
+      setAsking(false); setSay(`${r.bl_type} BL ${r.bl_number} is issued. ${!got ? 'The file is in your downloads.' : 'blob' in got ? 'The file in your downloads carries our signature.' : `Our signature is not on the file in your downloads: ${got.why}`}`)
       window.scrollTo({ top: 0 })
     } catch (e) { const m = e instanceof Error ? e.message : ''; setErr(/duplicate|already exists/i.test(m) ? 'Somebody else is issuing this BL just now. Wait a moment and look again.' : m || 'The BL could not be issued.') }
-    await reload(); setBusy(false)
+    await reload(); await lookAgain(); setBusy(false)
   }
 
   /** After an amendment: the same number and date of issue, the amended POD agent and freight terms, the next copy. */
@@ -226,8 +243,8 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
         </nav>
         <p className="ml-auto text-[13.5px] text-text-muted max-md:ml-0 max-md:basis-full" role="status" data-testid="bl-status">{status}{saved && <span className={d.state === 'failed' || conflicts ? 'blm-warn' : ''}> · {saved}</span>}</p>
         <div className="blm-actions flex flex-wrap gap-2">
-          {row.bl_type === 'Original' && !isDraft && <button type="button" className="blm-btn" disabled={reading} onClick={() => print(true)}>Print scan copy</button>}
-          <button type="button" className={`blm-btn ${isDraft ? '' : 'is-main'}`} disabled={reading} onClick={() => print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>
+          {row.bl_type === 'Original' && !isDraft && <button type="button" className="blm-btn" disabled={reading || busy} onClick={() => void print(true)}>Print scan copy</button>}
+          <button type="button" className={`blm-btn ${isDraft ? '' : 'is-main'}`} disabled={reading || busy} onClick={() => void print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>
           {issueBtn()}
         </div>
       </header>
@@ -237,6 +254,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
       {reading && keptErr && <p role="alert" className="mb-4 rounded-[10px] border border-danger bg-surface px-4 py-3 text-[14px] text-danger">The issued copy could not be read, so it is not shown. Reload the page to try again.</p>}
       {d.state === 'failed' && <p role="alert" className="mb-4 rounded-[10px] border border-danger bg-surface px-4 py-3 text-[14px] text-danger">What you typed is not saved yet: {d.error}. It is tried again by itself; keep this page open.</p>}
       {!isDraft && !say && row.status !== 'Cancelled' && <p className="mb-4 rounded-[10px] border border-border bg-surface px-4 py-3 text-[14px] text-text-2">This BL is issued, so it no longer changes. Use Amendments, under More, for a change.</p>}
+      {!isDraft && ours?.missing && <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[10px] border border-border bg-surface px-4 py-3 text-[14px] text-text" data-testid="bl-no-signature"><p className="min-w-0 flex-1">{ours.note}</p>{ours.button}</div>}
 
       <div className="blm-grid">
         <div className="blm-steps">
@@ -283,22 +301,22 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
           </StepCard>
 
           <StepCard n={4} title="Check and issue" ok={!isDraft || ready}>
-            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} />
+            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} />
           </StepCard>
 
-          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} onAddMaster={() => { setErr(''); setAdding('Master') }}
+          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onAddMaster={() => { setErr(''); setAdding('Master') }}
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
         <aside className="blm-side blm-see" aria-label="What will print"><BlPreview snapshot={shown} label={isDraft ? 'Changes as you type' : 'As issued'} /></aside>
       </div>
 
       <div className="blm-only-small mt-4 max-md:hidden"><button type="button" className="blm-btn" onClick={() => setSee(true)}>See the BL</button></div>
-      <div className="blm-foot"><button type="button" className="blm-btn" onClick={() => setSee(true)}>See the BL</button>{issueBtn('w-full') || <button type="button" className="blm-btn is-main" onClick={() => print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>}</div>
+      <div className="blm-foot"><button type="button" className="blm-btn" onClick={() => setSee(true)}>See the BL</button>{issueBtn('w-full') || <button type="button" className="blm-btn is-main" onClick={() => void print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>}</div>
 
-      <BlPop open={see} onClose={() => setSee(false)} wide title={`${row.role} BL ${row.bl_number ?? ''}`} footer={<button type="button" className="blm-btn" onClick={() => print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>}><BlPreview bare snapshot={shown} label={isDraft ? 'As typed so far' : 'As issued'} /></BlPop>
+      <BlPop open={see} onClose={() => setSee(false)} wide title={`${row.role} BL ${row.bl_number ?? ''}`} footer={<button type="button" className="blm-btn" onClick={() => void print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>}><BlPreview bare snapshot={shown} label={isDraft ? 'As typed so far' : 'As issued'} /></BlPop>
       <BlPop open={asking} onClose={() => { if (!busy) setAsking(false) }} title={issueName} footer={<>
         <button type="button" className="blm-btn" disabled={busy} onClick={() => setAsking(false)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} data-first onClick={() => void issue()}>{busy ? 'Issuing…' : issueName}</button></>}>
-        <p className="text-[14px] text-text-2">{row.role} BL <b className="text-text">{row.bl_number}</b> goes out under {company}. After this it no longer changes; a correction needs an amendment.{admin && !approved ? ' Issuing it is your approval: it carries our signature.' : ''}</p>
+        <p className="text-[14px] text-text-2">{row.role} BL <b className="text-text">{row.bl_number}</b> goes out under {company}. After this it no longer changes; a correction needs an amendment.{admin && !approved ? (ours ? ' Issuing it is your approval, and puts our signature on it.' : ' Issuing it is your approval: it carries our signature.') : ''}</p>
         {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
       </BlPop>
       <BlPop open={!!adding} onClose={() => { if (!busy) setAdding(null) }} title={`Add a ${adding ?? ''} BL`} footer={<>

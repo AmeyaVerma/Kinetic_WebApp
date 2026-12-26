@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
 import { COMPANY_PUBLIC_COLS } from '../../../lib/identity'
 import type { Booking } from '../../../lib/types'
@@ -53,7 +53,7 @@ export async function addKlBl(booking: Booking, role: 'House' | 'Master', by: st
 }
 
 /** What the BL prints from besides the BL's own text, read in one go. */
-interface Source { booking: Booking; company: CompanySettingsLite; backside?: KlBacksideFile; hsLines: { code: string; cargo: string }[]; agent: string; ownPorts: OwnPort[]; lookups: { partyAddresses: Record<string, string>; fleetTypes: Record<string, string> } }
+export interface Source { booking: Booking; company: CompanySettingsLite; backside?: KlBacksideFile; hsLines: { code: string; cargo: string }[]; agent: string; ownPorts: OwnPort[]; lookups: { partyAddresses: Record<string, string>; fleetTypes: Record<string, string> } }
 
 /** Each party prints with its address from the Parties master, and each container with the fleet's size-type ("20HD"). */
 async function readLookups(booking: Booking): Promise<Source['lookups']> {
@@ -74,7 +74,7 @@ async function readLookups(booking: Booking): Promise<Source['lookups']> {
   }
   return { partyAddresses, fleetTypes }
 }
-async function readSource(booking: Booking): Promise<Source> {
+export async function readSource(booking: Booking): Promise<Source> {
   const [co, own, hs, agent, lookups, ours] = await Promise.all([
     supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).limit(1).maybeSingle(),
     supabase.from('company_settings').select('kl_bl_backside_path, kl_bl_backside_sha256').limit(1).maybeSingle(),
@@ -91,6 +91,16 @@ async function readSource(booking: Booking): Promise<Source> {
 }
 
 const weDeliver = (s: Source) => !!ownPortAt(s.ownPorts, s.booking.pod, s.booking.bookingDate?.slice(0, 10) || todayIst())
+
+/** The values one BL prints; without `edits`, from the booking alone. */
+export function buildKlBl(row: KlBlRow, s: Source, ports: (PortRow & { id: string })[], o: { edits?: BlEdits | null; issuedAt?: string | null } = {}): BlSnapshot {
+  const b = s.booking, inIndia = (portLocode(b.pod, ports) ?? '').startsWith('IN')
+  const snap = buildBlSnapshot({
+    booking: b, company: s.company, blNumber: row.bl_number ?? '', blType: row.bl_type, printMode: 'Original', useContainerSheet: false, issuedAt: o.issuedAt ?? null,
+    deliveryAgent: weDeliver(s) ? KL_SELF_DELIVERY_AGENT : s.agent || (!b.podAgentId && inIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines: s.hsLines, portNames: Object.fromEntries(ports.map((p) => [p.id, p.name])), kinetic: s.lookups, edits: o.edits ?? null,
+  })
+  return s.backside ? { ...snap, backside: s.backside } : snap
+}
 
 /** Everything the BL maker prints from: the booking's BLs, the company, the ports, the agent, the party addresses and the fleet's types. */
 export function useKlBl(booking: Booking) {
@@ -144,7 +154,6 @@ export function useKlBl(booking: Booking) {
   const stamp = checks?.booking_stamp, seen = useRef<string | undefined>(undefined)
   useEffect(() => { if (stamp && seen.current && stamp !== seen.current) void refresh(); if (stamp) seen.current = stamp }, [stamp, refresh])
 
-  const portNames = useMemo(() => Object.fromEntries((ports ?? []).map((p) => [p.id, p.name])), [ports])
   // Goods delivered in India with no POD agent chosen: Kinetic itself is the delivery agent, as on its import BLs.
   const podInIndia = (portLocode(booking.pod, ports ?? []) ?? '').startsWith('IN')
   // At a port of ours (Nhava Sheva, Mundra) Kinetic itself is the delivery agent, also when an agent is still saved on the booking.
@@ -154,14 +163,8 @@ export function useKlBl(booking: Booking) {
   /** The values the BL prints; without `edits`, from the booking alone. */
   const build = useCallback((row: KlBlRow, o: { edits?: BlEdits | null; issuedAt?: string | null; source?: Source } = {}): BlSnapshot | null => {
     const s = o.source ?? source
-    if (!s) return null
-    const b = s.booking, inIndia = (portLocode(b.pod, ports ?? []) ?? '').startsWith('IN')
-    const snap = buildBlSnapshot({
-      booking: b, company: s.company, blNumber: row.bl_number ?? '', blType: row.bl_type, printMode: 'Original', useContainerSheet: false, issuedAt: o.issuedAt ?? null,
-      deliveryAgent: weDeliver(s) ? KL_SELF_DELIVERY_AGENT : s.agent || (!b.podAgentId && inIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines: s.hsLines, portNames, kinetic: s.lookups, edits: o.edits ?? null,
-    })
-    return s.backside ? { ...snap, backside: s.backside } : snap
-  }, [source, ports, portNames])
+    return s ? buildKlBl(row, s, ports ?? [], o) : null
+  }, [source, ports])
 
   return { ready, failed, bls, versions, checks, checksError, ports: ports ?? [], podInIndia, podIsOurs, reload, refresh, build }
 }
