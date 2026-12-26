@@ -22,6 +22,36 @@ Not live. Nothing here has been run or deployed on the live project. Based on `m
 - A PDF preview, a print window and a file download still open (new response headers).
 - `supabase.functions.invoke` invite: the email link opens our site.
 
+## Full signed-in test (26 Dec, on a local copy; nothing live was touched)
+Copy: the live database's own structure and settings lists (440 tables, 776 policies), invented customers and people, the real login, API and
+file servers, and this branch's edge functions. Code tested: main 6ac4c3c4 plus this branch. The ERP and portal branches are **not** covered.
+
+| | RKS | Kinetic |
+|---|---|---|
+| Whole working day (tests/flow) | Passed, 191 steps | Passed, 56 steps |
+| Screens and tabs opened, admin and 3 staff tick sets | 761 opened | 767 opened |
+| Phone size, 12 screens each | Passed | Passed |
+| Customer portal | Passed, except Receipts (below) | Passed |
+| Agent portal | not used | Passed |
+| Rates add and remove | not used | Passed |
+| Invoice PDF, monthly export files, Excel | Passed | not clicked |
+| Salary run, paid on and off | Passed | not clicked |
+
+BL signing: wrong PIN, right PIN, lock after 5, 20 guesses at once (5 tried), staff and customers refused: passed.
+Reads across companies, making oneself admin, giving oneself ticks: all refused. 3450 forward, undo, forward: passed.
+
+**Found and fixed here**
+- Settings, Bin and year close: Year close and Monthly export opened the Company page, Emails the Email templates (both companies, on live now).
+- The "Saved" tick on a button could break the whole tab ("removeChild"), on live now. Guarded by `tests/layout/saved-tick.test.mjs`.
+- Both files are also changed or carried by `claude/compassionate-darwin-roc6f3`, which still has both faults: keep this branch's version.
+
+**Found, not fixed here**
+- RKS customer portal, Receipts: calls `portal_receipts()`, which no SQL file creates. The tab is always empty.
+- Kinetic has no invoice items on live (all 468 are RKS), so a Kinetic rate line has nothing to pick until items are added.
+- `tests/roles/run.mjs` still expects the old fixed roles: 168 of its 1,066 checks no longer fit the tick system. It needs rewriting.
+
+**Not tested:** Zoho, e-mail, WhatsApp and phone alerts (cut off on the copy), live updates between two people, the invite e-mail, a real phone.
+
 **Undo:** redeploy the earlier `sign-document` first, then run `3450_undo.sql`, then revert the merge.
 
 ## Merging with the other waiting branches (checked 26 Dec)
