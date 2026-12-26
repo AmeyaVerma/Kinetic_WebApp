@@ -130,7 +130,7 @@ export function BlManifestPage() {
                 const rel = release(b, stage)
                 return (
                   <tr key={b.id} className={`border-t border-border ${stage === 'change' ? 'cursor-pointer hover:bg-surface-head' : ''}`} onClick={() => { if (stage === 'change') setPick(changes.find((c) => c.blId === b.id)?.id ?? null) }}>
-                    <td className="px-4 py-2.5 font-mono"><Link to={`/nvocc/${encodeURIComponent(b.bookingRef)}?tab=documents`} className="text-text hover:text-accent">{b.blNumber ?? `Draft · ${b.bookingRef}`}</Link></td>
+                    <td className="px-4 py-2.5 font-mono"><Link to={`/nvocc/${encodeURIComponent(b.bookingRef)}/bl/${b.id}`} className="text-text hover:text-accent">{b.blNumber ?? `Draft · ${b.bookingRef}`}</Link></td>
                     <td className="px-4 py-2.5 text-text">{b.customer ?? ''}</td>
                     <td className="px-4 py-2.5 text-text-2">{b.vessel ?? ''}</td>
                     <td className="px-4 py-2.5 text-text-2">v{b.version}</td>

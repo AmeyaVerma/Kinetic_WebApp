@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react'
+import { newKeys } from '../../lib/tabArrows'
 
 /** A surface with a 1 px border and the 6 px card radius. `hover` lifts it with an accent border (clickable cards). */
 export function Card({
@@ -27,10 +28,12 @@ export function CardHeader({
   action?: ReactNode
   tag?: ReactNode
 }) {
+  // A14: a card's title is the level under the page's title, so a screen reader can walk the page by its headings. Looks the same. Fedrex as it was.
+  const Title = newKeys() ? 'h2' : 'h3'
   return (
     <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
       <div className="flex min-w-0 items-center gap-2">
-        <h3 className="font-sans text-fs-section font-semibold text-text">{title}</h3>
+        <Title className="font-sans text-fs-section font-semibold text-text">{title}</Title>
         {tag}
       </div>
       {action}

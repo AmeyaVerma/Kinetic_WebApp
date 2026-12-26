@@ -100,6 +100,7 @@ function NvDsrReport({ dir, items, canDownload }: { dir: 'Import' | 'Export'; it
           rows={list}
           rowKey={(b) => b.id}
           onRowClick={(b) => navigate(`/nvocc/${b.id}`)}
+          rowHref={(b) => `/nvocc/${b.id}`} rowLabel={(b) => `Open ${b.ref}`}
           columns={columns}
           initialSort={{ key: 'booking', dir: 'desc' }}
           empty={{ title: customer ? `This customer has no open ${dir.toLowerCase()} bookings` : `No open ${dir.toLowerCase()} bookings` }}

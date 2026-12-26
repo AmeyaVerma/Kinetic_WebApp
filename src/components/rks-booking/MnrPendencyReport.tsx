@@ -1,3 +1,4 @@
+import { placeWord } from '../../lib/finalPlace'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download } from 'lucide-react'
@@ -41,8 +42,9 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
   const on = asOn || today
   const openRow = (id: string) => navigate(`/mnr-tracking/${id}`, { state: { back: '/mnr-tracking?tab=Pendency' } })
 
-  const chipName = icdOnly ? ICD_CHIP : STATUS_CHIP
   const all = useMemo(() => pendencyRows(boxes, on).filter((r) => !icdOnly || !r.same), [boxes, on, icdOnly])
+  const place = placeWord(all.map((r) => (r.same ? null : r.fpod))) // a final port such as Hazira is not called an ICD
+  const chipName = icdOnly && place === 'ICD' ? ICD_CHIP : STATUS_CHIP, report = place === 'ICD' ? 'ICD' : 'ICD and port'
   const noBoxBookings = useMemo(() => new Set(boxes.filter((b) => b.booking_type === 'Import' && !b.container_id && !(icdOnly && samePlace(b.pod, b.fpod, b.pod_port_id, b.fpod_port_id))).map((b) => b.ff_id)).size, [boxes, icdOnly])
   // the drop-downs and search narrow everything (counts too); the status chip narrows only the list
   const scoped = useMemo(() => all.filter((r) => (!pod || r.pod === pod) && (!fpod || r.fpod === fpod) && (!cust || r.customer === cust) && (!line || r.line === line) && pendMatches(r, q)),
@@ -65,7 +67,7 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
       return [r.ref, r.customer, r.line, shownNo(r.containerNo) ?? '', r.sizeType ?? '', r.pod, r.same ? r.pod : r.fpod, r.statusText, r.days === null ? '' : String(r.days), d(r.eta), pin, pout, ...midVals, empty]
     })
     const filt = [chip === 'all' ? 'All statuses' : chipName[chip], pod && `POD ${pod}`, fpod && `FPOD ${fpod}`, cust, line, q && `Search ${q}`].filter(Boolean).join(' · ')
-    setMsg(await downloadXlsx({ title: icdOnly ? 'ICD pendency' : 'MNR pendency', ...sheetBrand(companyName, logo), heading: [icdOnly ? 'ICD pendency report' : 'MNR pendency report', `As on ${bkDate(on)}`, filt], noGroups: true,
+    setMsg(await downloadXlsx({ title: icdOnly ? `${report} pendency` : 'MNR pendency', ...sheetBrand(companyName, logo), heading: [icdOnly ? `${report} pendency report` : 'MNR pendency report', `As on ${bkDate(on)}`, filt], noGroups: true,
       cols: cols.map((label) => ({ label, group: 'MNR' })), rows: list }, `${icdOnly ? 'ICD' : 'MNR'}_pendency_${on}.xlsx`))
   }
 
@@ -85,7 +87,7 @@ export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, 
           <h3 className="text-[14px] font-semibold text-text">Counts as on {bkDate(on)}</h3>
           <span className="text-[12px] text-text-muted">Click a count to list those containers</span>
         </div>}
-        footer={<p className="text-[11.5px] leading-relaxed text-text-muted">{chipName.podonly}: the container has a Port in date {icdOnly ? 'but no in date at the ICD.' : "but no in date at the booking's final place (only for bookings whose final place is not the port)."} Yet to arrive: no Port in date yet. A date after the as-on date does not count yet. Imports only.{noBoxBookings ? ` ${noBoxBookings} import booking${noBoxBookings === 1 ? ' has' : 's have'} no containers added and ${noBoxBookings === 1 ? 'is' : 'are'} not counted.` : ''}</p>}>
+        footer={<p className="text-[11.5px] leading-relaxed text-text-muted">{chipName.podonly}: the container has a Port in date {icdOnly ? `but no in date at the ${place}.` : "but no in date at the booking's final place (only for bookings whose final place is not the port)."} Yet to arrive: no Port in date yet. A date after the as-on date does not count yet. Imports only.{noBoxBookings ? ` ${noBoxBookings} import booking${noBoxBookings === 1 ? ' has' : 's have'} no containers added and ${noBoxBookings === 1 ? 'is' : 'are'} not counted.` : ''}</p>}>
         {/* 22 Dec, the simple view on a phone: one block per route with its counts to press, not a table that scrolls sideways */}
         {icdOnly && (
           <ul className="divide-y divide-border md:hidden" data-testid="pend-phone-routes">

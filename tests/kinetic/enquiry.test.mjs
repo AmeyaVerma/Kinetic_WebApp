@@ -29,4 +29,15 @@ const none = nvFormFromEnquiry({ ...base, direction: null, containers: [{ type: 
 assert.equal(none.direction, null); assert.equal(none.originAgent, undefined); assert.equal(none.destAgent, undefined); ok('no direction: the agent is left for the person to place')
 assert.deepEqual(none.boxes, [{ type: '40HC', count: '999' }]); ok('at most 999 boxes a line (the form limit)')
 
+
+// F192 (switch enquiry_calls): the quoted rate per type and the agreed free days travel too
+const q = { ...base, quoted_currency: 'USD', quoted_rate: null, containers: [{ type: '20GP', n: 2, rate: 500, free: 14 }, { type: '40HC', n: 1, rate: 800.5 }, { type: '20GP', n: 1, rate: 550 }, { type: '40GP', n: 1, free: 10 }] }
+assert.equal(nvFormFromEnquiry(q).charges, undefined); assert.equal(nvFormFromEnquiry(q).freeTyped, undefined); ok('switch off: no rate and no free days, as before')
+const w = nvFormFromEnquiry(q, { id: 'i1', name: 'OCEAN FREIGHT' })
+assert.deepEqual(w.charges, [{ itemId: 'i1', name: 'OCEAN FREIGHT, 3 × 20GP', amount: '1550', currency: 'USD' }, { itemId: 'i1', name: 'OCEAN FREIGHT, 1 × 40HC', amount: '800.5', currency: 'USD' }]); ok('a Sell line per type, rate x boxes')
+assert.deepEqual(w.freeTyped, { '20 dry|t': '14', '40 dry|t': '10' }); ok('free days at destination go to the kind of container')
+assert.equal(nvFormFromEnquiry({ ...q, containers: [{ type: '40GP', n: 1, free: 10 }, { type: '40HC', n: 1, free: 14 }] }, null).freeTyped, undefined); ok('two numbers for one kind are left for the person')
+assert.equal(nvFormFromEnquiry(q, null).charges[0].itemId, ''); ok('no freight item: the line waits for a person to choose it')
+assert.equal(nvFormFromEnquiry({ ...q, quoted_currency: 'EUR' }, null).charges, undefined); ok('a rate in EUR is not carried')
+assert.equal(nvFormFromEnquiry({ ...q, quoted_rate: 700, containers: [{ type: '20GP', n: 2 }] }, null).charges[0].amount, '1400'); ok('an old enquiry with one rate for all')
 console.log(`\n${n} checks passed (Kinetic enquiry to NVOCC booking)`)

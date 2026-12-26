@@ -12,7 +12,7 @@ import { useOpsRole } from '../ops/role'
  * A credit note needs no approval, but where an invoice is settled only because of one, the DO waits for an admin's yes (audit F6, SQL 3311). Said on the note
  * itself, and as a card on Invoice approvals. The database holds the block and decides who may say yes.
  */
-interface NoteForDo { id: string; ref: string; against: string; party: string | null; currency: string; total: number; reason: string | null; by: string | null; on: string; ff_id: string | null; booking: string | null; open: boolean; holds: boolean; yes_at: string | null; yes_by: string | null }
+interface NoteForDo { id: string; ref: string; against: string; party: string | null; currency: string; total: number; reason: string | null; by: string | null; on: string; ff_id: string | null; booking: string | null; open: boolean; holds: boolean; nvocc?: boolean; yes_at: string | null; yes_by: string | null }
 const read = async (id: string | null): Promise<NoteForDo[]> => {
   const { data, error } = await supabase.rpc('rks_credit_notes_for_do', id ? { p_note: id } : {})
   return error || !Array.isArray(data) ? [] : (data as NoteForDo[])
@@ -37,8 +37,8 @@ export function CreditNoteDoLine({ noteId }: { noteId: string }) {
   return (
     <div data-testid="credit-note-do" className={`flex flex-wrap items-center justify-between gap-3 rounded-btn border px-3 py-2.5 text-[13px] ${n.yes_at ? 'border-line' : 'border-accent-orange'}`}>
       <p className="min-w-0 flex-1 text-heading">{n.yes_at
-        ? <><b className="font-semibold">Counts for the DO.</b> An Admin said yes on {fmtDate(n.yes_at)}{n.yes_by ? ` (${n.yes_by})` : ''}.</>
-        : <><b className="font-semibold">The DO of {n.booking ?? 'this booking'} waits.</b> {n.against} is settled only by this credit note, so an Admin has to say yes before the DO can go.</>}</p>
+        ? <><b className="font-semibold">Counts for the {n.nvocc ? 'House BL and the DO' : 'DO'}.</b> An Admin said yes on {fmtDate(n.yes_at)}{n.yes_by ? ` (${n.yes_by})` : ''}.</>
+        : <><b className="font-semibold">The {n.nvocc ? 'release' : 'DO'} of {n.booking ?? 'this booking'} waits.</b> {n.against} is settled only by this credit note, so an Admin has to say yes before the {n.nvocc ? 'House BL or the DO' : 'DO'} can go.</>}</p>
       {admin && <Button size="sm" variant={n.yes_at ? 'ghost' : 'primary'} disabled={busy} data-testid="credit-note-yes" onClick={() => void say(!n.yes_at)}>{n.yes_at ? 'Take the yes back' : 'Yes, the DO may go'}</Button>}
       {err && <p role="alert" className="w-full text-danger">{err}</p>}
     </div>
@@ -47,7 +47,7 @@ export function CreditNoteDoLine({ noteId }: { noteId: string }) {
 
 /** Admins, on Invoice approvals: every credit note a DO is waiting for. Nothing shows when there is none. */
 export function CreditNotesForDoCard() {
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex'
   const { admin } = useOpsRole()
   const [rows, setRows] = useState<NoteForDo[]>([])
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)

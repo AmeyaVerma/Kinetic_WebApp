@@ -1,3 +1,4 @@
+import { useListKeys } from '../ui/useListKeys'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useEffect, useRef, useState } from 'react'
 import { TextInput } from '../ui/Field'
@@ -172,6 +173,21 @@ export function PartySearchField({
   }
 
   const nothingFound = tagged.length === 0 && others.length === 0
+  const isNew = !!query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase())
+  const addNew = () => { const t = query.trim(); setOpen(false); setQuery(''); onAddNew?.(t) }
+  const addHere = () => { addingRef.current = true; setForm({ name: query.trim(), country: '' }); setMsg(''); setAdding(true) }
+  // A14: up and down, Enter, Escape and Tab in the list, in the order it is drawn: the parties, the "add" line, the other parties. Fedrex as it was.
+  const addLine = isNew && (onAddNew || canAdd)
+  const picks: (() => void)[] = [
+    ...tagged.map((p) => () => choose(p, !!tagAs?.length)),
+    ...(addLine ? [onAddNew ? addNew : addHere] : []),
+    ...(commercialRole ? others.map((p) => () => choose(p, true)) : []),
+  ]
+  const useKeys = kind !== 'fedrex'
+  const keys = useListKeys({ open: open && !adding, count: picks.length, onPick: (i) => picks[i]?.(), onOpen: () => setOpen(true), onClose: () => setOpen(false), again: query })
+  const opt = (i: number) => (useKeys ? { ...keys.option(i), tabIndex: -1 } : {})
+  const mark = (i: number) => (useKeys && i === keys.at ? ' bg-surface-2' : '')
+  const atOthers = tagged.length + (addLine ? 1 : 0)
   const canClear = !!onClear && !!value
   const clear = () => { onClear?.(); setQuery(''); setPendingName('') }
 
@@ -192,16 +208,18 @@ export function PartySearchField({
             setOpen(true)
           }}
           onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
+          {...(useKeys ? keys.input : {})}
           onKeyDown={(e) => {
-            // 51: Esc closes the list. Kinetic: an Esc that closes an open list does not also close the form around it.
-            if (e.key === 'Escape') { if (kind === 'kinetic' && open) e.preventDefault(); setOpen(false) } else backspaceClears(e, query, !!value, clear)
+            if (useKeys) { keys.input.onKeyDown(e); if (e.key === 'Backspace') backspaceClears(e, query, !!value, clear); return }
+            if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) // Fedrex
           }}
         />
         <ClearX show={canClear} onClear={clear} label="party" />
+        {useKeys && <span className="sr-only" role="status">{keys.said}</span>}
       </div>
       {!!pendingName && value === pendingName && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
       {open && !adding && (
-        <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
+        <div {...(useKeys ? keys.list : {})} aria-label={useKeys ? placeholder || 'Parties' : undefined} className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
           <NoneRow show={canClear && !query.trim()} onClear={() => { clear(); setOpen(false) }} />
           {nothingFound && (
             <p className="px-3 py-2.5 text-[12px] text-muted">
@@ -209,25 +227,26 @@ export function PartySearchField({
             </p>
           )}
 
-          {tagged.map((p) => (
+          {tagged.map((p, i) => (
             <button
               key={p.id}
               type="button"
+              {...opt(i)}
               onMouseDown={() => choose(p, !!tagAs?.length)}
-              className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2"
+              className={`block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2${mark(i)}`}
             >
               {p.name}
               {p.code ? ` (${p.code})` : ''}
             </button>
           ))}
 
-          {onAddNew && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); const t = query.trim(); setOpen(false); setQuery(''); onAddNew(t) }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+          {onAddNew && isNew && (
+            <button type="button" {...opt(tagged.length)} data-marked={useKeys && keys.at === tagged.length || undefined} onMouseDown={(e) => { e.preventDefault(); addNew() }} className="data-[marked]:bg-surface-2 flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
               <Plus size={12} /> Add “{query.trim()}” to master
             </button>
           )}
-          {!onAddNew && canAdd && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); addingRef.current = true; setForm({ name: query.trim(), country: '' }); setMsg(''); setAdding(true) }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+          {!onAddNew && canAdd && isNew && (
+            <button type="button" {...opt(tagged.length)} data-marked={useKeys && keys.at === tagged.length || undefined} onMouseDown={(e) => { e.preventDefault(); addHere() }} className="data-[marked]:bg-surface-2 flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
               <Plus size={12} /> Add new “{query.trim()}”{isAdmin ? '' : ' (needs approval)'}
             </button>
           )}
@@ -241,12 +260,13 @@ export function PartySearchField({
                   · picking one marks it as {commercialRole === 'Agent' ? 'an' : 'a'} {commercialRole}
                 </span>
               </p>
-              {others.map((p) => (
+              {others.map((p, i) => (
                 <button
                   key={p.id}
                   type="button"
+                  {...opt(atOthers + i)}
                   onMouseDown={() => choose(p, true)}
-                  className="block w-full px-3 py-2 text-left text-[12px] text-muted hover:bg-surface-2 hover:text-body"
+                  className={`block w-full px-3 py-2 text-left text-[12px] text-muted hover:bg-surface-2 hover:text-body${mark(atOthers + i)}`}
                 >
                   {p.name}
                   {p.code ? ` (${p.code})` : ''}

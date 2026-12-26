@@ -3,6 +3,7 @@ import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import { useCompanyKind, rksLook } from './company'
 import { waitingForMe } from './approvalBlocks'
+import { useBlApprovalsOn } from './blApprovals'
 import type { Approval } from './types'
 
 /**
@@ -21,4 +22,8 @@ export function useApprovalsForMe(): Approval[] {
     [approvals, kind, user?.name, canDecide, realAdmin],
   )
 }
-export const useApprovalCount = (): number => useApprovalsForMe().length
+/** The number of the Approvals page. A BL is counted once: under BL approvals where Kinetic has that screen (lib/blApprovals.ts), else here. */
+export function useApprovalCount(): number {
+  const mine = useApprovalsForMe(), bls = useBlApprovalsOn()
+  return bls ? mine.filter((a) => a.entityType !== 'bl_draft_to_real').length : mine.length
+}

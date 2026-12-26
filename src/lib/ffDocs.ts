@@ -5,7 +5,8 @@ import { docsMissingChanged } from './docsMissing'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
-import { isRksCompany } from './company'
+import { companyKindFrom, isRksCompany } from './company'
+import { featureOn } from './features'
 import { freightFromSell, type CertLine, type SellRow } from './docFiling'
 import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
@@ -186,7 +187,12 @@ export async function loadCompany(): Promise<{ block: CompanyBlock; logoUrl: str
   const { data } = await supabase.from('company_settings').select('legal_name, corporate_address, tel, email, docs_email, website, gstin, pan, cin, registered_office, tagline, doc_logo_path, logo_path').eq('tenant_id', tenantId()).maybeSingle()
   const pid = await loadPrintIdentity()
   const r = { ...((data ?? {}) as Record<string, string | null>), invoice_address: pid.invoice_address, bank_name: pid.bank_name, bank_account: pid.bank_account, bank_ifsc: pid.bank_ifsc } as Record<string, string | null>
-  const block: CompanyBlock = {
+  const block = companyBlockOf(r, companyKindFrom(useAuthStore.getState().companies.find((c) => c.id === tenantId())) === 'kinetic')
+  return { block, logoUrl: await companyLogo(r) }
+}
+/** The letterhead from a row of company settings: ours, or what the portal may read of them. */
+export function companyBlockOf(r: Record<string, string | null>, kinetic: boolean): CompanyBlock {
+  return {
     legalName: r.legal_name ?? '',
     addressLine: (r.invoice_address ?? r.corporate_address ?? '').replace(/\s*\n\s*/g, ' ').replace(/,\s*Maharashtra\s+(\d{6})/, ' $1, Maharashtra'),
     tel: r.tel ?? '',
@@ -196,11 +202,12 @@ export async function loadCompany(): Promise<{ block: CompanyBlock; logoUrl: str
     registeredOffice: r.registered_office ?? r.corporate_address ?? '',
     bankName: r.bank_name ?? '', bankAccount: r.bank_account ?? '', bankIfsc: r.bank_ifsc ?? '',
     tagline: r.tagline ?? 'Your Cargo. Our Commitment.',
+    ...(kinetic ? { nameGap: 3.5, mark: 'KINETIC' } : {}),
   }
+}
+export async function companyLogo(r: Record<string, string | null>): Promise<string | null> {
   const path = r.doc_logo_path || r.logo_path
-  let logoUrl: string | null = null
-  if (path) logoUrl = (await supabase.storage.from('company-assets').createSignedUrl(path, 600)).data?.signedUrl ?? null
-  return { block, logoUrl }
+  return path ? (await supabase.storage.from('company-assets').createSignedUrl(path, 600)).data?.signedUrl ?? null : null
 }
 
 // ── prefill ───────────────────────────────────────────────────────────────────────────────────────
@@ -312,9 +319,9 @@ export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, '
 }
 
 const routeOf = (f: FfShipment) => `${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`
-/** F59 (SQL 3401), RKS imports: the certificate's freight from the sell rate the Admins entered. The database sends the sell only, never the buy. `other` = a sell that is not in USD. */
+/** F59 (SQL 3401; Kinetic freight too, SQL 3674): an import certificate's freight from the sell rate the Admins entered. The database sends the sell only, never the buy. `other` = a sell that is not in USD. */
 export async function certFreight(f: FfShipment): Promise<{ lines: CertLine[]; other: string | null }> {
-  if (!f.dbId || !isRksCompany()) return { lines: [], other: null }
+  if (!f.dbId || !featureOn('freight_certificate')) return { lines: [], other: null }
   const { data } = await supabase.rpc('ff_cert_freight', { p_ff: f.dbId })
   const rows = (data as SellRow[] | null) ?? []
   return { lines: freightFromSell(rows, routeOf(f)), other: rows.find((r) => r.currency !== 'USD')?.currency ?? null }
@@ -329,7 +336,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
   ])
   const cs = containers.map((c) => ({ no: c.container_no ?? '', size: c.size_type ?? '' }))
   const sizes = new Set(cs.map((c) => c.size.trim()).filter(Boolean))
-  const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).filter((r) => r.currency === 'USD').map((r) => ({ // the Freight Certificate is always in USD (C8): an ocean freight line in another currency does not appear on it
+  const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).filter((r) => r.currency === 'USD' && (!featureOn('freight_certificate') || Number(r.sell_rate) > 0)).map((r) => ({ // never a line of 0; the Freight Certificate is always in USD (C8): an ocean freight line in another currency does not appear on it
     description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,
     // "Per 20' container": the size without its type letters (GP, HC ...)
     basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0].replace(/\s*[A-Za-z]{2}$/, '')} container` : r.unit ? `Per ${r.unit.toLowerCase()}` : 'Per container',

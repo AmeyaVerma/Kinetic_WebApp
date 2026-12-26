@@ -1,6 +1,8 @@
+import { HistoryFold } from '../../components/admin/HistoryFold'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
+import { askWhy, hideRecord, hidingOn, RemovedFold } from '../../lib/removed'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
@@ -18,11 +20,12 @@ import { DateInput } from '../../components/ui/DateInput'
 import { AdminTag, LockPage, todayIst, useIsAdmin } from '../../components/finance/shared'
 import { ReceiptDialog } from './SoaMonthPage'
 import { useMdView } from '../../lib/simpleView'
+import { useCompanyKind } from '../../lib/company'
 
 /**
- * The RKS agent SOA for one agent and one month (mockup 6, 25 Dec): summary sheet, detailed sheet, the credits the agent asked for, the net, the
+ * The agent SOA sheet of RKS and of Kinetic freight (SQL 3649) for one agent and one month (mockup 6, 25 Dec): summary sheet, detailed sheet, the credits the agent asked for, the net, the
  * two copies as Excel and PDF, and the debit note for the rebates. Admins only: every figure comes from rks_soa_sheet (SQL 3350), which refuses
- * everyone else. The agent's copy is a file of its own without buy, sell or margin (lib/rksSoa agentCopy). Kinetic keeps SoaMonthPage.
+ * everyone else. The agent's copy is a file of its own without buy, sell or margin (lib/rksSoa agentCopy). NVOCC agents have their own settlement (/soa/nvocc).
  */
 const input = 'h-10 w-full rounded-input border border-border bg-surface px-3 text-[13px] text-text focus:border-acc focus:outline-none focus:ring-1 focus:ring-acc'
 const th = 'px-3 py-2.5 text-left text-[12px] font-semibold text-text-muted'
@@ -34,6 +37,7 @@ type Ask = { kind: 'credit' } | { kind: 'approve' } | { kind: 'reopen' } | { kin
 
 export function RksSoaPage() {
   const admin = useIsAdmin()
+  const nvocc = useCompanyKind() === 'kinetic'
   const md = useMdView() // Company settings do not open there
   const { agentId = '', month: ym = '' } = useParams()
   const [params, setParams] = useSearchParams()
@@ -104,7 +108,7 @@ export function RksSoaPage() {
 
   return (
     <div className="space-y-5" data-testid="rks-soa">
-      <Link to={`/soa?party=${agentId}`} className="inline-block text-[13px] font-medium text-link hover:underline">← All agents</Link>
+      <div className="flex flex-wrap gap-x-5 gap-y-1"><Link to={`/soa?party=${agentId}`} className="inline-block text-[13px] font-medium text-link hover:underline">← All agents</Link>{nvocc && <Link to="/soa/nvocc" className="inline-block text-[13px] font-medium text-link hover:underline">NVOCC agent settlement</Link>}</div>
       <PageHeader title={`SOA · ${s.agent.name} · ${title}`} tag={<><AdminTag /><StepChip step={step} /></>}
         subtitle={<>By booking date{m?.approved_by && !editable ? ` · approved by ${m.approved_by} on ${fmtDate(m.approved_at)}` : ''}{m?.sent_at ? ` · sent by ${m.sent_by ?? 'an Admin'} on ${fmtDate(m.sent_at)}` : ''}</>}
         actions={<><CopyButtons label="Our copy" onPick={ours} /><CopyButtons label="Agent's copy" title="Without buy, sell or margin" onPick={theirs} />{main}</>} />
@@ -130,6 +134,7 @@ export function RksSoaPage() {
           <CardHeader title="Credits the agent asked for" />
           <Entries list={s.sheet.credits} editable={editable} busy={busy} none="None. Add one only when the agent asks for it." onRemove={(e) => removeEntry(e)} onPaper={openPaper} />
           {s.sheet.charges.length > 0 && <><p className="border-t border-row-line px-5 pb-1 pt-4 text-[13px] font-semibold text-text">Other charges to the agent</p><Entries list={s.sheet.charges} editable={editable} busy={busy} none="" onRemove={(e) => removeEntry(e)} onPaper={openPaper} /></>}
+          <RemovedFold kinds={['soa_extra']} parent={agentId} version={busy} onBack={() => void load()} />
           {s.sheet.not_usd.length > 0 && <p className="border-t border-row-line px-5 py-3 text-[12px] text-warning">Not counted, because not in USD: {s.sheet.not_usd.map((e) => `${e.what} ${e.currency} ${amt(e.amount)}`).join(', ')}.</p>}
           {editable && <div className="border-t border-row-line px-5 py-4"><Button variant="secondary" className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'credit' })}>+ Add a credit</Button></div>}
         </Card>
@@ -165,6 +170,7 @@ export function RksSoaPage() {
             </div>
           )}
           {!s.invoice && t.to_invoice > 0 && !s.agent.address && <p className="text-[12px] text-text-muted">The agent's address is blank too. The debit note can be made, but it will show no address.</p>}
+          <HistoryFold table="soa_rebate_invoices" recordId={s.invoice?.id} />
           {s.cancelled.map((c) => <p key={c.no} className="text-[12px] text-text-muted">{c.no} (USD {amt(c.amount)}) cancelled by {c.by ?? 'an Admin'}: {c.reason}</p>)}
           <p className="text-[12px] text-text-muted">Only Admins can see this. Staff do not find it in Invoicing, in reports or in search.</p>
         </div>
@@ -194,9 +200,10 @@ export function RksSoaPage() {
   )
 
   async function removeEntry(e: SoaEntry) {
-    if (!window.confirm(`Remove "${e.what}" (USD ${amt(e.amount)})?`)) return
+    const why = hidingOn() ? await askWhy(`"${e.what}" (USD ${amt(e.amount)})`) : window.confirm(`Remove "${e.what}" (USD ${amt(e.amount)})?`) ? '' : null
+    if (why === null) return
     setBusy(true); setMsg(null)
-    const { error } = await supabase.from('soa_agent_extras').delete().eq('id', e.id)
+    const error = hidingOn() ? await hideRecord('soa_extra', e.id, why).then((m) => (m ? { message: m } : null)) : (await supabase.from('soa_agent_extras').delete().eq('id', e.id)).error
     setBusy(false)
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Removed.' })
     if (!error) await load()
@@ -326,7 +333,7 @@ function Phone({ s, detail, editable, busy, onTerms }: { s: SoaSheet; detail: bo
 function StepChip({ step }: { step: ReturnType<typeof soaStep> }) { return <Chip variant={step === 'Settled' ? 'delivered' : step === 'Sent' ? 'arrived' : step === 'Approved' ? 'transit' : 'booked'}>{step}</Chip> }
 function Note({ children }: { tone: 'warn'; children: ReactNode }) { return <p className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-[13px] text-chip-customs-fg">{children}</p> }
 function Line({ k, v }: { k: string; v: string }) { return <div className="flex justify-between gap-3 border-t border-row-line px-5 py-3"><dt className="text-text-muted">{k}</dt><dd className="whitespace-nowrap tabular-nums text-text">{v}</dd></div> }
-function CopyButtons({ label, title, onPick }: { label: string; title?: string; onPick: (k: 'excel' | 'pdf') => Promise<void> }) {
+export function CopyButtons({ label, title, onPick }: { label: string; title?: string; onPick: (k: 'excel' | 'pdf') => Promise<void> }) {
   const b = 'inline-flex h-9 items-center px-3 text-[13px] font-semibold hover:bg-surface-2 max-md:h-10'
   return (
     <span title={title} role="group" aria-label={label} className="inline-flex items-center overflow-hidden rounded-btn border border-line bg-surface text-body">

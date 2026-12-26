@@ -176,8 +176,8 @@ export interface NvForm {
   eta: string
   transit: string
   boxes: { type: string; count: string }[]
-  freeDaysOrigin: string
-  freeDaysDest: string
+  /** Free days typed over the standard, by "20 dry|t" (kind of container and clock, lib/klFreeDays). Empty = the company's standard. */
+  freeTyped: Record<string, string>
   emptyYard: NvPick
   surveyor: NvPick
   commodity: string
@@ -191,16 +191,13 @@ export interface NvForm {
   costingLater: boolean
 }
 
-/** Free days at booking (Ameya, audit row 013): 5 at origin, 14 at destination, changed by staff when agreed otherwise. */
-export const FREE_DAYS_DEFAULT = { origin: 5, dest: 14 }
-
 export function emptyNvForm(today: string): NvForm {
   return {
     direction: null, crossTrade: false, customer: NO_PICK, bookingDate: today, principal: 'Kinetic Line', customerRef: '', freightTerms: '',
     shipper: NO_PICK, consignee: NO_PICK, consigneeToOrder: false, notify: NO_PICK, notifySameAsConsignee: true,
     originAgent: NO_PICK, destAgent: NO_PICK,
     receipt: NO_PICK, loading: NO_PICK, destination: NO_PICK, fpod: NO_PICK, line: NO_PICK, vessel: NO_PICK, voyage: '', etd: '', eta: '', transit: '',
-    boxes: [], freeDaysOrigin: String(FREE_DAYS_DEFAULT.origin), freeDaysDest: String(FREE_DAYS_DEFAULT.dest), emptyYard: NO_PICK, surveyor: NO_PICK,
+    boxes: [], freeTyped: {}, emptyYard: NO_PICK, surveyor: NO_PICK,
     commodity: '', packages: '', packageType: '', grossWeight: '', hazardous: false, unNo: '', imoClass: '',
     charges: [], costingLater: false,
   }
@@ -213,9 +210,9 @@ export const nvSteps = (admin: boolean): NvStep[] => NV_STEPS.filter((s) => s !=
 const samePlace = (a: NvPick, b: NvPick) => !!a.name.trim() && !!b.name.trim() && ((!!a.id && a.id === b.id) || a.name.trim().toLowerCase() === b.name.trim().toLowerCase())
 const isIndia = (c: string | null | undefined) => /^(in|ind|india|bharat)$/i.test((c ?? '').trim())
 
-/** The lane rule (Q13): an export loads at an Indian port, an import discharges at one. Only checked when the port's country is known. */
+/** The lane rule (Q13): an export loads at an Indian port, an import discharges at one, a cross trade touches none. Only checked when the port's country is known. */
 export function laneProblem(f: Pick<NvForm, 'direction' | 'loading' | 'destination'> & { crossTrade?: boolean }): string | null {
-  if (f.crossTrade) return null
+  if (f.crossTrade) return [f.loading, f.destination].some((p) => p.name && isIndia(p.country)) ? 'two ports outside India for a cross trade' : null
   if (f.direction === 'Export' && f.loading.name && f.loading.country && !isIndia(f.loading.country)) return 'an Indian port of loading for an export'
   if (f.direction === 'Import' && f.destination.name && f.destination.country && !isIndia(f.destination.country)) return 'an Indian port of discharge for an import'
   return null
@@ -226,6 +223,14 @@ export const podIsPol = (f: Pick<NvForm, 'loading' | 'destination'>) => samePlac
 /** A priced charge line: an item picked and an amount above 0. */
 export const pricedLine = (c: NvCharge) => !!c.itemId && Number(c.amount) > 0
 
+/**
+ * Owner, 26 Dec: an India booking has one outside agent, at the foreign end: the origin agent of an import, the destination agent of an export. Only a cross
+ * trade has both. We are the agent ourselves at the Indian port (Nhava Sheva, Mundra; SQL 3545).
+ */
+export const agentAsked = (f: Pick<NvForm, 'direction' | 'crossTrade'>, end: 'origin' | 'dest') => f.crossTrade || f.direction !== (end === 'origin' ? 'Export' : 'Import')
+/** The form as it is saved: an agent left over from another type, a copy or a draft does not go along. */
+export const withAskedAgents = (f: NvForm): NvForm => ({ ...f, originAgent: agentAsked(f, 'origin') ? f.originAgent : NO_PICK, destAgent: agentAsked(f, 'dest') ? f.destAgent : NO_PICK })
+
 /** What each step still needs before Next (and Confirm) can be pressed, in the order the form shows the fields. */
 export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
   const m: string[] = []
@@ -235,8 +240,8 @@ export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
     if (!f.bookingDate) m.push('booking date')
     if (!f.principal.trim()) m.push('principal')
     if (!f.freightTerms) m.push('freight terms')
-    if (!f.originAgent.name.trim()) m.push('origin agent')
-    if (!f.destAgent.name.trim()) m.push('destination agent')
+    if (agentAsked(f, 'origin') && !f.originAgent.name.trim()) m.push('origin agent')
+    if (agentAsked(f, 'dest') && !f.destAgent.name.trim()) m.push('destination agent')
     if (f.bookingDate && f.bookingDate.slice(0, 10) > today) m.push('a booking date that is not in the future')
   }
   if (step === 'Route and vessel') {
@@ -252,8 +257,7 @@ export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
   }
   if (step === 'Containers and cargo') {
     m.push(...boxLineProblems(f.boxes))
-    if (wholeNumber(f.freeDaysOrigin) === null) m.push('free days at origin (a whole number)')
-    if (wholeNumber(f.freeDaysDest) === null) m.push('free days at destination (a whole number)')
+    if (Object.values(f.freeTyped).some((v) => v.trim() && (wholeNumber(v) === null || Number(v) > 120))) m.push('free days as whole numbers from 0 to 120')
     if (!f.commodity.trim()) m.push('commodity')
     if (f.packages.trim() && wholeNumber(f.packages) === null) m.push('packages as a whole number')
     if (f.grossWeight.trim() && !(Number(f.grossWeight) >= 0)) m.push('gross weight as a number')

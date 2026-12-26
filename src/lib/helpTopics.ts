@@ -78,6 +78,52 @@ export const HELP_TOPICS: HelpTopic[] = [
       { title: 'Changes from agents', body: 'An agent asks for a change from the portal. The change becomes a new version only when Kinetic approves it; the old version stays in history.' },
       { title: 'Release the DO', body: 'On an import, the DO desk lists delivery orders. A DO is issued only when the invoice is paid or an Admin approves it.' },
     ] },
+  // 26 Dec (S33): the NVOCC work of round one and two, in the words of the screens
+  { slug: 'kl-my-work', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'My work today', summary: 'Your own list for the day, most urgent first.',
+    steps: [
+      { title: 'Where it is', body: 'Home opens on your own work. Freight and NVOCC stand in one list, the most urgent first.' },
+      { title: 'Do a line', body: 'Each line says what is waiting and has a button that opens the exact place. A line goes away by itself once the work is done; there is nothing to tick off.' },
+      { title: 'Who sees what', body: 'You see the work of your job: documents, accounts or containers. An Admin can change who does which job.' },
+    ] },
+  { slug: 'kl-cro', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'Issue a CRO', summary: 'The Container Release Order that lets the customer pick up our empty boxes.',
+    steps: [
+      { title: 'Open Container info', body: 'Open the booking and choose Container info. The CRO number is made from the booking number when it is issued.' },
+      { title: 'Issue CRO', body: 'Check the depot, the surveyor, the number and type of containers, the free days and the CRO validity date, then press Issue CRO.\nIf the customer is blocked for missing KYC papers, the button is grey and says why. You can ask an Admin from there.' },
+      { title: 'Something changed', body: 'Press Re-issue CRO. The next version is made and the old one no longer counts. There is one CRO for a booking.' },
+      { title: 'Send it', body: 'Use Send on the booking and pick CRO. The mail opens filled in; check it, attach the PDF and send it yourself.' },
+    ] },
+  { slug: 'kl-bl-maker', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'Make a House BL', summary: 'Four steps on the left, the BL as it will print on the right.',
+    steps: [
+      { title: 'Open the BL', body: 'Open the booking, then Documents, and open the BL. What you type is kept on this BL by itself. The booking is not changed by it.' },
+      { title: 'Fill the four steps', body: 'Parties, Ship and route, Cargo and containers, and Check and issue. The BL on the right follows what you type.\nPrint draft gives a draft to send to the customer for checking.' },
+      { title: 'Check and issue', body: 'Step 4 lists what is still needed before issue. Press a line to go to the box that needs it. Choose Original, Surrender, Seaway or Express.' },
+      { title: 'An Admin approves it first', body: 'Send the BL for approval. After an Admin says yes, press Issue. The BL then takes the next BL number, and that number is never used again.\nIf somebody changes the BL after the yes, it has to be approved again.' },
+      { title: 'A change after issue', body: 'An issued BL no longer changes. Use Amendments, under More. Every issued copy is kept there under Issued copies.\nThe backside is always the same page and cannot be changed.' },
+    ] },
+  { slug: 'kl-release-rule', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'When a House BL or a DO may go', summary: 'What has to be in order first, and what an Admin can pass.',
+    steps: [
+      { title: 'What is looked at', body: 'The House BL goes once every invoice of the booking is made and paid. The DO goes once the invoices are paid, the House BL is back or surrendered, and the DO of the line is here where one is needed.\nThe booking says in one line what is still missing.' },
+      { title: 'Freight paid at the other end', body: 'Where our agent collects the money, the agent has to confirm it first. See Agent has collected.' },
+      { title: 'Release before payment', body: 'Press Ask Admin and write the reason. An Admin can pass unpaid or missing invoices and the agent\'s confirmation. No amount goes with the request.\nWhat was missing at that moment is passed. Another invoice made later is asked for again.' },
+    ] },
+  { slug: 'kl-do-desk', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'The DO desk', summary: 'Every import delivery order in one list.',
+    steps: [
+      { title: 'Read the list', body: 'Open Documents, then DO desk. Each import booking shows what its DO still waits for. When nothing is missing the button Issue DO can be pressed.' },
+      { title: 'Issue DO', body: 'Fill Deliver to and Valid till, then issue it. It prints on the Kinetic letterhead. A re-issue gets the next number.' },
+      { title: 'Cancel a DO', body: 'Cancel DO asks for a reason. The cancelled one stays in the list with its reason.' },
+    ] },
+  { slug: 'kl-customs-hold', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'A container held by Customs', summary: 'Take the days Customs held a container off the detention.',
+    steps: [
+      { title: 'Mark the hold', body: 'Open the booking and go to its containers. Mark the container as held by Customs and give the day it was held. When it is let go, give that day too.' },
+      { title: 'An Admin decides', body: 'The days are taken off the free days count only after an Admin says yes. Until then the line reads Customs: waits for an Admin.' },
+      { title: 'Refused', body: 'If an Admin says no, the reason stands on the container and the days count as before.' },
+    ] },
+  { slug: 'kl-agent-collected', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'Agent has collected', summary: 'For freight that our agent collects at the other end.',
+    steps: [
+      { title: 'When it is needed', body: 'On a booking where the freight is paid at the other end, the release waits until our agent says the money is in.' },
+      { title: 'Mark it', body: 'On the booking press Agent has collected, give the day the agent confirmed it, and a short note such as how the agent told us. Documents, Accounts or an Admin marks it.' },
+      { title: 'Marked by mistake', body: 'Press Take back and write why. The release then waits for the agent again.' },
+    ] },
   { slug: 'raise-invoice', group: 'Invoicing and money', title: 'Raise an invoice', summary: 'Make, check and send an invoice for a booking.',
     steps: [
       { title: 'Start from the booking', body: 'Open the booking and choose the Invoicing tab, then start a new invoice. The customer and booking details are filled in for you.' },

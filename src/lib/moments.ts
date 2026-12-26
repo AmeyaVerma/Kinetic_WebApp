@@ -23,6 +23,8 @@ export function playMoment(kind: MomentKind, title: string, sub?: string) {
 /** Booking created: reads the new booking's number for the card; if it cannot be read, the card shows without it. */
 export function playBooked(title: string, table: 'ff_shipments' | 'bookings', id: string) {
   if (!motionOn()) return
+  // the NVOCC wizard hands over the booking number itself, so there is nothing to look up
+  if (!/^[0-9a-f-]{36}$/i.test(id)) { playMoment('booked', title, id); return }
   const col = table === 'bookings' ? 'booking_ref' : 'ref'
   void Promise.resolve(supabase.from(table).select(col).eq('id', id).maybeSingle())
     .then(({ data }) => playMoment('booked', title, (data as unknown as Record<string, string | null> | null)?.[col] ?? undefined), () => playMoment('booked', title))

@@ -12,6 +12,7 @@ import { KL_VOYAGE_TIMES, istShort, istToDb, istWall, type KlTimeCol } from '../
 import { KlVoyageBookings } from '../kinetic/KlVoyageBookings'
 import { VoyageBookings } from './VoyageBookings'
 import { useSailingDates } from '../rks-booking/SailingDates'
+import { useFeature } from '../../lib/features'
 
 interface Voy {
   id: string; voyage: string | null; pol: string | null; pod: string | null; pol_port_id: string | null; pod_port_id: string | null
@@ -43,6 +44,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
   // Siddharth, 21 Dec 2026: Kinetic's voyages carry the cut-offs, berthing and sailing, kept in sync with every booking on them (SQL 2480).
   const kl = useCompanyKind() === 'kinetic'
   const rksOnly = useCompanyKind() === 'rks'
+  const sailOn = useFeature('sailing_dates') // RKS always, Kinetic by its switch (C6)
   const sailing = useSailingDates()
   const [openId, setOpenId] = useState<string | null>(null)
 
@@ -61,7 +63,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
   const save = async () => {
     if (!draft.voyage.trim()) { setErr('The voyage number is required.'); return }
     // F171: at RKS new dates typed here move other bookings too, so the same window lists them and asks where the dates came from, before anything is saved
-    const was = rksOnly && editId ? rows.find((v) => v.id === editId) : undefined
+    const was = sailOn && editId ? rows.find((v) => v.id === editId) : undefined
     if (was && (['pol_eta', 'pol_etd', 'pod_eta'] as const).some((k) => (was[k] ?? '').slice(0, 10) !== draft[k].slice(0, 10))) {
       setErr('')
       const moved = await sailing.askSailing({ voyageId: was.id, voyageName: was.voyage ?? '', now: { polEta: was.pol_eta ?? '', polEtd: was.pol_etd ?? '', podEta: was.pod_eta ?? '' }, typed: { polEta: draft.pol_eta, polEtd: draft.pol_etd, podEta: draft.pod_eta } })
@@ -166,7 +168,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
                   </td>
                 </tr>
                 {kl && openId === v.id && (
-                  <tr className="border-b border-line last:border-0"><td colSpan={11} className="p-0"><KlVoyageBookings voyageId={v.id} /></td></tr>
+                  <tr className="border-b border-line last:border-0"><td colSpan={11} className="p-0"><KlVoyageBookings voyageId={v.id} voyage={v.voyage ?? ''} canChange={canWrite} onChanged={() => void load()} /></td></tr>
                 )}
                 {rks && !kl && openId === v.id && (
                   <tr className="border-b border-line last:border-0"><td colSpan={10} className="p-0"><VoyageBookings voyage={v} canChange={canWrite} onChanged={() => void load()} /></td></tr>

@@ -1,3 +1,4 @@
+import { RowOpen } from '../../components/ui/RowOpen'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Container as ContainerIcon, Snowflake, Wrench } from 'lucide-react'
@@ -121,7 +122,7 @@ export function ContainersMasterPage() {
 function ContainerRow({ container: c, onClick }: { container: ContainerRecord; onClick: () => void }) {
   return (
     <tr onClick={onClick} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60">
-      <td className="px-5 py-3 font-mono text-xs font-medium text-link">{c.containerNo}</td>
+      <td className="px-5 py-3 font-mono text-xs font-medium text-link"><RowOpen onOpen={onClick}>{c.containerNo}</RowOpen></td>
       <td className="px-3 py-3 text-xs text-body">{c.status || <span className="text-muted">—</span>}</td>
       <td className="px-3 py-3 text-xs text-body">
         {[c.port, c.depot].filter(Boolean).join(' · ') || <span className="text-muted">—</span>}

@@ -1,3 +1,4 @@
+import { RowOpen } from '../../components/ui/RowOpen'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -201,7 +202,7 @@ export function BoxBalancePage() {
                 <tbody>
                   {leases.map((l) => (
                     <tr key={l.id} onClick={() => setSelLease(l.id)} className={`cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint ${lease?.id === l.id ? 'bg-accent-tint' : ''}`}>
-                      <td className={TD}><span className="font-mono">{l.ref}</span><span className="block text-fs-caption text-text-muted">{l.status === 'ended' ? (l.direction === 'in' ? 'Off-hired' : 'Returned') : l.direction === 'in' ? 'Leased in' : 'Leased out'}</span></td>
+                      <td className={TD}><span className="font-mono"><RowOpen onOpen={() => setSelLease(l.id)}>{l.ref}</RowOpen></span><span className="block text-fs-caption text-text-muted">{l.status === 'ended' ? (l.direction === 'in' ? 'Off-hired' : 'Returned') : l.direction === 'in' ? 'Leased in' : 'Leased out'}</span></td>
                       <td className={TD}>{l.counterparty}</td>
                       <td className={`${TD} text-right font-mono`}>{l.boxes_now}{l.boxes_agreed ? ` / ${l.boxes_agreed}` : ''}</td>
                       <td className={`${TD} text-right font-mono`}>{l.status === 'active' ? money(l.currency, l.per_diem) : ''}</td>
@@ -280,7 +281,7 @@ function LeaseSummary({ leases, onOpen }: { leases: Lease[]; onOpen: (id: string
           <tbody>
             {list.map((l) => (
               <tr key={l.id} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint" onClick={() => onOpen(l.id)}>
-                <td className={TD}><span className="font-mono">{l.ref}</span><span className="block text-fs-caption text-text-muted">{l.status === 'ended' ? (l.direction === 'in' ? 'Off-hired' : 'Returned') : l.direction === 'in' ? 'Leased in' : 'Leased out'}</span></td>
+                <td className={TD}><span className="font-mono"><RowOpen onOpen={() => onOpen(l.id)}>{l.ref}</RowOpen></span><span className="block text-fs-caption text-text-muted">{l.status === 'ended' ? (l.direction === 'in' ? 'Off-hired' : 'Returned') : l.direction === 'in' ? 'Leased in' : 'Leased out'}</span></td>
                 <td className={TD}>{l.counterparty}</td>
                 <td className={`${TD} text-right font-mono`}>{l.status === 'ended' ? (l.boxes_agreed ?? '') : l.boxes_now}</td>
                 <td className={`${TD} text-right font-mono`}>{l.status === 'active' ? money(l.currency, l.per_diem) : ''}</td>

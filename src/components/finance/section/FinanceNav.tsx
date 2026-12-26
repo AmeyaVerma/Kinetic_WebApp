@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   ArrowDownLeft, ArrowUpRight, BadgeIndianRupee, BarChart3, BookOpenCheck, CalendarRange, FileCheck2, FileSpreadsheet, Landmark, LayoutDashboard,
-  Link2, Lock, Ship, ShoppingCart, TrendingUp, Wallet,
+  Link2, Lock, ReceiptText, Ship, ShoppingCart, TrendingUp, Wallet,
 } from 'lucide-react'
 import { DateInput } from '../../ui/DateInput'
 import { fmtDay } from '../../ui/format'
@@ -28,6 +28,7 @@ export const RKS_NAV: Group[] = [
   { title: 'Money out', items: [
     { path: 'purchases', label: 'Purchases', icon: <ShoppingCart size={I} /> },
     { path: 'payables', label: 'Payables', icon: <ArrowUpRight size={I} /> },
+    { path: 'office-expenses', label: 'Office expenses', icon: <ReceiptText size={I} /> },
   ] },
   { title: 'Bank', items: [{ path: 'bank', label: 'Bank (live)', icon: <Landmark size={I} /> }] },
   { title: 'Tax and compliance', items: [
@@ -108,13 +109,19 @@ export function useRksPageTitle(): { title: string; group: string; adminOnly: bo
 }
 
 /** Period chips and INR/USD in one quiet line, at the top right of each page. */
-export function RksPeriodBar({ currency = true }: { currency?: boolean }) {
+export function RksPeriodBar({ currency = true, part }: { currency?: boolean; /** offer freight and NVOCC apart, where the company has both (default: where the currency choice shows) */ part?: boolean }) {
   const f = useFinanceFilters()
   const quick: PeriodKey[] = ['this-month', 'last-month', 'this-quarter', 'this-fy']
   const chip = (on: boolean) => `shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${on ? 'bg-text text-surface' : 'text-text-2 hover:bg-surface-head'}`
   const sel = 'rounded-input border border-border bg-surface px-2 py-1 text-[12px] text-text'
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="finance-filters">
+      {f.parts && (part ?? currency) && (
+        <span className="inline-flex overflow-hidden rounded-full border border-border bg-surface p-0.5" role="group" aria-label="Kind of booking" data-testid="finance-part">
+          {([[null, 'All'], ['freight', 'Freight'], ['nvocc', 'NVOCC']] as const).map(([k, label]) => <button key={label} type="button" aria-pressed={f.part === k} onClick={() => f.set({ part: k })}
+            className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${f.part === k ? 'bg-text text-surface' : 'text-text-2 hover:bg-surface-head'}`}>{label}</button>)}
+        </span>
+      )}
       {/* F179: five choices do not fit on a phone; there it is one list */}
       <select aria-label="Period" value={f.period} onChange={(e) => f.set({ period: e.target.value as PeriodKey })} className={`${sel} md:hidden`} data-testid="period-pick-phone">
         {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}

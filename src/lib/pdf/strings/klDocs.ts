@@ -20,7 +20,7 @@ export const KL_CRO = {
   tariffHeading: 'Detention tariff (USD per day per container), charged after the free days above',
   tariffCols: ["Period", "Standard 20'", "Standard 40'", "Special 20'", "Special 40'"],
   specialNote: 'Special equipment: flat racks, open top and reefer.',
-  freeDaysNote: (days: string) => (days ? `Free days at origin for this booking: ${days}.` : 'Free days at origin: as per the booking.'),
+  freeDaysNote: (days: string, port = '', pol = '') => `${days ? `Free days from the empty pick-up to gate-in: ${days}, the first day included.` : 'Free days from the empty pick-up to gate-in: as per the booking.'}${port && !/confirmed/i.test(port) ? ` After gate-in${pol ? ` at ${pol}` : ''}: ${port}.` : ''}`,
 }
 
 export const KL_ONBOARD = {

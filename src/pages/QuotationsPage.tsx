@@ -17,6 +17,7 @@ import { canBecomeBooking, defaultValidTill, defaultValidityDays, marginPct, QUO
 import { fmtDate } from '../lib/dates'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { profitTone } from '../lib/profitTone'
+import { rowKeys } from '../lib/tabArrows'
 
 /**
  * RKS quotations (REQ-153): a quote with sell lines, cost lines and vendor
@@ -133,7 +134,7 @@ export function QuotationsPage() {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} onClick={() => setOpenId(r.id)} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/50">
+              <tr key={r.id} onClick={() => setOpenId(r.id)} {...rowKeys(() => setOpenId(r.id))} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/50">
                 <td className="px-3 py-2.5 font-mono text-xs font-medium">{r.quote_no}</td>
                 <td className="px-3 py-2.5 text-xs">{r.customer_name}</td>
                 <td className="px-3 py-2.5 text-xs">{r.mode} · {r.origin ?? '—'} → {r.destination ?? '—'}</td>

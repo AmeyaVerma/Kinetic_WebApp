@@ -1,6 +1,6 @@
 // SQL 2215 (Ameya 20 Dec, 8 phases): the next step by phase, the same rule as ff_lc_next_step in the database.
 import assert from 'node:assert/strict'
-import { stepProgress, stepPhases } from '../../src/lib/stepProgress.ts'
+import { closeAsTick, stepProgress, stepPhases } from '../../src/lib/stepProgress.ts'
 
 // RKS import list after 2215 (codes as ids, required unless marked)
 const imp = [
@@ -35,4 +35,8 @@ assert.equal(next(flat, 'imp_discharged', 'imp_port_out'), 'imp_request')
 // a step added later with no phase takes the phase of the step before it
 const added = [...imp, { id: 'new', name: 'new', seq: 450, phase: null }].sort((a, b) => a.seq - b.seq)
 assert.equal(stepPhases(added).get('new'), 4)
+// a booking closed from its page has no tick on Close shipment: the closing stands for it, on the day in India
+const shut = [{ id: 'a' }, { id: 'z', is_closing: true }], has = new Map([['a', 'x']])
+closeAsTick(shut, has, null, (s, on) => on); assert.equal(has.size, 1)
+closeAsTick(shut, has, '2026-12-26T19:30:00Z', (s, on) => on); assert.equal(has.get('z'), '2026-12-27')
 console.log('lifecycle phases: ok')

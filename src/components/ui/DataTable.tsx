@@ -1,4 +1,5 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, type MouseEvent, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useBackState } from '../../lib/backState'
 import { EmptyState } from './EmptyState'
 import type { EmptyArtKind } from './Moments'
@@ -7,6 +8,7 @@ import { Pager, usePaging } from '../list/Pager'
 import { ColumnChooser } from '../list/ColumnChooser'
 import { useSavedColumns } from '../list/useSavedColumns'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
+import { rowKeys } from '../../lib/tabArrows'
 
 export interface Column<R> {
   key: string
@@ -44,15 +46,33 @@ function sortRows<R>(rows: R[], col: Column<R> | undefined, dir: 'asc' | 'desc')
 }
 
 /**
+ * The first cell of a row that opens something: a real link, so the keyboard reaches it, Enter opens it and the browser's own "open in a new tab" works.
+ * It looks like the plain cell. A plain press does what a press on the row does (once); with Ctrl, Cmd, Shift or the middle button only the browser acts.
+ */
+function RowLink({ href, label, row, children }: { href: string; label?: string; row: boolean; children: ReactNode }) {
+  const navigate = useNavigate()
+  const press = (e: MouseEvent) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) { e.stopPropagation(); return }
+    e.preventDefault()
+    if (!row) navigate(href)
+  }
+  return <a href={href} aria-label={label} draggable={false} onClick={press} className="block text-inherit no-underline">{children}</a>
+}
+
+/**
  * The shared table (spec section 2): fixed header on the table-header surface, 44 px rows, 12 px text that wraps instead of clipping,
  * row hover, clickable rows. With `screen` set it also pages 15 / 25 / 50 (remembered per screen) and, with `columnsChooser`,
  * shows a Columns button whose choice is saved for the person (saved_filters). `loading` shows placeholder rows at the real height.
  */
-export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort, phoneCards, phoneCard }: {
+export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, rowHref, rowLabel, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort, phoneCards, phoneCard }: {
   columns: Column<R>[]
   rows: R[]
   rowKey: (r: R) => string
   onRowClick?: (r: R) => void
+  /** Where the row opens. Its first cell becomes a real link there (same look), on the table and on the phone card. Not for a first cell that holds a button or link of its own. */
+  rowHref?: (r: R) => string | undefined
+  /** What a screen reader says for that link, e.g. "Open KLF2627000001". Without it, it reads the cell. */
+  rowLabel?: (r: R) => string
   empty?: { title: string; hint?: string; action?: ReactNode; art?: EmptyArtKind }
   /** Keeps the first column pinned (and fully visible) while the rest scrolls sideways. */
   stickyFirst?: boolean
@@ -102,6 +122,10 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   if (loading) return <>{bar}<SkeletonRows rows={Math.min(paging.size, 8)} cols={Math.min(shownCols.length, 6)} /></>
   if (!rows.length && empty) return <>{bar}<EmptyState {...empty} /></>
   const shown = screen ? paging.pageRows : rows
+  const first = (r: R, c: Column<R>) => {
+    const to = rowHref?.(r)
+    return to ? <RowLink href={to} label={rowLabel?.(r)} row={!!onRowClick}>{c.render(r)}</RowLink> : c.render(r)
+  }
   return (
     <>
     {bar}
@@ -116,7 +140,7 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
           const [head, ...rest] = shownCols
           return (
             <li key={rowKey(r)} className={`px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-head' : ''}`} onClick={onRowClick ? () => onRowClick(r) : undefined}>
-              {head && <div className={`text-[14px] font-semibold text-text ${head.mono ? 'font-mono' : ''}`}>{head.render(r)}</div>}
+              {head && <div className={`text-[14px] font-semibold text-text ${head.mono ? 'font-mono' : ''}`}>{first(r, head)}</div>}
               <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5">
                 {rest.slice(0, 8).filter((c) => !c.cellOpens).map((c) => (
                   <div key={c.key} className="min-w-0">
@@ -152,12 +176,12 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
           {shown.map((r, i) => (
             <tr
               key={rowKey(r)}
-              onClick={onRowClick ? () => onRowClick(r) : undefined}
+              onClick={onRowClick ? () => onRowClick(r) : undefined} {...rowKeys(onRowClick && !rowHref?.(r) ? () => onRowClick(r) : undefined)}
               style={{ animationDelay: `${Math.min(i, 14) * 30}ms` }}
               className={`row-in transition-colors hover:bg-surface-head ${onRowClick ? 'cursor-pointer' : ''}`}
             >
               {shownCols.map((c, ci) => (
-                <td key={c.key} className={`${stickyFirst && ci === 0 ? 'sticky left-0 z-[5] min-w-[11rem] bg-surface' : ''} h-row whitespace-normal break-words border-b border-row-line px-4 py-2 align-middle text-fs-table text-text ${c.mono ? 'font-mono' : ''} ${c.align === 'n' ? 'text-right tabular-nums' : ''} ${c.cellOpens ? CELL_OPEN_CLASS : ''}`} onClick={c.cellOpens ? openCellEditor : undefined}>{c.render(r)}</td>
+                <td key={c.key} className={`${stickyFirst && ci === 0 ? 'sticky left-0 z-[5] min-w-[11rem] bg-surface' : ''} h-row whitespace-normal break-words border-b border-row-line px-4 py-2 align-middle text-fs-table text-text ${c.mono ? 'font-mono' : ''} ${c.align === 'n' ? 'text-right tabular-nums' : ''} ${c.cellOpens ? CELL_OPEN_CLASS : ''}`} onClick={c.cellOpens ? openCellEditor : undefined}>{ci === 0 ? first(r, c) : c.render(r)}</td>
               ))}
             </tr>
           ))}

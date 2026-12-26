@@ -1,3 +1,5 @@
+import { CustomerLocal } from '../local/CustomerLocal'
+import { useLocalChargesOpen } from '../../lib/localChargesOpen'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { Party } from '../../lib/types'
@@ -55,6 +57,7 @@ const RKS_FINAL_TABS = [
   { key: 'details', label: 'Details' },
   { key: 'account', label: 'Bookings and statement' },
   { key: 'ledger', label: 'Ledger' },
+  { key: 'local', label: 'Local charges' },
   { key: 'contacts', label: 'Contacts' },
   { key: 'portal', label: 'Portal' },
   { key: 'compliance', label: 'Documents and KYC' },
@@ -76,7 +79,8 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const access = useAccess()
   const canLedger = admin || access.can('cust.statement.view')
   const canEditParty = admin || access.can('master.parties.use') || access.can('cust.profile.use')
-  const finalTabs = canLedger ? RKS_FINAL_TABS : RKS_FINAL_TABS.filter((t) => t.key !== 'ledger')
+  const local = useLocalChargesOpen() // 26 Dec, SQL 3600: his own local charges, for whoever sees that page
+  const finalTabs = RKS_FINAL_TABS.filter((t) => (canLedger || t.key !== 'ledger') && (local.open || t.key !== 'local'))
   // Part E: "Customer sheet" opens the DSR's customer sheet filtered to this customer (the sheet keys customers by their name)
   const openSheet = () => {
     try {
@@ -122,6 +126,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
           </div>
         )}
         {tab === 'ledger' && rksFinal && canLedger && <PartyLedger partyId={c.id} />}
+        {tab === 'local' && rksFinal && local.open && <CustomerLocal key={c.id} partyId={c.id} />}
         {tab === 'portal' && rksFinal && (
           <div className="space-y-6">
             {/* Features 19 Dec, section 4: real portal logins (SQL 1620) for RKS; the switches below stay as they were */}

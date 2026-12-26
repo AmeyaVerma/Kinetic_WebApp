@@ -29,3 +29,6 @@
 @media (prefers-reduced-motion: reduce) { .scn { display: none; } }
 html.reduce-motion .scn { display: none; }
 @media print { .scn { display: none; } }
+/* Kinetic: the same scenes in its own colours */
+html[data-tenant='kinetic'] .scn { --ss-0: #0F766E; --ss-hull: #0B3B3A; --ss-window: #BDEBE3; }
+html[data-tenant='kinetic'].dark .scn { --ss-0: #4FD1C1; --ss-hull: #DDF5F1; --ss-window: #17403D; }

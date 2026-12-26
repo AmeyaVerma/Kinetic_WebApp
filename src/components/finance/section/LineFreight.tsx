@@ -88,7 +88,7 @@ export function LineFreight() {
           <FinTable title="Line freight by booking" subtitle={[allDates ? 'All dates' : `${f.query.from} to ${f.query.to}`]} rows={rows} onRow={(r) => setOpen(r)}
             initialSort={{ col: 'month', desc: true }} empty="No booking with rates or a linked line bill for these dates."
             cols={[
-              { key: 'ref', label: 'Booking', value: (r) => r.ref, render: (r) => <Link className="text-link hover:underline" to={`/freight/${encodeURIComponent(r.ref)}`} onClick={(e) => e.stopPropagation()}>{r.ref}</Link> },
+              { key: 'ref', label: 'Booking', own: true, value: (r) => r.ref, render: (r) => <Link className="text-link hover:underline" to={`/freight/${encodeURIComponent(r.ref)}`} onClick={(e) => e.stopPropagation()}>{r.ref}</Link> },
               { key: 'month', label: 'Month', value: (r) => (r.profit_month ?? '').slice(0, 7) },
               { key: 'terms', label: 'Terms', value: (r) => (r.prepaid ? 'Prepaid' : 'Collect') },
               { key: 'sell', label: 'Sell', num: true, value: (r) => r.sell_usd ?? 0, render: (r) => <span className="amt-sell">{usd(r.sell_usd)}</span> },

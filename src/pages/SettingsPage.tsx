@@ -15,6 +15,8 @@ import { FxRatesSection } from '../components/settings/FxRatesSection'
 import { SecurityPolicySection } from '../components/settings/SecurityPolicySection'
 import { ZohoConnectionSection } from '../components/settings/ZohoConnectionSection'
 import { ZohoCleanupPanel } from '../components/settings/ZohoCleanupPanel'
+import { AgentPapersSection } from '../components/settings/AgentPapersSection'
+import { OwnPortsSection } from '../components/settings/OwnPortsSection'
 import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySection'
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
@@ -157,6 +159,10 @@ export function SettingsPage() {
             {rks && <ZohoPointerCard onOpen={() => setTab(isRks ? 'integrations' : 'zoho')} />}
             {/* 138: at RKS the invoice identity (LUT, invoice address, bank, terms) lives on the one Company page */}
             {!rks && may('settings.invoice_identity.view', isAdmin) && <InvoiceIdentitySection />}
+            {/* 26 Dec (D7): our Dubai company on papers to agents, one record for RKS and Kinetic */}
+            {(rksCo || kinetic) && <AgentPapersSection />}
+            {/* 26 Dec: Nhava Sheva, Mundra and what an Admin adds. No outside agent there */}
+            {kinetic && <OwnPortsSection />}
             {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
             {!rks && may('acc.fx_rate_k.view', false) && <FxRatesSection />}
             {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}

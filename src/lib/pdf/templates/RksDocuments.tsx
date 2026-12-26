@@ -42,6 +42,8 @@ export interface FcPayload extends DocCommon {
   words: string
 }
 
+/** The company a paper is from. Kinetic freight uses the same two papers, so RKS's name must not stand on them. */
+const firmOf = (c: CompanyBlock) => (/\bRKS\b/i.test(c.legalName) || !c.legalName ? { name: 'RKS Global Logistics Private Limited', short: 'RKS', job: 'RKS job no.' } : { name: c.legalName, short: c.legalName, job: 'Job no.' })
 const dash = (v: string | undefined | null) => (v && v.trim() ? v : '—')
 
 function PartyCell({ label, name, lines, w }: { label: string; name: string; lines: string[]; w: ReturnType<typeof weightOf> }) {
@@ -66,7 +68,7 @@ export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo
   const w = weightOf(f)
   const c = p.company
   const terms = [
-    'Dates above are estimates from the carrier and may change without notice. RKS is not liable for any change in vessel schedule.',
+    `Dates above are estimates from the carrier and may change without notice. ${firmOf(c).short} is not liable for any change in vessel schedule.`,
     "Cargo not cleared within the time allowed by law may be auctioned or sold by the custodian, at the consignee's cost, risk and consequences.",
     "Detention is charged from the end of the free time until the empty container is returned, at the line's prevailing tariff.",
     'Any discrepancy in the details above must be reported within 24 hours of receipt of this notice.',
@@ -82,7 +84,7 @@ export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo
       <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(8.6), color: C.ink, lineHeight: LH }}>
         <Letterhead c={c} logo={logo} w={w} />
         <TitleRow w={w} title="CARGO ARRIVAL NOTICE" sub="Advance notice of arrival of your consignment at the port of discharge"
-          refs={[['CAN no.', p.number], ['Date of issue', p.issue_date], ['RKS job no.', p.job_no], ['Revision', p.revision_label]]} />
+          refs={[['CAN no.', p.number], ['Date of issue', p.issue_date], [firmOf(c).job, p.job_no], ['Revision', p.revision_label]]} />
 
         <Section title="Parties" w={w} top={4}>
           <Grid w={w} cols={2} cells={[
@@ -165,7 +167,7 @@ export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo
             <FitText bw={FOOT_W} style={note(w)}>Issued by: {p.issued_by} · {p.issued_at}</FitText>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={w(700)}>For RKS Global Logistics Private Limited</Text>
+            <Text style={w(700)}>For {firmOf(c).name}</Text>
             <Text style={note(w)}>Computer-generated notice. No signature required.</Text>
           </View>
         </View>
@@ -186,7 +188,7 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
       <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(9), color: C.ink, lineHeight: LH }}>
         <Letterhead c={c} logo={logo} w={w} />
         <TitleRow w={w} title="FREIGHT CERTIFICATE" sub="Issued for customs assessment and documentary purposes"
-          refs={[['Certificate no.', p.number], ['Date of issue', p.issue_date], ['RKS job no.', p.job_no], ['Revision', p.revision_label]]} />
+          refs={[['Certificate no.', p.number], ['Date of issue', p.issue_date], [firmOf(c).job, p.job_no], ['Revision', p.revision_label]]} />
         <Text style={{ ...w(700), marginTop: px(4) }}>To whom it may concern</Text>
 
         <Section title="1. Parties" w={w} top={11}>
@@ -244,7 +246,7 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
 
         <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: px(18) }}>
           <View style={FOOT_STYLE}>
-            <Text style={w(700)}>For RKS Global Logistics Private Limited</Text>
+            <Text style={w(700)}>For {firmOf(c).name}</Text>
             <FitText bw={FOOT_W} style={note(w)}>Issued by: {p.issued_by} · {p.issued_at}</FitText>
           </View>
           <Text style={note(w)}>Computer-generated certificate. No signature required.</Text>

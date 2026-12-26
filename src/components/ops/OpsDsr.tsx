@@ -185,6 +185,7 @@ export function OpsDsr() {
           rows={list}
           rowKey={(b) => b.id}
           onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
+          rowHref={(b) => `/freight/${b.id}`} rowLabel={(b) => `Open ${b.ref}`}
           columns={columns}
           initialSort={{ key: 'booking', dir: 'desc' }}
           empty={{ title: keepClosed ? (customer ? 'This customer has no bookings' : 'No bookings') : (customer ? 'This customer has no open bookings' : kind ? `No open ${kind.toLowerCase()} bookings` : 'No open bookings') }}

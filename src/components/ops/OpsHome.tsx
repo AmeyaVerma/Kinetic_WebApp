@@ -1,7 +1,8 @@
 import { withWish } from '../../lib/season'
 import { InHero } from '../ui/heroSlot'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useFeature } from '../../lib/features'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
@@ -23,7 +24,7 @@ import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/r
 import { exportBlReleaseCounts, exportBlReleaseNote, loadExportBlRelease } from '../../lib/exportBlRelease'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
-import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
+import { RksAdminHome, RksHeroStrip, type KlHomeParts } from './RksAdminHome'
 import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
 import { useHomeCards, type HomeCards } from './homeCards'
 import { useMdView, useSimpleBookings } from '../../lib/simpleView'
@@ -313,11 +314,11 @@ export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[], rk
 
 /** RKS (Ameya 20 Dec): what customers still owe on drafts and Tax Invoices, the same figure as Finance > Invoice payments > Outstanding payments.
  *  Card review (20 Dec): also the proformas still open, for their own card. ShippingDesk data only (Ameya: no Zoho outside Finance). */
-export async function loadRksOutstanding(rks = false): Promise<{ inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts'] } | null> {
+export async function loadRksOutstanding(rks = false): Promise<{ inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts']; agents?: CustomersOwe['agents'] } | null> {
   // F62 (25 Dec): one figure for Home, Invoicing, Finance and the Company report, with its parts; the invoices that stand only in Zoho are a line of their own
   if (rks) {
     const o = await customersOwe()
-    return o && { inr: Number(o.inr), usd: 0, n: o.n, customers: o.customers, pf: { n: o.parts.proforma?.n ?? 0, inr: Number(o.parts.proforma?.inr ?? 0), usd: 0 }, parts: o.parts }
+    return o && { inr: Number(o.inr), usd: 0, n: o.n, customers: o.customers, pf: { n: o.parts.proforma?.n ?? 0, inr: Number(o.parts.proforma?.inr ?? 0), usd: 0 }, parts: o.parts, agents: o.agents }
   }
   const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false })
   if (error) return null
@@ -351,7 +352,7 @@ export async function loadCollectedThisMonth(): Promise<{ inr: number; usd: numb
 }
 
 /** What Kinetic adds to the RKS Home (components/home/KlHomePage.tsx). */
-export type KlHomeParts = { hero: ReactNode; actions: ReactNode; lead: ReactNode }
+export type { KlHomeParts } from './RksAdminHome'
 
 function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const nav = useNavigate()
@@ -359,7 +360,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const freight = useFreightRights()
   const md = useMdView() && !kl // 25 Dec: Capt. Khurana's and Seema's own Home at RKS
   const simple = useSimpleBookings() // 22 Dec: the MD's view has no New booking button
-  const moneyCard = cards.has('money')
+  const moneyCard = cards.has('money'), oneOwed = useFeature('owed_one_figure') // Kinetic: the one figure of SQL 3645
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
   const user = useCurrentUser()
   const [base, setBase] = useState<Base | undefined>(undefined)
@@ -385,10 +386,10 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
     if (!rksCo) return
     if (!moneyCard) { setOwed(null); setCollected(null); return }
     let live = true
-    void loadRksOutstanding(!kl).then((r) => { if (live) setOwed(r) })
+    void loadRksOutstanding(!kl || oneOwed).then((r) => { if (live) setOwed(r) })
     void loadCollectedThisMonth().then((r) => { if (live) setCollected(r) })
     return () => { live = false }
-  }, [rksCo, moneyCard])
+  }, [rksCo, moneyCard, oneOwed])
 
   useEffect(() => {
     let live = true

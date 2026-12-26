@@ -176,7 +176,7 @@ function Row({ t, index, total, onTick, onDelete, onMove, onDragStart, completin
             className="rounded-btn p-1 text-text-muted opacity-100 hover:bg-[color:var(--ers,#fdecec)] hover:text-[color:var(--er,#b91c1c)] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"><Trash2 size={13} /></button>
         </div>
       </div>
-      {fromErp && t.ref_id && <div className="-mt-1 pb-2.5 pl-[62px] pr-3 max-sm:pl-[72px]"><WeeklyTodoButtons id={t.ref_id} /></div>}
+      {fromErp && t.ref_id && <div className="-mt-1 pb-2.5 pl-[62px] pr-3 max-sm:pl-[72px]"><WeeklyTodoButtons id={t.ref_id} title={t.title} /></div>}
     </li>
   )
 }

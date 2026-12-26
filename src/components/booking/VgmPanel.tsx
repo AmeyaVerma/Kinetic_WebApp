@@ -54,9 +54,9 @@ export function VgmPanel({ booking, canEdit, actor }: { booking: Booking; canEdi
               </>
             ) : canEdit ? (
               <>
-                <input type="number" placeholder="kg" className="h-8 w-28 rounded-btn border border-line bg-surface px-2 text-sm"
+                <input type="number" placeholder="kg" aria-label={`VGM in kg for ${no}`} className="h-8 w-28 rounded-btn border border-line bg-surface px-2 text-sm"
                   value={d?.w ?? ''} onChange={(e) => setDraft((x) => ({ ...x, [no]: { w: e.target.value, m: x[no]?.m ?? METHODS[0] } }))} />
-                <select className="h-8 rounded-btn border border-line bg-surface px-2 text-sm" value={d?.m ?? METHODS[0]}
+                <select aria-label={`How the VGM of ${no} was taken`} className="h-8 rounded-btn border border-line bg-surface px-2 text-sm" value={d?.m ?? METHODS[0]}
                   onChange={(e) => setDraft((x) => ({ ...x, [no]: { w: x[no]?.w ?? '', m: e.target.value } }))}>
                   {METHODS.map((m) => <option key={m}>{m}</option>)}
                 </select>

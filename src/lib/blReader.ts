@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient'
 import { signedUrl, type DocFile } from './ffDocs'
 import type { FfShipment } from './types'
+import { isRksCompany } from './company'
 import { RKS_DETAILS, fixOcrOwn } from './blOwnDetails'
 import { linesFromItems, parseBl, layoutKeyOf, type BlField, type BlRead, type Line, type TextItem } from './blParse'
 import { applyShown, sameLayout, type Box, type LayoutHint, type TeachField } from './blTeach'
@@ -151,8 +152,8 @@ export async function runBlCheck(file: DocFile, shipment: ShipFacts, onProgress?
  * 19 Dec: reads an uploaded HBL, MBL or SI (text, else OCR) without saving anything. runBlCheck saves the HBL/MBL read; an SI read is used
  * only to check the HBL against it (blAuto.ts) when the booking has an SI and no MBL.
  */
-export async function readBlFile(file: DocFile, shipment: ShipFacts, onProgress?: (m: string) => void): Promise<{ read: BlRead; used: Partial<Record<BlField, string>>; method: 'text' | 'ocr'; lineKey: string } | { error: string }> {
-  const url = await signedUrl(file.storage_path)
+export async function readBlFile(file: Pick<DocFile, 'slot' | 'storage_path' | 'file_name' | 'content_type'>, shipment: ShipFacts, onProgress?: (m: string) => void, link?: string /* the file is not in the freight files (NVOCC, SQL 3678) */): Promise<{ read: BlRead; used: Partial<Record<BlField, string>>; method: 'text' | 'ocr'; lineKey: string } | { error: string }> {
+  const url = link ?? await signedUrl(file.storage_path)
   if (!url) return { error: 'Could not open the BL file.' }
   const lineKey = (shipment.lineName || shipment.carrierName || '').trim().toUpperCase()
   let read: BlRead = { containers: [] }
@@ -187,7 +188,7 @@ export async function readBlFile(file: DocFile, shipment: ShipFacts, onProgress?
     // check finds them anywhere on the BL.
     const t = (read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
     const ours = t.includes(RKS_DETAILS.nameKey) && t.includes(RKS_DETAILS.gst) && t.includes(RKS_DETAILS.pan)
-    if (isPdf && buf && !ours && shipment.bookingType !== 'Export') {
+    if (isPdf && buf && !ours && shipment.bookingType !== 'Export' && isRksCompany()) {
       try {
         // every page (up to 6), read twice: page layout, then sparse text for small print in boxes
         const pics = await pdfPages(buf, 6)

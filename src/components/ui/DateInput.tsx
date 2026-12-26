@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
 import { CalendarDays } from 'lucide-react'
+import { newKeys } from '../../lib/tabArrows'
 import { fmtInputDate, parseInputDate } from './format'
 
 /**
  * The one date box of the app (Siddharth 49, 58, 68): it shows and accepts DD/MM/YYYY ("08/12/2026"), never the browser's
  * US order. `value` and `onChange` use YYYY-MM-DD (or '' for empty), the same as <input type="date">, so what is saved does not change.
- * Typing also takes 8/12/26, 08-12-2026, 08-Dec-2026 and 2026-12-08. The calendar button opens the browser's own picker underneath,
+ * Typing also takes 8/12/26, 08-12-2026, 08-Dec-2026, 2026-12-08 and 08122026. What is not a date is said in words under the box (Fedrex: as before). The calendar button opens the browser's own picker underneath,
  * so picking still works with a mouse or on a phone.
  * `className` sits on the outer box (width, margins); `inputClassName` styles the box itself.
  */
-export function DateInput({ value, onChange, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, 'aria-label': ariaLabel, ...rest }: {
+export function DateInput({ value, onChange, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, onBad, 'aria-describedby': describedBy, 'aria-label': ariaLabel, ...rest }: {
   value: string
   onChange: (v: string) => void
   id?: string
@@ -26,28 +27,38 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
   placeholder?: string
   /** Called after the typed text has been read on leaving the box, with the date it settled on. */
   onBlurDone?: (v: string) => void
+  /** Told when the typed text is not a date (true) and when it is right again (false), so the screen can say it in words beside the box. */
+  onBad?: (bad: boolean) => void
+  'aria-describedby'?: string
   'aria-label'?: string
   'data-testid'?: string
 }) {
   const [text, setText] = useState(fmtInputDate(value))
   const [bad, setBad] = useState(false)
+  const [why, setWhy] = useState(''), noteId = useId(), box = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => { setText(fmtInputDate(value)); setBad(false) }, [value])
 
   const commit = (): string => {
-    if (!text.trim()) { setBad(false); if (value) onChange(''); return '' }
-    const iso = parseInputDate(text)
-    if (!iso || (min && iso < min) || (max && iso > max)) { setBad(true); return value }
-    setBad(false)
+    if (!text.trim()) { setBad(false); onBad?.(false); if (value) onChange(''); return '' }
+    const iso = parseInputDate(text, newKeys())
+    if (!iso || (min && iso < min) || (max && iso > max)) {
+      setWhy(!iso ? 'Not a date. Type it as DD/MM/YYYY' : min && iso < min ? `Not before ${fmtInputDate(min)}` : `Not after ${fmtInputDate(max)}`)
+      setBad(true); onBad?.(true); return value
+    }
+    setBad(false); onBad?.(false)
     setText(fmtInputDate(iso))
     if (iso !== value) onChange(iso)
     return iso
   }
+  /** the screens that give onBad say it themselves */
+  const note = bad && !onBad && newKeys() ? why : ''
 
   return (
     <div className={`relative ${className}`}>
       <input
         {...rest}
+        ref={box}
         id={id}
         name={name}
         type="text"
@@ -60,7 +71,9 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
         autoFocus={autoFocus}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        aria-describedby={note ? [describedBy, noteId].filter(Boolean).join(' ') : describedBy}
         aria-invalid={bad || undefined}
+        data-bad-date={bad || undefined}
         title={bad ? 'Type the date as DD/MM/YYYY, for example 08/12/2026' : title}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => { const v = commit(); onBlurDone?.(v) }}
@@ -74,7 +87,10 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
           disabled={disabled}
           aria-label="Pick a date"
           onClick={() => { const el = picker.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-chip p-0.5 text-text-muted hover:text-text disabled:opacity-50"
+          // with words under the box the button stays in the middle of the box itself
+          style={note ? { top: (box.current?.offsetHeight ?? 0) / 2 } : undefined}
+          // the press area is 25 px (24 is the least; an odd size keeps the drawing on the same point)
+          className={`absolute top-1/2 -translate-y-1/2 rounded-chip text-text-muted hover:text-text disabled:opacity-50 ${newKeys() ? 'right-[3px] flex h-[25px] w-[25px] items-center justify-center' : 'right-1.5 p-0.5'}`}
         >
           <CalendarDays size={15} />
         </button>
@@ -90,6 +106,7 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
         onChange={(e) => { onChange(e.target.value); onBlurDone?.(e.target.value) }}
         className="pointer-events-none absolute bottom-0 right-0 h-0 w-0 opacity-0"
       />
+      {note && <span id={noteId} role="alert" className="mt-1 block whitespace-normal text-[12px] leading-snug text-danger" data-testid="date-note">{note}</span>}
     </div>
   )
 }

@@ -6,10 +6,12 @@ import { OpsPage, Card, Stat, Chip } from '../components/ops/ui'
 import { useIsAdmin } from '../components/finance/shared'
 import { EnquiryModal } from '../components/enquiries/EnquiryModal'
 import { useCompanyKind } from '../lib/company'
+import { useFeature } from '../lib/features'
 import { loadNvoccLinks } from '../components/kinetic/klEnquiries'
 import { callsDue, ratesOf, wonNoBooking, boxesLabel, boxesOf, laneOf, loadEnquiries, lossLabel, pct, type Enquiry, type EnquiryStatus } from '../lib/enquiries'
 import { MTick, useChangeClass } from '../components/ui/motionKit'
 import { motionOn } from '../lib/motionKit'
+import { RowOpen } from '../components/ui/RowOpen'
 import { useBackState } from '../lib/backState'
 import { WorkPill } from '../components/ops/WorkPills'
 
@@ -55,7 +57,9 @@ function EnquiriesList() {
   const [dir, setDir] = useBackState<'' | 'Import' | 'Export'>('enquiries.dir', '')
   const [open, setOpen] = useState<Enquiry | 'new' | null>(null)
   // Change 6 at Kinetic (19 Dec): Won enquiries that became NVOCC bookings (SQL 1740; empty until it is applied)
-  const kinetic = useCompanyKind() === 'kinetic'
+  const klCo = useCompanyKind() === 'kinetic'
+  // F181, F192 at Kinetic: next call, Calls for today, a rate per type and one button (switch enquiry_calls). Off, the page is as it was
+  const kinetic = !useFeature('enquiry_calls') && klCo
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
   const [nvLinks, setNvLinks] = useState<Map<string, { id: string; ref: string }>>(new Map())
   const [fresh, setFresh] = useState<Set<string>>(new Set())
@@ -69,6 +73,7 @@ function EnquiriesList() {
     setErr('')
     try {
       const list = await loadEnquiries()
+      if (klCo) setNvLinks(await loadNvoccLinks(list.filter((e) => e.status === 'Won').map((e) => e.id)))
       setRows(list)
       setFresh(justConverted(list))
       const ids = [...new Set(list.map((e) => e.booking_id).filter(Boolean))] as string[]
@@ -76,9 +81,8 @@ function EnquiriesList() {
         const { data } = await supabase.from('ff_shipments').select('id, ref').in('id', ids)
         setRefs(new Map(((data ?? []) as { id: string; ref: string }[]).map((r) => [r.id, r.ref])))
       }
-      if (kinetic) setNvLinks(await loadNvoccLinks(list.filter((e) => e.status === 'Won').map((e) => e.id)))
     } catch (e) { setErr(e instanceof Error ? e.message : 'The enquiries could not be read.') }
-  }, [kinetic])
+  }, [klCo])
   useEffect(() => { void load() }, [load])
   // ?new=1 (Home's Add enquiry) opens the Add enquiry form straight away
   useEffect(() => {
@@ -104,9 +108,11 @@ function EnquiriesList() {
   const shown = tab === 'all' ? scoped : scoped.filter((e) => e.status === tab)
   const decided = count('Won') + count('Lost')
 
+  // won, and neither a freight nor an NVOCC booking made from it
+  const unmade = (e: Enquiry) => wonNoBooking(e) && !nvLinks.has(e.id)
   // audit F192: whom to call today, and what was won but has no booking yet
   const calls = useMemo(() => (kinetic ? [] : callsDue(rows ?? [], today)), [rows, kinetic, today])
-  const loose = kinetic ? 0 : (rows ?? []).filter(wonNoBooking).length
+  const loose = kinetic ? 0 : (rows ?? []).filter(unmade).length
 
   const tabs: { id: Tab; label: string; n: number }[] = [
     { id: 'all', label: 'All', n: scoped.length }, { id: 'Open', label: 'Open', n: count('Open') },
@@ -115,7 +121,7 @@ function EnquiriesList() {
 
   return (
     <OpsPage title="Enquiries" sub={kinetic ? 'Admin only. Log each enquiry before it is a booking, then mark it Won or Lost. Lanes, loss reasons and agent lag are in Reports.' : 'Log each enquiry, call back on the day you set, then mark it Won or Lost.'}
-      actions={<>{!kinetic && <Link to="/freight/rate-cards" className="ops-btn min-h-10">Rate cards</Link>}{!kinetic && <Link to="/reports?view=enquiries" className="ops-btn min-h-10">Reports{decided ? ` · win rate ${pct(count('Won'), decided)}` : ''}</Link>}<button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen('new')} data-testid="add-enquiry">Add enquiry</button></>}>
+      actions={<>{!klCo && <Link to="/freight/rate-cards" className="ops-btn min-h-10">Rate cards</Link>}{!kinetic && <Link to="/reports?view=enquiries" className="ops-btn min-h-10">Reports{decided ? ` · win rate ${pct(count('Won'), decided)}` : ''}</Link>}<button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen('new')} data-testid="add-enquiry">Add enquiry</button></>}>
       {!kinetic && (calls.length > 0 || loose > 0) && <Card title={<span className="inline-flex items-center gap-2">Calls for today<span className="rkc-pill rkc-count">{calls.length}</span></span>}>
         <ul className="divide-y divide-border border-t border-border" data-testid="enquiry-calls">
           {calls.map((e) => <li key={e.id}><button type="button" onClick={() => setOpen(e)} className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-2.5 text-left hover:bg-accent-tint">
@@ -159,8 +165,8 @@ function EnquiriesList() {
           <li key={e.id}><button type="button" onClick={() => setOpen(e)} className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left">
             <span className="min-w-0"><span className="block text-[14px] font-semibold text-text">{e.customer_name}</span><span className="block text-[13px] text-text-muted">{laneOf(e)} · {boxesLabel(e)}</span>
               <span className="block text-[13px] text-text">{ratesOf(e).map((r) => `${r.type} ${money(r.rate, e.quoted_currency)}`).join(', ') || 'No rate quoted yet'}</span>
-              <span className="block text-[12.5px] text-text-muted">{e.enquiry_no} · {fmtDay(e.enquiry_date)}{e.booking_id ? ` · ${refs.get(e.booking_id) ?? 'booking made'}` : ''}</span></span>
-            <span className="shrink-0 text-right"><OutcomeChip status={e.status} />{wonNoBooking(e) && <span className="ops-cap ops-danger mt-1 block">booking not made</span>}{e.status === 'Open' && e.next_call_on && <span className={`ops-cap mt-1 block ${e.next_call_on <= today ? 'ops-danger' : ''}`}>call {fmtDay(e.next_call_on)}</span>}</span>
+              <span className="block text-[12.5px] text-text-muted">{e.enquiry_no} · {fmtDay(e.enquiry_date)}{e.booking_id ? ` · ${refs.get(e.booking_id) ?? 'booking made'}` : nvLinks.get(e.id) ? ` · ${nvLinks.get(e.id)!.ref}` : ''}</span></span>
+            <span className="shrink-0 text-right"><OutcomeChip status={e.status} />{unmade(e) && <span className="ops-cap ops-danger mt-1 block">booking not made</span>}{e.status === 'Open' && e.next_call_on && <span className={`ops-cap mt-1 block ${e.next_call_on <= today ? 'ops-danger' : ''}`}>call {fmtDay(e.next_call_on)}</span>}</span>
           </button></li>))}</ul>}
         {rows && shown.length > 0 && (
           <div className={`overflow-x-auto ${kinetic ? '' : 'max-md:hidden'}`}>
@@ -170,8 +176,8 @@ function EnquiriesList() {
                 {shown.map((e) => {
                   const { teu } = boxesOf(e)
                   return (
-                    <tr key={e.id} className={`ops-click ${fresh.has(e.id) ? 'm-flash' : ''}`} onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => { if (k.key === 'Enter') setOpen(e) }}>
-                      <td className="mono font-medium">{e.enquiry_no}</td>
+                    <tr key={e.id} className={`ops-click ${fresh.has(e.id) ? 'm-flash' : ''}`} onClick={() => setOpen(e)}>
+                      <td className="mono font-medium"><RowOpen label={`Open enquiry ${e.enquiry_no}, ${e.customer_name}`}>{e.enquiry_no}</RowOpen></td>
                       <td className="whitespace-nowrap">{fmtDay(e.enquiry_date)}</td>
                       <td><div className="font-medium">{e.customer_name}</div>{e.shipper_name && <div className="ops-cap">Shipper: {e.shipper_name}</div>}</td>
                       <td><div className="whitespace-nowrap">{laneOf(e)}</div><div className="ops-cap">{[e.direction, e.fpod && e.fpod !== e.pod ? `FPOD ${e.fpod}` : ''].filter(Boolean).join(' · ')}</div></td>
@@ -182,7 +188,7 @@ function EnquiriesList() {
                         <OutcomeChip status={e.status} />
                         {e.status === 'Lost' && <div className="ops-cap mt-0.5">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, wanted ${money(e.wanted_rate, e.quoted_currency)}` : ''}</div>}
                         {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className={`ops-link ${fresh.has(e.id) ? 'm-popin inline-flex items-center gap-1' : ''}`} to={`/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{fresh.has(e.id) && <MTick size={12} />}{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
-                        {!kinetic && wonNoBooking(e) && <div className="ops-cap ops-danger mt-0.5">booking not made</div>}
+                        {!kinetic && unmade(e) && <div className="ops-cap ops-danger mt-0.5">booking not made</div>}
                         {!kinetic && e.status === 'Open' && e.next_call_on && <div className={`ops-cap mt-0.5 ${e.next_call_on <= today ? 'ops-danger' : ''}`}>call {fmtDay(e.next_call_on)}</div>}
                         {e.status === 'Won' && !e.booking_id && nvLinks.get(e.id) && <div className="ops-cap mt-0.5"><Link className="ops-link" to={`/nvocc/${nvLinks.get(e.id)!.ref || nvLinks.get(e.id)!.id}`} onClick={(ev) => ev.stopPropagation()}>{nvLinks.get(e.id)!.ref}</Link></div>}
                       </td>

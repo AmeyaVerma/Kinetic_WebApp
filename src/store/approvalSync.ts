@@ -60,6 +60,8 @@ function toRow(a: Approval, bookingDbId: string | null) {
 export function syncApprovals(
   approvals: Approval[],
   resolveBookingDbId: (bookingId: string | null) => string | null,
+  /** the database refused a decision: the row goes back to how it stands there */
+  onRefused?: (id: string, was: string, message: string) => void,
 ) {
   const pending: PromiseLike<unknown>[] = []
 
@@ -105,7 +107,9 @@ export function syncApprovals(
           })
           .eq('id', a.id)
           .then(({ error }) => {
-            if (error) console.error('approvals: could not update status', error.message)
+            if (!error) return
+            console.error('approvals: could not update status', error.message)
+            if (synced.get(a.id) === a.status) { synced.set(a.id, known); onRefused?.(a.id, known, error.message) }
           }),
       )
     }

@@ -1,0 +1,10 @@
+/* Keyboard ring on dark ground (A13, RKS and Kinetic; Fedrex keeps its own). The ring is the company colour, which cannot be seen on the dark top bar, on the
+   title picture and on the portals' dark menu: there it is white. Lists, menus and windows that open from them stand on white and keep the coloured ring.
+   Only the ring changes, and only while the keyboard is used. */
+html:is([data-tenant='rks'], [data-tenant='kinetic']) :is(.rks-topnav-wrap, .rks-hero) :focus-visible:not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):not([role='menu'], [role='listbox'], [role='dialog']),
+[data-testid='portal-shell-rks'] :is(aside, [role='dialog']) :focus-visible,
+[data-testid='portal-shell-kinetic'] :is(aside, [role='dialog']) :focus-visible {
+  outline: 2px solid #fff !important;
+  outline-offset: 2px !important;
+}
+html:is([data-tenant='rks'], [data-tenant='kinetic']) :is(.rks-topnav-wrap, .rks-hero) :is(input, select, textarea):focus-visible:not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *) { outline-offset: 0 !important; }

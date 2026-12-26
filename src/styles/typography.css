@@ -39,6 +39,8 @@
   html[data-tenant][data-tenant] h2[id^='home-sec-'] { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.014em; }
   /* the Kinetic menu was half a size smaller to fit; the room now comes from its padding */
   html[data-tenant='kinetic'][data-tenant] .rks-topnav .rks-mainnav .rks-nav-link { font-size: 13px; padding-left: 7px !important; padding-right: 7px !important; }
+  /* the red number of what waits for a yes takes its room from the same padding, so that Home does not slide out at 1440 */
+  html[data-tenant='kinetic'][data-tenant] .rks-topnav .rks-mainnav:has([aria-label$='to approve']) .rks-nav-link { padding-left: 5.5px !important; padding-right: 5.5px !important; }
   html[data-tenant] input::placeholder { text-overflow: ellipsis; }
   html[data-tenant] input:placeholder-shown { text-overflow: ellipsis; }
 

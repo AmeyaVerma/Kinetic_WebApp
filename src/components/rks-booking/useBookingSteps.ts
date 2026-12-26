@@ -4,7 +4,7 @@ import { readStepsAndTicks } from '../../lib/bookingSteps'
 import { useLifecycleVersion } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
 import { ownSteps, stepRole, type LcRole, type StepLike } from './lifecycleSpec'
-import { stepProgress } from '../../lib/stepProgress'
+import { closeAsTick, stepProgress } from '../../lib/stepProgress'
 import { todayIst } from './ui'
 import { onBoard } from '../../lib/onBoard'
 
@@ -80,6 +80,7 @@ export function useBookingSteps(f: FfShipment): BookingSteps {
       if (!live) return
       const steps = ownSteps((st as BkStep[]).filter((s) => s.active !== false), type)
       const ticks = new Map((tk as BkTick[]).filter((t) => t.direction === type).map((t) => [t.step_id, t]))
+      closeAsTick(steps, ticks, f.closedAt, (s, on) => ({ step_id: s.id, step_name: s.name, direction: type, done_on: on, skipped: false, unticked_at: null, ticked_by_name: f.closedBy ?? null }))
       // 59: count and next action from the shared helper, so the header, the lists and the Tracker agree
       const prog = stepProgress(steps, ticks)
       const next = prog.next

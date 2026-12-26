@@ -1,3 +1,4 @@
+import { useFeature } from '../../lib/features'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
@@ -14,8 +15,9 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { supabase } from '../../lib/supabaseClient'
 import { NotSwitchedOn } from './KlState'
+import { KlFreeStandards } from '../../components/kinetic/KlFreeStandards'
 import {
-  DND_DEFAULT_FREE_DAYS, dndRpc, dndState, dndStateLabel, loadDndBoard, loadFreeDays, loadImportSlabRule, loadTariffHistory, loadTariffs,
+  dndRpc, dndState, dndStateLabel, loadDndBoard, loadImportSlabRule, loadTariffHistory, loadTariffs,
   rateText, slabDays, slabName, type DndRow, type DndState, type DndTariff, type DndTariffChange, type DndWaiver, loadWaivers,
 } from './klDnd'
 import { useUrlParam } from '../../lib/useUrlState'
@@ -24,7 +26,7 @@ import { useBackState } from '../../lib/backState'
 
 /**
  * K13 Free days and D&D. Detention runs on boxes, per booking. Free days come from the booking, its CRO, the customer's
- * agreement or the tariff (1005); days come from depot moves and are never typed. Staff (kl.dnd.view) see days and can ask
+ * agreement or the tariff (1005); days come from the container dates the team enters. Staff (kl.dnd.view) see days and can ask
  * for a waiver; Admin and kl.amounts.view also see amounts and raise the D&D bills, which go on the booking's invoice.
  * Audit row 017: the Running tab shows only the running list; tariff, clock rules and the rate history live on Tariffs.
  * `embedded`: shown under a tab of a bigger page, so the page title is left out.
@@ -46,6 +48,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [q, setQ] = useBackState('kl-dnd.q', '')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [msg, setMsg] = useState<{ text: string; bookings?: string[]; bad?: boolean } | null>(null)
+  const nvTypes = useFeature('nv_bill_types') // SQL 3673
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<DndRow | 'choose' | null>(null)
 
@@ -90,7 +93,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
     setBusy(false)
     setPicked(new Set())
     setMsg({
-      text: [boxes ? `D&D bills made for ${boxes} box${boxes === 1 ? '' : 'es'}. Put them on the invoice from the booking's Invoicing tab:` : '', ...errors].filter(Boolean).join(' '),
+      text: [boxes ? `D&D bills made for ${boxes} box${boxes === 1 ? '' : 'es'}. ${nvTypes ? "Make the Detention invoice from the booking's Invoicing tab:" : "Put them on the invoice from the booking's Invoicing tab:"}` : '', ...errors].filter(Boolean).join(' '),
       bookings: [...done], bad: errors.length > 0 && boxes === 0,
     })
     void load()
@@ -98,7 +101,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
 
   const csvRows = shown.map((r) => ({
     Container: r.containerNo, Booking: r.bookingRef, Customer: r.customer ?? '', Side: side(r), 'Clock started': fmtDate(r.clockStart),
-    'Clock stopped': fmtDate(r.clockEnd), 'Free days': r.freeDays, 'Waived days': r.waivedDays, 'Days over': r.over, 'Billed to': fmtDate(r.billedTo),
+    'Clock stopped': fmtDate(r.clockEnd), 'Free days': r.freeDays ?? 'Not set', 'Waived days': r.waivedDays, 'Days over': r.over, 'Billed to': fmtDate(r.billedTo),
     ...(seesAmounts ? { Accrued: r.accrued ?? '', Unbilled: r.unbilled ?? '', Currency: r.currency ?? '' } : {}),
     Status: dndStateLabel(r),
   }))
@@ -118,7 +121,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
     : null
   // K-F70: with no clock anywhere, say why instead of showing an empty table.
   const empty: ReactNode = rows.length === 0
-    ? <><p className="font-medium text-text">No free-days clock has started yet.</p><p className="mt-1 text-fs-caption">The clocks read the box moves recorded in the ERP, and none is recorded yet; boxes the Fleet list shows with customers come from the old status typed on each box. Export boxes start on the empty pick-up from the depot, import boxes on discharge.</p></>
+    ? <><p className="font-medium text-text">No free-days clock has started yet.</p><p className="mt-1 text-fs-caption">A clock starts by itself once a date is entered: exports from the Empty picked up date, imports from the Discharged date.</p></>
     : q.trim() ? 'No box matches your search.'
     : tab === 'running' ? 'No box is over its free days or waiting to be billed.'
     : tab === 'export' ? 'No export box has a clock.' : 'No import box has a clock.'
@@ -127,7 +130,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
     <div className="space-y-5">
       {embedded
         ? (actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>)
-        : <PageHeader title="Free days & D&D" subtitle="Free days left and days over, box by box. Days come from the box moves recorded, never typed." actions={actions} />}
+        : <PageHeader title="Free days & D&D" subtitle="Free days left and days over, box by box. Days come from the container dates the team enters." actions={actions} />}
       <Tabs tabs={tabs} active={tab} onChange={(k) => { setTab(k as Tab); setMsg(null) }} />
 
       {board?.missing && <NotSwitchedOn what="Free days & D&D" />}
@@ -182,7 +185,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
                     </td>
                     <td className="px-3 py-2.5 text-text-2">{side(r)}</td>
                     <td className="px-3 py-2.5 text-text-2">{started(r)}{r.clockEnd && <p className="text-fs-caption text-text-muted">Stopped {fmtDate(r.clockEnd)}</p>}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-text">{r.freeDays}{r.waivedDays > 0 && <p className="text-fs-caption text-text-muted">incl. {r.waivedDays} waived</p>}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-text">{r.freeDays ?? 'Not set'}{r.waivedDays > 0 && <p className="text-fs-caption text-text-muted">incl. {r.waivedDays} waived</p>}</td>
                     <td className={`px-3 py-2.5 text-right tabular-nums ${r.over > 0 ? 'font-semibold text-chip-hold-fg' : 'text-text'}`}>{r.over}</td>
                     {seesAmounts && <td className="px-3 py-2.5 text-right tabular-nums text-text">{money(r.currency, r.accrued)}{r.unbilled ? <p className="text-fs-caption text-text-muted">Not billed {money(r.currency, r.unbilled)}</p> : null}</td>}
                     <td className="px-3 py-2.5">
@@ -237,7 +240,6 @@ function WaiverList({ waivers, admin }: { waivers: DndWaiver[]; admin: boolean }
   )
 }
 
-const CLASSES = ['standard', 'special'] as const
 const DIRS = ['Export', 'Import'] as const
 const DIR_TITLE: Record<(typeof DIRS)[number], string> = { Export: 'Export tariff (origin)', Import: 'Import tariff (destination)' }
 
@@ -247,7 +249,6 @@ const DIR_TITLE: Record<(typeof DIRS)[number], string> = { Export: 'Export tarif
  */
 function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: boolean }) {
   const [tariffs, setTariffs] = useState<DndTariff[] | null>(null)
-  const [free, setFree] = useState<{ direction: string; equipmentClass: string; freeDays: number; slabs: number }[] | null>(null)
   const [rule, setRule] = useState<'free_days_end' | 'tariff_free_days' | null>(null)
   const [history, setHistory] = useState<{ rows: DndTariffChange[]; missing: boolean; error: string | null } | null>(null)
   const [edit, setEdit] = useState(false)
@@ -258,7 +259,7 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
     if (seesAmounts) {
       const [t, h] = await Promise.all([loadTariffs(), loadTariffHistory()])
       setTariffs(t.tariffs); setHistory(h)
-    } else setFree((await loadFreeDays()).rows)
+    }
   }, [seesAmounts])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
@@ -269,18 +270,16 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
   }, [edit])
 
   const find = (dir: string, cls: string) => tariffs?.find((t) => t.direction === dir && t.equipmentClass === cls) ?? null
-  const bad = Object.entries(draft).filter(([k, v]) => {
+  const bad = Object.entries(draft).filter(([, v]) => {
     const n = Number(v)
-    return v.trim() === '' || Number.isNaN(n) || n < 0 || (k.endsWith(':free_days') && !Number.isInteger(n))
+    return v.trim() === '' || Number.isNaN(n) || n < 0
   })
   const save = async () => {
     setMsg(null)
-    if (bad.length) { setMsg({ text: 'Type a number of zero or more in every changed box (free days as whole days).', bad: true }); return }
+    if (bad.length) { setMsg({ text: 'Type a number of zero or more in every changed box.', bad: true }); return }
     for (const [k, v] of Object.entries(draft)) {
       const [id, col] = k.split(':')
-      const { error } = col === 'free_days'
-        ? await supabase.from('dnd_tariffs').update({ free_days: Number(v) }).eq('id', id)
-        : await supabase.from('dnd_tariff_slabs').update({ [col]: Number(v) }).eq('id', id)
+      const { error } = await supabase.from('dnd_tariff_slabs').update({ [col]: Number(v) }).eq('id', id)
       if (error) { setMsg({ text: `Not saved: ${error.message}`, bad: true }); return }
     }
     setDraft({}); setEdit(false)
@@ -296,26 +295,20 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
     return <input inputMode="decimal" aria-label={label} value={val} placeholder="To be filled" onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
       className={`w-20 rounded-input border bg-surface px-2 py-1 text-right text-fs-body text-text ${wrong ? 'border-chip-hold-fg' : 'border-border'}`} />
   }
-  const freeCell = (t: DndTariff | null, primary: boolean, label: string) => {
-    if (!t) return <span className="text-text-muted">To be filled</span>
-    if (edit && primary) return cell(t.id, 'free_days', t.freeDays, label)
-    const k = `${t.id}:free_days`
-    return <span className="tabular-nums">{draft[k] ?? t.freeDays}</span>
-  }
-
   const ruleNote = rule === 'tariff_free_days'
     ? 'Right now imports still count the weeks from the tariff\'s own free days, so an import with 14 free days starts at the 2nd week rate. This changes to the rule above when the new defaults are switched on.'
     : null
 
   return (
     <div className="space-y-5">
+      <KlFreeStandards admin={admin} />
       <Card>
         <CardHeader title="How D&D is worked out" />
         <ul className="list-disc space-y-1.5 px-5 pb-5 pl-9 text-fs-body text-text-2">
-          <li>Free days: {DND_DEFAULT_FREE_DAYS.Export} at origin for exports and {DND_DEFAULT_FREE_DAYS.Import} at destination for imports, the same as a new booking. A booking, its CRO or the customer's agreement can give other free days; those come first.</li>
+          <li>Free days are the standards above, by container type. A number typed on the booking or its CRO, or agreed with the customer, comes first. With no number at all nothing is billed.</li>
           <li>Charges start the day after the free days end, at the 1st week rate, then move up week by week. This is the same for exports and imports.</li>
           <li>A waiver adds free days to one box. It does not restart the weeks. Staff ask with a reason; an Admin decides.</li>
-          <li>Days are calendar days counted in India time, the first day included. They come from the box moves recorded, never typed.</li>
+          <li>Days are calendar days counted in India time, the first day included. They come from the container dates the team enters.</li>
           {ruleNote && <li className="text-chip-customs-fg">{ruleNote}</li>}
         </ul>
         <p className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">These rules were set on 17/12/2026 from the booking defaults and can be changed. The tariff rates are to be filled once the rate sheet is in.</p>
@@ -333,7 +326,7 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
                 <Card key={dir}>
                   <CardHeader title={DIR_TITLE[dir]} tag={<AdminOnlyTag label="Admin and Accounts" />}
                     action={admin && dir === 'Export' && tariffs && tariffs.length > 0 ? (edit
-                      ? <div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => { setEdit(false); setDraft({}); setMsg(null) }}>Cancel</Button><Button size="sm" disabled={!Object.keys(draft).length} why="Change a rate or free days first" className="disabled:opacity-50" onClick={() => void save()}>Save</Button></div>
+                      ? <div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => { setEdit(false); setDraft({}); setMsg(null) }}>Cancel</Button><Button size="sm" disabled={!Object.keys(draft).length} why="Change a rate first" className="disabled:opacity-50" onClick={() => void save()}>Save</Button></div>
                       : <Button size="sm" variant="secondary" onClick={() => { setEdit(true); setMsg(null) }}>Edit rates</Button>) : undefined} />
                   <p className="-mt-1 px-5 text-fs-caption text-text-muted">{cur} per box per day. Weeks count from the day after the free days end.</p>
                   <div className="overflow-x-auto p-5 pt-3">
@@ -364,16 +357,6 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
                             </tr>
                           )
                         })}
-                        {tariffs && (
-                          <tr className="border-t-2 border-border">
-                            <td className="px-3 py-2 font-medium text-text">Free days</td>
-                            <td className="px-3 py-2 text-text-2">Before the 1st week</td>
-                            <td className="px-3 py-2 text-right text-text">{freeCell(std, true, `${dir} free days, standard boxes`)}</td>
-                            <td className="px-3 py-2 text-right text-text">{freeCell(std, false, '')}</td>
-                            <td className="px-3 py-2 text-right text-text">{freeCell(spc, true, `${dir} free days, special boxes`)}</td>
-                            <td className="px-3 py-2 text-right text-text">{freeCell(spc, false, '')}</td>
-                          </tr>
-                        )}
                       </tbody>
                     </table>
                     {dir === 'Export' && msg && <p className={`mt-2 text-fs-caption ${msg.bad ? 'text-chip-hold-fg' : 'text-text-muted'}`} role="status">{msg.text}</p>}
@@ -385,28 +368,7 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
           {edit && <p className="text-fs-caption text-text-muted">Editing both tables. Save is on the export table; Esc cancels.</p>}
           <HistoryCard history={history} />
         </>
-      ) : (
-        <Card>
-          <CardHeader title="Free days" />
-          <div className="overflow-x-auto px-5 pb-5">
-            <table className="w-full min-w-[420px] text-fs-body">
-              <thead className="bg-surface-head text-fs-caption uppercase tracking-wide text-text-muted">
-                <tr><th className="px-3 py-2 text-left font-medium">Side</th><th className="px-3 py-2 text-right font-medium">Standard boxes</th><th className="px-3 py-2 text-right font-medium">Special boxes</th></tr>
-              </thead>
-              <tbody>
-                {free === null && <tr><td colSpan={3} className="px-3 py-4 text-center text-text-muted">Loading…</td></tr>}
-                {free && DIRS.map((dir) => (
-                  <tr key={dir} className="border-t border-border">
-                    <td className="px-3 py-2 text-text">{dir === 'Export' ? 'Export, at origin' : 'Import, at destination'}</td>
-                    {CLASSES.map((cls) => <td key={cls} className="px-3 py-2 text-right tabular-nums text-text">{free.find((f) => f.direction === dir && f.equipmentClass === cls)?.freeDays ?? 'To be filled'}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-3 text-fs-caption text-text-muted">After the free days the box is charged by the week. Rates are shown to Admin and Accounts.</p>
-          </div>
-        </Card>
-      )}
+      ) : <p className="text-fs-caption text-text-muted">After the free days the box is charged by the week. Rates are shown to Admin and Accounts.</p>}
     </div>
   )
 }

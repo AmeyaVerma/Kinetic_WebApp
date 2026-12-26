@@ -9,6 +9,8 @@ import { PodAgentPicker } from '../booking/PodAgentPicker'
 import { KlPartyPill } from './KlPartyPill'
 import { useBookingEdit, useFieldBinding } from '../booking/BookingEditContext'
 import { useHasIssuedBl } from '../booking/useHasIssuedBl'
+import { useOwnEnds } from './useOwnPorts'
+import { WE_ARE_AGENT } from '../../lib/klOwnPorts'
 
 /** Small marker beside a saved value that has no master record behind it (audit K-F23). */
 export function NotLinked({ what = 'the master' }: { what?: string }) {
@@ -42,6 +44,7 @@ export function KlPartiesCard({ booking }: { booking: Booking }) {
   const { canEdit, editing, setField, valueOf } = useBookingEdit()
   const blLocked = useHasIssuedBl(booking.dbId)
   const agents = useAgentNames()
+  const own = useOwnEnds(booking)
   useEffect(() => { if (parties.length === 0) fetchParties() }, [parties.length, fetchParties])
   const binding = useFieldBinding(booking, (field, label, value) =>
     canEdit
@@ -67,6 +70,15 @@ export function KlPartiesCard({ booking }: { booking: Booking }) {
     )
   }
 
+  // 26 Dec (SQL 3545): at Nhava Sheva and Mundra we are the agent ourselves, so none is asked for. One saved there earlier can only be taken off.
+  const ours = (id: string | null, locked: boolean, off: () => void) => (
+    <>
+      <p className="text-[13px] text-text">{WE_ARE_AGENT}</p>
+      {id && <span className="block text-[11px] text-text-muted">{agents?.get(id) ?? 'An agent'} is still saved here and does not count.
+        {editing && canEdit && !locked && <> <button type="button" className="bk-link font-semibold" onClick={off}>Take off</button></>}</span>}
+    </>
+  )
+
   const partyLinked = !!booking.bookingPartyId
   return (
     <BkCard title="Parties">
@@ -88,19 +100,19 @@ export function KlPartiesCard({ booking }: { booking: Booking }) {
 
         <div className="space-y-1">
           <span className="block text-[11px] font-medium text-text-2">Origin agent</span>
-          {editing && canEdit
+          {own.pol ? ours(originId, false, () => setField('originAgentId', null)) : editing && canEdit
             ? <PodAgentPicker value={originId && agents?.has(originId) ? originId : null} onChange={(id) => setField('originAgentId', id)} />
             : <p className="text-[13px] text-text">{(originId && agents?.get(originId)) || (!originId ? 'Not set' : '')}</p>}
-          {agentNote(originId, null)}
+          {!own.pol && agentNote(originId, null)}
         </div>
 
         <div className="space-y-1">
           <span className="block text-[11px] font-medium text-text-2">Destination agent</span>
-          {editing && canEdit
+          {own.pod ? ours(destId ?? legacyDest, blLocked, () => { setField('podAgentId', null); setField('destinationAgentId', null) }) : editing && canEdit
             ? <PodAgentPicker value={destId} disabled={blLocked}
                 onChange={(id) => { setField('podAgentId', id); setField('destinationAgentId', id) }} />
             : <p className="text-[13px] text-text">{(destId && agents?.get(destId)) || (!destId && !legacyDest ? 'Not set' : '')}</p>}
-          {agentNote(destId, legacyDest)}
+          {!own.pod && agentNote(destId, legacyDest)}
           <span className="block text-[11px] text-text-muted">Prints in the BL's overseas agent box.</span>
           {blLocked && editing && <span className="block text-[11px] text-chip-customs-fg">A BL is issued, so this is locked. Ask for a BL amendment on Documents.</span>}
         </div>

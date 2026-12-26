@@ -52,20 +52,21 @@ export async function saveSoaExcel(file: string, title: string, under: string[],
 }
 
 /** The same tables as a PDF, opened in a new tab. */
-export async function openSoaPdf(file: string, doc: { title: string; sub: string; refs: [string, string][]; sheets: FileSheet[]; draft: boolean; foot: string }) {
-  const [{ pdf: render }, { createElement }, { RksSoaDocument }, { loadInvoiceFonts }, { loadCompany }] = await Promise.all([
-    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksSoaDocument'), import('./pdf/templates/InvoiceDocument'), import('./ffDocs')])
-  const [f, co] = await Promise.all([loadInvoiceFonts(), loadCompany()])
+export async function openSoaPdf(file: string, doc: { title: string; sub: string; refs: [string, string][]; sheets: FileSheet[]; draft: boolean; foot: string; currency?: string }) {
+  const [{ pdf: render }, { createElement }, { RksSoaDocument }, { loadInvoiceFonts }, { paperCompany }] = await Promise.all([
+    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksSoaDocument'), import('./pdf/templates/InvoiceDocument'), import('./agentPapers')])
+  const [f, co] = await Promise.all([loadInvoiceFonts(), paperCompany()])
   const blob = await render(createElement(RksSoaDocument, { f, logo: co.logoUrl, company: co.block, ...doc }) as never).toBlob()
   logExport('pdf', file)
   window.open(URL.createObjectURL(blob), '_blank')
 }
 
 export async function openRebateInvoicePdf(inv: import('./rksSoa').RebateInvoice, monthName: string) {
-  const [{ pdf: render }, { createElement }, { RebateInvoiceDocument }, { loadInvoiceFonts }, { loadCompany }] = await Promise.all([
-    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksSoaDocument'), import('./pdf/templates/InvoiceDocument'), import('./ffDocs')])
-  const [f, co] = await Promise.all([loadInvoiceFonts(), loadCompany()])
-  const blob = await render(createElement(RebateInvoiceDocument, { f, logo: co.logoUrl, company: co.block, inv, monthName }) as never).toBlob()
+  const [{ pdf: render }, { createElement }, { RebateInvoiceDocument }, { loadInvoiceFonts }, { issuerCompany, bankLines }, { loadCompany }] = await Promise.all([
+    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksSoaDocument'), import('./pdf/templates/InvoiceDocument'), import('./agentPapers'), import('./ffDocs')])
+  // the note keeps the issuer it was raised with: without one it is this company's, as before (SQL 3542)
+  const [f, co] = await Promise.all([loadInvoiceFonts(), inv.issuer ? issuerCompany(inv.issuer) : loadCompany()])
+  const blob = await render(createElement(RebateInvoiceDocument, { f, logo: co.logoUrl, company: co.block, inv, monthName, ...(inv.issuer ? { bank: bankLines(inv.issuer) } : {}) }) as never).toBlob()
   logExport('pdf', `Debit note ${inv.invoice_no}`)
   window.open(URL.createObjectURL(blob), '_blank')
 }

@@ -26,6 +26,8 @@
   /* Bookings: its fourth stop (Odex) is a count above on a phone, so three stops sit in one row */
   html[data-tenant][data-tenant] .rks-hero .bkj.bkj-odex-on .bkj-route { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   html[data-tenant][data-tenant] .rks-hero .bkj.bkj-odex-on .bkj-route .bkj-main { flex-direction: column; align-items: flex-start; gap: 0; }
+  /* the NVOCC band has four stops of its own: two by two */
+  html[data-tenant][data-tenant] .rks-hero .bkj.bkj-odex-on.bkj-four .bkj-route { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* a late stop has no line of its own here, so its number carries the colour */
   html[data-tenant] .rks-hero .bkj .bkj-warn .bkj-big { color: #FFB4AE; }
 

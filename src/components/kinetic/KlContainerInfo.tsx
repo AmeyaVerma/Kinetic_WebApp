@@ -18,7 +18,11 @@ import { ContainerNoCell } from '../booking/ContainerNoCell'
 import { BkCard } from '../rks-booking/ui'
 import { klRpc, type KlBookingBox } from '../../pages/kinetic/klBookings'
 import { KlContainersCroTab, boxState } from './KlContainersCroTab'
-import { KlBoxDatesGrid } from './KlLifecycle'
+import { KlBoxWork, useKlBooking } from './KlBoxWork'
+import { useKlLc } from './KlLifecycle'
+import { boxSteps } from '../../lib/klBoxes'
+import { useFeature } from '../../lib/features'
+import { klBoxNos } from './klLifecycleSteps'
 import { useKlBookingFacts } from './useKlBookingFacts'
 import { isoContainerProblem } from './klBookingRules'
 
@@ -71,6 +75,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   const details: ContainerLineItem[] = (draftEditing ? (valueOf('containerDetails' as never) as ContainerLineItem[] | undefined) : booking.containerDetails) ?? []
   const commitDetails = (next: ContainerLineItem[]) => (draftEditing ? setField('containerDetails' as never, next as never) : updateContainerDetails(booking.id, next, actor))
 
+  const cards = useFeature('booking_small') // C13: one card per container on a phone
   // one row per box: the typed rows first (as many as "Number of containers"), each allocated box on its own row
   const open = useMemo(() => facts.boxes.filter((b) => !b.releasedAt || b.releaseReason === 'returned'), [facts.boxes])
   const rows: Row[] = useMemo(() => {
@@ -94,8 +99,6 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
     binding.commit('numberOfContainers', 'Number of containers', v.trim() === '' ? '' : String(n))
     commitDetails(Array.from({ length: n }, (_, i) => details[i] ?? EMPTY))
   }
-  const setFreeDays = (field: 'freeDaysOrigin' | 'freeDaysDest', label: string) => (v: string) =>
-    binding.commit(field, label, String(Math.max(0, Math.min(999, parseInt(v || '0', 10) || 0))))
   const addPasted = (numbers: string[]) => {
     const next = [...details]
     for (const no of numbers) {
@@ -117,6 +120,12 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   }
   const takeOff = async (b: KlBookingBox) => { const e = await klRpc('kl_unallocate_box', { p_booking_container: b.id }); if (e) window.alert(e); facts.reload() }
 
+  // the furthest date the team typed says where the container is; the Fleet page's own state only when nothing is typed
+  const lc = useKlLc(booking.dbId)
+  const typedState = (no: string) => {
+    const s = boxSteps(booking.direction, booking.vesselLegs?.length ?? 1).filter((x) => lc.marks.some((m) => m.key === x.key && m.containerNo === no && m.completedAt)).at(-1)
+    return s ? { label: s.label, tone: s.seq >= 12 ? 'delivered' as const : s.seq >= 8 ? 'arrived' as const : 'transit' as const } : null
+  }
   const text = (v: string | null | undefined) => (v && v.trim() ? v : <span className="bk-muted">—</span>)
   const qty = facts.qty || count
 
@@ -128,13 +137,11 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
           <fieldset disabled={locked} className="min-w-0">
             <KlContainersCroTab booking={booking} hideBoxTable editing={editing} facts={{ surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId }} onChanged={facts.reload} />
           </fieldset>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3">
             <EditableSelectPill label="Container type" value={binding.value('containerType')} options={masters.containerTypes}
               disabled={!!pendingType || !canType} hint={pendingType ? `Pending Admin approval: ${pendingType.fieldChange!.value}` : undefined}
               onChange={(v) => binding.commit('containerType', 'Container type', v)} />
             <EditableTextPill label="Number of containers" value={binding.value('numberOfContainers')} disabled={!canType} onChange={setCount} />
-            <EditableTextPill label="Free days (origin)" value={binding.value('freeDaysOrigin')} disabled={!canType} onChange={setFreeDays('freeDaysOrigin', 'Free days (origin)')} />
-            <EditableTextPill label="Free days (destination)" value={binding.value('freeDaysDest')} disabled={!canType} onChange={setFreeDays('freeDaysDest', 'Free days (destination)')} />
           </div>
           {canType && <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!canType} onAdd={addPasted} />}
 
@@ -142,7 +149,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
             <p className="bk-muted text-[13px]">No containers yet. {booking.direction === 'Import' ? 'Attach a box from the manifest' : 'Allocate boxes'} or set "Number of containers" to add a row per container.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="bk-table min-w-[52rem]" data-testid="kl-containers">
+              <table className={`bk-table min-w-[52rem] ${cards ? 'kl-cards' : ''}`} data-testid="kl-containers">
                 <thead>
                   <tr>
                     <th>Container</th><th>Type</th><th>Seal</th><th>Custom seal</th><th>Packages</th><th>Net wt (kg)</th><th>Gross wt (kg)</th><th>Status</th>
@@ -151,11 +158,11 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                 </thead>
                 <tbody>
                   {rows.map((r) => {
-                    const st = r.box ? boxState(r.box) : null
+                    const st = r.box ? typedState(r.no) ?? boxState(r.box) : null
                     const bad = r.no ? isoContainerProblem(r.no) : null
                     return (
                       <tr key={`${r.idx}-${r.no}`}>
-                        <td className="whitespace-nowrap align-top">
+                        <td className="kl-head whitespace-nowrap align-top">
                           {r.box
                             ? <Link className="bk-link bk-mono" to={`/fleet/${encodeURIComponent(r.box.containerNo)}`}>{displayContainerNo(r.box.containerNo)}</Link>
                             : canType
@@ -163,26 +170,26 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                               : <span className="bk-mono">{r.no || <span className="bk-muted">No number yet</span>}</span>}
                           {bad && <span className="block text-[11px] bk-warning">{bad}</span>}
                         </td>
-                        <td className="align-top">{canType
+                        <td data-label="Type" className="align-top">{canType
                           ? <div className="min-w-[96px]"><MasterPicker master="container_type" value={r.d.containerType} placeholder={r.box ? r.box.sizeGroup : '20GP, 40HC'}
                               onPick={(p) => setCell(r, 'containerType', p.name)} onClear={() => setCell(r, 'containerType', '')} /></div>
                           : text(r.d.containerType || r.box?.sizeGroup)}</td>
-                        <td className="align-top">{canType
+                        <td data-label="Seal" className="align-top">{canType
                           ? <input className={inCls} aria-label={`Seal, ${r.no || `row ${r.idx + 1}`}`} value={r.d.sealNo} placeholder={r.box?.sealNo ?? ''} onChange={(e) => setCell(r, 'sealNo', e.target.value)} />
                           : text(r.d.sealNo || r.box?.sealNo)}</td>
-                        <td className="align-top">{canType
+                        <td data-label="Custom seal" className="align-top">{canType
                           ? <input className={inCls} aria-label={`Custom seal, ${r.no || `row ${r.idx + 1}`}`} value={r.d.customSealNo} onChange={(e) => setCell(r, 'customSealNo', e.target.value)} />
                           : text(r.d.customSealNo)}</td>
-                        <td className="align-top">{canType
+                        <td data-label="Packages" className="align-top">{canType
                           ? <span className="flex gap-1">
                               <input className={`${inCls} min-w-[56px]`} inputMode="numeric" aria-label={`Packages, ${r.no || `row ${r.idx + 1}`}`} value={r.d.noOfPkgs} onChange={(e) => setCell(r, 'noOfPkgs', e.target.value)} />
                               <div className="min-w-[96px]"><MasterPicker master="package_type" value={r.d.pkgUnit} placeholder="Unit"
                                 onPick={(p) => setCell(r, 'pkgUnit', p.name)} onClear={() => setCell(r, 'pkgUnit', '')} /></div>
                             </span>
                           : text([r.d.noOfPkgs, r.d.pkgUnit].filter((x) => x && x.trim()).join(' '))}</td>
-                        <td className="align-top">{canType ? <WeightCell value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
-                        <td className="align-top">{canType ? <WeightCell value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
-                        <td className="align-top">{st ? <Chip variant={st.tone}>{st.label}</Chip> : <span className="bk-muted text-[12px]">Not allocated</span>}</td>
+                        <td data-label="Net wt (kg)" className="align-top">{canType ? <WeightCell label={`Net weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
+                        <td data-label="Gross wt (kg)" className="align-top">{canType ? <WeightCell label={`Gross weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
+                        <td data-label="Status" className="align-top">{st ? <Chip variant={st.tone}>{st.label}</Chip> : <span className="bk-muted text-[12px]">Not allocated</span>}</td>
                         {liveBoxes && <td className="text-right align-top">{r.box && !r.box.pickedAt && !r.box.releasedAt &&
                           <button type="button" className="bk-link text-[12px]" onClick={() => void takeOff(r.box!)}>Take off</button>}</td>}
                       </tr>
@@ -197,10 +204,21 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
         </div>
       </BkCard>
 
-      <BkCard title={`Container dates${booking.direction ? ` (${booking.direction})` : ''}`}>
-        <p className="bk-caption mb-3">The same dates as the Lifecycle's container steps and MNR tracking. Set one box in its cell, or every box or the boxes picked with the bar.</p>
-        <KlBoxDatesGrid booking={booking} allocated={allocated} canEdit={!locked} />
-      </BkCard>
+      <BoxDates booking={booking} allocated={allocated} locked={locked} />
     </div>
   )
+}
+
+/** The container dates, free days and Customs holds, the same panel as on MNR. A number typed on the booking that is not in its allocated list is dated here too. */
+function BoxDates({ booking, allocated, locked }: { booking: Booking; allocated: string[]; locked: boolean }) {
+  const { b, loading, error } = useKlBooking(booking.dbId)
+  const lc = useKlLc(booking.dbId)
+  const extra = useMemo(() => {
+    const known = new Set(b?.boxes.map((r) => r.no) ?? [])
+    return klBoxNos(booking, allocated).filter((no) => !known.has(no)).map((no) => ({ no, size: null, d: Object.fromEntries(lc.marks.filter((m) => m.containerNo === no && m.completedAt).map((m) => [m.key, (m.completedAt as string).slice(0, 10)])) }))
+  }, [b, booking, allocated, lc.marks])
+  if (!booking.dbId) return <BkCard title="Container dates"><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
+  if (error) return <p className="bk-note bk-note-danger" role="alert">{error}</p>
+  if (loading || !b) return <BkCard title="Container dates"><p className="bk-muted text-[13px]">{loading ? 'Loading…' : 'The container dates could not be read.'}</p></BkCard>
+  return <KlBoxWork b={b} extra={extra} locked={locked} />
 }

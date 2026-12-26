@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
+import { useFeature, useFeaturesRead } from '../../lib/features'
+import { useCompanyKind } from '../../lib/company'
+import { useModuleOpen } from '../../components/layout/routeAccess'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { supabase } from '../../lib/supabaseClient'
 import { useBackState } from '../../lib/backState'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
-import { doChips, doOrder, doTurn, freeDayTone, isMine, whoName, type DoRow, type DoTurn } from '../../lib/deliveryOrders'
+import { doChips, doNotOut, doOrder, doTurn, freeDayTone, isMine, whoName, type DoRow, type DoTurn } from '../../lib/deliveryOrders'
 import { shortDate } from '../../lib/myWork'
 import { clearLinePaid, markLinePaid, releaseDo } from '../../lib/quickSteps'
 import { LEAVE_MS, inHeldOrder, rksMotion } from '../../lib/doneMotion'
@@ -23,7 +26,9 @@ import { fmtDay, plural, todayIso } from '../../components/ops/format'
 export function DeliveryOrdersPage() {
   const access = useAccess()
   const lanes = useMyLanes()
-  if (!lanes.loaded) return null
+  const on = useFeature('delivery_orders'), read = useFeaturesRead()
+  if (!lanes.loaded || !read) return null
+  if (!on) return <Navigate to="/home" replace />
   if (!lanes.admin && !access.can('rb.lifecycle.view')) return <Navigate to="/home" replace />
   return <List />
 }
@@ -45,9 +50,13 @@ function steps(r: DoRow, t: DoTurn) {
 const about = (r: DoRow) => [r.customer, r.boxes, r.do_out_on ? `${r.back} of ${r.n} empty back` : r.arrived_on ? `arrived ${shortDate(r.arrived_on)}` : r.eta ? `ETA ${shortDate(r.eta)}` : 'no ETA'].filter(Boolean).join(' · ')
 
 function List() {
+  // Kinetic: these are its freight imports; an NVOCC import gets our own numbered DO on the DO desk
+  const kl = useCompanyKind() === 'kinetic', open = useModuleOpen()
   const lanes = useMyLanes()
   const { data, err, reload } = useDeliveryOrders()
-  const [pick, setPick] = useBackState<string>('rks-do.pick', 'all')
+  // Home and Everything open the arrived ones whose DO is not out (?show=notout); the chip stands only then
+  const [sp] = useSearchParams(), asks = sp.get('show') === 'notout'
+  const [pick, setPick] = useBackState<string>('rks-do.pick', asks ? 'notout' : 'all')
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
   const [asked, setAsked] = useState<Set<string>>(new Set())
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
@@ -55,11 +64,11 @@ function List() {
   const today = todayIso()
   const people = data?.people ?? {}
   const rows = useMemo(() => [...(data?.rows ?? [])].sort(doOrder), [data])
-  const chips = useMemo(() => doChips(rows, data?.people ?? {}, lanes, today), [rows, data, lanes, today])
+  const chips = useMemo(() => { const l = doChips(rows, data?.people ?? {}, lanes, today); return asks ? [...l, { key: 'notout', label: 'Arrived, not released', n: rows.filter(doNotOut).length, mine: false }] : l }, [rows, data, lanes, today, asks])
   const on = chips.some((c) => c.key === pick) ? pick : 'all'
   // mine first, then by last free day and arrival
   const all = rows.map((r) => ({ r, t: doTurn(r, today) }))
-  const now = all.filter(({ t }) => on === 'all' || (on === 'mine' ? isMine(t.who, lanes) : t.who === on)).sort((a, b) => Number(isMine(b.t.who, lanes)) - Number(isMine(a.t.who, lanes)))
+  const now = all.filter(({ r, t }) => on === 'all' || on === 'notout' && doNotOut(r) || (on === 'mine' ? isMine(t.who, lanes) : t.who === on)).sort((a, b) => Number(isMine(b.t.who, lanes)) - Number(isMine(a.t.who, lanes)))
 
   /**
    * What the press on this screen did (25 Dec): the row stays where it is while its new tick draws itself, then slides to its new place, or out when it no
@@ -137,7 +146,7 @@ function List() {
   }, `Delivery orders ${today}.xlsx`), bad: true })
 
   return (
-    <OpsPage title="Delivery orders" sub="Imports from 10 days before arrival until every container is back"
+    <OpsPage title="Delivery orders" sub={kl ? 'Freight imports, until every container is back' : 'Imports from 10 days before arrival until every container is back'}
       actions={<button type="button" className="ops-btn min-h-10" disabled={!shown.length} onClick={() => void excel()}>Excel</button>}>
       {msg?.text && <p role={msg.bad ? 'alert' : 'status'} className={`rounded-card border border-border bg-surface px-4 py-3 text-[13.5px] font-medium ${msg.bad ? 'text-er' : 'text-ok'}`} data-testid="do-message">{msg.text}</p>}
       <Card>
@@ -184,6 +193,7 @@ function List() {
             </ul>
           </div>}
       </Card>
+      {kl && open('do_desk') && <p className="px-1 text-[13px] text-text-muted">NVOCC delivery orders, which we issue ourselves, are on the <Link className="font-semibold text-link hover:underline" to="/documents?tab=do">DO desk</Link>.</p>}
       <p className="px-1 text-[12.5px] text-text-muted">A DO can be released once every invoice on the booking is paid. An Admin can release it earlier, with a reason, on the booking's Lifecycle.</p>
     </OpsPage>
   )

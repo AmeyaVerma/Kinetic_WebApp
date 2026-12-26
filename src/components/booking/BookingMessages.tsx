@@ -52,7 +52,9 @@ export function BookingMessages({
   }, [load])
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'nearest' })
+    // the newest message, inside the box of messages only: the page itself stays where it is (it used to open a booking half way down)
+    const list = endRef.current?.parentElement
+    if (list) list.scrollTop = list.scrollHeight
   }, [rows.length])
 
   const send = async () => {

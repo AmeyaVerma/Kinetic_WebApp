@@ -109,7 +109,7 @@ export function MasterDataPage() {
       label: 'Agents',
       description:
         'Overseas and origin agents. Every agent picker, the BL Overseas Agent box and the Agent portal read this master and nothing else.',
-      plain: 'Overseas and origin agents, as picked on bookings and BLs.',
+      plain: kind === 'kinetic' ? 'Agents at the ports, as picked on bookings and BLs. What we agreed with each one is under Agreements.' : 'Overseas and origin agents, as picked on bookings and BLs.',
       icon: Globe2,
       live: true,
     },
@@ -149,7 +149,7 @@ export function MasterDataPage() {
       key: 'containers',
       label: 'Containers',
       description: 'The physical container fleet and the empty depots it returns to.',
-      plain: 'Containers and the empty depots they go back to.',
+      plain: kind === 'kinetic' ? 'Our own containers and the empty depots (yards) they are picked up from and go back to.' : 'Containers and the empty depots they go back to.',
       icon: Container,
       live: true,
     },
@@ -255,7 +255,7 @@ export function MasterDataPage() {
       {(() => {
         // 138: at RKS the Company card is the one Company page (tax details, LUT, invoice details, artwork)
         const MISC_SPLIT: Record<string, string> = { uom: 'uom', 'package-types': 'package_types', currencies: 'currencies' }
-        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, ...(kind === 'rks' && t.plain ? { description: t.plain } : {}), count: counts[t.key], ...(kind === 'rks' && t.key === 'parties' ? { label: 'Customers' } : {}), ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) }))
+        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, ...(rk && t.plain ? { description: t.plain } : {}), count: counts[t.key], ...(kind === 'rks' && t.key === 'parties' ? { label: 'Customers' } : {}), ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) }))
           // Part E: at the RKS company Banks moves into the Company screen and Miscellaneous is split into Units, Package types and Currencies
           .filter((t) => rksFinal ? t.key !== 'banks' && t.key !== 'misc' : !MISC_SPLIT[t.key])
           // 20 Dec (page plan): at RKS Company and Lifecycle steps are Settings tabs, so they leave Master data

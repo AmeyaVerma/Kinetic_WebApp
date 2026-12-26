@@ -1,3 +1,4 @@
+import { freeForCustomer } from '../klFreeDays'
 import type { Booking } from '../types'
 import { fmtDate, fmtWeight } from './format'
 
@@ -99,6 +100,8 @@ export interface OpDocSnapshot {
   shipmentType: string
   shipmentTerms: string
   freeDays: string
+  /** CRO only: after gate-in, at the port of loading */
+  freeDaysPort?: string
   cfs: string
 
   hblNo: string
@@ -322,9 +325,9 @@ export function buildOpDocSnapshot({
     containers: rows,
     shipmentType: booking.shipmentType ?? 'FCL',
     shipmentTerms: booking.shipmentTerms ?? '',
-    freeDays: String(
-      booking.direction === 'Import' ? (booking.freeDaysDest ?? '') : (booking.freeDaysOrigin ?? ''),
-    ),
+    // CRO: the type on it, empty pick-up to gate-in. Arrival notice and onboard confirmation (it has sailed): at destination
+    freeDays: docType === 'cro' ? (booking.freeDays ? freeForCustomer(booking, 'p', equipmentGroup) : String(booking.freeDaysOrigin || '')) : freeForCustomer(booking, booking.direction === 'Import' || docType === 'onboard' ? 't' : 'o'),
+    freeDaysPort: docType === 'cro' && booking.freeDays ? freeForCustomer(booking, 'o', equipmentGroup) : '',
     cfs: booking.cfs ?? '',
 
     hblNo: booking.hblNo ?? '',

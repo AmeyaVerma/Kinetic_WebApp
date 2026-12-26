@@ -30,6 +30,6 @@ export function roleOptions(kind: 'customer' | 'agent'): { value: PortalRoleName
     { value: 'Accounts', label: kind === 'agent' ? 'Accounts: statements and requests' : 'Accounts: invoices, payments and requests' },
   ]
   if (kind === 'agent') out.push({ value: 'Gate moves', label: 'Gate moves: boxes at the port and gate moves only' })
-  out.push({ value: 'Viewer', label: kind === 'agent' ? 'Viewer: looks only' : 'Viewer: looks only, no invoices or amounts' })
+  out.push({ value: 'Viewer', label: kind === 'agent' ? 'Viewer: looks only, no statements or amounts' : 'Viewer: looks only, no invoices or amounts' })
   return out
 }

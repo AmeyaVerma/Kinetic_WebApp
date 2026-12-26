@@ -110,14 +110,14 @@ export function ActionList({ rows, empty = 'Nothing needs you right now.' }: {
 }
 
 /** The short to-do list: a name and its count per line, the whole line opens the list (Home, Siddharth, 23 Dec: "small card, not details"). */
-export function CountList({ rows, empty }: { rows: { key: string; title: string; count?: ReactNode; tone?: Tone; to?: string; onClick?: () => void; sub?: ReactNode }[] | undefined; empty: string }) {
+export function CountList({ rows, empty }: { rows: { key: string; title: string; /** Kinetic: which business the line is about, NVOCC or Freight */ mark?: string; count?: ReactNode; tone?: Tone; to?: string; onClick?: () => void; sub?: ReactNode }[] | undefined; empty: string }) {
   if (!rows) return <div className="rkc-pad" aria-busy="true"><span className="shimmer block h-8 rounded-chip" /><span className="shimmer mt-2 block h-8 rounded-chip" /></div>
   if (!rows.length) return <p className="rkc-pad rkc-muted m-empty">{empty}</p>
   const cls = 'flex min-h-10 w-full items-center gap-2.5 rounded-btn px-2 py-1.5 text-left text-[13.5px] font-medium text-text no-underline hover:bg-accent-tint focus-visible:outline focus-visible:outline-2'
   return (
     <ul className="px-3 pb-3">
       {rows.map((r) => {
-        const body = <><span className={`rkc-dot rkc-dot-${r.tone ?? 'accent'}`} aria-hidden="true" /><span className="min-w-0 flex-1">{r.title}</span>{r.count !== undefined && <span className={`rkc-pill rkc-count rkc-pill-${r.tone ?? 'accent'}`}>{r.count}</span>}</>
+        const body = <><span className={`rkc-dot rkc-dot-${r.tone ?? 'accent'}`} aria-hidden="true" /><span className="min-w-0 flex-1">{r.title}{r.mark && <span className="ml-2 inline-block rounded-badge bg-surface-2 px-1.5 text-[12px] font-semibold text-text-2">{r.mark}</span>}</span>{r.count !== undefined && <span className={`rkc-pill rkc-count rkc-pill-${r.tone ?? 'accent'}`}>{r.count}</span>}</>
         const tip = typeof r.sub === 'string' ? r.sub : undefined
         return <li key={r.key}>{r.to ? <Link to={r.to} className={cls} title={tip}>{body}</Link> : <button type="button" className={cls} title={tip} onClick={r.onClick}>{body}</button>}</li>
       })}

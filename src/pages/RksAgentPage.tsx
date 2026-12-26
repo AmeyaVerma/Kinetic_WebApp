@@ -29,6 +29,7 @@ export function RksAgentPage() {
     setAgent((r.data as AgentRow | null) ?? null)
   }, [id])
   useEffect(() => { void load() }, [load])
+  if (!access.loaded) return null // E7: the ticks load a moment later; without this a staff member was sent Home from every agent's page
   if (!allowed) return <Navigate to="/home" replace />
   return (
     <div className="space-y-4">

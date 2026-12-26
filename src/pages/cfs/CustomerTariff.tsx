@@ -6,6 +6,7 @@ import { toast } from '../../components/ui/Toast'
 import { useCfsTenant, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Pick } from '../../components/cfs/Pickers'
 import { ErrorLine, Input, Lab, Note, Table, Td, Tr } from '../../components/cfs/ui'
+import { isSaved } from '../../lib/cfs/tariff'
 import { NewVersion, dropTariff, type TAddon, type TLine, type Tariff } from './CfsTariffs'
 
 /**
@@ -21,7 +22,7 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
   const [copy, setCopy] = useState(false)
   const [editing, setEditing] = useState<Tariff | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const mine = useMemo(() => all.rows.filter((t) => t.customer_id === customer.id || (!t.customer_id && t.customer_name === customer.name)), [all.rows, customer])
+  const mine = useMemo(() => all.rows.filter((t) => isSaved(t) && (t.customer_id === customer.id || (!t.customer_id && t.customer_name === customer.name))), [all.rows, customer])
   const cfsList = [...new Set(mine.map((t) => t.partner_code))].sort()
   const sel = cfs || cfsList[0] || ''
   const cur = mine.filter((t) => t.partner_code === sel).sort((a, b) => b.version - a.version)

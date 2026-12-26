@@ -1,3 +1,5 @@
+import { useListKeys } from '../ui/useListKeys'
+import { useCompanyKind } from '../../lib/company'
 import { useEffect, useRef, useState } from 'react'
 import { TextInput } from '../ui/Field'
 import { ClearX, NoneRow } from '../ui/ClearPick'
@@ -108,14 +110,20 @@ export function PortSearchField({
   const frequentNames = new Set(frequentShown.map((p) => p.name))
   const rest = results.filter((p) => !frequentNames.has(p.name))
 
-  const row = (p: Port, muted = false) => (
+  // A14: up and down, Enter, Escape and Tab in the list. Fedrex as it was.
+  const useKeys = useCompanyKind() !== 'fedrex'
+  const picks = [...frequentShown, ...rest]
+  const keys = useListKeys({ open, count: picks.length, onPick: (i) => { if (picks[i]) choose(picks[i].name) }, onOpen: () => setOpen(true), onClose: () => setOpen(false), again: query })
+
+  const row = (p: Port, i: number, muted = false) => (
     <button
       key={p.id}
       type="button"
+      {...(useKeys ? { ...keys.option(i), tabIndex: -1 } : {})}
       onMouseDown={() => choose(p.name)}
       className={`block w-full px-3 py-2 text-left text-[12px] hover:bg-surface-2 ${
         muted ? 'text-muted hover:text-body' : 'text-body'
-      }`}
+      }${useKeys && i === keys.at ? ' bg-surface-2' : ''}`}
     >
       {p.name}
       {p.code ? ` (${p.code})` : ''}
@@ -139,12 +147,14 @@ export function PortSearchField({
             setOpen(true)
           }}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) }}
+          {...(useKeys ? keys.input : {})}
+          onKeyDown={(e) => { if (useKeys) { keys.input.onKeyDown(e); if (e.key === 'Backspace') backspaceClears(e, query, !!value, clear); return } if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) }}
         />
         <ClearX show={canClear} onClear={clear} label="port" />
+        {useKeys && <span className="sr-only" role="status">{keys.said}</span>}
       </div>
       {open && (
-        <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
+        <div {...(useKeys ? keys.list : {})} aria-label={useKeys ? placeholder || 'Ports' : undefined} className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
           <NoneRow show={canClear && !typing} onClear={() => { clear(); setOpen(false) }} />
           {loading && results.length === 0 && (
             <p className="px-3 py-2.5 text-[12px] text-muted">Searching ports…</p>
@@ -161,7 +171,7 @@ export function PortSearchField({
               <p className="bg-surface-2/60 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
                 Frequently used
               </p>
-              {frequentShown.map((p) => row(p))}
+              {frequentShown.map((p, i) => row(p, i))}
               {rest.length > 0 && (
                 <p className="border-t border-line bg-surface-2/60 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
                   All ports
@@ -170,7 +180,7 @@ export function PortSearchField({
             </>
           )}
 
-          {rest.map((p) => row(p, frequentShown.length > 0))}
+          {rest.map((p, i) => row(p, frequentShown.length + i, frequentShown.length > 0))}
         </div>
       )}
     </div>

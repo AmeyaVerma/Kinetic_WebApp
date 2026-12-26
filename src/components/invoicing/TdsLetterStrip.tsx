@@ -133,7 +133,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
       <p className="text-[13px] font-semibold">{optional ? 'TDS declaration not received' : 'TDS deducted · Waiting for TDS letter'}</p>
       <p>
         The customer cut TDS{amount ? ` of ${amount}` : ''} on this booking
-        {(state.receipts ?? []).length ? ` (${(state.receipts ?? []).map((r) => `${r.invoice}, ${fmtDate(r.on)}${r.auto ? ', found from the short payment' : ''}`).join('; ')})` : ''}.
+        {(state.receipts ?? []).length ? ` (${(state.receipts ?? []).map((r) => `${r.invoice}, ${fmtDate(r.on)}${r.auto ? ', found from the short payment' : ''}`).join('; ')})` : ''}.{' '}
         {optional ? 'It is optional and holds nothing back. Upload it here when it comes; this note goes away then.' : 'The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.'}
       </p>
       {(ff?.id && (finance || docs)) || (nvBooking && nvDocs) ? (

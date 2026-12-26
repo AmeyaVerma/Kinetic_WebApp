@@ -21,7 +21,12 @@ export interface PortalIdentity {
   partyName: string
   /** Role inside their own company (REQ-117, SQL 1204): Admin, Operations, Accounts, Gate moves, Viewer; Booker is the old Operations. */
   portalRole: string
+  /** The company this login belongs to (tenants.portal_code: rks, kinetic, fedrex); null when it cannot be read. */
+  company: string | null
 }
+
+/** The statement of account on the older portal page: a customer's, and never at RKS (owner, 26 Dec 2026), whatever address the page is opened on. */
+export const offersStatement = (who: Pick<PortalIdentity, 'kind' | 'company'> | null): boolean => who?.kind === 'customer' && !!who.company && who.company !== 'rks'
 
 /** SQL 2820 fences `parties` from portal logins, so the embedded party name comes back empty; portal_profile() has it. */
 async function profileName(): Promise<string | null> {
@@ -35,7 +40,7 @@ async function profileName(): Promise<string | null> {
 export async function loadPortalIdentity(): Promise<PortalIdentity | null> {
   const { data, error } = await supabase
     .from('portal_accounts')
-    .select('kind, party_id, agent_id, portal_role, parties(legal_name, display_name), agents(name)')
+    .select('kind, party_id, agent_id, portal_role, parties(legal_name, display_name), agents(name), tenants(portal_code)')
     .maybeSingle()
   if (error || !data) return null
   // A portal login speaks for a PARTY (customer) or an AGENT -- v2 moved
@@ -52,6 +57,8 @@ export async function loadPortalIdentity(): Promise<PortalIdentity | null> {
     partyName: agent?.name || party?.display_name || party?.legal_name || (await profileName()) || 'your account',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     portalRole: (data as any).portal_role ?? 'Admin',
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    company: (data as any).tenants?.portal_code ?? null,
   }
 }
 

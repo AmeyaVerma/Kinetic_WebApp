@@ -1,3 +1,4 @@
+import { RowOpen } from '../ui/RowOpen'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Download, Monitor } from 'lucide-react'
@@ -195,7 +196,7 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' | 'both' }) {
             <tbody>
               {rows.map((r, ri) => (
                 <tr key={`${r.id}-${ri}`} onClick={() => navigate(`/freight/${r.id}`)} className="cursor-pointer hover:bg-hov">
-                  <td className="sticky left-0 z-10 border-b border-line bg-card px-2 py-1.5 font-mono text-muted">{ri + 1}</td>
+                  <td className="sticky left-0 z-10 border-b border-line bg-card px-2 py-1.5 font-mono text-muted"><RowOpen onOpen={() => navigate(`/freight/${r.id}`)} label={`Open line ${ri + 1}`}>{ri + 1}</RowOpen></td>
                   {shownCols.map((c, i) => (
                     <td key={c.key} className={`whitespace-nowrap border-b border-line px-2 py-1.5 ${c.kind === 'num' ? 'text-right font-mono' : ''} ${i === 0 ? 'sticky left-[44px] z-10 bg-card font-semibold text-ink' : ''}`}>{cellText(c, r) || <span className="text-muted">·</span>}</td>
                   ))}

@@ -1,5 +1,6 @@
 import { useDataStore } from './useDataStore'
 import { loadSlice, markKnown, syncSlice, type SliceSpec } from './snapshotSync'
+import { wholeEmployee } from '../lib/hr'
 import type { Employee, LeaveRequest, MnrJob, PayrollRun } from '../lib/types'
 
 /**
@@ -28,7 +29,7 @@ const employees: SliceSpec<Employee> = {
     const { salaryMonthlyInr, ...rest } = e
     return { id: e.id, code: e.code, name: e.name, email: e.email, status: e.status, data: rest, updated_at: new Date().toISOString() }
   },
-  fromRow: (r) => ({ ...(r.data as Employee), salaryMonthlyInr: 0 }),
+  fromRow: (r) => wholeEmployee(r.data as Partial<Employee>),
   same: (a, b) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { salaryMonthlyInr: _a, ...ra } = a

@@ -1,11 +1,12 @@
 /**
- * The morning summary of RKS (M1, SQL 3440 and 3441). The database makes it Monday to Saturday just before 8:00 AM, for one reader; the same person
+ * The morning summary of RKS (M1, SQL 3440 and 3441) and of Kinetic (3629), one per company. The database makes it Monday to Saturday just before 8:00 AM, for one reader; the same person
  * and the same tables as the weekly check. For everyone else every read comes back empty and Refresh is refused by the database.
  */
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { supabase } from './supabaseClient'
 import { istDay } from './dates'
+import { useAuthStore } from '../store/useAuthStore'
 
 export const MORNING_PATH = '/morning'
 
@@ -72,7 +73,7 @@ export function notToday(forDay: string, now = new Date()): string {
 const REPORT = 'id, for_day, made_at, checked_at, opened_at, status, health'
 const ROW = 'id, state, rule, dept, who, sort, item_key, ref, what, note, tag, tone, is_today, link, first_seen, done_at, done_before'
 /** Facts the weekly check states too share its key, so the "This is fine" list is read by these names. */
-const MINE = /^(m_|free_days:|arrival_dates:|bank_not_tied:|tax_invoice_due:|proforma_not_sent:|sales_invoice:)/
+export const MINE = /^(mk?_|kl_(free_days|ask|no_invoice|detention|soa):|free_days:|arrival_dates:|bank_not_tied:|tax_invoice_due:|proforma_not_sent:|sales_invoice:)/
 
 interface MorningState { report: MorningReport | null; rows: MorningRow[]; status: 'idle' | 'ready' | 'error'; load: () => Promise<void>; opened: () => void }
 /** One copy for the to-do button and the page, so both change together. */
@@ -95,17 +96,20 @@ export const useMorning = create<MorningState>((set, get) => ({
   },
 }))
 
+let shownFor: string | null = null
 /** Reads the summary, and again whenever the person comes back to the app: a phone keeps yesterday's page open overnight. */
 export function useMorningFresh(on: boolean): void {
   const load = useMorning((s) => s.load)
+  const company = useAuthStore((s) => s.activeCompanyId)
   useEffect(() => {
     if (!on) return
+    if (shownFor !== company) { shownFor = company; useMorning.setState({ report: null, rows: [], status: 'idle' }) } // never one company's summary under the other's name
     void load()
     const again = () => { if (document.visibilityState === 'visible') void load() }
     const t = window.setInterval(again, 300000)
     document.addEventListener('visibilitychange', again)
     return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', again) }
-  }, [on, load])
+  }, [on, load, company])
 }
 
 export async function listMorningFine(): Promise<MorningFine[]> {

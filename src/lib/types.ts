@@ -516,6 +516,9 @@ export interface Booking {
   emptyContainerYardDestination?: string
   freeDaysOrigin: number
   freeDaysDest: number
+  /** Kinetic NVOCC: the three free days by container type (SQL 3571, lib/klFreeDays); null on bookings made before, which hold the two numbers above. */
+  freeDays?: import('./klFreeDays').FreeByType | null
+  freeDaysCheckedAt?: string | null
   transitTime: number
   vesselId: string | null
   vesselName: string
@@ -905,6 +908,7 @@ export type ApprovalEntityType =
   | 'detention_waiver_early'
   | 'dnd_waiver'
   | 'do_release'
+  | 'bl_draft_to_real'
   | 'hazardous_cargo'
   | 'sanctions_check'
   | 'oog_cargo'

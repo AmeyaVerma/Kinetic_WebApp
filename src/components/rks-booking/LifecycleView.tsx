@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
-import { CalendarDays, Check } from 'lucide-react'
+import { CalendarDays, Check, Minus } from 'lucide-react'
+import { focusNextStep, focusStepAgain } from '../../lib/nextStep'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
@@ -9,7 +10,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
-import { stepProgress } from '../../lib/stepProgress'
+import { closeAsTick, stepProgress } from '../../lib/stepProgress'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
 import { oddTickDate } from '../../lib/docFiling'
@@ -34,6 +35,7 @@ import { askText } from '../ui/askText'
 import { motionOn, replay } from '../../lib/motionKit'
 import { useChangeClass } from '../ui/motionKit'
 import { markClosedHere, playDoReleased } from '../../lib/scenes'
+import { AgentCollectedFreight } from '../kinetic/AgentCollectedFreight'
 
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
@@ -74,6 +76,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
   const rksOnlyCo = useCompanyKind() === 'rks'
+  const kineticCo = useCompanyKind() === 'kinetic'
   const canUntick = access.can('rb.lifecycle.untick.use')
   // container dates: who may set them is in lib/containerRights (the step itself still ticks by itself once every container has its date)
   const me = useCurrentUser(), rights = useContainerRights()
@@ -165,7 +168,11 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
     window.setTimeout(() => document.getElementById(`lc-phase-${openPhase}`)?.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 80)
   }, [openPhase, ready, onPhaseOpened])
 
-  const live = useMemo(() => new Map(ticks.filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t])), [ticks, type])
+  const live = useMemo(() => {
+    const m = new Map(ticks.filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t]))
+    closeAsTick(ownSteps(steps, type), m, f.closedAt, (s, on) => ({ id: '', step_id: s.id, step_name: s.name, direction: type ?? '', done_on: on, note: null, ticked_by_name: f.closedBy ?? null, ticked_at: f.closedAt ?? '', skipped: false, skip_reason: null, unticked_at: null, unticked_by_name: null, untick_reason: null }))
+    return m
+  }, [ticks, type, steps, f.closedAt, f.closedBy])
   // own list: this direction only, no stuffing or SI on an import; a switched-off step this booking already ticked stays visible
   const rows = useMemo(() => ownSteps(steps, type).filter((s) => s.active !== false || live.has(s.id)), [steps, type, live])
   const counted = rows.filter((s) => s.active !== false)
@@ -186,7 +193,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   }
   const tick = async (s: BkStep, on: string, note: string | null) => {
     setBusy(true); setMsg(null); setRefused(null)
-    const refuse = (text: string) => { setMsg({ text, bad: true }); setRefused({ id: s.id, text }) }
+    const refuse = (text: string) => { setMsg({ text, bad: true }); setRefused({ id: s.id, text }); focusStepAgain(`lc-step-${s.id}`) }
     // 2160 (Ameya 20 Dec, "DO payment check"): on RKS the DO goes to the CHA only once the booking is paid. Staff are stopped with the
     // invoice numbers still open; an Admin can release anyway with a reason (kept in the tick's note). The database checks it again.
     if (s.code === 'imp_do_release_cha') {
@@ -226,6 +233,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
     setForm(null)
     if (motionOn()) setJustDone(s.id)
     await after()
+    focusNextStep(`lc-step-${s.id}`)
     if (motionOn()) replay(document.getElementById(`lc-step-${s.id}`), 'm-done-flash', 1300)
     if (!s.is_closing) {
       useUndo.getState().offer(`${cleanStepName(s.name)} done.`, async () => {
@@ -301,7 +309,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
       <BkCard
         title={`${type} lifecycle`}
         tag={<span className="bk-caption bk-mono">{stepCountText(count.done, count.total, count.optional)}</span>}
-        action={canTick && next && f.workflowStatus !== 'Cancelled' && ((nextIsClose || MONEY_STEPS.has(next.code ?? '')) && !admin
+        action={canTick && next && !f.closedAt && f.workflowStatus !== 'Cancelled' && ((nextIsClose || MONEY_STEPS.has(next.code ?? '')) && !admin
           ? <span className="bk-caption">Next is {cleanStepName(next.name)}: Admin only</span>
           : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} aria-expanded={confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
               <Check size={14} aria-hidden="true" /> Mark next step done
@@ -382,12 +390,12 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                 return [(
                   <li key={s.id} id={`lc-step-${s.id}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                     <div className="flex flex-wrap items-center gap-3">
-                      {t ? (canUntick && (!money || admin)
-                        ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" /></button>
-                        : <span className="bk-step-done"><Check size={12} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" /></span>)
+                      {t ? (canUntick && t.id && (!money || admin)
+                        ? <button type="button" className={`bk-step-done ${t.skipped ? 'bk-step-skip' : ''}`} disabled={busy} title={t.skipped ? 'Marked N/A. Press to untick this step' : 'Press to untick this step'} aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}>{t.skipped ? <Minus size={13} strokeWidth={3} aria-hidden="true" /> : <Check size={13} strokeWidth={3} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" />}</button>
+                        : <span className={`bk-step-done ${t.skipped ? 'bk-step-skip' : ''}`} title={t.skipped ? 'Marked N/A' : undefined}>{t.skipped ? <Minus size={13} strokeWidth={3} aria-hidden="true" /> : <Check size={13} strokeWidth={3} className={justDone === s.id ? 'm-tick' : undefined} aria-hidden="true" />}</span>)
                         : canPress
                           ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy || closeBlocked}
-                              title={closeBlocked ? closeTitle : `Tick ${name} as done`} aria-label={`Tick ${name} as done`} onClick={() => void done(s)} />
+                              title={closeBlocked ? closeTitle : `Tick ${name} as done`} aria-label={`Tick ${name} as done`} onClick={() => void done(s)}><Check size={13} strokeWidth={3} className="bk-step-ghost" aria-hidden="true" /></button>
                           : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
                       <div className="min-w-0 flex-1">
                         <p className={`text-[13px] ${t ? 'font-medium' : 'bk-text-2'}`}>
@@ -400,6 +408,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                         <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin}
                           doReceived={rksOnlyCo ? ticks.find((x) => !x.unticked_at && !x.skipped && x.step_id === rows.find((r) => r.code === 'imp_do_received')?.id)?.done_on ?? null : undefined} />
                         {refused?.id === s.id && !t && <p role="alert" className="bk-danger mt-1 text-[12px] font-medium" data-testid="step-refused">{refused.text}</p>}
+                        {kineticCo && s.code === 'imp_do_release_cha' && !t && f.dbId && f.hblFreightTerms === 'Prepaid' && <AgentCollectedFreight ffId={f.dbId} bookingRef={f.ref} />}
                         {ROLL_STEPS.has(s.code ?? '') && <RollMarkers rows={rolls} />}
                         {ROLL_STEPS.has(s.code ?? '') && canRoll && f.dbId && !rollOpen && (
                           <button type="button" className="bk-link mt-1 text-[12px] font-semibold" disabled={busy} data-testid="rollover-open"

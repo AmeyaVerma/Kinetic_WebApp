@@ -91,7 +91,7 @@ export interface EditorLine {
   /** RKS: the discount is a percentage (0 to 100, two decimals); the amount is worked out from it. */
   discountPct?: number
   gstRate: number
-  source: 'booking' | 'rate_card' | 'typed'
+  source: 'booking' | 'rate_card' | 'typed' | 'local'
   validTo: string | null
 }
 
@@ -104,7 +104,8 @@ export interface CalcLine {
   total: number
 }
 
-export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+/** To paise, half away from zero as the database does: 2343.825 is 2343.83, though the computer holds it a hair lower. */
+export const r2 = (n: number) => { const c = Number((Math.abs(n) * 100).toPrecision(14)); return (n < 0 ? -1 : 1) * Math.round(c) / 100 || 0 }
 
 /** RKS (C8): every line has its own currency and its own rate (INR per unit; INR lines 1). The invoice currency (INR or USD) is what the total is stated in.
  *  A USD invoice works the USD figure of an INR line out with the rate of its first USD line, so it needs one. 0 = no such line yet. */
@@ -150,7 +151,9 @@ export function inrStatement(lines: EditorLine[], invoiceCurrency: string, type:
   const ex = invoiceCurrency === 'INR' ? 1 : rate
   let taxable = 0, igst = 0, cgst = 0, sgst = 0
   for (const l of lines) {
-    const t = rks ? lineTaxableInr(l) : r2(calcLine(l, invoiceCurrency, type).taxable * ex)
+    // a discount typed as an amount is in the invoice's currency: the same part of the rupees comes off
+    const off = rks && l.discountPct === undefined && l.discount ? calcLine(l, invoiceCurrency, type, { rate }) : null
+    const t = off ? r2(off.amount > 0 ? (lineInr(l) * off.taxable) / off.amount : 0) : rks ? lineTaxableInr(l) : r2(calcLine(l, invoiceCurrency, type).taxable * ex)
     const g = type === 'ZERO_RATED_LUT' ? 0 : l.gstRate
     taxable += t
     if (type === 'IGST') igst += r2((t * g) / 100)
@@ -235,3 +238,7 @@ function amountInWordsRaw(amount: number, cur = 'INR'): string {
   if (frac > 0) s += ` and ${below1000(frac)} ${minor}`
   return `${s} Only`
 }
+
+/** A credit or debit note carries a reason (and is worth nothing without one) on every booking whose notes go by the RKS rule: RKS, and Kinetic's freight and NVOCC with the switch notes_like_rks. */
+export const noteNeedsReason = (docType: string, o: { rksRules: boolean; klNvocc: boolean; notesFree: boolean }): boolean =>
+  (docType === 'credit_note' || docType === 'debit_note') && (o.rksRules || (o.klNvocc && o.notesFree))

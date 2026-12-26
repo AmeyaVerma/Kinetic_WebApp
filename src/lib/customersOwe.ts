@@ -2,12 +2,15 @@ import { supabase } from './supabaseClient'
 import { OWED_WORD, type OwedPart } from './companyReport'
 
 /**
- * What customers owe RKS (F62, SQL 3360: rks_customers_owe). One figure for Home, Invoicing, Finance and the Company report:
+ * What customers owe (F62, SQL 3360 and 3645: rks_customers_owe; RKS, and Kinetic by the switch owed_one_figure). One figure for Home, Invoicing, Finance and the Company report:
  * tax invoices and unpaid proformas (the tax invoice is made only once a proforma is paid), plus older invoices that stand only in Zoho.
  * What Kinetic and Fedrex owe is given apart and is never in the total. Someone without the Receivables page gets no Zoho part.
  */
-export interface OwedLine { id: string; src: 'erp' | 'zoho'; part: OwedPart; no: string; kind: string; party_id: string | null; party: string; date: string | null; due: string | null; currency: string; balance: number; inr: number; ff: string | null; ref: string | null; days: number }
-export interface CustomersOwe { inr: number; n: number; customers: number; late_inr: number; late_n: number; parts: Partial<Record<OwedPart, { n: number; inr: number }>>; rows?: OwedLine[] }
+export interface OwedLine { id: string; src: 'erp' | 'zoho'; part: OwedPart; no: string; kind: string; party_id: string | null; party: string; date: string | null; due: string | null; currency: string; balance: number; inr: number; ff: string | null; ref: string | null; days: number; /** Kinetic: the NVOCC booking (SQL 3645) */ nv?: string | null }
+export interface AgentOwes { id: string; ref: string; agent: string | null; month: string; currency: string; balance: number; inr: number }
+export interface CustomersOwe { inr: number; n: number; customers: number; late_inr: number; late_n: number; parts: Partial<Record<OwedPart, { n: number; inr: number }>>; rows?: OwedLine[]
+  /** Kinetic only: the parts in their own currency, freight and NVOCC, and (Admins) what agents owe on their statements. Agents are never in the total. */
+  by_currency?: Record<string, number>; nvocc?: { n: number; inr: number }; freight?: { n: number; inr: number }; agents?: { n: number; inr: number; rows: AgentOwes[] } }
 
 /** null when it could not be read or this person may not see it. */
 export async function customersOwe(rows = false): Promise<CustomersOwe | null> {

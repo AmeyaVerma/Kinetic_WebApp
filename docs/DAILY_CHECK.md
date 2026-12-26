@@ -23,6 +23,7 @@ It does not learn new wording rules or accept differences by itself: that is wha
 ## Faults learned
 | Date | Fault | Cause | Fix | Lesson |
 |---|---|---|---|---|
+| 25 Dec | Two BL checker runs failed, and two other jobs waited almost 2 minutes, during the release at 3:34 PM IST | The release changed tables while the every-20-seconds jobs were reading them, and they locked each other | None needed: the next runs were fine | Before a release changes tables, pause the frequent jobs and switch them on again after |
 | 24 Dec | FPOD on RKSF2627000033 was "other than the Port of Discharge." | The small print of the MBL heading was read as the port; staff cleared it and the checker filled it again | Reader (`junk`), and `_bl_heading` in the database (3030) | A value staff clear after a fill is a sign of a wrong read: check these first |
 | 24 Dec | 4,012 of 4,284 booking edits in 3 days changed nothing | The hourly Zoho job rewrote every open invoice; each rewrite recalculated its booking | Saves that change nothing no longer count (3020) | A job writes only what changed |
 | 24 Dec | A deleted invoice was refused every hour | The Zoho job did not skip deleted invoices | 3020 | Jobs skip deleted rows |

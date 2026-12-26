@@ -21,7 +21,7 @@ export const LOSS_REASONS: { key: LossReason; label: string }[] = [
 export const lossLabel = (k: string | null | undefined) => LOSS_REASONS.find((r) => r.key === k)?.label ?? ''
 
 /** rate: what we quoted for one container of this type (audit F192); empty on enquiries made with one rate for all. */
-export interface EnquiryBoxes { type: string; n: number; rate?: number | null }
+export interface EnquiryBoxes { type: string; n: number; rate?: number | null; /** Kinetic: free days at destination agreed for this type */ free?: number | null }
 
 export interface Enquiry {
   id: string
@@ -61,7 +61,7 @@ export interface Enquiry {
 const COLS = 'id, enquiry_no, enquiry_date, direction, customer_party_id, customer_name, shipper_party_id, shipper_name, containers, pol_id, pol, pod_id, pod, fpod_id, fpod, agent_id, agent_name, quoted_rate, quoted_currency, status, loss_reason, wanted_rate, loss_note, comments, booking_id, decided_at, decided_by_name, created_at, created_by_name, next_call_on, valid_till'
 
 const tidyBoxes = (v: unknown): EnquiryBoxes[] =>
-  Array.isArray(v) ? v.map((x) => ({ type: String((x as EnquiryBoxes)?.type ?? '').trim(), n: Math.max(0, Math.floor(Number((x as EnquiryBoxes)?.n) || 0)), ...((x as EnquiryBoxes)?.rate == null ? {} : { rate: Number((x as EnquiryBoxes).rate) }) })).filter((x) => x.n > 0) : []
+  Array.isArray(v) ? v.map((x) => ({ type: String((x as EnquiryBoxes)?.type ?? '').trim(), n: Math.max(0, Math.floor(Number((x as EnquiryBoxes)?.n) || 0)), ...((x as EnquiryBoxes)?.rate == null ? {} : { rate: Number((x as EnquiryBoxes).rate) }), ...((x as EnquiryBoxes)?.free == null ? {} : { free: Number((x as EnquiryBoxes).free) }) })).filter((x) => x.n > 0) : []
 
 /** Every enquiry of the active company, newest first (paged, 1000 a request). Optionally one customer's only. */
 export async function loadEnquiries(opts: { partyId?: string } = {}): Promise<Enquiry[]> {
@@ -123,7 +123,7 @@ export function bookingDraftFrom(e: Enquiry): Record<string, unknown> {
   // audit F192: the quoted rate lands in Sell. A booking's rates are in USD, so a quote in another currency stays a note and is not turned into a number
   const quoted = ratesOf(e), usd = (e.quoted_currency || 'USD') === 'USD'
   const rates = usd ? quoted.map((r) => ({ type: r.type, sell: String(r.rate), buy: '', paid: '', rebate: '', incentive: '' })) : []
-  const note = [`From enquiry ${e.enquiry_no}.`, e.shipper_name ? `Shipper: ${e.shipper_name}.` : '', !usd && quoted.length ? `Quoted in ${e.quoted_currency}, see the enquiry.` : '', e.comments ?? ''].filter(Boolean).join(' ')
+  const note = [`From enquiry ${e.enquiry_no}.`, e.shipper_name ? `Shipper: ${e.shipper_name}.` : '', !usd && quoted.length ? `Quoted in ${e.quoted_currency}, see the enquiry.` : '', e.containers.some((c) => c.free != null) ? `Free days at destination: ${e.containers.filter((c) => c.free != null).map((c) => `${c.type} ${c.free}`).join(', ')}.` : '', e.comments ?? ''].filter(Boolean).join(' ')
   return {
     bookingType: e.direction, mode: 'Sea FCL', customer: pick(e.customer_party_id, e.customer_name), agent: pick(e.agent_id, e.agent_name),
     loading: pick(e.pol_id, e.pol), destination: pick(e.pod_id, e.pod), fpod: pick(e.fpod_id, e.fpod),

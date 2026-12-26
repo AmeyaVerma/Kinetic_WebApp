@@ -5,7 +5,7 @@
  * grouped rows keep their level. Uses JSZip (already in the app); nothing is sent anywhere.
  */
 export interface BookRow { cells: string[]; level: number }
-export interface BookSheet { name: string; columns: string[]; rows: BookRow[] }
+export interface BookSheet { name: string; columns: string[]; rows: BookRow[]; /** hidden in Excel */ hidden?: boolean }
 
 const NS_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 const NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -92,11 +92,12 @@ export async function readWorkbook(file: Blob): Promise<BookSheet[]> {
 
   const out: BookSheet[] = []
   for (const sh of kids(wb, 'sheet')) {
+    const hide = /hidden/i.test(sh.getAttribute('state') ?? '') ? { hidden: true } : {}
     const name = sh.getAttribute('name') ?? `Sheet${out.length + 1}`
     const rid = sh.getAttributeNS(NS_REL, 'id') ?? sh.getAttribute('r:id') ?? ''
     const path = rels.get(rid)
     const xml = path ? await read(path) : null
-    if (!xml) { out.push({ name, columns: [], rows: [] }); continue }
+    if (!xml) { out.push({ name, columns: [], rows: [], ...hide }); continue }
     const doc = parseXml(xml)
     const grid: { r: number; level: number; cells: string[] }[] = []
     let nextRow = 1
@@ -136,13 +137,13 @@ export async function readWorkbook(file: Blob): Promise<BookSheet[]> {
     }
     const blank = (cells: string[]) => cells.every((x) => x.trim() === '')
     const head = full.findIndex((x) => !blank(x.cells))
-    if (head < 0) { out.push({ name, columns: [], rows: [] }); continue }
+    if (head < 0) { out.push({ name, columns: [], rows: [], ...hide }); continue }
     let body = full.slice(head + 1)
     while (body.length && blank(body[body.length - 1].cells)) body = body.slice(0, -1)
     const width = Math.max(full[head].cells.length, ...body.map((b) => b.cells.length), 1)
     const columns = Array.from({ length: width }, (_, j) => (full[head].cells[j] ?? '').trim() || `Column ${j + 1}`)
     const rows = body.map((b) => ({ level: b.level, cells: Array.from({ length: width }, (_, j) => b.cells[j] ?? '') }))
-    out.push({ name, columns, rows })
+    out.push({ name, columns, rows, ...hide })
   }
   return out
 }

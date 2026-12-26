@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Booking } from '../../lib/types'
+import { askWhy, hidingOn, RemovedFold } from '../../lib/removed'
+import { takeOffCharge } from './klTakeOffCharge'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { toastError } from '../ui/Toast'
@@ -26,6 +28,7 @@ const usdEq = (n: number, cur: string) => (cur === 'INR' ? n / 84 : n)
  */
 export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill?: (p: Prefill) => void }) {
   const { seesProfit: admin, seesAmounts } = useKlMoney()
+  const fetchCharges = useDataStore((s) => s.fetchCharges)
   const [busy, setBusy] = useState(false)
   const [data, setData] = useState<{ lines: KlCostLine[]; fromTable: boolean; error: string | null } | null>(null)
   const [tick, setTick] = useState(0)
@@ -42,27 +45,27 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
   const [amt, setAmt] = useState(0)
   const [cur, setCur] = useState<'USD' | 'INR'>('USD')
   const [side, setSide] = useState<'sell' | 'buy'>('sell')
-  const [picked, setPicked] = useState<string[]>([])
+  const [picked, setPicked] = useState<string[]>([]), [msg, setMsg] = useState('')
 
   // Saved straight to the database and read back: the store may not hold this booking's charges, and then Remove did nothing.
   const add = async () => {
     if (!item || !amt || !booking.dbId || busy) return
     setBusy(true)
-    const { data: made, error } = await supabase.from('booking_charges').insert({ booking_id: booking.dbId, charge_code_id: item.id, item_id: item.id, charge_name: item.name, type: side, amount: amt, currency: cur, vendor_id: null }).select('id').single()
+    const { error } = await supabase.from('booking_charges').insert({ booking_id: booking.dbId, charge_code_id: item.id, item_id: item.id, charge_name: item.name, type: side, amount: amt, currency: cur, vendor_id: null })
     setBusy(false)
     if (error) { toastError(`The charge was not saved. ${error.message}`); return }
-    // Overview, Invoicing and the Profit report read the shared list
-    const line = { id: made.id as string, dbId: made.id as string, bookingId: booking.id, chargeCodeId: item.id, chargeName: item.name, type: side, amount: amt, currency: cur, vendorId: null }
-    useDataStore.setState((s) => ({ charges: [...s.charges, line] }))
-    setItem(null); setAmt(0); setAdding(false); reload()
+    setItem(null); setAmt(0); setAdding(false); setMsg(''); reload(); void fetchCharges()
   }
-  const remove = async (id: string) => {
+  // Where removed lines are kept (SQL 3692) it is taken out with a reason, elsewhere deleted; both ways a line that is still there is said.
+  const remove = async (l: { id: string; name: string }) => {
     if (busy) return
-    setBusy(true)
-    const { data: gone, error } = await supabase.from('booking_charges').delete().eq('id', id).select('id')
+    const why = hidingOn() ? await askWhy(l.name) : undefined
+    if (why === null) return
+    setBusy(true); setMsg('')
+    const bad = await takeOffCharge(l.id, why)
     setBusy(false)
-    if (error || !gone?.length) { toastError(`The charge was not removed. ${error?.message ?? 'Reload and try again.'}`); return }
-    useDataStore.setState((s) => ({ charges: s.charges.filter((c) => c.id !== id && c.dbId !== id) }))
+    if (bad) setMsg(`The charge was not removed. ${bad}`)
+    else void fetchCharges()
     reload()
   }
 
@@ -134,13 +137,15 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
                   {admin && <td className="py-2 pr-3 text-text-2">{l.type === 'buy' ? 'Buy' : 'Sell'}</td>}
                   <td className="py-2 pr-3 text-right text-text">{l.amount.toLocaleString('en-IN')}</td>
                   <td className="py-2 pr-3 text-text-2">{l.currency}</td>
-                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" disabled={busy} onClick={() => void remove(l.id)}><Trash2 size={14} /></button>}</td>}
+                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" disabled={busy} onClick={() => void remove(l)}><Trash2 size={14} /></button>}</td>}
                 </tr>
               ))}
               {!lines.length && <tr><td colSpan={6} className="py-6 text-center text-text-muted">No charges on this booking yet.</td></tr>}
             </tbody>
           </table>
         </div>
+        {msg && <p className="mt-2 text-[13px] text-er" role="alert">{msg}</p>}
+        {admin && <RemovedFold kinds={['charge']} parent={booking.dbId} version={data} onBack={reload} />}
         {onPrefill && lines.some((l) => l.type === 'sell') && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={!picked.length} onClick={() => {

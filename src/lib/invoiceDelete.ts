@@ -2,7 +2,8 @@ import { money } from './invoiceCalc.ts'
 
 /** SQL 1940: what rks_invoice_delete_preview() returns, and the line that says what happens to the payments. */
 export type DeleteReceipt = { id: string; received_on: string; amount: number; tds: number; currency: string; mode: string; reference: string | null; from_advance: boolean }
-export type DeletePreview = { number: string; doc_kind: string | null; party: string | null; has_party: boolean; currency: string; total: number; blocked: string | null; receipts: DeleteReceipt[] }
+export type DeletePreview = { number: string; doc_kind: string | null; party: string | null; has_party: boolean; currency: string; total: number; blocked: string | null; receipts: DeleteReceipt[]
+  /** SQL 3667, a Tax Invoice: the Admin ticks that it was not sent; and a refusal that a Credit Note answers */ ask_not_sent?: boolean; credit_note?: boolean }
 
 export const cur = (c: string) => (c === 'INR' ? '₹' : `${c} `)
 

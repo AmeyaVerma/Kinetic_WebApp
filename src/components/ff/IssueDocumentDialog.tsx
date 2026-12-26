@@ -1,3 +1,4 @@
+import { useFeature } from '../../lib/features'
 import { MTick } from '../ui/motionKit'
 import { fmtDateTime } from '../../lib/dates'
 import { logExport } from '../../lib/exportLog'
@@ -6,6 +7,8 @@ import { createPortal } from 'react-dom'
 import { Copy, Download, Plus, Save, Trash2, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
+import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
+import { newKeys } from '../../lib/tabArrows'
 import {
   buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, discardDraft, issueDocument, lastIssuedBody, loadCompany, loadDraft, numberState, certFreight, refreshFc, renderPdf, saveDraft, totalsOf, revisionLabel,
   type NumberState,
@@ -51,6 +54,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const [otherCur, setOtherCur] = useState<string | null>(null) // F59: the sell is in a currency a certificate cannot carry
   const blobRef = useRef<Blob | null>(null)
   const rks = useCompanyKind() === 'rks'
+  const certRule = useFeature('freight_certificate') // SQL 3674: RKS, and Kinetic freight
   const isGen = kind !== 'CAN' && kind !== 'FREIGHT_CERT'
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [building, setBuilding] = useState(false)
@@ -138,7 +142,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   if (kind === 'FREIGHT_CERT' && fc) {
     if (!fc.bl_no.trim()) missing.push('Bill of lading no.')
     if (fc.containers.length === 0) missing.push('At least one container')
-    if (fc.freight.length === 0 || otherCur) missing.push(rks ? 'The sell rate in USD (an Admin enters it on the booking)' : 'An ocean freight line (add it in Rates)')
+    if (fc.freight.length === 0 || otherCur) missing.push(certRule ? 'The sell rate in USD (an Admin enters it on the booking)' : 'An ocean freight line (add it in Rates)')
     if (!fc.terms) missing.push('Freight terms (Prepaid or Collect)')
   }
 
@@ -186,13 +190,23 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   }
 
   const title = DOC_TITLE[kind]
+  // A13: the keyboard goes into the window, stays in it, and goes back to the button that opened it (Fedrex as it was).
+  // Escape closes it only while nothing has been typed, so no work is lost by one key.
+  const box = useRef<HTMLDivElement>(null), typed = useRef(false), keys = newKeys()
+  useDialogKeys(box, keys, 'window')
+  useEffect(() => {
+    if (!keys) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !typed.current && isTopDialog(box.current)) { e.preventDefault(); onClose() } }
+    document.addEventListener('keydown', k)
+    return () => document.removeEventListener('keydown', k)
+  }, [keys, onClose])
   const setC = (k: keyof CanBody) => (v: string) => setCan((c) => (c ? { ...c, [k]: v } : c))
   const setF = (k: keyof FcBody) => (v: string) => setFc((c) => (c ? { ...c, [k]: v } : c))
 
   // on the page itself, not inside the card it was opened from: a glass card would keep the form within its own edges
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-3 max-sm:p-0">
-      <div className="flex w-full max-w-[1400px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      <div ref={box} {...(keys ? { role: 'dialog', 'aria-modal': true, 'aria-label': ns?.existing ? `Re-issue ${title}` : `Generate ${title}`, tabIndex: -1, style: { outline: 'none' } } : {})} onInput={() => { typed.current = true }} className="flex w-full max-w-[1400px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div>
             <h3 className="text-base font-semibold">{ns?.existing ? `Re-issue ${title}` : `Generate ${title}`}</h3>
@@ -200,7 +214,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
               {ns ? <>Number <span className="font-mono">{ns.number}</span> · {revisionLabel(ns.revision)}. {ns.existing ? 'A re-issue keeps the number; the old version stays viewable, marked SUPERSEDED.' : 'The number is taken only when you press Issue.'}</> : 'Loading…'}
             </p>
           </div>
-          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-surface-2"><X size={16} /></button>
+          <button onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-surface-2"><X size={16} /></button>
         </div>
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="min-h-0 space-y-4 overflow-y-auto border-r border-line p-4">
@@ -278,21 +292,21 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                 </div>
                 <FcContainers rows={fc.containers} onChange={(rows) => setFc({ ...fc, containers: rows })} />
                 <div>
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{rks ? 'Freight (ocean freight only, at the sell rate)' : 'Freight (ocean freight only, from Rates)'}</p>
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{certRule ? 'Freight (ocean freight only, at the sell rate)' : 'Freight (ocean freight only, from Rates)'}</p>
                   {fc.freight.map((r, i) => (
                     <div key={i} className="mb-2 grid grid-cols-6 gap-1.5">
                       <div className="col-span-3"><Field label="Description" value={r.description} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, description: v } : x)) })} /></div>
                       <div className="col-span-3"><Field label="Basis" value={r.basis} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, basis: v } : x)) })} /></div>
-                      <Field label="Qty" value={r.qty} base={rks ? fb?.freight[i]?.qty : undefined} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, qty: v, amount: (Number(v) * Number(x.rate.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} />
+                      <Field label="Qty" value={r.qty} base={certRule ? fb?.freight[i]?.qty : undefined} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, qty: v, amount: (Number(v) * Number(x.rate.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} />
                       <Field label="Cur." value={r.currency} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, currency: v } : x)) })} />
-                      <div className="col-span-2"><Field label="Rate" value={r.rate} base={rks ? fb?.freight[i]?.rate : undefined} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, rate: v, amount: (Number(x.qty) * Number(v.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} /></div>
+                      <div className="col-span-2"><Field label="Rate" value={r.rate} base={certRule ? fb?.freight[i]?.rate : undefined} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, rate: v, amount: (Number(x.qty) * Number(v.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} /></div>
                       <div className="col-span-2"><Field label="Amount" value={r.amount} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, amount: v } : x)) })} /></div>
                     </div>
                   ))}
                   {fc.freight.some((r) => /container/i.test(r.basis)) && fc.freight.filter((r) => /container/i.test(r.basis)).reduce((a, r) => a + Number(r.qty), 0) !== fc.containers.length && (
                     <p className="text-[11px] text-accent-orange">Check the quantity: the freight line says {fc.freight.map((r) => r.qty).join(' + ')} but {fc.containers.length} container{fc.containers.length === 1 ? ' is' : 's are'} listed above.</p>
                   )}
-                  {(fc.freight.length === 0 || otherCur) && <p className="text-[11px] text-accent-coral">{rks ? (otherCur ? `A sell rate of this booking is in ${otherCur}. A freight certificate is always in USD, so an Admin has to enter it in USD.` : 'The sell rate is not entered on this booking yet. Ask an Admin to enter it, then open this form again.') : "No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form."}</p>}
+                  {(fc.freight.length === 0 || otherCur) && <p className="text-[11px] text-accent-coral">{certRule ? (otherCur ? `A sell rate of this booking is in ${otherCur}. A freight certificate is always in USD, so an Admin has to enter it in USD.` : 'The sell rate is not entered on this booking yet. Ask an Admin to enter it, then open this form again.') : "No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form."}</p>}
                 </div>
               </>
             )}

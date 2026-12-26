@@ -1,6 +1,8 @@
 import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from './KlState'
 import { klRpc } from './klRelease'
+import { cleanCharges, type ChargeRow, type Dir } from './klAgreementRules'
+import type { KlSoaSheet, OurRow } from './klSoa'
 
 /**
  * P8 data for K16 Agency agreements, K17 Agent settlement and the Kinetic columns of K18 Agents (file 1009).
@@ -15,20 +17,21 @@ export type KlRole = 'nvocc' | 'forwarding' | 'both'
 export const ROLE_LABEL: Record<KlRole, string> = { nvocc: 'NVOCC agent', forwarding: 'Forwarding agent', both: 'Both' }
 
 export interface AgreementCharge {
-  chargeName: string; rate20: number | null; rate40: number | null; rateText: string | null; currency: string
-  collectedBy: 'agent' | 'kinetic'; kineticSharePct: number
+  direction: Dir; chargeName: string; rate20: number | null; rate40: number | null; rateBl: number | null; rateText: string | null; currency: string
+  collectedBy: 'agent' | 'kinetic'; us: number; agent: number; port: number
 }
+export interface SignedFile { path: string; name: string; at: string; by: string | null }
 export interface Agreement {
   id: string; ref: string; agentId: string; agentName: string; port: string; status: AgreementStatus; storedStatus: 'draft' | 'active' | 'terminated'
   validFrom: string; validTo: string | null; currency: string
   commissionBasis: CommissionBasis | null; commissionValue: number | null; commissionScope: CommissionScope
   ownHandlingPerBox: number | null; dndKineticSharePct: number | null; freeDaysDry: number | null; freeDaysSpecial: number | null
-  paymentTermsDays: number | null; signedCopyName: string | null; note: string | null; endedNote: string | null; replacesId: string | null
+  paymentTermsDays: number | null; signedFiles: SignedFile[]; note: string | null; endedNote: string | null; replacesId: string | null; updatedAt: string
   charges: AgreementCharge[]
 }
 export interface AgentLite { id: string; name: string; code: string | null; ports: string[]; country: string | null }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 export function daysLeft(a: Agreement): number | null {
   if (!a.validTo) return null
   return Math.round((Date.parse(a.validTo) - Date.parse(today())) / 86400000)
@@ -38,9 +41,9 @@ type AgrRow = {
   id: string; ref: string; agent_id: string; port: string; status: 'draft' | 'active' | 'terminated'; valid_from: string; valid_to: string | null
   currency: string; commission_basis: CommissionBasis | null; commission_value: number | null; commission_scope: CommissionScope
   own_handling_per_box: number | null; dnd_kinetic_share_pct: number | null; free_days_dry: number | null; free_days_special: number | null
-  payment_terms_days: number | null; signed_copy_name: string | null; note: string | null; ended_note: string | null; replaces_id: string | null
-  kl_agency_agreement_charges: { sort: number; charge_name: string; rate_20: number | null; rate_40: number | null; rate_text: string | null
-    currency: string; collected_by: 'agent' | 'kinetic'; kinetic_share_pct: number }[] | null
+  payment_terms_days: number | null; signed_files: SignedFile[] | null; note: string | null; ended_note: string | null; replaces_id: string | null; updated_at: string
+  kl_agency_agreement_charges: { sort: number; direction: Dir; charge_name: string; rate_20: number | null; rate_40: number | null; rate_bl: number | null; rate_text: string | null
+    currency: string; collected_by: 'agent' | 'kinetic'; kinetic_share_pct: number; agent_share_pct: number; port_share_pct: number }[] | null
 }
 
 export async function loadAgents(): Promise<AgentLite[]> {
@@ -51,7 +54,7 @@ export async function loadAgents(): Promise<AgentLite[]> {
 
 export async function loadAgreements(agents: AgentLite[]): Promise<{ rows: Agreement[]; missing: boolean; error: string | null }> {
   const { data, error } = await supabase.from('kl_agency_agreements')
-    .select('id, ref, agent_id, port, status, valid_from, valid_to, currency, commission_basis, commission_value, commission_scope, own_handling_per_box, dnd_kinetic_share_pct, free_days_dry, free_days_special, payment_terms_days, signed_copy_name, note, ended_note, replaces_id, kl_agency_agreement_charges(sort, charge_name, rate_20, rate_40, rate_text, currency, collected_by, kinetic_share_pct)')
+    .select('id, ref, agent_id, port, status, valid_from, valid_to, currency, commission_basis, commission_value, commission_scope, own_handling_per_box, dnd_kinetic_share_pct, free_days_dry, free_days_special, payment_terms_days, signed_files, note, ended_note, replaces_id, updated_at, kl_agency_agreement_charges(sort, direction, charge_name, rate_20, rate_40, rate_bl, rate_text, currency, collected_by, kinetic_share_pct, agent_share_pct, port_share_pct)')
     .order('valid_from', { ascending: false }).limit(2000)
   if (error) return { rows: [], missing: isMissing(error), error: error.message }
   const names = new Map(agents.map((a) => [a.id, a.name]))
@@ -64,99 +67,93 @@ export async function loadAgreements(agents: AgentLite[]): Promise<{ rows: Agree
     ownHandlingPerBox: r.own_handling_per_box == null ? null : Number(r.own_handling_per_box),
     dndKineticSharePct: r.dnd_kinetic_share_pct == null ? null : Number(r.dnd_kinetic_share_pct),
     freeDaysDry: r.free_days_dry, freeDaysSpecial: r.free_days_special, paymentTermsDays: r.payment_terms_days,
-    signedCopyName: r.signed_copy_name, note: r.note, endedNote: r.ended_note, replacesId: r.replaces_id,
+    signedFiles: r.signed_files ?? [], note: r.note, endedNote: r.ended_note, replacesId: r.replaces_id, updatedAt: r.updated_at,
     charges: [...(r.kl_agency_agreement_charges ?? [])].sort((a, b) => a.sort - b.sort).map((c) => ({
-      chargeName: c.charge_name, rate20: c.rate_20 == null ? null : Number(c.rate_20), rate40: c.rate_40 == null ? null : Number(c.rate_40),
-      rateText: c.rate_text, currency: c.currency, collectedBy: c.collected_by, kineticSharePct: Number(c.kinetic_share_pct),
+      direction: c.direction, chargeName: c.charge_name, rate20: c.rate_20 == null ? null : Number(c.rate_20), rate40: c.rate_40 == null ? null : Number(c.rate_40), rateBl: c.rate_bl == null ? null : Number(c.rate_bl),
+      rateText: c.rate_text, currency: c.currency, collectedBy: c.collected_by, us: Number(c.kinetic_share_pct), agent: Number(c.agent_share_pct), port: Number(c.port_share_pct),
     })),
   }))
   return { rows, missing: false, error: null }
 }
 
 export interface AgreementDraft {
-  id?: string; agentId: string; port: string; validFrom: string; validTo: string; currency: string
+  id?: string; /** when the draft was last saved, as this person saw it: a later save by somebody else is not overwritten */ seen?: string; agentId: string; port: string; validFrom: string; validTo: string; currency: string
   commissionBasis: CommissionBasis | ''; commissionValue: string; commissionScope: CommissionScope
   ownHandlingPerBox: string; dndKineticSharePct: string; freeDaysDry: string; freeDaysSpecial: string; paymentTermsDays: string
-  signedCopyName: string; note: string
-  charges: { chargeName: string; rate20: string; rate40: string; rateText: string; currency: string; collectedBy: 'agent' | 'kinetic'; kineticSharePct: string }[]
+  note: string; charges: ChargeRow[]
 }
 export const draftFrom = (a?: Agreement): AgreementDraft => ({
-  id: a?.id, agentId: a?.agentId ?? '', port: a?.port ?? '', validFrom: a?.validFrom ?? today(), validTo: a?.validTo ?? '', currency: a?.currency ?? 'USD',
+  id: a?.id, seen: a?.updatedAt, agentId: a?.agentId ?? '', port: a?.port ?? '', validFrom: a?.validFrom ?? today(), validTo: a?.validTo ?? '', currency: a?.currency ?? 'USD',
   commissionBasis: a?.commissionBasis ?? '', commissionValue: a?.commissionValue?.toString() ?? '', commissionScope: a?.commissionScope ?? 'canvassed_only',
   ownHandlingPerBox: a?.ownHandlingPerBox?.toString() ?? '', dndKineticSharePct: a?.dndKineticSharePct?.toString() ?? '',
   freeDaysDry: a?.freeDaysDry?.toString() ?? '', freeDaysSpecial: a?.freeDaysSpecial?.toString() ?? '', paymentTermsDays: a?.paymentTermsDays?.toString() ?? '',
-  signedCopyName: a?.signedCopyName ?? '', note: a?.note ?? '',
-  charges: (a?.charges ?? []).map((c) => ({ chargeName: c.chargeName, rate20: c.rate20?.toString() ?? '', rate40: c.rate40?.toString() ?? '', rateText: c.rateText ?? '',
-    currency: c.currency, collectedBy: c.collectedBy, kineticSharePct: c.kineticSharePct.toString() })),
+  note: a?.note ?? '', charges: (a?.charges ?? []).map(chargeRow),
 })
+export const chargeRow = (c: AgreementCharge): ChargeRow => ({ direction: c.direction, chargeName: c.chargeName, rate20: c.rate20?.toString() ?? '', rate40: c.rate40?.toString() ?? '', rateBl: c.rateBl?.toString() ?? '', rateText: c.rateText ?? '',
+  currency: c.currency, collectedBy: c.collectedBy, us: String(c.us), agent: String(c.agent), port: String(c.port) })
 
 export async function saveAgreement(d: AgreementDraft) {
   return klRpc('kl_agreement_save', { p: {
-    id: d.id ?? '', agent_id: d.agentId, port: d.port, valid_from: d.validFrom, valid_to: d.validTo, currency: d.currency,
+    id: d.id ?? '', ...(d.id ? { seen: d.seen ?? '' } : {}), agent_id: d.agentId, port: d.port, valid_from: d.validFrom, valid_to: d.validTo, currency: d.currency,
     commission_basis: d.commissionBasis, commission_value: d.commissionBasis ? d.commissionValue : '', commission_scope: d.commissionScope,
     own_handling_per_box: d.ownHandlingPerBox, dnd_kinetic_share_pct: d.dndKineticSharePct, free_days_dry: d.freeDaysDry,
-    free_days_special: d.freeDaysSpecial, payment_terms_days: d.paymentTermsDays, signed_copy_name: d.signedCopyName, note: d.note,
-    charges: d.charges.map((c) => ({ charge_name: c.chargeName, rate_20: c.rate20, rate_40: c.rate40, rate_text: c.rateText, currency: c.currency,
-      collected_by: c.collectedBy, kinetic_share_pct: c.kineticSharePct })),
+    free_days_special: d.freeDaysSpecial, payment_terms_days: d.paymentTermsDays, note: d.note, charges: cleanCharges(d.charges),
   } })
+}
+
+const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
+/** The signed agreement goes to the Admin-only folder; an older file stays in the list. Returns what went wrong, or null. */
+export async function attachSigned(agreementId: string, tenant: string, file: File): Promise<string | null> {
+  if (!FILE_TYPES.includes(file.type)) return 'Only a PDF, JPG or PNG can be uploaded.'
+  if (file.size > 15 * 1024 * 1024) return 'A file can be at most 15 MB.'
+  const path = `${tenant}/soa/agreements/${agreementId}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '-')}`
+  const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
+  if (up.error) return `The file could not be uploaded: ${up.error.message}`
+  return (await klRpc('kl_agreement_attach', { p_id: agreementId, p_path: path, p_name: file.name })).error
+}
+export async function openStored(path: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from('ff-doc-files').createSignedUrl(path, 120)
+  if (data) { window.open(data.signedUrl, '_blank'); return null }
+  return error?.message ?? 'The file could not be opened.'
+}
+/** Ports as the bookings write them, so an agreement finds its bookings. */
+export async function loadPorts(): Promise<string[]> {
+  const { data } = await supabase.from('bookings').select('pol, pod').eq('module', 'nvocc').order('created_at', { ascending: false }).limit(2000)
+  const out = new Map<string, string>()
+  for (const b of (data as { pol: string | null; pod: string | null }[] | null) ?? []) for (const p of [b.pol, b.pod]) if (p?.trim()) out.set(p.trim().toLowerCase(), p.trim())
+  return [...out.values()].sort()
 }
 
 // ---- K17 settlement ----------------------------------------------------------------------------------------------------
 export type SettlementStatus = 'draft' | 'sent' | 'finalised' | 'settled'
 export interface SettlementRow {
   id: string; agentId: string; agentName: string; month: string; ref: string; currency: string; status: SettlementStatus
-  kineticDue: number; agentDue: number; net: number; lines: number; flagged: number; disputed: number; paidAmount: number | null
+  kineticDue: number; agentDue: number; net: number; lines: number; flagged: number; disputed: number; open: number; bookings: number
 }
 export async function loadSettlements(): Promise<{ rows: SettlementRow[]; missing: boolean; error: string | null }> {
   const r = await klRpc('kl_settlement_list', {})
   if (r.error) return { rows: [], missing: r.missing, error: r.error }
-  type Row = { id: string; agent_id: string; agent_name: string; month: string; ref: string; currency: string; status: SettlementStatus; kinetic_due: number; agent_due: number; net: number; lines: number; flagged: number; disputed: number; paid_amount: number | null }
+  type Row = { id: string; agent_id: string; agent_name: string; month: string; ref: string; currency: string; status: SettlementStatus; kinetic_due: number; agent_due: number; net: number; lines: number; flagged: number; disputed: number; open: number; bookings: number }
   return { rows: ((r.data as Row[]) ?? []).map((x) => ({ id: x.id, agentId: x.agent_id, agentName: x.agent_name, month: x.month, ref: x.ref, currency: x.currency, status: x.status,
     kineticDue: Number(x.kinetic_due), agentDue: Number(x.agent_due), net: Number(x.net), lines: x.lines, flagged: x.flagged, disputed: x.disputed,
-    paidAmount: x.paid_amount == null ? null : Number(x.paid_amount) })), missing: false, error: null }
+    open: Number(x.open), bookings: x.bookings })), missing: false, error: null }
 }
 
-export type LineKind = 'commission' | 'freight_collect' | 'local_charge' | 'handling' | 'dnd_share' | 'manual'
-export interface SettlementLine {
-  id: string; bookingId: string | null; bookingRef: string | null; kind: LineKind; side: 'Export' | 'Import'; what: string
-  agentCollected: number | null; kineticDue: number | null; agentDue: number | null; flagged: boolean; removed: boolean
-  agentSays: 'pending' | 'agreed' | 'disputed'; disputeNote: string | null; disputeAt: string | null; adminReply: string | null; repliedAt: string | null
+/** The whole statement in one read (SQL 3541). */
+export async function loadSoaSheet(id: string): Promise<{ s: KlSoaSheet | null; missing: boolean; error: string | null }> {
+  const r = await klRpc('kl_settlement_sheet', { p_settlement: id })
+  return { s: r.error ? null : (r.data as KlSoaSheet), missing: r.missing, error: r.error }
 }
-export interface SettlementDetail {
-  id: string; agentId: string; month: string; ref: string; currency: string; status: SettlementStatus
-  sentAt: string | null; finalisedAt: string | null; settledAt: string | null; paidAmount: number | null; paidOn: string | null; paidRef: string | null
-  lines: SettlementLine[]
+/** Our copy only (SQL 3652): what each booking on the statement earned. The database gives it to Admins alone. null when it could not be read. */
+export async function loadOurCopy(id: string): Promise<OurRow[] | null> {
+  const r = await klRpc('kl_settlement_our_copy', { p_settlement: id })
+  return r.error ? null : ((r.data as OurRow[] | null) ?? [])
 }
-export async function loadSettlement(id: string): Promise<{ s: SettlementDetail | null; missing: boolean; error: string | null }> {
-  const { data, error } = await supabase.from('kl_settlements')
-    .select('id, agent_id, month, ref, currency, status, sent_at, finalised_at, settled_at, paid_amount, paid_on, paid_ref').eq('id', id).maybeSingle()
-  if (error) return { s: null, missing: isMissing(error), error: error.message }
-  if (!data) return { s: null, missing: false, error: null }
-  const l = await supabase.from('kl_settlement_lines')
-    .select('id, booking_id, kind, side, what, agent_collected, kinetic_due, agent_due, flagged_no_rate, removed, agent_says, dispute_note, dispute_at, admin_reply, replied_at, created_at')
-    .eq('settlement_id', id).order('created_at').limit(2000)
-  type L = { id: string; booking_id: string | null; kind: LineKind; side: 'Export' | 'Import'; what: string; agent_collected: number | null; kinetic_due: number | null; agent_due: number | null; flagged_no_rate: boolean; removed: boolean; agent_says: 'pending' | 'agreed' | 'disputed'; dispute_note: string | null; dispute_at: string | null; admin_reply: string | null; replied_at: string | null }
-  const ls = (l.data as L[] | null) ?? []
-  const ids = [...new Set(ls.map((x) => x.booking_id).filter(Boolean))] as string[]
-  const refs = new Map<string, string>()
-  if (ids.length) {
-    const { data: bs } = await supabase.from('bookings').select('id, booking_ref').in('id', ids)
-    for (const b of (bs as { id: string; booking_ref: string }[] | null) ?? []) refs.set(b.id, b.booking_ref)
-  }
-  const num = (v: number | null) => v == null ? null : Number(v)
-  const d = data as { id: string; agent_id: string; month: string; ref: string; currency: string; status: SettlementStatus; sent_at: string | null; finalised_at: string | null; settled_at: string | null; paid_amount: number | null; paid_on: string | null; paid_ref: string | null }
-  return { s: { id: d.id, agentId: d.agent_id, month: d.month, ref: d.ref, currency: d.currency, status: d.status, sentAt: d.sent_at, finalisedAt: d.finalised_at,
-    settledAt: d.settled_at, paidAmount: num(d.paid_amount), paidOn: d.paid_on, paidRef: d.paid_ref,
-    lines: ls.map((x) => ({ id: x.id, bookingId: x.booking_id, bookingRef: x.booking_id ? refs.get(x.booking_id) ?? null : null, kind: x.kind, side: x.side, what: x.what,
-      agentCollected: num(x.agent_collected), kineticDue: num(x.kinetic_due), agentDue: num(x.agent_due), flagged: x.flagged_no_rate, removed: x.removed,
-      agentSays: x.agent_says, disputeNote: x.dispute_note, disputeAt: x.dispute_at, adminReply: x.admin_reply, repliedAt: x.replied_at })) }, missing: false, error: null }
-}
-
-export function totals(lines: SettlementLine[]) {
-  const live = lines.filter((l) => !l.removed)
-  const kineticDue = live.reduce((s, l) => s + (l.kineticDue ?? 0), 0)
-  const agentDue = live.reduce((s, l) => s + (l.agentDue ?? 0), 0)
-  return { kineticDue, agentDue, net: kineticDue - agentDue, flagged: live.filter((l) => l.flagged).length, disputed: live.filter((l) => l.agentSays === 'disputed').length, lines: live.length }
+export interface Unsettled { agent_id: string; agent_name: string; settlement_id: string | null; ref: string | null; month: string; state: 'draft' | 'sent' | 'finalised' | 'not started' | 'no agreement'; currency: string | null; open: number | null }
+/** Agents whose last month (or an earlier one) is not settled. Empty for anyone who is not an Admin. */
+export async function loadUnsettled(agentId?: string): Promise<Unsettled[]> {
+  const r = await klRpc('kl_agents_unsettled', { p_agent: agentId ?? null })
+  return r.error ? [] : (r.data as Unsettled[] | null) ?? []
 }
 
 // ---- K18 agents overview ----------------------------------------------------------------------------------------------

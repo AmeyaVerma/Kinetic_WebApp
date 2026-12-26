@@ -9,6 +9,7 @@ import type { EmptyDepotRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 import { BackLink } from '../../components/ui/BackLink'
+import { rowKeys } from '../../lib/tabArrows'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToEmptyDepot(row: any): EmptyDepotRecord {
@@ -79,7 +80,7 @@ export function EmptyDepotsMasterPage() {
               {filtered.map((d) => (
                 <tr
                   key={d.id}
-                  onClick={() => navigate(`/master/containers/empty-depots/${d.id}`)}
+                  onClick={() => navigate(`/master/containers/empty-depots/${d.id}`)} {...rowKeys(() => navigate(`/master/containers/empty-depots/${d.id}`))}
                   className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60"
                 >
                   <td className="px-5 py-3 text-xs font-medium text-link">

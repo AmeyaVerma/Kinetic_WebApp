@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { privacyLink } from '../../lib/privacyPage'
 import { PORTAL_SITES } from '../../lib/portalHost'
 import type { CompanyKind } from '../../lib/company'
 import { roleCan, roleLabel, roleOptions } from '../../lib/portalRoles'
@@ -28,6 +29,7 @@ const day = (iso: string | null) => {
 
 export function ProfilePage({ company, tenantId, savedParties = false }: { company: CompanyKind; tenantId: string | null; savedParties?: boolean }) {
   const site = PORTAL_SITES[company]
+  const privacy = privacyLink(company)
   const short = company === 'rks' ? 'RKS' : company === 'kinetic' ? 'Kinetic' : site.name
   const [p, setP] = useState<PortalProfile | null>(null)
   const [problem, setProblem] = useState('')
@@ -48,6 +50,7 @@ export function ProfilePage({ company, tenantId, savedParties = false }: { compa
         <PeopleCard p={p} short={short} colour={site.colour} onChanged={reload} />
         <EmailCard short={short} colour={site.colour} />
       </div>
+      {privacy && <p className="mt-4 text-[13px]"><a href={privacy} target="_blank" rel="noopener" className="font-semibold hover:underline" style={{ color: site.colour }}>Privacy: how {short} keeps your details</a></p>}
     </>
   )
 }

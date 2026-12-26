@@ -11,7 +11,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { SimpleViewSwitch } from './SimpleViewSwitch'
 import { ApproversCard } from './ApproversCard'
-import { RKS_ACCESS_SETS, RKS_ACCESS_SET_NAMES, setDifference, type RksAccessSet } from '../../lib/rksAccessSets'
+import { accessSetsOf, setDifference } from '../../lib/rksAccessSets'
 import { KL_PRESETS, KL_PRESET_NAMES, type KlPreset } from '../../lib/klDomain'
 
 /**
@@ -102,14 +102,14 @@ export function linesByPage(rows: TickRow[], q: string): [string, Line[]][] {
 
 export function RksPermissions({ view = 'ticks' }: { view?: 'ticks' | 'overview' } = {}) {
   const { people, err } = usePermPeople()
-  const rksCo = useCompanyKind() === 'rks'
+  const coKind = useCompanyKind()
   const [q, setQ] = useState('')
   const [pick, setPick] = useState<string | null>(null)
   const list = useMemo(() => (people ?? []).filter((p) => !q.trim() || `${p.name} ${p.email} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())), [people, q])
   if (!people) return <Loading />
   const person = people.find((p) => p.user_id === pick) ?? null
   return (<>
-    {rksCo && view === 'ticks' && <div className="mb-4"><ApproversCard /></div>}
+    {coKind !== 'fedrex' && view === 'ticks' && <div className="mb-4"><ApproversCard /></div>}
     <div className="grid gap-4 lg:grid-cols-[280px_1fr]" data-testid="rks-permissions">
       <Card className="h-fit overflow-hidden">
         <div className="border-b border-line p-3">
@@ -156,7 +156,8 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
   const kineticCo = useCompanyKind() === 'kinetic'
   const rksCo = useCompanyKind() === 'rks'
   const [preset, setPreset] = useState<KlPreset | ''>('')
-  const [rksSet, setRksSet] = useState<RksAccessSet | ''>('')
+  const [rksSet, setRksSet] = useState('')
+  const sets = accessSetsOf(useCompanyKind())
 
   const loadLog = useCallback(async () => {
     const { data } = await supabase.rpc('access_changes', { p_user: person.user_id, p_limit: 100 })
@@ -241,12 +242,12 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
   /** F188: a job's ready-made set. Apply adds what is missing; Reset makes the access exactly the set. The database does it in one go. */
   const applySet = async (exact: boolean) => {
     if (!rksSet) return
-    const { add, remove } = setDifference(rksSet, (rows ?? []).filter((r) => r.granted).map((r) => r.key), tags.adminOnly)
+    const { add, remove } = setDifference(sets[rksSet].keys, (rows ?? []).filter((r) => r.granted).map((r) => r.key), tags.adminOnly)
     if (!add.length && !(exact && remove.length)) { setMsg({ ok: true, text: exact ? `${person.name} already has exactly the ${rksSet} set.` : `${person.name} already has everything in the ${rksSet} set.` }); return }
     const t = (n: number) => `${n} ${n === 1 ? 'tick' : 'ticks'}`
     if (!window.confirm(exact ? `Reset ${person.name} to the ${rksSet} set? ${t(add.length)} added and ${t(remove.length)} taken away.` : `Add the ${rksSet} set to ${person.name}? ${t(add.length)} added. What they already have stays.`)) return
     setBusy(true); setMsg(null)
-    const { data, error } = await supabase.rpc('rks_access_set_apply', { p_user: person.user_id, p_keys: RKS_ACCESS_SETS[rksSet].keys, p_exact: exact })
+    const { data, error } = await supabase.rpc('rks_access_set_apply', { p_user: person.user_id, p_keys: sets[rksSet].keys, p_exact: exact })
     const d = data as { added: number; removed: number } | null
     if (!error) { forgetAccessCache(); setRksSet('') }
     setMsg(error ? { ok: false, text: `Nothing was changed. ${error.message}` } : { ok: true, text: `${rksSet} set: ${t(d?.added ?? 0)} added${exact ? `, ${d?.removed ?? 0} taken away` : ''} for ${person.name}.` })
@@ -285,15 +286,15 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
             {colleagues.filter((c) => c.user_id !== person.user_id && !isAdminRole(c.role)).map((c) => <option key={c.user_id} value={c.user_id}>{c.name}</option>)}
           </select>
           <Button size="sm" variant="secondary" disabled={!copyFrom || busy} onClick={() => void copy()}>Copy</Button>
-          {rksCo && (
+          {Object.keys(sets).length > 0 && (
             <span className="order-last flex basis-full flex-wrap items-center gap-2" data-testid="access-sets">
-              <select className="rounded-input border border-line bg-surface px-2 py-1.5 text-sm" value={rksSet} onChange={(e) => setRksSet(e.target.value as RksAccessSet | '')} aria-label="Ready-made access set">
+              <select className="rounded-input border border-line bg-surface px-2 py-1.5 text-sm" value={rksSet} onChange={(e) => setRksSet(e.target.value)} aria-label="Ready-made access set">
                 <option value="">Ready-made set…</option>
-                {RKS_ACCESS_SET_NAMES.map((p) => <option key={p} value={p}>{p}</option>)}
+                {Object.keys(sets).map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
               <Button size="sm" variant="secondary" disabled={!rksSet || busy} title="Adds what is missing; what they have stays" onClick={() => void applySet(false)}>Apply</Button>
               <Button size="sm" variant="ghost" disabled={!rksSet || busy} title="Makes their access exactly this set" onClick={() => void applySet(true)}>Reset to it</Button>
-              {rksSet && <span className="w-full text-xs text-muted">{RKS_ACCESS_SETS[rksSet].about}</span>}
+              {rksSet && <span className="w-full text-xs text-muted">{sets[rksSet].about}</span>}
             </span>
           )}
           {kineticCo && (

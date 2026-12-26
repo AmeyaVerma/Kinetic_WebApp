@@ -8,6 +8,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { Card } from '../ops/ui'
 import { arrivalWords, isoDay, todayIso } from '../ops/format'
 import { FREIGHT_LEAD_DAYS, FREIGHT_STEP_CODES, freightNotRaised, lateWords, type FreightDueRow, type FreightShip } from '../../lib/freightDue'
+import { billsFreight } from '../../lib/billType'
 import { NoEtaNote } from '../ops/NoEtaNote'
 
 /**
@@ -55,7 +56,13 @@ export async function loadFreightDue(): Promise<FreightDue | null> {
     if (tk.error) return null
     for (const t of (tk.data as { ff_shipment_id: string }[] | null) ?? []) raised.add(t.ff_shipment_id)
   }
-  return freightNotRaised(all, raised, today)
+  const out = freightNotRaised(all, raised, today), bills = new Map<string, Parameters<typeof billsFreight>[0]>()
+  // said on the line, not decided by it: the invoice is made, only the step is open. Unread, the line stays as it is
+  for (let i = 0; i < out.rows.length; i += 100) {
+    const inv = await supabase.from('invoices').select('ff_shipment_id, bill_type, doc_kind, status, deleted_at, invoice_lines(particulars)').eq('type', 'AR').in('ff_shipment_id', out.rows.slice(i, i + 100).map((r) => r.id))
+    for (const x of (inv.data as (Parameters<typeof billsFreight>[0][number] & { ff_shipment_id: string })[] | null) ?? []) bills.set(x.ff_shipment_id, [...(bills.get(x.ff_shipment_id) ?? []), x])
+  }
+  return { ...out, rows: out.rows.map((r) => ({ ...r, made: billsFreight(bills.get(r.id) ?? []) })) }
 }
 
 /** undefined while loading, null when this person cannot see invoices or the read failed (the card then hides). */

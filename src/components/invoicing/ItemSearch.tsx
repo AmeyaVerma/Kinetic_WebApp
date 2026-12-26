@@ -7,6 +7,7 @@ import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useListKeys } from '../ui/useListKeys'
 
 export interface InvoiceItem {
   id: string
@@ -108,7 +109,7 @@ function AddItemForm({ typed, side, onSaved, onPending, onCancel }: { typed: str
     else setMsg(res.message)
   }
   return (
-    <div className="mt-2 w-full space-y-2 rounded-btn border border-primary/40 bg-surface p-3 shadow-md" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="mt-2 w-full space-y-2 rounded-btn border border-primary/40 bg-surface p-3 shadow-md" onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel() } }}>
       <p className="text-[12px] font-semibold text-heading">Add item to the Invoice Items master</p>
       <label className="block text-[11px] text-muted">Item name *<input autoFocus className={box} value={name} onChange={(e) => setName(e.target.value)} /></label>
       <div className="grid grid-cols-2 gap-2">
@@ -137,12 +138,11 @@ function AddItemForm({ typed, side, onSaved, onPending, onCancel }: { typed: str
 }
 
 /** The "Add “typed” to Master" row under the matches: shown when no item has exactly that name. */
-function AddRow({ typed, rows, onStart }: { typed: string; rows: InvoiceItem[]; onStart: () => void }) {
-  const t = typed.trim()
-  if (t.length < 2 || rows.some((r) => r.name.trim().toLowerCase() === t.toLowerCase())) return null
+const mayAddRow = (typed: string, rows: InvoiceItem[]) => typed.trim().length >= 2 && !rows.some((r) => r.name.trim().toLowerCase() === typed.trim().toLowerCase())
+function AddRow({ typed, marked, onStart, option }: { typed: string; marked: boolean; onStart: () => void; option: ReturnType<ReturnType<typeof useListKeys>['option']> }) {
   return (
-    <button type="button" onMouseDown={(e) => { e.preventDefault(); onStart() }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
-      <Plus size={12} /> Add “{t}” to Master
+    <button type="button" tabIndex={-1} {...option} onMouseDown={(e) => { e.preventDefault(); onStart() }} className={`flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2 ${marked ? 'bg-surface-2' : ''}`}>
+      <Plus size={12} /> Add “{typed.trim()}” to Master
     </button>
   )
 }
@@ -191,11 +191,17 @@ export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = fal
     setAdding(false)
     setQ('')
   }
+  // the keyboard: arrows and Enter in the list (nothing is taken while it still searches); Escape closes it and goes back to the button; Tab goes on to the next field
+  const opener = useRef<HTMLButtonElement>(null), pressed = useRef(''), back = useRef(false)
+  const addAt = canAdd && !busy && mayAddRow(q, rows) ? rows.length : -1
+  const keys = useListKeys({ open: open && !adding, count: busy ? 0 : rows.length + (addAt < 0 ? 0 : 1), again: q, first: q.trim() ? 0 : -1, onPick: (i) => (i === addAt ? setAdding(true) : pick(rows[i])),
+    onClose: () => { if (pressed.current === 'Tab') setTimeout(() => setOpen(false)); else { back.current = true; setOpen(false) } } })
+  useEffect(() => { if (!open && back.current) { back.current = false; opener.current?.focus() } }, [open])
 
   if (!open) {
     return (
       <div>
-        <button type="button" onClick={() => { setOpen(true); setPending('') }} className="text-[13px] font-medium text-primary hover:underline">
+        <button ref={opener} type="button" onClick={() => { setOpen(true); setPending('') }} className="text-[13px] font-medium text-primary hover:underline">
           {label}
         </button>
         {pending && <PendingNote name={pending} />}
@@ -206,9 +212,11 @@ export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = fal
     <div className="relative max-w-md">
       <input
         autoFocus
+        {...keys.input}
+        aria-label="Item name or code"
         value={q}
         onChange={(e) => { setQ(e.target.value); setAdding(false) }}
-        onKeyDown={(e) => e.key === 'Escape' && (adding ? setAdding(false) : setOpen(false))}
+        onKeyDown={(e) => { pressed.current = e.key; if (adding && e.key === 'Escape') { e.preventDefault(); setAdding(false) } else keys.input.onKeyDown(e) }}
         placeholder="Type an item name or code"
         className="w-full rounded-input border border-primary bg-surface px-3 py-2 text-sm text-heading focus:outline-none"
       />
@@ -218,16 +226,19 @@ export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = fal
         <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
           {busy && rows.length === 0 && <p className="px-3 py-2 text-xs text-muted">Searching…</p>}
           {!busy && rows.length === 0 && <p className="px-3 py-2 text-xs text-muted">No item matches.</p>}
-          {rows.map((r) => (
-            <button key={r.id} type="button" onClick={() => pick(r)} className="block w-full px-3 py-2 text-left text-[12px] hover:bg-surface-2">
+          <div {...keys.list} aria-label="Items">
+          {rows.map((r, i) => (
+            <button key={r.id} type="button" tabIndex={-1} {...keys.option(i)} onClick={() => pick(r)} className={`block w-full px-3 py-2 text-left text-[12px] hover:bg-surface-2 ${i === keys.at ? 'bg-surface-2' : ''}`}>
               <span className="font-medium text-heading">{r.name}</span>
               <span className="ml-2 text-muted">{r.item_code} · SAC {r.sac_hsn ?? '—'}{hideGst ? '' : ` · GST ${r.gst_rate}%`}</span>
               {noZoho.has(r.name.trim()) && <span title={NO_ZOHO_WHY} className="ml-2 whitespace-nowrap font-semibold text-wa">{NO_ZOHO}</span>}
             </button>
           ))}
-          {canAdd && !busy && <AddRow typed={q} rows={rows} onStart={() => setAdding(true)} />}
+          {addAt >= 0 && <AddRow typed={q} marked={keys.at === addAt} option={keys.option(addAt)} onStart={() => setAdding(true)} />}
+          </div>
         </div>
       )}
+      <span className="sr-only" role="status">{busy ? '' : keys.said}</span>
     </div>
   )
 }
@@ -268,15 +279,20 @@ export function ItemPickField({ value, onPick, side = 'Sales', placeholder = 'Se
     setOpen(false)
     setPending('')
   }
+  const startAdding = () => { addingRef.current = true; setAdding(true) }
+  const addAt = canAdd && !busy && mayAddRow(q, rows) ? rows.length : -1
+  const keys = useListKeys({ open: open && !adding, count: busy ? 0 : rows.length + (addAt < 0 ? 0 : 1), again: q, first: q.trim() ? 0 : -1, onPick: (i) => (i === addAt ? startAdding() : pick(rows[i])), onOpen: () => setOpen(true), onClose: () => setOpen(false) })
   return (
     <div className="relative">
       <input
+        {...keys.input}
+        aria-label="Item"
         value={open ? q : value}
         placeholder={placeholder}
         onChange={(e) => { setQ(e.target.value); setOpen(true); setAdding(false) }}
         onFocus={() => { if (addingRef.current) return; setQ(''); setOpen(true) }}
         onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
-        onKeyDown={(e) => { if (e.key === 'Escape') { if (addingRef.current) setAdding(false); else setOpen(false) } }} // 51: Esc closes the list
+        onKeyDown={(e) => { if (e.key === 'Escape' && addingRef.current) { e.preventDefault(); addingRef.current = false; setAdding(false) } else keys.input.onKeyDown(e) }} // 51: Esc closes the list
         className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none"
       />
       {pending && !open && <PendingNote name={pending} />}
@@ -293,14 +309,17 @@ export function ItemPickField({ value, onPick, side = 'Sales', placeholder = 'Se
         <div className="absolute z-20 mt-1 max-h-64 w-full min-w-[18rem] overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
           {busy && rows.length === 0 && <p className="px-3 py-2 text-xs text-muted">Searching…</p>}
           {!busy && rows.length === 0 && <p className="px-3 py-2 text-xs text-muted">No item matches.</p>}
-          {rows.map((r) => (
-            <button key={r.id} type="button" onMouseDown={() => pick(r)} className="block w-full px-3 py-2 text-left text-[12px] hover:bg-surface-2">
+          <div {...keys.list} aria-label="Items">
+          {rows.map((r, i) => (
+            <button key={r.id} type="button" tabIndex={-1} {...keys.option(i)} onMouseDown={() => pick(r)} className={`block w-full px-3 py-2 text-left text-[12px] hover:bg-surface-2 ${i === keys.at ? 'bg-surface-2' : ''}`}>
               <span className="font-medium text-heading">{r.name}</span><span className="ml-2 text-muted">{r.item_code}</span>
             </button>
           ))}
-          {canAdd && !busy && <AddRow typed={q} rows={rows} onStart={() => { addingRef.current = true; setAdding(true) }} />}
+          {addAt >= 0 && <AddRow typed={q} marked={keys.at === addAt} option={keys.option(addAt)} onStart={startAdding} />}
+          </div>
         </div>
       )}
+      <span className="sr-only" role="status">{busy ? '' : keys.said}</span>
     </div>
   )
 }

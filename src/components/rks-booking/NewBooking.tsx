@@ -1,5 +1,6 @@
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toNewLine, useStepFocus } from '../ui/useStepFocus'
 import { Link } from 'react-router-dom'
 import { Check, Trash2 } from 'lucide-react'
 import { replay } from '../../lib/motionKit'
@@ -10,6 +11,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import type { FfMode, FfShipment } from '../../lib/types'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
+import { stopAtBadDate } from '../../lib/badDate'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { VoyageModal, VoyageSelect, draftFromBooking, useVesselVoyages, type VoyageRow } from '../masters/VoyagePick'
 import { PartySearchField } from '../nvocc/PartySearchField'
@@ -23,7 +25,7 @@ import { PartyKycBlockLine } from '../kyc/KycBlock'
 import { cutoffToSave } from '../../lib/rksCutoff'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { useSailingDates } from './SailingDates'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
 
@@ -109,6 +111,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const ffShipments = useDataStore((s) => s.ffShipments)
   const [form, setForm] = useState<Form>(empty)
   const [step, setStep] = useState(0)
+  const stepList = useRef<HTMLOListElement>(null)
+  useStepFocus(stepList, step)
   const [draftId, setDraftId] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [saveErr, setSaveErr] = useState('')
@@ -171,7 +175,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const datesChanged = !!form.voyageId && !!(form.datesTyped?.polEtd || form.datesTyped?.podEta)
   // 1510 (change 5): a customer with Partial or No KYC cannot get a new booking while the company's KYC block is on
   const kycGate = usePartyGate(form.customer.id)
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFeature('booking_small') // RKS always, Kinetic by its switch (C10)
 
   // The draft saves itself every few seconds while something changed (never the money: rates are kept out of a draft for staff)
   const saveDraft = useCallback(async () => {
@@ -197,7 +201,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   }, [open, busy, saveDraft])
 
   const dateWrong = sea ? dateProblem({}, { polEtd: form.polEtd, podEta: form.podEta }, todayIst()) : null
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFeature('sailing_dates') // RKS always, Kinetic by its switch (C6)
   const sailing = useSailingDates()
   // what each step still needs
   const need = (s: string): string[] => {
@@ -304,7 +308,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     onCreated(out.id)
   }
 
-  const go = (n: number) => { void saveDraft(); setStep(n) }
+  const go = (n: number) => { if (stopAtBadDate()) return; void saveDraft(); setStep(n) }
 
   return (
     <>
@@ -331,7 +335,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       }
     >
       <div className="bk space-y-4">
-        <ol className="bk-wizard-steps flex flex-wrap gap-4" aria-label="Steps">
+        <ol ref={stepList} className="bk-wizard-steps flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
               <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => need(x).length > 0)} onClick={() => go(i)} aria-current={i === step ? 'step' : undefined}>
@@ -464,7 +468,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                         </div>
                       ))}
                       <div className="flex flex-wrap items-center gap-3">
-                        <button type="button" className="bk-btn bk-btn-secondary bk-btn-sm" onClick={() => set('cons', [...form.cons, { type: '', no: '' }])}>{form.cons.length ? 'Add another type' : 'Add containers'}</button>
+                        <button type="button" className="bk-btn bk-btn-secondary bk-btn-sm" onClick={(e) => { set('cons', [...form.cons, { type: '', no: '' }]); toNewLine(e, 'How many containers of this type') }}>{form.cons.length ? 'Add another type' : 'Add containers'}</button>
                         {form.cons.length > 0 && <span className="bk-caption">{form.cons.length} container{form.cons.length === 1 ? '' : 's'}: {mixSummary(groupInOrder(form.cons.map((c) => c.type)))}</span>}
                       </div>
                     </div>
@@ -543,10 +547,12 @@ function trimForm(f: Form): Form {
 }
 
 function Field({ label, children, pending, error, wide }: { label: string; children: ReactNode; pending?: boolean; error?: string; wide?: boolean }) {
+  // the label names a plain box or list for a screen reader (the pickers and date boxes name themselves), as on the NVOCC form
+  const named = isValidElement<{ 'aria-label'?: string }>(children) && ['input', 'select', 'textarea'].includes(children.type as string) && !children.props['aria-label'] ? cloneElement(children, { 'aria-label': label.replace(/ \*$/, '') }) : children
   return (
     <div className={wide ? 'sm:col-span-2' : ''}>
       <p className="bk-label mb-1 flex items-center gap-1.5">{label}{pending && <Chip kind="customs" title="Added from a booking; usable now, an Admin approves it">Pending</Chip>}</p>
-      {children}
+      {named}
       {error && <p className="bk-danger mt-1 text-[11px]" role="alert">{error}</p>}
     </div>
   )
@@ -610,7 +616,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
 }
 
 function Review({ form, admin }: { form: Form; admin: boolean }) {
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFeature('booking_small') // RKS always, Kinetic by its switch (C10)
   const rows: [string, ReactNode][] = [
     ['Type and mode', `${form.bookingType ?? '—'} · ${form.mode}`],
     ['Customer', form.customer.name],

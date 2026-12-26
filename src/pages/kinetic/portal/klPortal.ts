@@ -1,4 +1,5 @@
 import { klRpc } from '../klRelease'
+import { supabase } from '../../../lib/supabaseClient'
 
 /**
  * Kinetic portals (P01 to P04, SQL 1010). Portal users read and ask only through these functions; nothing here writes a
@@ -34,10 +35,10 @@ export async function call(fn: string, args: Record<string, unknown>): Promise<s
 export type NextStep = 'approve_hbl' | 'pay_for_do' | 'request_do' | null
 export interface CustBooking { booking_id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; etd: string | null; eta: string | null; status: string; boxes: string | null; box_count: number; next_step: NextStep; open_requests: number }
 export interface CustInvoice { invoice_id: string; booking_id: string; booking_ref: string; number: string | null; kind: string | null; invoice_date: string | null; due_date: string | null; total: number | null; currency: string; status: 'Paid' | 'Unpaid' | 'Replaced' | 'Cancelled' }
-export interface BoxClock { container_no: string; size_group: string | null; clock_start: string | null; clock_end: string | null; days_used: number; free_days: number; free_left: number; first_charge_date: string | null; rate_from_first_charge: number | null; currency: string | null }
-export interface BoxWithMe { booking_id: string; booking_ref: string; container_no: string; size_group: string | null; clock_start: string | null; free_left: number; first_charge_date: string | null }
+export interface BoxClock { container_no: string; size_group: string | null; clock_start: string | null; clock_end: string | null; days_used: number; /** null until Kinetic has checked the free days (SQL 3561) */ free_days: number | null; free_left: number | null; first_charge_date: string | null; rate_from_first_charge: number | null; currency: string | null }
+export interface BoxWithMe { booking_id: string; booking_ref: string; container_no: string; size_group: string | null; clock_start: string | null; free_left: number | null; first_charge_date: string | null }
 export interface CustBookingDetail {
-  id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; vessel: string | null; voyage: string | null
+  id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; /** the shipping line, when typed; never the Master BL number */ line?: string | null; vessel: string | null; voyage: string | null
   etd: string | null; eta: string | null; status: string; boxes: string | null; return_depot: string | null
   hbl: { id: string; number: string | null; lifecycle: string | null; status: string; type: string } | null
   do: { number: string; deliver_to: string; valid_till: string; boxes: string[]; issued_at: string } | null
@@ -97,4 +98,18 @@ export const REQUEST_LABEL: Record<string, string> = {
   booking: 'Booking request', si: 'Shipping instructions', vgm: 'VGM', bl_approve: 'HBL approval', bl_change: 'HBL change', hbl_change: 'HBL change',
   waiver: 'Waiver request', do_request: 'DO request', payment_proof: 'Payment proof', gate_event: 'Gate move', survey: 'Survey',
   soa_dispute: 'Statement dispute', soa_confirm: 'Statement confirmed',
+}
+
+// ── Papers ──
+const TYPE_LABEL: Record<string, string> = {
+  HBL_DRAFT: 'House BL draft', BL_DRAFT: 'House BL draft', INVOICE: 'Invoice', PACKING_LIST: 'Packing list',
+  CRO: 'Container release order', HBL: 'House BL', MBL: 'Master BL', MANIFEST: 'Manifest', AN: 'Arrival notice',
+  ARRIVAL_NOTICE: 'Arrival notice', DO: 'Delivery order', EIR: 'EIR', RO: 'Release order',
+}
+/** The name of a paper as people say it: ARRIVAL_NOTICE is an arrival notice. */
+export const docLabel = (t: string) => TYPE_LABEL[t.toUpperCase()] ?? t.replace(/_/g, ' ')
+/** Which of his invoices have a file to open (SQL 3760); null = not known, then every line keeps its button as before. */
+export async function invoicesWithFile(): Promise<Set<string> | null> {
+  const { data, error } = await supabase.rpc('portal_invoices_with_file')
+  return error || !Array.isArray(data) ? null : new Set(data as string[])
 }

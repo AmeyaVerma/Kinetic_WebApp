@@ -21,6 +21,7 @@ import { ROLE_LABELS } from '../lib/rbac'
 import {
   loadPortalIdentity,
   loadPortalData,
+  offersStatement,
   type PortalIdentity,
   type PortalBooking,
   type PortalMilestone,
@@ -56,24 +57,44 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   // P9: a Kinetic portal account gets the Kinetic portal (SQL 1010). Before 1010 is applied, or for RKS and Fedrex
   // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
   const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
+  const [failed, setFailed] = useState(false), [again, setAgain] = useState(0)
   // Pack 2.1: the tab shows the company of the address and its icon ("Kinetic Line · Agent portal").
   useEffect(() => { applyPortalTab(hostCompanyKind(), user.role === 'agent' ? 'agent' : 'customer') }, [user.role])
   useEffect(() => {
     let cancelled = false
     // Portal phase 3: an RKS customer login gets the new RKS portal once SQL 1201 is applied. Before that,
     // rks_portal_home is missing, loadRksHome answers null and the portal below shows exactly as before.
+    // A read that failed is no answer: it says so and asks again, and never opens the older portal below under another company's name.
     void loadPortalMe().then(async (r) => {
+      if (r.error && !/portal users only/i.test(r.error)) throw new Error(r.error)
       const rks = r.me ? null : await loadRksHome()
-      if (!cancelled) setKl({ me: r.me, rks })
-    })
+      if (!cancelled) { setFailed(false); setKl({ me: r.me, rks }) }
+    }).catch(() => { if (!cancelled) setFailed(true) })
     return () => { cancelled = true }
-  }, [])
+  }, [again])
+  if (failed) return <NotOpened onAgain={() => { setFailed(false); setAgain((n) => n + 1) }} />
   if (!kl) return <Loading />
   if (kl.me) return <KlPortal user={user} me={kl.me} />
   // Features 19 Dec, section 4: RKS customer logins work on rks.shippingdesk.in only.
   if (kl.rks && kl.rks.companyCode === 'rks' && !portalHostAllowed('rks', window.location.hostname)) return <WrongAddress company="rks" />
   if (kl.rks) return <RksPortal user={user} home={kl.rks} />
   return <LegacyPortal user={user} />
+}
+
+function NotOpened({ onAgain }: { onAgain: () => void }) {
+  const { signOut } = useAuthStore()
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F3F5F9] px-4">
+      <div role="alert" className="w-full max-w-[420px] rounded-[12px] bg-white p-6 text-center shadow-sm">
+        <h1 className="text-[18px] font-semibold text-[#0F1B2D]">Your portal could not be opened</h1>
+        <p className="mt-2 text-[13px] text-[#475569]">The connection was interrupted. Nothing is lost; please try again.</p>
+        <div className="mt-5 flex flex-col gap-2">
+          <button type="button" onClick={onAgain} className="rounded-[6px] bg-[#0F1B2D] px-4 py-2 text-[13px] font-semibold text-white">Try again</button>
+          <button type="button" onClick={() => void signOut()} className="rounded-[6px] border border-[#E2E8F0] px-4 py-2 text-[13px] text-[#0F1B2D]">Sign out</button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 /** A company's customer login opened on another address: point to the right one, show no data. */
@@ -161,14 +182,14 @@ function LegacyPortal({ user }: { user: AppUser }) {
 
   return (
     <div className="min-h-screen bg-bg">
-      <PortalTermsGate />
+      {identity && <PortalTermsGate company={identity.company === 'rks' || identity.company === 'fedrex' ? identity.company : 'kinetic'} />}
       <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md lg:px-8">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Ship size={19} strokeWidth={2.2} />
           </div>
           <div className="leading-tight">
-            <p className="font-display text-sm font-bold tracking-wide text-heading">KINETIC LINE</p>
+            <p className="font-display text-sm font-bold tracking-wide text-heading">{identity?.company === 'kinetic' ? 'KINETIC LINE' : identity?.company === 'rks' ? 'RKS GLOBAL LOGISTICS' : identity?.company ? identity.company.toUpperCase() : ' '}</p>
             <p className="text-[10px] font-medium tracking-[0.12em] text-muted">
               {ROLE_LABELS[user.role].toUpperCase()} PORTAL
             </p>
@@ -228,7 +249,8 @@ function LegacyPortal({ user }: { user: AppUser }) {
                   { key: 'uploads', label: 'Uploads' },
                   { key: 'messages', label: 'Messages' },
                   ...(identity?.portalRole === 'Admin' ? [{ key: 'users', label: 'Users' }] : []),
-                  ...(identity?.kind === 'customer'
+                  // this older page stands in when the portal's own page cannot be read; RKS customers see no statement (owner, 26 Dec)
+                  ...(offersStatement(identity)
                     ? [{ key: 'soa', label: 'Statement of account', badge: invoices.length }]
                     : []),
                 ]}

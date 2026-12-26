@@ -55,6 +55,9 @@ export interface KlBlCargo {
   middle?: string[]
 }
 
+/** A backside file in the company's own storage, and the sha256 it must have. */
+export interface KlBacksideFile { path: string; sha256: string }
+
 export interface BlSnapshot {
   blNumber: string
   blType: BlType
@@ -99,6 +102,8 @@ export interface BlSnapshot {
   kl?: KlBlCargo
   /** Kinetic only: the shipped on board date, printed where the form says Freight Payable at (Siddharth, 21 Dec). */
   shippedOnBoardDate?: string
+  /** Kinetic only: the backside page chosen in Company settings when this BL was made, by file and fingerprint. Absent = the page that is part of the ERP. */
+  backside?: KlBacksideFile
 
   /** Company block, resolved from company_settings at snapshot time. */
   company: {

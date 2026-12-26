@@ -48,9 +48,9 @@ export interface GateLine { /** its place in the pasted list */ i: number; no: s
 
 /**
  * Read the pasted list against the booking. `fallback` is the date typed above, for a list of numbers alone. `accepted` holds what the person agreed to:
- * a pasted number -> the container it is meant to be, or a container whose date may be replaced.
+ * a pasted number -> the container it is meant to be, or a container whose date may be replaced. `problem` is the date check (Kinetic NVOCC has its own path).
  */
-export function readGateList(text: string, boxes: MnrBox[], cols: DateCol[], c: DateCol, today: string, fallback: string | null, accepted: Record<string, string> = {}): GateLine[] {
+export function readGateList(text: string, boxes: MnrBox[], cols: DateCol[], c: DateCol, today: string, fallback: string | null, accepted: Record<string, string> = {}, problem: typeof dateProblem = dateProblem): GateLine[] {
   const by = new Map(boxes.flatMap((x) => { const n = shownNo(x.container_no); return n ? [[cleanContainerNo(n), x] as const] : [] }))
   const out: GateLine[] = [], used = new Set<string>()
   // every number on the list that is right, so a wrong one is never matched to a container that has its own line
@@ -75,7 +75,7 @@ export function readGateList(text: string, boxes: MnrBox[], cols: DateCol[], c: 
       used.add(to)
       if (printed === '') { line('fix', 'The date cannot be right'); continue }
       if (!date) { line('fix', 'No date on this line. Type one above the list'); continue }
-      const bad = dateProblem(x, cols, c, date, today); if (bad) { line('fix', bad); continue }
+      const bad = problem(x, cols, c, date, today); if (bad) { line('fix', bad); continue }
       const had = at(x, c)
       if (had === date) line('same', 'Already has this date')
       else if (had && !(c.field === LAST_DAY.field) && accepted[`replace:${to}`] === undefined) line('replace', `Has ${dmy(had)} now`)

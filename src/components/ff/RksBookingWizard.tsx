@@ -1,6 +1,7 @@
 import { PodTerminalPicker } from './PodTerminalPicker'
 import { NewBooking } from '../rks-booking/NewBooking'
 import { uploadFiles } from '../../lib/ffDocs'
+import { stopAtBadDate } from '../../lib/badDate'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
@@ -238,6 +239,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   }
 
   const submit = async () => {
+    if (stopAtBadDate()) return
     if (!valid || busy) return
     setError('')
     setBusy(true)
@@ -356,8 +358,8 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           <p className={`text-[11px] ${error ? 'font-medium text-accent-coral' : 'text-muted'}`}>{error || (step === 3 ? (valid ? 'Ready to confirm.' : `Still needed: ${missing.join(', ')}.`) : stepMissing.length ? `Still needed on this step: ${stepMissing.join(', ')}.` : 'Nothing is saved until you confirm, or save a draft.')}</p>
           <div className="flex items-center gap-2">
             {!reuseOf && <Button variant="ghost" onClick={() => void saveDraft()}>Save draft</Button>}
-            {step > 1 && <Button variant="secondary" onClick={() => setStep(step - 1)}>Back</Button>}
-            {step < 3 ? <Button disabled={stepMissing.length > 0} why={`Still needed: ${stepMissing.join(', ')}`} onClick={() => setStep(step + 1)}>Next</Button> : (
+            {step > 1 && <Button variant="secondary" onClick={() => { if (!stopAtBadDate()) setStep(step - 1) }}>Back</Button>}
+            {step < 3 ? <Button disabled={stepMissing.length > 0} why={`Still needed: ${stepMissing.join(', ')}`} onClick={() => { if (!stopAtBadDate()) setStep(step + 1) }}>Next</Button> : (
               <Button disabled={!valid || busy} why={busy ? 'Saving the booking' : `Still needed: ${missing.join(', ')}`} className="disabled:opacity-50" onClick={() => void submit()}>
                 {busy ? (reuseOf ? 'Saving…' : 'Creating…') : reuseOf ? 'Confirm reuse' : 'Confirm booking'}
               </Button>

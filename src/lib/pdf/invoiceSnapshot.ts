@@ -156,7 +156,9 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
   const rows = (ls ?? []) as Record<string, unknown>[]
   const editor: EditorLine[] = rows.map((l) => ({ key: String(l.id), itemId: null, name: String(l.particulars), sac: (l.sac_code as string) ?? null, narration: '', qty: Number(l.qty), uom: String(l.uom ?? ''), currency: String(l.currency), exRate: Number(l.ex_rate), rate: Number(l.rate), discount: Number(l.discount), gstRate: Number(l.gst_rate), source: 'typed', validTo: null }))
   // RKS (C8): each line has its own currency and rate. A line from before C8 (no inr_amount) is read as amount x the invoice rate.
-  const perLine = !!inv.ff_shipment_id || noJob
+  // Kinetic NVOCC in dollars too: the database keeps the rupees of every line, also of an INR line on it
+  const inRupees = rows.length > 0 && rows.every((l) => l.inr_amount != null)
+  const perLine = !!inv.ff_shipment_id || noJob || (inv.currency !== 'INR' && inRupees)
   const fmt2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const inrOf = (l: Record<string, unknown>) => (l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100)
   const exOf = (l: Record<string, unknown>) => (String(l.currency) === 'INR' ? 1 : l.inr_amount == null && String(l.currency) === inv.currency ? Number(inv.fx_rate) || Number(l.ex_rate) : Number(l.ex_rate))
@@ -205,7 +207,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
         tax: Number(l.igst_amount) + Number(l.cgst_amount) + Number(l.sgst_amount), amount: Number(l.line_total),
       }
     }),
-    summary: summaryByRate(editor, inv.currency, taxType),
+    summary: summaryByRate(editor, inv.currency, taxType, inRupees ? { rate: Number(inv.fx_rate) || 0 } : undefined),
     totals: { taxable: Number(inv.subtotal), igst: igstSum, cgst: cgstSum, sgst: sgstSum, roundOff: Number(inv.round_off), grand: Number(inv.grand_total ?? inv.total_inr) },
     words: inv.amount_in_words ?? '',
     rks, hold, issued: !!inv.locked_at && !!inv.made_in_erp && inv.type === 'AR' && !inv.deleted_at,

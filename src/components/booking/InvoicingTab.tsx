@@ -1,8 +1,10 @@
+import { askWhy, hidingOn } from '../../lib/removed'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { InvoiceRecords } from './InvoiceRecords'
+import { PortCostsCard } from '../kinetic/port/PortCostsCard'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { useDataStore } from '../../store/useDataStore'
@@ -85,6 +87,8 @@ export function InvoicingTab({
     return { rate, inrLeft }
   }, [bookingCharges, usdRate])
 
+  // the invoice list and the payments below it show the same invoices: a change in one is read again by the other
+  const [listN, setListN] = useState(0), [paidN, setPaidN] = useState(0)
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
 
   return (
@@ -95,7 +99,10 @@ export function InvoicingTab({
           tick, can upload it; no amounts (the Invoicing panel below carries the full strip for those who see amounts) */}
       {kineticNvocc && booking.dbId && !sees && <KlTdsLetterNoAmounts bookingId={booking.dbId} />}
 
-      {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
+      {booking.dbId && sees && <InvoicingPanel again={listN} onChanged={() => setPaidN((n) => n + 1)} onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
+
+      {/* 26 Dec (D9): our share of the surveyor's port invoices on this booking */}
+      {kineticNvocc && booking.dbId && sees && <PortCostsCard bookingId={booking.dbId} />}
 
       {/* Kinetic P4: detention bills raised on Free days and D&D, waiting to go on a KLINV */}
       {kineticNvocc && booking.dbId && sees && <KlDetentionToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
@@ -103,7 +110,7 @@ export function InvoicingTab({
       {kineticNvocc && booking.dbId && sees && <KlMnrToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
 
       {/* Payment, receipts and the portal, for invoices already created */}
-      {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd />}
+      {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd again={paidN} onChanged={() => setListN((n) => n + 1)} />}
 
       {showSheet && (<>
       {/* KPI row */}
@@ -184,7 +191,7 @@ export function InvoicingTab({
                   <td className="px-3 py-2.5 font-mono text-[13px] text-heading">{c.amount.toLocaleString()}</td>
                   <td className="px-3 py-2.5 font-mono text-xs text-body">{c.currency}</td>
                   <td className="px-4 py-2.5 text-right">
-                    <button onClick={() => removeCharge(c.id)} className="text-muted transition-colors hover:text-accent-coral">
+                    <button type="button" aria-label={`Remove ${c.chargeName}`} onClick={() => void (async () => { const why = hidingOn() ? await askWhy(c.chargeName) : undefined; if (why !== null) { const bad = await removeCharge(c.id, why); if (bad) window.alert(bad) } })()} className="text-muted transition-colors hover:text-accent-coral">
                       <Trash2 size={14} />
                     </button>
                   </td>

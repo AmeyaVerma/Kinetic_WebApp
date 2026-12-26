@@ -2,6 +2,36 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: the big build for RKS and Kinetic
+
+Built by ERP Functionalities (`claude/compassionate-darwin-roc6f3`), finished in Kin/Rks Dev (`claude/merged-release`, commit `94ac91c2`). Fedrex changes only where the note says so.
+
+**Kinetic**
+- BL maker with an Admin's approval, on a screen of its own like Invoice approvals. The approved House BL carries our signature by itself and is given out once it is issued.
+- The customer's SI beside the BL, with the differences listed.
+- Release rules for BL and DO, stages and free days of every container, port invoices, agent agreements, the monthly SOA.
+- One figure of what customers owe, one list of what is still to invoice, profit per booking for Admins, credit and debit notes, payment checks.
+- A gate-in or pick-up date typed on a booking moves the container in Fleet, and correcting or erasing it moves it back.
+- New Home, My work, booking lists, enquiries, Delivery orders, Documents, Customer summary, MD view, weekly check, morning summary.
+
+**RKS and Kinetic**
+- Office expenses, MIS in the Company report, local charges with rate warnings, cash limit, customs hold, salaries by month.
+- Lines are taken off with a reason and can be put back. Vendor bills and payments keep a full history.
+- Dates can be typed without slashes. Lists and pop-ups work by keyboard.
+- RKS: the account statement is hidden from customers until decided.
+
+**Fixed before release**
+- A person who works in two companies could not upload a file in the company that is not their first one.
+- "No number yet" in place of an empty number on the RKS portal.
+
+**Security**
+- Several doors that stood open to a signed-in person or an outside login are closed (3735, 3752, 3760, 3761).
+- A BL is signed with the signature of its own company only.
+
+**Live steps:** functions sign-document and bl-auto-check; SQL 3500 to 3764 in the order of `docs/release/2026-12-27-sql-order.txt` (lines 0 to 137); function portal-download; website; the eight switch files last.
+
+**Roll back:** website first, back to commit `c6d2fb81`. Then the undo files, newest first: 3764 down to 3500 (3637, 3659, 3693, 3699, 3710, 3721, 3749 and 3758 before the others). Then the three functions from `c6d2fb81`, keeping their JWT settings (bl-auto-check off, the others on). See `docs/release/claude-compassionate-darwin-roc6f3.md`, Undo.
+
 ## 26 Dec 2026: health check fixes
 
 Built by Code health and Security (`claude/security-health-checkup`, commit `2b1d73a0`). For RKS, Kinetic and Fedrex.

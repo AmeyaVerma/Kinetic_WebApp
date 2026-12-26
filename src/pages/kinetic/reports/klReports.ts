@@ -141,14 +141,17 @@ export interface EarnRow { month: string; label: string; boxes: number; currency
 /**
  * Earnings per box per month (Admin only): each month's sell and profit for NVOCC bookings sailing that month (kl_home_money,
  * each currency on its own) divided by the boxes on those bookings. A month with no boxes shows no per-box figure.
+ * Since SQL 3641 the profit leaves out bookings with something missing and says how many containers it is made on: then those count, not all.
  */
+export const COUNTED_BOXES = 'Containers in the profit'
 export function earningsPerBox(money: { month: string; currency: string | null; line: string; amount: number | null }[], boxesByMonth: Map<string, number>): EarnRow[] {
   const m = new Map<string, EarnRow>()
+  const counted = new Map(money.filter((r) => r.line === COUNTED_BOXES).map((r) => [r.month, Number(r.amount ?? 0)]))
   for (const r of money) {
     if (r.line !== 'Sell' && r.line !== 'Profit') continue
     const cur = (r.currency ?? '').toUpperCase() || '—'
     const k = `${r.month}|${cur}`
-    const boxes = boxesByMonth.get(r.month) ?? 0
+    const boxes = counted.get(r.month) ?? boxesByMonth.get(r.month) ?? 0
     const v = m.get(k) ?? { month: r.month, label: monthLabel(r.month), boxes, currency: cur, sell: 0, profit: 0, sellPerBox: null, profitPerBox: null }
     if (r.line === 'Sell') v.sell += Number(r.amount ?? 0)
     else v.profit += Number(r.amount ?? 0)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 interface Hit {
   contact_id: string
@@ -20,7 +20,7 @@ export function ZohoContactLink({ partyId, partyName, gstin }: { partyId: string
   const [value, setValue] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
   const [msg, setMsg] = useState('')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook() // RKS and Kinetic
   const [same, setSame] = useState<Hit[]>([])
 
   const load = useCallback(async () => {

@@ -1,0 +1,20 @@
+// Keys of a search box with a list (src/components/ui/useListKeys.ts).   node tests/ui/list-keys.test.mjs
+import assert from 'node:assert/strict'
+import { build } from 'rolldown'
+const { output } = await build({ input: 'src/components/ui/useListKeys.ts', write: false, output: { format: 'esm' }, plugins: [{ name: 'react', resolveId: (id) => (id === 'react' ? '\0r' : null), load: (id) => (id === '\0r' ? 'export const useEffect=0,useId=0,useState=0' : null) }] })
+const { listKey } = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'))
+assert.deepEqual(listKey('ArrowDown', -1, 3, true), { at: 0 })
+assert.deepEqual(listKey('ArrowDown', 2, 3, true), { at: 0 }, 'round the end')
+assert.deepEqual(listKey('ArrowUp', -1, 3, true), { at: 2 })
+assert.deepEqual(listKey('ArrowUp', 0, 3, true), { at: 2 })
+assert.deepEqual(listKey('ArrowDown', -1, 0, true), { at: -1 }, 'nothing to mark')
+assert.equal(listKey('Enter', 1, 3, true), 'pick')
+assert.equal(listKey('Enter', -1, 3, true), null, 'nothing marked: Enter does what it always does')
+assert.equal(listKey('Enter', 1, 3, false), null)
+assert.equal(listKey('Escape', 1, 3, true), 'close')
+assert.equal(listKey('Escape', 1, 3, false), null, 'a closed list leaves Escape to the pop-up')
+assert.equal(listKey('Tab', 1, 3, true), 'close')
+assert.equal(listKey('Tab', 1, 3, false), null)
+assert.equal(listKey('ArrowDown', -1, 3, false), 'open')
+assert.equal(listKey('a', 1, 3, true), null)
+console.log('list keys: 14 checks passed')

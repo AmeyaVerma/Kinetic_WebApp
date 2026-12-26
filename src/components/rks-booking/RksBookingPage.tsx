@@ -39,6 +39,7 @@ import { MarkTestDialog } from './MarkTestDialog'
 import { PhaseVoyage } from './PhaseVoyage'
 import { PassToDialog, PassedHere } from './PassTo'
 import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
 const ALL_TABS: { key: TabKey; label: string }[] = [
@@ -55,7 +56,7 @@ const ALL_TABS: { key: TabKey; label: string }[] = [
 // older links: ?tab=product and ?tab=activities land on the nearest tab; ?tab=containers (the free-days warning link) opens Container info
 const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', containers: 'container', agents: 'shipment', rates: 'overview' }
 
-/** 08 Booking overview: the RKS booking page (route /freight/:id). Kinetic keeps FfDetailPage as it is. */
+/** 08 Booking overview: the booking page of RKS and of Kinetic freight (route /freight/:id). */
 export function RksBookingPage() {
   const { id } = useParams<{ id: string }>()
   const { ffShipments, fetchFfShipments } = useDataStore()
@@ -83,8 +84,9 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const admin = useIsAdmin()
   const kind = useCompanyKind()
   const kinetic = kind === 'kinetic'
-  // mockup 5 (F176, F185): RKS has the short top with the ship over its 8 phases and the three-card Overview; Kinetic and Fedrex keep the page they have
-  const rks = kind === 'rks'
+  // mockup 5 (F176, F185): the short top with the ship over its 8 phases and the three-card Overview. RKS has it; Kinetic freight with the switch booking_top (SQL 3680).
+  // Without the switch the page is the one from before
+  const rks = useFeature('booking_top')
   const edit = useRksEdit()
   const sailing = useSailingDates()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
@@ -92,9 +94,12 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const asRole = useAuthStore((s) => s.viewAsRole)
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
   const role = String(asRole ?? me?.role)
+  const rksCo = useCompanyKind() === 'rks'
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(role) || (role === 'staff' && access.can('acc.invoices.view'))
   // F82: the tab has its own right, so operations can see paid or pending on the booking without the Invoicing menu
-  const canSeeInvoiceTab = canSeeInvoices || (role === 'staff' && access.can('rb.invoicing.view'))
+  // C12: at Kinetic the tab follows Kinetic's own tick and nothing else; an Admin always has it
+  const ownTick = useFeature('invoicing_tab_tick') && !rksCo
+  const canSeeInvoiceTab = ownTick ? role === 'admin' || access.can('kf.invoicing.view') : canSeeInvoices || (role === 'staff' && access.can('rb.invoicing.view'))
   const canEditBooking = access.can('rb.shipment.use')
   const steps = useBookingSteps(f)
   const docCount = useDocCount(f.dbId, f)
@@ -125,7 +130,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   // then only their own tabs. Sudarshan: Lifecycle (invoice steps; SQL 2804) and Invoicing. Dhananjay: Container info (MNR dates and
   // repairs), Documents and Lifecycle. Shipment edits, Comments and History stay with the people who run the booking.
   // F81 (25 Dec): Dhananjay has the Bookings list now, but his booking page stays the slim one: at RKS the full page is for people who make bookings.
-  const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || (!kinetic && !access.can('bookings.new.use')))
+  const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || !access.can(kinetic ? 'kbookings.ff_new.use' : 'bookings.new.use'))
   // the facts at the top (SQL 3395), read again when the booking, its steps or its invoices change
   const [glance, setGlance] = useState<Glance | null | undefined>(undefined)
   const [params] = useSearchParams()
@@ -176,7 +181,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   const [markTest, setMarkTest] = useState(false)
   // audit F190: pass a job on this booking to a colleague (RKS; whoever sees the Lifecycle)
-  const rksCo = useCompanyKind() === 'rks'
+  const passOn = useFeature('pass_to')
   const [passing, setPassing] = useState(false)
   const [openPhase, setOpenPhase] = useState<number | null>(null) // a phase pressed at the top
   const phaseOpened = useCallback(() => setOpenPhase(null), [])
@@ -189,7 +194,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     : t.key === 'documents' ? access.can('rb.documents.upload.use') : t.key === 'lifecycle' ? access.can('rb.lifecycle.use')
     : t.key === 'invoicing' ? access.can('acc.invoice.create.use') : t.key === 'shipment')).map((t) => t.key as TabName)), [tabs, access])
   const sea = f.mode !== 'Air' && f.mode !== 'Road'
-  const mayDates = rks && !slim && sea && edit.canEdit && !edit.editing
+  const datesOn = useFeature('sailing_dates')
+  const mayDates = datesOn && !slim && sea && edit.canEdit && !edit.editing
   const changeDates = async () => {
     const day = (x: unknown) => String(x ?? '').slice(0, 10)
     let now = { polEta: day(f.polEta), polEtd: day(f.polEtd), podEta: day(f.podEta) }
@@ -207,7 +213,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const hold = useHoldBooking(f)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
-    { label: 'Pass to a colleague', run: () => setPassing(true), show: rksCo && !!f.dbId && (admin || access.can('rb.lifecycle.view')) },
+    { label: 'Pass to a colleague', run: () => setPassing(true), show: passOn && !!f.dbId && (admin || !rksCo || access.can('rb.lifecycle.view')) },
     { label: 'Change sailing dates', run: () => void changeDates(), show: mayDates },
     { label: 'Send', run: () => setSending(true), show: rks && !!f.dbId },
     { label: 'Print or save as PDF', run: () => window.print() },
@@ -224,7 +230,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   const notes = (
     <>
-      {rksCo && f.dbId && <PassedHere ffId={f.dbId} />}
+      {passOn && f.dbId && <PassedHere ffId={f.dbId} />}
       <div className="mt-2"><PreviousUse shipment={f} /></div>
       {access.loaded && !canEditBooking && !(rks && slim) && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
       {(f.masterRepick?.length ?? 0) > 0 && (
@@ -235,7 +241,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   return (
     <Bk className="space-y-4 pb-10">
-      {rksCo && f.dbId && <PassToDialog ffId={f.dbId} refNo={f.ref} open={passing} onClose={() => setPassing(false)} />}
+      {passOn && f.dbId && <PassToDialog ffId={f.dbId} refNo={f.ref} open={passing} onClose={() => setPassing(false)} />}
       <MarkTestDialog shipment={f} open={markTest} onClose={() => setMarkTest(false)} />
       {sailing.node}
       {rks && f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} menu={{ open: sending, onClose: () => setSending(false) }} />}
@@ -255,7 +261,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         noEdit={slim}
         below={<>{hold.node}{reuse.node}</>}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
-        // 21 Dec (Ameya): the ship sails across the 8 phases (RKS); Kinetic's lists have no phases and keep the ship alone
+        // 21 Dec (Ameya): the ship sails across the 8 phases
         ship={<PhaseVoyage shipment={f} steps={steps} fallback={<HeaderShip shipment={f} />} />}
         extra={<>
           <BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />

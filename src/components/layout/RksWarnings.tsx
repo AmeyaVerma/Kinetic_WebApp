@@ -10,6 +10,7 @@ import { useMyKyc, useKycPendingStaff } from '../../lib/staffKyc'
 import { useCompanyKind } from '../../lib/company'
 import { namesOtherCompany } from '../../lib/alertCompany'
 import { useAccess } from '../../lib/access'
+import { useFeature } from '../../lib/features'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { useKlMoney } from '../../lib/klMoney'
 import { NV_WARN_TITLE, type NvWarn } from '../../pages/kinetic/klHome'
@@ -148,6 +149,16 @@ export function RksWarnings() {
     dndOk: klAdmin || access.can('kl.dnd.view') || klSight.seesAmounts, mnrOk: klAdmin || access.can('mnr.jobs.view'),
   }), [kl, klAdmin, company, access, klSight.seesAmounts])
   const [nvWarns, setNvWarns] = useState<NvWarn[]>([])
+  // C4 (SQL 3686): at Kinetic the kinds that belong to somebody else's job are left out; nothing is hidden while the answer is not there. RKS is filtered in the database already
+  const byJob = useFeature('alerts_by_job') && kl
+  const [notMine, setNotMine] = useState<string[]>([])
+  useEffect(() => {
+    setNotMine([])
+    if (!byJob) return
+    let on = true
+    void Promise.resolve(supabase.rpc('rks_hidden_alerts')).then(({ data }) => { if (on && Array.isArray(data)) setNotMine(data as string[]) }, () => undefined)
+    return () => { on = false }
+  }, [byJob, company, me?.id])
 
   // Bug list 13 Dec #6/#48: the three lists are read together and shown together, so the count goes straight from "checking" to the
   // full number (it showed "none", then 115 with only the warnings, then 106 when the other two arrived at other times).
@@ -215,8 +226,8 @@ export function RksWarnings() {
       message: `${p.name}: ${p.status === 'Rejected' ? 'KYC returned, waiting for new documents' : 'KYC not uploaded yet'}` })
     const day = istDay()
     // Row 005a (Kinetic audit): at Kinetic, a line naming another company's booking or invoice number is left out
-    return out.filter((i) => !(snoozes[i.key] && snoozes[i.key] >= day) && !(kl && namesOtherCompany(`${i.ref} ${i.message}`, 'kinetic')))
-  }, [warns, today, track, extra, nvWarns, snoozes, myKyc.needs, myKyc.status, kycPending, kl])
+    return out.filter((i) => !(snoozes[i.key] && snoozes[i.key] >= day) && !notMine.includes(i.type) && !(kl && namesOtherCompany(`${i.ref} ${i.message}`, 'kinetic')))
+  }, [warns, today, track, extra, nvWarns, notMine, snoozes, myKyc.needs, myKyc.status, kycPending, kl])
 
   const snooze = async (it: Item) => {
     const until = istDay(7)

@@ -45,7 +45,7 @@ eq(klBlPendingOf({ ...base, mblNo: 'MSCU9', ticks: { lc_mbl_received: '2026-12-1
 ok('bookings loaded from the old software count from their HBL date or Lifecycle tick');
 
 // never: cancelled, closed, boxes all delivered or back
-for (const [label, x] of [['cancelled', { cancelled: true }], ['closed status', { status: 'Closed' }], ['close tick', { ticks: { lc_close: '2026-12-18' } }], ['boxes done', { boxesDone: true }]]) {
+for (const [label, x] of [['cancelled', { cancelled: true }], ['closed status', { status: 'Closed' }], ['every empty back', { status: 'Empty returned' }], ['close tick', { ticks: { lc_close: '2026-12-18' } }], ['boxes done', { boxesDone: true }]]) {
   eq(klBlPendingOf({ ...base, bls: [hbl()], ...x }, today).length, 0, label);
 }
 ok('cancelled, closed and finished bookings never show');

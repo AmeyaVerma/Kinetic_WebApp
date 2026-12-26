@@ -16,11 +16,11 @@ const hint = (v?: string | null): string | null => { try { if (v !== undefined) 
  */
 export function MorningButton({ card = false, onOpen }: { card?: boolean; onOpen?: () => void }) {
   const me = useAuthStore((s) => s.session?.user.id ?? null)
-  const rks = useCompanyKind() === 'rks'
+  const kind = useCompanyKind(), has = kind === 'rks' || kind === 'kinetic' // 3629: one summary per company
   const reader = useWeeklyReader()
   const { report, rows, status } = useMorning()
-  useEffect(() => { if (reader && me) hint(me); else if (reader === false && rks && me && hint() === me && !useAuthStore.getState().previewAs && !useAuthStore.getState().viewAsRole) hint(null) }, [reader, me, rks])
-  const show = rks && !!me && (reader || (reader === null && hint() === me))
+  useEffect(() => { if (reader && me) hint(me); else if (reader === false && has && me && hint() === me && !useAuthStore.getState().previewAs && !useAuthStore.getState().viewAsRole) hint(null) }, [reader, me, has])
+  const show = has && !!me && (reader || (reader === null && hint() === me))
   useMorningFresh(!!reader)
   if (!show) return null
   const open = rows.filter((r) => r.state === 'open')

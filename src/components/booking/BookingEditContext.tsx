@@ -64,6 +64,15 @@ interface BookingEditValue {
 
 const Ctx = createContext<BookingEditValue | null>(null)
 
+/** The person who saved this booking in between, in words, with the version it has now; null when it cannot be read (then the plain refusal stands). */
+async function otherPerson(dbId: string): Promise<{ text: string; version: number } | null> {
+  const [who, now] = await Promise.all([supabase.rpc('kl_who_changed', { p_booking: dbId }), supabase.from('bookings').select('version').eq('id', dbId).maybeSingle()])
+  const w = who.data as { who: string; at: string; what: string | null } | null, v = (now.data as { version?: number } | null)?.version
+  if (who.error || !w || typeof v !== 'number') return null
+  const at = new Date(w.at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })
+  return { version: v, text: `${w.who} changed this booking at ${at}${w.what ? ` (${w.what})` : ''} while you were editing. Nothing was saved. What you typed is still here: press Save again to keep yours, or Cancel to keep theirs.` }
+}
+
 export function BookingEditProvider({
   booking,
   children,
@@ -154,7 +163,11 @@ export function BookingEditProvider({
       setDraft({})
       setEditing(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save')
+      const why = e instanceof Error ? e.message : 'Could not save'
+      // C9: who it was, and nothing typed is lost: what the other person saved is read, and a second Save puts these fields over it
+      const other = /^Someone else changed this booking/.test(why) && booking.dbId ? await otherPerson(booking.dbId) : null
+      if (other) baseVersion.current = other.version
+      setError(other?.text ?? why)
     }
     setSaving(false)
   }, [draft, booking, saveBookingEdits, user, isAdmin, validate])

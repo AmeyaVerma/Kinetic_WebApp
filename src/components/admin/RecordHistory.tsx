@@ -35,7 +35,10 @@ function changes(r: Row): [string, unknown, unknown][] {
   return hideMoneyDiffs(all, (d) => d[0], (line) => [line, null, null])
 }
 
-export function RecordHistory({ table, recordId }: { table: 'ff_shipments' | 'invoices' | 'quotations' | 'parties'; recordId: string }) {
+/** SQL 3668 adds the money records. */
+export type HistoryTable = 'ff_shipments' | 'invoices' | 'quotations' | 'parties' | 'sales_purchase_docs' | 'vendor_bills' | 'invoice_receipts' | 'purchase_payments' | 'bank_txn_links' | 'soa_rebate_invoices'
+
+export function RecordHistory({ table, recordId }: { table: HistoryTable; recordId: string }) {
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
   const [rows, setRows] = useState<Row[] | null>(null)

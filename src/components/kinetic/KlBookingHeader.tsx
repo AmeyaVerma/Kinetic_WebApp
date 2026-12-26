@@ -7,23 +7,18 @@ import { useBookingEdit } from '../booking/BookingEditContext'
 import { useNvoccHold } from '../booking/HoldControl'
 import { useCloneBooking } from '../booking/CloneBookingButton'
 import { MoreMenu } from '../rks-booking/BookingHeader'
-import { Chip, Skel, type ChipKind } from '../rks-booking/ui'
+import { Chip, Skel } from '../rks-booking/ui'
+import { KL_STATUS_CHIP } from './klStatusChip'
 import { KycBadge } from '../kyc/KycBadge'
 import { KlKycBanner } from '../kyc/KycBlock'
 import { BackLink } from '../../components/ui/BackLink'
 
-const STATUS_CHIP: Record<string, ChipKind> = {
-  Booked: 'booked', 'CRO issued': 'booked', Allocated: 'booked', 'Empty out': 'transit', 'Gated in': 'arrived', 'Gated in full': 'arrived',
-  'BL approved': 'arrived', 'BL released': 'transit', Sailed: 'transit', Arrived: 'arrived', Delivered: 'delivered', 'Empty returned': 'delivered',
-  Closed: 'delivered', Hold: 'hold', Cancelled: 'booked',
-}
-
 /**
  * Part 3 (18 Dec): the Kinetic NVOCC booking header in the RKS pattern (BookingHeader): breadcrumb, booking number, type and status
  * chips, the one line of party, lane and vessel, Edit on the right with a More menu (Print, Copy booking no., Hold or Resume,
- * Reuse booking, Copy link), and the small lifecycle ship (KlHeaderShip) underneath. Hold keeps its reason box and its rules (anyone
+ * Copy booking, Copy link), and the small lifecycle ship (KlHeaderShip) underneath. Hold keeps its reason box and its rules (anyone
  * who edits NVOCC bookings resumes at once; a booking held by the credit check waits for an Admin, the server says so).
- * Reuse booking is the old Clone booking button. The old "Latest update" line, the read-only bar and Assign (Sales owner) are gone:
+ * Copy booking is the old Clone booking button. The old "Latest update" line, the read-only bar and Assign (Sales owner) are gone:
  * everyone owns every booking, and the History tab keeps every change.
  */
 export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmin, ship, notes }: {
@@ -46,7 +41,7 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(booking.bookingRef) },
     { label: 'Hold booking', run: hold.startHold, show: live && !onHold },
     { label: hold.canResume ? 'Resume booking' : 'Ask an Admin to resume', run: hold.resume, show: live && onHold },
-    { label: 'Reuse booking', run: () => void reuse.run(), show: reuse.can && !reuse.busy },
+    { label: 'Copy booking', run: () => void reuse.run(), show: reuse.can && !reuse.busy },
     { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/nvocc/${booking.dbId ?? booking.id}`) },
   ]
   const type = bookingTypeLabel(booking)
@@ -68,7 +63,7 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
               <h1 className="bk-title bk-mono">{booking.bookingRef}</h1>
               {type && <Chip kind={booking.direction === 'Import' ? 'transit' : 'arrived'}>{type}</Chip>}
               <Chip kind="outline">NVOCC</Chip>
-              {statusWaiting ? <span className="inline-block w-20"><Skel h={22} /></span> : shown ? <Chip kind={STATUS_CHIP[shown] ?? 'booked'}>{shown === 'Hold' ? 'On hold' : shown}</Chip> : null}
+              {statusWaiting ? <span className="inline-block w-20"><Skel h={22} /></span> : shown ? <Chip kind={KL_STATUS_CHIP[shown] ?? 'booked'}>{shown === 'Hold' ? 'On hold' : shown}</Chip> : null}
               {booking.hazmatStatus === 'Haz' && <Chip kind="hold">Haz</Chip>}
               {/* 1500 (change 1): the booking party's KYC status, with what is missing (same badge as the RKS header) */}
               <KycBadge partyId={booking.bookingPartyId && /^[0-9a-f-]{36}$/i.test(booking.bookingPartyId) ? booking.bookingPartyId : null} name={booking.bookingPartyName} />

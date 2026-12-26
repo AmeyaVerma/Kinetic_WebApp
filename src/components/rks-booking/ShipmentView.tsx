@@ -1,4 +1,4 @@
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { FfShipment } from '../../lib/types'
 import { netWeightWarning, containerCount } from '../../lib/entryRules'
@@ -36,7 +36,7 @@ function Grid({ children }: { children: ReactNode }) {
  */
 export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const c = useRksEdit()
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFeature('booking_small') // RKS always, Kinetic by its switch (C10)
   const kind = laneKindOf(c.val('mode') ?? f.mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const sea = kind === 'sea'

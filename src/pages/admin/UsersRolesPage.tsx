@@ -1,3 +1,4 @@
+import { RowOpen } from '../../components/ui/RowOpen'
 import { Navigate } from 'react-router-dom'
 import { useEffect, useState, type FormEvent } from 'react'
 import { replay } from '../../lib/motionKit'
@@ -143,7 +144,7 @@ function KineticDetailedAccess() {
         <tbody>
           {staff.map((u) => (
             <tr key={u.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpen(u.id)}>
-              <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{u.name}</p><p className="text-[11px] text-muted">{u.email}</p></td>
+              <td className="px-5 py-3"><p className="text-[13px] font-medium text-link"><RowOpen onOpen={() => setOpen(u.id)}>{u.name}</RowOpen></p><p className="text-[11px] text-muted">{u.email}</p></td>
               <td className="px-3 py-3 text-xs">{ROLE_LABELS[u.role] ?? u.role}</td>
             </tr>
           ))}
@@ -272,7 +273,7 @@ function UsersTab() {
                     }`}
                   >
                     <td className="px-5 py-3">
-                      <p className="text-[13px] font-medium text-heading">{u.name}</p>
+                      <p className="text-[13px] font-medium text-heading"><RowOpen onOpen={() => setSelectedId(u.id === selectedId ? null : u.id)}>{u.name}</RowOpen></p>
                       {u.scopeName && <p className="text-[11px] text-muted">{u.scopeName}</p>}
                     </td>
                     <td className="px-3 py-3 font-mono text-xs text-body">{u.email}</td>

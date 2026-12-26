@@ -11,7 +11,6 @@
  * The old rule (import slabs counted on the tariff's standard free days, so 14 free days started at the 2nd week rate)
  * is still available as `slabsFrom: 'tariff_free_days'`, the same switch as Settings > NVOCC rules.
  */
-export const DND_DEFAULT_FREE_DAYS = { Export: 5, Import: 14 } as const
 export type DndDirection = 'Export' | 'Import'
 export type SlabsFrom = 'free_days_end' | 'tariff_free_days'
 

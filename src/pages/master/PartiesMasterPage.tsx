@@ -1,3 +1,4 @@
+import { RowOpen } from '../../components/ui/RowOpen'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useEffect, useMemo } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
@@ -156,7 +157,7 @@ function PartyRow({ party: p, onClick }: { party: Party; onClick: () => void }) 
   const selfLabel = useCompanyKind() === 'rks' ? 'Group company' : 'Kinetic (self)'
   return (
     <tr onClick={onClick} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60">
-      <td className="px-5 py-3 font-mono text-xs font-medium text-link">{p.code}</td>
+      <td className="px-5 py-3 font-mono text-xs font-medium text-link"><RowOpen onOpen={onClick} label={`${p.code} ${p.legalName}`}>{p.code}</RowOpen></td>
       <td className="px-3 py-3">
         <p className="text-[13px] font-medium text-heading">{p.legalName}</p>
         <p className="text-[11px] text-muted">

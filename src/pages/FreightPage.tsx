@@ -327,6 +327,7 @@ function LegacyFreightPage() {
               rows={rksRows}
               rowKey={(f) => f.id}
               onRowClick={(f) => navigate(`/freight/${f.id}`)}
+              rowHref={(f) => `/freight/${f.id}`} rowLabel={(f) => `Open ${f.ref}`}
               empty={klCo ? { title: 'No freight jobs here', hint: 'Change the chip, or make a new freight job (KLF).' } : { title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
               columns={[
                 { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}{atRisk.has(f.dbId ?? '') && <span className="ml-2"><AtRiskBadge reasons={atRisk.get(f.dbId ?? '')} /></span>}</span> },

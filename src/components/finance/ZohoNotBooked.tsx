@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ActionList } from '../ui/rksCards'
 import { Card } from '../ops/ui'
 import { zohoLate, type ZohoLate } from './section/staffFinanceApi'
+import { ZOHO_OFF, useNoZoho } from '../../lib/zohoState'
 
 /** Invoices and bookings not booked in Zoho yet (SQL 2100's list). Null when this person cannot read it (no Finance boxes). */
 export function useZohoLate(enabled = true): ZohoLate[] | null | undefined {
@@ -21,6 +22,7 @@ export function useZohoLate(enabled = true): ZohoLate[] | null | undefined {
  * the list refuses (staff without a Finance box).
  */
 export function ZohoNotBookedCard({ rows, compact = false }: { rows: ZohoLate[] | null | undefined; compact?: boolean }) {
+  const off = useNoZoho()
   if (rows === null) return null
   const inv = rows?.filter((r) => r.side === 'invoice')
   const buy = rows?.filter((r) => r.side === 'purchase')
@@ -28,7 +30,7 @@ export function ZohoNotBookedCard({ rows, compact = false }: { rows: ZohoLate[] 
   const soonest = (x: ZohoLate[] | undefined) => x?.filter((r) => r.state !== 'late' && r.deadline).map((r) => r.deadline!).sort()[0]
   const line = (x: ZohoLate[] | undefined) => {
     if (!x) return undefined
-    if (!x.length) return 'All in Zoho'
+    if (!x.length) return off ? ZOHO_OFF : 'All in Zoho'
     const l = late(x); const s = soonest(x)
     return [l ? `${l} past the deadline` : '', s ? `next due ${s.slice(8, 10)}/${s.slice(5, 7)}` : ''].filter(Boolean).join(' · ') || 'In time'
   }

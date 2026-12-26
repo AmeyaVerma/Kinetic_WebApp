@@ -10,17 +10,17 @@ assert.ok(/box-shadow: 0 1px 3px rgba\(15, 23, 42, 0\.10\) !important/.test(css)
 assert.ok(/html\.dark[^{]*\{\s*box-shadow: none !important/.test(css), 'dark mode: no shadow')
 assert.ok(/:not\(\.sd-auth \*\)/.test(css), 'sign-in page and company picker left alone')
 assert.ok(!/\]\)\s+:not\(\.sd-auth \*\)/.test(css), 'sd-auth exclusion sits on the panel, not on everything inside it (no boxes around menu text)')
-const imports = [...main.matchAll(/import '\.\/(?:index|styles\/[\w-]+)\.css'/g)].map((m) => m[0].match(/([\w-]+)\.css/)[1])
-// 25 Dec: later sheets were added on purpose. They may follow no-glow only while they give no floating panel a shadow (cards, the top bar and the folded Home rows are not floating).
-const after = imports.slice(imports.indexOf('no-glow') + 1)
-assert.ok(imports.includes('no-glow'), 'no-glow.css is imported')
-const FLOATING = /\[role='(menu|listbox|dialog|tooltip)'\]|\.shadow-(card|sm|md|lg|xl|2xl)/
-for (const name of after) {
-  const sheet = fs.readFileSync(`src/styles/${name}.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  for (const [, sel, body] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/box-shadow:\s*(?!none)/.test(body)) continue
-    const aimed = sel.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '')
-    assert.ok(!FLOATING.test(aimed), `${name}.css gives a floating panel a shadow after no-glow.css: ${sel.trim().slice(0, 120)}`)
+// Looks approved later (calm glass, fewer colours, typography, phone view ...) load after it, so "the last file" is no longer the test (22 to 25 Dec). What must
+// hold is that nothing loaded after it gives a floating panel a shadow again: such a rule would win.
+const imports = [...main.matchAll(/import '\.\/((?:index|styles\/[\w-]+)\.css)'/g)].map((m) => m[1])
+const at = imports.indexOf('styles/no-glow.css')
+assert.ok(at > imports.indexOf('styles/kinetic-v2.css') && at > 0, 'no-glow.css is loaded after the company looks')
+for (const f of imports.slice(at + 1)) {
+  const text = fs.readFileSync(`src/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const [, sel, body] of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/box-shadow:(?!\s*(?:none|0 0 0 0))/.test(body)) continue
+    const names = sel.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '') // what a rule leaves out is not what it covers
+    assert.ok(!/\[role='?(?:menu|listbox|dialog|tooltip)|\.absolute|\.fixed|\.shadow-(?:card|sm|md|lg|xl|2xl)|shadow-\[/.test(names), `${f} gives a floating panel a shadow again: ${sel.trim().slice(0, 160)}`)
   }
 }
 console.log('no-glow: 7 checks passed')

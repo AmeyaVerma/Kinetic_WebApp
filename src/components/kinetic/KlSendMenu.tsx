@@ -3,6 +3,9 @@ import { ChevronDown, Mail, Send } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
+import { freeForCustomer, mixedDays } from '../../lib/klFreeDays'
+import { loadNvClocks, type NvClockRow } from '../../pages/kinetic/klNvData'
+import { nvFreeTill } from '../../pages/kinetic/klNvList'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { mailtoLink } from '../../lib/jobOrder'
@@ -13,7 +16,7 @@ import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { loadBookingBoxes } from '../../pages/kinetic/klBookings'
 import { currentCro, hblNumber } from './klBookingRules'
 import {
-  KL_MAIL_KINDS, KL_MAIL_SETTING_KEY, fillKlMail, klFreeDaysTill, klMailGaps, klMailTemplatesFrom,
+  KL_MAIL_KINDS, KL_MAIL_SETTING_KEY, fillKlMail, klMailGaps, klMailTemplatesFrom,
   type KlMailFacts, type KlMailKind, type KlMailTemplate,
 } from '../../lib/klMailTemplates'
 
@@ -81,11 +84,11 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
     let live = true
     const dbId = booking.dbId as string
     void (async () => {
-      const [{ data: s }, bx, { data: bl }, { data: marks }, cha] = await Promise.all([
+      const [{ data: s }, bx, { data: bl }, clocks, cha] = await Promise.all([
         supabase.from('kl_settings').select('value').eq('key', KL_MAIL_SETTING_KEY).maybeSingle(),
         loadBookingBoxes(dbId),
         supabase.from('bls').select('role, status, bl_number, created_at').eq('booking_id', dbId),
-        supabase.from('container_activity_marks').select('key, completed_at').eq('booking_id', dbId).in('key', ['discharge', 'vessel_arrived']).not('completed_at', 'is', null),
+        booking.direction === 'Import' ? loadNvClocks([dbId]) : Promise.resolve(new Map<string, NvClockRow[]>()),
         kind === 'do' && booking.chaId ? supabase.from('parties').select('email').eq('id', booking.chaId).maybeSingle() : Promise.resolve({ data: null }),
       ])
       const cro = currentCro(bx.cros)
@@ -96,21 +99,18 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
       }
       type B = { role: string; status: string; bl_number: string | null; created_at: string | null }
       const hbl = hblNumber(((bl ?? []) as B[]).map((x) => ({ role: x.role, status: x.status, blNumber: x.bl_number, createdAt: x.created_at })), booking.hblNo)
-      // Free days till: an import counts from discharge (the first discharge or vessel arrived date on a box, else the ETA), start day counted;
-      // an export shows the free days on the CRO (else the booking's origin free days).
-      const m = ((marks ?? []) as { key: string; completed_at: string }[])
-      const firstOf = (k: string) => m.filter((x) => x.key === k).map((x) => x.completed_at.slice(0, 10)).sort()[0]
-      const imp = booking.direction === 'Import'
-      const start = firstOf('discharge') ?? firstOf('vessel_arrived') ?? (booking.eta || null)
+      // Free days till: an import's last free day once the discharge is in, before that (or with types that differ) the days themselves; an export
+      // shows the days to gate-in. Nothing is said while nobody has checked them.
+      const imp = booking.direction === 'Import', days = freeForCustomer(booking, 't', null, true)
       const freeTill = imp
-        ? klFreeDaysTill(start, booking.freeDaysDest)
-        : ((cro?.freeDays ?? booking.freeDaysOrigin) ? `${cro?.freeDays ?? booking.freeDaysOrigin} free days from gate out` : null)
+        ? (mixedDays(booking, 't') ? null : nvFreeTill(clocks.get(dbId) ?? [], booking)) ?? (days ? `${days} days from the discharge` : null)
+        : ((cro?.freeDays ?? (booking.freeDays ? null : booking.freeDaysOrigin)) ? `${cro?.freeDays ?? booking.freeDaysOrigin} free days from gate out` : freeForCustomer(booking, 'p', null, true) || null)
       const liveBoxes = bx.boxes.filter((b) => !b.releasedAt)
       if (!live) return
       setTpl(klMailTemplatesFrom((s as { value?: unknown } | null)?.value)[kind])
       setExtraTo(((cha as { data: { email?: string | null } | null }).data?.email ?? '').trim())
       setFacts({
-        bookingNo: booking.bookingRef, hbl, mbl: booking.mblNo ?? null, vessel: booking.vesselName, voyage: booking.voyageNo, eta: booking.eta || null,
+        bookingNo: booking.bookingRef, hbl, line: booking.shippingLine ?? null, vessel: booking.vesselName, voyage: booking.voyageNo, eta: booking.eta || null,
         pol: booking.pol, pod: booking.pod,
         boxes: liveBoxes.map((b) => ({ no: b.containerNo, type: b.sizeGroup || b.type })),
         bookedQty: Number(booking.numberOfContainers ?? booking.containerQty) || booking.containerQty || null, bookedType: booking.sizeOfContainer || booking.containerType,

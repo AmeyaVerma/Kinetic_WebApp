@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { ItemSearch } from '../invoicing/ItemSearch'
+import { askWhy, hideRecord, hidingOn, RemovedFold } from '../../lib/removed'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { RollFigure } from './RollFigure'
@@ -46,6 +47,10 @@ export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: R
     const s = sizes?.find((x) => x.name === unit)
     patch(l.key, s ? { unit, quantity: s.count } : { unit })
   }
+  const drop = async (l: RateLine) => {
+    if (l.id && hidingOn()) { const y = await askWhy(l.itemName || 'this rate line'); if (y === null) return; why.set(l.id, y) }
+    onChange(lines.filter((x) => x.key !== l.key))
+  }
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-card border border-line">
@@ -76,7 +81,7 @@ export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: R
                 <td className="px-3 py-2 text-right"><TextInput type="number" min={0} className="text-right amt-sell" style={fitWidth(l.sellRate, 8)} disabled={readOnly} value={l.sellRate || ''} onChange={(e) => patch(l.key, { sellRate: Math.max(0, +e.target.value) })} /></td>
                 <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-[13px] amt-sell"><RollFigure value={money(l.quantity * l.sellRate)} /></td>
                 <td className="px-2 py-2 text-right">
-                  {!readOnly && <button type="button" onClick={() => onChange(lines.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral" title="Remove"><Trash2 size={14} /></button>}
+                  {!readOnly && <button type="button" onClick={() => void drop(l)} className="text-muted hover:text-accent-coral" title="Remove"><Trash2 size={14} /></button>}
                 </td>
               </tr>
             ))}
@@ -107,10 +112,18 @@ export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: R
 interface Row { id: string; item_id: string | null; item_name: string; sac_hsn: string | null; quantity: number; unit: string; currency: 'INR' | 'USD'; sell_rate: number }
 const fromRow = (r: Row): RateLine => ({ key: r.id, id: r.id, itemId: r.item_id, itemName: r.item_name, sac: r.sac_hsn, quantity: Number(r.quantity), unit: r.unit, currency: r.currency, sellRate: Number(r.sell_rate) })
 
-/** Saves a list of rate lines against a booking: removed lines are deleted, new ones inserted, changed ones updated. */
+/** Why a saved line was taken off the list, until Save. */
+const why = new Map<string, string>()
+/** Saves a list of rate lines against a booking: removed lines are taken out with their reason (deleted at Fedrex), new ones inserted, changed ones updated. */
 export async function saveRateLines(shipmentDbId: string, before: RateLine[], after: RateLine[]): Promise<string | null> {
   const keep = new Set(after.filter((l) => l.id).map((l) => l.id))
-  for (const l of before) if (l.id && !keep.has(l.id)) { const { error } = await supabase.from('ff_rate_lines').delete().eq('id', l.id); if (error) return error.message }
+  for (const l of before) if (l.id && !keep.has(l.id)) {
+    if (hidingOn()) { // C8: taken out with the reason given at the bin button, and kept under Removed
+      const bad = await hideRecord('rate_line', l.id, why.get(l.id) ?? '')
+      if (bad) return bad
+      why.delete(l.id)
+    } else { const { error } = await supabase.from('ff_rate_lines').delete().eq('id', l.id); if (error) return error.message }
+  }
   for (const l of after) {
     const row = { item_id: l.itemId, item_name: l.itemName, sac_hsn: l.sac, quantity: l.quantity || 1, unit: l.unit || 'NOS', currency: l.currency, sell_rate: l.sellRate }
     const old = before.find((b) => b.id === l.id)
@@ -173,6 +186,7 @@ export function RatesPanel({ shipmentDbId, canEdit, onPrefill, admin, agentId, a
       </div>
       {admin && <AgentRatesSection shipmentDbId={shipmentDbId} agentId={agentId} agentName={agentName} direction={direction} onNoteCreated={onNoteCreated} />}
       <RateLinesEditor lines={lines} onChange={setLines} readOnly={!canEdit} sizes={sizes} />
+      <RemovedFold kinds={['rate_line']} parent={shipmentDbId} version={saved} onBack={() => void load()} />
       {msg && <p className="text-xs text-muted">{msg}</p>}
     </div>
   )

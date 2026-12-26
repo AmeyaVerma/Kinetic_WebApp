@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { useFreightRights } from '../../lib/access'
@@ -164,16 +164,30 @@ export function MoreMenu({ items, plain }: { items: { label: string; run: () => 
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), ref)
+  // C15: opened with Enter or Space, the focus goes to the first line; the arrows, Home and End move in it, and Tab leaves it. With a mouse nothing changes.
+  const byKey = useRef(false), trigger = useRef<HTMLButtonElement>(null)
+  const lines = () => [...(ref.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? [])]
+  useEffect(() => { if (open && byKey.current) ref.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus() }, [open])
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!open) return
+    if (e.key === 'Escape') { trigger.current?.focus(); return }
+    if (e.key === 'Tab') { setOpen(false); return }
+    const all = lines(), at = all.indexOf(document.activeElement as HTMLButtonElement)
+    const to = e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowUp' ? (at <= 0 ? all.length : at) - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1
+    if (to < 0) return
+    e.preventDefault()
+    all[to]?.focus()
+  }
   if (items.length === 0) return null
   return (
-    <div className="relative" ref={ref}>
-      <button type="button" className={`bk-btn ${plain ? '' : 'bk-btn-sm'}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    <div className="relative" ref={ref} onKeyDown={move}>
+      <button ref={trigger} type="button" className={`bk-btn ${plain ? '' : 'bk-btn-sm'}`} aria-haspopup="menu" aria-expanded={open} onClick={(e) => { byKey.current = e.detail === 0; setOpen((o) => !o) }}>
         {!plain && <MoreHorizontal size={14} aria-hidden="true" />} More <ChevronDown size={12} aria-hidden="true" />
       </button>
       {open && (
         <div role="menu" className="bk-menu">
           {items.map((m) => (
-            <button key={m.label} role="menuitem" type="button" className="bk-menu-item" onClick={() => { setOpen(false); m.run() }}>{m.label}</button>
+            <button key={m.label} role="menuitem" type="button" className="bk-menu-item" onClick={(e) => { if (e.detail === 0) trigger.current?.focus(); setOpen(false); m.run() }}>{m.label}</button>
           ))}
         </div>
       )}

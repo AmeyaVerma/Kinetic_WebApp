@@ -12,4 +12,6 @@ assert.strictEqual(wanted, sum)
 for (const f of ['src/components/booking/DocumentMakerTab.tsx', 'src/components/booking/SigningPanel.tsx']) {
   assert.ok(!/pdf\(\s*<BlDocument/.test(readFileSync(f, 'utf8')), f + ' makes a BL file without blPdfBlob')
 }
+assert.ok(!/<(BlDocument|KlBlDocument)\b/.test(['src/components/kinetic/bl/BlPreview.tsx', 'src/components/kinetic/bl/BlMore.tsx', 'src/pages/kinetic/BlMakerPage.tsx'].map((f) => readFileSync(f, 'utf8')).join('')), 'the BL maker makes a BL file without blPdfBlob')
+assert.ok(!/KL_BACKSIDE\b|kl-bl-backside(-grey)?\.png/.test(readFileSync('src/lib/pdf/templates/KlBlDocument.tsx', 'utf8') + readFileSync('src/components/kinetic/bl/BlMore.tsx', 'utf8')), 'the old drawn backside is used somewhere')
 console.log('Kinetic BL backside: the file is unchanged and every BL file is made with it')

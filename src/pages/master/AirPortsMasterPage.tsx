@@ -9,6 +9,7 @@ import type { AirPortRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 import { BackLink } from '../../components/ui/BackLink'
+import { rowKeys } from '../../lib/tabArrows'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToAirPort(row: any): AirPortRecord {
@@ -85,7 +86,7 @@ export function AirPortsMasterPage() {
               {filtered.map((a) => (
                 <tr
                   key={a.id}
-                  onClick={() => navigate(`/master/ports/air-ports/${a.id}`)}
+                  onClick={() => navigate(`/master/ports/air-ports/${a.id}`)} {...rowKeys(() => navigate(`/master/ports/air-ports/${a.id}`))}
                   className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60"
                 >
                   <td className="px-5 py-3 text-xs font-medium text-link">

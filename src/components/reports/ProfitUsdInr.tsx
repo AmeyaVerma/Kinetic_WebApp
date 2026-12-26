@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { Card } from '../ui/Card'
 import { CsvButton } from '../ui/CsvButton'
 import { Pill } from '../ui/Pill'
@@ -20,7 +20,7 @@ export function ProfitUsdInr({ userId }: { userId: string }) {
   const [main, setMain] = useState<'USD' | 'INR'>(() => (localStorage.getItem(key) === 'USD' ? 'USD' : 'INR'))
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFeature('freight_profit')
   useEffect(() => {
     void Promise.resolve(supabase.rpc('profit_by_shipment')).then(({ data, error }) => { if (error) setErr(error.message); setRows((data as Row[] | null) ?? []) })
   }, [])

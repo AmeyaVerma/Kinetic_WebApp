@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { TextInput } from '../ui/Field'
 import { CountrySelect } from '../ui/GeoPicker'
 import { ClearX, NoneRow } from '../ui/ClearPick'
+import { useListKeys } from '../ui/useListKeys'
 import { backspaceClears } from '../../lib/clearPick'
 import { Button } from '../ui/Button'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -38,6 +39,7 @@ export function MasterPicker({
   includeInactive,
   onClear,
   onAdded,
+  label,
 }: {
   master: MasterKey
   /** The name currently held by the booking field. */
@@ -52,9 +54,11 @@ export function MasterPicker({
   onClear?: () => void
   /** Called once a new entry has been added to the master from this picker (after onPick). The booking's vessel uses it to open the voyage pop-up next. */
   onAdded?: (p: PickedMaster) => void
+  /** What a screen reader calls the box, where the placeholder does not tell two of them apart. */
+  label?: string
 }) {
   const cfg = MASTERS[master]
-  const kinetic = useCompanyKind() === 'kinetic'
+  const kind = useCompanyKind(), kinetic = kind === 'kinetic'
   // Kinetic container types are added as an ISO code (lib/masterPickers addFieldsFor); every other master keeps its form
   const addFields = addFieldsFor(master)
   const user = useCurrentUser()
@@ -131,6 +135,11 @@ export function MasterPicker({
     } else setMsg(res.message)
   }
 
+  // up and down, Enter, Escape and Tab in the list, as in the party and port boxes: the entries, then the "add" line. Fedrex as it was.
+  const useKeys = kind !== 'fedrex'
+  const addLine = !!typed && !hasClose && !loading && canAdd
+  const keys = useListKeys({ open: open && !adding, count: rows.length + (addLine ? 1 : 0), onPick: (i) => (rows[i] ? choose(rows[i]) : startAdd()), onOpen: () => setOpen(true), onClose: () => setOpen(false), again: query })
+  const opt = (i: number) => (useKeys ? { ...keys.option(i), tabIndex: -1, 'data-marked': keys.at === i || undefined } : {})
   const showPending = !!pendingName && value === pendingName
   const canClear = !!onClear && !!value && !disabled
   const clear = () => { onClear?.(); setQuery(''); setPendingName('') }
@@ -141,32 +150,35 @@ export function MasterPicker({
           value={open ? query : value}
           placeholder={open && value ? value : placeholder ?? `Search ${cfg.noun}...`}
           disabled={disabled}
+          aria-label={useKeys ? label : undefined}
           className={canClear ? 'pr-8' : undefined}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); setAdding(false) }}
           onFocus={() => { if (addingRef.current) return; setQuery(''); setOpen(true) }}
           onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 180)}
+          {...(useKeys ? keys.input : {})}
           onKeyDown={(e) => {
-            // 51: Esc closes the list. Kinetic: an Esc that closes an open list does not also close the form around it.
-            if (e.key === 'Escape') { if (kinetic && open) e.preventDefault(); setOpen(false) } else backspaceClears(e, query, !!value, clear)
+            if (useKeys) { keys.input.onKeyDown(e); if (e.key === 'Backspace') backspaceClears(e, query, !!value, clear); return }
+            if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) // Fedrex
           }}
         />
         <ClearX show={canClear} onClear={clear} label={cfg.noun} />
+        {useKeys && <span className="sr-only" role="status">{keys.said}</span>}
       </div>
       {showPending && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
       {open && !adding && (
-        <div className="absolute z-30 mt-1 max-h-72 w-full min-w-[16rem] overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
+        <div {...(useKeys ? keys.list : {})} aria-label={useKeys ? label || placeholder || cfg.noun : undefined} className="absolute z-30 mt-1 max-h-72 w-full min-w-[16rem] overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
           <NoneRow show={canClear && !typed} onClear={() => { clear(); setOpen(false) }} />
           {loading && rows.length === 0 && <p className="px-3 py-2.5 text-[12px] text-muted">Searching…</p>}
           {!loading && rows.length === 0 && !typed && <p className="px-3 py-2.5 text-[12px] text-muted">No {cfg.noun} in the master yet. Type a name to add one.</p>}
           {!loading && rows.length === 0 && typed && <p className="px-3 py-2.5 text-[12px] text-muted">No {cfg.noun} matches “{typed}”.</p>}
-          {rows.map((r) => (
-            <button key={r.id} type="button" onMouseDown={(e) => { e.preventDefault(); choose(r) }} className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2">
+          {rows.map((r, i) => (
+            <button key={r.id} type="button" {...opt(i)} onMouseDown={(e) => { e.preventDefault(); choose(r) }} className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2 data-[marked]:bg-surface-2">
               {master === 'package_type' && r.raw.name ? `${String(r.raw.name)} (${r.name})` : <>{r.name}{r.sub ? <span className="text-muted"> ({r.sub})</span> : null}</>}
             </button>
           ))}
           {typed && !hasClose && !loading && !canAdd && <p className="border-t border-line px-3 py-2 text-[11px] text-muted">Not in the master. You have not been given permission to add new entries; ask an Admin.</p>}
-          {typed && !hasClose && !loading && canAdd && (
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); startAdd() }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+          {addLine && (
+            <button type="button" {...opt(rows.length)} onMouseDown={(e) => { e.preventDefault(); startAdd() }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2 data-[marked]:bg-surface-2">
               <Plus size={12} /> Add new “{typed}”{isAdmin ? '' : ' (needs approval)'}
             </button>
           )}

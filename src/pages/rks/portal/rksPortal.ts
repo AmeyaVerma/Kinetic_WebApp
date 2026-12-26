@@ -93,8 +93,10 @@ function toShipment(r: Row): RksShipmentRow {
 }
 
 /** null: not an RKS-style customer portal login, or 1201 is not applied yet. */
+/** null = not a login of this portal. A read that failed is thrown, never taken for that. */
 export async function loadRksHome(): Promise<RksHome | null> {
   const { data, error } = await supabase.rpc('rks_portal_home')
+  if (error && error.code !== 'PGRST202' && error.code !== '42501') throw new Error(error.message)
   if (error || !data) return null
   const r = data as Row
   const code = String(r.company_code ?? '')

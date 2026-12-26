@@ -77,6 +77,7 @@ export function OpsBlPending({ onCount }: { onCount?: (n: number, rows: BlPendin
           rows={list}
           rowKey={(r) => r.ff_id}
           onRowClick={(r) => { pushRecent({ id: r.ff_id, ref: r.ref, customer: r.customer }); navigate(`/freight/${r.ff_id}`) }}
+          rowHref={(r) => `/freight/${r.ff_id}`} rowLabel={(r) => `Open ${r.ref}`}
           columns={columns}
           empty={{ title: rows?.length ? 'Nothing pending with these filters' : 'No BL pending', hint: rows?.length ? undefined : 'Every issued BL is surrendered, released or handed in.' }}
           toolbar={<>

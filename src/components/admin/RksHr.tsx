@@ -1,3 +1,4 @@
+import { RowOpen } from '../ui/RowOpen'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -122,7 +123,7 @@ export function AttendanceTab() {
                 const c = count(e.id)
                 return (
                   <tr key={e.id} className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2 ${sel === e.id ? 'bg-primary/5' : ''}`} onClick={() => setSel(e.id)}>
-                    <td className="px-5 py-2.5"><p className="text-[13px] font-medium text-link">{e.name}</p><p className="text-[11px] text-muted">{designationOf(e) || e.code || ''}</p></td>
+                    <td className="px-5 py-2.5"><p className="text-[13px] font-medium text-link"><RowOpen onOpen={() => setSel(e.id)}>{e.name}</RowOpen></p><p className="text-[11px] text-muted">{designationOf(e) || e.code || ''}</p></td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{c.p}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{c.a || '-'}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{c.h || '-'}</td>

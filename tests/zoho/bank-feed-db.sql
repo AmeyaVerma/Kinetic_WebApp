@@ -106,6 +106,8 @@ update public.zoho_bank_feed_state set fail_count = 3, last_error_at = now() - i
 insert into results select 'back-off: 8 minutes after a third failure, no call', public.zoho_bank_feed_tick() = 0;
 update public.zoho_bank_feed_state set fail_count = 0, last_error_at = null;
 -- daily cap
+-- the runs above were moved back by minutes: just after midnight in India they would belong to yesterday, and yesterday's calls do not count
+update public.zoho_bank_feed_runs set started_at = greatest(started_at, date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata');
 update public.zoho_bank_feed_config set value = '10' where key = 'daily_call_cap';
 insert into results select 'cap reached: no call', public.zoho_bank_feed_tick() = 0;
 update public.zoho_bank_feed_config set value = '1000' where key = 'daily_call_cap';

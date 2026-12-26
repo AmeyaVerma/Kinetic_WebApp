@@ -1,6 +1,7 @@
 // Company report for the MD (Siddharth, 23 Dec): stages, routes, money and the 5-day urgent list.
 import assert from 'node:assert/strict'
-import { boxesOf, buildReport, inrShort, monthOf, routesOf, sumInr } from '../../src/lib/companyReport.ts'
+import { boxesOf, buildReport, inrShort, monthOf, routesOf, sumInr, emptiesBack } from '../../src/lib/companyReport.ts'
+import { chosenCustomer, customerKeyOf } from '../../src/lib/customerKey'
 const box = (o = {}) => ({ s: '20GP', dis: null, out: null, cin: null, fin: null, fout: null, drop: null, sail: null, ...o })
 const bk = (id, o = {}) => ({ id, ref: id, type: 'Import', customer: 'ACME LTD', shipper: null, consignee: null, line: 'MSC', line_no: 'L1', pol: 'Mersin', pod: 'Nhava Sheva', fpod: null, inland: false, cfs: null, cha: null, vessel: null, hbl: null, mbl: null,
   etd: null, eta: null, fpod_eta: null, n: 2, size: '20GP', hold: false, closed: false, closed_on: null, created: '2026-12-08', do_valid: null, actual: null, t: {}, boxes: [], ...o })
@@ -55,4 +56,23 @@ assert.equal(inrShort(13084505), 'â‚¹1.31 Cr'); assert.equal(inrShort(7080), 'â‚
   const a = buildReport({ ...data, owed: [o('t', 'tax', 100, { ff: 'unpaid' }), o('p', 'proforma', 200), o('z', 'zoho', 300), o('g', 'group', 900)] }, '2026-12-23')
   assert.equal(sumInr(a.receivable), 600); assert.equal(sumInr(a.group), 900); assert.equal(a.ships.find((x) => x.id === 'unpaid').owed, 100)
 }
+// 3739: an NVOCC booking stands where the one stage rule has it, never where a planned date alone would put it; freight keeps its dates
+{
+  const nv = (id, st, o = {}) => ({ ...data.bookings[0], nv: true, st, id, ref: id, closed: false, closed_on: null, actual: null, t: {}, boxes: [], n: 1, ...o }), D = { ...data, invoices: [], buys: [], owed: null }
+  const at = (x) => { const s = buildReport({ ...D, bookings: [x] }, '2026-12-23').ships[0]; return [s.stage, s.ask, s.byDate, s.toClose] }
+  assert.deepEqual(at(nv('n1', 0, { etd: '2026-12-01', eta: '2026-12-10' })), ['pipeline', 'sail', false, false])
+  assert.deepEqual(at(nv('n2', 3, { etd: '2026-12-30', eta: '2027-01-10' })), ['ongoing', null, false, false])
+  assert.deepEqual(at(nv('n3', 3, { etd: '2026-12-01', eta: '2026-12-10' })), ['ongoing', 'arrive', false, false])
+  assert.deepEqual(at(nv('n4', 5, { etd: '2026-12-01', eta: '2026-12-30' })), ['arrived', null, false, false])
+  assert.deepEqual(at(nv('n5', 7, { etd: '2026-12-01', eta: '2026-12-10' })), ['arrived', null, false, true])
+  assert.deepEqual(at(nv('n6', 7, { etd: '2026-12-01', eta: '2026-12-10', closed: true })), ['closed', null, false, false])
+  assert.deepEqual(at(nv('n7', undefined, { etd: '2026-12-01', eta: '2026-12-30' })), ['ongoing', null, true, false]) // an answer without the stage: as before
+}
+// the Customer summary: no customer is one of the customers, an empty choice is all of them
+{
+  const l = ['', 'ACME'].map((k) => ({ key: customerKeyOf(k) }))
+  assert.equal(chosenCustomer(l, ''), undefined); assert.equal(chosenCustomer(l, customerKeyOf('')), l[0]); assert.equal(chosenCustomer(l, 'ACME'), l[1])
+}
+// BL and DO pending leave out what has every container back
+assert.deepEqual([{ toClose: true, states: [] }, { toClose: false, states: ['back', 'back'] }, { toClose: false, states: ['back', 'out'] }, { toClose: false, states: [] }].map(emptiesBack), [true, true, false, false])
 console.log('companyReport: ok')

@@ -3,7 +3,7 @@ import { Check, X } from 'lucide-react'
 import { DrawnTick } from '../ui/doneMotion'
 import type { ApprovalPlay } from '../../lib/doneMotion'
 import { fmtDayTime } from '../ui/format'
-import { shortName, staffView, type ApprovalRequest } from '../../lib/invoiceApprovals'
+import { shortName, staffView, type ApprovalBase } from '../../lib/invoiceApprovals'
 
 function Dot({ state, play = false, wait = 0 }: { state: 'done' | 'no' | 'pending' | 'pre' | 'none'; /** just turned green */ play?: boolean; wait?: number }) {
   const cls = { done: 'bg-ok text-white dark:text-surface', no: 'bg-danger text-white', pending: 'border-2 border-danger', pre: 'border-2 border-ok text-ok', none: 'border border-border' }[state]
@@ -18,7 +18,7 @@ function Dot({ state, play = false, wait = 0 }: { state: 'done' | 'no' | 'pendin
 /** Who has checked it (Siddharth, 23 Dec): a red circle while pending, green with a tick once done, a red cross where it was rejected, a green ring where
     Capt. Khurana approved ahead of the checkers.
     Admins read the names; staff read Maker, Checker 1, Checker 2, Final Checker. */
-export function ApprovalSteps({ r, className = '', play }: { r: ApprovalRequest; className?: string; /** RKS, right after the press: this person's circle fills, or all three join into one tick */ play?: { kind: ApprovalPlay; steps: number[] } }) {
+export function ApprovalSteps({ r, className = '', play }: { r: ApprovalBase; className?: string; /** RKS, right after the press: this person's circle fills, or all three join into one tick */ play?: { kind: ApprovalPlay; steps: number[] } }) {
   if (play?.kind === 'final') return <Joined r={r} className={className} />
   return (
     <ol className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-fs-caption ${className}`} aria-label="Approvals">
@@ -38,7 +38,7 @@ export function ApprovalSteps({ r, className = '', play }: { r: ApprovalRequest;
 }
 
 /** The final yes: the three circles turn green one after the other, then come together as one tick. */
-function Joined({ r, className }: { r: ApprovalRequest; className: string }) {
+function Joined({ r, className }: { r: ApprovalBase; className: string }) {
   const list = useRef<HTMLOListElement>(null)
   useLayoutEffect(() => {
     const ol = list.current, dots = [...(ol?.querySelectorAll<HTMLElement>('.dm-under') ?? [])]
@@ -62,7 +62,7 @@ function Joined({ r, className }: { r: ApprovalRequest; className: string }) {
 }
 
 /** What was said along the way: the note it was sent with, each decision, and the Final Checker's comments, in the order they were written. */
-export function ApprovalNotes({ r }: { r: ApprovalRequest }) {
+export function ApprovalNotes({ r }: { r: ApprovalBase }) {
   const said = [
     ...r.people.filter((p) => p.decision).map((p) => ({ key: `s${p.step}`, name: p.name, what: p.decision === 'Rejected' ? 'rejected it' : 'approved', bad: p.decision === 'Rejected', comment: p.comment, at: p.at ?? '' })),
     ...(r.comments ?? []).map((c, i) => ({ key: `c${i}`, name: c.name, what: 'commented', bad: false, comment: c.comment as string | null, at: c.at })),

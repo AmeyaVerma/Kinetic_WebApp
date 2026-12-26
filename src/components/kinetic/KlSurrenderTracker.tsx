@@ -127,7 +127,7 @@ export function KlSurrenderTracker() {
             {shown.map((r) => (
               <tr key={r.blId} className="border-t border-border align-top">
                 <td className="px-4 py-2.5">
-                  <Link to={`/nvocc/${encodeURIComponent(r.bookingRef)}?tab=documents`} className="font-mono text-text hover:text-accent">{r.blNumber ?? r.bookingRef}</Link>
+                  <Link to={`/nvocc/${encodeURIComponent(r.bookingRef)}/bl/${r.blId}`} className="font-mono text-text hover:text-accent">{r.blNumber ?? r.bookingRef}</Link>
                   <div className="text-fs-caption text-text-muted">{r.bookingRef} · {r.how}</div>
                 </td>
                 <td className="px-4 py-2.5 text-text">{r.customer ?? ''}</td>
