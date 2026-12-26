@@ -64,6 +64,8 @@ export function switchAddressFor(host: string, kind: CompanyKind | null, movesOn
  * so the person lands where they were and not on Home. The sign-in and picker addresses themselves open Home.
  */
 export function keptPath(pathname: string, search: string = '', hash: string = ''): string {
+  // one leading slash only: "//other-site.com" would be read by the browser as another website
+  pathname = pathname && `/${pathname.replace(/^[/\\]+/, '')}`
   if (!pathname || pathname === '/' || /^\/(login|companies)\/?$/i.test(pathname) || /^\/agent\/login\/?$/i.test(pathname)) return '/'
   return `${pathname}${search}${hash}`
 }

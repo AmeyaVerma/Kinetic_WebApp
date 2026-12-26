@@ -131,7 +131,7 @@ export function blockLines(blocks: SiBlock[]): Line[] {
 /** More pages than this are not read, and that is said. */
 const PAGES = 8
 async function pageCount(data: ArrayBuffer): Promise<number> {
-  const pdfjs = await import('pdfjs-dist'), doc = await pdfjs.getDocument({ data: data.slice(0) }).promise, n = doc.numPages
+  const pdfjs = await import('pdfjs-dist'), doc = await pdfjs.getDocument({ data: data.slice(0), isEvalSupported: false }).promise, n = doc.numPages
   await doc.loadingTask.destroy()
   return n
 }
