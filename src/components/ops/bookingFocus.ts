@@ -22,10 +22,10 @@ export const FOCUS: Record<string, Focus> = {
   unbilled: { title: 'Unbilled', rule: UNBILLED_RULE, ids: async () => { const r = await loadUnbilled(); return r && new Set(r.map((x) => x.booking_id)) } },
   rates: { title: 'Buy, sell or freight terms missing', rule: 'Open bookings, not on hold, where buy, sell or the MBL freight terms are not entered. Open a booking: Rates is at the foot of its Overview.', ids: async () => { const r = await loadRatesMissing(); return r && new Set(r.map((x) => x.booking_id)) } },
 }
-/** Kinetic's freight list: the words of klLists in ?view=. No HBL, this month, unbilled and rates go by the rules above; the rest come from the database (SQL 3688). */
+/** Kinetic's freight list: the words of klLists in ?view=. No HBL, no MBL, no vessel and this month go by the rules above; the rest come from the database (SQL 3688). */
 const listed = (k: KlShow): Focus => ({ title: KL_SHOW[k].title, rule: KL_SHOW[k].rule, ids: () => loadKlList('freight', k) })
 export const KL_FOCUS: Record<string, Focus> = {
-  nohbl: FOCUS.nohbl, month: FOCUS.month, unbilled: listed('unbilled'), rates: listed('rates'), noeta: listed('noeta'), cutoff: listed('cutoff'), freedays: listed('freedays'), dates: listed('dates'), repairs: listed('repairs'),
+  nohbl: FOCUS.nohbl, nombl: FOCUS.nombl, novessel: FOCUS.novessel, month: FOCUS.month, unbilled: listed('unbilled'), rates: listed('rates'), noeta: listed('noeta'), cutoff: listed('cutoff'), freedays: listed('freedays'), dates: listed('dates'), repairs: listed('repairs'),
   arriving15: { title: KL_SHOW.arriving15.title, rule: KL_SHOW.arriving15.rule, test: (b) => arrivingThisWeek(b) }, sailing15: { title: KL_SHOW.sailing15.title, rule: KL_SHOW.sailing15.rule, test: (b) => sailingThisWeek(b) },
 }
 export const focusLink = (k: keyof typeof FOCUS) => `/freight?only=${String(k)}`
