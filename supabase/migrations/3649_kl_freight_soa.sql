@@ -23,7 +23,7 @@ create function public._soa_own_port_agent(p_tenant uuid, p_agent uuid) returns 
     having bool_and(public._kl_we_are_agent_on(p_tenant, p, (now() at time zone 'Asia/Kolkata')::date))) $f$;
 revoke all on function public._soa_sheet(uuid), public._soa_own_port_agent(uuid, uuid) from public, anon, authenticated;
 
-select pg_temp.swap(3649, 'public._rks_soa_admin()', $a$if not public.is_rks_tenant(v_t) then raise exception 'This SOA sheet is for RKS.'$a$, $b$if not public._soa_sheet(v_t) then raise exception 'This SOA sheet is for RKS and Kinetic freight.'$b$);
+select pg_temp.swap(3649, 'public._rks_soa_admin()', $a$if not public.is_rks_tenant(v_t) then raise exception 'This SOA sheet is for RKS.'$a$, $b$if not public._soa_sheet(v_t) then raise exception 'This SOA sheet is for RKS.'$b$);
 select pg_temp.swap(3649, 'public._soa_own_net(uuid)', $a$public.is_rks_tenant(m.tenant_id)$a$, $b$public._soa_sheet(m.tenant_id)$b$);
 select pg_temp.swap(3649, 'public._soa_settle_rows(uuid)', $a$public.is_rks_tenant(p_ten)$a$, $b$public._soa_sheet(p_ten)$b$);
 select pg_temp.swap(3649, 'public._soa_undo_forward(uuid)', $a$public.is_rks_tenant((select tenant_id from public.soa_months where id = p_month))$a$, $b$public._soa_sheet((select tenant_id from public.soa_months where id = p_month))$b$);

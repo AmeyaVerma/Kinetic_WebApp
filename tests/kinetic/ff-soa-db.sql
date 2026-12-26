@@ -11,7 +11,7 @@ update ff_shipments set mbl_freight_terms = null, freight_terms = null where ref
 set local session_replication_role = origin;
 select pg_temp.sw('freight_soa', false), pg_temp.sw('nv_profit', true);
 \echo == off
-select pg_temp.t('sid', 'the sheet', 'select pg_temp.sheet()::text', 'RKS and Kinetic freight');
+select pg_temp.t('sid', 'the sheet', 'select pg_temp.sheet()::text', 'This SOA sheet is for RKS');
 \echo == on
 select pg_temp.sw('freight_soa', true); select pg_temp.me('sid');
 select pg_temp.is('one Collect, one without terms; rebate of the Collect one, 1 box at 200', (select concat_ws(' ', t ->> 'bookings', t ->> 'no_terms', t ->> 'rebate') from (select pg_temp.sheet() -> 'sheet' -> 'totals' t) x), '2 1 200.00');
@@ -35,6 +35,16 @@ select pg_temp.me('sid');
 select pg_temp.is('slot cost and margin', (select string_agg(concat_ws(' ', b.booking_ref, sales, slot, other_costs, margin), ', ' order by b.booking_ref) from kl_settlement_our_copy('00000000-0000-4000-8000-000000000371') o join bookings b on b.id = o.booking_id), 'TM-M1 113000.00 45000.00 22200.00 45800.00, TM-X1 256400.00 80000.00 33800.00 142600.00');
 select pg_temp.t(w, 'our copy', 'select slot::text from kl_settlement_our_copy(''00000000-0000-4000-8000-000000000371'')', 'Admin') from unnest(array['sud', 'chi', 'dha']) w;
 select pg_temp.me('sid'); select pg_temp.is('the statement itself has no cost of ours', (kl_settlement_sheet('00000000-0000-4000-8000-000000000371')::text ~* 'slot|margin|profit')::text, 'false');
+\echo == a statement with a booking that says neither Prepaid nor Collect is not sent (3652)
+select pg_temp.pg(); set local session_replication_role = replica;
+update kl_settlements set status = 'draft' where id = '00000000-0000-4000-8000-000000000371'; update bookings set freight_terms = null where booking_ref = 'TM-X1'; set local session_replication_role = origin;
+select pg_temp.me('sid'); select kl_settlement_build('00000000-0000-4000-8000-000000000371');
+select pg_temp.t('sid', 'sending it with the red line in', 'select kl_settlement_send(''00000000-0000-4000-8000-000000000371'')::text', 'still red');
+select pg_temp.pg(); update kl_settlement_lines set removed = true where settlement_id = '00000000-0000-4000-8000-000000000371' and flagged_no_rate; -- a person takes the red lines off
+select pg_temp.t('sid', 'sending it with the red line taken off', 'select kl_settlement_send(''00000000-0000-4000-8000-000000000371'')::text', 'Prepaid or Collect is not set on TM-X1');
+select pg_temp.pg(); select pg_temp.is('it stays a draft', (select status from kl_settlements where id = '00000000-0000-4000-8000-000000000371'), 'draft');
+update bookings set freight_terms = 'Prepaid' where booking_ref = 'TM-X1';
+select pg_temp.t('sid', 'sending it once the terms are set', 'select kl_settlement_send(''00000000-0000-4000-8000-000000000371'')::text', '');
 select pg_temp.pg(); set local session_replication_role = replica;
 update bookings set booking_date = (date_trunc('month', now()) - interval '10 days')::date, module = 'nvocc' where booking_ref = 'TM-X1'; delete from kl_settlements where agent_id = '00000000-0000-4000-8000-0000000003a1'; set local session_replication_role = origin;
 select pg_temp.me('sid'); select pg_temp.is('bookings last month, no agreement, nothing sent: named', (select state from kl_agents_unsettled() where agent_name = 'Test Sohar Agency'), 'no agreement');
