@@ -40,7 +40,7 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
   const [key, setKey] = useBackState('md-customer-summary.key', '')
   const [open, setOpen] = useBackState('md-customer-summary.open', false)
   const [all, setAll] = useState(false)
-  const nv = useFeature('customer_summary_nvocc') && useCompanyKind() === 'kinetic'
+  const kin = useCompanyKind() === 'kinetic', nv = useFeature('customer_summary_nvocc') && kin
 
   useEffect(() => {
     let on = true

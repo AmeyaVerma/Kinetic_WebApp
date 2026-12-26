@@ -31,7 +31,8 @@ const offline = [...runs, ...files.filter((f) => f.endsWith('.test.mjs') && !tak
 // database suites that make their own throwaway database
 const OWN_DB = files.filter((f) => f.endsWith('-db.sh') && !/\$\{1/.test(fs.readFileSync(f, 'utf8'))).concat('tests/release/sql-syntax.sh')
 // suites on a local copy; everything they plant is rolled back
-const COPY_SQL = ['access/features-db', 'access/sets-db', 'access/phone-db', 'access/small-db', 'hr/kl-salary-db', 'morning/kl-morning-db', 'morning/final-place-db', 'portal/kl-roles-db', 'weekly/kl-weekly-db'].map((f) => `tests/${f}.sql`)
+const COPY_SQL = ['access/features-db', 'access/sets-db', 'access/phone-db', 'access/small-db', 'hr/kl-salary-db', 'morning/kl-morning-db', 'morning/final-place-db', 'portal/kl-roles-db', 'weekly/kl-weekly-db',
+  'kinetic/agent-soa-db', 'kinetic/agree-review-db', 'kinetic/own-ports-db', 'kinetic/port-invoice-db'].map((f) => `tests/${f}.sql`)
 const COPY_SH = ['tests/booking/kl-bl-maker-db.sh', 'tests/kinetic/release-rule-db.sh', 'tests/flow/rks-day.sh', 'tests/kinetic/money-db.sh', 'tests/payments/db.sh', 'tests/kinetic/booking-db.sh']
 
 const env = { ...process.env, VITE_SUPABASE_URL: 'https://fake.invalid', VITE_SUPABASE_ANON_KEY: 'made-up', TZ: process.env.TZ ?? 'Asia/Kolkata' }
@@ -62,6 +63,8 @@ const notes = Object.entries(LEFT_OUT).filter(([f]) => !f.includes('idle')).map(
 if (!pg) notes.push('database suites: left out, no local Postgres answered')
 if (db && pg) {
   for (const f of COPY_SQL) step(f, 'psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', db, '-f', f], 10)
+  // the RKS money figures, as an Admin and as the person of Accounts
+  step('tests/finance/rks-figures-db.sql', 'psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'admin=594349ec-eea9-40e1-82c9-3cf75ec36ac2', '-v', 'staff=be7d3715-3883-4584-82d2-323e96d64cc8', '-d', db, '-f', 'tests/finance/rks-figures-db.sql'], 10)
   for (const f of COPY_SH) step(f, 'bash', [f, db], 15)
   if (old) step('Fedrex gets the same answers from both copies', 'bash', ['tests/release/fedrex-db.sh', db, old], 30)
   else notes.push('Fedrex answers of the database: not compared, no --old given')

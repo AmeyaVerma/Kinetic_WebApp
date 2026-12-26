@@ -384,7 +384,7 @@ export function StaffReceivables() {
 
 /** Kinetic (SQL 3645): the balance as freight and NVOCC and in its own currencies, and, for Admins, what agents owe on their statements, which is never in it. */
 function OwedBesides() {
-  const on = useFeature('owed_one_figure') && useCompanyKind() === 'kinetic'
+  const kin = useCompanyKind() === 'kinetic', on = useFeature('owed_one_figure') && kin
   const [o, setO] = useState<CustomersOwe | null>(null)
   useEffect(() => { if (!on) return; let live = true; void customersOwe().then((r) => { if (live) setO(r) }); return () => { live = false } }, [on])
   if (!on || !o) return null

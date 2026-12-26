@@ -36,7 +36,7 @@ export const RKS_PROFIT_RULE = 'Collect: all sales invoices less all line invoic
 
 /** Which profit rule the open company goes by, its note, and its word for cost. */
 export function useProfitRule(): { rule: boolean; note: string; cost: string; nv: boolean } {
-  const rule = useFeature('freight_profit'), nv = useFeature('finance_nvocc') && useCompanyKind() === 'kinetic'
+  const rule = useFeature('freight_profit'), kin = useCompanyKind() === 'kinetic', nv = useFeature('finance_nvocc') && kin
   return { rule, nv, note: nv ? `Freight, ${RKS_PROFIT_RULE.charAt(0).toLowerCase()}${RKS_PROFIT_RULE.slice(1)} ${NV_PROFIT_RULE}` : RKS_PROFIT_RULE, cost: nv ? 'Costs' : 'Line invoices' }
 }
 
