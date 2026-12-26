@@ -49,6 +49,13 @@ export async function loadBookingProfit(ids: string[]): Promise<Map<string, Reco
   return out
 }
 
+/** Admin only (SQL 3732): the profit Finance and the Company report show for each NVOCC booking; null profit = a cost is missing, and `missing` names it. null = could not be read. */
+export async function loadListProfit(): Promise<Map<string, { profit: number | null; missing: string[] }> | null> {
+  const { data, error } = await supabase.rpc('kl_booking_profits')
+  if (error || !Array.isArray(data)) return null
+  return new Map((data as { booking_id: string; profit: number | null; missing: string[] | null }[]).map((r) => [r.booking_id, { profit: r.profit === null ? null : Number(r.profit), missing: r.missing ?? [] }]))
+}
+
 export interface KlCostLine { id: string; name: string; type: 'buy' | 'sell'; amount: number; currency: string; vendorId: string | null }
 /**
  * One booking's costing lines, the one source for Overview, Rates and the list's profit (K-F22). `fromTable` is true

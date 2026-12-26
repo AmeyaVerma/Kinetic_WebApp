@@ -38,8 +38,9 @@ import { supabase } from '../lib/supabaseClient'
 import { useKlMoney } from '../lib/klMoney'
 import { useAccess } from '../lib/access'
 import { profitTone } from '../lib/profitTone'
+import { NV_PROFIT_RULE } from '../lib/profitWords'
 import { bookingTypeLabel } from '../lib/bookingType'
-import { loadBookingProfit, loadBookingStatuses, nextStepFor, type KlBookingStatus } from './kinetic/klBookings'
+import { loadBookingProfit, loadBookingStatuses, loadListProfit, nextStepFor, type KlBookingStatus } from './kinetic/klBookings'
 import { bookingsWithSlot } from './kinetic/klSlot'
 import { NV_HOME_VIEWS } from './kinetic/klHome'
 import { loadNvExtras, type NvExtras, type NvItem } from './kinetic/klNvData'
@@ -86,6 +87,12 @@ function ProfitCell({ p, noSlot }: { p: ProfitView; noSlot?: boolean }) {
   if (mark) return <>{p.kind === 'inr' ? <div className={profitTone(p.inr)}>{amt('INR', p.inr)}</div> : p.lines.map(([c, v]) => <div key={c} className={profitTone(v)}>{amt(c, v)}</div>)}{mark}</>
   if (p.kind === 'inr') return <span className={profitTone(p.inr)}>{amt('INR', p.inr)}</span>
   return <>{p.lines.map(([c, v]) => <div key={c} className={profitTone(v)}>{amt(c, v)}</div>)}</>
+}
+/** The profit of Finance (switch nv_profit): a number only when every cost is in. */
+function FinanceProfit({ p }: { p: { profit: number | null; missing: string[] } | undefined }) {
+  if (!p) return <span className="text-text-muted">-</span>
+  if (p.profit === null) return <span className="text-[12.5px] text-text-muted" title={`Missing: ${p.missing.join(', ')}`}>Not complete</span>
+  return <span className={profitTone(p.profit)}>{amt('INR', p.profit)}</span>
 }
 /** Booking numbers biggest first (KLNVO2627000063 before KLNVO2627000001), digits compared as numbers. */
 const refCmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
@@ -205,6 +212,8 @@ function NvoccListPage() {
   const [extras, setExtras] = useState<NvExtras | null>(null)
   const [profit, setProfit] = useState<Map<string, Record<string, number>>>(new Map())
   const [slotted, setSlotted] = useState<{ has: Set<string>; missing: boolean }>({ has: new Set(), missing: true })
+  const oneProfit = useFeature('nv_profit') // the same figure as Finance and the Company report (SQL 3732)
+  const [finProfit, setFinProfit] = useState<Awaited<ReturnType<typeof loadListProfit>>>(null)
   const [usd, setUsd] = useState<{ rate: number; date: string } | null>(null)
   const agentNames = useAgentNames()
   useEffect(() => {
@@ -213,10 +222,11 @@ function NvoccListPage() {
     const list = idKey ? idKey.split(',') : []
     void loadBookingStatuses(list).then((r) => { if (live) setSt({ ...r, key: idKey }) }).catch(() => { if (live) setSt({ map: new Map(), missing: true, key: idKey }) })
     void loadNvExtras(list).catch(() => loadNvExtras([])).then((x) => { if (live) setExtras(x) })
-    if (seesProfit) void loadBookingProfit(list).then((r) => { if (live) setProfit(r) })
+    if (seesProfit && oneProfit) void loadListProfit().then((r) => { if (live) setFinProfit(r) })
+    if (seesProfit && !oneProfit) void loadBookingProfit(list).then((r) => { if (live) setProfit(r) })
     if (seesProfit) void bookingsWithSlot(list).then((r) => { if (live) setSlotted(r) })
     return () => { live = false }
-  }, [idKey, seesProfit, listLoaded])
+  }, [idKey, seesProfit, oneProfit, listLoaded])
   // the saved USD rate (Finance > FX rates), used to show profit in rupees
   useEffect(() => {
     if (!seesProfit) return
@@ -313,7 +323,7 @@ function NvoccListPage() {
   const stopNow: NvStop | null = view === 'bl' ? 'bl' : toclose ? 'toclose' : show === 'arriving15' || show === 'sailing15' || show === 'freedays' ? show : view === 'all' && !show && (scope === 'open' || scope === 'hold') ? scope : null
 
   const profitOf = (x: NvItem) => profitView(x.dbId ? profit.get(x.dbId) : undefined, usd?.rate ?? null)
-  const anyLines = seesProfit && list.some((x) => profitOf(x).kind === 'lines')
+  const anyLines = seesProfit && !oneProfit && list.some((x) => profitOf(x).kind === 'lines')
   const columns: Column<NvItem>[] = [
     { key: 'booking', header: 'Booking no. and customer', render: (x) => <>
       <span className="mono block font-medium">{x.ref}{x.isTest && <span className="ml-2 font-sans text-fs-caption font-normal text-text-muted">test</span>}</span>
@@ -333,7 +343,7 @@ function NvoccListPage() {
     { key: 'depot', header: 'Depot', optional: true, hiddenByDefault: true, render: (x) => <span className="block">{x.depots.join(', ') || '—'}</span> },
     { key: 'status', header: 'Status', optional: true, render: (x) => <KlNvChip status={x.status} /> },
     { key: 'next', header: 'Next step', optional: true, render: (x) => <span className="block">{x.next}</span> },
-    ...(seesProfit ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, render: (x: NvItem) => <ProfitCell p={profitOf(x)} noSlot={!slotted.missing && !!x.dbId && !slotted.has.has(x.dbId)} /> }] : []),
+    ...(seesProfit ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, render: (x: NvItem) => oneProfit ? <FinanceProfit p={x.dbId ? finProfit?.get(x.dbId) : undefined} /> : <ProfitCell p={profitOf(x)} noSlot={!slotted.missing && !!x.dbId && !slotted.has.has(x.dbId)} /> }] : []),
   ]
 
   // F185: a row is two short lines at most, and what is late is said once, as a mark beside the next step
@@ -360,9 +370,9 @@ function NvoccListPage() {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))?.name ?? 'Kinetic'
   const exportList = async () => {
     const name = show ? KL_SHOW[show].title : toclose ? 'To be closed' : view === 'arriving' ? 'Arriving this week' : NV_SCOPE_LABEL[scope]
-    const money = seesProfit ? { unit: usd ? 'INR' : 'USD', slot: (x: NvItem) => (slotted.missing ? '' : x.dbId && slotted.has.has(x.dbId) ? 'Entered' : 'Not entered'),
+    const money = seesProfit ? { unit: usd || oneProfit ? 'INR' : 'USD', slot: (x: NvItem) => (slotted.missing ? '' : x.dbId && slotted.has.has(x.dbId) ? 'Entered' : 'Not entered'),
       // one currency in the column: rupees at the saved rate, or dollars alone. A profit that leaves the slot out is not written as if it were whole
-      profit: (x: NvItem) => { const p = profitOf(x); if (!slotted.missing && !(x.dbId && slotted.has.has(x.dbId))) return null; return p.kind === 'inr' ? p.inr : p.kind === 'lines' && p.lines.length === 1 && p.lines[0][0] === 'USD' && !usd ? p.lines[0][1] : null } } : undefined
+      profit: (x: NvItem) => { if (oneProfit) return (x.dbId ? finProfit?.get(x.dbId)?.profit : null) ?? null; const p = profitOf(x); if (!slotted.missing && !(x.dbId && slotted.has.has(x.dbId))) return null; return p.kind === 'inr' ? p.inr : p.kind === 'lines' && p.lines.length === 1 && p.lines[0][0] === 'USD' && !usd ? p.lines[0][1] : null } } : undefined
     const why = await downloadXlsx({ ...sheetBrand(company), ...nvBookingsSheet(list, { list: name, search: find.trim(), filters: chips.filter((c) => c.key !== 'scope').map((c) => c.label), status: (x) => nvStatusLabel(x.status), today, money }) }, `NVOCC bookings ${today}`)
     if (why) window.alert(why)
   }
@@ -373,10 +383,10 @@ function NvoccListPage() {
       ETD: x.etd ? fmtDate(x.etd) : '', ETA: x.eta ? fmtDate(x.eta) : '', 'Cut-off': x.cutoff ? fmtDate(x.cutoff) : '', Containers: x.boxText,
       'Container nos.': x.boxNos.join(', '), 'HBL no.': x.hbl, 'CRO no.': x.cros.join(', '), Status: nvStatusLabel(x.status), 'Next step': x.next,
     }
-    if (seesProfit) { r.Profit = profitText(profitOf(x)); if (!slotted.missing) r['Slot cost'] = x.dbId && slotted.has.has(x.dbId) ? 'Saved' : 'Not set' }
+    if (seesProfit) { const f = x.dbId ? finProfit?.get(x.dbId) : undefined; r.Profit = !oneProfit ? profitText(profitOf(x)) : !f ? '' : f.profit === null ? 'Not complete' : amt('INR', f.profit); if (!slotted.missing) r['Slot cost'] = x.dbId && slotted.has.has(x.dbId) ? 'Saved' : 'Not set' }
     return r
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [list, seesProfit, profit, usd, slotted])
+  }), [list, seesProfit, profit, usd, slotted, oneProfit, finProfit])
 
   const weekEnd = addDays(today, 7)
   return (
@@ -475,7 +485,7 @@ function NvoccListPage() {
           />
         </Card>
         {seesProfit && !loading && (
-          <p className="ops-cap">{usd
+          <p className="ops-cap">{oneProfit ? `Profit (Admin only), without GST, the same figure as Finance. ${NV_PROFIT_RULE} "Not complete": a cost is not entered yet.` : usd
             ? `Profit (Admin only) in ₹ at the saved USD rate ₹${usd.rate.toLocaleString('en-IN')} of ${fmtDate(usd.date)}${anyLines ? '; other currencies on their own line' : ''}.`
             : 'Profit (Admin only): no saved USD rate, so each currency is on its own line.'}</p>
         )}
