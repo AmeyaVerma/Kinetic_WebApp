@@ -36,6 +36,7 @@ import { MasterPicker } from '../components/masters/MasterPicker'
 const DocumentMakerTab = lazy(() =>
   import('../components/booking/DocumentMakerTab').then((m) => ({ default: m.DocumentMakerTab })),
 )
+const KlBookingGlance = lazy(() => import('../components/md/KlBookingGlance').then((m) => ({ default: m.KlBookingGlance })))
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
 import { KlReleaseGate } from '../components/kinetic/KlReleaseGate'
@@ -50,6 +51,7 @@ import { KlPapersCard } from '../components/kinetic/KlPapersCard'
 import { useKlGlance, useKlMay } from '../components/kinetic/useKlGlance'
 import type { KlGlance, KlMay } from '../lib/klGlance'
 import { useFeature } from '../lib/features'
+import { useNvGlance } from '../lib/klMd'
 import { reducedMotion } from '../components/ui/motion'
 import { KlRolloverCard } from '../components/kinetic/KlRollover'
 import { KlContainerInfo } from '../components/kinetic/KlContainerInfo'
@@ -142,7 +144,14 @@ const TABS = [
     Container info tab; Parties and Product info sit on Shipment; Rates is Admin only; the activity log is History. */
 const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', containers: 'container', yard: 'container', activities: 'container', rates: 'rates', comment: 'comments' }
 
+/** On the MD view a Kinetic NVOCC booking opens as "Booking at a glance"; "Open full booking" and links to a tab open the page below. */
 export function BookingDetailPage() {
+  const { id = '' } = useParams<{ id: string }>(), [sp] = useSearchParams(), glance = useNvGlance()
+  if (glance && !sp.has('full') && !sp.has('tab')) return <Suspense fallback={<Skel h={320} />}><KlBookingGlance of={decodeURIComponent(id)} /></Suspense>
+  return <BookingDetailPageFull />
+}
+
+function BookingDetailPageFull() {
   const { id } = useParams<{ id: string }>()
   // Kinetic K13 "Raise selected" links here with ?tab=invoicing so Accounts lands on the bills to put on a KLINV
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
