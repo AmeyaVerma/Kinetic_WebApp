@@ -52,10 +52,10 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
     setSurr(Object.fromEntries(((sr.data ?? []) as S[]).map((x) => [x.bl_id, { oblAt: x.obl_returned_at, sentAt: x.sent_at, confirmedAt: x.confirmed_at }])))
   }, [bookingId])
   useEffect(() => { void load() }, [load])
-  // the button just pressed is gone once the point is marked: the keyboard then stays here, on the answer, and does not jump to the top of the page
-  const answer = useRef<HTMLParagraphElement>(null)
+  // the button just pressed is gone once the point is marked: the keyboard then stays on this card, so the next Tab is its first button, and does not jump to the top of the page
+  const card = useRef<HTMLElement>(null)
   useEffect(() => {
-    const t = window.setTimeout(() => { if (document.activeElement === document.body) answer.current?.focus({ preventScroll: true }) }, 250) // after the pop-up has closed
+    const t = window.setTimeout(() => { if (said && document.activeElement === document.body) card.current?.focus({ preventScroll: true }) }, 250) // after the pop-up has closed
     return () => window.clearTimeout(t)
   }, [s, said])
 
@@ -133,7 +133,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
   const title = !ask ? '' : ask.kind === 'ask' ? `Ask an Admin to release ${bookingRef}` : ask.kind === 'decline' ? 'Decline the release' : ask.kind === 'no_line_do' ? `${bookingRef}: no DO from the line` : `Release ${bookingRef} before payment`
 
   return (
-    <section aria-label="Release of the House BL and the DO" className="rounded-card border border-border bg-surface" data-testid="kl-release-gate">
+    <section ref={card} tabIndex={-1} aria-label="Release of the House BL and the DO" className="rounded-card border border-border bg-surface" data-testid="kl-release-gate">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3 md:px-5">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold text-text">{imp ? 'Release of the House BL and the DO' : 'Release of the House BL'}</h2>
@@ -185,7 +185,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
         {!s.may_pass && s.may_ask && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-ask" onClick={() => start('ask')}>Ask an Admin to release</Button>}
         {!s.may_pass && pending && <Chip className={chip12} variant="customs">Waiting for an Admin</Chip>}
         <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? 'An Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The House BL and the line’s DO are papers: nobody can pass them.' : ''}</p>
-        {said && <p ref={answer} tabIndex={-1} role={said.ok ? 'status' : 'alert'} data-testid="release-said" className={`w-full text-[13px] font-medium ${said.ok ? 'text-ok' : 'text-danger'}`}>{said.text}</p>}
+        {said && <p role={said.ok ? 'status' : 'alert'} data-testid="release-said" className={`w-full text-[13px] font-medium ${said.ok ? 'text-ok' : 'text-danger'}`}>{said.text}</p>}
       </footer>
 
       <Modal open={!!ask} onClose={() => setAsk(null)} title={title} subtitle={ask?.kind === 'ask' ? 'An Admin decides. Your reason goes with the request; no amount does.' : undefined}
