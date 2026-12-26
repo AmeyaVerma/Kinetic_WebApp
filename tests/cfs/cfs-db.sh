@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Fedrex Terminals on a real Postgres: every Fedrex database file from 0400 on, the new ones (3900 to 3902) twice forward and once back, then the rules. A throwaway database with made-up people and
+# parties; nothing is read from the live one. Needs a local Postgres (PGHOST/PGUSER as usual). Run from the repo root:  bash tests/cfs/cfs-db.sh
+set -uo pipefail
+export PGHOST="${PGHOST:-/var/run/postgresql}" PGOPTIONS='-c client_min_messages=warning'
+case "$PGHOST" in /*|localhost|127.0.0.1|postgres) ;; *) echo "this runs only on a local Postgres"; exit 2;; esac
+db="cfs_test_$$"; m=supabase/migrations; bad=0
+psql -Xq -v ON_ERROR_STOP=1 -c "create database $db" postgres || exit 2
+trap 'psql -Xq -c "drop database if exists $db with (force)" postgres' EXIT
+run() { psql -Xq -v ON_ERROR_STOP=1 ${2:-} -d "$db" -f "$1" 2>&1 >/dev/null | grep -v "transaction in progress" >&2; [ "${PIPESTATUS[0]}" = 0 ] || { echo "FAIL $1"; exit 1; }; }
+run tests/cfs/cfs-db-base.sql
+for f in 0400_fedrex_f1_company_setup 0401_fedrex_f2_f3_masters_tariffs 0402_fedrex_f4_f6_job_orders_yard 0403_fedrex_f8_invoicing 0404_fedrex_f9_approvals_bank_counts 0405_fedrex_live_fixes_out_guard_speed \
+  0406_fedrex_fj8_job_close 0407_fedrex_fj1_masters 0408_fedrex_fj3_delivery_scan 0409_fedrex_fj4_charge_master 0410_fedrex_fj6_fj7_invoice 0411_fedrex_fj9_bills 0562_full_check_cfs_invoice_born_draft \
+  2240_fedrex_rks_way 2440_fedrex_rks_invoicing_masters 2473_sync_fedrex_job_order_masters 2620_fedrex_jo_vessel_masters; do run "$m/$f.sql" -1; done
+shape() { psql -XAtq -d "$db" -c "select md5(string_agg(x, '|' order by x)) from (
+  select p.oid::regprocedure::text || md5(p.prosrc) x from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ 'cfs'
+  union all select table_name || '.' || column_name from information_schema.columns where table_schema = 'public' and table_name ~ '^cfs_'
+  union all select tgrelid::regclass || pg_get_triggerdef(oid) from pg_trigger where not tgisinternal and tgrelid::regclass::text ~ '^cfs_'
+  union all select tablename || policyname || coalesce(qual, '') || coalesce(with_check, '') from pg_policies
+  union all select key || value from cfs_config) s"; }
+new=(3900_fedrex_gate_out 3901_fedrex_purchase_scan_payments 3902_fedrex_masters_like_rks)
+before=$(shape)
+for f in "${new[@]}"; do run "$m/$f.sql" -1; done
+for f in "${new[@]}"; do psql -Xq -1 -v ON_ERROR_STOP=1 -d "$db" -f "$m/$f.sql" >/dev/null 2>&1 && { echo "FAIL $f runs a second time"; bad=1; }; done
+after=$(shape)
+for n in 3902 3901 3900; do run "$m/${n}_undo.sql" -1; done
+[ "$(shape)" = "$before" ] || { echo "FAIL the undo files do not bring back what was there"; bad=1; }
+for f in "${new[@]}"; do run "$m/$f.sql" -1; done
+[ "$(shape)" = "$after" ] || { echo "FAIL a new run after the undo gives something else"; bad=1; }
+psql -XAtq -d "$db" -f supabase/proofs/3900_proof.sql | grep -v '|t$' && { echo "FAIL the proof has a row that is not true"; bad=1; }
+psql -Xq -v ON_ERROR_STOP=1 -d "$db" -f tests/cfs/cfs-db-rules.sql || bad=1
+# with papers and payments in it, taking back loses nothing
+psql -Xq -v ON_ERROR_STOP=1 -d "$db" -f tests/cfs/cfs-db-keep.sql >/dev/null || bad=1
+for n in 3902 3901 3900; do run "$m/${n}_undo.sql" -1; done
+[ "$(psql -XAtq -d "$db" -c "select (select count(*) from cfs_bill_files) || ' ' || (select count(*) from cfs_party_branches) || ' ' || (select count(*) from cfs_containers where empty_depot is not null)")" = '1 1 1' ] || { echo 'FAIL the undo lost papers, branches or depots'; bad=1; }
+[ $bad = 0 ] && echo 'Fedrex database: files forward, back and forward, and every rule: passed'
+exit $bad
