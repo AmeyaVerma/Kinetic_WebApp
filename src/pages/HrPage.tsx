@@ -9,7 +9,7 @@ import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { EmployeeDetail } from '../components/hr/EmployeeDetail'
 import { useDataStore } from '../store/useDataStore'
-import { balanceFor, daysBetween, SICK_CERT_THRESHOLD_DAYS } from '../lib/hr'
+import { balanceFor, daysBetween, worksHere, SICK_CERT_THRESHOLD_DAYS } from '../lib/hr'
 import { HolidaysTab } from '../components/hr/HolidaysTab'
 import { Badge } from '../components/ui/Badge'
 import type { LeaveType } from '../lib/types'
@@ -224,8 +224,8 @@ export function HrPage() {
             </table>
           </div>
           <p className="border-t border-line px-5 py-3 text-xs text-muted">
-            Pending requests are decided in the shared Approvals queue — approving deducts the balance; shortfalls
-            convert to Loss of Pay and flow to the payroll deduction.
+            {like ? 'Pending requests are decided in Approvals. Approving takes the days off the balance. The salary run counts absent days from the Attendance calendar: mark unpaid days there.'
+              : 'Pending requests are decided in the shared Approvals queue — approving deducts the balance; shortfalls convert to Loss of Pay and flow to the payroll deduction.'}
           </p>
         </Card>
       )}
@@ -321,8 +321,8 @@ function LeaveModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
         <Field label="Employee">
           <Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
             <option value="">Select…</option>
-            {employees.filter((e) => e.status !== 'Exited').map((e) => (
-              <option key={e.id} value={e.id}>{e.name} — {e.department}</option>
+            {employees.filter(worksHere).map((e) => (
+              <option key={e.id} value={e.id}>{e.name}{e.department ? ` — ${e.department}` : ''}</option>
             ))}
           </Select>
         </Field>

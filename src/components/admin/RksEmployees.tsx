@@ -15,6 +15,7 @@ import { useCompanyKind, useCompanyShortName, useRksLook } from '../../lib/compa
 import { AddPersonButton, LicenceBadge, NoLoginPersonPage, SalaryCard, addEmployee, designationOf, isNoLogin, licenceDays, loadEmployees, type EmpRow } from './RksPeopleSalary'
 import { AgreementsPanel } from './RksHr'
 import { useFeature } from '../../lib/features'
+import { loadHr } from '../../store/persistedSlices'
 
 /**
  * 7 Dec (Phases 30 and 32), RKS: Users lists every employee; clicking one opens their own page with Profile, KYC, Access and Status.
@@ -64,18 +65,20 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
     setPeople((data as Person[]) ?? [])
   }, [hr])
   useEffect(() => { void load() }, [load])
+  // the Leave tab beside this list keeps its own copy of the same records (Kinetic): read again after a change, so it neither misses a person nor writes an old copy back
+  const changed = async () => { await load(); if (salary && !rks) void loadHr() }
 
   if (!people) return <Loading />
   const hasEmp = (p: Person) => !empEmails || empEmails.has((p.email ?? '').trim().toLowerCase())
   const missing = people.filter((p) => !hasEmp(p)).length
   const person = people.find((p) => p.user_id === open)
   const empOf = (p: Person) => emps.find((e) => (e.email ?? '').trim().toLowerCase() === (p.email ?? '').trim().toLowerCase() && !!p.email) ?? null
-  if (person) return <EmployeePage person={person} colleagues={people} onBack={() => setOpen(null)} reload={load} emp={salary ? empOf(person) : null} hr={hr} />
+  if (person) return <EmployeePage person={person} colleagues={people} onBack={() => setOpen(null)} reload={changed} emp={salary ? empOf(person) : null} hr={hr} />
   const loginEmails = new Set(people.map((p) => (p.email ?? '').trim().toLowerCase()).filter(Boolean))
   // people without a login: rows marked so, or rows whose email belongs to no ERP login
   const noLogin = rksLook ? emps.filter((e) => isNoLogin(e) || !e.email || !loginEmails.has(e.email.trim().toLowerCase())) : []
   const emp = noLogin.find((e) => e.id === openEmp)
-  if (emp) return <NoLoginPersonPage emp={emp} onBack={() => setOpenEmp(null)} reload={load} extra={hr && salary ? <AgreementsPanel employeeId={emp.id} /> : undefined} />
+  if (emp) return <NoLoginPersonPage emp={emp} onBack={() => setOpenEmp(null)} reload={changed} extra={hr && salary ? <AgreementsPanel employeeId={emp.id} /> : undefined} />
   const match = (t: string) => !q.trim() || t.toLowerCase().includes(q.trim().toLowerCase())
   const shown = people.filter((p) => match(`${p.name} ${p.email} ${p.username ?? ''}`))
   const shownEmp = noLogin.filter((e) => match(`${e.name ?? ''} ${designationOf(e)} ${e.code ?? ''}`))
@@ -86,7 +89,7 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
         <div><p className="text-sm font-semibold text-heading">People ({people.length + noLogin.length})</p><p className="text-xs text-muted">{rksLook ? `Everyone who works for ${short}, with or without an ERP login. Open a person for their profile, KYC, access${salary ? ', salary' : ''} and status.` : 'Every RKS user. Open a person to change their profile, KYC, access and status.'}{empEmails && missing > 0 ? ` ${missing} ${missing === 1 ? 'has' : 'have'} no employee record yet${rks ? ' (SQL 0911 creates them)' : ''}.` : ''}</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <input className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
-          {rksLook && <AddPersonButton onAdded={(id) => { void load().then(() => setOpenEmp(id)) }} />}
+          {rksLook && <AddPersonButton onAdded={(id) => { void changed().then(() => setOpenEmp(id)) }} />}
         </div>
       </div>
       {licenceSoon.length > 0 && <p className="mx-5 mt-3 rounded-btn bg-ers px-3 py-2 text-[13px] text-er" data-testid="licence-banner">Driving licence running out within 30 days: {licenceSoon.map((e) => e.name).join(', ')}.</p>}
