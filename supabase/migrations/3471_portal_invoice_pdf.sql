@@ -1,5 +1,5 @@
 -- 3471 (Siddharth, 26 Dec 2026): invoices made in the ERP get a PDF on the RKS customer portal. After 3470.
--- The ERP builds invoice PDFs in the staff browser, so nothing was stored for the customer. Now the customer's copy is saved when staff press "Show on portal".
+-- The ERP builds invoice PDFs in the staff browser, so nothing was stored for the customer. Now the customer's copy is saved when staff press "Send to customer".
 -- Its file name carries a stamp of what is printed (figures, lines, party, number, kind, PO number). Once any of that changes the old copy is no longer
 -- handed out, and the next time staff open the booking's Invoicing tab a new one is saved. The portal-download function needs no change.
 insert into public._functions_before (migration, signature, body)

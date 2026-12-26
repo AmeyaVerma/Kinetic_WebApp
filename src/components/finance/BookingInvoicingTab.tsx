@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
 import { keepPortalPdfs } from '../../lib/portalInvoicePdf'
 import { openInTab } from '../../lib/openFile'
 import { invokeZohoPush } from './zohoPush'
@@ -68,6 +69,7 @@ export function BookingInvoicingTab(props: Props) {
   const [recs, setRecs] = useState<Rec[]>([])
   const [credits, setCredits] = useState<Map<string, number>>(new Map())
   const [portal, setPortal] = useState<Map<string, OnPortal>>(new Map())
+  const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
   const [noPdf, setNoPdf] = useState<string[]>([])
   const [notFound, setNotFound] = useState<{ id: string; why: string } | null>(null)
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
@@ -89,6 +91,7 @@ export function BookingInvoicingTab(props: Props) {
         if (rks) {
           setCredits(await creditsAgainst(tax))
           const { data: p } = await supabase.from('invoices').select('id, published_to_portal, reported_at, reported_paid_on, reported_amount, reported_reference, reported_proof_path').in('id', tax)
+          setAppr(await approvalStates(tax))
           setPortal(new Map(((p as OnPortal[]) ?? []).map((x) => [x.id, x])))
         }
       } else setRecs([])
@@ -129,7 +132,7 @@ export function BookingInvoicingTab(props: Props) {
   const publish = async (i: Inv) => {
     setBusy(i.id); setMsg('')
     const { error } = await supabase.rpc('publish_invoice', { p_invoice: i.id })
-    setBusy(''); setMsg(error ? error.message : `${i.erp_ref ?? i.invoice_no ?? 'The invoice'} is now on the customer portal.`)
+    setBusy(''); setMsg(error ? error.message : `${i.erp_ref ?? i.invoice_no ?? 'The invoice'} is sent. The customer sees it on the portal now.`)
     await load()
   }
   const reject = async () => {
@@ -186,8 +189,10 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{noDecl && <span className="ml-2 text-[11px] text-warning" data-testid="tds-not-received">TDS declaration not received</span>}{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
-                        {op?.published_to_portal ? <span className="text-[11px] text-text-muted">On portal{noPdf.includes(i.id) && <> · <button className="text-link hover:underline disabled:opacity-50" disabled={busy === i.id} title="The customer sees this invoice without its PDF" onClick={() => void retryPdf(i)}>{busy === i.id ? 'Saving PDF…' : 'PDF not saved, retry'}</button></>}</span>
-                          : mayPublish && op && <button className="text-[12px] font-medium text-link hover:underline disabled:opacity-50" disabled={busy === i.id} onClick={() => void publish(i)} data-testid="publish-portal">Show on portal</button>}
+                        {op?.published_to_portal ? <span className="text-[11px] text-text-muted">Sent to customer{noPdf.includes(i.id) && <> · <button className="text-link hover:underline disabled:opacity-50" disabled={busy === i.id} title="The customer sees this invoice without its PDF" onClick={() => void retryPdf(i)}>{busy === i.id ? 'Saving PDF…' : 'PDF not saved, retry'}</button></>}</span>
+                          // Siddharth, 26 Dec: a proforma goes to the customer only once it is approved and somebody presses this (the database refuses it too)
+                          : i.doc_kind === 'Proforma' && (appr.get(i.id)?.hold !== false || appr.get(i.id)?.request?.status !== 'Approved') ? <span className="text-[11px] text-text-muted" data-testid="send-after-approval">Send after approval</span>
+                          : mayPublish && op && <button className="text-[12px] font-medium text-link hover:underline disabled:opacity-50" disabled={busy === i.id} onClick={() => void publish(i)} data-testid="publish-portal">Send to customer</button>}
                         {p.bal > 0.005 && mayPay
                           ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">{rks ? 'Record payment' : 'Paid'}</Button>
                           : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{noDecl && mayPay ? 'Add declaration' : mine.length ? 'Payments' : 'View'}</button>}

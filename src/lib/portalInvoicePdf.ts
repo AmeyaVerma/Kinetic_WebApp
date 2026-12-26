@@ -2,7 +2,7 @@ import { supabase } from './supabaseClient'
 
 /**
  * The customer's PDF of an ERP invoice on the RKS portal (SQL 3471). The ERP builds invoice PDFs in the staff browser, so the copy is saved from there:
- * on "Show on portal", after the Tax Invoice is made, and whenever staff open the booking's Invoicing tab and the saved copy no longer matches the invoice.
+ * on "Send to customer", after the Tax Invoice is made, and whenever staff open the booking's Invoicing tab and the saved copy no longer matches the invoice.
  * Returns the ids still without a copy. Before SQL 3471 there is nothing to save, so it returns none.
  */
 export async function keepPortalPdfs(ids: string[]): Promise<string[]> {

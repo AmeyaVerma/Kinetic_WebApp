@@ -3,9 +3,10 @@
 **What changed**
 - Customer and agent portals (RKS and Kinetic) use the new ERP look.
 - RKS customer portal: Pay now for one or several invoices, on Invoices and inside the shipment. Bank details from Settings, then the UTR. No gateway; nothing is marked paid by it.
-- RKS booking, Invoicing tab: "Show on portal", "Customer says paid" (UTR and payment advice carried into Record payment), "Not in our bank". Debit notes now show in this Payment table too.
+- RKS booking, Invoicing tab: "Send to customer", "Customer says paid" (UTR and payment advice carried into Record payment), "Not in our bank". Debit notes now show in this Payment table too.
 - RKS booking, Documents tab: tick "Customer confirmed on mail", then "Approve HBL draft". An answer with corrections shows only when the customer gives it on the portal.
-- ERP-made invoices now have a PDF on the portal: the customer's copy is saved when staff press "Show on portal". When the invoice changes or becomes a Tax Invoice the old copy stops opening and a new one is saved.
+- ERP-made invoices now have a PDF on the portal: the customer's copy is saved when staff press "Send to customer". When the invoice changes or becomes a Tax Invoice the old copy stops opening and a new one is saved.
+- "Send to customer" opens on a proforma only once it is approved; before that it reads "Send after approval". Nothing reaches the customer without that press (the database refuses an unapproved one too, already live).
 - A proforma changed after its approval leaves the portal until it is approved again.
 - Fixed: portal totals added dollars to rupees and counted credit notes; the bell count stayed after "mark all as read".
 - `CLAUDE.md`: the no merge, no deploy rule (same text as the other branches).
