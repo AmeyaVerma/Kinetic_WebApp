@@ -119,4 +119,4 @@ textarea.blm-in { resize: vertical; field-sizing: content; min-height: 92px; }
 }
 
 /* the paper of a Word or Excel SI stays white under the pointer, in light and in dark */
-html[data-tenant] .blm-paper tbody tr:is(:hover, :not(:hover)) > td { background-color: #FFFFFF !important; }
+html[data-tenant] .blm-sheet tbody tr:is(:hover, :not(:hover)) > td { background-color: #FFFFFF !important; }

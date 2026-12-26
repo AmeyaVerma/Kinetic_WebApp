@@ -13,7 +13,7 @@ import type { Change } from '../../lib/invoiceChanges'
 export const BIG_BUTTON = 'min-h-12 flex-1 justify-center !text-[15px] font-semibold'
 
 export function ReviewFrame({ r, what, party, line, end, full, wide, onWide, onClose, children, footer }: {
-  r: ApprovalBase; /** "Proforma", "Original BL" */ what: string; party: string; line: string; /** at the right of the name: the total, or the BL type */ end: ReactNode
+  r: ApprovalBase; /** "Proforma", "Original BL" */ what: string; party: string; line: ReactNode; /** at the right of the name: the total, or the BL type */ end: ReactNode
   full: boolean; wide: boolean; onWide?: (on: boolean) => void; onClose: () => void; children: ReactNode; footer: ReactNode
 }) {
   // what was written along the way: under the row in the list on a laptop, one tap away (with the count) on a phone, where the document needs the room
@@ -70,7 +70,7 @@ export function DecideBar({ comment, onComment, busy, onReject, onApprove, block
       {/* 16 px text: an iPhone zooms the whole page into any smaller box */}
       <textarea value={comment} onChange={(e) => onComment(e.target.value)} rows={1} maxLength={1000} aria-label={label} placeholder={placeholder}
         className="block w-full min-w-0 resize-none lg:flex-1 rounded-input border border-border bg-surface px-3 py-2.5 text-[16px] leading-snug text-text focus:border-accent focus:outline-none" data-testid="approval-comment" />
-      <div className={`flex gap-2.5 lg:shrink-0 ${extra ? 'lg:w-[420px]' : 'lg:w-[300px]'}`}>
+      <div className={`flex gap-2.5 ${extra ? 'lg:w-[420px]' : 'lg:w-[300px]'} lg:shrink-0`}>
         {extra}
         <Button variant="secondary" className={`${BIG_BUTTON} !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={onReject} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
         <Button className={BIG_BUTTON} disabled={!!busy || !!blocked} why={blocked ?? busyWhy} onClick={onApprove} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>

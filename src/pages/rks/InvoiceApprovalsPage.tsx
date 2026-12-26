@@ -41,6 +41,6 @@ export function InvoiceApprovalsPage() {
 export function ApprovalRow({ r, on, play, onOpen }: { r: ApprovalRequest; on: boolean; /** just approved here: on its way out of the list */ play?: RowPlay; onOpen: () => void }) {
   const bad = r.status === 'Rejected' || (r.status === 'Changed' && r.latest) || !!r.final_error
   return <ApprovalRowShell r={r} on={on} play={play} onOpen={onOpen} party={r.party ?? 'Customer'} end={<><span className="text-fs-caption text-text-muted">{r.currency}</span> {requestTotal(r)}</>}
-    line={`${r.doc_kind} ${r.ref}${r.booking ? ` · ${r.booking}` : ''}`} steps={<ApprovalSteps r={r} play={play} />} bad={bad} good={r.status === 'Approved'}
+    line={<>{r.doc_kind} {r.ref}{r.booking ? ` · ${r.booking}` : ''}</>} steps={<ApprovalSteps r={r} play={play} />} bad={bad} good={r.status === 'Approved'}
     state={r.status !== 'Waiting' ? stateLine(r) : on ? '' : fmtDayTime(r.sent_at)} notes={<ApprovalNotes r={r} />} />
 }

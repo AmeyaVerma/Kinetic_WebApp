@@ -116,7 +116,7 @@ export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, l
 
 /** One line of the list: whose it is and what it is, who decides, and where it stands; the open one shows what was said too. */
 export function ApprovalRowShell({ r, on, play, onOpen, party, end, line, more, steps, state, bad, good, notes }: {
-  r: { id: string }; on: boolean; play?: RowPlay; onOpen: () => void; party: string; /** at the right of the name */ end: ReactNode; line: string; /** one more line under it */ more?: string
+  r: { id: string }; on: boolean; play?: RowPlay; onOpen: () => void; party: string; /** at the right of the name */ end: ReactNode; line: ReactNode; /** one more line under it */ more?: string
   steps: ReactNode; state: ReactNode; bad: boolean; good: boolean; notes: ReactNode
 }) {
   return (
