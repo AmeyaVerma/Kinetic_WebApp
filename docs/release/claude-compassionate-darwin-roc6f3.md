@@ -13,6 +13,8 @@ Database: `supabase/migrations/3500` to `3605` and `3620`, 38 files, each with a
 
 Edge functions: none in this entry are to be deployed.
 
+During the run: pause the frequent database jobs (`bl-auto-check`, `push-run`, `ops-alerts`) and switch them on again after. On 25 Dec they locked against the release (two failed runs, no harm).
+
 Tested on a local copy only: every migration forward, twice and back; the rules as six people, an agent, a customer and without a login; RKS and Fedrex answers before and after; the main screens in a browser. Not tested: the live database and logins, PIN signing, real files, WhatsApp, e-mail, Zoho, a real phone.
 
 Known on `main` too: `tests/layout/no-glow.test.mjs` fails since `e00b7ecd`.
