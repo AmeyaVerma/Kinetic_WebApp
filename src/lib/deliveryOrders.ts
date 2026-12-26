@@ -5,7 +5,7 @@ import { firstName } from './firstName.ts'
  * agree. The facts are yes, no and dates, never an amount. The release itself keeps its own block in the database.
  */
 export type DoLane = 'documents' | 'accounts' | 'containers'
-export type DoWho = DoLane | 'customer' | 'line' | 'approval' | 'admin' | 'hold'
+export type DoWho = DoLane | 'customer' | 'agent' | 'line' | 'approval' | 'admin' | 'hold'
 export interface DoPerson { id: string | null; name: string | null; known_as?: string | null }
 export type DoPeople = Partial<Record<DoLane, DoPerson>>
 export interface DoRow {
@@ -55,7 +55,7 @@ export const LANE_WORD: Record<DoLane, string> = { documents: 'Documents', accou
 export const calledName = (p: DoPerson | undefined, lane: DoLane): string => p?.known_as?.trim() || (p?.name ? firstName(p.name) : '') || LANE_WORD[lane]
 export function whoName(who: DoWho, people: DoPeople): string {
   if (who === 'documents' || who === 'accounts' || who === 'containers') return calledName(people[who], who)
-  return { customer: 'Customer', line: 'Line', approval: 'Approval', admin: 'Admin', hold: 'On hold' }[who]
+  return { customer: 'Customer', agent: 'Agent', line: 'Line', approval: 'Approval', admin: 'Admin', hold: 'On hold' }[who]
 }
 
 /** Which of the three jobs are this person's. An admin answers for the credit note only; the rest of the list belongs to the staff. */
@@ -75,7 +75,7 @@ export function doChips(rows: DoRow[], people: DoPeople, me: MyLanes, today: str
   const count = new Map<DoWho, number>()
   for (const r of rows) { const w = doTurn(r, today).who; count.set(w, (count.get(w) ?? 0) + 1) }
   const mine = [...count].filter(([w]) => isMine(w, me)).reduce((t, [, n]) => t + n, 0)
-  const order: DoWho[] = ['documents', 'accounts', 'approval', 'customer', 'line', 'admin', 'containers', 'hold']
+  const order: DoWho[] = ['documents', 'accounts', 'approval', 'customer', 'agent', 'line', 'admin', 'containers', 'hold']
   return [{ key: 'all', label: 'All', n: rows.length, mine: false }, ...(mine ? [{ key: 'mine', label: 'Mine', n: mine, mine: true }] : []),
     ...order.filter((w) => count.get(w) && !isMine(w, me)).map((w) => ({ key: w, label: whoName(w, people), n: count.get(w)!, mine: false }))]
 }

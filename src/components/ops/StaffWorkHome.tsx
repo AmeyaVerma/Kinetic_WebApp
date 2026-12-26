@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -6,6 +6,10 @@ import { useAccess, useFreightRights } from '../../lib/access'
 import { firstName } from '../../lib/firstName'
 import { withWish } from '../../lib/season'
 import { myWork, isUrgent, shortDate, waitingOnOthers, whenChip, type CountLine, type WorkFacts, type WorkRow } from '../../lib/myWork'
+import { useFeature } from '../../lib/features'
+import { klWaiting, klWork, oneList } from '../../lib/klWork'
+import { useKlBlPending } from '../kinetic/KlBlPending'
+import { useKlWork } from './useKlWork'
 import { finishPass, markFiled, markLinePaid, releaseDo, setFreeDays } from '../../lib/quickSteps'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
 import { exportBlReleaseCounts, loadExportBlRelease } from '../../lib/exportBlRelease'
@@ -18,9 +22,9 @@ import { LEAVE_MS, rksMotion } from '../../lib/doneMotion'
 import { AllDoneShip, useSlide } from '../ui/doneMotion'
 import { MoreRows, SplitBar } from '../ui/rksCards'
 import { useAwaitingApprovals } from './AwaitingApprovalCard'
-import { arrivingThisWeek, isLive, lineBookingPending, loadBookings, loadDocsIncomplete, loadFreeDays, type FreeRow, type OpsBooking } from './data'
+import { AHEAD_DAYS, arrivingThisWeek, isLive, weekOf, lineBookingPending, loadBookings, loadDocsIncomplete, loadFreeDays, type FreeRow, type OpsBooking } from './data'
 import { EmptyOffloadCard, useEmptyOffload } from './EmptyOffload'
-import { daysBetween, inr, isoDay, plural, todayIso, usd } from './format'
+import { addDays, daysBetween, inr, isoDay, plural, todayIso, usd } from './format'
 import type { HomeCards } from './homeCards'
 import { HomeSection } from './HomeSections'
 import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
@@ -35,10 +39,11 @@ import { WorkButton, WorkPill } from './WorkPills'
  * The staff Home at RKS (audit F167, F182, F190; mockup 3): one list, "My work today", most urgent first, in place of many cards. Each line says what to do
  * and has the button that does it; it leaves by itself once done. Beside it what waits on somebody else and what arrives. Everybody gets only their own
  * job: documents, containers, or accounts (lib/myWork.ts). Admins keep RksAdminHome, the MD view its own Home.
+ * Kinetic (switch my_work) passes `kl`: the NVOCC work (lib/klWork.ts, SQL 3700) stands in the same list, and its own New booking buttons.
  */
 const FIRST = 10
 
-export function StaffWorkHome({ cards }: { cards: HomeCards }) {
+export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions: ReactNode } }) {
   const nav = useNavigate()
   const me = useCurrentUser()
   const access = useAccess()
@@ -47,14 +52,18 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
   const today = todayIso()
   const docs = lanes.documents, box = lanes.containers, money = lanes.accounts
 
-  const dos = useDeliveryOrders(access.can('rb.lifecycle.view'))
+  const oneOwed = useFeature('owed_one_figure')
+  const nv = useKlWork(!!kl, lanes)
+  const nvBl = useKlBlPending(!!kl && docs)
+  const doOn = useFeature('delivery_orders') && access.can('rb.lifecycle.view')
+  const dos = useDeliveryOrders(doOn)
   const passes = usePasses()
   const odex = useOdexFiling(docs && cards.has('odex'))
   const jobs = useJobOrders(cards.has('joborders'))
   const freight = useFreightNotRaised(money && cards.has('freight'))
   const toMake = useSalesYetToMake(money)
   const awaiting = useAwaitingApprovals(money)
-  const links = useLinkSuggestions(money)
+  const links = useLinkSuggestions(money && !kl)
   const zoho = useZohoLate(money && cards.has('zoho'))
   const pendency = useIcdPendency(cards.has('pendency'))
   const offload = useEmptyOffload(true)
@@ -74,6 +83,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
   const [gone, setGone] = useState<Set<string>>(new Set())
   const [leaving, setLeaving] = useState<Set<string>>(new Set()) // finished here: sliding out
   const [all, setAll] = useState(false)
+  const [allWaiting, setAllWaiting] = useState(false), [allComing, setAllComing] = useState(false)
   const [said, setSaid] = useState<{ key: string; text: string } | null>(null)
 
   useEffect(() => {
@@ -107,7 +117,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
       }, () => undefined)
     } else setFree([])
     if (docs) void loadReleaseHold().then((r) => { if (live) { setRelease(r.rows); read(!r.error) } }).catch(fail); else setRelease([])
-    if (money && cards.has('money')) void loadRksOutstanding().then((r) => { if (live) setOwed(r) }); else setOwed(null)
+    if (money && cards.has('money')) void loadRksOutstanding(!kl || oneOwed).then((r) => { if (live) setOwed(r) }); else setOwed(null)
     return () => { live = false; clearTimeout(slow) }
   }, [docs, box, money]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -118,14 +128,20 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
     counts: [...(counts ?? []), ...(zoho ? [{ key: 'zoho', title: 'Not booked in Zoho yet', n: zoho.length, one: 'document', to: '/finance', urgent: zoho.some((z) => z.state === 'late') }] : [])],
   }), [today, lanes, dos.data, odex, jobs, release, freight, toMake, awaiting, free, usual, passes.rows, counts, zoho])
   // everything arrives together, then draws once: a list that grows under the finger is pressed wrong
-  const whole = [dos.data, passes.rows, odex, jobs, freight, toMake, awaiting, zoho, free, release, counts].every((x) => x !== undefined)
+  const whole = [dos.data, passes.rows, odex, jobs, freight, toMake, awaiting, zoho, free, release, counts].every((x) => x !== undefined) && (!kl || !!nv.data && (!docs || !!nvBl.count || !!nvBl.error))
   const ready = lanes.loaded && (whole || waited)
-  const rows = useMemo(() => myWork(facts).filter((r) => !gone.has(r.key)), [facts, gone])
-  const waiting = useMemo(() => waitingOnOthers(facts, (awaiting ?? []).filter((r) => r.status === 'Waiting').map((r) => ({ id: r.id, ff_id: r.ff_id, invoice_id: r.invoice_id, ref: r.ref, party: r.party, sent: `Sent ${shortDate(isoDay(r.sent_at) ?? today)}`, comments: (r.comments ?? []).length }))), [facts, awaiting])
+  const nvData = nv.data, nvBlN = nvBl.count?.n ?? 0, nvBlRed = nvBl.count?.red ?? 0
+  const nvFacts = useMemo(() => (nvData ? { ...nvData, today: nvData.today || today, me: lanes, billed: new Set((toMake ?? []).flatMap((r) => (r.ff_id ? [r.ref] : [r.booking_ref ?? r.ref]))) } : null), [nvData, lanes, today, toMake])
+  const rows = useMemo(() => {
+    const own = myWork(facts)
+    const all = !nvFacts ? own : oneList(own, klWork(nvFacts), nvBlN ? [{ key: 'n:nvbl', days: nvBlRed ? 0 : null, title: 'NVOCC BL pending: not surrendered, released or handed in', sub: `${plural(nvBlN, 'BL')}${nvBlRed ? `, ${nvBlRed} urgent` : ''}`, button: 'Open', act: { kind: 'go', to: '/nvocc?show=bl' } }] : [])
+    return all.filter((r) => !gone.has(r.key))
+  }, [facts, nvFacts, nvBlN, nvBlRed, gone])
+  const waiting = useMemo(() => [...(nvFacts ? klWaiting(nvFacts) : []), ...waitingOnOthers(facts, (awaiting ?? []).filter((r) => r.status === 'Waiting').map((r) => ({ id: r.id, ff_id: r.ff_id, invoice_id: r.invoice_id, ref: r.ref, party: r.party, sent: `Sent ${shortDate(isoDay(r.sent_at) ?? today)}`, comments: (r.comments ?? []).length })))], [facts, awaiting, nvFacts])
   const staying = rows.filter((r) => !leaving.has(r.key)), urgent = staying.filter(isUrgent).length
   // a list that could not be read (null) may hide work, so then the plain words stay
   const lost = (on: boolean, x: unknown) => on && x === null
-  const allRead = whole && clean === lane && !err && !dos.err && !passes.failed && !lost(access.can('rb.lifecycle.view'), dos.data) && !lost(docs && cards.has('odex'), odex) && !lost(cards.has('joborders'), jobs)
+  const allRead = whole && clean === lane && !err && !dos.err && !passes.failed && (!kl || !nv.failed && !nvBl.error) && !lost(doOn, dos.data) && !lost(docs && cards.has('odex'), odex) && !lost(cards.has('joborders'), jobs)
     && !lost(money && cards.has('freight'), freight) && !lost(money, toMake) && !lost(money, awaiting) && !lost(money && cards.has('zoho'), zoho)
 
   const calm = ready && !rows.length && allRead, sail = useRef({ on: true, was: false }) // the ship crosses on opening and after a line finished here; when a later read brings the empty list back it is simply there
@@ -154,16 +170,19 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
     timers.current.set(r.key, window.setTimeout(leave, LEAVE_MS))
   }, [reloadDos, reloadPasses, arm])
 
-  const arriving = cards.has('week') || docs ? books?.filter((b) => arrivingThisWeek(b, today)).sort((a, b) => (isoDay(a.eta) ?? '').localeCompare(isoDay(b.eta) ?? '')) : null
-  const called = [dos.data?.people.documents, dos.data?.people.accounts, dos.data?.people.containers].find((p) => p?.id && p.id === me?.id)?.known_as
+  const nvComing = nvData?.jobs.filter((j) => j.dir === 'Import' && !j.held && !j.arrived && j.stage < 5 && !!j.eta && j.eta >= weekOf(today).from && j.eta <= addDays(today, AHEAD_DAYS))
+    .map((j) => ({ id: j.id, ref: j.ref, containers: j.boxes || j.qty, pod: j.pod ?? '', customer: j.customer ?? '', eta: j.eta, to: `/nvocc/${encodeURIComponent(j.ref)}` }))
+  const arriving = cards.has('week') || docs ? (books && (!kl || nvComing) ? [...books.filter((b) => arrivingThisWeek(b, today)).map((b) => ({ ...b, to: `/freight/${b.id}` })), ...(nvComing ?? [])].sort((a, b) => (isoDay(a.eta) ?? '').localeCompare(isoDay(b.eta) ?? '')) : undefined) : null
+  const people = kl ? nvData?.people : dos.data?.people
+  const called = [people?.documents, people?.accounts, people?.containers].find((p) => p?.id && p.id === me?.id)?.known_as
   const name = called || firstName(me?.name)
   const shown = all ? rows : rows.slice(0, FIRST)
   const out = free?.filter((r) => !r.returned && r.discharged) ?? []
 
   return (
     <OpsPage title={`${greeting()}${name ? `, ${name}` : ''}`} sub={`${dayLong()}${!ready ? '' : staying.length ? ` · ${plural(staying.length, 'thing')} today${urgent ? `, ${urgent} urgent` : ''}` : whole ? ' · nothing waits for you' : ''}`}
-      actions={rights.book ? <button type="button" className="ops-btn ops-btn-primary min-h-10" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
-      {(err || dos.err) && <p className="ops-err" role="alert">{err || dos.err}</p>}
+      actions={kl ? kl.actions : rights.book ? <button type="button" className="ops-btn ops-btn-primary min-h-10" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
+      {(err || dos.err || nv.err) && <p className="ops-err" role="alert">{err || dos.err || nv.err}</p>}
       {ready && !whole && <p className="px-1 text-[13px] text-text-muted" role="status">Some of the work could not be read yet, so this list may be short. Reload to try again.</p>}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card title={<span className="inline-flex items-center gap-2.5">My work today, most urgent first{ready && <span className="rkc-pill rkc-count">{staying.length}</span>}</span>}>
@@ -174,7 +193,7 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
               {shown.map((r) => {
                 const chip = whenChip(r.days)
                 return (
-                  <li key={r.key} data-slide={r.key} className={`${leaving.has(r.key) ? 'dm-leave ' : ''}grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[104px_minmax(0,1fr)_auto] sm:px-5`}>
+                  <li key={r.key} data-slide={r.key} className={`${leaving.has(r.key) ? 'dm-leave ' : ''}grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 ${kl ? 'sm:grid-cols-[122px_minmax(0,1fr)_auto]' : 'sm:grid-cols-[104px_minmax(0,1fr)_auto]'} sm:px-5`}>
                     <span className="max-sm:col-span-2"><WorkPill tone={chip.tone}>{chip.label}</WorkPill></span>
                     <span className="min-w-0">
                       {r.to ? <Link to={r.to} className="block text-[14px] font-semibold text-text hover:underline">{r.title}</Link> : <span className="block text-[14px] font-semibold text-text">{r.title}</span>}
@@ -191,26 +210,28 @@ export function StaffWorkHome({ cards }: { cards: HomeCards }) {
         </Card>
 
         <div className="flex min-w-0 flex-col gap-4">
-          {(!ready || waiting.length > 0) && <Card title="Waiting on someone else" right={waiting.length > 5 ? <Link className="ops-link" to="/delivery-orders">All {waiting.length}</Link> : undefined}>
+          {(!ready || waiting.length > 0) && <Card title="Waiting on someone else" right={waiting.length > 5 && !kl ? <Link className="ops-link" to="/delivery-orders">All {waiting.length}</Link> : undefined}>
             {!ready ? <div className="border-t border-border p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>
-              : <ul className="m-stagger divide-y divide-border border-t border-border" data-testid="waiting-others">{waiting.slice(0, 5).map((w) => (
+              : <ul className="m-stagger divide-y divide-border border-t border-border" data-testid="waiting-others">{(allWaiting ? waiting : waiting.slice(0, 5)).map((w) => (
                 <li key={w.key}><Link to={w.to} className="flex min-h-12 items-center justify-between gap-3 px-5 py-2.5 hover:bg-accent-tint">
                   <span className="min-w-0"><span className="block text-[14px] font-semibold text-text">{w.title}</span><span className="block text-[13px] text-text-muted">{w.sub}</span></span>
                   <span className="shrink-0"><WorkPill tone={w.who === 'Customer' || w.who === 'Line' ? 'muted' : 'accent'}>{w.who}</WorkPill></span>
                 </Link></li>))}</ul>}
+            {!!kl && ready && waiting.length > 5 && <div className="border-t border-border px-3 py-1"><MoreRows n={waiting.length} max={5} all={allWaiting} onToggle={() => setAllWaiting((v) => !v)} /></div>}
           </Card>}
-          {arriving !== null && <Card title="Arriving in the next 15 days" right={arriving && arriving.length > 4 && rights.list ? <Link className="ops-link" to="/freight?view=arriving">All {arriving.length}</Link> : undefined}>
+          {arriving !== null && <Card title="Arriving in the next 15 days" right={arriving && arriving.length > 4 && !kl && rights.list ? <Link className="ops-link" to="/freight?view=arriving">All {arriving.length}</Link> : undefined}>
             {!arriving ? <div className="border-t border-border p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>
               : !arriving.length ? <p className="border-t border-border px-5 py-6 text-[13px] text-text-muted">No import is due in the next 15 days.</p>
-              : <ul className="m-stagger divide-y divide-border border-t border-border" data-testid="arriving-next">{arriving.slice(0, 4).map((b, i) => {
+              : <ul className="m-stagger divide-y divide-border border-t border-border" data-testid="arriving-next">{(allComing ? arriving : arriving.slice(0, 4)).map((b, i) => {
                 const n = daysBetween(today, isoDay(b.eta) ?? today)
-                return <li key={b.id}><Link to={`/freight/${b.id}`} className="flex min-h-12 items-center justify-between gap-3 px-5 py-2.5 hover:bg-accent-tint">
+                return <li key={b.id}><Link to={b.to} className="flex min-h-12 items-center justify-between gap-3 px-5 py-2.5 hover:bg-accent-tint">
                   <span className="min-w-0"><span className="block text-[14px] font-semibold text-text">{b.ref}{b.containers ? ` · ${b.containers} ${b.containers === 1 ? 'container' : 'containers'}` : ''}</span><span className="block text-[13px] text-text-muted">{[b.pod, b.customer].filter(Boolean).join(' · ')}</span></span>
                   <span className="dm-day shrink-0" style={{ '--dm-i': i } as CSSProperties}><WorkPill tone={n < 0 ? 'warn' : 'accent'}>{n < 0 ? `${plural(-n, 'day')} ago` : n === 0 ? 'Today' : plural(n, 'day')}</WorkPill></span>
                 </Link></li>
               })}</ul>}
+            {!!kl && !!arriving && arriving.length > 4 && <div className="border-t border-border px-3 py-1"><MoreRows n={arriving.length} max={4} all={allComing} onToggle={() => setAllComing((v) => !v)} /></div>}
           </Card>}
-          {cards.has('containers') && <Card title="Containers at destination" right={<Link className="ops-link" to="/mnr-tracking">MNR</Link>}>
+          {cards.has('containers') && <Card title={kl ? 'Freight containers at destination' : 'Containers at destination'} right={<Link className="ops-link" to="/mnr-tracking">MNR</Link>}>
           <SplitBar parts={free === undefined ? undefined : [
             { key: 'in', label: 'Inside free days', value: out.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: '/mnr-tracking' },
             { key: 'soon', label: 'Ending in 3 days', value: out.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: '/detention?max=3' },

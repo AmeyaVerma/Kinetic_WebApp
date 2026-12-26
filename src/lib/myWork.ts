@@ -9,7 +9,7 @@ export type WorkTone = 'danger' | 'warn' | 'muted'
 export type WorkAct = { kind: 'go'; to: string } | { kind: 'release' | 'filed' | 'line_paid'; id: string } | { kind: 'free_days'; id: string; days: number } | { kind: 'done'; passId: string }
 export interface WorkRow { key: string; /** days left (minus = late); null = no day of its own */ days: number | null; title: string; sub: string; button: string; act: WorkAct; /** also opens the booking when the line itself is pressed */ to?: string }
 
-export interface Pass { id: string; ff_id: string; ref: string; what: string; note: string | null; due_at: string | null; to_me: boolean; from_name: string | null; to_name: string | null; status: string; created_at: string; done_at: string | null }
+export interface Pass { id: string; ff_id: string | null; /** a Kinetic NVOCC booking */ booking_id?: string | null; ref: string; what: string; note: string | null; due_at: string | null; to_me: boolean; from_name: string | null; to_name: string | null; status: string; created_at: string; done_at: string | null }
 export interface FreeBox { ffId: string; ref: string; customer: string; line: string; discharged: string | null; returned: string | null; left: number | null }
 interface DueShip { id: string; ref: string; customer: string; eta: string }
 export interface CountLine { key: string; title: string; n: number; one: string; to: string; urgent?: boolean }
@@ -24,7 +24,7 @@ export interface WorkFacts {
   /** freight invoices due and not raised */
   freight: DueShip[]
   /** line or vendor invoices with no sales invoice */
-  toMake: { ff_id: string | null; ref: string; customer: string | null; days: number; freight: number; local: number; other: number }[]
+  toMake: { ff_id: string | null; /** a Kinetic NVOCC booking */ booking_ref?: string | null; ref: string; customer: string | null; days: number; freight: number; local: number; other: number }[]
   /** proformas that came back to the maker */
   sentBack: { id: string; invoice_id: string; ff_id: string | null; ref: string | null; party: string | null; status: string }[]
   boxes: FreeBox[]
@@ -35,12 +35,12 @@ export interface WorkFacts {
 }
 
 export const plural = (n: number, one: string, many = one + 's'): string => `${n} ${n === 1 ? one : many}`
-const gap = (today: string, day: string): number => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+export const gap = (today: string, day: string): number => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
 const istDay = (v: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(v))
 /** "27 Dec", as the agreed mockups write a day */
 export const shortDate = (day: string): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
 const arrives = (today: string, eta: string, pod: string) => `${gap(today, eta) < 0 ? 'arrival was due' : 'arrives'} ${shortDate(eta)}${pod ? ` at ${pod}` : ''}`
-const line = (...x: (string | null | undefined | false)[]) => x.filter(Boolean).join(' · ')
+export const line = (...x: (string | null | undefined | false)[]) => x.filter(Boolean).join(' · ')
 
 /** The chip in front of a line: "Today", "2 days", "This week". Two days or less is red, a week amber. */
 export function whenChip(days: number | null): { label: string; tone: WorkTone } {
@@ -50,6 +50,9 @@ export function whenChip(days: number | null): { label: string; tone: WorkTone }
   return { label: plural(days, 'day'), tone: days <= 2 ? 'danger' : days <= 7 ? 'warn' : 'muted' }
 }
 export const isUrgent = (r: Pick<WorkRow, 'days'>): boolean => whenChip(r.days).tone === 'danger'
+
+/** The booking a passed job belongs to. */
+export const passTo = (p: Pick<Pass, 'ff_id' | 'booking_id' | 'ref'>): string => (p.ff_id ? `/freight/${p.ff_id}` : `/nvocc/${encodeURIComponent(p.ref)}`)
 
 export function myWork(f: WorkFacts): WorkRow[] {
   const { today, me } = f
@@ -83,10 +86,12 @@ export function myWork(f: WorkFacts): WorkRow[] {
     for (const r of f.sentBack) out.push({ key: `back:${r.id}`, days: 0, title: `Proforma sent back: ${r.ref ?? 'draft'}`, sub: line(r.party, r.status === 'Changed' ? 'changed after it was sent, send it again' : 'rejected, correct it and send it again'),
       button: 'Open proforma', act: { kind: 'go', to: r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}` } })
     for (const r of f.toMake) {
-      if (!r.ff_id) continue
-      billed.add(r.ff_id)
-      out.push({ key: `make:${r.ff_id}`, days: -Math.max(0, r.days), title: 'Make our invoice', sub: line(r.ref, r.customer, `${[r.freight && 'line freight', r.local && plural(r.local, 'line local', 'line local'), r.other && 'other purchase'].filter(Boolean).join(', ')} invoice is in`),
-        to: `/freight/${r.ff_id}?tab=invoicing`, button: 'Make invoice', act: { kind: 'go', to: `/freight/${r.ff_id}?tab=invoicing&new=sales` } })
+      const nv = r.ff_id ? null : r.booking_ref
+      if (!r.ff_id && !nv) continue
+      billed.add(r.ff_id ?? nv!)
+      const at = nv ? `/nvocc/${encodeURIComponent(nv)}?tab=invoicing` : `/freight/${r.ff_id}?tab=invoicing`
+      out.push({ key: `make:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: 'Make our invoice', sub: line(r.ref, r.customer, `${[r.freight && 'line freight', r.local && plural(r.local, 'line local', 'line local'), r.other && 'other purchase'].filter(Boolean).join(', ')} invoice is in`),
+        to: at, button: 'Make invoice', act: { kind: 'go', to: `${at}&new=sales` } })
     }
     for (const r of f.freight) if (!billed.has(r.id)) { billed.add(r.id); out.push({ key: `freight:${r.id}`, days: gap(today, r.eta), title: 'Make the freight invoice', sub: line(r.ref, r.customer, arrives(today, r.eta, '')), to: `/freight/${r.id}?tab=invoicing`, button: 'Make invoice', act: { kind: 'go', to: `/freight/${r.id}?tab=invoicing&new=sales` } }) }
   }
@@ -111,21 +116,27 @@ export function myWork(f: WorkFacts): WorkRow[] {
   }
   if (me.documents || me.containers) for (const r of f.jobs) out.push({ key: `job:${r.id}`, days: gap(today, r.eta), title: 'Send job order to the CFS', sub: line(r.ref, r.customer, arrives(today, r.eta, r.pod)), button: 'Check and send', act: { kind: 'go', to: `/freight/${r.id}?tab=lifecycle` } })
 
-  for (const p of f.passes) if (p.to_me && p.status === 'Open') out.push({ key: `pass:${p.id}`, days: p.due_at ? gap(today, istDay(p.due_at)) : null, title: `Passed to you by ${p.from_name ?? 'a colleague'}`, sub: line(p.ref, `"${p.what}"`, p.note), to: `/freight/${p.ff_id}`, button: 'Done', act: { kind: 'done', passId: p.id } })
+  for (const p of f.passes) if (p.to_me && p.status === 'Open') out.push({ key: `pass:${p.id}`, days: p.due_at ? gap(today, istDay(p.due_at)) : null, title: `Passed to you by ${p.from_name ?? 'a colleague'}`, sub: line(p.ref, `"${p.what}"`, p.note), to: passTo(p), button: 'Done', act: { kind: 'done', passId: p.id } })
   for (const c of f.counts) if (c.n > 0) out.push({ key: `n:${c.key}`, days: c.urgent ? 0 : null, title: c.title, sub: plural(c.n, c.one), button: 'Open', act: { kind: 'go', to: c.to } })
 
-  // most urgent first; the lists' own order holds between equals. Lines with a day more than a week off stand with "This week"
-  // what is more than a week late is mostly a step nobody ticked: it stays, right after today's lines, so it does not bury a DO that can go or a container on its
-  // last day. A container past its free days costs money every day and always stands first
-  const at = (r: WorkRow) => (r.days === null ? 8 : r.days < -7 && !r.key.startsWith('free:') ? 0.5 : r.days)
-  return out.map((r, i) => ({ r, i })).sort((a, b) => at(a.r) - at(b.r) || a.i - b.i).map((x) => x.r)
+  return byUrgency(out)
+}
+
+/**
+ * Most urgent first; the lists' own order holds between equals. Lines with a day more than a week off stand with "This week". What is more than a week late is
+ * mostly a step nobody ticked: it stays, right after today's lines, so it does not bury a DO that can go or a container on its last day. A container past its free
+ * days costs money every day and always stands first.
+ */
+export function byUrgency(rows: WorkRow[]): WorkRow[] {
+  const at = (r: WorkRow) => (r.days === null ? 8 : r.days < -7 && !/^(nv:)?free:/.test(r.key) ? 0.5 : r.days)
+  return rows.map((r, i) => ({ r, i })).sort((a, b) => at(a.r) - at(b.r) || a.i - b.i).map((x) => x.r)
 }
 
 export interface Waiting { key: string; title: string; sub: string; who: string; to: string }
 /** "Waiting on someone else": the DOs this person has a part in, invoices sent for approval, and what they passed on. */
 export function waitingOnOthers(f: Pick<WorkFacts, 'today' | 'me' | 'people' | 'dos' | 'passes'>, approvals: { id: string; ff_id: string | null; invoice_id: string; ref: string | null; party: string | null; sent: string; comments: number }[] = []): Waiting[] {
   const out: Waiting[] = []
-  for (const p of f.passes) if (!p.to_me) out.push({ key: `p:${p.id}`, title: `${p.ref} · ${p.what}`, sub: p.status === 'Done' ? 'Done' : p.due_at ? `Asked for by ${shortDate(istDay(p.due_at))}` : `Passed on ${shortDate(istDay(p.created_at))}`, who: p.to_name ?? '', to: `/freight/${p.ff_id}` })
+  for (const p of f.passes) if (!p.to_me) out.push({ key: `p:${p.id}`, title: `${p.ref} · ${p.what}`, sub: p.status === 'Done' ? 'Done' : p.due_at ? `Asked for by ${shortDate(istDay(p.due_at))}` : `Passed on ${shortDate(istDay(p.created_at))}`, who: p.to_name ?? '', to: passTo(p) })
   for (const a of approvals) out.push({ key: `a:${a.id}`, title: `${a.ref ?? 'Draft'} · Proforma`, sub: line(a.party, a.sent, a.comments > 0 && plural(a.comments, 'comment')), who: 'Approval', to: a.ff_id ? `/freight/${a.ff_id}?tab=invoicing&invoice=${a.invoice_id}` : `/accounts?invoice=${a.invoice_id}` })
   if (f.me.documents || f.me.accounts) for (const r of [...f.dos].sort(doOrder)) {
     const t = doTurn(r, f.today)

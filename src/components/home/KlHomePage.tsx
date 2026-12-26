@@ -17,6 +17,9 @@ import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
 import { OpsHome } from '../ops/OpsHome'
 import { useHomeCards } from '../ops/homeCards'
+import { StaffWorkHome } from '../ops/StaffWorkHome'
+import { useMyLanes } from '../ops/useDeliveryOrders'
+import { useFeature, useFeaturesRead } from '../../lib/features'
 import { ActionList, HeroFigures } from '../ui/rksCards'
 import { PhoneFold } from '../ops/HomeSections'
 import { supabase } from '../../lib/supabaseClient'
@@ -77,7 +80,28 @@ function useFfHome(admin: boolean) {
 }
 type FfHome = ReturnType<typeof useFfHome>
 
+/**
+ * Which Home a Kinetic login opens on. Staff with a job of their own (documents, containers, accounts) get the one work list, as at RKS (switch my_work); every other
+ * login, and every login while the switch is off, keeps the Home below.
+ */
 export function KlHomePage() {
+  const { admin } = useOpsRole()
+  const cards = useHomeCards(), lanes = useMyLanes(), read = useFeaturesRead(), work = useFeature('my_work')
+  if (!cards.loaded || !lanes.loaded || !read) return null
+  return !admin && work && (lanes.documents || lanes.containers || lanes.accounts) ? <StaffWorkHome cards={cards} kl={{ actions: <NewButtons /> }} /> : <KlCardHome />
+}
+
+function NewButtons() {
+  const access = useAccess(), nav = useNavigate()
+  const nv = access.can('kbookings.nvocc_new.use'), ff = access.can('kbookings.ff_new.use') || access.can('bookings.list.view')
+  if (!nv && !ff) return null
+  return <div className="flex flex-wrap gap-2">
+    {nv && <button type="button" className="ops-btn ops-btn-primary min-h-10" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
+    {ff && <button type="button" className={`ops-btn min-h-10 ${nv ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
+  </div>
+}
+
+function KlCardHome() {
   const { admin } = useOpsRole()
   const user = useCurrentUser()
   const nav = useNavigate()
