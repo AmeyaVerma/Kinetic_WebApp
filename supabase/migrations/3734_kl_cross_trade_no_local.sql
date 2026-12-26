@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3734_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3734 and signature = '(done)') then raise exception '3734 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3734 (the owner, 26 Dec: "no we do not"): a cross trade gets no local invoice from us, so nothing asks for one.
 --  1. The one release rule of the BL and the DO: no 'local' row on a cross trade. The payment step, the booking top, What is left, the next move, My work, the weekly check,
 --     the morning summary, the DO desk, the BL maker and the portal read this rule. Freight stays as it is by its terms, and an invoice that was made anyway still has to be paid.

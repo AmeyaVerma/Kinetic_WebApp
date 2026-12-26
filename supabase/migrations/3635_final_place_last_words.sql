@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3635_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3635 and signature = '(done)') then raise exception '3635 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3635 (A10: Y19): the last place in the database that calls every final place an ICD. It is a note inside _rks_mng_documents: what people read already names the place itself.
 -- The rule stays: a booking that goes on after its port of discharge, to an ICD or to a port such as Hazira, needs no job order.
 -- The screens know an ICD by its name (src/lib/finalPlace.ts). This file also says which names of the ICD list, used on open bookings, that would miss. It changes nothing for them.

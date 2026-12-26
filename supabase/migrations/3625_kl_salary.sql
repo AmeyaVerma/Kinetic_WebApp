@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3625_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3625 and signature = '(done)') then raise exception '3625 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3625 (A4: Y21, S17): the salary screen of RKS opens at Kinetic, behind the switch salary. The same tables, each row with its company; the one gate rks_salary_ok says who.
 -- RKS: Admins and the HR box, as before. Kinetic: Admins only. The two HR boxes are locked for its staff (admin_only), so nobody gets salaries by a tick until the
 -- owner names somebody; the old boxes hr.compensation and hr.payroll never opened these tables and still do not.

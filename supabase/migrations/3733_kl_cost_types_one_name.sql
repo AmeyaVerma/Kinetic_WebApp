@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3733_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3733 and signature = '(done)') then raise exception '3733 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3733 (joining round two): the profit rule and the checks read the cost types of the vendor invoices by the names 3660 and 3661 gave them.
 -- 1. A bill split over several bookings says what it is for in kl_port_invoices.cost_type. The profit rule looked for a column "kind", so a split haulage or slot bill
 --    counted as port charges, and the same cost typed on the booking counted a second time.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3501_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3501 and signature = '(done)') then raise exception '3501 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* Kinetic BL maker (kbl), decision D5. Until when the MTO certificate and its insurance are valid, for Kinetic only.
    Admins are told 90 and 30 days before, and once when it has expired. After expiry no House BL is issued, unless an Admin passes that BL with a reason.
    No date saved: a reminder to the Admins once a month, never a block. */

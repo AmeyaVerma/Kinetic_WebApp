@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3624_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3624 and signature = '(done)') then raise exception '3624 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3624 (A3: Y3, S32): the Kinetic portal keeps its promise. Behind the switch portal_money_roles; RKS answers as before (its rule is in 3332), Fedrex has no switch.
 -- 1. Only Admin and Accounts logins of a customer or an agent see money: invoices, invoice files, statements, statement lines, the rate per late day.
 -- 2. Papers: a fixed list of what may show in place of a search for words. Draft BL, our House BL once every House BL of the booking is released, arrival notice,

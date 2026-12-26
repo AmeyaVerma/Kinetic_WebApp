@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3667_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3667 and signature = '(done)') then raise exception '3667 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3667 RKS Tax Invoice: Delete only on the day it was made (India time, counted from the moment the Tax Invoice was made, not from its typed date) and only when it was never sent (D6).
 -- Sent = a mail or WhatsApp of it (send_log), on the customer's portal, in Zoho (as before), or its step "invoice to customer" ticked by a person after it was made. Sends of the proforma before
 -- that moment do not count. Opening or printing the PDF does not count by itself, so the Admin ticks that it did not go to the customer in any other way. Nobody passes these rules.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3640_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3640 and signature = '(done)') then raise exception '3640 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3640 NVOCC profit by one rule (B1). Nothing on a screen changes by this file; it is asked only while the switch nv_profit is on.
 --   _kl_nv_money(company, booking)      every amount once, as lines: income or cost, which part, the paper it comes from, INR.
 --   _kl_nv_profit(company, from, to)    per booking and month: income, cost, profit and what is missing. Used by Home, Finance and the Company report.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3645_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3645 and signature = '(done)') then raise exception '3645 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3645 What customers owe: one figure at Kinetic too (B4), by the switch owed_one_figure. RKS and Fedrex get what they got.
 --   _rks_owed gains booking_id and booking_ref (NVOCC) at the end; the other columns keep their name and order. The result type changes, so it is dropped and made again with the same rights.
 --   A debit note that stands on its own (detention, repair) is owed too; one against an invoice is already in that invoice's balance. The old imported drafts stay paid.

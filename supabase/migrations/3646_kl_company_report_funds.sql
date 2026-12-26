@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3646_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3646 and signature = '(done)') then raise exception '3646 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3646 Company report, Funds, for NVOCC (B5): what an open booking still needs and still brings, from the same lines as the profit (3640).
 --   Needed: slot cost typed and no slot invoice in yet; terminal, port, haulage and other costs typed and not invoiced yet. Coming: the freight and local charges typed for the customer and not billed yet;
 --   freight the agent abroad collects is not billed here, so it is not coming. As typed, without GST; nothing is guessed: what is not typed is named as missing.

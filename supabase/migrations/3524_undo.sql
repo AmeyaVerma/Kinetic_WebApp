@@ -1,4 +1,5 @@
 -- Undo 3524: the proforma check fails on NVOCC bookings again.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $x$
 declare e text[]; d text;
 begin

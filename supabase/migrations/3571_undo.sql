@@ -1,4 +1,5 @@
 -- Undo 3571. The numbers typed by type stay in bookings.free_days and the standards stay in their table; nothing reads them once the bodies are back.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists zz_kl_free_days_follow on public.booking_containers;
 drop trigger if exists zz_kl_free_days_follow on public.dnd_customer_overrides;
 drop function if exists public._kl_boxes_due(uuid, integer);

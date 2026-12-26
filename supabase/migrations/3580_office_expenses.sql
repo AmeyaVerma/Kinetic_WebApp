@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3580_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3580 and signature = '(done)') then raise exception '3580 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* 3580 Office expenses, RKS and Kinetic (package kexp, part A; the owner's approved page of 26 Dec 2026).
    Each company's own monthly bills (rent, electricity, phone ...), one-off bills, TDS cut on them and yearly renewals.
    1. Right fin.office.view / fin.office.use, on Finance. Admins always; given now to the accounts person of each company (whoever holds the no-dues box), off for everybody else.

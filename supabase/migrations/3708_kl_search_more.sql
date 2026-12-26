@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3708_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3708 and signature = '(done)') then raise exception '3708 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3708 The top search finds an NVOCC booking by more than its number (E7: S10, M26; switch search_more): shipper, consignee, vessel, voyage, customer reference, slot partner's
 -- booking number, House BL, CRO number and our own DO number, beside booking number, MBL and customer. Each hit says what matched.
 -- It runs with the rights of the person who asks (no "security definer"), so the row rules of bookings, bls, cro_documents and kl_delivery_orders decide: a login that may not

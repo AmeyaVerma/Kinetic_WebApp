@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3690_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3690 and signature = '(done)') then raise exception '3690 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3690 (C7): the history of an NVOCC booking for the people with the History tick (kb.audit.view): holds, dates, terms, voyage, containers put on and taken off, container dates, Customs holds,
 -- BL steps, releases and passes, DO, papers, lifecycle, closing. An allowed list of fields (_kl_change_lines): a field that is not in it is never named, so no rate, amount, slot or cost can
 -- pass. The charges and the slot cost are added for Admins only. Containers put on and taken off are read from the lines themselves; the history triggers on them are the pay package's (3669).

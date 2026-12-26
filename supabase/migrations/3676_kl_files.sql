@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3676_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3676 and signature = '(done)') then raise exception '3676 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3676 Freight files at Kinetic, as at RKS (3400): a wrongly filed paper is moved, a removal needs a reason and can be put back, the same file on another booking is noticed. Switch: file_rules.
 -- At Kinetic an issued House BL, CRO or DO, surrender proof and invoice papers are never moved or removed, by anyone. RKS keeps its own rule. A file that says draft in the House BL's place is
 -- not an issued BL: it goes to the draft's place.

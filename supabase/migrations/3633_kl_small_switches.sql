@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3633_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3633 and signature = '(done)') then raise exception '3633 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3633 (A8: Y18, S27): five small switches for Kinetic. RKS and Fedrex answer as before.
 --  report_problem    a problem reported at Kinetic rings the same person as at RKS. Who that is stands in a setting, no longer in the code.
 --  mail_needs_sender no mail is queued while the company has no mailbox (kl_settings mailbox_connected). Sign-in codes are not touched.

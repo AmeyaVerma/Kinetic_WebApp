@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3720_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3720 and signature = '(done)') then raise exception '3720 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* Our signature goes on a Kinetic House BL when an Admin approves it (S1 to S5; the owner, 26 Dec 2026). Kinetic NVOCC only, behind the switch bl_auto_sign (false here, 3721 turns it on).
    The signature is put on by the sign-document function, in the approving Admin's own session, on the PDF that Admin's browser made. What the database holds:
    1. The signed file belongs to one approval (kl_bl_signoffs) and to the BL exactly as it was approved (its stamp and its number). No browser session can read these columns or the bucket.
@@ -132,7 +133,8 @@ begin
   end if;
   insert into public.audit_log (tenant_id, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, new_data)
   values (f.tenant_id, 'signing_pins', p_user, 'BL_SIGNED', p_user, 'admin', f.tenant_id, jsonb_build_object('option', 'signed', 'how', 'by approval', 'bl_number', f.bl_number, 'bl_type', f.bl_type, 'bl_id', p_bl, 'booking_id', f.booking_id, 'signoff', p_signoff,
-    'scan', p_file ->> 'scan_path' is not null, 'front_sheets', (p_file ->> 'front_sheets')::int, 'signed_by', v_name, 'sha256', p_file ->> 'sha256'));
+    'scan', p_file ->> 'scan_path' is not null, 'front_sheets', (p_file ->> 'front_sheets')::int, 'signed_by', v_name,
+    'sha256_in', p_file ->> 'plain', 'sha256_out', p_file ->> 'sha256') || case when p_file ->> 'scan_path' is null then '{}' else jsonb_build_object('scan_sha256_in', p_file ->> 'scan_plain', 'scan_sha256_out', p_file ->> 'scan_sha256') end); -- the same two fingerprints as signing with the PIN
   update public.kl_bl_signoffs set signed_at = clock_timestamp(), signed_bl_number = f.bl_number, signed_path = p_file ->> 'path', scan_path = p_file ->> 'scan_path', plain_sha256 = p_file ->> 'plain', signed_sha256 = p_file ->> 'sha256',
     scan_plain_sha256 = p_file ->> 'scan_plain', scan_signed_sha256 = p_file ->> 'scan_sha256', front_sheets = (p_file ->> 'front_sheets')::int where id = p_signoff;
   return 'kept';

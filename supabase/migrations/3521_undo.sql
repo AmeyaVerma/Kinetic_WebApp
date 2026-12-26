@@ -1,4 +1,5 @@
 -- Undo 3521: the release rules of a Kinetic NVOCC booking as they were: payment only, with the DO on the Documents tab and the Lifecycle ticks not asking for the papers. Undo 3522 first.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists a3_kl_release_ticks on public.booking_milestones;
 drop trigger if exists a3_kl_release_unticks on public.booking_milestones;
 drop trigger if exists ab_kl_release_ask_fixed on public.approvals;
@@ -235,5 +236,17 @@ drop function if exists public._kl_is_nvocc(uuid);
 drop function if exists public._kl_invoice_kinds(uuid);
 drop function if exists public._freight_terms(text);
 drop function if exists public._kl_may_agent_collect();
--- the table kl_agent_collections and the new columns stay, so nothing anyone marked is lost. A pass made after 3521 covers everything again, as passes did before.
+-- the table kl_agent_collections and the new columns stay, so nothing anyone marked is lost. A pass made after 3521 covers everything again, as passes did before,
+-- but not a pass for one of the two doors of an import, the House BL alone or the DO alone: the old rule would read it as a pass for both. Such a pass is set aside, whole, and comes back
+-- when 3521 is run again; until then an Admin passes that booking anew.
+do $p$ begin
+  if exists (select 1 from public.release_overrides o join public.bookings b on b.id = o.booking_id and b.direction = 'Import' where o.what is not null) then
+    create table if not exists public._release_overrides_3521 (like public.release_overrides);
+    alter table public._release_overrides_3521 enable row level security;
+    revoke all on public._release_overrides_3521 from public, anon, authenticated;
+    with aside as (delete from public.release_overrides o using public.bookings b where b.id = o.booking_id and b.direction = 'Import' and o.what is not null
+        and not exists (select 1 from public.release_overrides z where z.booking_id = o.booking_id and (z.what is null or z.what <> o.what)) returning o.*)
+    insert into public._release_overrides_3521 select * from aside;
+  end if;
+end $p$;
 delete from public._functions_before where migration = 3521 and signature = '(done)';

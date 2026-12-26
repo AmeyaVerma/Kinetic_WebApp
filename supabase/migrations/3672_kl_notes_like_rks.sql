@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3672_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3672 and signature = '(done)') then raise exception '3672 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3672 Credit and debit notes on a Kinetic NVOCC booking follow RKS (D10): no approval before issue, a reason is needed, and where an invoice is settled only by a credit note the House BL and the
 -- DO wait for an Admin's yes (3311, 3521, in place since round one). A credit note is never more than what is left on the invoice. Switch: notes_like_rks. RKS and Kinetic freight as before; Fedrex still asks.
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$

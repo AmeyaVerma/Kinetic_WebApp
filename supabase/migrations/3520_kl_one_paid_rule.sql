@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3520_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3520 and signature = '(done)') then raise exception '3520 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3520 (F6, F69, F1, "one paid rule", D3). Kinetic freight and NVOCC count an invoice as paid the way RKS does (3351), and Paid comes only from a real payment (3300).
 --  * left on an invoice = total, less money, TDS and a round-off of up to one rupee (INR), less its issued credit notes. Nothing left = Paid;
 --  * a deleted invoice never counts as unpaid, in the release check, the customer's statement or the credit figures;

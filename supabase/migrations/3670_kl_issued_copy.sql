@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3670_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3670 and signature = '(done)') then raise exception '3670 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3670 The PDF of an issued Kinetic invoice or note is kept once, and everyone opens that same file (D8, F136). Switch: issued_copy. RKS as before; Fedrex keeps none, as before.
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$
 declare d text := pg_get_functiondef(p_fn::regprocedure); n int := (length(d) - length(replace(d, p_old, ''))) / length(p_old);

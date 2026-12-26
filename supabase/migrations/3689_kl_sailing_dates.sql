@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3689_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3689 and signature = '(done)') then raise exception '3689 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3689 (C6): "Change sailing dates" at Kinetic (switch sailing_dates): one window for the freight and the NVOCC bookings of a voyage, with where the dates came from, in both histories.
 -- change_sailing_dates keeps its order and future checks (set_voyage_dates_seen, 3560, 3562) and still refuses an old window. A transhipment booking moves only on the leg of this voyage
 -- (kl_voyage_to_bookings does that already). An NVOCC booking whose voyage is not in the vessel list: its id is given in p_ff, like a freight one. RKS gets the same answers as before.

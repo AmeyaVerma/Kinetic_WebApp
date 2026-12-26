@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3753_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3753 and signature = '(done)') then raise exception '3753 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3753 (last check, 26 Dec): the agent's account holds every House BL and every booking.
 --  1. A charge or a commission "per BL" was counted once for a booking. It is counted for each House BL, by the same count as the local invoice (_lc_facts).
 --     Once one of them is issued only the issued ones count: a draft that is left over is not a BL the agent works for.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3631_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3631 and signature = '(done)') then raise exception '3631 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3631 (A7: Y14): phone alerts have a switch per company, and Kinetic's approvals ring too.
 --  * The value of today is copied to RKS, Kinetic and Fedrex, so nothing changes by itself at RKS and Fedrex. The old row stays where it is and is no longer read.
 --  * Kinetic: a House BL waiting for a yes, a release asked before payment, a Customs hold waiting. The text says the booking number and nothing else: no customer, no amount.

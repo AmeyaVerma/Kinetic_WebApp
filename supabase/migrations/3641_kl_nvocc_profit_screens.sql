@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3641_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3641 and signature = '(done)') then raise exception '3641 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3641 The NVOCC profit of 3640 on Kinetic Home and in the Company report (B1). Both keep today's answer while the switch nv_profit is off.
 --   kl_home_money       same name and columns. The month is worked out from 3640, in INR: only bookings with nothing missing, so the lines add up; the others are one line with their sales.
 --   md_company_report   'profit' gains the NVOCC bookings (nv = true, with their parts), 'profit_kinds' says which kinds of booking the list covers, 'profit_month' holds the lines without a booking.

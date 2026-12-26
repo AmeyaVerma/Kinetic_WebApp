@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3674_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3674 and signature = '(done)') then raise exception '3674 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3674 The freight certificate at Kinetic (D12, F59). Never 0 and never a buy: only the sell an Admin entered, or our own freight invoice.
 -- Freight imports: from the sell rate, as at RKS. Switch: freight_certificate. NVOCC imports: built, but its switch nv_freight_certificate stays off until the owner says that Kinetic gives
 -- certificates on its own House BL. There the amount is the freight invoice's; without one, the typed ocean freight. When both are there and differ it is refused, because the certificate has to

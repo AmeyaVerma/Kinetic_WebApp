@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3669_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3669 and signature = '(done)') then raise exception '3669 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3669 The same history on containers, slots, leases, empty moves, detention bills and repairs (D7). Kinetic uses these; RKS and Kinetic only. The booking's History tab (r2_booking) reads
 -- container_events and booking_containers from here.
 

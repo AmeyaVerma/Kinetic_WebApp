@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3682_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3682 and signature = '(done)') then raise exception '3682 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3682 (C2, C3): the facts at the top of a Kinetic NVOCC booking, in one answer: the eight stages (3563, unchanged), what the House BL and the DO still wait for (3521, unchanged), the pickup
 -- order, the House BL and how far it is, the line's DO, our DO, the empties and what stops closing (3564, unchanged). Nothing is worked out a second time here.
 -- For staff who may open the booking; never for a portal login. Words, numbers of papers and dates only: no amount, no rate, no cost.

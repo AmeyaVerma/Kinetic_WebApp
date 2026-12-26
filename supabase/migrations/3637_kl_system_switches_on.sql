@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3637_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3637 and signature = '(done)') then raise exception '3637 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3637 (last of this package): what 3622 to 3636 prepared is switched on for Kinetic. Each switch can be set back to false alone; undo sets all six back.
 --  salary              staff salary screen like RKS, Admins only, and the MIS reads the salary runs
 --  report_problem      Report a problem, and "Send this to Ameya" in error messages

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3500_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3500 and signature = '(done)') then raise exception '3500 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* Kinetic BL maker (kbl), decision D4. Kinetic only: every trigger returns at once for any other company.
    1. An Admin approves every Original, Surrender, Seaway and Express BL (and the old RFS type, so it is not a way round) before it is issued.
       The approval belongs to the BL exactly as it stood: a change to anything that prints needs a new one. An Admin who issues it approves it by doing so.

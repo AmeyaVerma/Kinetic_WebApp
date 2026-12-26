@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3561_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3561 and signature = '(done)') then raise exception '3561 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3561 Kinetic NVOCC: one clock for a box, from the dates the team types (F47, F51, F121, F144, D11, D15). Reuses 3140 by hand.
 -- Before: MNR read the typed dates (container_activity_marks); the detention board, DO desk, portal and billing read the moves of the Fleet page, of which there
 -- are none, so they never started. Now a typed date counts first and a recorded move fills in where nothing is typed, for all of them.

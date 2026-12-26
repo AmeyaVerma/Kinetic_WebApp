@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3735_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3735 and signature = '(done)') then raise exception '3735 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3735 (test of the joined round two): doors that stood open.
 --  1. The net, balance and payments of an agent's statement, and the answer given in his name: only an Admin and that agent's own Admin or Accounts login.
 --     "agent of the login = agent of the statement" is null for a login without an agent, and "not null" let everybody through.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3632_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3632 and signature = '(done)') then raise exception '3632 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3632 (A7: Y15): one tiny public answer for a watcher outside the ERP: is the database answering, and did the timed jobs run lately. It gives ok and the time, nothing else,
 -- takes nothing and changes nothing. Setting up the watcher: docs/DOWN_ALERT.md. No service is connected.
 create or replace function public.erp_alive() returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$

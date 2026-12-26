@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3683_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3683 and signature = '(done)') then raise exception '3683 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3683 (C3): the money side of "Booking at a glance" for the MD view of Kinetic: who, where, what the customer owes, the line's and vendors' invoices, what we sell and what the slot costs.
 -- Admins only (kl_sees_profit): anybody else is refused, because buy, slot cost and margin are in it. The margin itself is kl_booking_profit of the money package, asked by the screen.
 create or replace function public.kl_booking_glance_md(p_booking uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$

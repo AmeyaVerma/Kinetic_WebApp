@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3687_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3687 and signature = '(done)') then raise exception '3687 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3687 (C4): no automatic job from a ticked step at Kinetic once "My work today" is on there (switch my_work of the home package): that list already says whose step is next. Jobs already open stay.
 -- To be run last of this block. Jobs open on the day, for a person to look at:
 --   select w.what, s.ref, p.name, w.created_at from work_items w join ff_shipments s on s.id = w.ff_shipment_id join profiles p on p.id = w.assignee where w.ref_kind = 'lifecycle_step' and w.status = 'Open' and w.created_by is null;

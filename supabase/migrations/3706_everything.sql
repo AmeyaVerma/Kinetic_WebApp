@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3706_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3706 and signature = '(done)') then raise exception '3706 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3706 The counts of the Everything page (E6: S9) that no other read of the page brings, in one call. Admins only, RKS and Kinetic (switch everything).
 -- Nothing is worked out here a second time: each figure is the answer of the function behind the page it opens
 --   stages       running NVOCC bookings and their stage         kl_stages, as on /nvocc?show=open (empties all back = only waits to be closed)

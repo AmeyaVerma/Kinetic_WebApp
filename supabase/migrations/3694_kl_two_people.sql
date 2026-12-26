@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3694_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3694 and signature = '(done)') then raise exception '3694 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3694 (C9): two people on one NVOCC booking. The refusal is there since REQ-033 (the version of the booking is checked on Save); what was missing is who the other person was and which fields they changed.
 -- The smaller limits of a freight booking (guard_rks_booking_values: final port, volume, free days) already hold at Kinetic since round one, so nothing is needed there.
 create or replace function public.kl_who_changed(p_booking uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$

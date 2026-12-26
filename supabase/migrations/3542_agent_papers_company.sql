@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3542_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3542 and signature = '(done)') then raise exception '3542 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3542 · Agent papers in the name of our Dubai company, for RKS and Kinetic (kagree c; D7)
 --
 -- What: * one place for the company that stands on the papers to agents (name, address, tax number, bank, logo). One record for RKS and Kinetic: typed once;

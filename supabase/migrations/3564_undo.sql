@@ -1,4 +1,5 @@
 -- Undo 3564. Bookings it closed stay closed and boxes it set free stay free; the notes stay.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 select cron.unschedule('kl-booking-upkeep');
 drop trigger if exists zz_kl_close_frees_boxes on public.booking_milestones;
 drop trigger if exists ad_guard_kl_close on public.booking_milestones;
