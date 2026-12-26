@@ -1,4 +1,5 @@
 -- Undo 3660: the functions as they were. An invoice kept as slot, terminal, haulage, depot or repair becomes 'other' again; its type is noted in the file's read details first, so nothing is lost.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3660 and signature <> '(done)' loop execute r.body; end loop;
 end $u$;

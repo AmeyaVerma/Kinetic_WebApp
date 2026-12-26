@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3523_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3523 and signature = '(done)') then raise exception '3523 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3523 (F123, F133, F134, F145, F188, D13). Kinetic freight and NVOCC proformas, as at RKS (3313, 3314, 3317), one named test for each feature:
 --  * _proforma_lock_rules: locked once sent, Take back also after the approval, no delete while sent; the approvers' card with Mark away and the stand-in;
 --  * _small_check_rules: 10 letter reasons (a proforma sent with something to put right, KYC), the GSTIN check letter, booking values, "no SAC code" is something to put right;

@@ -1,4 +1,5 @@
 -- Undo 3523: a Kinetic proforma can be changed after it is sent, and the small checks are for RKS only. Undo 3524 first.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $x$
 declare e text[]; d text;
 begin

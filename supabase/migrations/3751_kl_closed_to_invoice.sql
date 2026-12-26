@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3751_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3751 and signature = '(done)') then raise exception '3751 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3751 (last join, 26 Dec): a Kinetic booking that was closed without its invoice said "Nothing. This booking is closed." on its own page, while the list of Accounts still asked for the invoice.
 --   Now the page reads the answer of that same list (_kl_unbilled, 3647 and 3734) and says the same. Freight and NVOCC bookings. The new field stands only on a closed booking that is on the list.
 --   RKS: every answer as before. Nothing is closed, opened or invoiced by this file.

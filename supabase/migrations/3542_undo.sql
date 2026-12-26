@@ -1,4 +1,5 @@
 -- undo 3542: the RKS debit note as before; the tables and columns stay (nothing is deleted)
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 CREATE OR REPLACE FUNCTION public.rks_soa_raise_rebate_invoice(p_month uuid)
  RETURNS jsonb
  LANGUAGE plpgsql

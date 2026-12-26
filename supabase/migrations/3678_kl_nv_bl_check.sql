@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3678_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3678 and signature = '(done)') then raise exception '3678 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3678 BL checker for Kinetic NVOCC (D14, S30): the line's MBL against our own House BLs together: vessel, voyage, ports, containers, seals, weight and packages, and the right parties.
 -- What our House BLs say comes from the BL itself: the copy kept when it was issued, or for a draft what is typed on it, or else the booking. On an import the MBL's consignee is Kinetic at the
 -- ports where we are the agent (Nhava Sheva and Mundra), elsewhere Kinetic or the agent there; on an export the shipper is Kinetic and the consignee is the agent or Kinetic.

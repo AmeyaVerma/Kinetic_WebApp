@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3679_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3679 and signature = '(done)') then raise exception '3679 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3679 (1) Zoho for Kinetic, ready but off (D15, M28): "Paid here, still open in Zoho" for a company that has read its Zoho Books, with the NVOCC booking's number. Switch zoho_open_list stays off
 --      until Kinetic's own Zoho is connected; without Zoho rows nothing is shown. Kinetic's Zoho item number is the one in zoho_item_id_kinetic, which is where the reader of its own Zoho writes it.
 --      Recording a payment in Zoho stays with RKS. Nothing here calls Zoho.

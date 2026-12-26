@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3620_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3620 and signature = '(done)') then raise exception '3620 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3620 The company switches in one place (A1: S1, Y23). Nothing on screen changes by this file alone: every new switch starts OFF for Kinetic.
 -- 1. tenants.company_kind says which company a row is ('rks', 'kinetic', 'fedrex'). It is filled once, from the name. The database's "is this RKS" tests read
 --    this mark instead of the name, so renaming RKS no longer switches its rules off. All three companies get the answers they had.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3521_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3521 and signature = '(done)') then raise exception '3521 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3521 (D1, D2, D3, F6, F24, F78, F122, F123, F145). One release rule for a Kinetic NVOCC booking, in _kl_release_rows, asked by every door: issuing or releasing a House BL, the surrender
 -- steps, the DO desk, a DO made on the Documents tab, and the Lifecycle ticks "HBL released / issued / surrendered" and "DO released".
 --  Money, for the House BL and for the DO. An Admin can pass it with a reason:
@@ -40,6 +41,12 @@ alter table public.kl_do_checks add column if not exists line_do_none_at timesta
 alter table public.release_overrides add column if not exists what text, add column if not exists covers text[];
 comment on column public.release_overrides.what is '3521: BL or DO; empty = both (older passes)';
 comment on column public.release_overrides.covers is '3521: what was missing when an Admin passed it; empty = everything (older passes)';
+do $p$ begin -- passes for one door that 3521_undo.sql set aside come back
+  if to_regclass('public._release_overrides_3521') is not null then
+    insert into public.release_overrides select k.* from public._release_overrides_3521 k where exists (select 1 from public.bookings b where b.id = k.booking_id) and not exists (select 1 from public.release_overrides o where o.id = k.id);
+    drop table public._release_overrides_3521;
+  end if;
+end $p$;
 
 -- who may mark the agent's confirmation: documents, the DO desk, whoever records payments, and Admins
 create or replace function public._kl_may_agent_collect() returns boolean language sql stable security definer set search_path to 'public' as $$

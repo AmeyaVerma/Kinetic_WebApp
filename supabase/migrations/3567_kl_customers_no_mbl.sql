@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3567_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3567 and signature = '(done)') then raise exception '3567 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3567 Kinetic: customers see the shipping line, never the Master BL number (D14). RKS has had this since the audit.
 --  freight: the customer's arrival sheet loses the MBL number; the line stays. NVOCC: the customer's booking shows the line when one is typed.
 -- helpers of this file only: keep the body for the undo, then change one piece of text that must occur exactly as often as expected

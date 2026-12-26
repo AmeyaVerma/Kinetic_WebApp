@@ -1,4 +1,5 @@
 -- Undo 3566
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 select cron.unschedule('kl-box-warnings');
 select cron.unschedule('kl-cutoff-reminders');
 do $u$ declare r record; begin

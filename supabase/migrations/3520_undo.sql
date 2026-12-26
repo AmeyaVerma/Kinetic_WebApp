@@ -1,4 +1,5 @@
 -- Undo 3520: Kinetic counts credit notes, round-offs and deleted invoices the old way again, and the older "mark paid by request" opens.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists zz_kl_document_fee_paid on public.invoice_receipts;
 drop function if exists public.tg_kl_document_fee_paid();
 do $x$

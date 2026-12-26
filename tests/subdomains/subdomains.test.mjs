@@ -62,6 +62,8 @@ t('S3 (2,3) picked company opens on its own address', () => {
 t('Reload (Ameya 19 Dec): a company picked in front of a page opens that page, not Home', () => {
   eq(keptPath('/freight/RKSF2627000001', '?tab=invoicing', ''), '/freight/RKSF2627000001?tab=invoicing');
   eq(keptPath('/mnr-tracking', '?tab=Export&f=over', '#x'), '/mnr-tracking?tab=Export&f=over#x');
+  eq(keptPath('//evil.example/login'), '/evil.example/login'); // never another website
+  eq(keptPath('/\\evil.example/x'), '/evil.example/x');
   eq(keptPath('/', '', ''), '/');
   eq(keptPath('/login', '?a=1', ''), '/');
   eq(keptPath('/companies', '', ''), '/');

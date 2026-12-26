@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3665_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3665 and signature = '(done)') then raise exception '3665 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3665 Cash of Rs 2,00,000 or more is refused (D4). Switch: cash_limit; RKS and Kinetic. Fedrex unchanged.
 -- Counted in rupees at the invoice's rate, voided payments left out: all cash on one invoice, and all cash of one customer on one day (his advances too), so it cannot be split.
 -- Nobody can pass it, an Admin neither. "Other" with the word cash in it is refused, so cash is always written as cash. The same for an advance on a party's ledger and for a payment

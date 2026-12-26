@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3526_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3526 and signature = '(done)') then raise exception '3526 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3526, data (F188, D13): the stand-in for the final yes at Kinetic, the same person as at RKS. One record: rks_invoice_approval_rules of Kinetic, stand_in was empty.
 -- He is not marked away by this; it only names who gives the final yes when an Admin presses Mark away.
 update public.rks_invoice_approval_rules k set stand_in = r.stand_in, updated_at = now()

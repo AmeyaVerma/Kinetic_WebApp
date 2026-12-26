@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3750_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3750 and signature = '(done)') then raise exception '3750 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3750 (last join, 26 Dec): when a Kinetic container cannot be used, the message says in plain words where it is. It gave the ERP's own mark, for example "is full_out".
 --   Attach to an import, allocate to an export, record a move, empty move between ports, lease in and out, open a repair. The rules themselves are the same, only the words change.
 --   RKS and Fedrex have no fleet of their own and never see these messages.

@@ -1,4 +1,5 @@
 -- Undo 3568: the old dates go back, unless somebody has typed a real arrival since.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $d$
 declare v record;
 begin

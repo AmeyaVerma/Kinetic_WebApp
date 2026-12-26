@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3502_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3502 and signature = '(done)') then raise exception '3502 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* Kinetic BL maker (kbl): what the new screen reads and writes. Kinetic only.
    kl_bl_save: keeps what is typed on one BL, box by box. Two people can work on the same BL: a box somebody else changed in the meantime is not written over but handed back.
    kl_bl_checks: what still holds each BL of a booking, in one call: on board date, charges (package krel's rule), MTO papers, the booking's own gaps, and the Admin's approval.

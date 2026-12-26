@@ -50,7 +50,7 @@ export function KineticReports() {
   const [kind, setKind] = useState<Kind>('volume')
   const [showTest, setShowTest] = useState(false)
   const { bookings, charges, milestones, fetchBookings, fetchCharges } = useDataStore()
-  useEffect(() => { void fetchBookings(); void fetchCharges() }, [fetchBookings, fetchCharges])
+  useEffect(() => { void fetchBookings().then(() => fetchCharges()) /* charges are matched to bookings, so bookings come first */ }, [fetchBookings, fetchCharges])
   const base = useMemo(() => bookings.filter((b) => b.module === 'nvocc' && !b.demo && (showTest || !b.isTest)), [bookings, showTest])
   const options = KINDS.filter((k) => !k.admin || isAdmin)
 

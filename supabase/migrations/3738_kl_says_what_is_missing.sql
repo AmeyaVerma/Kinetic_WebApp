@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3738_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3738 and signature = '(done)') then raise exception '3738 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3738 Kinetic says what is really missing (test of the join, 26 Dec). RKS and Fedrex keep every answer: each change asks for Kinetic first.
 --   1. A proforma that is paid in full is no longer called "not fully paid" when a booking cannot close: the Tax Invoice is what is missing, and it says so. Freight and NVOCC.
 --   2. The check of a proforma compares the ocean freight with the sell rate on an NVOCC booking too, or says that none is entered. It was silent.

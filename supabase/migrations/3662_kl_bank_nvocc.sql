@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3662_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3662 and signature = '(done)') then raise exception '3662 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3662 Bank matching on NVOCC bookings, the saving part (D2). Switch: bank_nvocc. RKS and Fedrex answers do not change.
 -- A match kept only a freight booking (bank_txn_links.booking_id). It now also has nv_booking_id: the NVOCC booking of the invoice, of the vendor invoice, or the one chosen by hand.
 -- It is filled by one trigger, so every way in (Paid, Match, Several, Link payment) keeps it. It takes effect when Kinetic's bank feed is on; without bank lines nothing shows.

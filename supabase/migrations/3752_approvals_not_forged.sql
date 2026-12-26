@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3752_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3752 and signature = '(done)') then raise exception '3752 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3752 (last check, 26 Dec): nobody writes a decision of somebody else into the approvals.
 --   A signed-in person could insert a request that was already "Approved", with any name as the one who decided it, put a name on a waiting request, or change one that was decided. The BL
 --   approvals screen (3740) then showed that BL as approved by an Admin who never saw it. The issue and the signature were still refused, they read their own table.

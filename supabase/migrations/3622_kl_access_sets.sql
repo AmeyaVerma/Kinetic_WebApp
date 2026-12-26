@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3622_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3622 and signature = '(done)') then raise exception '3622 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3622 (A2: Y2, S2): ready-made access sets for Kinetic, boxes that do nothing hidden, and the person of a job is never a test login.
 -- 1. access_sets keeps the sets of a company. rks_access_set_apply works for every company that has sets here, and only with one of ITS sets, so an RKS set can
 --    never be put on a person at Kinetic. RKS keeps its list in the screen, as before. Another company (Fedrex, later) needs only its own rows.

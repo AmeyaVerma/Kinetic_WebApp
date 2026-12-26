@@ -1,4 +1,5 @@
 -- undo 3543: the functions and the door to the tables; the saved invoices stay in their tables (nothing is deleted)
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists kl_port_invoice_doc on public.sales_purchase_docs;
 drop function if exists public.tg_port_invoice_doc();
 drop function if exists public.kl_port_invoice_list(uuid, uuid);

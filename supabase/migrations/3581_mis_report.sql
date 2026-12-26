@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3581_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3581 and signature = '(done)') then raise exception '3581 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* 3581 Company report at Kinetic with its NVOCC bookings, and the figures of the MIS report for RKS and Kinetic (package kexp, part B). Admins only, inside the functions.
    RKS: md_company_report and fin_staff_ar give exactly what they gave before.
    Kinetic: what customers owe comes from the one definition of 3360 (_rks_owed) in the Company report, the MIS and Finance > Receivables. The invoices brought over from the old ERP

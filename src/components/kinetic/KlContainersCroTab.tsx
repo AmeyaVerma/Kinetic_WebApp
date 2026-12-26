@@ -169,7 +169,7 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
         <CroForm booking={booking} existing={cro ?? undefined} made={data?.cros ?? []} facts={facts} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
       </Modal>
       <Modal open={modal === 'allocate'} onClose={() => setModal('')} title="Allocate boxes" subtitle={booking.bookingRef} wide>
-        <AllocateForm booking={booking} depotId={cro?.depotId ?? booking.depotId ?? null} room={Math.max(0, qty - allocated)} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
+        <AllocateForm booking={booking} depotId={cro?.depotNow ?? booking.depotId ?? null} room={Math.max(0, qty - allocated)} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
       </Modal>
       <Modal open={modal === 'attach'} onClose={() => setModal('')} title="Attach box from manifest" subtitle={booking.bookingRef}>
         <AttachForm booking={booking} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
@@ -203,7 +203,7 @@ function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking;
   const [size, setSize] = useState(defSize)
   const [qty, setQty] = useState(String(existing?.qty ?? (boxCountOf(booking.numberOfContainers, booking.containerQty) || '')))
   // The CRO goes out from the booking's empty pickup depot unless another is picked here
-  const [depot, setDepot] = useState(existing?.depotId ?? booking.depotId ?? '')
+  const [depot, setDepot] = useState(existing?.depotNow ?? booking.depotId ?? '')
   // No made-up default date: the gate close or cut-off when the vessel has one, otherwise staff type it
   const [valid, setValid] = useState(existing?.validUntil ?? (booking.plannedGateClose || booking.plannedCyCutoff || '').slice(0, 10))
   const [to, setTo] = useState(existing?.releasedTo ?? '')

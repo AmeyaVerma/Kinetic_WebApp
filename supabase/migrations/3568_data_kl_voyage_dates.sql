@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3568_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3568 and signature = '(done)') then raise exception '3568 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3568 DATA, Kinetic (D12): voyages whose arrival at the port of discharge is BEFORE the sailing, only those used by an OPEN booking.
 -- The rule, and why. 189 of the 250 Kinetic voyages carry this. On 182 of them the "arrival" is 1 or 2 days before the sailing, and nearly all came from the old ERP,
 -- where a voyage had one port with one ETA and one ETD. So the date is the ship's arrival at the LOADING port, sitting in the box for the port of discharge.

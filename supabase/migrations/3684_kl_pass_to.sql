@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3684_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3684 and signature = '(done)') then raise exception '3684 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3684 (C4): "Pass to a colleague" for Kinetic, freight and NVOCC (switch pass_to). A job stands on one freight booking or on one NVOCC booking, never on both. Only an active colleague
 -- of the company who may open that booking is offered: no test login, and nobody on the MD view, which has no list to put it in. RKS is as it was.
 -- helper of this file only: keeps the body for the undo, then changes one piece of text that must occur exactly as often as expected

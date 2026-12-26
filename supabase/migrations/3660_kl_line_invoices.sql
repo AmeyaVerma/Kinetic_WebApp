@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3660_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3660 and signature = '(done)') then raise exception '3660 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3660 Line and vendor invoices at Kinetic (D1: F61, F83). Switch: purchase_once. RKS answers do not change; Fedrex neither.
 -- 1. The same invoice cannot be added twice to one booking, freight and NVOCC: by its number, its file name, or because it is the very same file.
 --    A bill that is already split over several bookings (kl_port_invoices) cannot come in again on one booking.

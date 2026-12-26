@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3540_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3540 and signature = '(done)') then raise exception '3540 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3540 · Kinetic agent agreement: every charge for import and export on its own, shared between us, the agent and the port (kagree a, D6)
 --
 -- What: * each charge says whether it is for our Exports or our Imports, has a rate per 20', per 40' or per BL, a currency, who collects it, and

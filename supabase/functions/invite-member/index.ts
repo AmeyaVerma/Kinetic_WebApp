@@ -35,9 +35,11 @@ Deno.serve(async (req) => {
   if (pre.error) return json({ error: pre.error.message }, 400)
   const { tenant_id, actor, existing_user, user_id } = pre.data as { tenant_id: string; actor: string; existing_user: boolean; user_id: string | null }
 
+  // the link in the invite email may only lead back to our own site
+  const back = /^https:\/\/([a-z0-9-]+\.)?shippingdesk\.in(\/|$)/.test(String(body.redirectTo ?? '')) ? body.redirectTo : undefined
   let uid = user_id
   if (!existing_user) {
-    const inv = await svc.auth.admin.inviteUserByEmail(email, { data: { name }, redirectTo: body.redirectTo })
+    const inv = await svc.auth.admin.inviteUserByEmail(email, { data: { name }, redirectTo: back })
     if (inv.error || !inv.data.user) return json({ error: inv.error?.message ?? 'The invite could not be sent.' }, 502)
     uid = inv.data.user.id
   }

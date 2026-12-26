@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3681_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3681 and signature = '(done)') then raise exception '3681 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3681 DATA, Kinetic FREIGHT (C1): each lifecycle step gets its phase (1 to 8), so the ship and the counts stand on the same 8 phases as at RKS and the next step is taken by phase
 -- (a booking that has arrived no longer asks for "Booking request received"). No Kinetic step had a phase before.
 --   1. 114 of the 154 steps in use share their code with an RKS step: they take its phase, its place in the list and its name. Names that change: "Containers discharged at FPOD" becomes

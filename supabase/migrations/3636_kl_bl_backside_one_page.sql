@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3636_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3636 and signature = '(done)') then raise exception '3636 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3636 (A18): the owner on the backside of the Kinetic BL: "use only the one i sent pls do not change it at any cost". 3503 let an Admin put another file in its place.
 -- That is closed: the page that is part of the ERP is the only one. Nothing is deleted: the two columns stay, and what may stand in them is neither used for a new BL nor changed.
 -- A BL that was already issued keeps the page it was issued with.

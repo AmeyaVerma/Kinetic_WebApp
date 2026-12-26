@@ -19,7 +19,9 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href
+  const asked = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin)
+  // a notification only ever opens a page of this app
+  const target = asked.origin === self.location.origin ? asked.href : self.location.origin + '/'
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     for (const c of all) {

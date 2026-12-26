@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3666_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3666 and signature = '(done)') then raise exception '3666 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3666 Marked paid, but no bank line after 3 days (D5). Admins only. Switch: no_bank_line (RKS and Kinetic).
 -- What counts: payments received, payments made on vendor bills, and vendor bills marked paid with no payment behind them. Left out: voided payments, payments with no money in them (TDS only),
 -- parts of an advance (that money came earlier), cash (counted on its own line) and anything whose UTR stands on a bank line. Three days are counted from the payment date or the day it was entered,

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3663_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3663 and signature = '(done)') then raise exception '3663 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3663 Bank matching on NVOCC bookings, the lists (D2). Switch: bank_nvocc. The NVOCC booking number stands in matches, suggestions, searches and open bills; the booking lists its matches.
 -- An answer with a booking number and no booking_id is an NVOCC booking: the screen opens it there. RKS and Fedrex answers do not change.
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3603_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3603 and signature = '(done)') then raise exception '3603 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3603 Kinetic: what the packages of round 1 ask of each other. Runs after 3521 (release), 3500-3502 (BL), 3545 (ports where we are the agent), 3564 (closing), 3571 (free days).
 --  * where the freight would be collected at a port of ours, WE collect it: our freight invoice is asked for, and no agent's confirmation
 --  * closing: only the accounts of outside agents hold a booking open, at a cross trade both; no agent is missed at a port of ours

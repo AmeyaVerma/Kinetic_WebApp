@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3543_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3543 and signature = '(done)') then raise exception '3543 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3543 · Surveyor's port invoices at Kinetic: only our own containers' share is booked (kagree d; D8, D9)
 --
 -- What: * one invoice of the surveyor holds containers of several parties. Every container line is matched to our NVOCC booking; a line of another party is

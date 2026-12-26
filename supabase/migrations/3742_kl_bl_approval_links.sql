@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3742_undo.sql opens it again. Run as one transaction, after 3741.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3742 and signature = '(done)') then raise exception '3742 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* U1: every alert about a Kinetic BL that waits for a yes opens that BL on the BL approvals screen: the bell, the phone alert, the daily alerts and the morning summary. One rule for the address, _kl_approval_link; while the
    switch bl_approval_screen is off, and for every other kind of request and company, it is the address of before. Bodies of before are kept for the undo. */
 create or replace function public._kl_approval_link(p_tenant uuid, p_type text, p_id uuid) returns text language sql stable security definer set search_path to 'public' as $$

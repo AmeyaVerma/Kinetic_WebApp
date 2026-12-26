@@ -70,6 +70,13 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
   )
 }
 
+/** Sets aside a tariff whose rate rows could not be saved, so invoices never read one without rates (tariffs are never deleted, by database rule).
+    Returns a warning when even that failed. */
+export async function dropTariff(id: string): Promise<string> {
+  const { data, error } = await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', id).select('id')
+  return error || !data?.length ? ' An unfinished tariff was left behind: tell an Admin before invoicing.' : ''
+}
+
 export function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: Tariff; lines: TLine[]; addons: TAddon[]; tenant: string; onClose: () => void; onDone: () => void }) {
   const defs = useRows<Charge>('cfs_charges', { order: 'sort', asc: true })
   const [extra, setExtra] = useState<{ code: string; label: string; rate: string }[]>([])
@@ -90,8 +97,9 @@ export function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: T
     if (error) { setErr(error.message); return }
     const a = await supabase.from('cfs_tariff_lines').insert(lines.map((l) => ({ tenant_id: tenant, tariff_id: h.id, cargo_type: l.cargo_type, delivery: l.delivery, jo_type: l.jo_type, size: l.size, item_name: l.item_name, rate: n(lr[l.id] ?? ''), free_days: l.free_days })))
     const b = await supabase.from('cfs_tariff_addons').insert([...addons.map((x) => ({ tenant_id: tenant, tariff_id: h.id, code: x.code, label: x.label, size: x.size, unit: x.unit, rate: n(ar[x.id] ?? ''), multiplier: x.multiplier })), ...extra.map((x) => ({ tenant_id: tenant, tariff_id: h.id, code: x.code, label: x.label, size: null, unit: 'per container', rate: n(x.rate), multiplier: null }))])
-    if (a.error || b.error) { setErr((a.error ?? b.error)!.message); return }
-    await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', t.id)
+    if (a.error || b.error) { const kept = await dropTariff(h.id); setErr(`Nothing was changed: ${(a.error ?? b.error)!.message}${kept}`); return }
+    const o = await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', t.id)
+    if (o.error) { const kept = await dropTariff(h.id); setErr(`Nothing was changed: ${o.error.message}${kept}`); return }
     toast(`Version ${t.version + 1} saved`); onDone()
   }
   return (
@@ -127,7 +135,8 @@ export function NewTariff({ tenant, customers, onClose, onDone }: { tenant: stri
     const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: c.id, customer_name: c.name, partner_code: cfs, name: `${c.name} · ${cfs}`, free_days: Number(free) || null, storage_rate: stor.trim() === '' ? null : Number(stor), source: 'Created in the app' }).select('id').single()
     if (error) { setErr(error.message); return }
     const sizes = ['20', '40']
-    await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => sizes.map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null, free_days: Number(free) || null })))))
+    const l = await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => sizes.map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null, free_days: Number(free) || null })))))
+    if (l.error) { const kept = await dropTariff(data.id); setErr(`The tariff was not created: ${l.error.message}${kept}`); return }
     toast('Tariff created: now enter the rates with New version'); onDone(data.id)
   }
   return (

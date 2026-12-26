@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3756_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3756 and signature = '(done)') then raise exception '3756 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3756 (last check, 26 Dec): a remark about local charges (3602) does not hold a proforma back.
 --   "Last time this customer paid less" is for the eye only, and the page asks no reason for it, but sending was refused until a reason was written (3314), so there was no way on.
 --   Now only a rate under the agreed one without its own reason still asks for one. The page goes by the same words (src/lib/invoiceReason.ts). RKS and Kinetic.

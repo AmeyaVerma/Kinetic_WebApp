@@ -1,4 +1,5 @@
 -- Undo 3666: the list goes; the reasons given (paid_line_ok) and the matches stay stored.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3666 and signature <> '(done)' loop execute r.body; end loop;
 end $u$;

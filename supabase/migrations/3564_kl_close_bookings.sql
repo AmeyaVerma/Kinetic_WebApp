@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3564_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3564 and signature = '(done)') then raise exception '3564 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3564 Kinetic NVOCC: closing a booking (F157, F10, D10). Our own containers are at stake, so the RKS rule is not enough.
 --  Never closes, by nobody: a box still out (an export too, its box comes back abroad), an invoice not paid, detention not billed or waived, a Customs hold not decided,
 --  a repair still to be recovered, the agent's account of that month not settled.

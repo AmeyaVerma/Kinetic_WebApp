@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3571_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3571 and signature = '(done)') then raise exception '3571 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3571 Kinetic NVOCC: the standard free days, kept in one place, by container type and origin port (owner, 26 Dec). Three clocks, never mixed:
 --   p  empty picked up until gated in (exports)          5 days, every container type; after that our container detention starts. Our own containers only
 --   o  after gate-in, at the origin port                 20' dry: Nhava Sheva 5, Mundra 2. 40' reefer: Nhava Sheva 2, Mundra 2

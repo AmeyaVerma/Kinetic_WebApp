@@ -1,4 +1,5 @@
 -- undo 3544
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 CREATE OR REPLACE FUNCTION public.kl_home_money(p_month date DEFAULT NULL::date)
  RETURNS TABLE(section text, line text, currency text, amount numeric, note text)
  LANGUAGE plpgsql

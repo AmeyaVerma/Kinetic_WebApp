@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3741_undo.sql opens it again. Run as one transaction, after 3740.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3741 and signature = '(done)') then raise exception '3741 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* U2 (the owner, 26 Dec 2026: "user can put up a si draft recvd from the customer and compare it side by side when making a bl"). Kinetic NVOCC only, behind the switch bl_si_compare.
    The files are the booking's own: booking_documents of the type SI, and what a customer sent through the portal as a Shipping instruction. Nothing is copied; a file that is moved or removed is gone here too. Kept here:
    1. kl_si_for: which House BL a file is for, when the booking has more than one. No row = for all BLs of the booking.

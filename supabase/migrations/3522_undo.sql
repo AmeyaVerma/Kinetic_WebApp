@@ -1,4 +1,5 @@
 -- Undo 3522: a Kinetic freight DO goes out with no payment check again, and only RKS asks for the yes to a credit note. Undo 3523 first.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $x$
 declare e text[]; d text;
 begin

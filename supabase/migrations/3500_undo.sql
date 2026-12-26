@@ -1,4 +1,5 @@
 -- Undo 3500. The approvals already given stay in kl_bl_signoffs; nothing is deleted.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists zy_kl_bl_sign_guard on public.bls;
 drop trigger if exists aa_kl_bl_lock on public.bls;
 drop trigger if exists aa_kl_bl_containers_lock on public.bl_containers;

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3647_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3647 and signature = '(done)') then raise exception '3647 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3647 Unbilled bookings: one list for Home, Invoicing and Finance at Kinetic too (B6), by the switch unbilled_one_list. RKS and Fedrex get what they got.
 --   Kinetic: exports from the day they sailed, imports from the day they arrived, a closed booking always; until the tax invoice is made (a proforma does not bill it).
 --   NVOCC needs a freight invoice and a local invoice; freight the agent abroad collects is not asked for. An invoice of the old ERP counts as billed.
