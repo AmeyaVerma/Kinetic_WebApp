@@ -1,3 +1,4 @@
+import { DocDropCard } from '../home/DocDropCard'
 import { withWish } from '../../lib/season'
 import { InHero } from '../ui/heroSlot'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -450,6 +451,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>
       </>}>
       {err && <p className="ops-err">{err}</p>}
+      <DocDropCard />
       <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
         <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/freight?view=all&stage=transit'} />
@@ -499,6 +501,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Admin view`}
       actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>}>
       {err && <p className="ops-err">{err}</p>}
+      <DocDropCard />
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=all'} />
         <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/tracker?view=live'} />
@@ -719,6 +722,7 @@ function StaffHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()}
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
+      <DocDropCard />
       {/* Ameya, 21 Dec ("make sure all staff gets this"): the Admin top strip; Arriving counts Monday to Sunday, not the next 7 days */}
       <InHero><RksHeroStrip all={base?.bookings} live={ready ? liveAll : undefined} ready={ready} underDetention={free ? free.filter((r) => !r.returned && r.over > 0).length : undefined} below={{ arriving: true, freeDays: false }} /></InHero>
 
@@ -755,6 +759,7 @@ function StaffHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Staff view`}
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
+      <DocDropCard />
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" to={'/freight?view=mine'} />
         <Stat label="Arriving, next 15 days" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your imports with POD ETA in the next 15 days" to={'/freight?view=arriving&mine=1'} />

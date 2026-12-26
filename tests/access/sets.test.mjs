@@ -11,6 +11,7 @@ const inSql = Object.fromEntries([...sql.matchAll(/\('kinetic', '(\w+)', array\[
 const more = [...fs.readFileSync('supabase/migrations/3731_kl_sets_keep_rights.sql', 'utf8').match(/k text\[\] := array\[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
 assert.equal(more.length, 5)
 for (const n of ['Documents', 'Accounts']) inSql[n] = [...inSql[n], ...more].sort()
+for (const n of Object.keys(inSql)) inSql[n] = [...inSql[n], 'home.doc_drop.use'].sort() // 4001: Doc Drop on Home, in every set
 assert.deepEqual(Object.keys(inSql).sort(), ['Accounts', 'Containers', 'Documents'])
 for (const [name, { keys }] of Object.entries(KL_ACCESS_SETS)) {
   assert.deepEqual([...keys].sort(), inSql[name], name)

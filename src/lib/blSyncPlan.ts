@@ -41,7 +41,7 @@ export type BookingNow = Partial<Record<SyncField, unknown>>
 export interface SyncPlan { issues: Issue[]; unconfirmed: Issue[]; patch: Partial<Record<SyncField, string | number>>; ready: boolean }
 
 const blank = (v: unknown) => v == null || !String(v).trim()
-const kg = (v: unknown): number | null => { const m = String(v ?? '').replace(/,/g, '').match(/\d+(\.\d+)?/); const n = m ? Number(m[0]) : NaN; return Number.isFinite(n) && n > 0 ? n : null }
+export const kg = (v: unknown): number | null => { const m = String(v ?? '').replace(/,/g, '').match(/\d+(\.\d+)?/); const n = m ? Number(m[0]) : NaN; return Number.isFinite(n) && n > 0 ? n : null }
 const tight = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: BookingNow, own: OwnDetails | null): SyncPlan {

@@ -16,8 +16,8 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 
 | No. | Branch | What it is | Built by | SQL | Status | Tests | Merge commit |
 |---|---|---|---|---|---|---|---|
-| 001 | `kr/001-ctrl-k-actions` | Ctrl+K does things: open any page, new booking for a customer, new invoice, DSR, My settings | Kin/Rks Dev | none | approved by Siddharth, 27 Dec | offline suites passed, walked in both companies | |
-| 002 | `kr/002-filters-stay` | Filters, tab and search stay on every list after opening a record and going Back | Kin/Rks Dev | none | approved by Siddharth, 27 Dec | offline suites passed, 10 lists walked | |
-| 003 | `kr/003-my-views` | My Views: a person's own saved filters, with counts, in the top bar, side menu and Ctrl+K | Kin/Rks Dev | 4000 | approved by Siddharth, 27 Dec | own-rows-only proof passed, walked on computer and phone size | |
-| 004 | `kr/004-doc-drop` | Doc Drop on Home | Kin/Rks Dev | 4001 on | building | | |
+| 001 | `kr/001-ctrl-k-actions` | Ctrl+K does things: open any page, new booking for a customer, new invoice, DSR, My settings | Kin/Rks Dev | none | merged and live, 27 Dec | offline suites passed, walked in both companies | `5455c19d` |
+| 002 | `kr/002-filters-stay` | Filters, tab and search stay on every list after opening a record and going Back | Kin/Rks Dev | none | merged and live, 27 Dec | offline suites passed, 10 lists walked | `47be597f` |
+| 003 | `kr/003-my-views` | My Views: a person's own saved filters, with counts, in the top bar, side menu and Ctrl+K | Kin/Rks Dev | 4000 | approved by Siddharth, 27 Dec; waits for SQL 4000 on live | own-rows-only proof passed, walked on computer and phone size | |
+| 004 | `kr/004-doc-drop` | Doc Drop on Home: files read, matched to a booking and filed; the line's MBL fills NVOCC bookings | Kin/Rks Dev | 4001 | approved by Siddharth, 27 Dec; built, waits for 003 | rules and database proof passed, walked in both companies and phone size | |
 | 005 | `kr/005-reefer-locals` | Reefer 40' export local charges of Kinetic | Kin/Rks Dev | after 004 | not started; preview first | | |

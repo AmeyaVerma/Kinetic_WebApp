@@ -1,3 +1,4 @@
+import { droppedOn } from '../../lib/docDrop'
 import { useEffect, useState } from 'react'
 import { Card } from '../ui/Card'
 import { supabase } from '../../lib/supabaseClient'
@@ -41,6 +42,7 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
   // (it is uploaded and shown on the Invoicing tab)
   const { seesAmounts } = useKlMoney()
   const filing = useFeature('file_rules') && !isRksCompany(), access = useAccess(), canChange = filing && access.can('kb.documents.use')
+  const [dropped, setDropped] = useState<Map<string, string>>(() => new Map())
   const [removed, setRemoved] = useState<NvRemoved[]>([]), [turn, setTurn] = useState(0), [moving, setMoving] = useState<{ id: string; to: string } | null>(null), [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -76,6 +78,7 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
       }
       setRows(out)
       setLoading(false)
+      setDropped(isRksCompany() ? new Map() : await droppedOn('booking_id', bookingDbId))
       setRemoved(filing ? await nvRemoved(bookingDbId) : [])
     })()
   }, [bookingDbId, seesAmounts, filing, turn])
@@ -127,7 +130,7 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} className="border-b border-line last:border-0">
-              <td className="px-4 py-2.5 text-xs">{r.source}</td>
+              <td className="px-4 py-2.5 text-xs">{r.source}{r.doc && dropped.has(r.doc.id) && <span className="block text-muted" title={dropped.get(r.doc.id)}>{dropped.get(r.doc.id)!.split(' by ')[0]}</span>}</td>
               <td className="px-4 py-2.5 text-xs">{r.type}</td>
               <td className="px-4 py-2.5 text-xs">{r.version || '—'}</td>
               <td className="px-4 py-2.5 text-xs">{r.who || '—'}</td>

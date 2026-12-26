@@ -23,7 +23,7 @@ export const RKS_ACCESS_SETS: Record<RksAccessSet, { about: string; keys: string
   'cust.statement.view fin.bank.view fin.no_dues.use fin.no_dues.view fin.office.use fin.office.view fin.payables.use fin.payables.view fin.purchases.use fin.purchases.view ' +
   'fin.receivables.use fin.receivables.view fin.rep.cash_collections.use fin.rep.cash_collections.view fin.rep.tds.use fin.rep.tds.view ' +
   'fin.rep.unbilled_jobs.use fin.rep.unbilled_jobs.view fin.sales_register.view fin.taxes.use fin.taxes.view fin.unmatched_bills.use ' +
-  'fin.unmatched_bills.view home.card.freight.view home.card.money.view home.card.todo.view home.card.week.view home.card.zoho.view home.fx_rate.view ' +
+  'fin.unmatched_bills.view home.doc_drop.use home.card.freight.view home.card.money.view home.card.todo.view home.card.week.view home.card.zoho.view home.fx_rate.view ' +
   'rb.comments.view rb.container.view rb.documents.view rb.history.view rb.invoicing.freight_sell.view rb.invoicing.view rb.lifecycle.invoice_steps.use ' +
   'rb.lifecycle.invoice_steps.view rb.lifecycle.step_files.use rb.lifecycle.untick.use rb.lifecycle.use rb.lifecycle.view rb.overview.view ' +
   'rb.rates.prefill.use rb.rates.use rb.rates.view rb.shipment.view rep.overdue.view rep.receivables.export.use rep.receivables.view topbar.fx.view '), ...MASTERS] },
@@ -32,7 +32,7 @@ export const RKS_ACCESS_SETS: Record<RksAccessSet, { about: string; keys: string
   'acc.invoice.tax_invoice.use acc.invoices.view agents.documents.view agents.list.view agents.profile.view agents.reports.view bookings.export.use ' +
   'bookings.list.view bookings.new.use bookings.quotations.use bookings.rate_cards.use cust.list.view cust.profile.view cust.shipments.view ' +
   'cust.statement.view detention.page.view dsr.download_pdf.use dsr.download_xlsx.use dsr.export.view dsr.import.view dsr.sheets.view ' +
-  'home.card.containers.view home.card.joborders.view home.card.missing.view home.card.odex.view home.card.pendency.view home.card.todo.view ' +
+  'home.doc_drop.use home.card.containers.view home.card.joborders.view home.card.missing.view home.card.odex.view home.card.pendency.view home.card.todo.view ' +
   'home.card.week.view home.fx_rate.view hr.rks.use hr.rks.view mail.inbox.use mail.inbox.view rb.comments.use rb.comments.view rb.container.use ' +
   'rb.container.view rb.documents.approve_file.use rb.documents.check_bl.use rb.documents.generate.use rb.documents.issue.use ' +
   'rb.documents.print_identity.use rb.documents.remove.use rb.documents.share_portal.use rb.documents.upload.use rb.documents.use rb.documents.view ' +
@@ -42,7 +42,7 @@ export const RKS_ACCESS_SETS: Record<RksAccessSet, { about: string; keys: string
   'rep.bookings.view rep.exceptions.view rep.shipments.view topbar.fx.view tracker.page.view '), ...MASTERS] },
   MNR: { about: 'Containers, their dates and repairs, documents and lifecycle. No rates and no invoices.', keys: words(
   'bookings.list.view detention.page.view dsr.download_pdf.use dsr.download_xlsx.use dsr.export.view dsr.import.view dsr.sheets.view ' +
-  'home.card.containers.view home.card.joborders.view home.card.pendency.view home.card.todo.view rb.container.repairs.use rb.container.use ' +
+  'home.doc_drop.use home.card.containers.view home.card.joborders.view home.card.pendency.view home.card.todo.view rb.container.repairs.use rb.container.use ' +
   'rb.container.view rb.documents.approve_file.use rb.documents.check_bl.use rb.documents.generate.use rb.documents.issue.use ' +
   'rb.documents.print_identity.use rb.documents.remove.use rb.documents.upload.use rb.documents.use rb.documents.view rb.job_order.mails.view ' +
   'rb.job_order.send.use rb.lifecycle.container_dates.use rb.lifecycle.step_files.use rb.lifecycle.untick.use rb.lifecycle.use rb.lifecycle.view ' +
@@ -61,7 +61,7 @@ export const KL_ACCESS_SETS: Record<KlAccessSet, { about: string; keys: string[]
   'acc.export.use acc.invoice.create.use acc.invoice.delete.use acc.invoice.edit.use acc.invoice.request_release.use acc.invoice.restore.use acc.invoice.tax_invoice.use ' +
   'acc.invoices.view agents.documents.view agents.list.view agents.profile.view agents.reports.view bookings.export.use bookings.list.view bookings.new.use ' +
   'bookings.quotations.use bookings.rate_cards.use cust.list.view cust.profile.view cust.shipments.view cust.statement.view dsr.download_pdf.use dsr.download_xlsx.use ' +
-  'dsr.export.view dsr.import.view dsr.sheets.view home.card.containers.view home.card.joborders.view home.card.missing.view home.card.odex.view home.card.pendency.view ' +
+  'dsr.export.view dsr.import.view dsr.sheets.view home.doc_drop.use home.card.containers.view home.card.joborders.view home.card.missing.view home.card.odex.view home.card.pendency.view ' +
   'home.card.todo.view home.card.week.view home.fx_rate.view kb.audit.view kb.container.use kb.container.view kb.documents.use kb.documents.view kb.invoicing.view ' +
   'kb.overview.use kb.overview.view kb.shipment.use kb.shipment.view kbookings.ff_export.use kbookings.ff_list.view kbookings.ff_new.use kbookings.nvocc_export.use ' +
   'kbookings.nvocc_list.view kbookings.nvocc_new.use kf.container.use kf.container.view kf.documents.use kf.documents.view kf.invoicing.view kf.shipment.use ' +
@@ -86,7 +86,7 @@ export const KL_ACCESS_SETS: Record<KlAccessSet, { about: string; keys: string[]
   'cust.profile.view cust.shipments.view cust.statement.view detention.page.view fin.bank.view fin.no_dues.use fin.no_dues.view fin.office.use fin.office.view ' +
   'fin.payables.use fin.payables.view fin.purchases.use fin.purchases.view fin.receivables.use fin.receivables.view fin.rep.cash_collections.use ' +
   'fin.rep.cash_collections.view fin.rep.tds.use fin.rep.tds.view fin.rep.unbilled_jobs.use fin.rep.unbilled_jobs.view fin.sales_register.view fin.taxes.use ' +
-  'fin.taxes.view fin.unmatched_bills.use fin.unmatched_bills.view home.card.freight.view home.card.money.view home.card.todo.view home.card.week.view ' +
+  'fin.taxes.view fin.unmatched_bills.use fin.unmatched_bills.view home.doc_drop.use home.card.freight.view home.card.money.view home.card.todo.view home.card.week.view ' +
   'home.card.zoho.view home.fx_rate.view kb.audit.view kb.container.view kb.documents.view kb.invoicing.use kb.invoicing.view kb.overview.view kb.shipment.view ' +
   'kf.container.view kf.documents.view kf.invoicing.use kf.invoicing.view kf.shipment.view kl.amounts.view kl.dnd.view master.agents.use master.agents.view ' +
   'master.air_ports.use master.air_ports.view master.cfs.use master.cfs.view master.chas.use master.chas.view master.containers.use master.containers.view ' +
@@ -100,7 +100,7 @@ export const KL_ACCESS_SETS: Record<KlAccessSet, { about: string; keys: string[]
   'rb.lifecycle.view rb.overview.view rb.shipment.view rep.freedays_k.view rep.overdue.view rep.receivables.export.use rep.receivables.view topbar.fx.view ' +
   'master.agents.remove.use master.cfs.remove.use master.empty_yards.remove.use master.parties.remove.use master.vendors.remove.use ') },
   Containers: { about: 'Containers, equipment, repairs, documents and the DO desk, with both booking lists. No rates and no invoices.', keys: words(
-  'detention.page.view dsr.download_pdf.use dsr.download_xlsx.use dsr.export.view dsr.import.view dsr.sheets.view home.card.containers.view home.card.joborders.view ' +
+  'detention.page.view dsr.download_pdf.use dsr.download_xlsx.use dsr.export.view dsr.import.view dsr.sheets.view home.doc_drop.use home.card.containers.view home.card.joborders.view ' +
   'home.card.pendency.view home.card.todo.view kb.audit.view kb.container.use kb.container.view kb.documents.use kb.documents.view kb.overview.use kb.overview.view ' +
   'kb.shipment.use kb.shipment.view kbookings.ff_list.view kbookings.nvocc_list.view kf.container.use kf.container.view kf.documents.use kf.documents.view ' +
   'kf.shipment.use kf.shipment.view kl.bl_manifest.view kl.dnd.view kl.do_desk.use kl.equipment.use kl.fleet.view mnr.alerts.view mnr.fleet.use mnr.fleet.view ' +

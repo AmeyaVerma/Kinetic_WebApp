@@ -1,3 +1,4 @@
+import { droppedOn } from '../../lib/docDrop'
 import { useFeature } from '../../lib/features'
 import { Pill, type PillTone } from '../ui/Pill'
 import { BookingPack } from './BookingPack'
@@ -103,6 +104,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     return () => { on = false }
   }, [certRule, canGenerate, shipment])
   const [bl, setBl] = useState<BlState | null>(null)
+  const [dropped, setDropped] = useState<Map<string, string>>(() => new Map())
+  useEffect(() => { let live = true; if (shipment.dbId) void droppedOn('ff_shipment_id', shipment.dbId).then((m) => { if (live) setDropped(m) }); return () => { live = false } }, [shipment.dbId, files])
   const [blBusy, setBlBusy] = useState<Partial<Record<'HBL' | 'MBL', string>>>({})
   const [teach, setTeach] = useState<{ slot: 'HBL' | 'MBL'; field: TeachField; issue: Issue } | null>(null)
   const blRun = useRef(0)
@@ -429,7 +432,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       <span className="w-8 font-mono text-muted">{v.kind === 'issued' ? `v${(v.revision ?? 0) + 1}` : `${v.version}.`}</span>
                       <span className="min-w-0 flex-1 truncate text-body max-md:basis-[calc(100%-3rem)] max-md:whitespace-normal max-md:break-words">
                         {v.kind === 'issued' ? <><Lock size={11} className="mr-1 inline text-muted" />{v.doc_number} · {revisionLabel(v.revision ?? 0)} · </> : null}<span title={v.file_name}>{fileTitle(v)}</span>
-                        <span className="text-muted"> · {size(v.size_bytes)} · {v.uploaded_by_name ?? '—'} · {fmtDateTime(v.uploaded_at)}</span>
+                        <span className="text-muted"> · {size(v.size_bytes)} · {v.uploaded_by_name ?? '—'} · {fmtDateTime(v.uploaded_at)}{dropped.has(v.id) ? <span title={dropped.get(v.id)}> · {dropped.get(v.id)!.split(' by ')[0]}</span> : null}</span>
                       </span>
                       {shipment.reusedAt && v.uploaded_at < shipment.reusedAt && <span className="rounded-badge bg-was px-1.5 py-px text-[10px] font-semibold text-wa">OLD SHIPMENT</span>}
                       {usedForChecks && v.id === latest?.id && <span className="rounded-badge bg-ins px-1.5 py-px text-[10px] font-semibold text-in" title="The checks on this document read the newest file">Newest, used for checks</span>}

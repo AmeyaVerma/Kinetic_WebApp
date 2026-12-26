@@ -1,3 +1,4 @@
+import { DocDropCard } from './DocDropCard'
 import { withWish } from '../../lib/season'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -160,6 +161,7 @@ function KlCardHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()} actions={actions}>
       {ff.err && <p className="ops-err">{ff.err}</p>}
       {nv.bookings?.error && <p className="ops-err">Could not read the NVOCC bookings: {nv.bookings.error}</p>}
+      <DocDropCard />
       <StaffHome nv={nv} ff={ff} />
     </OpsPage>
   )
