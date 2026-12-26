@@ -171,7 +171,9 @@ export function BookingDetailPage() {
   // sweep items 1, 2 and 25: a link may carry the booking number or the database id; until the first read comes back the page says so
   const booking = bookings.find((b) => b.id === id) ?? bookings.find((b) => !!b.dbId && b.dbId === id)
   const bookingsLoaded = useDataStore((s) => s.bookingsLoaded)
-  const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc')
+  // the status is asked again when a step or a container date was saved here, so the chip never lags behind the ship
+  const stepsDone = milestones.reduce((n, m) => n + (booking && m.bookingId === booking.id && m.completedAt ? 1 : 0), 0)
+  const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc', stepsDone)
   const klOn = kinetic && !!kl.status
   // bug 19 and 22: a Kinetic NVOCC booking waits for its box-based status instead of showing the old status and roadmap first
   const klWait = kinetic && booking?.module === 'nvocc' && !!booking?.dbId && !kl.loaded
