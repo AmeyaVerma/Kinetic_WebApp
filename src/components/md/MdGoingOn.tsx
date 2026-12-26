@@ -71,11 +71,11 @@ const readLate = async () => { const r = await readKlBoxes(); return r.rows ? la
 
 const readAgents = async () => {
   const today = todayIso(), last = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7), [open, all] = await Promise.all([loadUnsettled(), loadAgentsOverview()])
-  const make = open.filter((r) => (r.state === 'not started' || r.state === 'draft')), owe = new Set(open.filter((r) => r.state === 'sent' || r.state === 'finalised').map((r) => r.agent_id))
+  const make = open.filter((r) => r.state === 'not started' || r.state === 'draft' || r.state === 'no agreement'), owe = new Set(open.filter((r) => r.state === 'sent' || r.state === 'finalised').map((r) => r.agent_id))
   const ending = [...all.rows.values()].filter((a) => a.agreementEnds && a.agreementStatus === 'active' && a.agreementEnds.slice(0, 10) >= today && a.agreementEnds.slice(0, 10) <= addDays(today, 30))
   return { last, make: make.length, older: make.filter((r) => r.month.slice(0, 7) < last).length, owe: owe.size, ending: ending.length }
 }
-/** Our own ports have no agent, so they can never stand here: the database lists only agents with an agreement (kl_agents_unsettled). */
+/** Our own ports have no agent, so they can never stand here: the database leaves them out (kl_agents_unsettled). An agent with bookings and no agreement counts as a statement to make. */
 export function MdAgentsCard() {
   const a = useLoad(readAgents)
   return <Card title="Agents and SOA" right={<Link className="ops-link" to="/soa">Open SOA</Link>}>
