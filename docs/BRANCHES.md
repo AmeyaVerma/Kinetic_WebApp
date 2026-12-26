@@ -10,7 +10,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 
 | No. | Branch | What it is | Built by | SQL | Status | Tests | Merge commit |
 |---|---|---|---|---|---|---|---|
-| 001 | `claude/fedrex-dev` (old name kept) | The CFS app like RKS, customer's tariff on invoices, Zoho bank lines, boxes and documents from uploads | Fedrex Dev | 3900 to 3905 | approved by Siddharth, 27 Dec; Fedrex Dev takes it live | 99 of 99 on main `914475f5`, 27 Dec | |
+| 001 | `claude/fedrex-dev` (old name kept) | The CFS app like RKS, customer's tariff on invoices, Zoho bank lines, boxes and documents from uploads | Fedrex Dev | 3900 to 3905 | merged and live, 27 Dec (approved by Siddharth) | 99 of 99 on main `914475f5`, 27 Dec | `7584aa59` |
 
 ## Kin/Rks (kr)
 
