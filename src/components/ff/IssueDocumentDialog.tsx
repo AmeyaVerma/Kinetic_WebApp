@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom'
 import { Copy, Download, Plus, Save, Trash2, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
+import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
+import { newKeys } from '../../lib/tabArrows'
 import {
   buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, discardDraft, issueDocument, lastIssuedBody, loadCompany, loadDraft, numberState, certFreight, refreshFc, renderPdf, saveDraft, totalsOf, revisionLabel,
   type NumberState,
@@ -186,13 +188,23 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   }
 
   const title = DOC_TITLE[kind]
+  // A13: the keyboard goes into the window, stays in it, and goes back to the button that opened it (Fedrex as it was).
+  // Escape closes it only while nothing has been typed, so no work is lost by one key.
+  const box = useRef<HTMLDivElement>(null), typed = useRef(false), keys = newKeys()
+  useDialogKeys(box, keys, 'window')
+  useEffect(() => {
+    if (!keys) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !typed.current && isTopDialog(box.current)) { e.preventDefault(); onClose() } }
+    document.addEventListener('keydown', k)
+    return () => document.removeEventListener('keydown', k)
+  }, [keys, onClose])
   const setC = (k: keyof CanBody) => (v: string) => setCan((c) => (c ? { ...c, [k]: v } : c))
   const setF = (k: keyof FcBody) => (v: string) => setFc((c) => (c ? { ...c, [k]: v } : c))
 
   // on the page itself, not inside the card it was opened from: a glass card would keep the form within its own edges
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-3 max-sm:p-0">
-      <div className="flex w-full max-w-[1400px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      <div ref={box} {...(keys ? { role: 'dialog', 'aria-modal': true, 'aria-label': ns?.existing ? `Re-issue ${title}` : `Generate ${title}`, tabIndex: -1, style: { outline: 'none' } } : {})} onInput={() => { typed.current = true }} className="flex w-full max-w-[1400px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div>
             <h3 className="text-base font-semibold">{ns?.existing ? `Re-issue ${title}` : `Generate ${title}`}</h3>
@@ -200,7 +212,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
               {ns ? <>Number <span className="font-mono">{ns.number}</span> · {revisionLabel(ns.revision)}. {ns.existing ? 'A re-issue keeps the number; the old version stays viewable, marked SUPERSEDED.' : 'The number is taken only when you press Issue.'}</> : 'Loading…'}
             </p>
           </div>
-          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-surface-2"><X size={16} /></button>
+          <button onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-surface-2"><X size={16} /></button>
         </div>
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="min-h-0 space-y-4 overflow-y-auto border-r border-line p-4">

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { useDialogKeys } from '../ui/useDialogKeys'
 import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { privacyLink } from '../../lib/privacyPage'
@@ -21,10 +22,13 @@ interface Status {
  * (a hash of the text) and the time, so changing the terms asks again.
  */
 export function PortalTermsGate() {
-  const privacy = privacyLink(useCompanyKind())
   const [status, setStatus] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const kind = useCompanyKind(), privacy = privacyLink(kind)
+  // A13: the keyboard goes into the window and stays there until the terms are accepted (Fedrex as it was)
+  const box = useRef<HTMLDivElement>(null), asks = !!status && status.required && !status.accepted
+  useDialogKeys(box, asks && kind !== 'fedrex', 'window')
 
   useEffect(() => {
     let cancelled = false
@@ -52,8 +56,8 @@ export function PortalTermsGate() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-card border border-line bg-surface p-6 shadow-card">
-        <h2 className="flex items-center gap-2 text-lg font-bold">
+      <div ref={box} {...(kind === 'fedrex' ? {} : { role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'portal-terms', tabIndex: -1, style: { outline: 'none' } })} className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-card border border-line bg-surface p-6 shadow-card">
+        <h2 id="portal-terms" className="flex items-center gap-2 text-lg font-bold">
           <ShieldCheck size={20} className="text-primary" /> Terms and privacy
         </h2>
         <p className="text-sm text-body">
