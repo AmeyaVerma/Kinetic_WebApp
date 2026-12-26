@@ -182,6 +182,42 @@ begin
   -- Dhananjay and Chitra: as they may on invoices today
   foreach w in array array[chi, dha] loop perform pg_temp.act(w, rks);
     begin perform public.lc_check_lines(ff.id, null, ff.party, null, '[]'); raise notice '     % may check lines on RKS', w; exception when insufficient_privilege then raise notice '     % is refused on RKS invoices', w; end; end loop;
+  -- 8. review of 26 Dec. The reason cannot change under the approvers' eyes
+  perform set_config('role', 'postgres', true); insert into public.rks_invoice_approvals (tenant_id, invoice_id, doc_kind, fingerprint) values (rks, v_id, 'Proforma', 'x');
+  perform pg_temp.act(sud, rks); perform pg_temp.no('the reason while it is with the approvers', format('select public.lc_reason_set(%L, ''Another story'')', v_id), '%Take back first%');
+  perform public.lc_reason_set(v_id, 'Agreed on the phone for this shipment'); -- the same words are no change
+  -- 4 boxes billed as "1 x 35,200": not 3 more on top
+  j := public.lc_for_invoice(ff.id, null, null, null, v_inv, '[{"name":"Toll charges","uom":"20GP","qty":1,"rate":5500,"currency":"INR"}]');
+  perform pg_temp.eq('P  a lump sum is not topped up', (select count(*)::text from jsonb_array_elements(j -> 'lines') z where z ->> 'name' ilike 'toll%') || (select count(*)::text from jsonb_array_elements_text(j -> 'notes') n where n ~ 'may cover the whole booking'), '01');
+  -- an invoice taken back in full is billed again; with only a draft credit note it is not
+  perform set_config('role', 'postgres', true); perform set_config('session_replication_role', 'replica', true);
+  insert into public.invoices select (jsonb_populate_record(null::public.invoices, to_jsonb(i) || jsonb_build_object('id', gen_random_uuid(), 'invoice_no', 'CN-TEST', 'erp_ref', 'CN-TEST', 'doc_kind', 'Credit Note', 'series', 'CNX', 'against_invoice_id', i.id, 'locked_at', null))).* from public.invoices i where i.id = v_inv returning id into w;
+  perform pg_temp.act(sud, rks); j := public.lc_for_invoice(ff.id, null, ff.party, null, v_id); perform pg_temp.eq('Q  draft credit note: only the 6 boxes left', pg_temp.txt(j), 'TERMINAL HANDLING CHARGES 20GP 6x11000');
+  perform set_config('role', 'postgres', true); update public.invoices set locked_at = now() where id = w;
+  perform pg_temp.act(sud, rks); j := public.lc_for_invoice(ff.id, null, ff.party, null, v_id); perform pg_temp.eq('Q  credited in full: everything again', pg_temp.sum(j), '121250');
+  perform set_config('role', 'postgres', true); update public.invoices set cancelled_at = now() where id = w;
+  -- a charge per BL is compared with last time whatever the containers were (v_inv as a tax invoice of 20GP, now a line with no type)
+  update public.invoices set doc_kind = 'Tax Invoice', status = 'Paid', invoice_date = '2027-01-01', created_at = now() - interval '1 minute' where id = v_inv;
+  perform pg_temp.act(sud, rks); k := public.lc_check_lines(ff.id, null, v_party, null, '[{"i":0,"name":"BL fees","uom":"40HC","qty":1,"rate":3000,"currency":"INR"},{"i":1,"name":"TERMINAL HANDLING CHARGES","uom":"40HC","qty":1,"rate":3000,"currency":"INR"}]');
+  perform pg_temp.eq('R  BL fee last time 3,500; THC of another type says nothing', (select string_agg((z ->> 'i') || ':' || coalesce(z ->> 'last_diff', '-'), ' ' order by z ->> 'i') from jsonb_array_elements(k -> 'rows') z), '0:-500.00 1:-');
+  -- his own INR rate beside a standard one changed to USD: each type says its currency; and until when the sheet stands
+  perform set_config('role', 'postgres', true); perform set_config('session_replication_role', 'origin', true);
+  select c.id into v_id from public.lc_charges c where c.tenant_id = kin and c.name like 'Terminal%'; select b.booking_party_id::uuid into v_party from public.bookings b where b.booking_ref = 'KLNVO2627000007';
+  perform pg_temp.act(sid, kin);
+  perform public.lc_save(jsonb_build_object('port_id', nsa, 'direction', 'Export', 'party_id', v_party, 'valid_from', '2027-01-01', 'rows', jsonb_build_array(jsonb_build_object('charge_id', v_id, 'per', 'container', 'amounts', jsonb_build_object(g20, 8800)))));
+  perform public.lc_save(jsonb_build_object('port_id', nsa, 'direction', 'Export', 'valid_from', '2027-02-01', 'rows', jsonb_build_array(jsonb_build_object('charge_id', v_id, 'per', 'container', 'currency', 'USD', 'amounts', jsonb_build_object(g20, 110, h40, 160)))));
+  j := public.lc_sheet(nsa, 'Export', '2027-02-02', v_party);
+  perform pg_temp.eq('S  INR 8,800 own beside USD 160', (select (z ->> 'currency') || ' ' || (z -> 'type_cur' ->> g20::text) || (z -> 'amounts' ->> g20::text)::float || ' ' || (z -> 'type_cur' ->> h40::text) || (z -> 'amounts' ->> h40::text)::float from jsonb_array_elements(j -> 'rows') z where z ->> 'charge_id' = v_id::text), 'INR INR8800 USD160');
+  perform pg_temp.eq('S  the sheet of 10 January stands until 31 January', (public.lc_sheet(nsa, 'Export', '2027-01-10', v_party) ->> 'until') || coalesce(j ->> 'until', ' then open'), '2027-01-31 then open');
+  -- a charge added later goes to the end, and the others are not written again
+  k := public.lc_save(jsonb_build_object('port_id', nsa, 'direction', 'Export', 'valid_from', '2027-02-01', 'rows', jsonb_build_array(jsonb_build_object('name', 'Late fee', 'per', 'bl', 'amount', 100))));
+  perform pg_temp.eq('T  a new charge is last', (select z ->> 'name' from jsonb_array_elements(public.lc_sheet(nsa, 'Export', '2027-02-02') -> 'rows') with ordinality e(z, o) order by o desc limit 1), 'Late fee');
+  -- two customers merged, both with a rate from the same day: the one that stays keeps his own
+  perform set_config('role', 'postgres', true); select p.id into w from public.parties p where p.tenant_id = kin and p.merged_into is null and p.id <> v_party and not coalesce(p.is_test, false) limit 1; perform pg_temp.act(sid, kin);
+  perform public.lc_save(jsonb_build_object('port_id', nsa, 'direction', 'Export', 'party_id', w, 'valid_from', '2027-01-01', 'rows', jsonb_build_array(jsonb_build_object('charge_id', v_id, 'per', 'container', 'amounts', jsonb_build_object(g20, 7000)), jsonb_build_object('name', 'BL fee', 'per', 'bl', 'amount', 1000))));
+  perform set_config('role', 'postgres', true);
+  update public.lc_rates set party_id = v_party where party_id = w; perform pg_temp.act(sid, kin);
+  perform pg_temp.eq('U  merged customers', (select string_agg(coalesce(z ->> 'amount', z -> 'amounts' ->> g20::text)::float::text, ' ' order by z ->> 'name') from jsonb_array_elements(public.lc_sheet(nsa, 'Export', '2027-01-10', v_party) -> 'rows') z where (z ->> 'own')::boolean), '1000 8800');
   perform set_config('role', 'postgres', true);
 end $t$;
 rollback;

@@ -16,7 +16,7 @@ create or replace function public._lc_stamp(p_ten uuid, p_port uuid, p_dir text,
 /* a charge as [{type, amount}] for the screen */
 create or replace function public.lc_sheet(p_port uuid, p_dir text, p_date date default null, p_party uuid default null) returns jsonb
 language plpgsql stable security definer set search_path to 'public' as $$
-declare v_ten uuid := public._lc_view(); v_day date := coalesce(p_date, (now() at time zone 'Asia/Kolkata')::date); v_port public.sea_ports%rowtype; v_rows jsonb; v_types jsonb; v_cust jsonb; v_from date; v_next date; v_last jsonb;
+declare v_ten uuid := public._lc_view(); v_day date := coalesce(p_date, (now() at time zone 'Asia/Kolkata')::date); v_port public.sea_ports%rowtype; v_rows jsonb; v_types jsonb; v_cust jsonb; v_from date; v_next date; v_until date; v_last jsonb;
 begin
   if p_dir not in ('Export', 'Import') then raise exception 'Choose Export or Import.' using errcode = 'restrict_violation'; end if;
   select * into v_port from public.sea_ports where id = p_port and tenant_id = v_ten;
@@ -25,7 +25,8 @@ begin
   with x as (select * from public._lc_resolve(v_ten, p_party, p_port, p_dir, null, v_day))
   select coalesce(jsonb_agg(z.j order by z.s, z.n), '[]') into v_rows from (
     select min(x.sort) s, min(x.name) n, jsonb_build_object('charge_id', x.charge_id, 'name', min(x.name), 'item_id', min(x.item_id::text), 'sac', min(x.sac), 'gst', min(x.gst), 'per', min(x.per),
-             'currency', min(x.currency), 'amount', max(x.amount) filter (where x.type_id is null), 'amounts', coalesce(jsonb_object_agg(x.type_id, x.amount) filter (where x.type_id is not null), '{}'),
+             'currency', coalesce(min(x.currency) filter (where x.own), min(x.currency)), -- his own rate and the standard one beside it may be in two currencies: type_cur says it per type
+             'type_cur', coalesce(jsonb_object_agg(x.type_id, x.currency) filter (where x.type_id is not null), '{}'), 'amount', max(x.amount) filter (where x.type_id is null), 'amounts', coalesce(jsonb_object_agg(x.type_id, x.amount) filter (where x.type_id is not null), '{}'),
              'own', bool_or(x.own), 'own_types', coalesce(jsonb_agg(x.type_id) filter (where x.own and x.type_id is not null), '[]'), 'own_from', max(x.valid_from) filter (where x.own), 'own_to', max(x.valid_to) filter (where x.own),
              'std_amount', max(x.std_amount) filter (where x.type_id is null), 'std_currency', min(x.std_currency),
              'std_amounts', coalesce(jsonb_object_agg(x.type_id, x.std_amount) filter (where x.type_id is not null and x.std_amount is not null), '{}')) j
@@ -35,6 +36,8 @@ begin
    where c.tenant_id = v_ten and c.id in (select r.type_id from public._lc_resolve(v_ten, p_party, p_port, p_dir, null, v_day) r where r.type_id is not null);
   select max(r.valid_from) filter (where r.valid_from <= v_day), min(r.valid_from) filter (where r.valid_from > v_day) into v_from, v_next
     from public.lc_rates r where r.tenant_id = v_ten and r.port_id = p_port and r.direction = p_dir and r.party_id is not distinct from p_party and r.replaced_at is null;
+  -- the last day before anything on this sheet changes, standard or his own: a PDF never promises a rate longer than that
+  select min(r.valid_from) - 1 into v_until from public.lc_rates r where r.tenant_id = v_ten and r.port_id = p_port and r.direction = p_dir and (r.party_id is null or r.party_id = p_party) and r.replaced_at is null and r.valid_from > v_day;
   select jsonb_build_object('by', r.created_by_name, 'at', r.created_at) into v_last from public.lc_rates r
    where r.tenant_id = v_ten and r.port_id = p_port and r.direction = p_dir and r.party_id is not distinct from p_party order by r.created_at desc limit 1;
   if p_party is null then
@@ -45,7 +48,7 @@ begin
         join public.parties p on p.id = r.party_id join public.lc_charges c on c.id = r.charge_id left join public.invoice_items i on i.id = public._lc_item(v_ten, c.item_id, c.name)
        where not r.removed and (r.valid_to is null or r.valid_to >= v_day) group by r.party_id, p.display_name, p.legal_name) q;
   end if;
-  return jsonb_build_object('port', jsonb_build_object('id', v_port.id, 'name', v_port.name, 'code', v_port.code), 'dir', p_dir, 'date', v_day, 'types', v_types, 'rows', v_rows, 'from', v_from, 'next', v_next,
+  return jsonb_build_object('port', jsonb_build_object('id', v_port.id, 'name', v_port.name, 'code', v_port.code), 'dir', p_dir, 'date', v_day, 'types', v_types, 'rows', v_rows, 'from', v_from, 'next', v_next, 'until', v_until,
     'customers', coalesce(v_cust, '[]'), 'stamp', public._lc_stamp(v_ten, p_port, p_dir, p_party), 'last', v_last, 'can_edit', public.is_admin());
 end $$;
 
@@ -149,7 +152,8 @@ begin
     -- what stands on that day already
     select * into o from public.lc_rates x where x.tenant_id = v_ten and x.port_id = v_port and x.direction = v_dir and x.party_id is not distinct from v_party and x.charge_id = v_ch and x.replaced_at is null and x.valid_from <= v_from
      order by x.valid_from desc limit 1;
-    v_sort := coalesce(nullif(r ->> 'sort', '')::int, o.sort, i);
+    v_sort := coalesce(nullif(r ->> 'sort', '')::int, o.sort, (select coalesce(max(x.sort), 0) + 1 from public.lc_rates x where x.tenant_id = v_ten and x.port_id = v_port and x.direction = v_dir
+      and x.party_id is not distinct from v_party and x.replaced_at is null)); -- a new charge goes to the end
     if o.id is null and v_rem then continue; end if;
     if o.id is not null and o.removed = v_rem and (v_rem or (o.per = v_per and o.currency = v_cur and o.amount is not distinct from v_amt and o.amounts = v_amts and o.valid_to is not distinct from v_to
          and (v_party is not null or not (r ? 'sort') or o.sort = v_sort))) then continue; end if;

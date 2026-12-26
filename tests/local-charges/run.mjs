@@ -36,6 +36,12 @@ ok('the empty 40HC keeps its rate', saves[0].rows[0].amounts, { a: 9900, b: 1420
 r = m.readBook(book, ports, types, [sheet, other], ['INR', 'USD'], [], true)
 ok('RKS: a charge that is not an Invoice item is left out', r.problems.some((p) => p.includes('not in the Invoice items list')), true)
 ok('a file without the columns', m.readBook([{ name: 'x', columns: ['A'], rows: [] }], ports, types, [], [], [], false).problems.length, 1)
+// review: a new currency with an empty type is not guessed; two currencies in one row; until when a sheet stands
+const b2 = m.toBook([sheet, other], ports, types); b2[0].rows = [cells('Nhava Sheva', 'Export', 'Terminal handling (THC)', 'Container', 'USD', '', '110', ''), cells('Nhava Sheva', 'Export', 'Seal charge', 'Container', 'USD', '', '5', '6')]
+r = m.readBook(b2, ports, types, [sheet, other], ['INR', 'USD'], [], false)
+ok('currency changed, 40HC empty: left out', [r.problems.length, r.problems[0]?.includes('40HC is empty'), r.changes.map((c) => c.now)], [1, true, ['USD 5', 'USD 6']])
+ok('own INR beside standard USD', [m.oneBox([row('THC', 'container', { a: 8800, b: 160 }, null, { type_cur: { a: 'INR', b: 'USD' } })], 'b')], [{ USD: 160 }])
+ok('valid until', [m.validUntil([{ ...sheet, until: '2027-01-31', rows: [row('x', 'bl', {}, 1, { own_to: '2027-03-31' })] }]), m.validUntil([sheet])], ['2027-01-31', null])
 const t = m.sendText('Kinetic Line', 'Sample Exports', [sheet], '2027-03-31', (d) => d)
 ok('message', [t.body.includes('Nhava Sheva, export'), t.body.includes('Valid until 2027-03-31'), t.body.includes('GST extra')], [true, true, true])
 console.log(`local charges: ${n} checks passed`)

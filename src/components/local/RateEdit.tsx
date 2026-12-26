@@ -71,14 +71,15 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
   const patch = (k: string, p: Partial<Row>) => { setRows((l) => l.map((r) => (r.key === k ? { ...r, ...p } : r))); setErr({}) }
   const itemOf = (name: string) => items.find((i) => i.name.trim().toUpperCase() === name.trim().toUpperCase())
   const dirty = useRef(false)
+  const untilTyped = useRef(false)
   const shown = rows.filter((r) => !r.removed)
   const left = useMemo(() => all.filter((t) => !types.some((x) => x.id === t.id)), [all, types])
 
   const save = async () => {
     const e: Record<string, string> = {}
     const names = new Set<string>()
-    const out = rows.map((r, i) => {
-      const nm = r.name.trim(); const base = { charge_id: r.charge_id, item_id: itemOf(nm)?.id ?? r.item, name: nm, sac: r.sac.trim() || null, gst: Number(r.gst) || 0, per: r.per, currency: r.currency, ...(party ? {} : { sort: i + 1 }) }
+    const out = rows.map((r) => {
+      const nm = r.name.trim(); const base = { charge_id: r.charge_id, item_id: itemOf(nm)?.id ?? r.item, name: nm, sac: r.sac.trim() || null, gst: Number(r.gst) || 0, per: r.per, currency: r.currency }
       if (r.removed) return r.charge_id ? { ...base, removed: true } : null
       const cells = r.per === 'container' ? types.map((t) => [t.id, readAmount(r.amounts[t.id] ?? '')] as const) : []
       const one = r.per === 'container' ? '' : readAmount(r.amount)
@@ -91,6 +92,10 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
       const empty = r.per === 'container' ? cells.every(([, v]) => v === '') : one === ''
       if (empty && !party) e[`${r.key}/${r.per === 'container' ? types[0]?.id ?? 'name' : 'one'}`] = 'Type a rate, or remove the charge'
       if (empty && party) return r.std?.own ? { ...base, removed: true } : null
+      // his other own rates, not touched here, keep their own end dates
+      const was = r.std
+      if (party && was?.own && !untilTyped.current && was.own_from && from >= was.own_from && (r.per === 'container'
+        ? cells.every(([id, v]) => (was.own_types.includes(id) ? Number(was.amounts[id]) === v : v === '')) : Number(was.amount) === one)) return null
       return r.per === 'container' ? { ...base, amounts: Object.fromEntries(cells.filter(([, v]) => typeof v === 'number')) as Record<string, number> } : { ...base, amount: one as number }
     }).filter((x): x is NonNullable<typeof x> => !!x)
     if (!from) e.from = 'Choose the start date'
@@ -150,7 +155,7 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
       </div>
       <div className="flex flex-wrap items-start gap-3 border-t border-border pt-4">
         <div className="text-[13px] text-text-muted"><span className="mb-1 block">These rates start on</span>{field('from', () => <DateInput value={from} onChange={setFrom} aria-label="These rates start on" />)}</div>
-        {party && <div className="text-[13px] text-text-muted"><span className="mb-1 block">Until (empty = until changed)</span>{field('until', () => <DateInput value={until} onChange={setUntil} aria-label="Until, empty means until changed" />)}</div>}
+        {party && <div className="text-[13px] text-text-muted"><span className="mb-1 block">Until (empty = until changed)</span>{field('until', () => <DateInput value={until} onChange={(d) => { untilTyped.current = true; setUntil(d) }} aria-label="Until, empty means until changed" />)}</div>}
         <div className="flex gap-2 md:mt-5"><Act main id="lc-save" onClick={save}>Save rates</Act><Act onClick={close}>Cancel</Act></div>
       </div>
       <p className="text-[13px] text-text-muted">{from && from < todayIst() ? `Bookings that sailed or arrived from ${fmtDate(from)} on use these rates too, if they are not billed yet. ` : ''}{party ? 'An empty box follows the standard rate, shown in grey. 0 means free for this customer.' : 'An empty box means no charge for that container type. Older bookings keep the older rates.'}{s.last && ` Last saved by ${s.last.by ?? 'a person'}, ${fmtDateTime(s.last.at)}.`}</p>

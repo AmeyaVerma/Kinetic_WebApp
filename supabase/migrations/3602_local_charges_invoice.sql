@@ -8,6 +8,7 @@
 --   direction, container type and currency; the latest tax invoice, not cancelled, credited in full, draft or test). Per unit, before GST, after discount;
 --   under one rupee is no difference. It points out, it does not block. Selling prices only, never the buy.
 -- * lc_rate_reasons: why a line is under the agreed rate. The approvers see it in the proforma check (invoice_check); kept in the history.
+-- * merge_parties(survivor, duplicate): the own rates of a merged customer go to the one that stays.
 -- * invoice_check: one more part at the end ("Local charges"); everything it said before stays word for word.
 -- Undo: 3602_undo.sql
 
@@ -95,7 +96,9 @@ language sql stable security definer set search_path to 'public' as $$
   select l.item_id, public._lc_key(l.particulars), l.particulars, t.type_id, t.k, l.qty, l.qty * l.rate - coalesce(l.discount, 0) / nullif(l.ex_rate, 0), l.currency, coalesce(i.erp_ref, i.invoice_no)
     from public.invoices i join public.invoice_lines l on l.invoice_id = i.id cross join lateral public._lc_line_type(p_ten, l.uom, p_only) t
    where i.tenant_id = p_ten and i.type = 'AR' and i.deleted_at is null and i.cancelled_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void') and i.doc_kind in ('Proforma', 'Tax Invoice') and i.id is distinct from p_not
-     and ((p_ff is not null and i.ff_shipment_id = p_ff) or (p_ff is null and p_booking is not null and i.booking_id = p_booking)) and l.particulars !~* '\m(OCEAN|SEA|AIR) ?FREIGHT\M' $$;
+     and ((p_ff is not null and i.ff_shipment_id = p_ff) or (p_ff is null and p_booking is not null and i.booking_id = p_booking)) and l.particulars !~* '\m(OCEAN|SEA|AIR) ?FREIGHT\M'
+     -- taken back in full by a credit note that is made (not a draft one): it has to be billed again
+     and not (coalesce(i.total_inr, 0) > 1 and (select coalesce(sum(n.total_inr), 0) from public.invoices n where n.against_invoice_id = i.id and n.doc_kind = 'Credit Note' and n.locked_at is not null and n.deleted_at is null and n.cancelled_at is null) >= i.total_inr - 1) $$;
 
 create or replace function public.lc_for_invoice(p_ff uuid, p_booking uuid, p_party uuid, p_date date default null, p_invoice uuid default null, p_have jsonb default '[]') returns jsonb
 language plpgsql stable security definer set search_path to 'public' as $$
@@ -136,6 +139,11 @@ begin
         from jsonb_array_elements(v_billed) z where ((r.item is not null and z ->> 'item' = r.item::text) or z ->> 'tight' = public._lc_key(r.nm)) and (r.per <> 'container' or z ->> 'k' <> 'type' or z ->> 'type' = b.type_id::text);
       v_left := greatest(v_need - h.q, 0);
       if v_left > 0 and h.a >= v_need * v_cell.amount - 1 then v_left := 0; end if;
+      -- one line at much more than one unit's rate may be the whole amount (4 boxes as "1 x 35,200"): nothing is added on a guess
+      if v_left > 0 and h.q > 0 and h.a / h.q >= v_cell.amount * 1.5 then
+        v_notes := v_notes || format('%s%s is on %s for %s%s each, more than the rate of one. It may cover the whole booking, so nothing is added. Please check.', r.nm, case when r.per = 'container' then ' ' || b.type else '' end,
+          coalesce(h.no, 'this invoice'), case when v_cell.currency = 'INR' then '' else v_cell.currency || ' ' end, public._inr_text(round(h.a / h.q, 2)));
+        continue; end if;
       v_uom := case r.per when 'container' then b.type when 'bl' then 'BL' else 'SHPT' end;
       if h.q > 0 and h.no is not null then
         v_notes := v_notes || case when v_left = 0 then format('%s%s is already on %s, so it is not filled again.', r.nm, case when r.per = 'container' then ' ' || b.type else '' end, h.no)
@@ -164,7 +172,7 @@ end $$;
 /* p_lines: [{i, item_id, name, uom, qty, rate (after discount), currency, ex}] -> {rows: [{i, agreed, own, diff, last, last_no, last_on, last_diff, none}], differ, less, compared} */
 create or replace function public._lc_check(p_ten uuid, p_ff uuid, p_booking uuid, p_party uuid, p_invoice uuid, p_lines jsonb) returns jsonb
 language plpgsql stable security definer set search_path to 'public' as $$
-declare f record; f2 record; l record; c record; x record; t record; t2 record; v_only uuid; v_set boolean; v_rows jsonb := '[]'; v_row jsonb; v_d numeric; v_n int := 0; v_sum numeric := 0; v_under boolean := false; v_cmp int := 0; v_made timestamptz; v_port text; v_curonly uuid; v_lock timestamptz; v_seen jsonb; v_names text[];
+declare f record; f2 record; l record; c record; x record; t record; t2 record; v_only uuid; v_set boolean; v_rows jsonb := '[]'; v_row jsonb; v_d numeric; v_n int := 0; v_sum numeric := 0; v_under boolean := false; v_cmp int := 0; v_made timestamptz; v_port text; v_curonly uuid; v_lock timestamptz; v_seen jsonb; v_names text[]; v_doc boolean;
 begin
   select * into f from public._lc_facts(p_ten, p_ff, p_booking);
   if not coalesce(f.ok, false) or f.port_id is null then return jsonb_build_object('rows', v_rows, 'differ', 0, 'less', 0, 'compared', 0, 'under', false); end if;
@@ -183,6 +191,7 @@ begin
             where nullif(btrim(z ->> 'name'), '') is not null and z ->> 'name' !~* '\m(OCEAN|SEA|AIR) ?FREIGHT\M|DETENTION|DEMURRAGE' and coalesce(z ->> 'uom', '') !~* '^(DAY|HOUR|SHIFT)' and coalesce((z ->> 'rate')::numeric, 0) > 0 loop
     select * into t from public._lc_line_type(p_ten, l.uom, v_only);
     v_row := jsonb_build_object('i', l.i); if l.cur <> 'INR' and l.ex <= 0 then l.ex := coalesce(public.fx_rate_on(l.cur), 1); end if;
+    v_doc := t.k = 'doc' or l.nm ~* '\mH?B/?L\M'; -- a charge per BL or per shipment is the same whatever the containers
     if v_set and l.nm !~* 'LOCAL CHARGES' then
       select count(*) n, count(*) filter (where q.per <> 'container' or q.type_id = t.type_id) hit into x from public._lc_resolve(p_ten, p_party, f.port_id, f.dir, null, f.day) q where (l.item is not null and q.item_id = l.item) or public._lc_key(q.name) = public._lc_key(l.nm);
       if x.n = 0 then v_row := v_row || jsonb_build_object('none', 'No local charge set for this port');
@@ -191,6 +200,7 @@ begin
       else
         select q.* into c from public._lc_resolve(p_ten, p_party, f.port_id, f.dir, null, f.day) q where ((l.item is not null and q.item_id = l.item) or public._lc_key(q.name) = public._lc_key(l.nm)) and (q.per <> 'container' or q.type_id = t.type_id)
          order by q.currency = l.cur desc limit 1;
+        v_doc := v_doc or c.per <> 'container';
         if c.currency = l.cur then
           v_cmp := v_cmp + 1; v_d := l.rate - c.amount; v_row := v_row || jsonb_build_object('agreed', c.amount, 'own', c.own);
           if abs(v_d) * l.ex >= 1 then v_row := v_row || jsonb_build_object('diff', v_d); v_n := v_n + 1; v_sum := v_sum + v_d * l.qty * l.ex; v_under := v_under or v_d < 0; end if;
@@ -208,7 +218,7 @@ begin
               order by i.invoice_date desc, i.created_at desc, m.line_no limit 40 loop
       select case when count(*) = 1 then min(b.type_id::text)::uuid end into v_curonly from public._lc_boxes(p_ten, x.ff, x.bk) b;
       select * into t2 from public._lc_line_type(p_ten, x.uom, v_curonly);
-      continue when t.k = 'any' or t2.k = 'any' or (t.k = 'type' and t2.k = 'type' and t.type_id is distinct from t2.type_id);
+      continue when not v_doc and (t.k = 'any' or t2.k = 'any' or (t.k = 'type' and t2.k = 'type' and t.type_id is distinct from t2.type_id));
       continue when (select coalesce(sum(n.total_inr), 0) from public.invoices n where n.against_invoice_id = x.id and n.doc_kind = 'Credit Note' and n.deleted_at is null and n.cancelled_at is null) >= (select o.total_inr - 1 from public.invoices o where o.id = x.id);
       select * into f2 from public._lc_facts(p_ten, x.ff, x.bk);
       if f2.port_id = f.port_id and f2.dir = f.dir and abs(l.rate - x.rate) * l.ex >= 1 then v_row := v_row || jsonb_build_object('last', round(x.rate, 2), 'last_no', x.no, 'last_on', x.d, 'last_diff', round(l.rate - x.rate, 2)); end if;
@@ -235,6 +245,9 @@ begin
   select * into i from public.invoices where id = p_invoice and tenant_id = v_ten and deleted_at is null for update;
   if not found then raise exception 'That invoice does not exist.' using errcode = 'no_data_found'; end if;
   if i.locked_at is not null then raise exception 'This invoice is created and locked.' using errcode = 'restrict_violation'; end if;
+  if exists (select 1 from public.rks_invoice_approvals a where a.invoice_id = p_invoice and a.status in ('Waiting', 'Approved') and a.finalised_at is null) then
+    if (select r.reason from public.lc_rate_reasons r where r.invoice_id = p_invoice) is not distinct from nullif(left(btrim(p_reason), 500), '') then return; end if;
+    raise exception 'This proforma is with the approvers. Press Take back first, then change the reason.' using errcode = 'restrict_violation'; end if;
   if nullif(btrim(p_reason), '') is null then delete from public.lc_rate_reasons where invoice_id = p_invoice; return; end if;
   if length(btrim(p_reason)) < 5 then raise exception 'Write the reason in a few words.' using errcode = 'restrict_violation'; end if;
   insert into public.lc_rate_reasons (invoice_id, tenant_id, reason, by_name) values (p_invoice, v_ten, left(btrim(p_reason), 500), (select name from public.profiles where id = auth.uid()))
@@ -273,6 +286,15 @@ begin
   select t.faults, t.ok into v_pool, v_sell from public._lc_check_texts(i.id) t;
   v_f := v_f || coalesce(v_pool, '[]'); if v_sell then v_ok := v_ok || 'Local charges'::text; end if;
 $b$ || a);
+end $x$;
+
+/* the older of the two merge functions names its tables one by one: a merged customer's own rates go along (the other one follows the foreign keys) */
+insert into public._functions_before (migration, signature, body) values (3602, 'public.merge_parties(uuid,uuid)', pg_get_functiondef('public.merge_parties(uuid,uuid)'::regprocedure)) on conflict do nothing;
+do $x$
+declare d text := pg_get_functiondef('public.merge_parties(uuid,uuid)'::regprocedure); a constant text := '  update public.party_documents set party_id = p_survivor where party_id = p_duplicate and tenant_id = s.tenant_id;';
+begin
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception '3602: merge_parties is not as expected'; end if;
+  execute replace(d, a, a || E'\n  update public.lc_rates set party_id = p_survivor where party_id = p_duplicate and tenant_id = s.tenant_id; -- 3602');
 end $x$;
 
 do $$ declare f text; begin

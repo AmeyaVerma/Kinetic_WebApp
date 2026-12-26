@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Act, Say } from './bits'
 import { LocalSheet } from './LocalSheet'
 import { SendLocal } from './SendLocal'
-import { amt, loadCustomer, loadPorts, portName, withCur, type Dir, type LcCustomer, type LcPort, type LcSheet } from '../../lib/localCharges'
+import { amt, curOf, loadCustomer, loadPorts, portName, withCur, type Dir, type LcCustomer, type LcPort, type LcSheet } from '../../lib/localCharges'
 
 /** A customer's own local charges over the standard ones (his tab, and the page opened from Local charges). Opens on a port where he has own rates, else the one he uses most. */
 export function CustomerLocal({ partyId, port: p0, dir: d0 }: { partyId: string; port?: string | null; dir?: Dir | null }) {
@@ -36,11 +36,11 @@ export function CustomerLocal({ partyId, port: p0, dir: d0 }: { partyId: string;
 /** What a local invoice of two containers and one BL would be filled with (the example of the mockup). */
 function Example({ s }: { s: LcSheet }) {
   const t = s.types[0]; if (!t) return null
-  const lines = s.rows.map((r) => ({ r, n: r.per === 'container' ? 2 : 1, v: r.per === 'container' ? r.amounts[t.id] : r.amount })).filter((x) => x.v != null && Number(x.v) > 0)
-  const total: Record<string, number> = {}; for (const l of lines) total[l.r.currency] = (total[l.r.currency] ?? 0) + l.n * Number(l.v)
+  const lines = s.rows.map((r) => ({ r, n: r.per === 'container' ? 2 : 1, v: r.per === 'container' ? r.amounts[t.id] : r.amount, cur: r.per === 'container' ? curOf(r, t.id) : r.currency })).filter((x) => x.v != null && Number(x.v) > 0)
+  const total: Record<string, number> = {}; for (const l of lines) total[l.cur] = (total[l.cur] ?? 0) + l.n * Number(l.v)
   return (
     <section className="rounded-card border border-border p-4" data-testid="lc-example"><h3 className="text-[16px] font-semibold text-text">On a local invoice</h3><p className="text-[14px] text-text-muted">Example: a booking with 2 x {t.name}, 1 BL</p>
-      <ul className="mt-1 text-[14px] text-text">{lines.map(({ r, n, v }) => <li key={r.charge_id} className="flex justify-between gap-3 py-1"><span className="min-w-0">{r.name}, {n} x {amt(v)}</span><b className="whitespace-nowrap font-semibold tabular-nums">{withCur(r.currency, n * Number(v))}</b></li>)}
+      <ul className="mt-1 text-[14px] text-text">{lines.map(({ r, n, v, cur }) => <li key={r.charge_id} className="flex justify-between gap-3 py-1"><span className="min-w-0">{r.name}, {n} x {amt(v)}</span><b className="whitespace-nowrap font-semibold tabular-nums">{withCur(cur, n * Number(v))}</b></li>)}
         <li className="flex justify-between gap-3 border-t border-border pt-1.5 font-semibold"><span>Filled in by itself</span><span className="tabular-nums">{Object.entries(total).map(([c, v]) => withCur(c, v)).join(' + ')} + GST</span></li></ul></section>
   )
 }

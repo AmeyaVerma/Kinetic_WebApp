@@ -81,6 +81,9 @@ begin
   if to_jsonb(new) - '{replaced_at,party_id}'::text[] is distinct from to_jsonb(old) - '{replaced_at,party_id}'::text[] or (old.replaced_at is not null and new.replaced_at is distinct from old.replaced_at)
      or (old.party_id is null) <> (new.party_id is null) then
     raise exception 'A saved rate is not changed. Save a new one.' using errcode = 'restrict_violation'; end if;
+  -- two customers merged, both with a rate from the same day: the customer that stays keeps his own, the other one stays in the history as replaced
+  if new.party_id is distinct from old.party_id and new.replaced_at is null and exists (select 1 from public.lc_rates x where x.id <> new.id and x.tenant_id = new.tenant_id and x.port_id = new.port_id
+       and x.direction = new.direction and x.party_id = new.party_id and x.charge_id = new.charge_id and x.valid_from = new.valid_from and x.replaced_at is null) then new.replaced_at := clock_timestamp(); end if;
   return new;
 end $$;
 revoke all on function public.tg_lc_rates_keep() from public, anon, authenticated;

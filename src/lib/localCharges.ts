@@ -15,10 +15,12 @@ export interface LcType { id: string; name: string }
 export interface LcRow {
   charge_id: string; name: string; item_id: string | null; sac: string | null; gst: number; per: Per; currency: string; amount: number | null; amounts: Record<string, number>
   own: boolean; own_types: string[]; own_from: string | null; own_to: string | null; std_amount: number | null; std_currency: string | null; std_amounts: Record<string, number>
+  /** the currency per container type: a customer's own INR rate can stand beside a standard one in USD */
+  type_cur?: Record<string, string>
 }
 export interface LcCustomerLine { party_id: string; name: string; charges: string; from: string; to: string | null; later: boolean }
 export interface LcSheet {
-  port: { id: string; name: string; code: string | null }; dir: Dir; date: string; types: LcType[]; rows: LcRow[]; from: string | null; next: string | null
+  port: { id: string; name: string; code: string | null }; dir: Dir; date: string; types: LcType[]; rows: LcRow[]; from: string | null; next: string | null; /** the last day before anything here changes */ until?: string | null
   customers: LcCustomerLine[]; stamp: string; last: { by: string | null; at: string } | null; can_edit: boolean
 }
 export interface LcSaveRow { charge_id?: string | null; item_id?: string | null; name?: string; sac?: string | null; gst?: number; per: Per; currency: string; amount?: number | null; amounts?: Record<string, number>; sort?: number; removed?: boolean }
@@ -49,12 +51,15 @@ export const portName = (n: string) => { const m = /^Jawaharlal Nehru \((.+)\)$/
 export const amt = (n: number | null | undefined) => (n == null ? '' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 }))
 export const withCur = (cur: string, n: number) => (cur === 'INR' ? `₹${amt(n)}` : `${cur} ${amt(n)}`)
 
+export const curOf = (r: LcRow, typeId: string) => r.type_cur?.[typeId] ?? r.currency
+
 /** One container of each type with one BL, per currency: {INR: 15750, USD: 10}. A type with no rate on any container charge gives nothing. */
 export function oneBox(rows: LcRow[], typeId: string): Record<string, number> {
   const out: Record<string, number> = {}
   for (const r of rows) {
     const v = r.per === 'container' ? r.amounts[typeId] : r.amount
-    if (v != null) out[r.currency] = Math.round(((out[r.currency] ?? 0) + Number(v)) * 100) / 100
+    const cur = r.per === 'container' ? curOf(r, typeId) : r.currency
+    if (v != null) out[cur] = Math.round(((out[cur] ?? 0) + Number(v)) * 100) / 100
   }
   return out
 }
@@ -124,6 +129,11 @@ export function readBook(books: BookSheet[], ports: LcPort[], allTypes: LcType[]
     if (per === 'container') for (const x of typeCols) { if (x.t) { const t = x.t; put(t.name, old?.per === 'container' ? old.amounts[t.id] : null, r.cells[x.i] ?? '', (n) => { amounts[t.id] = n }) } }
     else put(`per ${PER[per]}`, old && old.per !== 'container' ? old.amount : null, cell('Per BL or shipment'), (n) => { amount = n })
     if (!mine.length) return
+    // another currency or another "per": what the file leaves empty cannot stay as it was, so the row is not guessed
+    if (old && (old.currency !== cur || old.per !== per)) {
+      const gone = old.per === 'container' && per === 'container' ? allTypes.filter((t) => old.amounts[t.id] != null && amounts[t.id] == null).map((t) => t.name) : []
+      if (gone.length) { problems.push(`${at}: ${name} changes to ${cur}, but ${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} empty. Fill every container type. Left out.`); return }
+    }
     changes.push(...mine)
     const box = byScope.get(scope) ?? { sheet, rows: new Map<string, LcSaveRow>() }
     box.rows.set(id, { charge_id: old?.charge_id ?? null, item_id: item?.id ?? null, name: old?.name ?? name, per, currency: cur, ...(per === 'container' ? { amounts } : { amount }) })
@@ -137,5 +147,5 @@ export function sendText(company: string, customer: string | null, sheets: LcShe
   const where = sheets.map((s) => `${portName(s.port.name)}, ${s.dir.toLowerCase()}`).join('; ')
   return { subject: `Local charges, ${where}`, body: `${customer ? `Dear ${customer},` : 'Dear Sir or Madam,'}\n\nPlease find attached our local charges for ${where}.\n${until ? `Valid until ${fmt(until)}.` : 'Valid until further notice.'} GST extra.\n\nRegards,\n${company}` }
 }
-/** The first end date of the customer's own rates on the sheets: after it the sheet is no longer right as a whole. */
-export const validUntil = (sheets: LcSheet[]): string | null => sheets.flatMap((s) => s.rows.map((r) => r.own_to)).filter((d): d is string => !!d).sort()[0] ?? null
+/** The last day all these rates stand: the first end date of the customer's own ones, or the day before a rate already saved for later starts. */
+export const validUntil = (sheets: LcSheet[]): string | null => sheets.flatMap((s) => [s.until, ...s.rows.map((r) => r.own_to)]).filter((d): d is string => !!d).sort()[0] ?? null
