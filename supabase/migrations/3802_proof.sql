@@ -1,7 +1,7 @@
--- After 3472: every line should read ok. Catalog only.
+-- After 3802: every line should read ok. Catalog only.
 select f || ' has the new rule' k, case when exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = f and prosrc like '%' || t || '%') then 'ok' else 'MISSING' end v
-  from (values ('rks_portal_shipments', 'portal_since'), ('rks_portal_shipment', '_portal_hold_line'), ('rks_portal_detention', 'is_rks_tenant'), ('rks_portal_statement', '3472'), ('rks_portal_decide_hbl_draft', '_portal_hbl_issued'),
-               ('rks_portal_hbl_drafts', '_portal_hbl_issued'), ('tg_ff_doc_portal_guard', '_portal_do_wait'), ('notify_invoice_events', '3472'), ('rks_payment_report_reject', '_portal_proforma_kept'), ('account_statement', '3472'), ('tg_portal_ff_events', 'is_rks_tenant'), ('rks_portal_invoices', '_portal_proforma_kept'), ('portal_new_thread', '3472')) x(f, t)
+  from (values ('rks_portal_shipments', 'portal_since'), ('rks_portal_shipment', '_portal_hold_line'), ('rks_portal_detention', 'is_rks_tenant'), ('rks_portal_statement', '3802'), ('rks_portal_decide_hbl_draft', '_portal_hbl_issued'),
+               ('rks_portal_hbl_drafts', '_portal_hbl_issued'), ('tg_ff_doc_portal_guard', '_portal_do_wait'), ('notify_invoice_events', '3802'), ('rks_payment_report_reject', '_portal_proforma_kept'), ('account_statement', '3802'), ('tg_portal_ff_events', 'is_rks_tenant'), ('rks_portal_invoices', '_portal_proforma_kept'), ('portal_new_thread', '3802')) x(f, t)
 union all select 'trigger ' || t, case when exists (select 1 from pg_trigger where tgname = t) then 'ok' else 'MISSING' end from (values ('portal_since'), ('zzz_portal_tax_needs_send'), ('zz_portal_doc_sent')) x(t)
 union all select s, case when has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') then 'OPEN' else 'ok' end
   from (values ('_portal_hold_line(text)'), ('_portal_hbl_issued(uuid)'), ('_portal_proforma_kept(uuid)'), ('_portal_do_wait(uuid)'), ('_portal_do_sent(uuid)')) x(s)

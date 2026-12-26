@@ -1,4 +1,4 @@
--- SQL 3472, included by pay-db.sql between 3471 and its undo. docs/RKS_PORTAL_RULES.md gives the rule numbers.
+-- SQL 3472, included by pay-db.sql between 3801 and its undo. docs/RKS_PORTAL_RULES.md gives the rule numbers.
 set check_function_bodies = off;
 create table public.tenants (id uuid primary key, portal_kinds text[] default '{customer}', portal_code text, name text); insert into tenants values (u(100), '{customer}', 'rks', 'RKS demo');
 alter table public.portal_accounts add id uuid default gen_random_uuid(), add is_test boolean default false, add created_at timestamptz default now();
@@ -22,8 +22,8 @@ create function public._rks_do_block_reason(p uuid) returns text language sql st
 \ir live-notify.sql
 create trigger guard before insert or update on public.ff_doc_files for each row execute function public.tg_ff_doc_portal_guard();
 create trigger ev after update on public.ff_shipments for each row execute function public.tg_portal_ff_events();
-\ir ../../supabase/migrations/3472_portal_rules_customer_side.sql
-\ir ../../supabase/migrations/3472_proof.sql
+\ir ../../supabase/migrations/3802_portal_rules_customer_side.sql
+\ir ../../supabase/migrations/3802_proof.sql
 
 insert into profiles (id, name) values (u(13), 'Cust Viewer');
 insert into portal_accounts (user_id, tenant_id, party_id, portal_role, is_test) values (u(13), u(100), u(200), 'Viewer', true);
@@ -109,7 +109,7 @@ update invoices set doc_kind = 'Tax Invoice', locked_at = now() where id = u(452
 \ir sheet-db.sql
 \ir staff-db.sql
 delete from told;
-\ir ../../supabase/migrations/3472_undo.sql
+\ir ../../supabase/migrations/3802_undo.sql
 select ok('the undo tells no customer anything', not exists (select 1 from told));
-select ok('3472 undone', to_regclass('public.portal_proforma_kept') is null and (select published_to_portal from invoices where id = u(452)) and not exists (select 1 from _functions_before where migration = 3472) and not exists (select 1 from pg_trigger where tgname in ('portal_since', 'zz_portal_doc_sent')));
+select ok('3802 undone', to_regclass('public.portal_proforma_kept') is null and (select published_to_portal from invoices where id = u(452)) and not exists (select 1 from _functions_before where migration = 3802) and not exists (select 1 from pg_trigger where tgname in ('portal_since', 'zz_portal_doc_sent')));
 select who(3);

@@ -80,7 +80,7 @@ export interface RksInvoice {
   hasPdf: boolean
   /** Set while our Finance is still checking the payment the customer told us about. */
   reportedAt: string | null
-  /** What is left to pay: part payments, TDS and credit notes taken off (SQL 3470). */
+  /** What is left to pay: part payments, TDS and credit notes taken off (SQL 3800). */
   balance: number
   /** Can go in a Pay now. */
   payable: boolean
@@ -120,7 +120,7 @@ export async function loadRksShipments(): Promise<RksShipmentRow[]> {
   return ((data ?? []) as Row[]).map(toShipment)
 }
 
-/** The customer sheet for the home page. null before SQL 3474 is on the database: the home page keeps its short list. */
+/** The customer sheet for the home page. null before SQL 3804 is on the database: the home page keeps its short list. */
 export async function loadRksSheet(): Promise<SheetRow[] | null> {
   const { data, error } = await supabase.rpc('rks_portal_sheet')
   if (error && notThere(error)) return null
@@ -155,7 +155,7 @@ const notThere = (e: { code?: string; message?: string }) => e.code === 'PGRST20
 export async function loadRksInvoices(): Promise<RksInvoice[]> {
   const [{ data, error }, pay] = await Promise.all([supabase.rpc('rks_portal_invoices'), supabase.rpc('rks_portal_payable')])
   if (error) throw new Error(error.message)
-  // before SQL 3470 the list still shows, without Pay now
+  // before SQL 3800 the list still shows, without Pay now
   if (pay.error && !notThere(pay.error)) throw new Error(pay.error.message)
   const left = new Map(((pay.data ?? []) as Row[]).map((p) => [String(p.id), p]))
   return ((data ?? []) as Row[]).map((i) => {
@@ -169,7 +169,7 @@ export async function loadRksInvoices(): Promise<RksInvoice[]> {
   })
 }
 
-/** Our bank details as saved in Settings, the same ones printed on the invoice (SQL 3470). Never written in this code. */
+/** Our bank details as saved in Settings, the same ones printed on the invoice (SQL 3800). Never written in this code. */
 export interface RksBank { beneficiary: string; bank: string; account: string; code: string | null; codeLabel: 'IFSC' | 'SWIFT' }
 export async function loadRksBank(currency: string): Promise<RksBank | null> {
   const { data, error } = await supabase.rpc('rks_portal_bank')

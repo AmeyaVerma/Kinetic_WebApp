@@ -11,34 +11,34 @@
 - Fixed: portal totals added dollars to rupees and counted credit notes; the bell count stayed after "mark all as read".
 - `CLAUDE.md`: the no merge, no deploy rule (same text as the other branches).
 
-**Database**: `3470_portal_pay_now_and_hbl_by_mail.sql`, not applied. It adds 2 columns, 6 functions, and edits `approve_ff_doc_file`, `rks_portal_decide_hbl_draft`, `rks_send_hbl_draft_to_portal`, `tg_period_lock` and `rks_hbl_draft_reviews`. If a live function differs from what it expects, it stops and changes nothing (run it in one transaction). No edge functions.
-`3471_portal_invoice_pdf.sql`, after 3470, not applied. It adds 7 functions and one storage rule (staff save into `booking-documents/<booking>/portal-invoices/`), and edits `rks_portal_invoices` and `portal_invoice_file`.
+**Database**: `3800_portal_pay_now_and_hbl_by_mail.sql`, not applied. It adds 2 columns, 6 functions, and edits `approve_ff_doc_file`, `rks_portal_decide_hbl_draft`, `rks_send_hbl_draft_to_portal`, `tg_period_lock` and `rks_hbl_draft_reviews`. If a live function differs from what it expects, it stops and changes nothing (run it in one transaction). No edge functions.
+`3801_portal_invoice_pdf.sql`, after 3470, not applied. It adds 7 functions and one storage rule (staff save into `booking-documents/<booking>/portal-invoices/`), and edits `rks_portal_invoices` and `portal_invoice_file`.
 
 **Order**
-1. Rolled-back run of 3470 then 3471 on live, with their proof files (every line `ok`). 2. Apply 3470, then 3471. 3. App.
+1. Rolled-back run of 3800 then 3801 on live, with their proof files (every line `ok`). 2. Apply 3470, then 3801. 3. App.
 App first is also safe: Pay now stays hidden and the tick says it is not switched on.
 Later, once no old page is open: revoke `rks_portal_report_payment` from `authenticated`; the new page does not use it.
 
-**Know before going live**: after 3470 an RKS HBL draft can be approved only once the customer has confirmed (mail tick or portal).
+**Know before going live**: after 3800 an RKS HBL draft can be approved only once the customer has confirmed (mail tick or portal).
 
 **Tested**: types, production build, `tests/portal`, `tests/kinetic`, layout, invoice and receipt rules, `bash tests/portal/pay-db.sh` (72 checks, throwaway database), and the screens in a browser with made-up data (portal on desktop, phone and dark; staff screens on desktop).
 
-**Not tested**: 3470 and 3471 on the real database, a customer opening the PDF through the live download function, a real portal login (none exists), staff screens on a phone.
+**Not tested**: 3800 and 3801 on the real database, a customer opening the PDF through the live download function, a real portal login (none exists), staff screens on a phone.
 
 **Fails on main too**: `tests/layout/no-glow.test.mjs`; one oxlint error in `SendButton.tsx`.
 
-**Undo**: put back the previous app, then `3471_undo.sql`, then `3470_undo.sql`.
+**Undo**: put back the previous app, then `3801_undo.sql`, then `3800_undo.sql`.
 
 ## The 28 rules (docs/RKS_PORTAL_RULES.md), added later on 26 Dec
 
-- SQL order: 3470, 3471, 3472, 3473, 3474 (proof after each; undo in reverse). Then deploy the edge function `portal-login-create`, then the web app. All three belong to one release: the new login card needs 3473 and the new function.
+- SQL order: 3470, 3471, 3472, 3473, 3804 (proof after each; undo in reverse). Then deploy the edge function `portal-login-create`, then the web app. All three belong to one release: the new login card needs 3803 and the new function.
 - 3472, customer side: which shipments show, hold reasons in customer words, any login answers an HBL draft and can correct it until the HBL is issued, HBL / arrival notice / DO only on "Send to customer", DO only after payment or an Admin release, the Tax Invoice needs its own press (until then the customer keeps seeing the paid proforma), no statement, no detention amount.
 - 3473, staff side: Admins only, KYC first, 5 logins, temporary password that must be changed, requests for colleagues, unused logins, close all, activity, papers from the customer (accept or reject), alerts, "View as" (read only, enforced in the database).
 - Checks: `bash tests/portal/pay-db.sh` (164 on a throwaway Postgres), `node tests/portal/run.mjs`.
 - Not tested: the live database, the edge function itself, a real login. Try these first with one login, mark it as a test login afterwards (the portal start date then goes back by itself): add, sign in with the temporary password, change it, View as, HBL answer, a paper, close.
 - Live today: only 2 RKS customers have complete KYC and 26 need none, so rule 5 stops logins for the others until their papers are in.
 - No customer gets a login until Siddharth names the first ones.
-- 3474: `rks_portal_sheet()`, the customer sheet on the portal home page (open bookings only). Without it the home page keeps its short list.
+- 3804: `rks_portal_sheet()`, the customer sheet on the portal home page (open bookings only). Without it the home page keeps its short list.
 
 ## After the independent check, 26 Dec (all in the same SQL files, none was applied yet)
 

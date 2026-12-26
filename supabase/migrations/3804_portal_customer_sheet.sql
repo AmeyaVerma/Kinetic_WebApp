@@ -1,4 +1,4 @@
--- 3474 (Siddharth, 26 Dec 2026): the customer sheet on the home page of the RKS customer portal, open bookings only. After 3473.
+-- 3804 (Siddharth, 26 Dec 2026): the customer sheet on the home page of the RKS customer portal, open bookings only. After 3803.
 -- The same columns staff send in the Customer sheet (DSR). Only the customer's own bookings: the list comes from rks_portal_shipments().
 -- Steps are sent by their code for the few the sheet has words for (src/lib/latestUpdate.ts); invoices, payments, job orders and the MBL never leave.
 create or replace function public.rks_portal_sheet() returns jsonb language sql stable security definer set search_path to 'public' as $$

@@ -1,4 +1,4 @@
--- Live bodies of 26 Dec 2026 that 3473 changes or calls, for staff-db.sql
+-- Live bodies of 26 Dec 2026 that 3803 changes or calls, for staff-db.sql
 CREATE OR REPLACE FUNCTION public.rks_portal_home()
  RETURNS jsonb
  LANGUAGE plpgsql

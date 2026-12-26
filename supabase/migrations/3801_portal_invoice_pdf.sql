@@ -1,4 +1,4 @@
--- 3471 (Siddharth, 26 Dec 2026): invoices made in the ERP get a PDF on the RKS customer portal. After 3470.
+-- 3801 (Siddharth, 26 Dec 2026): invoices made in the ERP get a PDF on the RKS customer portal. After 3800.
 -- The ERP builds invoice PDFs in the staff browser, so nothing was stored for the customer. Now the customer's copy is saved when staff press "Send to customer".
 -- Its file name carries a stamp of what is printed (figures, lines, party, number, kind, PO number). Once any of that changes the old copy is no longer
 -- handed out, and the next time staff open the booking's Invoicing tab a new one is saved. The portal-download function needs no change.
@@ -42,7 +42,7 @@ begin
   if p_path is distinct from public._portal_pdf_path(i.id) or public._portal_invoice_unapproved(i.id) then return false; end if;
   if i.pdf_path is not null and i.pdf_path not like '%/portal-invoices/%' then return false; end if;
   if not exists (select 1 from storage.objects o where o.bucket_id = 'booking-documents' and o.name = p_path) then raise exception 'The file did not arrive.' using errcode = 'restrict_violation'; end if;
-  perform set_config('app.booking_close', '1', true), set_config('app.payment_report', '1', true); -- touches only pdf_path (see 3470)
+  perform set_config('app.booking_close', '1', true), set_config('app.payment_report', '1', true); -- touches only pdf_path (see 3800)
   update public.invoices set pdf_path = p_path where id = i.id;
   perform set_config('app.booking_close', '', true), set_config('app.payment_report', '', true);
   return true;
@@ -53,11 +53,11 @@ declare c record; d text; n int;
 begin
   for c in select * from (values
     ('rks_portal_invoices', $a$i.paid_at, i.pdf_path is not null, i.reported_at$a$, $b$i.paid_at, public._portal_pdf_current(i.id, i.pdf_path) is not null, i.reported_at$b$),
-    ('rks_portal_invoices', $a$     and i.cancelled_at is null and i.deleted_at is null$a$, $b$     and i.cancelled_at is null and i.deleted_at is null and not public._portal_invoice_unapproved(i.id) -- 3471$b$),
+    ('rks_portal_invoices', $a$     and i.cancelled_at is null and i.deleted_at is null$a$, $b$     and i.cancelled_at is null and i.deleted_at is null and not public._portal_invoice_unapproved(i.id) -- 3801$b$),
     ('portal_invoice_file', $a$i.invoice_no), i.pdf_path, i.receipt_path$a$, $b$i.invoice_no), public._portal_pdf_current(i.id, i.pdf_path), i.receipt_path$b$)
   ) v(fn, a, b) loop
     select count(*), max(pg_get_functiondef(p.oid)) into n, d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = c.fn;
-    if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3471: % is not as expected', c.fn; end if;
+    if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3801: % is not as expected', c.fn; end if;
     execute replace(d, c.a, c.b);
   end loop;
 end $x$;

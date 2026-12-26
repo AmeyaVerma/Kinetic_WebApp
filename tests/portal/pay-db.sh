@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SQL 3470 (Pay now, HBL answer by mail) against a throwaway database on a local Postgres (PGHOST/PGPORT/PGUSER as usual). Run from the repo root.
+# SQL 3800 (Pay now, HBL answer by mail) against a throwaway database on a local Postgres (PGHOST/PGPORT/PGUSER as usual). Run from the repo root.
 set -euo pipefail
 db="portal_pay_test_$$"
 psql -v ON_ERROR_STOP=1 -qc "create database $db" postgres

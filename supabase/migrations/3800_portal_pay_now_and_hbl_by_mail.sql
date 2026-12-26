@@ -1,4 +1,4 @@
--- 3470 (Siddharth, 26 Dec 2026): customer portal "Pay now" and the HBL draft answer by mail.
+-- 3800 (Siddharth, 26 Dec 2026): customer portal "Pay now" and the HBL draft answer by mail.
 -- 1. Pay now: the customer sees our bank details, pays by bank transfer, then gives one UTR for one or several invoices. No gateway, and nothing
 --    here marks an invoice paid: Finance checks the bank and records the receipt as before. Finance gets a bell notice.
 -- 2. HBL draft: until customers use the portal they answer by mail, so staff tick "Customer confirmed on mail". On RKS a draft is approved in the ERP only
@@ -175,14 +175,14 @@ declare c record; d text; n int;
 begin
   for c in select * from (values
     -- our approval of an RKS HBL draft waits for the customer's
-    ('approve_ff_doc_file', $a$  select name into v_me from public.profiles where id = auth.uid();$a$, $b$  -- 3470: on RKS the customer approves the HBL draft first (portal or mail)
+    ('approve_ff_doc_file', $a$  select name into v_me from public.profiles where id = auth.uid();$a$, $b$  -- 3800: on RKS the customer approves the HBL draft first (portal or mail)
   if p_approved and f.slot = 'HBL_DRAFT' and public.is_rks_tenant(f.tenant_id)
      and coalesce((select r.status from public.ff_hbl_draft_reviews r where r.doc_file_id = f.id and r.status <> 'Withdrawn' order by r.sent_at desc limit 1), '') <> 'Approved' then
     raise exception 'The customer has not approved this HBL draft yet. Tick "Customer confirmed on mail" first.' using errcode = 'restrict_violation';
   end if;
   select name into v_me from public.profiles where id = auth.uid();$b$),
     -- a correction asked on the portal takes our approval back
-    ('rks_portal_decide_hbl_draft', $a$  select * into f from public.ff_shipments where id = r.ff_shipment_id;$a$, $b$  if not p_approve then -- 3470
+    ('rks_portal_decide_hbl_draft', $a$  select * into f from public.ff_shipments where id = r.ff_shipment_id;$a$, $b$  if not p_approve then -- 3800
     perform set_config('app.booking_close', '1', true);
     update public.ff_doc_files set approved_at = null, approved_by_name = null where id = r.doc_file_id and approved_at is not null;
     perform set_config('app.booking_close', '', true);
@@ -190,16 +190,16 @@ begin
   select * into f from public.ff_shipments where id = r.ff_shipment_id;$b$),
     -- showing a draft the customer already approved does not ask them again
     ('rks_send_hbl_draft_to_portal', $a$  if v_id is not null then return v_id; end if;$a$, $b$  if v_id is not null then return v_id; end if;
-  select x.id into v_id from (select r.id, r.status from public.ff_hbl_draft_reviews r where r.doc_file_id = p_file and r.status <> 'Withdrawn' order by r.sent_at desc limit 1) x where x.status = 'Approved'; -- 3470
+  select x.id into v_id from (select r.id, r.status from public.ff_hbl_draft_reviews r where r.doc_file_id = p_file and r.status <> 'Withdrawn' order by r.sent_at desc limit 1) x where x.status = 'Approved'; -- 3800
   if v_id is not null then return v_id; end if;
   if public.is_rks_tenant(v_t) and coalesce((select r.status from public.ff_hbl_draft_reviews r where r.doc_file_id = p_file and r.status <> 'Withdrawn' order by r.sent_at desc limit 1), '') = 'Correction' then
     raise exception 'The customer asked for a correction on this draft. Upload the corrected draft first.' using errcode = 'restrict_violation'; end if;$b$),
     -- a payment report touches only the reported_ columns, so a closed month does not stop it
-    ('tg_period_lock', $a$  if tg_table_name = 'invoices' then$a$, $b$  if tg_table_name = 'invoices' and tg_op = 'UPDATE' and coalesce(current_setting('app.payment_report', true), '') = '1' then return new; end if; -- 3470
+    ('tg_period_lock', $a$  if tg_table_name = 'invoices' then$a$, $b$  if tg_table_name = 'invoices' and tg_op = 'UPDATE' and coalesce(current_setting('app.payment_report', true), '') = '1' then return new; end if; -- 3800
   if tg_table_name = 'invoices' then$b$)
   ) v(fn, a, b) loop
     select count(*), max(pg_get_functiondef(p.oid)) into n, d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = c.fn;
-    if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3470: % is not as expected', c.fn; end if;
+    if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3800: % is not as expected', c.fn; end if;
     execute replace(d, c.a, c.b);
   end loop;
 end $x$;

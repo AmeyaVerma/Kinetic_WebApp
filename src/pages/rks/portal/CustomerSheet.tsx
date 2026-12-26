@@ -7,7 +7,7 @@ import { sheetSections, sheetPayment, sheetStatusText, vesselLine, type SheetRow
 
 /**
  * The customer sheet on the RKS portal home page (Siddharth, 26 Dec 2026): the customer's open bookings in the same columns as the sheet staff send,
- * one section per country. SQL 3474. A booking on hold stays on it with its reason, as everywhere in this portal.
+ * one section per country. SQL 3804. A booking on hold stays on it with its reason, as everywhere in this portal.
  */
 export function CustomerSheet({ sheet, rows, invoices, today }: { sheet: SheetRow[]; rows: RksShipmentRow[]; /** null: this login sees no invoices */ invoices: RksInvoice[] | null; today: string }) {
   const navigate = useNavigate()

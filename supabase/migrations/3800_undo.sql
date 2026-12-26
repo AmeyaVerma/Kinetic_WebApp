@@ -1,9 +1,9 @@
--- Undo 3470. Mail ticks stay in ff_hbl_draft_reviews as approvals; only "by mail / ticked by" is dropped.
+-- Undo 3800. Mail ticks stay in ff_hbl_draft_reviews as approvals; only "by mail / ticked by" is dropped.
 drop function if exists public.rks_hbl_draft_reviews(uuid);
 do $u$ declare r record; begin
-  for r in select body from public._functions_before where migration = 3470 loop execute r.body; end loop;
+  for r in select body from public._functions_before where migration = 3800 loop execute r.body; end loop;
 end $u$;
-delete from public._functions_before where migration = 3470;
+delete from public._functions_before where migration = 3800;
 revoke all on function public.rks_hbl_draft_reviews(uuid) from public, anon;
 grant execute on function public.rks_hbl_draft_reviews(uuid) to authenticated;
 drop function if exists public.rks_hbl_draft_mail_tick(uuid, boolean);

@@ -289,7 +289,7 @@ const STATUS_CHIP: Record<string, { kind: 'booked' | 'delivered' | 'hold' | 'out
 }
 
 /**
- * HBL draft: the customer confirms it before we approve it (Siddharth, 26 Dec, SQL 3470). For now they confirm on mail and staff tick it, nothing more.
+ * HBL draft: the customer confirms it before we approve it (Siddharth, 26 Dec, SQL 3800). For now they confirm on mail and staff tick it, nothing more.
  * The customer's answer, with their corrections, shows here only when they give it on the portal.
  */
 function HblDraftConfirm({ draft, reviews, current, sending, canSend, onSend, onChanged }: {

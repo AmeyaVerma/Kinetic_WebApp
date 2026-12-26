@@ -1,4 +1,4 @@
--- 3472 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): what an RKS customer sees and does. After 3470 and 3471. Kinetic is not changed.
+-- 3802 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): what an RKS customer sees and does. After 3800 and 3801. Kinetic is not changed.
 insert into public._functions_before (migration, signature, body)
 select 3472, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('rks_portal_shipments', 'rks_portal_shipment', 'rks_portal_document_file', 'rks_portal_detention', 'rks_portal_statement',
@@ -104,7 +104,7 @@ grant execute on function public.rks_portal_hbl_drafts() to authenticated;
 
 create or replace function public.rks_portal_document_file(p_file uuid) returns table(tenant_id uuid, storage_path text, file_name text)
 language sql stable security definer set search_path to 'public' as $$
-  -- 3472: also for an older closed shipment opened by its number
+  -- 3802: also for an older closed shipment opened by its number
   select d.tenant_id, d.storage_path, d.file_name from public.ff_doc_files d join public.ff_shipments s on s.id = d.ff_shipment_id
    where d.id = p_file and public.rks_portal_party() is not null and d.tenant_id = public.auth_tenant_id() and public.rks_portal_owns_ff(d.ff_shipment_id) and not s.is_consol_parent
      and (not coalesce(s.is_test, false) or public.rks_portal_is_test_login())
@@ -117,49 +117,49 @@ begin
   perform set_config('check_function_bodies', 'off', true); -- some functions change in several steps and are only whole after the last one
   for c in select * from (values
     ('rks_portal_shipments', $a$     and not f.is_consol_parent$a$, $b$     and not f.is_consol_parent
-     and (not public.is_rks_tenant(f.tenant_id) or (coalesce(f.hold_reason, '') not like 'Number free to reuse%' -- 3472
+     and (not public.is_rks_tenant(f.tenant_id) or (coalesce(f.hold_reason, '') not like 'Number free to reuse%' -- 3802
           and (not (coalesce(f.lc_closed, false) or f.closed_at is not null) or (f.created_at at time zone 'Asia/Kolkata')::date >= (select t.portal_since from public.tenants t where t.id = f.tenant_id))))$b$),
-    ('rks_portal_shipment', $a$'on_hold', f.on_hold,$a$, $b$'on_hold', f.on_hold, 'hold_line', case when f.on_hold and public.is_rks_tenant(f.tenant_id) then public._portal_hold_line(f.hold_reason) end, -- 3472
+    ('rks_portal_shipment', $a$'on_hold', f.on_hold,$a$, $b$'on_hold', f.on_hold, 'hold_line', case when f.on_hold and public.is_rks_tenant(f.tenant_id) then public._portal_hold_line(f.hold_reason) end, -- 3802
    $b$),
     ('rks_portal_shipment', $a$'lc_closed', f.lc_closed,$a$, $b$'lc_closed', coalesce(f.lc_closed, false) or (public.is_rks_tenant(f.tenant_id) and f.closed_at is not null),$b$),
     ('rks_portal_shipment', $a$'do_issued', f.do_issued,$a$, $b$'do_issued', case when public.is_rks_tenant(f.tenant_id) then public._portal_do_sent(f.id) else f.do_issued end,$b$),
     -- a payment confirmed, or not found, on a proforma whose Tax Invoice is not sent yet
-    ('notify_invoice_events', $a$old.paid_at is null and new.published_to_portal then$a$, $b$old.paid_at is null and (new.published_to_portal or public._portal_proforma_kept(new.id)) then -- 3472$b$),
+    ('notify_invoice_events', $a$old.paid_at is null and new.published_to_portal then$a$, $b$old.paid_at is null and (new.published_to_portal or public._portal_proforma_kept(new.id)) then -- 3802$b$),
     ('notify_invoice_events', $a$'Payment received for invoice ' || coalesce(new.zoho_invoice_id, new.invoice_no)$a$, $b$'Payment received for invoice ' || case when new.published_to_portal then coalesce(new.zoho_invoice_id, new.invoice_no) else coalesce(new.proforma_no, new.invoice_no) end$b$),
     ('notify_invoice_events', $a$your payment for invoice ' || coalesce(new.zoho_invoice_id, new.invoice_no)$a$, $b$your payment for invoice ' || case when new.published_to_portal then coalesce(new.zoho_invoice_id, new.invoice_no) else coalesce(new.proforma_no, new.invoice_no) end$b$),
     ('rks_payment_report_reject', $a$i.party_id is not null and i.published_to_portal then$a$, $b$i.party_id is not null and (i.published_to_portal or public._portal_proforma_kept(i.id)) then$b$),
     ('rks_payment_report_reject', $a$payment for ' || coalesce(i.zoho_invoice_number, i.invoice_no)$a$, $b$payment for ' || case when i.published_to_portal then coalesce(i.zoho_invoice_number, i.invoice_no) else coalesce(i.proforma_no, i.invoice_no) end$b$),
     -- rule 21, the older statement call too
-    ('account_statement', $a$if p_party is distinct from public.portal_party_id() then return; end if;$a$, $b$if p_party is distinct from public.portal_party_id() or public.is_rks_tenant(public.auth_tenant_id()) then return; end if; -- 3472$b$),
+    ('account_statement', $a$if p_party is distinct from public.portal_party_id() then return; end if;$a$, $b$if p_party is distinct from public.portal_party_id() or public.is_rks_tenant(public.auth_tenant_id()) then return; end if; -- 3802$b$),
     -- rule 10: free days yes, the detention amount no
     ('rks_portal_detention', $a$case when public.portal_role_can('accounts') then d.expected end$a$, $b$case when public.portal_role_can('accounts') and not public.is_rks_tenant(s.tenant_id) then d.expected end$b$),
     -- rule 21: the statement is asked for, not downloaded
-    ('rks_portal_statement', $a$  if v_party is null or not public.portal_role_can('accounts') then return null; end if;$a$, $b$  if v_party is null or not public.portal_role_can('accounts') or public.is_rks_tenant(v_t) then return null; end if; -- 3472$b$),
+    ('rks_portal_statement', $a$  if v_party is null or not public.portal_role_can('accounts') then return null; end if;$a$, $b$  if v_party is null or not public.portal_role_can('accounts') or public.is_rks_tenant(v_t) then return null; end if; -- 3802$b$),
     ('rks_portal_decide_hbl_draft', $a$  if coalesce(v_role, 'Admin') not in ('Admin', 'Operations', 'Booker') then$a$, $b$  if coalesce(v_role, 'Admin') not in ('Admin', 'Operations', 'Booker') and not public.is_rks_tenant(public.auth_tenant_id()) then$b$),
-    ('rks_portal_decide_hbl_draft', $a$  if r.status <> 'Waiting' then$a$, $b$  if r.status = 'Approved' and not p_approve and public.is_rks_tenant(r.tenant_id) then -- 3472: a correction after approving
+    ('rks_portal_decide_hbl_draft', $a$  if r.status <> 'Waiting' then$a$, $b$  if r.status = 'Approved' and not p_approve and public.is_rks_tenant(r.tenant_id) then -- 3802: a correction after approving
     if public._portal_hbl_issued(r.ff_shipment_id) then raise exception 'The HBL is already issued. Send us a message instead.' using errcode = 'restrict_violation'; end if;
   elsif r.status <> 'Waiting' then$b$),
     ('rks_portal_decide_hbl_draft', $a$correction = case when p_approve then null else v_note end$a$, $b$correction = case when p_approve then null else v_note end, decided_via = 'Portal', recorded_by_name = null$b$),
     -- rule 18: a DO goes to the customer once released: everything paid, or an Admin released it with a reason
     ('tg_ff_doc_portal_guard', $a$  return new;$a$, $b$  if new.visible_to_portal and new.slot = 'DO' and (tg_op = 'INSERT' or not coalesce(old.visible_to_portal, false)) and public.is_rks_tenant(new.tenant_id)
-     and public._portal_do_wait(new.ff_shipment_id) is not null then -- 3472
+     and public._portal_do_wait(new.ff_shipment_id) is not null then -- 3802
     raise exception '% The DO goes to the customer after payment, or once an Admin releases it with a reason.', public._portal_do_wait(new.ff_shipment_id) using errcode = 'restrict_violation';
   end if;
   return new;$b$),
     ('tg_portal_ff_events', $a$  if coalesce(new.house_doc_version, 0) > coalesce(old.house_doc_version, 0) and$a$, $b$  if not public.is_rks_tenant(new.tenant_id) and coalesce(new.house_doc_version, 0) > coalesce(old.house_doc_version, 0) and$b$),
     ('tg_portal_ff_events', $a$  if coalesce(new.arrival_notice_sent, false) and$a$, $b$  if not public.is_rks_tenant(new.tenant_id) and coalesce(new.arrival_notice_sent, false) and$b$),
     ('tg_portal_ff_events', $a$  if coalesce(new.do_issued, false) and$a$, $b$  if not public.is_rks_tenant(new.tenant_id) and coalesce(new.do_issued, false) and$b$),
-    ('rks_portal_invoices', $a$  select i.id, coalesce(i.zoho_invoice_number, i.invoice_no), i.doc_kind, s.ref,$a$, $b$  select i.id, case when k.kept then coalesce(i.proforma_no, i.invoice_no) else coalesce(i.zoho_invoice_number, i.invoice_no) end, case when k.kept then 'Proforma' else i.doc_kind end, s.ref, -- 3472
+    ('rks_portal_invoices', $a$  select i.id, coalesce(i.zoho_invoice_number, i.invoice_no), i.doc_kind, s.ref,$a$, $b$  select i.id, case when k.kept then coalesce(i.proforma_no, i.invoice_no) else coalesce(i.zoho_invoice_number, i.invoice_no) end, case when k.kept then 'Proforma' else i.doc_kind end, s.ref, -- 3802
         $b$),
     ('rks_portal_invoices', $a$public._portal_pdf_current(i.id, i.pdf_path) is not null$a$, $b$not k.kept and public._portal_pdf_current(i.id, i.pdf_path) is not null$b$),
     ('rks_portal_invoices', $a$    left join public.ff_shipments s on s.id = i.ff_shipment_id$a$, $b$    left join public.ff_shipments s on s.id = i.ff_shipment_id
    cross join lateral (select not i.published_to_portal and public._portal_proforma_kept(i.id) kept) k$b$),
     ('rks_portal_invoices', $a$     and i.published_to_portal$a$, $b$     and (i.published_to_portal or k.kept)$b$),
     ('portal_invoice_file', $a$public._portal_pdf_current(i.id, i.pdf_path), i.receipt_path$a$, $b$case when i.published_to_portal then public._portal_pdf_current(i.id, i.pdf_path) end, i.receipt_path$b$),
-    ('portal_new_thread', $a$      select x.id into v_ship from public.rks_portal_shipments() x where x.ref = btrim(p_ref);$a$, $b$      v_ship := public.try_uuid(public.rks_portal_shipment(btrim(p_ref)) ->> 'id'); -- 3472: older closed ones too$b$)
+    ('portal_new_thread', $a$      select x.id into v_ship from public.rks_portal_shipments() x where x.ref = btrim(p_ref);$a$, $b$      v_ship := public.try_uuid(public.rks_portal_shipment(btrim(p_ref)) ->> 'id'); -- 3802: older closed ones too$b$)
   ) v(fn, a, b) loop
     select count(*), max(pg_get_functiondef(p.oid)) into n, d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = c.fn;
-    if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3472: % is not as expected (%)', c.fn, left(c.a, 60); end if;
+    if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3802: % is not as expected (%)', c.fn, left(c.a, 60); end if;
     execute replace(d, c.a, c.b);
   end loop;
   perform set_config('check_function_bodies', 'on', true);
@@ -176,7 +176,7 @@ begin
     ('f.lc_closed, f.on_hold, f.do_issued,', 'coalesce(f.lc_closed, false) or (public.is_rks_tenant(f.tenant_id) and f.closed_at is not null), f.on_hold, case when public.is_rks_tenant(f.tenant_id) then public._portal_do_sent(f.id) else f.do_issued end,'),
     ('r.ff_shipment_id = f.id and r.status = ''Waiting'')', 'r.ff_shipment_id = f.id and r.status = ''Waiting''),
          case when f.on_hold and public.is_rks_tenant(f.tenant_id) then public._portal_hold_line(f.hold_reason) end')) x(a, b) loop
-    if length(v) - length(replace(v, c.a, '')) <> length(c.a) then raise exception '3472: rks_portal_shipments is not as expected (%)', c.a; end if;
+    if length(v) - length(replace(v, c.a, '')) <> length(c.a) then raise exception '3802: rks_portal_shipments is not as expected (%)', c.a; end if;
     v := replace(v, c.a, c.b);
   end loop;
   drop function public.rks_portal_shipments(); execute v;

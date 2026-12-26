@@ -1,4 +1,4 @@
--- Live bodies of 26 Dec 2026 that 3472 changes, for rules-db.sql
+-- Live bodies of 26 Dec 2026 that 3802 changes, for rules-db.sql
 CREATE OR REPLACE FUNCTION public.rks_portal_hbl_drafts()
  RETURNS TABLE(id uuid, booking_ref text, pol text, pod text, version integer, file_name text, sent_at timestamp with time zone, status text, decided_at timestamp with time zone, decided_by_name text, correction text, can_open boolean, can_answer boolean)
  LANGUAGE plpgsql

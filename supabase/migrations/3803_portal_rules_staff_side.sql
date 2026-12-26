@@ -1,4 +1,4 @@
--- 3473 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): logins, alerts, activity, papers and "view as customer" for the RKS portal. After 3472.
+-- 3803 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): logins, alerts, activity, papers and "view as customer" for the RKS portal. After 3802.
 insert into public._functions_before (migration, signature, body)
 select 3473, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('_portal_staff_can', 'portal_staff_login_precheck', 'portal_staff_login_finish', 'decide_login_request', 'portal_party_id', 'portal_kind', 'portal_role',
@@ -203,26 +203,26 @@ begin
   for c in select * from (values
     -- rule 1
     ('_portal_staff_can', $a$          or public.access_new($a$, $b$          or not public.is_rks_tenant(p_tenant) and public.access_new($b$),
-    ('portal_staff_login_precheck', $a$  if length(btrim(coalesce(p_name, ''))) < 2 then$a$, $b$  perform public._portal_login_room(p_party); -- 3473
+    ('portal_staff_login_precheck', $a$  if length(btrim(coalesce(p_name, ''))) < 2 then$a$, $b$  perform public._portal_login_room(p_party); -- 3803
   if length(btrim(coalesce(p_name, ''))) < 2 then$b$),
-    ('portal_staff_login_finish', $a$  if coalesce(p_role, '') not in ('Admin', 'Operations', 'Accounts', 'Viewer') then$a$, $b$  perform 1 from public.parties where id = p_party for update; perform public._portal_login_room(p_party); -- 3473: two at once cannot pass the limit
+    ('portal_staff_login_finish', $a$  if coalesce(p_role, '') not in ('Admin', 'Operations', 'Accounts', 'Viewer') then$a$, $b$  perform 1 from public.parties where id = p_party for update; perform public._portal_login_room(p_party); -- 3803: two at once cannot pass the limit
   if coalesce(p_role, '') not in ('Admin', 'Operations', 'Accounts', 'Viewer') then$b$),
-    ('portal_staff_login_finish', $a$  return v_id;$a$, $b$  if public.is_rks_tenant(p_tenant) then -- 3473: we give the password ourselves, so no "use Forgot password" mail
+    ('portal_staff_login_finish', $a$  return v_id;$a$, $b$  if public.is_rks_tenant(p_tenant) then -- 3803: we give the password ourselves, so no "use Forgot password" mail
     update public.notification_outbox set status = 'Skipped', last_error = 'The password is given by RKS.' where event_type = 'portal_invite' and entity_id = v_id::text;
   end if;
   update public.portal_login_requests set made_at = now() where tenant_id = p_tenant and party_id = p_party and lower(email) = v_email and made_at is null;
   return v_id;$b$),
     -- rule 2
-    ('decide_login_request', $a$  if r.requested_by = auth.uid() then$a$, $b$  if public.is_rks_tenant(r.tenant_id) and not public.is_admin() then raise exception 'Only an Admin can decide this.' using errcode = 'insufficient_privilege'; end if; -- 3473
+    ('decide_login_request', $a$  if r.requested_by = auth.uid() then$a$, $b$  if public.is_rks_tenant(r.tenant_id) and not public.is_admin() then raise exception 'Only an Admin can decide this.' using errcode = 'insufficient_privilege'; end if; -- 3803
   if r.requested_by = auth.uid() then$b$),
     ('rks_portal_home', $a$(select pa.portal_role from public.portal_accounts pa where pa.user_id = auth.uid() and pa.tenant_id = public.auth_tenant_id())$a$, $b$public.portal_role()$b$),
     ('rks_portal_decide_hbl_draft', $a$(m.role in ('admin', 'documentation') or m.user_id = r.sent_by)$a$, $b$(m.role in ('admin', 'documentation') or m.user_id = r.sent_by or m.user_id in (select public._portal_alert(r.tenant_id, 'rb.documents.approve_file.use')))$b$),
     ('tg_portal_message_to_staff', $a$select m.user_id from public.memberships m where m.tenant_id = th.tenant_id and m.role = 'admin' loop$a$, $b$select a user_id from public._portal_alert(th.tenant_id, 'cust.portal.view') a
-     union select a from public._portal_alert(th.tenant_id, 'rb.documents.approve_file.use') a where public.is_rks_tenant(th.tenant_id) and jsonb_array_length(coalesce(new.files, '[]')) > 0 loop -- 3473: papers$b$),
+     union select a from public._portal_alert(th.tenant_id, 'rb.documents.approve_file.use') a where public.is_rks_tenant(th.tenant_id) and jsonb_array_length(coalesce(new.files, '[]')) > 0 loop -- 3803: papers$b$),
     ('portal_kyc_add', $a$select m.user_id from public.memberships m where m.tenant_id = public.auth_tenant_id() and m.role = 'admin' loop$a$, $b$select a user_id from public._portal_alert(public.auth_tenant_id(), 'rb.documents.approve_file.use') a loop$b$)
   ) v(fn, a, b) loop
     select count(*), max(pg_get_functiondef(p.oid)) into n, d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = c.fn;
-    if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3473: % is not as expected (%)', c.fn, left(c.a, 60); end if;
+    if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3803: % is not as expected (%)', c.fn, left(c.a, 60); end if;
     execute replace(d, c.a, c.b);
   end loop;
 end $x$;

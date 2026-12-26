@@ -48,7 +48,7 @@ export async function uploadRequestFiles(tenantId: string, threadId: string, fil
   return out
 }
 
-/** Rule 25 (SQL 3473): notes what was opened or downloaded. Never in the way of the screen; not sent while an Admin views as the customer. */
+/** Rule 25 (SQL 3803): notes what was opened or downloaded. Never in the way of the screen; not sent while an Admin views as the customer. */
 export function notePortal(action: 'Signed in' | 'Opened shipment' | 'Opened HBL draft' | 'Downloaded', ref?: string | null) {
   if (!viewingPortal()) void Promise.resolve(supabase.rpc('portal_log', { p_action: action, p_ref: ref ?? null })).catch(() => undefined)
 }

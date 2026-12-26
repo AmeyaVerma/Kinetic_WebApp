@@ -1,4 +1,4 @@
--- After 3471: every line should read ok. Catalog only.
+-- After 3801: every line should read ok. Catalog only.
 select s k, case when to_regprocedure('public.' || s) is null then 'MISSING' when not has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') then 'NOT GRANTED'
                  when has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN TO VISITORS' else 'ok' end v
   from (values ('rks_portal_pdf_wanted(uuid[])'), ('rks_portal_pdf_keep(uuid,text)'), ('_portal_pdf_may_save(text)')) f(s)

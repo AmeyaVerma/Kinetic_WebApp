@@ -1,8 +1,8 @@
--- Undo 3471 (before undoing 3470). The saved PDFs stay in storage; the invoices stop pointing at them.
+-- Undo 3801 (before undoing 3800). The saved PDFs stay in storage; the invoices stop pointing at them.
 do $u$ declare r record; begin
-  for r in select body from public._functions_before where migration = 3471 loop execute r.body; end loop;
+  for r in select body from public._functions_before where migration = 3801 loop execute r.body; end loop;
 end $u$;
-delete from public._functions_before where migration = 3471;
+delete from public._functions_before where migration = 3801;
 drop policy if exists "portal invoice pdf save" on storage.objects;
 select set_config('app.booking_close', '1', false), set_config('app.payment_report', '1', false); -- a closed booking or month does not stop this
 update public.invoices set pdf_path = null where pdf_path like '%/portal-invoices/%';

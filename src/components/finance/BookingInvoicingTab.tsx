@@ -30,7 +30,7 @@ import { useTdsLetter } from '../invoicing/TdsLetterStrip'
  */
 interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; total_inr: number | null; invoice_date: string; due_date: string | null; locked_at: string | null; zoho_invoice_id: string | null; zoho_status: string | null; type: string; tax_treatment: string | null; party_name: string | null }
 interface Rec extends ReceiptLike { invoice_id: string; received_on: string; created_at: string }
-/** Customer portal (SQL 3470): is it on the portal, and what the customer told us they paid. */
+/** Customer portal (SQL 3800): is it on the portal, and what the customer told us they paid. */
 interface OnPortal { id: string; published_to_portal: boolean; reported_at: string | null; reported_paid_on: string | null; reported_amount: number | null; reported_reference: string | null; reported_proof_path: string | null }
 
 /** Paid / Part paid / Overdue / Pending for one issued Tax Invoice (same rule as rks_invoice_report in SQL 1610). */
@@ -105,7 +105,7 @@ export function BookingInvoicingTab(props: Props) {
   }, [id, col, admin, rks])
   useEffect(() => { void load() }, [load])
 
-  // the customer's PDF copy follows the invoice (SQL 3471): saved again when the one on the portal no longer matches
+  // the customer's PDF copy follows the invoice (SQL 3801): saved again when the one on the portal no longer matches
   const mayPublish = access.can('acc.invoice.publish.use')
   const shown = [...portal.values()].filter((x) => x.published_to_portal).map((x) => x.id).sort().join(',')
   useEffect(() => {

@@ -1,4 +1,4 @@
--- SQL 3473, included by rules-db.sql before the undo of 3472. docs/RKS_PORTAL_RULES.md gives the rule numbers.
+-- SQL 3473, included by rules-db.sql before the undo of 3802. docs/RKS_PORTAL_RULES.md gives the rule numbers.
 do $$ begin if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if; end $$;
 create table auth.users (id uuid primary key, email text, encrypted_password text, last_sign_in_at timestamptz);
 alter table public.parties add tenant_id uuid default u(100), add kyc text default 'Full';
@@ -33,8 +33,8 @@ create or replace function public.rks_portal_party() returns uuid language sql s
 create or replace function public.portal_role_can(a text) returns boolean language sql stable security definer as $$ select case when public.portal_kind() is null then true else coalesce(public.portal_role(), 'Admin') = any (case a when 'accounts' then array['Admin', 'Accounts'] when 'admin' then array['Admin'] else array['Admin', 'Operations', 'Accounts'] end) end $$;
 create trigger m1 after insert on public.portal_thread_messages for each row execute function public.tg_portal_doc_ask_answered();
 create trigger m2 after insert on public.portal_thread_messages for each row execute function public.tg_portal_message_to_staff();
-\ir ../../supabase/migrations/3473_portal_rules_staff_side.sql
-\ir ../../supabase/migrations/3473_proof.sql
+\ir ../../supabase/migrations/3803_portal_rules_staff_side.sql
+\ir ../../supabase/migrations/3803_proof.sql
 
 create function public.new_login(n int, party int, r text default 'Operations') returns uuid language plpgsql as $$ declare j jsonb; begin
   j := public.portal_staff_login_precheck(public.u(party), 'p' || n || '@example.com', 'Person ' || n, r);
@@ -111,5 +111,5 @@ select refused('5: nor past the table itself', format('insert into portal_accoun
 do $$ begin perform new_login(56, 210); end $$; insert into portal_login_requests (tenant_id, party_id, requested_by, name, email, portal_role) values (u(100), u(210), u(50), 'Six', 'p57@example.com', 'Viewer');
 select ok('26: all closed in one press', portal_staff_logins_close(u(210)) = 6); select ok('26: none left, and no request either', not exists (select 1 from portal_accounts where party_id = u(210)) and (select status = 'Rejected' from portal_login_requests where id = u(701)));
 select who(50); select ok('6: it stops at once', rks_portal_home() is null and not exists (select 1 from rks_portal_shipments())); select ok('26: the bookings stay', (select count(*) = 1 from ff_shipments where booking_party_id = u(210)));
-select who(1); \ir ../../supabase/migrations/3473_undo.sql
-select ok('3473 undone', to_regclass('public.portal_activity') is null and to_regprocedure('public._portal_me()') is null and not exists (select 1 from _functions_before where migration = 3473)); select who(3);
+select who(1); \ir ../../supabase/migrations/3803_undo.sql
+select ok('3803 undone', to_regclass('public.portal_activity') is null and to_regprocedure('public._portal_me()') is null and not exists (select 1 from _functions_before where migration = 3803)); select who(3);

@@ -42,7 +42,7 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
     const why = window.prompt(`What is wrong with the ${a.doc_type}? ${a.owner_name ?? 'They'} will see this and send it again.`)?.trim()
     if (!why) return
     const { error } = await supabase.rpc('staff_doc_ask_reject', { p_ask: a.id, p_reason: why })
-    if (error) setErr(missingFn(error.message) ? 'Rejecting is not switched on yet (SQL 3473).' : error.message); else void load()
+    if (error) setErr(missingFn(error.message) ? 'Rejecting is not switched on yet (SQL 3803).' : error.message); else void load()
   }
   const shown = (asks ?? []).filter((a) => show === 'all' || a.status === 'Open' || a.status === 'Sent')
   return (

@@ -4,7 +4,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Loading } from '../../components/ui/Loading'
 
-/** Rule 7: every customer portal login in one list, those not used for 90 days first. They stay on; an Admin decides. SQL 3473. */
+/** Rule 7: every customer portal login in one list, those not used for 90 days first. They stay on; an Admin decides. SQL 3803. */
 interface Row { id: string; party_id: string; customer: string; name: string | null; email: string | null; portal_role: string; last_sign_in_at: string | null; unused: boolean }
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Never')
 
@@ -12,7 +12,7 @@ export function PortalLoginsPage() {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [only, setOnly] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { void supabase.rpc('portal_staff_all_logins').then(({ data, error }) => { setRows((data ?? []) as Row[]); if (error) setErr(error.code === 'PGRST202' ? 'Not switched on yet (SQL 3473).' : error.message) }) }, [])
+  useEffect(() => { void supabase.rpc('portal_staff_all_logins').then(({ data, error }) => { setRows((data ?? []) as Row[]); if (error) setErr(error.code === 'PGRST202' ? 'Not switched on yet (SQL 3803).' : error.message) }) }, [])
   if (!rows) return <Loading />
   const unused = rows.filter((r) => r.unused).length
   const shown = only ? rows.filter((r) => r.unused) : rows

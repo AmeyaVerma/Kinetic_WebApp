@@ -52,7 +52,7 @@ export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }
     const [l, o] = await Promise.all([supabase.rpc('portal_staff_logins', { p_party: partyId }), supabase.rpc('portal_staff_overview', { p_party: partyId })])
     const e = l.error ?? o.error
     if (e) {
-      // before SQL 3473 is on a database the card stays away instead of offering buttons that fail
+      // before SQL 3803 is on a database the card stays away instead of offering buttons that fail
       if (e.code === 'PGRST202' || e.code === '42883') setState('missing'); else setErr(e.message)
       setRows([]); return
     }

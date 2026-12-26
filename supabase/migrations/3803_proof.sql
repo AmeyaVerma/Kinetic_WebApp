@@ -1,4 +1,4 @@
--- After 3473: every line should read ok. Catalog only.
+-- After 3803: every line should read ok. Catalog only.
 select s k, case when to_regprocedure('public.' || s) is null then 'MISSING' when not has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') then 'NOT GRANTED'
                  when has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN TO VISITORS' else 'ok' end v
   from (values ('portal_must_change_password()'), ('portal_view_as_start(uuid)'), ('portal_staff_overview(uuid)'), ('portal_login_limit_raise(uuid)'), ('portal_staff_login_reset_check(uuid)'), ('portal_staff_logins_close(uuid)'),

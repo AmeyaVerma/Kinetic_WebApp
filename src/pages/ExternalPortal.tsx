@@ -58,10 +58,10 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   // P9: a Kinetic portal account gets the Kinetic portal (SQL 1010). Before 1010 is applied, or for RKS and Fedrex
   // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
   const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
-  const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3473)
+  const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3803)
   const [failed, setFailed] = useState(false)
   const ask = () => void supabase.rpc('portal_must_change_password').then(({ data, error }) => {
-    if (error && error.code !== 'PGRST202' && error.code !== '42883') return setFailed(true) // not "no": the wrong page would open. A database without 3473 has no such call.
+    if (error && error.code !== 'PGRST202' && error.code !== '42883') return setFailed(true) // not "no": the wrong page would open. A database without 3803 has no such call.
     setFailed(false); setFirst(data === true)
   })
   useEffect(ask, [])
