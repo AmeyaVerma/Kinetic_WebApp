@@ -1,6 +1,6 @@
 import { withWish } from '../../lib/season'
 import { arrivalWords } from '../../components/ops/format'
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { InHero } from '../../components/ui/heroSlot'
 import { OpsPage, Stat } from '../../components/ops/ui'
@@ -14,7 +14,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
-import { useConfig, useRows, fmtDate, fmtDT, inr, daysBetween, todayIso } from '../../lib/cfs/core'
+import { useConfig, usePartners, useRows, fmtDT, inr, daysBetween, } from '../../lib/cfs/core'
 import { Card, Chip, ErrorLine, Note, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { FxMeters, FxPanel, FxSplit, FxTodo, FxWeek, type Meter, type SplitPart, type TodoItem, type WeekDay, type WeekItem } from '../../components/cfs/FxCards'
 import { NotInZohoCard } from '../../components/cfs/NotInZoho'
@@ -53,36 +53,11 @@ function BillsAndMastersToDecide() {
   return (
     <div className="mb-5 grid gap-4 lg:grid-cols-2">
       {bills.rows.length > 0 && can('cfs.bills.view') && <Card title="Purchase bills to approve" right={`${bills.rows.length}`} pad={false}>
-        <Table head={['Bill', 'Vendor', 'Total', 'By']}>{bills.rows.map((b) => <Tr key={b.id} onClick={() => nav('/cfs/bills')}><Td bold>{b.bill_no}</Td><Td>{b.vendor_name}</Td><Td right>{inr(b.total)}</Td><Td>{b.created_by_name}</Td></Tr>)}</Table></Card>}
+        <Table head={['Bill', 'Vendor', 'Total', 'By']}>{bills.rows.map((b) => <Tr key={b.id} onClick={() => nav(`/cfs/bills?bill=${b.id}`)}><Td bold>{b.bill_no}</Td><Td>{b.vendor_name}</Td><Td right>{inr(b.total)}</Td><Td>{b.created_by_name}</Td></Tr>)}</Table></Card>}
       {rev.length > 0 && <Card title="New master entries to look at">
         <ul className="space-y-1 text-[13.5px]">{rev.map((x) => <li key={x.t}><button type="button" className="font-medium text-accent hover:underline" onClick={() => nav(`/cfs/masters?tab=${tabOf[x.t][0]}`)}>{x.r.rows.length} new {tabOf[x.t][1]}</button></li>)}</ul>
         <p className="mt-2 text-[12.5px] text-mut">Added by staff and usable already. Approve or decline them in Masters.</p></Card>}
     </div>
-  )
-}
-
-interface Txn { id: string; txn_date: string; narration: string | null; ref: string | null; debit: number; credit: number; balance: number | null; match_status: string; suggested_invoice_id: string | null; fed_at: string }
-export function CfsBankPage() {
-  const tx = useRows<Txn>('cfs_bank_txns', { order: 'txn_date', limit: 2000 }); const cfg = useConfig(); const can = useCan(); const me = useAuthStore((s) => s.profile?.name ?? null)
-  const [err, setErr] = useState<string | null>(null)
-  const last = tx.rows.reduce((m, t) => (t.fed_at > m ? t.fed_at : m), '')
-  const late = last ? (daysBetween(last, todayIso()) ?? 0) >= 2 : true
-  const pv = useRows<{ key: string; value: string | null }>('cfs_private'); const acNo = pv.rows.find((x) => x.key === 'bank_account')?.value ?? ''
-  const acct = acNo ? '•••• ' + acNo.slice(-4) : 'not set'
-  const act = async (t: Txn, s: 'approved' | 'rejected') => {
-    const { error } = await supabase.from('cfs_bank_txns').update({ match_status: s, matched_by_name: me }).eq('id', t.id)
-    if (error) setErr(error.message); else tx.reload()
-  }
-  return (
-    <>
-      <PageHeader title="Bank (view only)" subtitle={`${cfg.map.bank_name || 'Bank'} · account ${acct} · IFSC ${cfg.map.bank_ifsc || 'not set'}. Nothing here moves money.`} />
-      <ErrorLine msg={err ?? tx.error} />
-      <Note tone={late ? 'amber' : 'green'}>{last ? `Last bank feed ${fmtDT(last)}.` : 'No bank feed received yet: the Zoho feed is not connected.'}{late && last ? ' The feed is late.' : ''}</Note>
-      <Table head={['Date', 'Narration', 'Ref', 'Debit', 'Credit', 'Match', '']} loading={tx.loading} empty="No transactions.">
-        {tx.rows.map((t) => <Tr key={t.id}><Td>{fmtDate(t.txn_date)}</Td><Td>{t.narration}</Td><Td>{t.ref}</Td><Td right>{t.debit ? inr(t.debit) : ''}</Td><Td right>{t.credit ? inr(t.credit) : ''}</Td><Td><Chip tone={t.match_status === 'approved' ? 'green' : t.match_status === 'suggested' ? 'amber' : 'gray'}>{t.match_status}</Chip></Td>
-          <Td>{t.match_status === 'suggested' && can('cfs.bank.use') && <div className="flex gap-1"><Button size="sm" onClick={() => act(t, 'approved')}>Approve</Button><Button size="sm" variant="secondary" onClick={() => act(t, 'rejected')}>Reject</Button></div>}</Td></Tr>)}
-      </Table>
-    </>
   )
 }
 
@@ -185,25 +160,17 @@ export function CfsHome() {
   )
 }
 
-export function CfsZohoPanel() {
-  const cfg = useConfig(); const log = useRows<{ id: string; created_at: string; kind: string | null; status: string | null; message: string | null }>('cfs_sync_log', { order: 'created_at', limit: 20 })
-  return (
-    <div className="space-y-4">
-      <Note tone="amber">Not connected. {cfg.map.zoho_plan || 'Zoho Books Premium'}. Fedrex does not call Zoho and no secret is stored in the app. The connection is set up on the server later by Ameya.</Note>
-      <Card title="Switches"><ul className="space-y-1 text-[13.5px]"><li>Push invoices and bills to Zoho: <Chip>off</Chip></li><li>Match the bank feed: <Chip>off</Chip></li><li>Refresh masters from Zoho: <Chip>off</Chip> (masters were loaded once from the exports)</li><li>Switch: {cfg.map.zoho_switch || 'off'}</li></ul></Card>
-      <Card title="Sync log" pad={false}><Table head={['When', 'Kind', 'Status', 'Message']} empty="No sync yet.">{log.rows.map((l) => <Tr key={l.id}><Td>{fmtDT(l.created_at)}</Td><Td>{l.kind}</Td><Td>{l.status}</Td><Td>{l.message}</Td></Tr>)}</Table></Card>
-    </div>
-  )
-}
-
 export function CfsReadinessPanel() {
   const y = useYard(); const cfg = useConfig(); const pv = useRows<{ key: string; value: string | null }>('cfs_private'); const inv = useRows<{ id: string }>('cfs_invoices', { select: 'id', limit: 5 })
+  const partners = usePartners(); const [zoho, setZoho] = useState(false); useEffect(() => { void supabase.rpc('cfs_bank_feed_info').then(({ data }) => setZoho(!!(data as { connected?: boolean } | null)?.connected)) }, [])
   const people = useRows<{ id: string; name: string; email: string | null; is_admin: boolean; note: string | null }>('cfs_people_to_invite', { order: 'name', asc: true })
   const items: [string, boolean, string][] = [
     ['Company numbers typed (GSTIN, PAN, TAN, Udyam)', !!(cfg.map.gstin && cfg.map.pan && cfg.map.tan && cfg.map.udyam_no), 'Settings, Company'],
     ['Bank account number and IFSC typed', !!(pv.rows.find((x) => x.key === 'bank_account')?.value && cfg.map.bank_ifsc), 'Settings, Company'],
-    ['Mail sending off until go-live', cfg.map.mail_sending !== 'on', 'Turn on only when Ameya says'],
-    ['Zoho connection', cfg.map.zoho_switch === 'on', 'Not connected; built and waiting'],
+    ['Number series fit GST (16 characters at most)', ['inv', 'cn', 'dn'].every((k) => ['mswc', 'drt'].every((c) => (cfg.map[`${k}_pattern_${c}`] ?? '').length <= 16)), 'Settings, Company: tax invoice, credit note and debit note numbers'],
+    ['Mail account connected and sending on', cfg.map.mail_sending === 'on', 'Ameya connects it on the server; test it with the test address first'],
+    ['Zoho connected (brings the bank lines)', zoho, 'An Admin connects it in Settings, Zoho'],
+    ['DRT and MSWC have their EDI / IGM code', partners.rows.length > 0 && partners.rows.filter((p) => p.active).every((p) => p.edi_code), 'Settings, CFS partners: it marks your BLs in a Customs file'],
     ['Test job orders removed before go-live', y.list.length === 0, `${y.list.length} job order(s) now; remove test data, then load real ones`],
     ['Test invoices removed', inv.rows.length === 0, 'Invoices are never deleted: start the real series clean'],
   ]

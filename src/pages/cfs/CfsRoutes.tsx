@@ -12,13 +12,14 @@ const Pipeline = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsPip
 const Port = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsPortPage })))
 const InCfs = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsInCfsPage })))
 const Customs = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsCustomsPage })))
-const Out = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsOutPage })))
+const Out = lazy(() => import('./CfsOut').then((m) => ({ default: m.CfsOutPage })))
+const Empty = lazy(() => import('./CfsOut').then((m) => ({ default: m.CfsEmptyPage })))
 const Reports = lazy(() => import('./CfsReportsPage').then((m) => ({ default: m.CfsReportsPage })))
 const Invoices = lazy(() => import('./CfsBilling').then((m) => ({ default: m.CfsInvoicesPage })))
 const Invoice = lazy(() => import('./CfsBilling').then((m) => ({ default: m.CfsInvoicePage })))
 const Bills = lazy(() => import('./CfsBilling').then((m) => ({ default: m.CfsBillsPage })))
 const Approvals = lazy(() => import('./CfsF9').then((m) => ({ default: m.CfsApprovalsPage })))
-const Bank = lazy(() => import('./CfsF9').then((m) => ({ default: m.CfsBankPage })))
+const Bank = lazy(() => import('./CfsBank').then((m) => ({ default: m.CfsBankPage })))
 const MastersPage = lazy(() => import('./CfsMastersPage').then((m) => ({ default: m.CfsMastersPage })))
 const Dsr = lazy(() => import('./CfsDsrPage').then((m) => ({ default: m.CfsDsrPage })))
 const Vessels = lazy(() => import('./CfsVesselsPage').then((m) => ({ default: m.CfsVesselsPage })))
@@ -50,6 +51,7 @@ export function CfsRoutes() {
       <Route path="in-cfs" element={<Need any={['cfs.incfs.view']}><InCfs /></Need>} />
       <Route path="customs" element={<Need any={['cfs.customs.view']}><Customs /></Need>} />
       <Route path="out" element={<Need any={['cfs.out.view']}><Out /></Need>} />
+      <Route path="empty" element={<Need any={['cfs.out.view']}><Empty /></Need>} />
       <Route path="reports" element={<Need any={['cfs.reports.view', 'cfs.unbilled.view']}><Reports /></Need>} />
       <Route path="invoices" element={<Need any={['cfs.invoices.view', 'cfs.notes.view']}><Invoices /></Need>} />
       <Route path="invoices/:id" element={<Need any={['cfs.invoices.view']}><Invoice /></Need>} />

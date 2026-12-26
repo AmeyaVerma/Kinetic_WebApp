@@ -1,10 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Plus, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { toast } from '../ui/Toast'
+import { gstinOffline } from '../../lib/gstinAutofill'
 import { useCfsTenant, useRows } from '../../lib/cfs/core'
 import { ErrorLine, Input, Lab } from './ui'
 
@@ -189,6 +190,12 @@ export function Pick({ value, opts, onChange, none, placeholder, disabled, class
   )
 }
 
+/** One of the short lists of Masters > Lists as picker rows that hold the name. */
+export function useLookupOpts(kind: string) {
+  const r = useRows<{ id: string; kind: string; name: string; active: boolean }>('cfs_lookups', { build: (q) => q.eq('kind', kind).eq('active', true), order: 'sort', asc: true, deps: [kind], limit: 1000 })
+  return { ...r, opts: r.rows.map((x): Opt => ({ id: x.name, name: x.name })) }
+}
+
 export function usePartyOpts(kind: 'cha' | 'shipper' | 'consignee') {
   const r = useRows<{ id: string; name: string; address: string | null; kind: string; active: boolean }>('cfs_parties', { order: 'name', asc: true, limit: 3000 })
   return { ...r, opts: r.rows.filter((x) => x.kind === kind && x.active).map((x): Opt => ({ id: x.id, name: x.name, sub: x.address })) }
@@ -229,7 +236,7 @@ export function AddNameModal({ table, label, initial = '', onClose, onDone }: { 
   )
 }
 
-export interface Voyage { id: string; vessel_id: string; voyage: string; eta: string | null; etb?: string | null; igm_no: string | null; igm_date: string | null }
+export interface Voyage { id: string; vessel_id: string; voyage: string; eta: string | null; etb?: string | null; terminal?: string | null; igm_no: string | null; igm_date: string | null }
 /** Change 5 (21 Dec): vessel and voyage read as one ("EVER LADEN 077W"); a voyage saved as "-" had none typed. */
 export const vvLabel = (vessel: string | null | undefined, voyage: string | null | undefined) => [vessel ?? '', voyage && voyage !== '-' ? voyage : ''].filter(Boolean).join(' ')
 
@@ -238,7 +245,7 @@ export function AddVesselVoyageModal({ initial = '', onClose, onDone }: { initia
   const tenant = useCfsTenant()
   const vessels = useRows<{ id: string; name: string; active: boolean }>('cfs_vessels', { order: 'name', asc: true, limit: 3000 })
   const guess = initial.trim().match(/^(.*\S)\s+(\S*\d\S*)$/)
-  const [f, setF] = useState({ vessel: guess ? guess[1] : initial.trim(), voyage: guess ? guess[2] : '', eta: '', etb: '', igm_no: '', igm_date: '' })
+  const [f, setF] = useState({ vessel: guess ? guess[1] : initial.trim(), voyage: guess ? guess[2] : '', eta: '', etb: '', terminal: '', igm_no: '', igm_date: '' })
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const save = async () => {
@@ -253,13 +260,13 @@ export function AddVesselVoyageModal({ initial = '', onClose, onDone }: { initia
       if (a.error) { setErr(noRight(a.error.message)); setBusy(false); return }
       vid = a.data.id as string
     }
-    const { data, error } = await supabase.from('cfs_voyages').insert({ tenant_id: tenant, vessel_id: vid, voyage: f.voyage.trim().toUpperCase(), eta: f.eta || null, etb: f.etb || null, igm_no: f.igm_no.trim() || null, igm_date: f.igm_date || null }).select('*').single()
+    const { data, error } = await supabase.from('cfs_voyages').insert({ tenant_id: tenant, vessel_id: vid, voyage: f.voyage.trim().toUpperCase(), eta: f.eta || null, etb: f.etb || null, terminal: f.terminal || null, igm_no: f.igm_no.trim() || null, igm_date: f.igm_date || null }).select('*').single()
     setBusy(false)
     if (error) { setErr(error.message.includes('duplicate') ? 'That vessel and voyage is already in the master. Pick it from the list.' : noRight(error.message)); return }
     toast('Vessel and voyage added to the master'); onDone(data as Voyage, vn)
   }
   return (
-    <Modal open onClose={onClose} title="Add vessel and voyage" subtitle="Saved to the vessel master. Its ETA, ETB and IGM show on every job order that uses it." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
+    <Modal open onClose={onClose} title="Add vessel and voyage" subtitle="Saved to the vessel master. Its ETA, ETB, terminal and IGM show on every job order that uses it." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Lab label="Vessel" wide>{f.vessel && !vessels.rows.some((v) => v.name.trim().toUpperCase() === f.vessel.trim().toUpperCase())
@@ -269,11 +276,18 @@ export function AddVesselVoyageModal({ initial = '', onClose, onDone }: { initia
         <Lab label="Voyage"><Input value={f.voyage} onChange={(e) => setF({ ...f, voyage: e.target.value })} /></Lab>
         <Lab label="ETA"><Input type="date" value={f.eta} onChange={(e) => setF({ ...f, eta: e.target.value })} /></Lab>
         <Lab label="ETB"><Input type="date" value={f.etb} onChange={(e) => setF({ ...f, etb: e.target.value })} /></Lab>
+        <TerminalPick value={f.terminal} onChange={(v) => setF((p) => ({ ...p, terminal: v }))} />
         <Lab label="IGM number"><Input value={f.igm_no} onChange={(e) => setF({ ...f, igm_no: e.target.value })} /></Lab>
         <Lab label="IGM date"><Input type="date" value={f.igm_date} onChange={(e) => setF({ ...f, igm_date: e.target.value })} /></Lab>
       </div>
     </Modal>
   )
+}
+/** The Nhava Sheva terminal of a vessel and voyage (Sandesh, Dec 2026): kept once on the voyage, shown on every job order on it. */
+export function TerminalPick({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (v: string) => void }) {
+  const ports = useLookupOpts('port'); const [add, setAdd] = useState<string | null>(null)
+  return <Lab label="Terminal, Nhava Sheva"><Pick noun="terminal" none="Not known yet" disabled={disabled} value={value} onChange={onChange} opts={[...ports.opts, ...(value && !ports.opts.some((o) => o.id === value) ? [{ id: value, name: value }] : [])]} onAdd={(t) => setAdd(t)} />
+    {add !== null && <AddLookupModal kind="port" initial={add} onClose={() => setAdd(null)} onDone={(n) => { onChange(n); ports.reload(); setAdd(null) }} />}</Lab>
 }
 export function AddVoyageModal({ vesselId, vesselName, initial = '', onClose, onDone }: { vesselId: string; vesselName: string; initial?: string; onClose: () => void; onDone: (v: Voyage) => void }) {
   const tenant = useCfsTenant()
@@ -299,30 +313,17 @@ const noRight = (m: string) => (/row-level security|permission denied/i.test(m) 
  * Add a customer (cfs_customers) or a vendor (cfs_vendors) from a picker. These masters come from Zoho; one added here is marked
  * "Added in ERP" (its Zoho ID starts ERP-) so it can be matched to the Zoho entry once Fedrex's Zoho is connected.
  */
-export function AddZohoPartyModal({ table, initial = '', onClose, onDone }: { table: 'cfs_customers' | 'cfs_vendors'; initial?: string; onClose: () => void; onDone: (id: string, name: string) => void }) {
-  const tenant = useCfsTenant()
-  const label = table === 'cfs_customers' ? 'customer' : 'vendor'
-  const [f, setF] = useState({ name: initial, gstin: '', city: '', state: '' })
-  const [err, setErr] = useState<string | null>(null)
-  const save = async () => {
-    if (!f.name.trim()) { setErr('Type the name.'); return }
-    const gstin = f.gstin.trim().toUpperCase()
-    if (gstin && !/^[0-9]{2}[A-Z0-9]{13}$/.test(gstin)) { setErr('A GSTIN is 15 letters and numbers, starting with the 2-digit state code.'); return }
-    const { data, error } = await supabase.from(table).insert({ tenant_id: tenant, zoho_id: `ERP-${Date.now().toString(36).toUpperCase()}`, name: f.name.trim(), gstin: gstin || null, city: f.city.trim() || null, state: f.state.trim() || null }).select('id, name').single()
-    if (error) { setErr(noRight(error.message)); return }
-    toast(`${label[0].toUpperCase()}${label.slice(1)} added`); onDone(data.id as string, data.name as string)
-  }
-  return (
-    <Modal open onClose={onClose} title={`Add ${label}`} subtitle={`Saved to the Fedrex ${label} master as "Added in ERP", to be matched with Zoho once Fedrex's Zoho is connected.`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></div>}>
-      <ErrorLine msg={err} />
-      <div className="grid gap-4 sm:grid-cols-2"><Lab label="Name" wide><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab><Lab label="GSTIN (optional)"><Input value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} /></Lab><Lab label="City"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Lab><Lab label="State" wide><Input value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })} /></Lab></div>
-    </Modal>
-  )
+const PartyForm = lazy(() => import('../../pages/cfs/CfsMasterEdit').then((m) => ({ default: m.MasterEditModal })))
+/** The master's own form (RKS way: the same form wherever a party is added), with the check for one that is already there. */
+export function AddZohoPartyModal({ table, initial = '', gstin = '', onClose, onDone }: { table: 'cfs_customers' | 'cfs_vendors'; initial?: string; /** read from a paper */ gstin?: string; onClose: () => void; onDone: (id: string, name: string) => void }) {
+  const r = useRows<Record<string, string | number | boolean | null>>(table, { select: 'id, name, gstin', limit: 5000 })
+  const from = gstin ? gstinOffline(gstin) : null
+  return <Suspense fallback={null}><PartyForm table={table} row={{ name: initial, ...(gstin ? { gstin, pan: from?.pan ?? null, state: from?.state ?? null } : {}) }} canEdit all={r.rows} onClose={onClose} onDone={(id, name) => { if (id) onDone(id, name ?? initial); else onClose() }} /></Suspense>
 }
 
-const LOOKUP_NOUN: Record<string, string> = { size: 'container size', cargo: 'cargo type', ctype: 'container type', delivery: 'delivery type', line: 'shipping line', cha: 'CHA' }
+const LOOKUP_NOUN: Record<string, string> = { size: 'container size', cargo: 'cargo type', ctype: 'container type', delivery: 'delivery type', line: 'shipping line', cha: 'CHA', depot: 'empty depot', port: 'port or terminal' }
 /** Add to one of the short lists in Masters > Lists (container sizes, cargo types ...). */
-export function AddLookupModal({ kind, initial = '', onClose, onDone }: { kind: 'size' | 'cargo' | 'ctype' | 'delivery'; initial?: string; onClose: () => void; onDone: (name: string) => void }) {
+export function AddLookupModal({ kind, initial = '', onClose, onDone }: { kind: 'size' | 'cargo' | 'ctype' | 'delivery' | 'depot' | 'port'; initial?: string; onClose: () => void; onDone: (name: string) => void }) {
   const tenant = useCfsTenant()
   const [name, setName] = useState(initial)
   const [err, setErr] = useState<string | null>(null)

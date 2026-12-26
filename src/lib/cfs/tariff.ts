@@ -1,6 +1,6 @@
 /**
- * Changes 7-9 (Siddharth 21 Dec): every customer has its own tariff (per CFS, with versions). Invoices take their rates from the billing
- * party's tariff: a charge picked on an invoice comes with its tariff rate (still editable), and "Add tariff" puts the tariff's charges on at once.
+ * Changes 7-9 (Siddharth 21 Dec): every customer has its own tariff (per CFS, with versions). Invoices take their rates from the tariff
+ * of the CUSTOMER on the job order, never the billing party's (Sandesh, 27 Dec): a charge picked on an invoice comes with its tariff rate (still editable), and "Add tariff" puts the tariff's charges on at once.
  */
 export interface TTariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; version: number; start_date: string; status: string; storage_rate: number | null; free_days: number | null; source?: string | null }
 /** The mark on a tariff whose saving stopped half way. Tariffs are never deleted (a database rule), so it stays in the table; no list shows it and no invoice reads it. */
@@ -11,11 +11,18 @@ export interface TTAddon { tariff_id: string; code: string; label: string; size:
 
 const sz = (s: string | null | undefined) => { const n = (s ?? '').match(/^\d+/)?.[0]; return n === '45' ? '40' : n ?? '' }
 
-/** The billing party's tariff for this CFS on the invoice date: the newest version that has started; else the active one. */
+/** One customer's tariff for this CFS on the invoice date: the newest version that has started; else the active one. */
 export function customerTariff(all: TTariff[], customerId: string | null | undefined, partner: string, date: string, customerName?: string | null): TTariff | null {
   const mine = all.filter((t) => isSaved(t) && t.partner_code === partner && ((customerId && t.customer_id === customerId) || (!t.customer_id && customerName && t.customer_name === customerName)))
   const started = mine.filter((t) => t.start_date <= date).sort((a, b) => b.start_date.localeCompare(a.start_date) || b.version - a.version)
   return started[0] ?? mine.find((t) => t.status === 'active') ?? null
+}
+
+/** The tariff an invoice reads: that of the customer on the job order. The tariff saved on the job order counts only while it is that customer's. Null: no rates, whoever is billed. */
+export function jobTariff(all: TTariff[], jo: { customer_id: string | null; customer_name: string | null; tariff_id?: string | null } | null | undefined, partner: string, date: string): TTariff | null {
+  if (!jo || (!jo.customer_id && !jo.customer_name)) return null
+  const kept = all.find((t) => t.id === jo.tariff_id && isSaved(t) && t.partner_code === partner && (jo.customer_id && t.customer_id ? t.customer_id === jo.customer_id : t.customer_name.trim().toLowerCase() === (jo.customer_name ?? '').trim().toLowerCase()))
+  return customerTariff(all, jo.customer_id, partner, date, jo.customer_name) ?? kept ?? null
 }
 
 /** Rate of one charge on a tariff. Handling follows the delivery type and container size; other charges come from the tariff's add-ons. Null when the tariff has no price. */

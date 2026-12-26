@@ -8,9 +8,8 @@ import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useRows, fmtDate } from '../../lib/cfs/core'
-import { AddVesselVoyageModal, vvLabel, type Voyage } from '../../components/cfs/Pickers'
+import { AddVesselVoyageModal, TerminalPick, vvLabel, type Voyage } from '../../components/cfs/Pickers'
 import { Chip, ErrorLine, Input, Lab, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
-import { missingTable } from './jo/data'
 import { useBackState } from '../../lib/backState'
 
 interface Vessel { id: string; name: string; active: boolean }
@@ -47,16 +46,16 @@ export function CfsVesselsPage() {
 
   return (
     <>
-      <PageHeader title="Vessels and voyages" subtitle="One entry per vessel and voyage. Its ETA, ETB and IGM show on every job order on it; a change saved on a job order comes back here."
+      <PageHeader title="Vessels and voyages" subtitle="One entry per vessel and voyage. Its ETA, ETB, terminal and IGM show on every job order on it; a change saved on a job order comes back here."
         actions={canEdit ? <Button size="sm" onClick={() => setAddVV(true)}>+ Add vessel and voyage</Button> : undefined} />
       <ErrorLine msg={vessels.error ?? voyages.error} />
       <div className="mb-3 flex flex-wrap gap-3"><Input className="max-w-[280px]" placeholder="Vessel, voyage or IGM" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <Pills value={f} onChange={setF} items={[{ key: 'live', label: 'Live and coming', n: voyages.rows.filter((v) => byVoy.has(v.id) || (v.eta ?? '') >= y.today).length }, { key: 'all', label: 'All', n: voyages.rows.length }]} />
-      <Table head={['Vessel and voyage', 'ETA', 'ETB', 'IGM', 'IGM date', 'Open job orders', 'Boxes', '']} loading={voyages.loading} empty="No voyage yet. Voyages are added here or from a job order.">
+      <Table head={['Vessel and voyage', 'ETA', 'ETB', 'Terminal', 'IGM', 'IGM date', 'Open job orders', 'Boxes', '']} loading={voyages.loading} empty="No voyage yet. Voyages are added here or from a job order.">
         {list.map((v) => {
           const u = byVoy.get(v.id)
           return (
-            <Tr key={v.id}><Td bold>{vvLabel(vName.get(v.vessel_id), v.voyage)}</Td><Td bold>{fmtDate(v.eta)}</Td><Td>{fmtDate(v.etb)}</Td><Td>{v.igm_no}</Td><Td>{fmtDate(v.igm_date)}</Td>
+            <Tr key={v.id}><Td bold>{vvLabel(vName.get(v.vessel_id), v.voyage)}</Td><Td bold>{fmtDate(v.eta)}</Td><Td>{fmtDate(v.etb)}</Td><Td>{v.terminal}</Td><Td>{v.igm_no}</Td><Td>{fmtDate(v.igm_date)}</Td>
               <Td right>{u?.jos.size ?? 0}</Td><Td>{u ? <span className="inline-flex gap-2">{u.boxes}{u.atPort > 0 && <Chip tone="gray">{u.atPort} arrived</Chip>}</span> : 0}</Td>
               <Td>{canEdit && <button type="button" className="text-[12.5px] font-medium text-acc hover:underline" onClick={() => setEdit(v)}>Change dates</button>}</Td></Tr>
           )
@@ -70,26 +69,23 @@ export function CfsVesselsPage() {
 
 /** Review, then apply: the voyage changes; open job orders on it take the new ETA and IGM; boxes already at the port keep their dates; every job order gets a History line. */
 function SyncModal({ v, vessel, tenant, me, rows, onClose, onDone }: { v: Voyage; vessel: string; tenant: string; me: string | null; rows: ReturnType<typeof useYard>['rows']; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ eta: v.eta ?? '', etb: v.etb ?? '', igm_no: v.igm_no ?? '', igm_date: v.igm_date ?? '' })
+  const [f, setF] = useState({ eta: v.eta ?? '', etb: v.etb ?? '', terminal: v.terminal ?? '', igm_no: v.igm_no ?? '', igm_date: v.igm_date ?? '' })
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const jos = [...new Map(rows.map((r) => [r.jo.id, r.jo])).values()]
   const moves = jos.filter((j) => !rows.some((r) => r.jo.id === j.id && (r.c.port_in_date || r.c.cfs_in_date)))
   const kept = jos.filter((j) => !moves.includes(j))
-  const changed = f.eta !== (v.eta ?? '') || f.etb !== (v.etb ?? '') || f.igm_no !== (v.igm_no ?? '') || f.igm_date !== (v.igm_date ?? '')
+  const changed = f.eta !== (v.eta ?? '') || f.etb !== (v.etb ?? '') || f.terminal !== (v.terminal ?? '') || f.igm_no !== (v.igm_no ?? '') || f.igm_date !== (v.igm_date ?? '')
   const apply = async () => {
     setBusy(true); setErr(null)
     const patch = { eta: f.eta || null, etb: f.etb || null, igm_no: f.igm_no.trim() || null, igm_date: f.igm_date || null }
-    const a = await supabase.from('cfs_voyages').update(patch).eq('id', v.id)
+    const a = await supabase.from('cfs_voyages').update({ ...patch, terminal: f.terminal || null }).eq('id', v.id)
     if (a.error) { setErr(a.error.message); setBusy(false); return }
     for (const j of moves) {
-      const b = await supabase.from('cfs_job_orders').update(patch).eq('id', j.id)
+      const b = await supabase.from('cfs_job_orders').update({ ...patch, ...(f.terminal ? { port_of_discharge: f.terminal } : {}) }).eq('id', j.id)
       if (b.error) { setErr(`${j.jo_no}: ${b.error.message}`); setBusy(false); return }
       await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: j.id, kind: 'voyage_sync', from_value: `ETA ${fmtDate(j.eta)}`, to_value: `ETA ${fmtDate(patch.eta)}`, detail: `${vessel} ${v.voyage} changed on Vessels and voyages`, by_name: me })
     }
-    // transhipment legs on this voyage follow too (skipped until the Fedrex database update is applied)
-    const l = await supabase.from('cfs_jo_legs').update({ eta: patch.eta }).eq('voyage_id', v.id)
-    if (l.error && !missingTable(l.error)) { setErr(l.error.message); setBusy(false); return }
     setBusy(false); toast(`Voyage saved; ${moves.length} job order(s) moved`); onDone()
   }
   return (
@@ -99,6 +95,7 @@ function SyncModal({ v, vessel, tenant, me, rows, onClose, onDone }: { v: Voyage
       <div className="grid gap-4 sm:grid-cols-4">
         <Lab label="ETA"><Input type="date" value={f.eta} onChange={(e) => setF({ ...f, eta: e.target.value })} /></Lab>
         <Lab label="ETB"><Input type="date" value={f.etb} onChange={(e) => setF({ ...f, etb: e.target.value })} /></Lab>
+        <TerminalPick value={f.terminal} onChange={(v) => setF((p) => ({ ...p, terminal: v }))} />
         <Lab label="IGM number"><Input value={f.igm_no} onChange={(e) => setF({ ...f, igm_no: e.target.value })} /></Lab>
         <Lab label="IGM date"><Input type="date" value={f.igm_date} onChange={(e) => setF({ ...f, igm_date: e.target.value })} /></Lab>
       </div>

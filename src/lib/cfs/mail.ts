@@ -27,4 +27,7 @@ export function buildMail(kind: MailKind, jo: Pick<JobOrder, 'bl_no' | 'edi_ref'
 
 /** Attachments each mail must carry: Enbloc = the EDI.IGM file; BL = the job order PDF and the BL copy (spec 9.2 and 8.10). */
 export const REQUIRED_FILES: Record<MailKind, string[]> = { enbloc: ['EDI'], bl: ['Job order PDF', 'BL'] }
-export const FILE_KINDS = ['EDI', 'Job order PDF', 'BL', 'Invoice', 'Packing list', 'Bill of Entry', 'Delivery order', 'NOC copy', 'Other']
+export const FILE_KINDS = ['EDI', 'Job order PDF', 'BL', 'Invoice', 'Packing list', 'Bill of Entry', 'Duty paid', 'Delivery order', 'Out of charge', 'NOC copy', 'Other']
+/** the kind is also the person's own name for a paper, so "Credit note" must not count as an EDI, nor "Blank form" as a BL */
+export const isBlFile = (kind: string) => /^[hm]?bl( copy)?$/i.test(kind.trim())
+export const isEdiFile = (kind: string) => /^edi([ .]igm)?( file)?$/i.test(kind.trim())

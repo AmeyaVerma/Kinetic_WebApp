@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -7,22 +7,25 @@ import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
-import { useCfsTenant, usePartners, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/core'
+import { useCfsTenant, useConfig, usePartners, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { containerServices, groupServices, storageDays, inWords, MANDATORY_CODES, type ChargeDef, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
 import { Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
 import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pickers'
 import type { InvContV, InvFull, InvLineV } from './CfsInvoicePrint'
 import { FxPdfButtons, FxPdfPreview, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexInvoiceDoc, fxLines, fxSummary } from '../../lib/cfs/fedrexDoc'
-import { PayModal } from './jo/Tabs'
+import { FxPaidSidebar, PAID_GREEN } from '../../components/cfs/FxPaidSidebar'
+import { useCredits } from '../../lib/cfs/useCredits'
+import { SMALL, toReceive } from '../../lib/cfs/money'
+import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
-import { customerTariff, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
+import { jobTariff, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
 import { Modal } from '../../components/ui/Modal'
 import { Chip } from '../../components/cfs/ui'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 
-const tail = (no: string) => { const m = no.match(/(\d+)\D*$/); return m ? Number(m[1]) : null }
 interface DLine { description: string; charge_code: string; qty: string; rate: string; note: string; mandatory: boolean; container_id: string | null }
+interface Branch { id: string; name: string; gstin: string | null; address: string | null; city: string | null; state: string | null }
 interface Cust { id: string; name: string; gstin: string | null; address: string | null; pan: string | null; state: string | null }
 const Row = ({ l, v, bold }: { l: string; v: number; bold?: boolean }) => <div className={`flex justify-between ${bold ? 'border-t border-line pt-1 font-semibold' : ''}`}><span>{l}</span><span>{inr(v)}</span></div>
 
@@ -31,14 +34,15 @@ export function CfsInvoicePage() {
   const { id } = useParams(); const isNew = !id || id === 'new'
   const nav = useNavigate(); const can = useCan(); const tenant = useCfsTenant(); const me = useAuthStore((s) => s.profile?.name ?? null)
   const partners = usePartners(); const y = useYard()
-  const invs = useRows<{ id: string; partner_code: string; invoice_no: string; created_at: string }>('cfs_invoices', { select: 'id, partner_code, invoice_no, created_at', limit: 5000 })
+  const invs = useRows<{ id: string; partner_code: string; invoice_no: string; proforma_no: string | null; status: string; deleted_at: string | null }>('cfs_invoices', { select: 'id, partner_code, invoice_no, proforma_no, status, deleted_at', limit: 20000 })
+  const cfg = useConfig(); const { credits } = useCredits()
   const tariffs = useRows<TTariff>('cfs_tariffs', { select: 'id, customer_id, customer_name, partner_code, version, start_date, status, storage_rate, free_days, source', limit: 3000 })
   const tLines = useRows<TLineD>('cfs_tariff_lines', { limit: 5000 }); const tAdd = useRows<TAddonD>('cfs_tariff_addons', { limit: 5000 })
   const defs = useRows<ChargeDef>('cfs_charges', { order: 'sort', asc: true })
   const customers = useRows<Cust>('cfs_customers', { select: 'id, name, gstin, address, pan, state', order: 'name', asc: true, limit: 3000 })
   const [inv, setInv] = useState<InvFull | null>(null); const [saved, setSaved] = useState<InvLineV[]>([]); const [savedC, setSavedC] = useState<InvContV[]>([])
   const [err, setErr] = useState<string | null>(null)
-  const [f, setF] = useState({ proforma_no: '', partner_code: '', invoice_no: '', invoice_date: todayIso(), jo: '', lot: '', party: '', gst_mode: 'intra', place: 'Maharashtra (27)', irn: '', remarks: '', rcm: 'No', payment_mode: 'NEFT/RTGS' })
+  const [f, setF] = useState({ proforma_no: '', branch: '', partner_code: '', invoice_no: '', invoice_date: todayIso(), jo: '', lot: '', party: '', gst_mode: 'intra', place: 'Maharashtra (27)', irn: '', remarks: '', rcm: 'No', payment_mode: 'NEFT/RTGS' })
   const [lines, setLines] = useState<DLine[]>([]); const [conts, setConts] = useState<InvContV[]>([]); const [notes, setNotes] = useState<string[]>([])
   const [lots, setLots] = useState<{ id: string; lot_no: number }[]>([])
   const [editing, setEditing] = useState(false); const [rev, setRev] = useState(0); const [addPick, setAddPick] = useState('')
@@ -55,23 +59,28 @@ export function CfsInvoicePage() {
   const [qs] = useSearchParams()
   const preJo = isNew ? qs.get('jo') : null
   useEffect(() => {
-    if (!preJo || f.jo) return
+    // waits for the customer list: picked before it was here, the billing party stayed empty
+    if (!preJo || f.jo || customers.loading) return
     const j = y.list.find((x) => x.id === preJo); if (!j) return
     setF((p) => ({ ...p, partner_code: j.partner_code, jo: j.id }))
     const c = customers.rows.find((x) => x.id === j.customer_id) ?? customers.rows.find((x) => x.name === j.customer_name); if (c) pickParty(c.id)
-  }, [preJo, y.list, customers.rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [preJo, y.list, customers.rows, customers.loading]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (jo) void supabase.from('cfs_lots').select('id, lot_no').eq('job_order_id', jo.id).order('lot_no').then((r) => setLots((r.data as { id: string; lot_no: number }[]) ?? [])) }, [jo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const last = invs.rows.filter((i) => i.partner_code === f.partner_code).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.invoice_no
-  const gap = (() => { const a = tail(f.invoice_no), b = last ? tail(last) : null; return a != null && b != null && a !== b + 1 ? `Last number for ${f.partner_code} is ${last}. This one is not the next in order.` : null })()
-  const dup = invs.rows.some((i) => i.partner_code === f.partner_code && i.id !== inv?.id && i.invoice_no.trim().toLowerCase() === f.invoice_no.trim().toLowerCase())
+  // the proforma number fills itself with the next one of the CFS's series (Settings); the tax invoice gets its own number when it is issued, as RKS
+  const nextPi = f.partner_code ? nextNumber(cfg.map[seriesKey('pi', f.partner_code)], invs.rows.map((i) => i.proforma_no), f.invoice_date) : ''
+  const piNo = isNew || editing ? (f.proforma_no || (editing ? '' : nextPi)) : ''
+  const oldTaxNo = editing && inv && inv.invoice_no !== inv.proforma_no ? inv.invoice_no : ''
+  const branches = useRows<Branch>('cfs_party_branches', { select: 'id, name, gstin, address, city, state', build: (q) => q.eq('owner_table', 'cfs_customers').eq('owner_id', f.party || '00000000-0000-0000-0000-000000000000').eq('active', true), deps: [f.party] })
+  const branch = branches.rows.find((b) => b.id === f.branch)
+  const dup = !!piNo && invs.rows.some((i) => i.partner_code === f.partner_code && !i.deleted_at && i.id !== inv?.id && (i.proforma_no ?? '').trim().toLowerCase() === piNo.trim().toLowerCase())
   const party = customers.rows.find((c) => c.id === f.party)
   const mand = defs.rows.filter((d) => d.mandatory && d.active).map((d) => d.code); const mandCodes = mand.length ? mand : MANDATORY_CODES
   const defName = (code: string) => defs.rows.find((d) => d.code === code)?.name ?? code
-  // Changes 8-9 (21 Dec): rates come from the billing party's own tariff for this CFS on the invoice date (else the job order's tariff)
-  const tariff = party && f.partner_code ? customerTariff(tariffs.rows, party.id, f.partner_code, f.invoice_date, party.name) : null
-  const tid = tariff?.id ?? jo?.tariff_id ?? null
-  const tariffNow = tariff ?? tariffs.rows.find((t) => t.id === tid) ?? null
+  // Rates come from the tariff of the customer on the job order (Sandesh, 27 Dec). The billing party decides only whose name, GSTIN and place of supply are printed.
+  const joCust = jo ? jo.customer_id ?? customers.rows.find((c) => c.name === jo.customer_name)?.id ?? null : null
+  const tariffNow = jobTariff(tariffs.rows, jo ? { ...jo, customer_id: joCust } : null, f.partner_code, f.invoice_date)
+  const tid = tariffNow?.id ?? null
   const boxesOf = () => (jo ? y.rows.filter((r) => r.jo.id === jo.id && (!f.lot || r.c.lot_id === f.lot)).map((r) => r.c) : [])
   const rateOf = (code: string) => {
     const b = boxesOf()[0]
@@ -84,7 +93,11 @@ export function CfsInvoicePage() {
   const pickParty = (pid: string) => {
     const c = customers.rows.find((x) => x.id === pid)
     const g = (c?.gstin ?? '').slice(0, 2)
-    setF((p) => ({ ...p, party: pid, ...(c ? { gst_mode: !g || g === '27' ? 'intra' : 'inter', place: c.state ? `${c.state}${g ? ` (${g})` : ''}` : p.place } : {}) }))
+    setF((p) => ({ ...p, party: pid, branch: '', ...(c ? { gst_mode: !g || g === '27' ? 'intra' : 'inter', place: c.state ? `${c.state}${g ? ` (${g})` : ''}` : p.place } : {}) }))
+  }
+  const pickBranch = (bid: string) => {
+    const b = branches.rows.find((x) => x.id === bid); const g = (b?.gstin || party?.gstin || '').slice(0, 2); const st = b?.state || party?.state
+    setF((p) => ({ ...p, branch: bid, gst_mode: p.gst_mode === 'none' ? 'none' : !g || g === '27' ? 'intra' : 'inter', place: st ? `${st}${g ? ` (${g})` : ''}` : p.place }))
   }
   const draft = () => {
     if (!jo) return
@@ -98,6 +111,9 @@ export function CfsInvoicePage() {
       return { id: c.id, sr: i + 1, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.rms ? 'RMS' : c.below25 ? 'Below 25%' : c.above25 ? 'Above 25%' : 'None', weight: c.weight, gate_in: c.cfs_in_date, storage_from: st.from, storage_to: st.to, total_days: st.total || null, storage_charges: sr?.rate != null ? sr.rate * sr.qty : 0 }
     }))
   }
+  // opened from a job order: the charges of the tariff are there at once
+  const drafted = useRef(false); const ready = !tariffs.loading && !tLines.loading && !tAdd.loading && !defs.loading
+  useEffect(() => { if (!preJo || drafted.current || !ready || f.jo !== preJo || !jo || lines.length || !boxesOf().length) return; drafted.current = true; draft() }, [preJo, ready, f.jo, f.party, y.rows]) // eslint-disable-line react-hooks/exhaustive-deps
   const addCharge = () => { const d = defs.rows.find((x) => x.code === addPick); if (!d) return; setLines((p) => mergeSameItems([...p, { description: d.name, charge_code: d.code, qty: String(Math.max(1, conts.length || boxesOf().length)), ...rateOf(d.code), mandatory: false, container_id: null }])); setAddPick('') }
 
   // 2440 (RKS way): GST rate per line from the charge master, split per line, total rounded to the rupee with the round-off shown
@@ -115,22 +131,24 @@ export function CfsInvoicePage() {
   const save = async () => {
     setErr(null)
     if (!tenant || !jo) { setErr('Choose a CFS and a job order.'); return }
-    if (!f.invoice_no.trim()) { setErr('Type the invoice number.'); return }
-    if (dup) { setErr(`Invoice number ${f.invoice_no} already exists for ${f.partner_code}.`); return }
+    if (!piNo.trim() && !oldTaxNo) { setErr('Type the proforma number.'); return }
+    if (dup) { setErr(`Proforma number ${piNo} is already used.`); return }
     if (!party) { setErr('Pick the billing party from the customer list.'); return }
     if (!lines.length) { setErr('The invoice has no lines.'); return }
     const lines_ = mergeSameItems(lines)
     if (lines.some((l) => !l.description.trim())) { setErr('Every line needs a description.'); return }
+    const noRate = lines.filter((l) => l.rate.trim() === '' || !(Number(l.rate) >= 0) || !(Number(l.qty) > 0))
+    if (noRate.length) { setErr(`No rate or quantity: ${noRate.map((l) => l.description).join(', ')}. Type it (0 only if it is free of charge), or remove the line.`); return }
     if (missingMand.length) { setErr(`Mandatory: ${missingMand.map(defName).join(', ')}. Use "Draft lines from the tariff".`); return }
     const s = editing && inv ? inv : null
     const { data, error } = await supabase.rpc('cfs_save_invoice', {
-      p_invoice: { id: editing ? inv?.id : undefined, proforma_no: f.proforma_no.trim() || null, partner_code: f.partner_code, invoice_no: f.invoice_no.trim(), invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
+      p_invoice: { id: editing ? inv?.id : undefined, proforma_no: piNo.trim() || null, branch_id: f.branch || null, partner_code: f.partner_code, invoice_no: oldTaxNo, invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
         cha_name: s ? s.cha_name : jo.cha, consignee_name: s ? s.consignee_name : jo.consignee, vessel: s ? s.vessel : jo.vessel, line_name: s ? s.line_name : jo.line, igm_no: s ? s.igm_no : jo.igm_no, igm_date: s ? s.igm_date : jo.igm_date, item_no: s ? s.item_no : jo.item_no, boe_no: s ? s.boe_no : jo.boe_no, boe_date: s ? s.boe_date : jo.boe_date, item_desc: s ? s.item_desc : jo.cargo_desc },
       p_lines: lines_.map((l) => ({ description: l.description, uom: uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
       p_containers: conts.map((c) => ({ container_id: c.id, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
     })
-    if (error) { setErr(error.message.includes('duplicate') ? `Invoice number ${f.invoice_no} already exists for ${f.partner_code}.` : error.message); return }
-    toast('Draft saved: review it, then issue it'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
+    if (error) { setErr(error.message.includes('duplicate') ? `Proforma number ${piNo} is already used.` : error.message); return }
+    toast('Proforma saved'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
     nav(`/cfs/invoices/${data as string}`, { replace: true })
   }
   const cancel = async () => {
@@ -140,11 +158,7 @@ export function CfsInvoicePage() {
     const { error } = await supabase.from('cfs_invoices').update({ status: 'cancelled', cancel_reason: why }).eq('id', inv.id)
     if (error) setErr(error.message); else { toast('Invoice cancelled'); nav('/cfs/invoices') }
   }
-  const issue = async () => {
-    if (!inv) return
-    const { error } = await supabase.rpc('cfs_issue_invoice', { p_id: inv.id })
-    if (error) setErr(error.message); else { toast('Invoice issued and frozen'); setInv({ ...inv, status: 'issued' }) }
-  }
+  const [issueOpen, setIssueOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
   const admin = useIsAdminView()
   const delDraft = async () => {
@@ -161,7 +175,7 @@ export function CfsInvoicePage() {
   }
   const startEdit = () => {
     if (!inv) return
-    setF({ proforma_no: (inv as InvFull & { proforma_no?: string | null }).proforma_no ?? '', partner_code: inv.partner_code, invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, jo: inv.job_order_id ?? '', lot: inv.lot_id ?? '', party: inv.customer_id ?? '', gst_mode: inv.gst_mode, place: inv.place_of_supply ?? '', irn: inv.irn ?? '', remarks: inv.remarks ?? '', rcm: inv.rcm ?? 'No', payment_mode: inv.payment_mode ?? 'NEFT/RTGS' })
+    setF({ branch: (inv as InvFull & { branch_id?: string | null }).branch_id ?? '', proforma_no: (inv as InvFull & { proforma_no?: string | null }).proforma_no ?? '', partner_code: inv.partner_code, invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, jo: inv.job_order_id ?? '', lot: inv.lot_id ?? '', party: inv.customer_id ?? '', gst_mode: inv.gst_mode, place: inv.place_of_supply ?? '', irn: inv.irn ?? '', remarks: inv.remarks ?? '', rcm: inv.rcm ?? 'No', payment_mode: inv.payment_mode ?? 'NEFT/RTGS' })
     setLines(saved.map((l) => ({ description: l.description, charge_code: l.charge_code ?? '', qty: String(l.qty), rate: String(l.rate), note: '', mandatory: !!l.charge_code && mandCodes.includes(l.charge_code), container_id: null })))
     setConts(savedC); setNotes([]); setEditing(true)
   }
@@ -174,15 +188,15 @@ export function CfsInvoicePage() {
 
   if (!isNew && inv && !editing) {
     const x = inv as InvFull & { deleted_at?: string | null; delete_reason?: string | null; deleted_by_name?: string | null; proforma_no?: string | null }
-    const due = Math.max(0, inv.total - inv.paid_amount)
+    const due = toReceive(inv, credits); const credited = credits.get(inv.id) ?? 0
     const title = x.deleted_at ? `Deleted draft ${x.proforma_no || inv.invoice_no}` : inv.status === 'draft' ? `Proforma ${x.proforma_no || inv.invoice_no}` : `Tax invoice ${inv.invoice_no}`
     const useIt = can('cfs.invoices.use')
     return (
       <>
-        <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / {inv.invoice_no}</div>
-        <PageHeader title={title} subtitle={`${inv.customer_name} · ${inv.partner_code}${inv.status === 'draft' && !x.deleted_at ? ` · tax invoice number ${inv.invoice_no} when issued` : ''}`} actions={<>
-          {!x.deleted_at && inv.status === 'draft' && useIt && <>{inv.paid_amount <= 0 && <Button variant="secondary" onClick={startEdit}>Edit draft</Button>}{due >= 0.5 && <Button variant="secondary" onClick={() => setPayOpen(true)}>Payment received</Button>}<span title={due >= 0.5 ? 'Mark the proforma paid first (UTR and payment advice). A tax invoice is made only once it is paid in full.' : undefined}><Button onClick={issue} disabled={due >= 0.5}>Issue tax invoice</Button></span></>}
-          {!x.deleted_at && inv.status === 'issued' && useIt && due >= 0.5 && <Button variant="secondary" onClick={() => setPayOpen(true)}>Payment received</Button>}
+        <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / {inv.status === 'draft' ? x.proforma_no || inv.invoice_no : inv.invoice_no}</div>
+        <PageHeader title={title} subtitle={`${inv.customer_name} · ${inv.partner_code}${inv.status === 'draft' && !x.deleted_at ? ` · the tax invoice number is given when it is issued` : ''}`} actions={<>
+          {!x.deleted_at && inv.status === 'draft' && useIt && <>{inv.paid_amount <= 0 && <Button variant="secondary" onClick={startEdit}>Edit draft</Button>}{due >= SMALL ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <><Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button><Button onClick={() => setIssueOpen(true)}>Issue tax invoice</Button></>}</>}
+          {!x.deleted_at && inv.status === 'issued' && (due >= SMALL && useIt ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>)}
           {!x.deleted_at && inv.status === 'issued' && useIt && <Button variant="secondary" onClick={cancel}>Cancel invoice</Button>}
           {!x.deleted_at && inv.status === 'draft' && admin && <Button variant="secondary" onClick={() => void delDraft()}>Delete draft</Button>}
           {x.deleted_at && admin && <Button onClick={() => void restore()}>Restore draft</Button>}
@@ -190,11 +204,13 @@ export function CfsInvoicePage() {
         </>} />
         <ErrorLine msg={err} />
         {x.deleted_at && <Note tone="red">Deleted by {x.deleted_by_name ?? 'an Admin'}: {x.delete_reason}. Its number is free again. An Admin can restore it while the number is still free.</Note>}
-        {!x.deleted_at && inv.status === 'draft' && <Note tone="amber">Proforma: send this to the customer for payment. {due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Record it with Payment received (UTR, payment advice, TDS letter if TDS was cut); once it is paid in full, Issue tax invoice turns it into the Tax Invoice (${inv.invoice_no}) and freezes it.` : `Paid in full. Issue tax invoice turns it into the Tax Invoice (${inv.invoice_no}) and freezes it.`}{inv.needs_refresh ? ' Customs counts changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
+        {!x.deleted_at && inv.status === 'draft' && <Note tone="amber">Proforma: send this to the customer for payment. {due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
-        {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}.`} Payments, the receipt and purchase bills are on the job order’s Invoicing tab.</Note>}
+        {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}${credited ? `, ₹ ${inr(Math.abs(credited))} ${credited > 0 ? 'credited' : 'debited'} by notes` : ''}.`}</Note>}
+        {!x.deleted_at && inv.status !== 'cancelled' && fx.missing.length > 0 && <Note tone="amber">Not on the invoice yet: {fx.missing.join(', ')}. An Admin types them once in Settings, Company.</Note>}
         <Card pad={false}><div className="p-3"><FxPdfPreview doc={doc} /></div></Card>
-        {payOpen && <PayModal inv={{ ...inv, invoice_no: inv.invoice_no } as never} jo={inv.job_order_id ? { id: inv.job_order_id } : null} tenant={tenant!} me={me} onClose={() => setPayOpen(false)} onDone={() => { setPayOpen(false); setRev((r) => r + 1) }} />}
+        {payOpen && <FxPaidSidebar what={{ side: 'in', inv: { ...inv, proforma_no: x.proforma_no ?? null }, credit: credited }} onClose={() => setPayOpen(false)} onChanged={() => setRev((r) => r + 1)} />}
+        {issueOpen && <IssueModal inv={inv} first={cfg.map[seriesKey('inv', inv.partner_code)]} used={invs.rows.filter((i) => i.id !== inv.id && !i.deleted_at).map((i) => i.invoice_no)} missing={fx.missing} onClose={() => setIssueOpen(false)} onDone={(no) => { setIssueOpen(false); toast(`Tax invoice ${no} issued`); invs.reload(); setRev((r) => r + 1) }} />}
       </>
     )
   }
@@ -205,30 +221,29 @@ export function CfsInvoicePage() {
   return (
     <>
       <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
-      <PageHeader title={editing ? `Edit draft ${inv?.invoice_no}` : 'New sales invoice'} subtitle="CFS, job order, billing party, lines from the tariff, then the number." actions={<Button onClick={save}>Save as draft</Button>} />
+      <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : 'New proforma'} subtitle="Charges come from the customer’s tariff. The tax invoice follows once it is paid." actions={<Button onClick={save}>Save proforma</Button>} />
       <ErrorLine msg={err} />
-      {gap && <Note tone="amber">{gap}</Note>}
-      {dup && <Note tone="red">Invoice number {f.invoice_no} already exists for {f.partner_code}.</Note>}
+      {dup && <Note tone="red">Proforma number {piNo} is already used.</Note>}
       {notes.map((n) => <Note key={n} tone="amber">{n}</Note>)}
-      <Card title="Invoice" right={f.partner_code ? `Last number for ${f.partner_code}: ${last ?? 'none yet'}` : ''}>
+      <Card title="Invoice">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Lab label="CFS"><Pick noun="CFS" none="Choose…" disabled={editing} value={f.partner_code} onChange={(v) => setF({ ...f, partner_code: v, jo: '' })} opts={partnerList.map((p) => ({ id: p.code, name: p.code }))} addNote="A CFS is added in Settings, with its address and mail list." /></Lab>
-          <Lab label="Proforma number (typed, optional)"><Input value={f.proforma_no} onChange={(e) => setF({ ...f, proforma_no: e.target.value })} placeholder="FPI/MSW26-27/0001" /></Lab>
-          <Lab label="Tax invoice number (typed)"><Input value={f.invoice_no} onChange={(e) => setF({ ...f, invoice_no: e.target.value })} placeholder="FTM/26-27/0885" /></Lab>
-          <Lab label="Invoice date"><Input type="date" value={f.invoice_date} onChange={(e) => setF({ ...f, invoice_date: e.target.value })} /></Lab>
+          <Lab label="CFS"><Pick noun="CFS" none="Choose…" disabled={editing} value={f.partner_code} onChange={(v) => setF({ ...f, partner_code: v, jo: '', proforma_no: '' })} opts={partnerList.map((p) => ({ id: p.code, name: p.code }))} addNote="A CFS is added in Settings, with its address and mail list." /></Lab>
+          <Lab label="Proforma number"><Input value={piNo} onChange={(e) => setF({ ...f, proforma_no: e.target.value })} placeholder="Pick the CFS first" /></Lab>
+          <Lab label="Proforma date"><Input type="date" max={todayIso()} value={f.invoice_date} onChange={(e) => setF({ ...f, invoice_date: e.target.value })} /></Lab>
           <Lab label="Job order"><Pick noun="job order" none="Choose…" disabled={editing} value={f.jo} onChange={(v) => { const j = y.list.find((x) => x.id === v); setF({ ...f, jo: v, lot: '' }); if (j) { const c = customers.rows.find((x) => x.id === j.customer_id) ?? customers.rows.find((x) => x.name === j.customer_name); if (c) pickParty(c.id) } setLines([]); setConts([]) }} opts={candidates.map((j) => ({ id: j.id, name: j.jo_no, sub: j.customer_name }))} /></Lab>
           <Lab label="Lot (partial delivery)"><Select value={f.lot} onChange={(e) => setF({ ...f, lot: e.target.value })}><option value="">Whole job order</option>{lots.map((l) => <option key={l.id} value={l.id}>Lot {l.lot_no}</option>)}</Select></Lab>
           <Lab label="Billing party (customer master only)"><Pick noun="customer" none="Choose…" value={f.party} onChange={pickParty} opts={customers.rows.map((c) => ({ id: c.id, name: c.name, sub: c.gstin }))} onAdd={(t) => setAddCust(t)} /></Lab>
+          {branches.rows.length > 0 && <Lab label="Branch (its GSTIN goes on the invoice)"><Select value={f.branch} onChange={(e) => pickBranch(e.target.value)}><option value="">Main address</option>{branches.rows.map((b) => <option key={b.id} value={b.id}>{b.name}{b.gstin ? ` · ${b.gstin}` : ''}</option>)}</Select></Lab>}
           <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST 9% + SGST 9%</option><option value="inter">IGST 18%</option><option value="none">No GST</option></Select></Lab>
           <Lab label="Place of supply"><Input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Lab>
           <Lab label="Whether tax on RCM"><Select value={f.rcm} onChange={(e) => setF({ ...f, rcm: e.target.value })}><option>No</option><option>Yes</option></Select></Lab>
           <Lab label="Payment mode"><Input value={f.payment_mode} onChange={(e) => setF({ ...f, payment_mode: e.target.value })} /></Lab>
           <Lab label="IRN (optional)"><Input value={f.irn} onChange={(e) => setF({ ...f, irn: e.target.value })} /></Lab>
         </div>
-        {party && <p className="mt-3 text-[12.5px] text-mut">{party.name} · GSTIN {party.gstin || '-'} · PAN {party.pan || '-'} · {party.address}. These come from the customer master and print on the invoice.</p>}
+        {party && <p className="mt-3 text-[12.5px] text-mut">{party.name}{branch ? `, ${branch.name}` : ''} · GSTIN {branch?.gstin || party.gstin || '-'} · PAN {party.pan || '-'} · {(branch && [branch.address, branch.city].filter(Boolean).join(', ')) || party.address}. These come from the customer master and print on the invoice.</p>}
         {jo && <p className="mt-1 text-[12.5px] text-mut">CHA {jo.cha || '-'} · Consignee {jo.consignee || '-'} · Vessel {jo.vessel || '-'} · IGM {jo.igm_no || '-'} · printed from the job order.</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><Button variant="secondary" onClick={draft} disabled={!jo}>Draft lines from the tariff</Button><Button variant="secondary" onClick={() => setTariffOpen(true)} disabled={!tid}>Add tariff</Button>
-          {party && f.partner_code && (tariffNow ? <span className="text-[12.5px] text-mut">Rates from <Chip tone="green" dot={false}>{tariffNow.customer_name} · {tariffNow.partner_code} v{tariffNow.version}</Chip>{!tariff ? ' (the job order’s tariff: this billing party has none of its own)' : ''}</span> : <span className="text-[12.5px] text-wa">{party.name} has no {f.partner_code} tariff. Add one in Masters, Customers, Tariff, or type the rates.</span>)}</div>
+          {jo && (tariffNow ? <span className="text-[12.5px] text-mut">Rates from <Chip tone="green" dot={false}>{tariffNow.customer_name} · {tariffNow.partner_code} v{tariffNow.version}</Chip>{party && joCust && party.id !== joCust ? `, the customer on the job order. Billed to ${party.name}.` : ''}</span> : <span className="text-[12.5px] text-wa">{jo.customer_name ? `${jo.customer_name}, the customer on the job order, has no ${f.partner_code} tariff. Add one in Masters, Customers, Tariff, or type the rates.` : 'The job order has no customer, so there is no tariff to read.'}</span>)}</div>
       </Card>
       {lines.length > 0 && (
         <Card className="mt-5" title="Charges (one line per service)" right={`${conts.length} container(s): quantity is the number of containers`} pad={false}>
@@ -253,7 +268,7 @@ export function CfsInvoicePage() {
   )
 }
 
-/** Change 9 (21 Dec): "Add tariff" in a sales invoice: the billing party's tariff, charge by charge, ticked ones go onto the invoice with their rate (editable after). */
+/** Change 9 (21 Dec): "Add tariff" in a sales invoice: the customer's tariff, charge by charge, ticked ones go onto the invoice with their rate (editable after). */
 function AddTariffModal({ title, charges, have, onClose, onAdd }: { title: string; charges: ReturnType<typeof tariffCharges>; have: string[]; onClose: () => void; onAdd: (c: ReturnType<typeof tariffCharges>) => void }) {
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(charges.map((c) => [c.key, c.rate != null && !have.includes(c.label)])))
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(charges.map((c) => [c.key, String(c.qty)])))
@@ -270,6 +285,27 @@ function AddTariffModal({ title, charges, have, onClose, onAdd }: { title: strin
               <td className="text-right">{c.rate == null ? <span className="text-wa">no price</span> : inr(c.rate)}</td><td className="pr-2 text-right">{c.rate == null ? '' : inr(c.rate * (Number(qty[c.key]) || 1))}</td></tr>
           ))}</tbody></table></div>
       )}
+    </Modal>
+  )
+}
+
+/** Proforma to tax invoice (RKS way): the number is the next one of the series and can be changed before it is given; after that the invoice is frozen. */
+function IssueModal({ inv, first, used, missing, onClose, onDone }: { inv: InvFull & { proforma_no?: string | null }; first: string | undefined; used: string[]; missing: string[]; onClose: () => void; onDone: (no: string) => void }) {
+  const had = inv.invoice_no !== inv.proforma_no ? inv.invoice_no : ''
+  const [date, setDate] = useState(todayIso()); const [typed, setTyped] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const no = typed ?? (had || nextNumber(first, used, date))
+  const taken = used.some((u) => u.trim().toLowerCase() === no.trim().toLowerCase())
+  const go = async () => {
+    if (!no.trim()) { setErr('Type the tax invoice number.'); return }
+    if (taken) { setErr(`Invoice number ${no} is already used.`); return }
+    setBusy(true); const { error } = await supabase.rpc('cfs_issue_invoice', { p_id: inv.id, p_no: no.trim(), p_date: date }); setBusy(false)
+    if (error) setErr(error.message); else onDone(no.trim())
+  }
+  return (
+    <Modal open onClose={onClose} title="Issue tax invoice" subtitle={`${inv.customer_name} · ₹ ${inr(inv.total)}. After this nothing on it can change; a correction is a credit or debit note.`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void go()}>{busy ? 'Issuing…' : 'Issue tax invoice'}</Button></div>}>
+      <ErrorLine msg={err} />
+      {missing.length > 0 && <Note tone="red">The invoice will print without {missing.join(', ')}. An Admin types them in Settings, Company.</Note>}
+      <div className="grid gap-4 sm:grid-cols-2"><Lab label="Tax invoice number"><Input value={no} maxLength={16} onChange={(e) => setTyped(e.target.value)} /></Lab><Lab label="Tax invoice date"><Input type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} /></Lab></div>
     </Modal>
   )
 }

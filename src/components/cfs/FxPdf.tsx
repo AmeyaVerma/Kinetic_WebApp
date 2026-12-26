@@ -1,33 +1,46 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download, FileDown } from 'lucide-react'
 import { Button } from '../ui/Button'
-import { useConfig, usePartners, useRows } from '../../lib/cfs/core'
+import { supabase } from '../../lib/supabaseClient'
+import { useConfig, usePartners } from '../../lib/cfs/core'
 import { fedrexCompany, type FedrexCompany, type FxPartner } from '../../lib/cfs/fedrexDoc'
 import type { RksDoc } from '../../lib/pdf/templates/RksDocument'
 import type { RksReceipt } from '../../lib/pdf/templates/RksReceiptDocument'
+import type { FxPaper } from '../../lib/pdf/templates/FxPaperDocument'
+
+export type FxAnyDoc = RksDoc | { receipt: RksReceipt } | { paper: FxPaper }
 
 /** Company details for Fedrex documents: Settings (cfs_config, cfs_private) and the Fedrex logo from the app's own files. */
-export function useFedrexCompany(): { co: FedrexCompany; partner: (code: string | null | undefined) => FxPartner | undefined; loading: boolean } {
+export function useFedrexCompany(): { co: FedrexCompany; partner: (code: string | null | undefined) => FxPartner | undefined; loading: boolean; missing: string[] } {
   const cfg = useConfig()
-  const priv = useRows<{ key: string; value: string | null }>('cfs_private')
+  // SQL 3903: whoever may see invoices gets the bank details an invoice prints; the settings table itself stays with Settings and Bank
+  const [bank, setBank] = useState<Record<string, string> | null>(null)
+  useEffect(() => { let live = true; void supabase.rpc('cfs_print_bank').then(async ({ data, error }) => {
+    const rows = error ? (await supabase.from('cfs_private').select('key, value')).data as { key: string; value: string | null }[] | null : null
+    if (live) setBank(error ? Object.fromEntries((rows ?? []).map((x) => [x.key, x.value ?? ''])) : ((data as Record<string, string> | null) ?? {}))
+  }); return () => { live = false } }, [])
   const partners = usePartners()
-  const co = useMemo(() => fedrexCompany(cfg.map, Object.fromEntries(priv.rows.map((x) => [x.key, x.value ?? ''])), `${window.location.origin}/brand/fedrex.png`), [cfg.map, priv.rows])
+  const co = useMemo(() => fedrexCompany(cfg.map, bank ?? {}, `${window.location.origin}/brand/fedrex.png`), [cfg.map, bank])
   const partner = (code: string | null | undefined) => partners.rows.find((p) => p.code === code)
-  return { co, partner, loading: cfg.loading || partners.loading }
+  const loading = cfg.loading || partners.loading || !bank
+  // what an invoice cannot go out without
+  const missing = loading ? [] : ([['GSTIN', co.gstin], ['PAN', co.pan], ['bank name', co.bankName], ['bank account', co.bankAccount], ['IFSC', co.bankIfsc]] as [string, string | null][]).filter(([, v]) => !v).map(([k]) => k)
+  return { co, partner, loading, missing }
 }
 
 const stem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
 
 /** Renders an RKS-design document (or receipt) to a PDF blob in the browser, Inter when the fonts are deployed. */
-export async function fedrexPdf(d: RksDoc | { receipt: RksReceipt }): Promise<Blob> {
+export async function fedrexPdf(d: FxAnyDoc): Promise<Blob> {
   const { loadInvoiceFonts } = await import('../../lib/pdf/templates/InvoiceDocument')
   const fonts = await loadInvoiceFonts()
   if ('receipt' in d) return (await import('../../lib/pdf/templates/RksReceiptDocument')).rksReceiptBlob(d.receipt, fonts)
+  if ('paper' in d) return (await import('../../lib/pdf/templates/FxPaperDocument')).fxPaperBlob(d.paper, fonts)
   return (await import('../../lib/pdf/templates/RksDocument')).rksPdfBlob(d, fonts)
 }
 
 /** View (new tab) and Download for one Fedrex document. `make` builds the document from saved figures when pressed. */
-export function FxPdfButtons({ make, name, compact = false, label = 'PDF' }: { make: () => Promise<RksDoc | { receipt: RksReceipt }> | RksDoc | { receipt: RksReceipt }; name: string; compact?: boolean; label?: string }) {
+export function FxPdfButtons({ make, name, compact = false, label = 'PDF' }: { make: () => Promise<FxAnyDoc> | FxAnyDoc; name: string; compact?: boolean; label?: string }) {
   const [busy, setBusy] = useState<'view' | 'download' | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const run = async (how: 'view' | 'download') => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
@@ -7,11 +7,12 @@ import { toast } from '../../components/ui/Toast'
 import { useAccess } from '../../lib/access'
 import { useCfsTenant, useRows, fmtDT } from '../../lib/cfs/core'
 import { useAuthStore } from '../../store/useAuthStore'
-import { Card, Chip, ErrorLine, Input, Lab, Note, NoAccess, Select, Table, Td, Tr } from '../../components/cfs/ui'
+import {  Chip, ErrorLine, Input,  NoAccess,  Table, Td, Tr } from '../../components/cfs/ui'
 import { CfsChargeMaster, CfsTariffs } from './CfsTariffs'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 import { MasterList, MastersHub } from './CfsMasterEdit'
+import { CfsLists, MissingRates } from './CfsMasterTools'
 import { useBackState } from '../../lib/backState'
 
 type Row = Record<string, string | number | null>
@@ -30,35 +31,6 @@ function Browse({ table, cols, search }: { table: string; cols: { k: string; lab
       </Table>
       {rows.length > per && <div className="mt-3 flex items-center justify-end gap-2 text-[13px]"><Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-mut">Page {page + 1} of {Math.ceil(rows.length / per)}</span><Button variant="secondary" size="sm" disabled={(page + 1) * per >= rows.length} onClick={() => setPage(page + 1)}>Next</Button></div>}
     </>
-  )
-}
-
-const KINDS: [string, string][] = [['line', 'Shipping lines'], ['size', 'Container sizes'], ['ctype', 'Container types'], ['cargo', 'Cargo types'], ['delivery', 'Delivery types'], ['cha', 'CHAs']]
-function Lists({ canEdit }: { canEdit: boolean }) {
-  const tenant = useCfsTenant()
-  const r = useRows<{ id: string; kind: string; name: string; code: string | null; active: boolean }>('cfs_lookups', { order: 'sort', asc: true })
-  const [kind, setKind] = useState('line')
-  const [name, setName] = useState('')
-  const [err, setErr] = useState<string | null>(null)
-  const add = async () => {
-    if (!name.trim()) return
-    const { error } = await supabase.from('cfs_lookups').insert({ tenant_id: tenant, kind, name: name.trim(), sort: 100 + r.rows.length })
-    if (error) setErr(error.message); else { setName(''); setErr(null); r.reload(); toast('Added') }
-  }
-  return (
-    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-      {KINDS.map(([k, label]) => (
-        <Card key={k} title={label} right={`${r.rows.filter((x) => x.kind === k).length}`}>
-          <ul className="flex flex-wrap gap-1.5">{r.rows.filter((x) => x.kind === k).map((x) => <li key={x.id}><Chip tone={x.active ? 'gray' : 'amber'} dot={false}>{x.name}</Chip></li>)}</ul>
-        </Card>
-      ))}
-      {canEdit && (
-        <Card title="Add to a list">
-          <ErrorLine msg={err} />
-          <div className="grid gap-3"><Lab label="List"><Select value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Lab><Lab label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Lab><Button onClick={add}>Add</Button></div>
-        </Card>
-      )}
-    </div>
   )
 }
 
@@ -86,26 +58,27 @@ export function CfsMastersPage() {
   const a = useAccess()
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
   const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'hub')
+  const [, setOpen] = useUrlParam<string>('open', '', () => true)
   const m = a.can('cfs.masters.view')
-  const tabs = [...(m ? [{ key: 'hub', label: 'All masters' }, { key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
+  const tabs = [...(m ? [{ key: 'hub', label: 'All masters' }, { key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'missing', label: 'Missing rates' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
   const active = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key
   if (!tabs.length) return <NoAccess what="masters" />
   return (
     <>
       <PageHeader title="Masters and tariffs" subtitle="Customers, vendors, CHAs, lines, vessels and charges, kept the RKS way; tariffs per customer and CFS." />
-      <div className="mb-5"><Tabs tabs={tabs} active={active} onChange={setTab} /></div>
-      {active === 'hub' && <MastersHub onOpen={setTab} />}
+      <div className="mb-5"><Tabs tabs={tabs} active={active} onChange={(t) => { setTab(t); setOpen('') }} /></div>
+      {active === 'hub' && <MastersHub onOpen={(t, id) => { setTab(t); if (id) setOpen(id) }} />}
       {active === 'customers' && <MasterList table="cfs_customers" canEdit={a.can('cfs.masters.use')} />}
       {active === 'vendors' && <MasterList table="cfs_vendors" canEdit={a.can('cfs.masters.use')} />}
       {active === 'items' && <Browse table="cfs_items" search={['name', 'sac']} cols={[{ k: 'name', label: 'Item' }, { k: 'sac', label: 'SAC' }, { k: 'gst_rate', label: 'GST %', right: true }, { k: 'zoho_id', label: 'Zoho ID' }, { k: 'status', label: 'Status' }]} />}
       {active === 'parties' && <MasterList table="cfs_parties" canEdit={a.can('cfs.masters.use') || a.can('cfs.jo.use')} />}
       {active === 'lines' && <MasterList table="cfs_lines" canEdit={a.can('cfs.masters.use') || a.can('cfs.jo.use')} />}
       {active === 'vessels' && <MasterList table="cfs_vessels" canEdit={a.can('cfs.masters.use') || a.can('cfs.jo.use')} />}
-      {active === 'lists' && <Lists canEdit={a.can('cfs.masters.use')} />}
+      {active === 'lists' && <CfsLists canEdit={a.can('cfs.masters.use')} />}
       {active === 'tariffs' && <CfsTariffs canEdit={a.can('cfs.tariffs.use')} />}
+      {active === 'missing' && <MissingRates />}
       {active === 'charges' && <CfsChargeMaster canEdit={a.can('cfs.tariffs.use')} />}
       {active === 'sync' && <SyncLog canEdit={a.can('cfs.masters.use')} />}
-      {a.can('cfs.masters.view') && active === 'lists' && <Note>CHAs are added from the job order when first used.</Note>}
     </>
   )
 }

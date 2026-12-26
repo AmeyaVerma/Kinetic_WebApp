@@ -78,8 +78,10 @@ const toMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slic
 export const daysBetween = (a: string | null | undefined, b: string | null | undefined) => (a && b ? Math.round((toMs(b.slice(0, 10)) - toMs(a.slice(0, 10))) / DAY) : null)
 export const addDays = (d: string, n: number) => new Date(toMs(d) + n * DAY).toISOString().slice(0, 10)
 // Siddharth 49/58/68: one date format app-wide, DD/MM/YYYY
-export const fmtDate = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '')
-export const fmtDT = (d: string | null | undefined) => (d ? `${fmtDate(d)} ${new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}` : '')
+/** the day of a stored date or time; a time is stored in UTC, so its India day is worked out (00:00 to 05:30 IST is still yesterday in UTC) */
+export const istDay = (d: string) => (d.length > 10 && !Number.isNaN(Date.parse(d)) ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : d.slice(0, 10))
+export const fmtDate = (v: string | null | undefined) => { if (!v) return ''; const d = istDay(v); return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` }
+export const fmtDT = (d: string | null | undefined) => (d ? `${fmtDate(d)} ${new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })}` : '')
 export const inr = (n: number | null | undefined) => (n == null ? '' : n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 export const teu = (size: string | null | undefined) => (/^4/.test(size ?? '') ? 2 : 1)
 
@@ -90,10 +92,7 @@ export function freeDays(cfsIn: string | null | undefined, free: number, today =
   return { used, left: free - used, lastFree: addDays(cfsIn.slice(0, 10), free - 1) }
 }
 
-// ------------------------------------------------------------ container number (4 letters + 7 digits)
-export const CONTAINER_RE = /^[A-Z]{4}\d{7}$/
-export const cleanContainer = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
-export const validContainer = (s: string) => CONTAINER_RE.test(cleanContainer(s))
+export { CONTAINER_RE, cleanContainer, validContainer } from './boxNo'
 
 // ------------------------------------------------------------ types
 export interface Container {
@@ -101,6 +100,7 @@ export interface Container {
   port_in_date: string | null; cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null
   rms: boolean; below25: boolean; above25: boolean; destuff_load: 'destuff' | 'load' | null; delivery_type: 'loaded' | 'destuff' | null; scan_type: 'NA' | 'D' | 'M'; scanning: boolean; exam_count: number; scan_done: boolean
   customs_status: string | null; lot_id: string | null; packages: number | null; empty_date: string | null; vehicle_no: string | null
+  empty_depot?: string | null; empty_ref?: string | null; out_override_reason?: string | null
 }
 export interface JobOrder {
   id: string; jo_no: string; partner_code: string; customer_id: string | null; customer_name: string | null; bl_no: string | null; edi_ref: string | null; source: 'BL' | 'EDI'

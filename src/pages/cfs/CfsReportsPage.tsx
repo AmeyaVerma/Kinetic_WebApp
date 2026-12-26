@@ -10,9 +10,11 @@ import { useBackState } from '../../lib/backState'
 type Cell = string | number | null | undefined
 type Tone = 'red' | 'amber' | undefined
 interface Rep { headers: string[]; rows: Cell[][]; tones?: Tone[]; totals?: Cell[]; note?: string; chips?: { key: string; label: string; n: number }[] }
+import { useCredits } from '../../lib/cfs/useCredits'
+import { billDue, invoiceDue, noteTotal, SMALL } from '../../lib/cfs/money'
 interface Inv { id: string; invoice_no: string; invoice_date: string; partner_code: string; job_order_id: string | null; customer_name: string; place_of_supply: string | null; subtotal: number; cgst: number; sgst: number; igst: number; total: number; paid_amount: number; paid_on: string | null; status: string }
-interface Bill { id: string; vendor_name: string; partner_code: string | null; total: number; paid_amount: number; due_date: string | null; bill_date: string }
-interface Noc { job_order_id: string; noc_no: string | null; noc_at: string | null }
+interface Bill { id: string; vendor_name: string; partner_code: string | null; total: number; paid_amount: number; due_date: string | null; bill_date: string; status: string | null; net_payable: number | null }
+interface Noc { job_order_id: string; noc_no: string | null; noc_at: string | null; cancelled_at?: string | null }
 
 // Siddharth's 16 reports (Reports tab sheet, 10 Dec), in his order and words
 const KEYS = [
@@ -35,9 +37,10 @@ const bucket = (days: number) => (days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ?
 export function CfsReportsPage() {
   const y = useYard(); const can = useCan()
   const money = can('cfs.invoices.view') && (can('cfs.notes.view') || can('cfs.approvals.view') || can('cfs.bills.view'))
+  const { rows: notes, credits } = useCredits()
   const inv = useRows<Inv>('cfs_invoices', { select: 'id, invoice_no, invoice_date, partner_code, job_order_id, customer_name, place_of_supply, subtotal, cgst, sgst, igst, total, paid_amount, paid_on, status', limit: 20000 })
-  const bills = useRows<Bill>('cfs_bills', { select: 'id, vendor_name, partner_code, total, paid_amount, due_date, bill_date', limit: 20000 })
-  const nocs = useRows<Noc>('cfs_noc', { select: 'job_order_id, noc_no, noc_at', limit: 20000 })
+  const bills = useRows<Bill>('cfs_bills', { select: 'id, vendor_name, partner_code, total, paid_amount, due_date, bill_date, status, net_payable', limit: 20000 })
+  const nocs = useRows<Noc>('cfs_noc', { select: '*', limit: 20000 })
   const [sp, setSp] = useSearchParams()
   const allowed = KEYS.filter(([, , g]) => (g === 'unbilled' ? can('cfs.unbilled.view') || money : g === 'money' ? money : can('cfs.reports.view')))
   const picked = (sp.get('r') ?? 'r06') as Key
@@ -92,7 +95,7 @@ export function CfsReportsPage() {
         const all = y.inCfs.filter(keep).sort((a, b) => age(b) - age(a))
         const fdl = (r: YardRow) => y.fd(r)?.left ?? 99
         const src = all.filter((r) => chip === 'long' ? age(r) > y.longDays : chip === 'free' ? fdl(r) >= 0 && fdl(r) <= y.alertDays : true)
-        const paid = (r: YardRow) => { const l = invOf(r.jo.id); if (!l.length) return 'No'; const due = sum(l.map((i) => i.total - i.paid_amount)); return due < 0.5 ? 'Yes' : due < sum(l.map((i) => i.total)) ? 'Part' : 'No' }
+        const paid = (r: YardRow) => { const l = invOf(r.jo.id); if (!l.length) return 'No'; const due = sum(l.map((i) => invoiceDue(i, credits))); return due < 0.5 ? 'Yes' : due < sum(l.map((i) => i.total)) ? 'Part' : 'No' }
         const out = src.map((r, i) => [i + 1, r.jo.customer_name, r.c.container_no, sz(r.c.size), r.c.ctype, teu(r.c.size), r.jo.jo_type, r.jo.partner_code, fmtDate(r.c.cfs_in_date), age(r), Math.max(0, fdl(r) === 99 ? 0 : fdl(r)), r.c.customs_status ?? (r.c.rms ? 'RMS' : r.c.scan_done ? 'Scan' : 'Pending'), ...(money ? [invOf(r.jo.id).length ? 'Yes' : 'No', paid(r)] : [])] as Cell[])
         return { headers: ['Sr', 'Party', 'Container', 'Size', 'Type', 'TEU', 'BL type', 'CFS', 'Gate in (CFS IN)', 'Ageing days', 'Free days left', 'Customs', ...(money ? ['Invoiced', 'Paid'] : [])], rows: out,
           tones: src.map((r) => (age(r) > y.longDays ? 'red' : fdl(r) <= y.alertDays ? 'amber' : undefined)), totals: ['Total', '', `${out.length} boxes`, '', '', col(out, 5), ...Array(money ? 8 : 6).fill('')],
@@ -108,7 +111,7 @@ export function CfsReportsPage() {
       case 'r08': {
         const src = rows.filter((r) => r.c.cfs_out_date && inRange(r.c.cfs_out_date, from, to)).sort((a, b) => (a.c.cfs_out_date ?? '').localeCompare(b.c.cfs_out_date ?? ''))
         const stay = (r: YardRow) => (daysBetween(r.c.cfs_in_date, r.c.cfs_out_date) ?? 0) + 1
-        const out = src.map((r) => [r.jo.jo_no, r.jo.bl_no ?? r.jo.edi_ref, r.jo.customer_name, r.c.container_no, r.c.size, fmtDate(r.c.cfs_in_date), fmtDate(r.c.cfs_out_date), stay(r), nocs.rows.filter((n) => n.job_order_id === r.jo.id).map((n) => n.noc_no).join(', '), (r.c.delivery_type ?? r.jo.delivery_type) === 'destuff' ? 'Dock destuff (loose)' : 'Factory destuff (loaded)', ...(money ? [invOf(r.jo.id).map((i) => i.invoice_no).join(', ')] : []), r.jo.delivery === 'partial' ? 'Lots' : 'Full'] as Cell[])
+        const out = src.map((r) => [r.jo.jo_no, r.jo.bl_no ?? r.jo.edi_ref, r.jo.customer_name, r.c.container_no, r.c.size, fmtDate(r.c.cfs_in_date), fmtDate(r.c.cfs_out_date), stay(r), nocs.rows.filter((n) => n.job_order_id === r.jo.id && !n.cancelled_at).map((n) => n.noc_no).join(', '), (r.c.delivery_type ?? r.jo.delivery_type) === 'destuff' ? 'Dock destuff (loose)' : 'Factory destuff (loaded)', ...(money ? [invOf(r.jo.id).map((i) => i.invoice_no).join(', ')] : []), r.jo.delivery === 'partial' ? 'Lots' : 'Full'] as Cell[])
         return { headers: ['Job order', 'BL no.', 'Customer', 'Container', 'Size', 'CFS IN', 'CFS OUT', 'Days stayed', 'NOC for gate pass', 'Delivery mode', ...(money ? ['Invoice'] : []), 'Delivery'], rows: out,
           tones: src.map((r) => (money && !invOf(r.jo.id).length ? 'red' : undefined)), totals: ['Total', '', '', `${out.length} boxes`, '', '', 'Average', src.length ? Math.round(sum(src.map(stay)) / src.length) : 0, '', '', ...(money ? [''] : []), ''] }
       }
@@ -117,9 +120,9 @@ export function CfsReportsPage() {
         const moved = (r: YardRow) => !!r.c.empty_date
         const src = all.filter((r) => chip === 'moved' ? moved(r) : chip === 'not' ? !moved(r) : true)
         const toEnd = (r: YardRow) => (r.jo.do_validity ? daysBetween(t, r.jo.do_validity) : null)
-        const out = src.map((r) => [r.c.container_no, r.jo.line, sz(r.c.size), r.c.ctype, fmtDate(r.jo.do_validity), fmtDate(r.c.cfs_in_date), fmtDate(r.c.cfs_out_date), fmtDate(r.c.empty_date), moved(r) ? 'Moved' : 'Not moved', toEnd(r)] as Cell[])
-        return { headers: ['Container', 'Shipping line', 'Size', 'Type', 'DO validity', 'Destuff date (CFS IN)', 'Empty CFS OUT', 'Depot gate in', 'Status', 'Days to DO end'], rows: out,
-          tones: src.map((r) => (!moved(r) && (toEnd(r) ?? 99) <= 2 ? 'red' : undefined)), note: 'The depot name is not captured on the job order yet.',
+        const out = src.map((r) => [r.c.container_no, r.jo.line, sz(r.c.size), r.c.ctype, fmtDate(r.jo.do_validity), fmtDate(r.c.cfs_in_date), fmtDate(r.c.cfs_out_date), fmtDate(r.c.empty_date), r.c.empty_depot, r.c.empty_ref, moved(r) ? 'Moved' : 'Not moved', toEnd(r)] as Cell[])
+        return { headers: ['Container', 'Shipping line', 'Size', 'Type', 'DO validity', 'Destuff date (CFS IN)', 'Empty CFS OUT', 'Depot gate in', 'Depot', 'EIR no.', 'Status', 'Days to DO end'], rows: out,
+          tones: src.map((r) => (!moved(r) && (toEnd(r) ?? 99) <= 2 ? 'red' : undefined)),
           chips: [{ key: 'all', label: 'All', n: all.length }, { key: 'not', label: 'Not moved', n: all.filter((r) => !moved(r)).length }, { key: 'moved', label: 'Moved', n: all.filter(moved).length }] }
       }
       case 'r10': {
@@ -147,7 +150,7 @@ export function CfsReportsPage() {
       case 'r13': {
         const asOn = to || t
         const m = new Map<string, { n: number; b: number[]; last: string }>()
-        issued.filter((i) => (!cust || i.customer_name === cust) && i.total - i.paid_amount >= 0.5 && i.invoice_date <= asOn).forEach((i) => { const e = m.get(i.customer_name) ?? { n: 0, b: [0, 0, 0, 0], last: '' }; e.n++; e.b[bucket(daysBetween(i.invoice_date, asOn) ?? 0)] += i.total - i.paid_amount; m.set(i.customer_name, e) })
+        issued.filter((i) => (!cust || i.customer_name === cust) && invoiceDue(i, credits) >= SMALL && i.invoice_date <= asOn).forEach((i) => { const e = m.get(i.customer_name) ?? { n: 0, b: [0, 0, 0, 0], last: '' }; e.n++; e.b[bucket(daysBetween(i.invoice_date, asOn) ?? 0)] += invoiceDue(i, credits); m.set(i.customer_name, e) })
         issued.forEach((i) => { const e = m.get(i.customer_name); if (e && i.paid_on && i.paid_on > e.last) e.last = i.paid_on })
         let out = [...m.entries()].map(([c, e]) => [c, e.n, e.b[0], e.b[1], e.b[2], e.b[3], sum(e.b), e.b[1] + e.b[2] + e.b[3], fmtDate(e.last)] as Cell[]).sort((a, b) => (b[6] as number) - (a[6] as number))
         const all = out.length
@@ -160,7 +163,7 @@ export function CfsReportsPage() {
       case 'r14': {
         const asOn = to || t
         const m = new Map<string, { n: number; old: string; b: number[] }>()
-        bills.rows.filter((b) => cfsOk(b.partner_code) && b.total - b.paid_amount >= 0.5 && b.bill_date <= asOn).forEach((b) => { const due = b.due_date ?? b.bill_date; const e = m.get(b.vendor_name) ?? { n: 0, old: '9999', b: [0, 0, 0, 0] }; e.n++; if (due < e.old) e.old = due; e.b[bucket(Math.max(0, daysBetween(due, asOn) ?? 0))] += b.total - b.paid_amount; m.set(b.vendor_name, e) })
+        bills.rows.filter((b) => cfsOk(b.partner_code) && billDue(b) >= SMALL && b.bill_date <= asOn).forEach((b) => { const due = b.due_date ?? b.bill_date; const e = m.get(b.vendor_name) ?? { n: 0, old: '9999', b: [0, 0, 0, 0] }; e.n++; if (due < e.old) e.old = due; e.b[bucket(Math.max(0, daysBetween(due, asOn) ?? 0))] += billDue(b); m.set(b.vendor_name, e) })
         let out = [...m.entries()].map(([v, e]) => [v, e.n, e.old, e.b[0], e.b[1], e.b[2], e.b[3], sum(e.b)] as Cell[]).sort((a, b) => String(a[2]).localeCompare(String(b[2])))
         const all = out.length
         const week = (d: string) => { const x = daysBetween(asOn, d) ?? 99; return x >= 0 && x <= 7 }
@@ -176,7 +179,8 @@ export function CfsReportsPage() {
         const get = (c: string, p: string) => { const key = `${c}|${p}`; const e = m.get(key) ?? { jos: new Set<string>(), n: 0, teu: 0, c20: 0, c40: 0, kg: 0, inN: 0, outN: 0, billed: 0, rec: 0, due: 0 }; m.set(key, e); return e }
         rows.forEach((r) => { const p = per(r.jo.created_at); const e = get(r.jo.customer_name ?? '', p); e.jos.add(r.jo.id); e.n++; e.teu += teu(r.c.size); if (sz(r.c.size) === 20) e.c20++; else e.c40++; e.kg += r.c.weight ?? 0
           if (r.c.cfs_in_date) get(r.jo.customer_name ?? '', per(r.c.cfs_in_date)).inN++; if (r.c.cfs_out_date) get(r.jo.customer_name ?? '', per(r.c.cfs_out_date)).outN++ })
-        if (money) issued.filter((i) => !cust || i.customer_name === cust).forEach((i) => { const e = get(i.customer_name, per(i.invoice_date)); e.billed += i.subtotal; e.rec += i.paid_amount; e.due += i.total - i.paid_amount })
+        if (money) issued.filter((i) => !cust || i.customer_name === cust).forEach((i) => { const e = get(i.customer_name, per(i.invoice_date)); e.billed += i.subtotal; e.rec += i.paid_amount; e.due += invoiceDue(i, credits) })
+        if (money) notes.filter((n) => n.status === 'approved' && n.invoice_id).forEach((n) => { const i = issued.find((x) => x.id === n.invoice_id); if (i && (!cust || i.customer_name === cust)) get(i.customer_name, per(n.note_date)).billed += (n.kind === 'credit' ? -1 : 1) * Number(n.amount ?? 0) })
         const out = [...m.entries()].filter(([key]) => !key.endsWith('|')).sort().map(([key, e]) => { const [c, p] = key.split('|'); return [c, p, e.jos.size, e.n, e.teu, e.c20, e.c40, Math.round(e.kg / 100) / 10, e.inN, e.outN, ...(money ? [inr(e.billed), inr(e.rec), inr(e.due)] : [])] as Cell[] })
         return { headers: ['Customer', 'Period', 'Job orders', 'Containers', 'TEU', "20'", "40'", 'Weight (t)', 'CFS IN', 'CFS OUT', ...(money ? ['Billed (taxable)', 'Received', 'Outstanding'] : [])], rows: out,
           totals: ['Total', '', col(out, 2), col(out, 3), col(out, 4), col(out, 5), col(out, 6), Math.round(sum(out.map((r) => r[7])) * 10) / 10, col(out, 8), col(out, 9), ...(money ? ['', '', ''] : [])] }
@@ -186,14 +190,17 @@ export function CfsReportsPage() {
           .filter((i) => chip === 'all' || i.status === chip).sort((a, b) => a.invoice_date.localeCompare(b.invoice_date) || a.invoice_no.localeCompare(b.invoice_no))
         const joNo = (id: string | null) => y.list.find((j) => j.id === id)?.jo_no ?? ''
         const out = src.map((i) => [i.invoice_no, fmtDate(i.invoice_date), i.partner_code, i.customer_name, i.place_of_supply, joNo(i.job_order_id), i.subtotal, i.cgst, i.sgst, i.igst, i.total, i.status === 'issued' ? 'Issued' : i.status === 'cancelled' ? 'Cancelled' : 'Draft'] as Cell[])
+        // approved credit notes take away, debit notes add, on the day of the note
+        if (chip === 'all' || chip === 'notes') notes.filter((n) => n.status === 'approved' && n.invoice_id && inRange(n.note_date, from, to)).forEach((n) => { const i = inv.rows.find((x) => x.id === n.invoice_id); if (!i || !cfsOk(i.partner_code) || (cust && i.customer_name !== cust)) return
+          const s = n.kind === 'credit' ? -1 : 1; const g = Number(n.gst ?? 0); const old = !(n.cgst || n.sgst || n.igst); const c = old ? (i.igst ? 0 : g / 2) : Number(n.cgst ?? 0); const sg = old ? (i.igst ? 0 : g / 2) : Number(n.sgst ?? 0); const ig = old ? (i.igst ? g : 0) : Number(n.igst ?? 0)
+          out.push([n.note_no, fmtDate(n.note_date), i.partner_code, i.customer_name, i.place_of_supply, `against ${i.invoice_no}`, s * Number(n.amount ?? 0), s * c, s * sg, s * ig, s * noteTotal(n), n.kind === 'credit' ? 'Credit note' : 'Debit note']) })
         const live = out.filter((r) => r[11] !== 'Cancelled')
         return { headers: ['Invoice no.', 'Date', 'CFS', 'Bill to', 'State', 'Job order', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status'], rows: out.map((r) => r.map((c, i) => (i >= 6 && i <= 10 ? inr(c as number) : c))),
           tones: out.map((r) => (r[11] === 'Cancelled' ? 'amber' : undefined)), totals: ['Total (cancelled left out)', '', '', '', '', '', ...[6, 7, 8, 9, 10].map((i) => inr(col(live, i))), ''],
-          note: 'Debit and credit notes are on Billing > Notes until their columns join this register.',
-          chips: [{ key: 'all', label: 'All', n: inv.rows.length }, { key: 'issued', label: 'Issued', n: inv.rows.filter((i) => i.status === 'issued').length }, { key: 'draft', label: 'Draft', n: inv.rows.filter((i) => i.status === 'draft').length }, { key: 'cancelled', label: 'Cancelled', n: inv.rows.filter((i) => i.status === 'cancelled').length }] }
+          chips: [{ key: 'all', label: 'All', n: inv.rows.length }, { key: 'issued', label: 'Issued', n: inv.rows.filter((i) => i.status === 'issued').length }, { key: 'draft', label: 'Draft', n: inv.rows.filter((i) => i.status === 'draft').length }, { key: 'cancelled', label: 'Cancelled', n: inv.rows.filter((i) => i.status === 'cancelled').length }, { key: 'notes', label: 'Credit and debit notes', n: notes.filter((n) => n.status === 'approved' && n.invoice_id).length }] }
       }
     }
-  }, [k, y, from, to, cust, line, type, chip, view, inv.rows, bills.rows, nocs.rows, money]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [k, y, from, to, cust, line, type, chip, view, inv.rows, bills.rows, nocs.rows, money, notes, credits]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const label = KEYS.find(([key]) => key === k)?.[1] ?? ''
   const exp = rep.totals ? [...rep.rows, rep.totals] : rep.rows

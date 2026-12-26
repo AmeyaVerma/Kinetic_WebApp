@@ -1,4 +1,6 @@
 import { addDays, type Container, type JobOrder } from './core'
+import { isBlFile, isEdiFile } from './mail'
+import { billCounts, billDue, SMALL, toReceive } from './money'
 
 /**
  * Fedrex job order lifecycle (Siddharth 20 Dec, "make a proper lifecycle for a job order"): his 19-step process flow, unchanged in
@@ -37,13 +39,13 @@ export const STEPS: StepDef[] = [
 
 export interface StepRow { step: number; planned_date: string | null; done: boolean | null; done_at: string | null; done_by_name: string | null; untick_reason: string | null; note: string | null }
 export interface LcFacts {
-  jo: Pick<JobOrder, 'created_at' | 'status' | 'jo_type' | 'mailed_at' | 'eta' | 'invoiced' | 'closed' | 'closed_at' | 'doc_boe' | 'doc_bl' | 'doc_duty' | 'doc_do' | 'hold'>
+  jo: Pick<JobOrder, 'created_at' | 'status' | 'jo_type' | 'mailed_at' | 'eta' | 'invoiced' | 'closed' | 'closed_at' | 'doc_boe' | 'doc_bl' | 'doc_duty' | 'doc_do' | 'hold'> & { delivery_type?: string | null }
   cs: Pick<Container, 'port_in_date' | 'cfs_in_date' | 'cfs_out_date' | 'customs_status' | 'rms' | 'scan_done' | 'delivery_type' | 'empty_date'>[]
   files: { kind: string }[]
-  invoices: { status: string; total: number; paid_amount: number; invoice_date: string; paid_on: string | null }[]
-  bills: { total: number; paid_amount: number; bill_date: string }[]
-  nocs: { noc_at: string }[]
-  /** the date the first leg / voyage says the boxes reach port (transhipment: last leg) */
+  invoices: { status: string; total: number; paid_amount: number; invoice_date: string; paid_on: string | null; credit?: number }[]
+  bills: { total: number; paid_amount: number; bill_date: string; status?: string | null; net_payable?: number | null }[]
+  nocs: { noc_at: string; cancelled_at?: string | null }[]
+  /** the ETA at Nhava Sheva */
   eta?: string | null
 }
 export interface LcStep extends StepDef { auto: boolean; done: boolean; doneOn: string | null; planned: string | null; late: boolean; byHand: boolean; row?: StepRow; na: boolean }
@@ -57,17 +59,19 @@ export function autoDone(f: LcFacts): Record<number, string | null | false> {
   const { jo, cs } = f
   const all = (k: keyof LcFacts['cs'][number]) => cs.length > 0 && cs.every((c) => !!c[k])
   const issued = f.invoices.filter((i) => i.status === 'issued')
-  const paid = issued.length > 0 && issued.every((i) => i.paid_amount + 0.5 >= i.total)
-  const billsPaid = f.bills.every((b) => b.paid_amount + 0.5 >= b.total)
+  const paid = issued.length > 0 && issued.every((i) => toReceive({ id: 'x', ...i }, new Map([['x', i.credit ?? 0]])) < SMALL)
+  const bills = f.bills.filter(billCounts)
+  const billsPaid = bills.every((b) => billDue(b) < SMALL)
+  const nocs = f.nocs.filter((n) => !n.cancelled_at)
   const cleared = cs.length > 0 && cs.every((c) => c.customs_status === 'Cleared' || (!c.customs_status && (c.rms || c.scan_done)))
-  const dock = cs.filter((c) => c.delivery_type === 'destuff')
-  const hasFile = (re: RegExp) => f.files.some((x) => re.test(x.kind))
+  const dock = cs.filter((c) => (c.delivery_type ?? jo.delivery_type) === 'destuff')
+  const hasPaper = f.files.some((x) => isBlFile(x.kind) || isEdiFile(x.kind))
   const created = d10(jo.created_at)
   return {
     1: created,
     2: jo.status === 'ready' ? created : false,
     3: jo.status === 'ready' && !!jo.jo_type ? created : false,
-    4: hasFile(/bl|edi/i) ? created : false,
+    4: hasPaper ? created : false,
     5: jo.mailed_at ? d10(jo.mailed_at) : false,
     6: cs.some((c) => c.port_in_date || c.cfs_in_date) ? minD(cs.map((c) => c.port_in_date ?? c.cfs_in_date)) : false,
     7: all('port_in_date') || all('cfs_in_date') ? maxD(cs.map((c) => c.port_in_date ?? c.cfs_in_date)) : false,
@@ -76,12 +80,12 @@ export function autoDone(f: LcFacts): Record<number, string | null | false> {
     10: jo.doc_boe && jo.doc_bl && jo.doc_duty && jo.doc_do ? null : false,
     11: cleared ? null : false,
     12: jo.invoiced || issued.length ? minD(issued.map((i) => i.invoice_date)) : false,
-    13: f.bills.length ? minD(f.bills.map((b) => b.bill_date)) : false,
+    13: bills.length ? minD(bills.map((b) => b.bill_date)) : false,
     14: paid ? maxD(issued.map((i) => i.paid_on)) : false,
-    15: f.nocs.length ? minD(f.nocs.map((n) => n.noc_at)) : false,
+    15: nocs.length ? minD(nocs.map((n) => n.noc_at)) : false,
     16: all('cfs_out_date') ? maxD(cs.map((c) => c.cfs_out_date)) : false,
     17: dock.length === 0 ? null : dock.every((c) => c.empty_date) ? maxD(dock.map((c) => c.empty_date)) : false,
-    18: paid && f.bills.length > 0 && billsPaid ? null : false,
+    18: paid && bills.length > 0 && billsPaid ? null : false,
     19: jo.closed ? d10(jo.closed_at) : false,
   }
 }
@@ -106,7 +110,7 @@ export function lifecycle(f: LcFacts, rows: StepRow[], today: string): LcStep[] 
   return STEPS.map((s) => {
     const row = rows.find((r) => r.step === s.n)
     const a = auto[s.n]
-    const na = s.n === 17 && a === null && f.cs.length > 0 && !f.cs.some((c) => c.delivery_type === 'destuff')
+    const na = s.n === 17 && a === null && f.cs.length > 0 && !f.cs.some((c) => (c.delivery_type ?? f.jo.delivery_type) === 'destuff')
     const autoOk = a !== false
     // a hand untick wins over the data until the data changes the step again; a hand tick fills what the data cannot prove
     const done = row?.done === false ? false : row?.done === true ? true : autoOk
