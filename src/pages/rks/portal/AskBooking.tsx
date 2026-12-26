@@ -9,7 +9,7 @@ import { SHIP_TODAY, bookingAskText, type BookingAsk } from './rksPortalCalc'
 /** Rule 13 (docs/RKS_PORTAL_RULES.md): ask for a booking or a rate. It reaches staff as a request; it never makes a booking by itself. */
 export function AskBooking({ company, tenantId, canWrite }: { company: CompanyKind; tenantId: string; canWrite: boolean }) {
   const go = useNavigate()
-  const [f, setF] = useState<BookingAsk>({ want: 'Booking', direction: 'Import', pol: '', pod: '', container: "20' GP", count: '1', cargo: '', ready: '', note: '' })
+  const [f, setF] = useState<BookingAsk>({ want: 'Booking', direction: 'Import', pol: '', pod: '', container: "20' GP", count: '1', cargo: '', hazardous: false, ready: '', note: '' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const set = (k: keyof BookingAsk) => (e: { target: { value: string } }) => setF((v) => ({ ...v, [k]: e.target.value }))
@@ -37,6 +37,8 @@ export function AskBooking({ company, tenantId, canWrite }: { company: CompanyKi
               <label className={LABEL}>Cargo<input className={box} value={f.cargo} maxLength={120} onChange={set('cargo')} /></label>
               <label className={LABEL}>Cargo ready on<input className={box} type="date" min={SHIP_TODAY()} value={f.ready} onChange={set('ready')} /></label>
             </div>
+            <label className="mt-4 flex min-h-6 items-center gap-2 text-[13px] text-text max-md:min-h-10"><input type="checkbox" checked={f.hazardous} onChange={(e) => setF((v) => ({ ...v, hazardous: e.target.checked }))} /> Hazardous cargo</label>
+            {f.hazardous && <p className="mt-1 text-[13px] text-text-muted">We will ask you for the MSDS.</p>}
             <label className={`mt-4 block ${LABEL}`}>Anything else (optional)<textarea className={box} rows={3} maxLength={2000} value={f.note} onChange={set('note')} /></label>
             {err && <p className="mt-3 text-[13px] text-danger" role="alert">{err}</p>}
             <button type="submit" disabled={busy || missing} className={`mt-4 ${BTN_MAIN} disabled:opacity-50`}>{busy ? 'Sending…' : `Send to ${shortName(company)}`}</button>
