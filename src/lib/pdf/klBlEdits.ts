@@ -96,11 +96,13 @@ const num = (v: string | undefined): number => {
   return Number.isFinite(n) ? n : 0
 }
 
-/** "3x40FT HC CONTAINER/S", one line per size and type, from the containers as typed. */
-function countLines(boxes: BlBox[]): string[] {
+/** "3x40FT HC CONTAINER/S", one line per size and type, from the containers as typed. A container of the booking whose type was not changed here counts under the booking's
+ *  own type (GP), as the untouched BL counts it, and not under the fleet's (HD) that stands beside its number. */
+function countLines(boxes: BlBox[], s: BlSnapshot): string[] {
+  const fleet = new Map((s.kl?.boxes ?? []).map((b) => [b.no, b.sizeType])), own = new Map(s.containers.map((c) => [c.containerNo, `${c.size} ${c.type}`.trim()]))
   const n = new Map<string, number>()
   for (const b of boxes) {
-    const t = sizeAndType(b.sizeType)
+    const no = b.no.trim().toUpperCase(), t = sizeAndType(fleet.get(no) === b.sizeType && own.get(no) || b.sizeType)
     const key = [(t.size ? t.size + 'FT' : ''), t.type].filter(Boolean).join(' ')
     n.set(key, (n.get(key) ?? 0) + 1)
   }
@@ -146,7 +148,7 @@ export function applyBlEdits(s: BlSnapshot, e: BlEdits | null | undefined): BlSn
     if (e.boxes !== undefined) {
       kl.boxes = e.boxes.filter((b) => b.no.trim() || b.seal.trim())
       // The count line follows the containers typed here; when only a seal or a weight was typed it stays as the booking has it.
-      if (typesOf(kl.boxes) !== typesOf(s.kl.boxes)) kl.header = countLines(kl.boxes)
+      if (typesOf(kl.boxes) !== typesOf(s.kl.boxes)) kl.header = countLines(kl.boxes, s)
       out.marksAndNumbers = kl.boxes.map((b) => [b.no, b.seal, b.sizeType].filter(Boolean).join(' / ')).join('\n')
       const was = new Map(s.containers.map((c) => [c.containerNo, c]))
       out.containers = kl.boxes.map((b): ContainerSheetRow => {
