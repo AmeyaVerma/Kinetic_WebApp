@@ -50,11 +50,11 @@ function useAfterSave(dbId: string | undefined) {
  */
 export function KlHeaderShip({ booking, allocated, onHold }: { booking: Booking; allocated: string[]; onHold: boolean }) {
   const lc = useKlLc(booking.dbId)
-  const stages = useKlStages(booking.dbId)
+  const stages = useKlStages(booking.dbId), byStage = useFeature('nv_booking_top')
   const steps = useStepsFor(booking)
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
   if (!lc.ready) return <div className="h-[84px]" aria-hidden="true" />
-  const p = klProgress(klStepStates(steps, lc.ticks, lc.marks, boxNos), stages?.stage_no)
+  const p = klProgress(klStepStates(steps, lc.ticks, lc.marks, boxNos), byStage ? stages?.stage_no : -1)
   const { status, overdueDays } = deriveVesselStatus({
     workflowStatus: booking.cancelled ? 'Cancelled' : booking.workflowStatus, onHold,
     lcClosed: p.closed, lcLastDate: p.lastDate, createdAt: booking.createdAt,
@@ -192,7 +192,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   // S12: with the new top the steps stand under the eight stages, papers and money after them; without it in the three groups from before
   const byStage = useFeature('nv_booking_top')
   const where = useKlStages(booking.dbId, states.filter((s) => s.done).length)
-  const stageNo = where?.stage_no ?? 0
+  const stageNo = byStage ? where?.stage_no ?? 0 : -1 // -1: the old rule, the first open step
   const p = klProgress(states, stageNo)
   const today = todayIst()
   const [busy, setBusy] = useState(false)

@@ -45,6 +45,7 @@ assert.equal(main({ stage_no: 3, hbl: [hbl({ status: 'Issued' })] }, new Set(['c
 const steps = klLifecycleSteps('Export', 1), none = klStepStates(steps, new Map(), [], ['AAAU1111111'])
 assert.equal(klProgress(none).nextName, 'Booking received', 'a new booking starts at the first step')
 assert.ok(!/received/.test(klProgress(none, 3).nextName) && nextOpen(none, 3).step.stage === 3, 'a booking that has sailed never asks for "Booking received"')
+assert.equal(nextOpen(none, -1), none[0], 'with the switch off the next step is the first open one, as before')
 assert.ok(steps.every((s) => s.stage >= 0 && s.stage <= PAPERS) && klLifecycleSteps('Import', 2).every((s) => s.stage >= 0 && s.stage <= PAPERS), 'every step has its stage')
 assert.ok([...new Set(steps.map((s) => s.stage))].length === 9, 'no stage without a step')
 const doneAll = none.map((s) => ({ ...s, done: !s.step.closing })); assert.equal(nextOpen(doneAll, 7).step.closing, true, 'Close comes last')

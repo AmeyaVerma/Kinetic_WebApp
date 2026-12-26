@@ -210,6 +210,7 @@ export function klStepStates(steps: KlLcStep[], ticks: Map<string, KlTick>, mark
  * its House BL, not for "Booking received" (C16). First the stage reached and later, then papers and money, then Close, then what was left open earlier.
  */
 export function nextOpen(states: KlStepState[], stageNo = 0): KlStepState | null {
+  if (stageNo < 0) return states.find((s) => !s.done) ?? null // the switch nv_booking_top is off: as before
   const reached = Math.max(stageNo, ...states.filter((s) => s.step.stage < PAPERS && (s.done || s.boxesDone > 0)).map((s) => s.step.stage), 0)
   const rank = (s: KlStepState) => (s.step.closing ? 3 : s.step.stage >= PAPERS ? 2 : s.step.stage >= reached ? 1 : 4)
   const at = (s: KlStepState) => rank(s) * 100 + (rank(s) === 1 ? s.step.stage : 0)
