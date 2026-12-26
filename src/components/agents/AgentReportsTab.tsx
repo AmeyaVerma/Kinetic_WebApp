@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useMemo, useState } from 'react'
 import { sortNewestFirst } from '../../lib/bookingOrder'
 import { Link } from 'react-router-dom'
@@ -25,8 +26,8 @@ const bookedOn = (f: { dsrBookingRequestSent?: string | null; createdAt?: string
 export function AgentReportsTab({ agentId }: { agentId: string }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [from, setFrom] = useBackState('agent-reports-tab.from', '')
+  const [to, setTo] = useBackState('agent-reports-tab.to', '')
   const mine = useMemo(() => sortNewestFirst(ffShipments.filter((f) => f.agentRef === agentId)), [ffShipments, agentId])
   const inPeriod = useMemo(() => mine.filter((f) => {
     const d = bookedOn(f)

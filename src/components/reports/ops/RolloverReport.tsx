@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Panel, RankBars, Tile, VIZ } from './Charts'
@@ -41,7 +42,7 @@ export function RolloverReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
   const [err, setErr] = useState('')
   const [by, setBy] = useState<By>('agent')
   // card review (20 Dec): each tile narrows the "Every roll-over" list and scrolls to it
-  const [only, setOnly] = useState<'all' | 'Line/Agent' | 'Customer'>('all')
+  const [only, setOnly] = useBackState<'all' | 'Line/Agent' | 'Customer'>('rollover-report.only', 'all')
   useEffect(() => {
     let live = true
     loadAllRollovers().then((r) => { if (live) setAll(r) }).catch((e) => { if (live) setErr(e instanceof Error ? e.message : 'The roll-overs could not be read.') })

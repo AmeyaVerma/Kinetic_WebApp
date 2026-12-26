@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { MnrReportsTab } from './MnrReportsTab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -46,7 +47,7 @@ export function OpsReports() {
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState<OpsData | null>(null)
   const [err, setErr] = useState('')
-  const [scope, setScope] = useState<Scope>({ fy: currentFyStart(), direction: '', customer: '', agent: '', line: '', pol: '', pod: '', fromMonth: '', toMonth: '' })
+  const [scope, setScope] = useBackState<Scope>('ops-reports.scope', { fy: currentFyStart(), direction: '', customer: '', agent: '', line: '', pol: '', pod: '', fromMonth: '', toMonth: '' })
   const kineticCo = useCompanyKind() === 'kinetic'
   const rksOnly = useCompanyKind() === 'rks' // P11: Kinetic adds its NVOCC operations reports; RKS is unchanged
 

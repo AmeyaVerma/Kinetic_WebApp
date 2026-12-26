@@ -1,3 +1,4 @@
+import { useBackState } from '../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
@@ -29,9 +30,9 @@ const MODES = ['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal']
 export function RateCardsPage() {
   const kind = useCompanyKind()
   const [rows, setRows] = useState<RateCard[]>([])
-  const [side, setSide] = useState<'buy' | 'sell'>('buy')
+  const [side, setSide] = useBackState<'buy' | 'sell'>('rate-cards-page.side', 'buy')
   const [vendor, setVendor] = useState('')
-  const [mode, setMode] = useState('Sea FCL')
+  const [mode, setMode] = useBackState('rate-cards-page.mode', 'Sea FCL')
   const [origin, setOrigin] = useState('')
   const [dest, setDest] = useState('')
   const [equip, setEquip] = useState('')

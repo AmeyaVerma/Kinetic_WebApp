@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -53,7 +54,7 @@ export function SettlementListPage() {
   const [agents, setAgents] = useState<AgentLite[]>([])
   const [withAgr, setWithAgr] = useState<Set<string>>(new Set())
   const [start, setStart] = useState(false)
-  const [show, setShow] = useState<'open' | 'settled' | 'all'>('open')
+  const [show, setShow] = useBackState<'open' | 'settled' | 'all'>('settlement-page.show', 'open')
 
   useEffect(() => {
     if (!admin) return

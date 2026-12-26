@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -36,7 +37,7 @@ export function CurrenciesMasterPage() {
 
   const [currencies, setCurrencies] = useState<CurrencyRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('currencies-master-page.query', '')
 
   const [adding, setAdding] = useState(false)
   const [newCode, setNewCode] = useState('')

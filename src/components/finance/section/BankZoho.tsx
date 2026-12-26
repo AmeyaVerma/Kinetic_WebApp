@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
@@ -31,10 +32,10 @@ export function BankZoho() {
   const [busy, setBusy] = useState(false)
   const [readAt, setReadAt] = useState('')
   const [account, setAccount] = useState('')
-  const [from, setFrom] = useState(shiftDays(today, -90))
-  const [to, setTo] = useState(today)
-  const [dir, setDir] = useState<'all' | 'in' | 'out'>('all')
-  const [onlyUncat, setOnlyUncat] = useState(false)
+  const [from, setFrom] = useBackState('bank-zoho.from', shiftDays(today, -90))
+  const [to, setTo] = useBackState('bank-zoho.to', today)
+  const [dir, setDir] = useBackState<'all' | 'in' | 'out'>('bank-zoho.dir', 'all')
+  const [onlyUncat, setOnlyUncat] = useBackState('bank-zoho.onlyUncat', false)
 
   const load = useCallback(async () => {
     setBusy(true); setErr('')

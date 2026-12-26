@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { ExternalLink } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
@@ -58,7 +59,7 @@ export function LinesMasterPage() {
   const brand = useCompanyBrand()
   const isAdmin = user?.role === 'admin'
   const [rows, setRows] = useState<LineRow[]>([])
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('lines-master-page.query', '')
   const [adding, setAdding] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const [form, setForm] = useState({ name: '', code: '', website: '' })

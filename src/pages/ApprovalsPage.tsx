@@ -27,7 +27,7 @@ import { firstName } from '../lib/firstName'
 import { useUrlParam } from '../lib/useUrlState'
 import { useInTab } from '../components/ui/inTab'
 import { motionOn } from '../lib/motionKit'
-import { useBackState } from '../lib/backState'
+import { useBackState, useCameBack } from '../lib/backState'
 import { blApprovalAt, useBlApprovalsOn } from '../lib/blApprovals'
 import { useFeature } from '../lib/features'
 import { approveBl } from '../lib/blApproval'
@@ -210,14 +210,14 @@ export function ApprovalsPage() {
   const [block, setBlock] = useBackState<BlockKey>('approvals.block', 'all')
   const [chip, setChip] = useBackState('approvals.chip', '')
   const [status, setStatus] = useBackState<'Pending' | 'Decided' | 'All'>('approvals.status', 'Pending')
-  const [over3, setOver3] = useState(() => new URLSearchParams(window.location.search).get('over3') === '1')
+  const [over3, setOver3] = useBackState('approvals-page.over3', () => new URLSearchParams(window.location.search).get('over3') === '1')
   const [raisedBy, setRaisedBy] = useBackState('approvals.raisedBy', '')
   const [q, setQ] = useBackState('approvals.q', '')
   const me = (currentUser?.name ?? '').trim().toLowerCase()
   const visible = useMemo(() => visibleApprovals(approvals), [approvals])
   const mine = useMemo(() => waitingForMe(approvals, { name: currentUser?.name ?? '', canDecide: isAdmin, realAdmin }), [approvals, currentUser?.name, isAdmin, realAdmin])
   // bug 49: open on the first tab that has something waiting (RKS), once
-  const [tabPicked, setTabPicked] = useState(false)
+  const [tabPicked, setTabPicked] = useState(useCameBack()) // come back to: the tab that was open stays
   useEffect(() => {
     if (!rk || tabPicked || visible.length === 0) return
     const pend = visible.filter((a) => a.status === 'Pending')

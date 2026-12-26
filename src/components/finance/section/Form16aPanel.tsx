@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useAccess } from '../../../lib/access'
@@ -32,8 +33,8 @@ export function Form16aPanel() {
   const access = useAccess()
   const canSave = access.can('acc.receipts.use')
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [fy, setFy] = useState('all')
-  const [show, setShow] = useState<'all' | 'Missing' | 'Not due yet' | 'Received'>('all')
+  const [fy, setFy] = useBackState('form16a-panel.fy', 'all')
+  const [show, setShow] = useBackState<'all' | 'Missing' | 'Not due yet' | 'Received'>('form16a-panel.show', 'all')
   const [editing, setEditing] = useState<string | null>(null)
   const [cert, setCert] = useState('')
   const [on, setOn] = useState(todayIst())

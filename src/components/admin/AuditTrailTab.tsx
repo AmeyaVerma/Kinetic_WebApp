@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -62,12 +63,12 @@ export function AuditTrailTab() {
   const [rows, setRows] = useState<Row[]>([])
   const [people, setPeople] = useState<Record<string, { name: string; email: string }>>({})
   const [companies, setCompanies] = useState<Record<string, string>>({})
-  const [filter, setFilter] = useState<Filter>('signing')
+  const [filter, setFilter] = useBackState<Filter>('audit-trail-tab.filter', 'signing')
   const [limit, setLimit] = useState(100)
   // I6: filter by user, date and record type (read-only for everyone)
-  const [who, setWho] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [who, setWho] = useBackState('audit-trail-tab.who', '')
+  const [from, setFrom] = useBackState('audit-trail-tab.from', '')
+  const [to, setTo] = useBackState('audit-trail-tab.to', '')
   const [recType, setRecType] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

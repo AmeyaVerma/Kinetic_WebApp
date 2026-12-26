@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useBackState } from '../../lib/backState'
+import { useEffect, useMemo } from 'react'
 import { sortNewestFirst } from '../../lib/bookingOrder'
 import { Link } from 'react-router-dom'
 import { useDataStore } from '../../store/useDataStore'
@@ -36,8 +37,8 @@ export function PartyShipmentsTab({ party }: { party: Party }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ffShipments, party.id, party.legalName, party.displayName])
   const roleText = (f: FfShipment) => Array.from(new Set(names.flatMap((n) => rolesOf(f, party.id, n)))).join(', ')
-  const [flt, setFlt] = useState<BookingFilters>(emptyFilters())
-  const [role, setRole] = useState('')
+  const [flt, setFlt] = useBackState<BookingFilters>('party-shipments-tab.flt', emptyFilters())
+  const [role, setRole] = useBackState('party-shipments-tab.role', '')
   const rows = useMemo(() => applyFilters(mine, flt).filter((f) => !role || roleText(f).split(', ').includes(role)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mine, flt, role])

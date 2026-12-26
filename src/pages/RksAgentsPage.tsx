@@ -55,7 +55,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
   const [pill, setPill] = useBackState<'All' | AgentStatus>('agents.pill', 'All')
   const [country, setCountry] = useBackState('agents.country', '')
   const isAdmin = useIsAdmin()
-  const [showTest, setShowTest] = useState(false)
+  const [showTest, setShowTest] = useBackState('rks-agents-page.showTest', false)
   const [actMsg, setActMsg] = useState('')
   const [adding, setAdding] = useState(false)
   const canAdd = role === 'admin' || access.can('agents.add.use')
@@ -63,7 +63,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
   // K18: Kinetic only. Null until 1009 is applied (or on RKS / Fedrex): the list is then exactly the RKS list.
   const kinetic = useCompanyKind() === 'kinetic'
   const [klo, setKlo] = useState<Map<string, AgentOverview> | null>(null)
-  const [roleTab, setRoleTab] = useState<RoleTab>('all')
+  const [roleTab, setRoleTab] = useBackState<RoleTab>('rks-agents-page.roleTab', 'all')
   // Part E (final decisions, RKS only): Containers (TEU) this FY, Lanes, Documents columns, sort by bookings this FY, Excel download
   const rks = useFfKind() === 'rks' // KR4: RKS and Kinetic (Kinetic keeps its NVOCC role columns)
   const [ex, setEx] = useState<Map<string, AgentListExtras>>(new Map())

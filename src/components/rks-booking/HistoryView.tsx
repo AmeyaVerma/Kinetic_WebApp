@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -40,11 +41,11 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [fallback, setFallback] = useState(false)
   const [error, setError] = useState('')
-  const [q, setQ] = useState('')
-  const [who, setWho] = useState('')
-  const [kind, setKind] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [q, setQ] = useBackState('history-view.q', '')
+  const [who, setWho] = useBackState('history-view.who', '')
+  const [kind, setKind] = useBackState('history-view.kind', '')
+  const [from, setFrom] = useBackState('history-view.from', '')
+  const [to, setTo] = useBackState('history-view.to', '')
   const admin = useIsAdmin()
   // F158: only the vessel dates (POL ETA, POL ETD, POD ETA), with the days each one moved
   const [moves, setMoves] = useState(false)

@@ -1,6 +1,7 @@
+import { useBackState } from '../../lib/backState'
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { KycBadge } from '../../components/kyc/KycBadge'
 import { ArrowLeft } from 'lucide-react'
@@ -66,7 +67,7 @@ export function PartyDetailPage() {
     useDataStore()
   // 1500: the KYC badge links here with ?tab=documents, and by the party's id (the badge does not know the code)
   const [search] = useSearchParams()
-  const [tab, setTab] = useState(() => (TABS.some((t) => t.key === search.get('tab')) ? String(search.get('tab')) : 'overview'))
+  const [tab, setTab] = useBackState('party-detail-page.tab', () => (TABS.some((t) => t.key === search.get('tab')) ? String(search.get('tab')) : 'overview'))
 
   const party = parties.find((p) => p.code === code) ?? parties.find((p) => p.id === code)
   // RKS change 6 (19 Dec): the Enquiries tab, Admin only, at RKS; at Kinetic too since 19 Dec (change 6 at Kinetic, Enquiries on the Kinetic rail)

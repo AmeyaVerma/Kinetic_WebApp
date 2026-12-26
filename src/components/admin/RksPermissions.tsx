@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search, ChevronDown, ChevronRight, Lock } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -103,7 +104,7 @@ export function linesByPage(rows: TickRow[], q: string): [string, Line[]][] {
 export function RksPermissions({ view = 'ticks' }: { view?: 'ticks' | 'overview' } = {}) {
   const { people, err } = usePermPeople()
   const coKind = useCompanyKind()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('rks-permissions.q', '')
   const [pick, setPick] = useState<string | null>(null)
   const list = useMemo(() => (people ?? []).filter((p) => !q.trim() || `${p.name} ${p.email} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())), [people, q])
   if (!people) return <Loading />

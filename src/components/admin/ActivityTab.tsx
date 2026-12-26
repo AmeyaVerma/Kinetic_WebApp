@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileSpreadsheet, Search } from 'lucide-react'
@@ -27,10 +28,10 @@ export function ActivityTab() {
   const [rows, setRows] = useState<ActivityRow[]>([])
   const [more, setMore] = useState<string | null>(null)
   const [people, setPeople] = useState<{ user_id: string; name: string }[]>([])
-  const [who, setWho] = useState('')
-  const [kind, setKind] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [who, setWho] = useBackState('activity-tab.who', '')
+  const [kind, setKind] = useBackState('activity-tab.kind', '')
+  const [from, setFrom] = useBackState('activity-tab.from', '')
+  const [to, setTo] = useBackState('activity-tab.to', '')
   const [typed, setTyped] = useState('')
   const [find, setFind] = useState('')
   const [auto, setAuto] = useState(false)

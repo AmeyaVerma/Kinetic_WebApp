@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, Warehouse } from 'lucide-react'
@@ -22,7 +23,7 @@ export function EmptyDepotsMasterPage() {
   const navigate = useNavigate()
   const [depots, setDepots] = useState<EmptyDepotRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('empty-depots-master-page.query', '')
 
   useEffect(() => {
     supabase

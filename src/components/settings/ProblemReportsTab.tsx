@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card } from '../ui/Card'
@@ -16,7 +17,7 @@ export function ProblemReportsTab() {
   const [rows, setRows] = useState<Report[] | null>(null)
   const [names, setNames] = useState<Record<string, string>>({})
   const [missing, setMissing] = useState(false)
-  const [show, setShow] = useState<'open' | 'all'>('open')
+  const [show, setShow] = useBackState<'open' | 'all'>('problem-reports-tab.show', 'open')
 
   const load = useCallback(async () => {
     if (!tenantId) return

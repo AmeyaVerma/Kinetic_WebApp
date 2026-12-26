@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -30,7 +31,7 @@ const day = (iso: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T
 
 export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string, closed: boolean) => void }) {
   const [asks, setAsks] = useState<StaffAsk[] | null>(null)
-  const [show, setShow] = useState<'open' | 'all'>('open')
+  const [show, setShow] = useBackState<'open' | 'all'>('staff-doc-asks.show', 'open')
   const [err, setErr] = useState('')
   // Kinetic (SQL 3822): a paper is checked here and goes on the booking from here
   const rules = useFeature('portal_rules'), kind = useCompanyKind()

@@ -209,7 +209,7 @@ function NvoccListPage() {
   const { bookings, milestones, fetchBookings } = useDataStore()
   const [listLoaded, setListLoaded] = useState(false)
   useEffect(() => { void fetchBookings().finally(() => setListLoaded(true)) }, [fetchBookings])
-  const [showTest, setShowTest] = useState(false)
+  const [showTest, setShowTest] = useBackState('nvocc-page.showTest', false)
   const all = useMemo(() => bookings.filter((b) => b.module === 'nvocc' && !b.demo), [bookings])
   const testCount = useMemo(() => all.filter((b) => b.isTest).length, [all])
   const shown = useMemo(() => (admin && showTest ? all : all.filter((b) => !b.isTest)), [all, showTest, admin])

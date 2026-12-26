@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download } from 'lucide-react'
@@ -35,9 +36,9 @@ export function MnrRepairReports({ today, companyName, logo, picker }: { today: 
   const [err, setErr] = useState('')
   // Ameya (19 Dec): the report shown stays in the address (?rview=), so a reload keeps it
   const [view, setView] = useUrlParam<View>('rview', 'status', (v) => v === 'line' || v === 'customer')
-  const [chip, setChip] = useState<Chip>('open')
-  const [line, setLine] = useState(''); const [cust, setCust] = useState(''); const [book, setBook] = useState<'' | 'open' | 'closed'>(''); const [q, setQ] = useState('')
-  const [dateBy, setDateBy] = useState<'return' | 'invoice'>('return'); const [from, setFrom] = useState(''); const [to, setTo] = useState('')
+  const [chip, setChip] = useBackState<Chip>('mnr-repair-reports.chip', 'open')
+  const [line, setLine] = useBackState('mnr-repair-reports.line', ''); const [cust, setCust] = useBackState('mnr-repair-reports.cust', ''); const [book, setBook] = useBackState<'' | 'open' | 'closed'>('mnr-repair-reports.book', ''); const [q, setQ] = useBackState('mnr-repair-reports.q', '')
+  const [dateBy, setDateBy] = useBackState<'return' | 'invoice'>('mnr-repair-reports.dateBy', 'return'); const [from, setFrom] = useBackState('mnr-repair-reports.from', ''); const [to, setTo] = useBackState('mnr-repair-reports.to', '')
   const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {

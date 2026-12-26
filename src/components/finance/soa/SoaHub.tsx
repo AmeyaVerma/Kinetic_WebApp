@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { InHero } from '../../ui/heroSlot'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -69,7 +70,7 @@ export function SoaHub() {
   const [open, setOpen] = useState<Open[]>([])
   // #110: every customer with a booking is listed, not only those with an unpaid invoice
   const [booked, setBooked] = useState<{ party_id: string; name: string; n: number }[]>([])
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('soa-hub.q', '')
   const [reload, setReload] = useState(0)
   const refresh = useCallback(() => setReload((x) => x + 1), [])
 

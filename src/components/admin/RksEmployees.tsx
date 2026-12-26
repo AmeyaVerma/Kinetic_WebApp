@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { RowOpen } from '../ui/RowOpen'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, KeyRound } from 'lucide-react'
@@ -42,7 +43,7 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
   const [people, setPeople] = useState<Person[] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [msg, setMsg] = useState<Msg>(null)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('rks-employees.q', '')
   // Siddharth 34: People lists every RKS user and says whether they have an employee row (SQL 0911 fills the gaps).
   const [empEmails, setEmpEmails] = useState<Set<string> | null>(null)
   const [changes, setChanges] = useState<KycChange[]>([])

@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { Card } from '../ui/Card'
 import { Badge } from '../ui/Badge'
@@ -34,7 +35,7 @@ interface OutboxRow {
 export function OutboxTab() {
   const [rows, setRows] = useState<OutboxRow[]>([])
   const [loading, setLoading] = useState(true)
-  const [showOld, setShowOld] = useState(false)
+  const [showOld, setShowOld] = useBackState('outbox-tab.showOld', false)
   const [msg, setMsg] = useState('')
   const isAdmin = useIsAdmin()
   const rks = useRksLook()

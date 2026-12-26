@@ -48,7 +48,7 @@ function LegacyDetentionPage() {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
   const [showReturned, setShowReturned] = useBackState('detention.showReturned', false)
-  const [showTest, setShowTest] = useState(false)
+  const [showTest, setShowTest] = useBackState('detention-page.showTest', false)
   const [risk, setRisk] = useBackState('detention.risk', 'All')
   const [q, setQ] = useBackState('detention.q', '')
   // A9: the board is filtered by customer and line; Home's "Free days ending" card opens it with ?max=3 (3 days left or fewer).

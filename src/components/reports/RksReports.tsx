@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Card } from '../ui/Card'
 import { CsvButton } from '../ui/CsvButton'
@@ -75,7 +76,7 @@ const daysBetween = (a: string, b: string) => Math.round((new Date(b + 'T00:00:0
 /** Tax Invoices past their due date and not paid, by customer, in each invoice's own currency. */
 export function OverdueInvoicesReport() {
   const [rows, setRows] = useState<{ id: string; created_at: string; total_inr: number | null; invoice_no: string | null; erp_ref: string | null; zoho_invoice_number: string | null; party_name: string | null; due_date: string; currency: string; grand_total: number | null }[]>([])
-  const [customer, setCustomer] = useState('')
+  const [customer, setCustomer] = useBackState('rks-reports.customer', '')
   const today = todayIst()
   const load = useCallback(async () => {
     const { data } = await supabase.from('invoices').select('id, created_at, total_inr, invoice_no, erp_ref, zoho_invoice_number, party_name, due_date, currency, grand_total')
@@ -110,7 +111,7 @@ export function OverdueInvoicesReport() {
 /** Bookings with an exception that has not been closed. */
 export function OpenExceptionsReport() {
   const [rows, setRows] = useState<{ kind: string; reason: string; happened_on: string; new_date: string | null; ff_shipments: { ref: string; customer_name: string } | null }[]>([])
-  const [kind, setKind] = useState('')
+  const [kind, setKind] = useBackState('rks-reports.kind', '')
   const load = useCallback(async () => {
     const { data } = await supabase.from('ff_exceptions').select('kind, reason, happened_on, new_date, ff_shipments!inner(ref, customer_name)').is('closed_at', null).order('happened_on', { ascending: false }).limit(2000)
     setRows((data as never) ?? [])
@@ -136,7 +137,7 @@ export function OpenExceptionsReport() {
 /** Quotes by outcome: sent, accepted, expired, lost. */
 export function QuotesReport() {
   const [rows, setRows] = useState<{ quote_no: string | null; customer_name: string | null; status: string; valid_until: string | null; origin: string | null; destination: string | null }[]>([])
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useBackState('rks-reports.status', '')
   const today = todayIst()
   const load = useCallback(async () => {
     const { data } = await supabase.from('quotations').select('quote_no, customer_name, status, valid_until, origin, destination').order('created_at', { ascending: false }).limit(2000)

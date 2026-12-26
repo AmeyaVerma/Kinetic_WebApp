@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
@@ -55,7 +56,7 @@ export function ContactMasterPage({
 
   const [rows, setRows] = useState<ContactRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('contact-master-page.query', '')
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [adding, setAdding] = useState(false)
   const [saving, setSaving] = useState(false)

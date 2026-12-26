@@ -1,3 +1,4 @@
+import { useBackState } from '../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Clock, RefreshCw } from 'lucide-react'
@@ -35,7 +36,7 @@ export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
   const mayExport = rksAge ? access.can('acc.ageing.export.use') : true
   const mayReceipts = rksAge ? access.can('acc.receipts.view') : true
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [showTest, setShowTest] = useState(false)
+  const [showTest, setShowTest] = useBackState('ageing-page.showTest', false)
   const [cur, setCur] = useState('')
   const [dlg, setDlg] = useState<ReceiptInvoice | null>(null)
   const [err, setErr] = useState('')

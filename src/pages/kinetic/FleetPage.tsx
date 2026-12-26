@@ -18,7 +18,7 @@ import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 import { lateBoxes } from '../../lib/klFigures'
 import { readKlBoxes } from '../../lib/klBoxesRead'
-import { useBackState } from '../../lib/backState'
+import { useBackState, useCameBack } from '../../lib/backState'
 
 /**
  * K08 Fleet: every box in exactly one state. States come from depot moves and booking events (1002), never typed.
@@ -60,8 +60,9 @@ export function FleetPage() {
   const [type, setType] = useBackState('kl-fleet.type', '')
   const [minDays, setMinDays] = useBackState('kl-fleet.minDays', '')
   const [shown, setShown] = useBackState('kl-fleet.shown', PAGE)
-  const [place, setPlace] = useState<{ ids: Set<string>; label: string } | null>(null)
-  const [health, setHealth] = useState<HealthFilter | null>(null)
+  const [kept, setPlace] = useBackState<{ ids: string[]; label: string } | null>('fleet-page.place', null)
+  const place = useMemo(() => (kept ? { ids: new Set(kept.ids), label: kept.label } : null), [kept])
+  const [health, setHealth] = useBackState<HealthFilter | null>('fleet-page.health', null)
   useEffect(() => { let live = true; void loadFleet().then((r) => { if (live) setData(r) }); return () => { live = false } }, [])
 
   // E8: which containers are late comes from the container clock (kl_mnr_boxes), the same rows as Free days & M&R and Everything
@@ -69,13 +70,13 @@ export function FleetPage() {
   useEffect(() => { let live = true; void readKlBoxes().then((r) => { if (live && r.rows) setLate(lateBoxes(r.rows)) }); return () => { live = false } }, [])
   // E6: Everything opens this list on a port, a grade or the late ones, by the address
   const [params] = useSearchParams()
-  const [lateOnly, setLateOnly] = useState(params.get('late') === '1')
-  const asked = useRef(false)
+  const [lateOnly, setLateOnly] = useBackState('fleet-page.late', () => params.get('late') === '1')
+  const asked = useRef(false), back = useCameBack()
   useEffect(() => {
     if (asked.current) return
     asked.current = true
     const p = params.get('port'), g = params.get('grade')
-    if (!p && !g && !lateOnly) return
+    if ((!p && !g && !lateOnly) || back) return // come back to: what was left on screen stands
     setPort(p ?? ''); setQ(''); setType(''); setMinDays('')
     if (g === 'none' || asGrade(g)) setHealth({ grade: g === 'none' ? 'none' : asGrade(g)! })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,7 +104,7 @@ export function FleetPage() {
   useEffect(() => { if (firstFilter.current) { firstFilter.current = false; return } setShown(PAGE) }, [tab, q, port, type, minDays, place, health, lateOnly]) // eslint-disable-line react-hooks/exhaustive-deps
   const oldStatus = useMemo(() => boxes.filter((b) => b.fromOldStatus).length, [boxes])
   const showInList = (ids: string[], label: string) => {
-    setPlace({ ids: new Set(ids), label }); setHealth(null); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
+    setPlace({ ids, label }); setHealth(null); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
     requestAnimationFrame(() => document.getElementById('fleet-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
   const showHealth = (f: HealthFilter) => {

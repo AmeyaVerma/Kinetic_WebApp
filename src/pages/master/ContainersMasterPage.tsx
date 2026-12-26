@@ -1,5 +1,6 @@
+import { useBackState } from '../../lib/backState'
 import { RowOpen } from '../../components/ui/RowOpen'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Container as ContainerIcon, Snowflake, Wrench } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -17,7 +18,7 @@ import { BackLink } from '../../components/ui/BackLink'
 export function ContainersMasterPage() {
   const { containers, fetchContainers } = useDataStore()
   const navigate = useNavigate()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('containers-master-page.query', '')
 
   useEffect(() => {
     fetchContainers()

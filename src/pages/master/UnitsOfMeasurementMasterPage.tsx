@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -27,8 +28,8 @@ export function UnitsOfMeasurementMasterPage() {
 
   const [units, setUnits] = useState<UnitOfMeasurementRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('')
+  const [query, setQuery] = useBackState('units-of-measurement-master-page.query', '')
+  const [categoryFilter, setCategoryFilter] = useBackState('units-of-measurement-master-page.categoryFilter', '')
 
   const [adding, setAdding] = useState(false)
   const [newCode, setNewCode] = useState('')

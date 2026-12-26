@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, Plane } from 'lucide-react'
@@ -22,7 +23,7 @@ export function AirPortsMasterPage() {
   const navigate = useNavigate()
   const [airPorts, setAirPorts] = useState<AirPortRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('air-ports-master-page.query', '')
 
   useEffect(() => {
     supabase

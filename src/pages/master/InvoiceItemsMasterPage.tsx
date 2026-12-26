@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { ArrowLeft } from 'lucide-react'
@@ -48,7 +49,7 @@ export function InvoiceItemsMasterPage() {
   const rksList = useCompanyKind() === 'rks'
   const [items, setItems] = useState<Item[]>([])
   const [loading, setLoading] = useState(true)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('invoice-items-master-page.q', '')
   const [flag, setFlag] = useState<Flag>('all')
   const [msg, setMsg] = useState('')
 

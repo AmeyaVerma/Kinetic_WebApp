@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -136,7 +137,7 @@ interface Period { id: string; kind: 'month' | 'year'; period_start: string; per
 function CloseTab() {
   const [rows, setRows] = useState<Period[]>([])
   const [msg, setMsg] = useState('')
-  const [fy, setFy] = useState('')
+  const [fy, setFy] = useBackState('safety-page.fy', '')
   const [reopen, setReopen] = useState<Period | null>(null)
   const [reason, setReason] = useState('')
   const [carry, setCarry] = useState<{ id: string; period_close_id: string; invoice_ref: string | null; party_name: string | null; currency: string; amount: number; due_date: string | null }[]>([])
@@ -225,7 +226,7 @@ function toCsv(rows: Record<string, unknown>[]): string {
 }
 
 function ExportTab() {
-  const [month, setMonth] = useState('')
+  const [month, setMonth] = useBackState('safety-page.month', '')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [past, setPast] = useState<{ id: string; month: string; file_path: string; row_count: number | null; made_by: string | null; made_at: string }[]>([])

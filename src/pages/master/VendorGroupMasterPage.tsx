@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, ChevronRight, AlertTriangle, ShieldAlert, Plus } from 'lucide-react'
@@ -103,8 +104,8 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
 
   const [rows, setRows] = useState<GroupRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
-  const [tab, setTab] = useState('review')
+  const [query, setQuery] = useBackState('vendor-group-master-page.query', '')
+  const [tab, setTab] = useBackState('vendor-group-master-page.tab', 'review')
   const [openId, setOpenId] = useState<string | null>(null)
   const [branches, setBranches] = useState<Branch[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])

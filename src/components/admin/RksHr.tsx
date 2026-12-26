@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { RowOpen } from '../ui/RowOpen'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
@@ -33,7 +34,7 @@ const MARK_CLS: Record<Mark, string> = { present: 'bg-primary/15 text-primary', 
 
 /* ── Attendance ─────────────────────────────────────── */
 export function AttendanceTab() {
-  const [month, setMonthNow] = useState(thisMonth())
+  const [month, setMonthNow] = useBackState('rks-hr.month', thisMonth())
   // RKS motion C6 (21 Dec): the day grid slides left or right as the month changes (nothing on first show)
   const [slide, setSlide] = useState('')
   const setMonth = (m: string) => { setSlide(m > month ? 'm-month-next' : m < month ? 'm-month-prev' : ''); setMonthNow(m) }

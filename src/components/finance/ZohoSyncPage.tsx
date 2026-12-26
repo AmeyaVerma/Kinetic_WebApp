@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plug } from 'lucide-react'
@@ -37,7 +38,7 @@ export function ZohoSyncPage() {
   const allowed = admin || access.can('acc.zoho.use')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [org, setOrg] = useState<{ connected: boolean; org_name: string | null; last_check_at: string | null } | null>(null)
-  const [filter, setFilter] = useState<'All' | Sync>('All')
+  const [filter, setFilter] = useBackState<'All' | Sync>('zoho-sync-page.filter', 'All')
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [ships, setShips] = useState<Map<string, string>>(new Map())
