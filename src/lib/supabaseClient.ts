@@ -3,6 +3,7 @@ import { trackedFetch } from './errorTracking'
 import { withTimeout } from './fetchTimeout'
 import { previewBlocks, PREVIEW_MESSAGE } from './previewGuard'
 import { withCompanyHeader } from './portalHost'
+import { VIEW_AS_HEADER, VIEW_MESSAGE, viewBlocks, viewHeader } from './portalView'
 import { watchedFetch } from './saveFeedback'
 import { cookieStorage, moveLocalSessionToCookie, sharedSessionOn } from './sharedSession'
 
@@ -37,6 +38,9 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url
       const method = init?.method ?? (typeof input === 'object' && 'method' in input ? (input as Request).method : 'GET')
       if (previewBlocks(url, method)) return Promise.resolve(new Response(JSON.stringify({ message: PREVIEW_MESSAGE, code: 'PREVIEW_VIEW_ONLY' }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
+      if (viewBlocks(url, method)) return Promise.resolve(new Response(JSON.stringify({ message: VIEW_MESSAGE, error: VIEW_MESSAGE, code: 'PREVIEW_VIEW_ONLY' }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
+      const view = viewHeader(url)
+      if (view) { const headers = new Headers(init?.headers); headers.set(VIEW_AS_HEADER, view); init = { ...init, headers } }
       // Portal pack: a portal user on a company subdomain sends that company with every database call (SQL 1200 reads it).
       // A write made right after a Save press shows "Saved" or the reason it failed (saveFeedback.ts).
       return watchedFetch(url, method, () => timedFetch(input, withCompanyHeader(url, init)))

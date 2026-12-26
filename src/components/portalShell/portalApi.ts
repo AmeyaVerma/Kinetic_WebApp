@@ -1,3 +1,4 @@
+import { viewingPortal } from '../../lib/portalView'
 import { supabase } from '../../lib/supabaseClient'
 import { REQUEST_FILES_PER_MESSAGE, requestFileProblem, requestFilePath, parseFiles, type PortalFile } from '../../lib/portalFiles'
 import { parseProfile, kycFilePath, type PortalProfile } from '../../lib/portalProfile'
@@ -45,6 +46,11 @@ export async function uploadRequestFiles(tenantId: string, threadId: string, fil
     out.push({ path, name: f.name, type: f.type, size: f.size })
   }
   return out
+}
+
+/** Rule 25 (SQL 3473): notes what was opened or downloaded. Never in the way of the screen; not sent while an Admin views as the customer. */
+export function notePortal(action: 'Signed in' | 'Opened shipment' | 'Opened HBL draft' | 'Downloaded', ref?: string | null) {
+  if (!viewingPortal()) void Promise.resolve(supabase.rpc('portal_log', { p_action: action, p_ref: ref ?? null })).catch(() => undefined)
 }
 
 export async function openRequestFile(path: string): Promise<void> {

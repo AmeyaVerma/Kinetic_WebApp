@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react'
 import { Modal } from '../../../components/ui/Modal'
 import { Banner, Empty, BTN, BTN_MAIN, FIELD, FILE, LABEL, MONO, ROWS } from '../../../components/portalShell/PortalShell'
 import { fetchDownloadUrl, startDownload } from '../../../lib/portalDownload'
+import { notePortal } from '../../../components/portalShell/portalApi'
 import { invoiceState } from '../../../lib/portalStatus'
 import { day, loadRksBank, money, PROOF_TYPES, reportPayments, type RksBank, type RksInvoice } from './rksPortal'
 
@@ -29,7 +30,7 @@ export function InvoiceList({ invoices, tenantId, companyShort, onChanged, withB
   const same = open.filter((i) => i.currency === (currency ?? open[0]?.currency))
   const many = open.some((i) => open.some((x) => x.id !== i.id && x.currency === i.currency))
   const all = same.length > 0 && chosen.length === same.length
-  const pdf = async (id: string) => { setErr(''); try { startDownload(await fetchDownloadUrl({ invoice_id: id })) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the invoice.') } }
+  const pdf = async (id: string) => { setErr(''); try { startDownload(await fetchDownloadUrl({ invoice_id: id })); notePortal('Downloaded', `Invoice ${invoices.find((x) => x.id === id)?.invoiceNo ?? ''}`) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the invoice.') } }
   const t = todayIst()
   return (
     <>

@@ -38,13 +38,19 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
     const { error } = await supabase.rpc('staff_doc_ask_set', { p_ask: id, p_status: status })
     if (error) setErr(error.message); else void load()
   }
+  const reject = async (a: StaffAsk) => {
+    const why = window.prompt(`What is wrong with the ${a.doc_type}? ${a.owner_name ?? 'They'} will see this and send it again.`)?.trim()
+    if (!why) return
+    const { error } = await supabase.rpc('staff_doc_ask_reject', { p_ask: a.id, p_reason: why })
+    if (error) setErr(missingFn(error.message) ? 'Rejecting is not switched on yet (SQL 3473).' : error.message); else void load()
+  }
   const shown = (asks ?? []).filter((a) => show === 'all' || a.status === 'Open' || a.status === 'Sent')
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <AskForm onAsked={() => void load()} />
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between gap-2 p-4 pb-2">
-          <CardHeader title="Documents asked" />
+          <CardHeader title="Documents asked and sent" />
           <div className="flex gap-1">
             <Button variant={show === 'open' ? 'primary' : 'secondary'} onClick={() => setShow('open')}>Waiting</Button>
             <Button variant={show === 'all' ? 'primary' : 'secondary'} onClick={() => setShow('all')}>All</Button>
@@ -58,12 +64,13 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-fs-body font-semibold text-text">{a.doc_type}{a.ref ? <span className="font-mono font-normal text-text-muted"> · {a.ref}</span> : null}</p>
-                    <p className="text-fs-caption text-text-muted">{a.owner_name ?? ''}{a.portal_kind === 'agent' ? ' (agent)' : ''} · asked {day(a.created_at)}{a.asked_by_name ? ` by ${a.asked_by_name}` : ''}{a.due_on ? ` · by ${day(a.due_on)}` : ''}</p>
+                    <p className="text-fs-caption text-text-muted">{a.owner_name ?? ''}{a.portal_kind === 'agent' ? ' (agent)' : ''} · {a.asked_by_name === 'Customer' ? `sent by the customer ${day(a.created_at)}` : `asked ${day(a.created_at)}${a.asked_by_name ? ` by ${a.asked_by_name}` : ''}`}{a.due_on ? ` · by ${day(a.due_on)}` : ''}</p>
                     <p className={`text-fs-caption font-medium ${a.status === 'Sent' ? 'text-accent' : a.status === 'Open' ? 'text-chip-customs-fg' : 'text-text-muted'}`}>{STATUS_LABEL[a.status]}</p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <Button size="sm" variant="secondary" onClick={() => onOpenThread(a.thread_id, a.status === 'Done' || a.status === 'Cancelled')}>Open request</Button>
-                    {(a.status === 'Open' || a.status === 'Sent') && <Button size="sm" onClick={() => void set(a.id, 'Done')}>Mark received</Button>}
+                    {(a.status === 'Open' || a.status === 'Sent') && <Button size="sm" onClick={() => void set(a.id, 'Done')}>{a.status === 'Sent' ? 'Accept' : 'Mark received'}</Button>}
+                    {a.status === 'Sent' && <Button size="sm" variant="secondary" onClick={() => void reject(a)}>Reject</Button>}
                     {(a.status === 'Open' || a.status === 'Sent') && <Button size="sm" variant="secondary" onClick={() => void set(a.id, 'Cancelled')}>Cancel</Button>}
                     {(a.status === 'Done' || a.status === 'Cancelled') && <Button size="sm" variant="secondary" onClick={() => void set(a.id, 'Open')}>Reopen</Button>}
                   </div>

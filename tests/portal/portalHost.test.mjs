@@ -7,6 +7,7 @@ import {
   companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER, portalHostAllowed,
 } from '../../src/lib/portalHost.ts';
+import { viewHeader, viewBlocks } from '../../src/lib/portalView.ts';
 import { withBalance, boxLine, bookingAskText } from '../../src/pages/rks/portal/rksPortalCalc.ts';
 import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
 import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
@@ -145,6 +146,14 @@ t('RKS logins only on rks.shippingdesk.in (1620)', () => {
   assert.ok(!portalHostAllowed('rks', 'www.shippingdesk.in')); assert.ok(!portalHostAllowed('rks', 'shippingdesk.in'));
   assert.ok(!portalHostAllowed('rks', 'kinetic.shippingdesk.in')); assert.ok(!portalHostAllowed('rks', 'kinetic-web-app.vercel.app'));
   assert.ok(!portalHostAllowed('rks', 'rks-evil.example.com')); assert.ok(portalHostAllowed('rks', 'localhost'));
+});
+t('view as customer: only portal calls carry it, nothing is sent (3473)', () => {
+  const id = '00000000-0000-0000-0000-000000000001', r = 'https://x/rest/v1/rpc/';
+  assert.equal(viewHeader(r + 'rks_portal_home', id), id); assert.equal(viewHeader(r + 'rks_portal_home', null), null);
+  for (const u of [r + 'portal_view_as_start', r + 'notify_user', 'https://x/rest/v1/profiles', 'https://x/functions/v1/portal-download']) assert.equal(viewHeader(u, id), null);
+  for (const u of ['rks_portal_decide_hbl_draft', 'rks_portal_report_payments', 'rks_portal_send_paper', 'portal_new_thread', 'portal_reply', 'portal_invite', 'portal_kyc_add', 'portal_saved_party_save', 'set_portal_email_pref']) { assert.ok(viewBlocks(r + u, 'POST', id), u); assert.ok(!viewBlocks(r + u, 'POST', null)); }
+  assert.ok(viewBlocks('https://x/storage/v1/object/portal-request-files/a', 'POST', id) && !viewBlocks('https://x/storage/v1/object/sign/b/a', 'POST', id));
+  for (const u of ['rks_portal_home', 'rks_portal_shipments', 'portal_threads_list', 'portal_profile']) assert.ok(!viewBlocks(r + u, 'POST', id), u);
 });
 t('booking form reads as a request, hold shows the customer line', () => {
   const { topic, body } = bookingAskText({ want: 'Rate', direction: 'Import', pol: ' Shanghai ', pod: 'Nhava Sheva', container: "40' HC", count: '2', cargo: 'Tiles', ready: '2027-01-05', note: ' ' });

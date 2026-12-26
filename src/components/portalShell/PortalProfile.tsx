@@ -44,7 +44,7 @@ export function ProfilePage({ company, tenantId, savedParties = false }: { compa
         <CompanyCard p={p} short={short} tenantId={tenantId} />
         {!agent && <KycCard p={p} short={short} onChanged={reload} />}
         {!agent && savedParties && <SavedPartiesCard canEdit={roleCan(p.role, 'operations')} />}
-        <PeopleCard p={p} short={short} onChanged={reload} />
+        <PeopleCard p={p} short={short} tenantId={tenantId} onChanged={reload} />
         <EmailCard short={short} />
       </div>
     </>
@@ -257,7 +257,7 @@ function SavedPartiesCard({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-function PeopleCard({ p, short, onChanged }: { p: PortalProfile; short: string; onChanged: () => void }) {
+function PeopleCard({ p, short, tenantId, onChanged }: { p: PortalProfile; short: string; tenantId: string | null; onChanged: () => void }) {
   const isAdmin = roleCan(p.role, 'admin') && p.role !== 'Viewer'
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -270,6 +270,13 @@ function PeopleCard({ p, short, onChanged }: { p: PortalProfile; short: string; 
       setState({ done: `Sent. ${short} will approve it and set up the login.` }); setName(''); setEmail(''); onChanged()
     } catch (e) { setState({ error: err(e, 'Could not send the invite.') }) }
   }
+  // rule 6: the customer's Admin asks, we remove
+  const askRemove = async (x: { name: string; email: string }) => {
+    if (!tenantId) return
+    if (!window.confirm(`Ask ${short} to remove the login of ${x.name}?`)) return
+    setState({ busy: true })
+    try { await newThread(tenantId, '', `Remove login: ${x.name}`, `Please remove the portal login of ${x.name} (${x.email}).`); setState({ done: `Asked. ${short} will remove it.` }) } catch (e) { setState({ error: err(e, 'Could not ask.') }) }
+  }
   const pending = p.requests.filter((r) => r.status === 'Pending')
   return (
     <PCard title="People who can sign in" pad={false}>
@@ -277,7 +284,7 @@ function PeopleCard({ p, short, onChanged }: { p: PortalProfile; short: string; 
         {p.people.map((x) => (
           <li key={x.email} className="flex items-center justify-between gap-2 px-5 py-3 text-[13px]">
             <span className="min-w-0 truncate"><span className="font-medium">{x.name}</span>{x.me && <span className="text-text-muted"> (you)</span>} <span className="text-[13px] text-text-muted">{x.email}</span></span>
-            <span className="shrink-0 text-[13px] text-text-2">{roleLabel(x.role)}</span>
+            <span className="shrink-0 text-[13px] text-text-2">{roleLabel(x.role)}{isAdmin && !x.me && <> · <button type="button" className="font-medium text-link hover:underline" disabled={state.busy} onClick={() => void askRemove(x)}>Ask to remove</button></>}</span>
           </li>
         ))}
         {pending.map((r) => (

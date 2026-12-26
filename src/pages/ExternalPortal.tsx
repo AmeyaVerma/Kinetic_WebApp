@@ -34,6 +34,8 @@ import { loadPortalMe, type PortalMe } from './kinetic/portal/klPortal'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { applyPortalTab, portalHostAllowed, PORTAL_SITES } from '../lib/portalHost'
 import { RksPortal } from './rks/portal/RksPortal'
+import { FirstPassword } from './rks/portal/FirstPassword'
+import { supabase } from '../lib/supabaseClient'
 import { roleCan } from '../lib/portalRoles'
 import { loadRksHome, type RksHome } from './rks/portal/rksPortal'
 
@@ -56,9 +58,12 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   // P9: a Kinetic portal account gets the Kinetic portal (SQL 1010). Before 1010 is applied, or for RKS and Fedrex
   // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
   const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
+  const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3473)
+  useEffect(() => { void supabase.rpc('portal_must_change_password').then(({ data }) => setFirst(data === true)) }, [])
   // Pack 2.1: the tab shows the company of the address and its icon ("Kinetic Line · Agent portal").
   useEffect(() => { applyPortalTab(hostCompanyKind(), user.role === 'agent' ? 'agent' : 'customer') }, [user.role])
   useEffect(() => {
+    if (first !== false) return
     let cancelled = false
     // Portal phase 3: an RKS customer login gets the new RKS portal once SQL 1201 is applied. Before that,
     // rks_portal_home is missing, loadRksHome answers null and the portal below shows exactly as before.
@@ -67,7 +72,8 @@ export function ExternalPortal({ user }: { user: AppUser }) {
       if (!cancelled) setKl({ me: r.me, rks })
     })
     return () => { cancelled = true }
-  }, [])
+  }, [first])
+  if (first) return <FirstPassword onDone={() => setFirst(false)} />
   if (!kl) return <Loading />
   if (kl.me) return <KlPortal user={user} me={kl.me} />
   // Features 19 Dec, section 4: RKS customer logins work on rks.shippingdesk.in only.

@@ -23,9 +23,11 @@ import {
 import { InvoiceList } from './PayNow'
 import { RequestsPage, NotificationsPage } from '../../../components/portalShell/PortalRequests'
 import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
-import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
+import { loadDocAsks, notePortal, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
 import { ProfilePage } from '../../../components/portalShell/PortalProfile'
 import { AskBooking } from './AskBooking'
+import { SendPaper } from './SendPaper'
+import { viewingPortal } from '../../../lib/portalView'
 import { roleCan } from '../../../lib/portalRoles'
 
 /**
@@ -51,6 +53,7 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
     return () => { cancelled = true }
   }, [])
 
+  useEffect(() => { if (company === 'rks') notePortal('Signed in') }, [company])
   // F27 (SQL 3332): an Operations or Viewer login sees no invoices and no amounts; the database sends it none
   const seesMoney = roleCan(home.portalRole, 'accounts')
   const toPay = (invoices ?? []).filter((i) => !i.paidAt && !i.reportedAt && i.docKind !== 'Credit Note').length
@@ -74,10 +77,10 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
         <Routes>
           <Route path="/" element={<HomePage home={home} rows={rows} invoices={invoices} />} />
           <Route path="/shipments" element={<ShipmentsPage company={company} rows={rows} />} />
-          <Route path="/shipments/:ref" element={<ShipmentPage company={company} tenantId={home.tenantId} invoices={seesMoney ? invoices : null} onChanged={reloadInvoices} />} />
+          <Route path="/shipments/:ref" element={<ShipmentPage company={company} tenantId={home.tenantId} canWrite={roleCan(home.portalRole, 'requests')} invoices={seesMoney ? invoices : null} onChanged={reloadInvoices} />} />
           <Route path="/shipments/:ref/hbl-draft" element={<HblPage company={company} />} />
           <Route path="/hbl-drafts" element={<HblPage company={company} />} />
-          <Route path="/documents" element={<DocumentsPage company={company} />} />
+          <Route path="/documents" element={<DocumentsPage company={company} tenantId={home.tenantId} refs={rows.map((r) => r.ref)} canWrite={roleCan(home.portalRole, 'requests')} />} />
           {seesMoney && <Route path="/invoices" element={<InvoicesPage company={company} tenantId={home.tenantId} invoices={invoices} onChanged={reloadInvoices} />} />}
           {home.companyCode === 'rks' && <Route path="/ask-booking" element={<AskBooking tenantId={home.tenantId} canWrite={roleCan(home.portalRole, 'requests')} />} />}
           <Route path="/requests" element={<RksRequests company={company} tenantId={home.tenantId} rows={rows} canWrite={roleCan(home.portalRole, 'requests')} />} />
@@ -241,7 +244,7 @@ function ShipmentTable({ company, rows, compact }: { company: RksHome['companyCo
 
 // R04 Shipment detail -------------------------------------------------------------------------------------------------
 /** invoices null: this login sees no money. */
-function ShipmentPage({ company, tenantId, invoices, onChanged }: { company: RksHome['companyCode']; tenantId: string; invoices: RksInvoice[] | null; onChanged: () => void }) {
+function ShipmentPage({ company, tenantId, canWrite, invoices, onChanged }: { company: RksHome['companyCode']; tenantId: string; canWrite: boolean; invoices: RksInvoice[] | null; onChanged: () => void }) {
   const { ref = '' } = useParams()
   const site = PORTAL_SITES[company]
   useTab(company, ref)
@@ -250,11 +253,11 @@ function ShipmentPage({ company, tenantId, invoices, onChanged }: { company: Rks
   const [boxes, setBoxes] = useState<RksBox[]>([])
   useEffect(() => {
     let cancelled = false
-    void loadRksShipment(ref).then((x) => { if (!cancelled) setD(x) }).catch((e: unknown) => { if (!cancelled) { setErr(e instanceof Error ? e.message : 'Could not load the shipment.'); setD(null) } })
+    void loadRksShipment(ref).then((x) => { if (!cancelled) setD(x); if (x && company === 'rks') notePortal('Opened shipment', x.ref) }).catch((e: unknown) => { if (!cancelled) { setErr(e instanceof Error ? e.message : 'Could not load the shipment.'); setD(null) } })
     // SQL 1620: detention running per box (import sea FCL). Missing before 1620 is applied: the boxes simply show no line.
     void loadRksDetention().then((all) => { if (!cancelled) setBoxes(all.filter((b) => b.ref === ref)) }).catch(() => undefined)
     return () => { cancelled = true }
-  }, [ref])
+  }, [ref, company])
   if (d === undefined) return <Loading />
   if (!d) return <><PageHead title={ref} back={BACK} /><PCard><Empty>{err || 'That shipment was not found.'}</Empty></PCard></>
   const st = portalStatus(d, company)
@@ -309,7 +312,8 @@ function ShipmentPage({ company, tenantId, invoices, onChanged }: { company: Rks
               </ul>
             )}
           </PCard>
-          <PCard title="Documents" pad={false}><DocList docs={d.documents} /></PCard>
+          <PCard title="Documents" pad={false}><DocList docs={d.documents} at={d.ref} /></PCard>
+          {company === 'rks' && canWrite && <SendPaper key={d.ref} tenantId={tenantId} fixedRef={d.ref} onSent={() => undefined} />}
         </div>
       </div>
     </>
@@ -330,7 +334,7 @@ function HblPage({ company }: { company: RksHome['companyCode'] }) {
 }
 
 // R06 Documents -------------------------------------------------------------------------------------------------------
-function DocumentsPage({ company }: { company: RksHome['companyCode'] }) {
+function DocumentsPage({ company, tenantId, refs, canWrite }: { company: RksHome['companyCode']; tenantId: string; refs: string[]; canWrite: boolean }) {
   useTab(company, 'Documents')
   const [docs, setDocs] = useState<RksDoc[] | null>(null)
   const [err, setErr] = useState('')
@@ -339,7 +343,8 @@ function DocumentsPage({ company }: { company: RksHome['companyCode'] }) {
   const [asks, setAsks] = useState<DocAsk[]>([])
   const [view, setView] = useState<'published' | 'asked'>('published')
   useEffect(() => { void loadRksDocuments().then(setDocs).catch((e: unknown) => { setErr(e instanceof Error ? e.message : 'Could not load documents.'); setDocs([]) }) }, [])
-  useEffect(() => { void loadDocAsks().then(setAsks).catch((e: unknown) => setErr(e instanceof Error ? e.message : 'Could not load what is asked from you.')) }, [])
+  const loadAsks = () => void loadDocAsks().then(setAsks).catch((e: unknown) => setErr(e instanceof Error ? e.message : 'Could not load what is asked from you.'))
+  useEffect(loadAsks, [])
   if (!docs) return <Loading />
   const types = [...new Set(docs.map((d) => d.slot))]
   const shown = docs.filter((d) => !type || d.slot === type)
@@ -348,8 +353,8 @@ function DocumentsPage({ company }: { company: RksHome['companyCode'] }) {
       <PageHead title="Documents" note="Everything we have published to you, and what we have asked you for." />
       {err && <Banner tone="bad">{err}</Banner>}
       <DocAsksBanner company={company} asks={asks} onShow={view === 'asked' ? undefined : () => setView('asked')} />
-      <TabBar value={view} onChange={setView} tabs={[{ key: 'published', label: 'Published', count: docs.length }, { key: 'asked', label: 'Asked from you', count: openAsks(asks).length }]} />
-      {view === 'asked' ? <DocAsksList asks={asks} threadPath="/requests" /> : <>
+      <TabBar value={view} onChange={setView} tabs={[{ key: 'published', label: 'Published', count: docs.length }, { key: 'asked', label: company === 'rks' ? 'From you' : 'Asked from you', count: openAsks(asks).length }]} />
+      {view === 'asked' ? <div className={company === 'rks' && canWrite ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]' : ''}><DocAsksList asks={asks} threadPath="/requests" />{company === 'rks' && canWrite && <SendPaper tenantId={tenantId} refs={refs} onSent={loadAsks} />}</div> : <>
       {types.length > 1 && (
         <select value={type} onChange={(e) => { setType(e.target.value); setPage(0) }} className="ops-input mb-3" aria-label="Document type">
           <option value="">All types</option>
@@ -365,12 +370,12 @@ function DocumentsPage({ company }: { company: RksHome['companyCode'] }) {
   )
 }
 
-function DocList({ docs, withBooking }: { docs: RksDoc[]; withBooking?: boolean }) {
+function DocList({ docs, withBooking, at }: { docs: RksDoc[]; withBooking?: boolean; at?: string }) {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const get = async (id: string) => {
     setBusy(id); setErr('')
-    try { startDownload(await fetchDownloadUrl({ ff_doc_file_id: id })) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not download.') } finally { setBusy('') }
+    try { startDownload(await fetchDownloadUrl({ ff_doc_file_id: id })); const d = docs.find((x) => x.id === id); notePortal('Downloaded', d ? `${DOC_SLOT_LABEL[d.slot] ?? d.slot}${d.bookingRef || at ? ` · ${d.bookingRef || at}` : ''}` : null) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not download.') } finally { setBusy('') }
   }
   if (docs.length === 0) return <Empty>No documents yet.</Empty>
   return (
@@ -506,6 +511,7 @@ function RksRequests({ company, tenantId, rows, canWrite }: { company: RksHome['
 }
 function RksNotifications({ company }: { company: RksHome['companyCode'] }) {
   useTab(company, 'Notifications')
+  if (viewingPortal()) return <><PageHead title="Notifications" /><PCard><Empty>The customer's own notifications are not shown in this view.</Empty></PCard></>
   return <NotificationsPage />
 }
 // R09 Company profile and KYC (shared with the Kinetic portals) --------------------------------------------------------

@@ -1,3 +1,4 @@
+import { requestedView } from './lib/portalView'
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
@@ -135,6 +136,7 @@ const loadChooser = () => import('./pages/CompanyChooserPage')
 const CompanyChooserPage = lazy(() => loadChooser().then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const MySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.MySettingsPage })))
+const PortalViewAs = lazy(() => import('./pages/rks/portal/PortalViewAs').then((m) => ({ default: m.PortalViewAs })))
 const ExternalPortal = lazy(() => import('./pages/ExternalPortal').then((m) => ({ default: m.ExternalPortal })))
 const UsersRolesPage = lazy(() => import('./pages/admin/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage })))
 const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage').then((m) => ({ default: m.CompanySettingsPage })))
@@ -335,6 +337,10 @@ export default function App() {
       return <Suspense fallback={justSignedIn() ? <SignInHold /> : <BootLoading />}><CompanyChooserPage /></Suspense>
     }
   }
+
+  // Rule 24 (docs/RKS_PORTAL_RULES.md): an Admin looks at the RKS customer portal as one login sees it, in its own tab
+  const view = user.role === 'admin' && kind === 'rks' ? requestedView() : null
+  if (view) return <BrowserRouter><Suspense fallback={<BootLoading />}><PortalViewAs user={user} account={view} /></Suspense></BrowserRouter>
 
   // External roles → scoped portal, no internal shell
   if (isExternal(user.role)) {

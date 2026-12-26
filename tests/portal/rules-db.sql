@@ -87,6 +87,7 @@ select who(1); update invoices set published_to_portal = true where id = u(450);
 select who(11); select ok('19: after the press it is the Tax Invoice', (select invoice_no = 'TI50' and doc_kind = 'Tax Invoice' and has_pdf from rks_portal_invoices() where id = u(450)) and not exists (select 1 from portal_proforma_kept where invoice_id = u(450)));
 select who(1); insert into invoices (id, tenant_id, invoice_no, ff_shipment_id, party_id, grand_total, doc_kind, locked_at) values (u(452), u(100), 'PF52', u(311), u(200), 100, 'Proforma', null); insert into approved values (u(452), 100);
 update invoices set doc_kind = 'Tax Invoice', locked_at = now() where id = u(452); select set_config('app.payment_report', '', false);
+\ir staff-db.sql
 \ir ../../supabase/migrations/3472_undo.sql
 select ok('3472 undone', to_regclass('public.portal_proforma_kept') is null and (select published_to_portal from invoices where id = u(452)) and not exists (select 1 from _functions_before where migration = 3472) and not exists (select 1 from pg_trigger where tgname in ('portal_since', 'zz_portal_doc_sent')));
 select who(3);

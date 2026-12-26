@@ -6,6 +6,7 @@ import { Badge } from '../ui/Badge'
 import { Loading } from '../ui/Loading'
 import { decidePortalHblDraft, listPortalHblDrafts, portalHblDraftUrl, type PortalHblDraft } from '../../lib/hblDraftReview'
 import { fmtDateTime } from '../../lib/dates'
+import { notePortal } from '../portalShell/portalApi'
 
 const when = (iso: string | null) => (iso ? fmtDateTime(iso) : '')
 
@@ -38,6 +39,7 @@ export function HblDraftApprovals({ onCount }: { onCount?: (waiting: number) => 
     const tab = window.open('', '_blank')
     try {
       const url = await portalHblDraftUrl(d.id)
+      notePortal('Opened HBL draft', d.booking_ref)
       if (tab) { tab.opener = null; tab.location.href = url } else window.open(url, '_blank', 'noopener')
     } catch (e) {
       tab?.close()
