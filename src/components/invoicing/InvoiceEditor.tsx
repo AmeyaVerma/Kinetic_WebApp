@@ -47,7 +47,7 @@ import { CreditNoteDoLine } from './CreditNoteYes'
 import { InvoiceBookingLine } from './InvoiceBookingLine'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { PurchaseDocs } from './PurchaseDocs'
-import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
+import { CHECK_FAILED, checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
 import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
@@ -164,7 +164,7 @@ export function InvoiceEditor({
   // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
   const rksCo = coKind === 'rks' || isRksEd
   const brandShort = BRAND[coKind].short
-  const payWord = coKind === 'rks' ? 'Record payment' : 'Paid' // F164
+  const payWord = coKind !== 'fedrex' ? 'Record payment' : 'Paid' // F164, Kinetic too
 
   const [row, setRow] = useState<InvoiceRow | null>(null)
   const [party, setParty] = useState<PartyInfo | null>(null)
@@ -237,8 +237,8 @@ export function InvoiceEditor({
   const setup = useApprovalSetup()
   const { state: appr, reload: reloadAppr } = useApprovalState(row?.id ?? null, row?.saved_at ?? null)
   const apprWaiting = appr?.request?.status === 'Waiting'
-  // F123 (SQL 3313): on RKS a proforma is locked once it is sent; Take back opens it again. The database refuses a change too.
-  const sentLock = coKind === 'rks' && !!row && !row.locked_at && (apprWaiting || appr?.request?.status === 'Approved')
+  // F123 (SQL 3313, 3523): on RKS and Kinetic a proforma is locked once it is sent; Take back opens it again. The database refuses a change too.
+  const sentLock = coKind !== 'fedrex' && !!row && !row.locked_at && (apprWaiting || appr?.request?.status === 'Approved')
   const locked = closed || sentLock
   const apprKind: ApprovalKind | null = row?.locked_at ? null
     : isNoteDoc(row?.doc_kind) || docType !== 'sales'
@@ -250,7 +250,7 @@ export function InvoiceEditor({
   // 24 Dec: what does not match the booking, shown before it goes for approval
   const [faults, setFaults] = useState<InvoiceCheck | null>(null)
   const [why, setWhy] = useState('') // F145: sent although something does not match
-  const needWhy = coKind === 'rks' && !!faults?.faults.some((f) => f.topic !== 'Zoho')
+  const needWhy = coKind !== 'fedrex' && !!faults?.faults.some((f) => f.topic !== 'Zoho' && f.topic !== CHECK_FAILED)
   const purchasePending = useRef<((invoiceId: string) => Promise<boolean>) | null>(null)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
@@ -604,7 +604,7 @@ export function InvoiceEditor({
       {/* A refusal (save, create, approve) also shows here at the top, next to the buttons: at the bottom it was off screen and looked like nothing happened. */}
       {msg && !msg.ok && <p role="alert" data-testid="invoice-error" className="rounded-btn border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-surface-2">{msg.text}</p>}
       <ApprovalStrip state={appr} onChanged={() => void reloadAppr()} />
-      {row?.locked_at && row.doc_kind === 'Credit Note' && coKind === 'rks' && <CreditNoteDoLine noteId={row.id} />}
+      {row?.locked_at && row.doc_kind === 'Credit Note' && coKind !== 'fedrex' && <CreditNoteDoLine noteId={row.id} />}
       {dirty && appr?.request && (apprWaiting || appr.request.status === 'Approved') && <p role="status" className="rounded-btn border border-line px-3 py-2 text-[13px] font-medium text-warning">{apprWaiting ? 'This is waiting for approval. ' : 'This is approved. '}If you save a change, it has to be sent for approval again.</p>}
       {gstGap && !closed && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
       {/* 1500 (change 1): the bill-to party's KYC status and what is missing, on proformas, tax invoices and notes */}
@@ -857,7 +857,7 @@ export function InvoiceEditor({
         subtitle={setup ? setup.people.join(', ') : undefined}
         footer={<><Button variant="ghost" onClick={() => setSending(false)}>Cancel</Button><Button data-testid="send-for-approval-yes" onClick={() => void sendIt()}>Send for approval</Button></>}
       >
-        <p className="mb-3 text-sm text-body">{apprKind === 'Proforma' ? 'It can go to the customer after the last approval.' : 'It can go to the customer after the last approval.'}{coKind === 'rks' ? ' It is locked once sent: to change it, press Take back.' : ' If you change it after sending, all three approvals start again.'}</p>
+        <p className="mb-3 text-sm text-body">{apprKind === 'Proforma' ? 'It can go to the customer after the last approval.' : 'It can go to the customer after the last approval.'}{coKind !== 'fedrex' ? ' It is locked once sent: to change it, press Take back.' : ' If you change it after sending, all three approvals start again.'}</p>
         <label className="block text-xs font-medium text-text">Note to the approvers (optional)
           <textarea value={sendNote} onChange={(e) => setSendNote(e.target.value)} rows={2} maxLength={1000} className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm" />
         </label>

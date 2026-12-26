@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { isKineticCompany } from '../../lib/company'
 
 /**
  * The proforma against its booking (Siddharth, 24 Dec, SQL 3060): customer, GSTIN, containers, sell rate, exchange rate, GST, BL number and line charges not billed on. The sender sees it before
@@ -8,8 +9,11 @@ import { supabase } from '../../lib/supabaseClient'
  */
 export interface Fault { level: 'fix' | 'check'; topic: string; text: string }
 export interface InvoiceCheck { faults: Fault[]; ok: string[]; skipped: string[] }
+/** Kinetic: a check that could not be made is said, never taken for a clean one (it was silent on every NVOCC booking until SQL 3524) */
+export const CHECK_FAILED = 'Check not made'
 export async function checkInvoice(id: string): Promise<InvoiceCheck | null> {
   const { data, error } = await supabase.rpc('invoice_check', { p_invoice: id })
+  if (error && isKineticCompany()) return { faults: [{ level: 'check', topic: CHECK_FAILED, text: 'The proforma could not be compared with the booking just now, so nothing was checked. Compare it yourself, or try again.' }], ok: [], skipped: [] }
   return error ? null : (data as InvoiceCheck)
 }
 

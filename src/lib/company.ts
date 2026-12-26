@@ -34,6 +34,12 @@ export function isRksCompany(): boolean {
   return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks'
 }
 
+/** The open company is Kinetic, for code outside a component. */
+export function isKineticCompany(): boolean {
+  const s = useAuthStore.getState()
+  return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'kinetic'
+}
+
 /** Non-hook form of useFfKind(): does this company (default: the open one) run the RKS booking rules? Used by master pickers and other plain functions. */
 export function ffRulesOn(companyId?: string | null): boolean {
   const s = useAuthStore.getState()

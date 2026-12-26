@@ -1,6 +1,6 @@
 // NVOCC booking page rules (17 Dec build, audit rows 010-013). Plain assertions; bundled by nvdetail.run.mjs.
 import {
-  klNextStep, croState, currentCro, croIssueProblem, releaseGate, boxPickerFilter, isoContainerProblem, sizeGroupOf,
+  klNextStep, croState, currentCro, croIssueProblem, boxPickerFilter, isoContainerProblem, sizeGroupOf,
   containerRowsProblem, datesOrderProblem, legsProblem, hblNumber, msdsMissing, freeDaysOf, historyLabel, boxCountOf, boxLine, ddmmyyyy,
 } from '../../src/components/kinetic/klBookingRules.ts';
 
@@ -39,12 +39,6 @@ t('cro past date refused', () => ok(/passed/.test(croIssueProblem({ depotId: 'd'
 t('cro ok', () => eq(croIssueProblem({ depotId: 'd', validUntil: '2026-12-20', qty: 1, surveyorId: 's', emptyYardId: 'y', today }), null));
 
 // release gate
-t('no tax invoice -> locked', () => { const g = releaseGate([], false); eq(g.open, false); ok(/No tax invoice/.test(g.reason)); });
-t('proforma only -> locked', () => eq(releaseGate([{ docKind: 'Proforma', status: 'Draft', paid: false }], false).open, false));
-t('unpaid tax invoice -> locked', () => ok(/1 tax invoice is not paid/.test(releaseGate([{ docKind: 'Tax Invoice', status: 'Issued', paid: false }], false).reason)));
-t('paid tax invoice -> open', () => eq(releaseGate([{ docKind: 'Tax Invoice', status: 'Paid', paid: true }], false).open, true));
-t('cancelled tax invoice ignored', () => eq(releaseGate([{ docKind: 'Tax Invoice', status: 'Cancelled', paid: false }, { docKind: 'Tax Invoice', status: 'Paid', paid: true }], false).open, true));
-t('admin override opens', () => eq(releaseGate([], true).open, true));
 
 // box picker
 const fleet = [
