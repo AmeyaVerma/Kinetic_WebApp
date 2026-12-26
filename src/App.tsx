@@ -41,6 +41,7 @@ const InvoiceApprovalsPage = lazy(() => import('./pages/rks/SimpleInvoicingPage'
 const PortalRequestsPage = lazy(() => import('./pages/rks/PortalRequestsPage').then((m) => ({ default: m.PortalRequestsPage })))
 const DetentionPage = lazy(() => import('./pages/DetentionPage').then((m) => ({ default: m.DetentionPage })))
 const NvoccPage = lazy(() => import('./pages/NvoccPage').then((m) => ({ default: m.NvoccPage })))
+const BlMakerPage = lazy(() => import('./pages/kinetic/BlMakerPage').then((m) => ({ default: m.BlMakerPage })))
 const BookingDetailPage = lazy(() => import('./pages/BookingDetailPage').then((m) => ({ default: m.BookingDetailPage })))
 const SafetyPage = lazy(() => import('./pages/admin/SafetyPage').then((m) => ({ default: m.SafetyPage })))
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
@@ -377,6 +378,8 @@ export default function App() {
           <Route path="/agreements" element={kind === 'kinetic' ? <Navigate to="/master/agents" replace /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
           <Route path="/nvocc" element={<Guard module="nvocc" list><NvoccPage /></Guard>} />
           <Route path="/nvocc/:id" element={<Guard module="nvocc"><BookingDetailPage /></Guard>} />
+          {/* Kinetic: one BL on its own screen; without a number of its own, the booking's first BL */}
+          <Route path="/nvocc/:id/bl/:blId?" element={<Guard module="nvocc"><BlMakerPage /></Guard>} />
           <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
           {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />

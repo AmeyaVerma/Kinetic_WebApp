@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Check, Lock, Upload } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { SaveScope, useStaged } from '../../components/ui/SaveScope'
+import { DateInput } from '../../components/ui/DateInput'
+import { PdfPages } from '../../components/ui/PdfPages'
+import { BlPop } from '../../components/kinetic/bl/parts'
+import '../../components/kinetic/bl/blMaker.css'
+import type { KlBacksideFile } from '../../lib/pdf/blSnapshot'
+import { klBacksideBlob, sha256Of } from '../../lib/pdf/blPdf'
 import { StagedInput, StagedTextarea } from '../../components/ui/Staged'
 import { StateSelect } from '../../components/ui/GeoPicker'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
@@ -290,7 +296,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
       <Card className="space-y-4 p-4">
         <h2 className="font-display text-sm">Document artwork</h2>
         <div className="space-y-3">
-          {ASSETS.filter((slot) => kind !== 'rks' || slot.key !== 'brand_mark_path').map((slot) => { // RKS has no side menu since 21 Dec
+          {ASSETS.filter((slot) => (kind !== 'rks' || slot.key !== 'brand_mark_path') && (kind !== 'kinetic' || slot.key !== 'bl_backside_path')).map((slot) => { // RKS has no side menu since 21 Dec
             const current = settings[slot.key]
             return (
               <div
@@ -397,6 +403,9 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
         </div>
       </Card>
 
+      {kind === 'kinetic' && <KlBackside tenantId={String(settings.tenant_id)} disabled={!isAdmin} />}
+      {kind === 'kinetic' && <MtoDates tenantId={String(settings.tenant_id)} disabled={!isAdmin} />}
+
       {rks && (
         <Card className="space-y-4 p-4">
           <h2 className="font-display text-sm">Tax and registration</h2>
@@ -416,6 +425,99 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
       {/* 138: the LUT number, invoice address, bank and terms, on the same page at RKS (Admin saves; others ask for approval as before) */}
       {rks && isAdmin && <InvoiceIdentitySection />}
     </SaveScope>
+  )
+}
+
+/**
+ * Kinetic: the page that prints on the back of every BL except a Draft (SQL 3503). The owner's own PDF is part of the ERP; another PDF can be put
+ * in its place. The file is kept exactly as uploaded, with its fingerprint, and is copied into each BL unchanged (lib/pdf/blPdf).
+ */
+function KlBackside({ tenantId, disabled }: { tenantId: string; disabled: boolean }) {
+  const [own, setOwn] = useState<KlBacksideFile | null | undefined>(undefined), [picked, setPicked] = useState<File | null>(null)
+  const [seen, setSeen] = useState<Blob | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [say, setSay] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('company_settings').select('kl_bl_backside_path, kl_bl_backside_sha256').eq('tenant_id', tenantId).maybeSingle()
+    const d = data as { kl_bl_backside_path: string | null; kl_bl_backside_sha256: string | null } | null
+    if (!error) setOwn(d?.kl_bl_backside_path && d.kl_bl_backside_sha256 ? { path: d.kl_bl_backside_path, sha256: d.kl_bl_backside_sha256 } : null)
+  }, [tenantId])
+  useEffect(() => { void load() }, [load])
+  if (own === undefined) return null
+  const run = async (f: () => Promise<void>) => { setBusy(true); setErr(''); setSay(''); try { await f() } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work. Try again.') } setBusy(false) }
+  const point = async (to: KlBacksideFile | null) => {
+    const { data, error } = await supabase.from('company_settings').update({ kl_bl_backside_path: to?.path ?? null, kl_bl_backside_sha256: to?.sha256 ?? null }).eq('tenant_id', tenantId).select('tenant_id')
+    if (error) throw new Error(error.message)
+    if (!data?.length) throw new Error('You do not have access to change this.')
+    await load()
+  }
+  const pick = (file: File) => run(async () => {
+    const { PDFDocument } = await import('pdf-lib')
+    const doc = await PDFDocument.load(await file.arrayBuffer()).catch(() => null)
+    if (!doc) throw new Error('This file is not a PDF that can be read. Choose a PDF without a password.')
+    if (doc.getPageCount() !== 1) throw new Error(`This PDF has ${doc.getPageCount()} pages. The backside is one page.`)
+    if (file.size > 5 * 1024 * 1024) throw new Error('This file is over 5 MB.')
+    setPicked(file)
+  })
+  const replace = () => run(async () => {
+    const bytes = await picked!.arrayBuffer(), path = `${tenantId}/bl-backside-kl-${Date.now()}.pdf`
+    const { error } = await supabase.storage.from('company-assets').upload(path, new Blob([bytes], { type: 'application/pdf' }), { contentType: 'application/pdf', upsert: false })
+    if (error) throw new Error(error.message)
+    await point({ path, sha256: await sha256Of(bytes) })
+    setPicked(null); setSay('Replaced. BLs issued from now on print this page.')
+  })
+  return (
+    <Card className="space-y-3 p-4">
+      <h2 className="font-display text-sm">BL backside</h2>
+      <p className="text-xs text-muted">The last page of every BL except a Draft, copied in exactly as the file is. {own ? 'A page uploaded here is in use.' : 'The page given on 26 Dec 2026 is in use.'} BLs already issued keep the page they were issued with.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="ghost" onClick={() => void run(async () => setSeen(await klBacksideBlob(own ?? undefined)))}>View</Button>
+        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => input.current?.click()}><Upload size={14} aria-hidden="true" /> Replace</Button>
+        {own && <Button size="sm" variant="ghost" disabled={disabled || busy} onClick={() => void run(async () => { await point(null); setSay('The page given on 26 Dec 2026 is back in use.') })}>Use the first page again</Button>}
+        <input ref={input} type="file" accept="application/pdf" className="hidden" aria-label="A one-page PDF for the BL backside" data-testid="kl-backside-file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = '' }} />
+      </div>
+      <p role="status" className="text-[13px] text-text-2 empty:hidden">{say}</p>
+      {err && !picked && <p role="alert" className="text-[13px] text-danger">{err}</p>}
+      <BlPop open={!!seen} onClose={() => setSeen(null)} wide title="BL backside"><PdfPages blob={seen} name="the BL backside" className="h-[70vh]" /></BlPop>
+      <BlPop open={!!picked} onClose={() => { if (!busy) setPicked(null) }} wide title="Replace the BL backside" subtitle="It prints on every BL issued from now on, except a Draft" footer={<>
+        <button type="button" className="blm-btn" disabled={busy} onClick={() => setPicked(null)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} onClick={() => void replace()}>{busy ? 'One moment…' : 'Use this page'}</button></>}>
+        <PdfPages blob={picked} name="the new backside" className="h-[60vh]" />
+        {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
+      </BlPop>
+    </Card>
+  )
+}
+
+/** Kinetic: until when the MTO certificate and its insurance are valid (SQL 3501). Admins are reminded 90 and 30 days before; after the date no House BL is issued. */
+function MtoDates({ tenantId, disabled }: { tenantId: string; disabled: boolean }) {
+  const [v, setV] = useState<{ mto_valid_till: string | null; mto_insurance_till: string | null } | null>(null)
+  const load = useCallback(async () => { const { data } = await supabase.from('company_settings').select('mto_valid_till, mto_insurance_till').eq('tenant_id', tenantId).maybeSingle(); setV(data as typeof v) }, [tenantId])
+  useEffect(() => { void load() }, [load])
+  if (!v) return null
+  const save = async (key: 'mto_valid_till' | 'mto_insurance_till', d: string) => {
+    const { data, error } = await supabase.from('company_settings').update({ [key]: d || null }).eq('tenant_id', tenantId).select('tenant_id')
+    if (error) throw new Error(error.message)
+    if (!data?.length) throw new Error('you do not have access to change this.')
+    await load()
+  }
+  return (
+    <Card className="space-y-4 p-4">
+      <h2 className="font-display text-sm">MTO papers</h2>
+      <p className="text-xs text-muted">Admins are reminded 90 and 30 days before each date. After it, no House BL is issued until the new date is saved here; an Admin can pass one BL with a reason. An empty date only brings a reminder once a month.</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <StagedDate label="MTO certificate valid till" value={v.mto_valid_till ?? ''} disabled={disabled} onSave={(d) => save('mto_valid_till', d)} />
+        <StagedDate label="MTO insurance valid till" value={v.mto_insurance_till ?? ''} disabled={disabled} onSave={(d) => save('mto_insurance_till', d)} />
+      </div>
+    </Card>
+  )
+}
+function StagedDate({ label, value, disabled, onSave }: { label: string; value: string; disabled: boolean; onSave: (v: string) => unknown }) {
+  const { draft, setDraft, dirty, scoped } = useStaged({ value, label, onSave, disabled }), id = useId(), [bad, setBad] = useState(false)
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-[13px] text-text-2">{label}</label>
+      <DateInput id={id} value={draft} disabled={disabled} onChange={(d) => { setDraft(d); if (!scoped) void onSave(d) }} onBad={setBad} aria-describedby={`${id}-n`} className={scoped && dirty ? 'rounded-btn ring-1 ring-accent-orange' : ''} inputClassName="rounded-btn border border-line bg-surface px-3.5 py-2.5 text-sm text-heading" />
+      <p id={`${id}-n`} className={`mt-1 text-[12px] ${bad ? 'text-danger' : 'text-muted'}`}>{bad ? 'Type the date as DD/MM/YYYY' : value ? '' : 'Not saved yet'}</p>
+    </div>
   )
 }
 

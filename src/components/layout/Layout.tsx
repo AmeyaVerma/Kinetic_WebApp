@@ -167,6 +167,7 @@ export function Layout() {
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />
   return (
     <div className={`flex min-h-screen bg-bg font-sans text-text ${glass ? 'rks-app' : ''}`}>
+      {kind === 'kinetic' && <a href="#page" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-btn focus:bg-surface focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-text focus:shadow-card">Skip to content</a>}
       {kind === 'kinetic' && <KineticPageFlow />}
       <UnreachableOverlay />
       <TopProgress />
@@ -197,7 +198,7 @@ export function Layout() {
         )}
         <HeroSlotContext.Provider value={glass ? heroEl : null}>
         {/* RKS and Fedrex: no width cap, side padding from full-width.css (Siddharth, 20 Dec). Kinetic: the old centred 1480 px page */}
-        <main className={fullWidthShell(kind)
+        <main id="page" tabIndex={-1} style={{ outline: 'none' }} className={fullWidthShell(kind)
           ? `app-main w-full min-w-0 flex-1 ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6 lg:py-page'}`
           : `mx-auto w-full max-w-[1480px] flex-1 px-4 lg:p-page ${glass ? 'pb-6 pt-5 lg:pt-6' : 'py-6'}`}>
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>

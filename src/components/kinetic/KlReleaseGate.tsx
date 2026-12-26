@@ -10,13 +10,13 @@ import { fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { NotSwitchedOn } from '../../pages/kinetic/KlState'
-import { decideRelease, klRpc, loadReleaseGate, setSurrenderStep, type ReleaseGate } from '../../pages/kinetic/klRelease'
+import { decideRelease, klRpc, loadReleaseGate, type ReleaseGate } from '../../pages/kinetic/klRelease'
 
 /**
  * K06 on the booking's Documents tab (Kinetic NVOCC): the release gate. Original BLs and the DO stay locked until every
  * Tax Invoice of the booking is paid (main's release rule). Before payment, staff ask an Admin with a reason; the Admin
  * approves with a reason or declines. The request and who decided it are kept here and in Approvals. Once the gate is
- * open, an issued House BL can be marked Released (1006 checks the gate again on the server).
+ * open, an issued House BL is marked Released on its own screen (BlMakerPage; 1006 checks the gate again on the server).
  */
 export function KlReleaseGate({ bookingId, bookingRef, rule, isImport = false, onChanged }: {
   /** an import booking: its DO also waits for every other invoice, not only the tax invoices (SQL 3180), so the gate shows that too */ isImport?: boolean
@@ -33,9 +33,6 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, isImport = false, o
   const me = useCurrentUser()
   const mayAsk = admin || can('kl.do_desk.use') || can('kb.documents.use')
   const [gate, setGate] = useState<ReleaseGate | null>(null)
-  const [hbls, setHbls] = useState<{ id: string; blNumber: string | null; status: string; blType: string }[]>([])
-  // 2460 surrender steps per HBL (null when 2460 is not run yet: the lines are just not shown)
-  const [surr, setSurr] = useState<Record<string, { oblAt: string | null; sentAt: string | null; confirmedAt: string | null }> | null>(null)
   const [modal, setModal] = useState<'ask' | 'approve' | 'decline' | null>(null)
   const [reason, setReason] = useState('')
   const [doProblem, setDoProblem] = useState<string | null>(null)
@@ -43,16 +40,9 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, isImport = false, o
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const [g, b] = await Promise.all([
-      loadReleaseGate(bookingId, seesAmounts),
-      supabase.from('bls').select('id, bl_number, status, bl_type').eq('booking_id', bookingId).eq('role', 'House').neq('status', 'Cancelled'),
-    ])
+    const g = await loadReleaseGate(bookingId, seesAmounts)
     setGate(g)
     if (isImport) { const d = await supabase.rpc('kl_do_payment_problem', { p_booking: bookingId }); setDoProblem(d.error ? null : (d.data as string | null) ?? null) }
-    setHbls(((b.data ?? []) as { id: string; bl_number: string | null; status: string; bl_type: string }[]).map((x) => ({ id: x.id, blNumber: x.bl_number, status: x.status, blType: x.bl_type })))
-    const sr = await supabase.from('kl_bl_surrenders').select('bl_id, obl_returned_at, sent_at, confirmed_at').eq('booking_id', bookingId)
-    type S = { bl_id: string; obl_returned_at: string | null; sent_at: string | null; confirmed_at: string | null }
-    setSurr(sr.error ? null : Object.fromEntries(((sr.data ?? []) as S[]).map((x) => [x.bl_id, { oblAt: x.obl_returned_at, sentAt: x.sent_at, confirmedAt: x.confirmed_at }])))
   }, [bookingId, seesAmounts, isImport])
   useEffect(() => { void load() }, [load])
 
@@ -81,30 +71,6 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, isImport = false, o
     void load()
     onChanged?.()
   }
-  const originalsBack = async (id: string) => {
-    setMsg('')
-    const err = await setSurrenderStep(id, 'obl_returned', true)
-    setMsg(err ?? 'Originals back. The BL is now on the Surrendered list.')
-    void load()
-  }
-  /** Where a surrendered HBL stands, in a few words (2460). */
-  const surrenderLine = (h: { id: string; blType: string; status: string }) => {
-    if (!surr || (h.status !== 'Issued' && h.status !== 'Released')) return null
-    const s = surr[h.id]
-    if (h.blType === 'Original' && !s?.oblAt) return null
-    if (h.blType !== 'Original' && h.blType !== 'Surrender') return null
-    if (s?.confirmedAt) return `Surrender confirmed by agent ${fmtDateTime(s.confirmedAt)}`
-    if (s?.sentAt) return `Surrender sent to agent ${fmtDateTime(s.sentAt)}`
-    return 'Surrendered, not sent to the agent yet'
-  }
-  const releaseBl = async (id: string) => {
-    setMsg('')
-    const r = await klRpc('kl_release_bl', { p_bl: id })
-    setMsg(r.error ?? 'HBL marked as released.')
-    void load()
-    onChanged?.()
-  }
-
   const row = (label: string, value: React.ReactNode) => (
     <div className="grid grid-cols-[8rem_1fr] gap-3 py-1.5"><span className="text-text-muted">{label}</span><span className="text-text">{value}</span></div>
   )
@@ -128,16 +94,6 @@ export function KlReleaseGate({ bookingId, bookingRef, rule, isImport = false, o
         {pending && row('Requested by', `${pending.requestedBy} · ${fmtDateTime(pending.requestedAt)}`)}
         {pending && row('Reason given', pending.reason)}
         {!pending && last?.status === 'Rejected' && row('Last request', `Declined by ${last.decidedBy ?? 'Admin'}: ${last.rejectReason ?? ''}`)}
-        {hbls.map((h) => row(`HBL ${h.blNumber ?? ''}`, (
-          <span className="flex flex-wrap items-center gap-2">
-            <span>{h.status}{h.blType !== 'Draft' ? ` · ${h.blType}` : ''}</span>
-            {h.status === 'Issued' && blOpen && mayAsk && <button className="text-fs-caption text-accent hover:underline" onClick={() => void releaseBl(h.id)}>Mark released</button>}
-            {surr && h.blType === 'Original' && (h.status === 'Issued' || h.status === 'Released') && !surr[h.id]?.oblAt && blOpen && mayAsk && (
-              <button className="text-fs-caption text-accent hover:underline" onClick={() => void originalsBack(h.id)}>Originals back 3/3</button>
-            )}
-            {surrenderLine(h) && <Link to="/documents?tab=bl&sub=surrendered" className="text-fs-caption text-text-2 hover:underline">{surrenderLine(h)}</Link>}
-          </span>
-        )))}
       </div>
 
       {!open && (
