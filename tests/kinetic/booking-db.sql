@@ -152,7 +152,7 @@ select pg_temp.pg(); select pg_temp.sw('nv_history', false); select pg_temp.me('
 \echo == C8 Removed with a reason
 select pg_temp.pg();
 set local session_replication_role = replica;
-insert into ff_rate_lines (id, tenant_id, ff_shipment_id, item_name, quantity, unit, currency, sell_rate) values ('00000000-0000-4000-8000-0000000c8001', :K, pg_temp.g('fimp'), 'TEST Ocean freight', 2, '20GP', 'USD', 4321);
+insert into ff_rate_lines (id, tenant_id, ff_shipment_id, item_name, quantity, unit, currency, sell_rate) values ('00000000-0000-4000-8000-0000000c8001', :K, pg_temp.g('fimp'), 'TEST Ocean freight', 2, '20GP', 'USD', 4321.75);
 insert into ff_containers (id, tenant_id, ff_shipment_id, container_no, size_type, discharged_on, seal_no) values ('00000000-0000-4000-8000-0000000c8002', :K, pg_temp.g('fimp'), 'TSTU1111110', '20GP', current_date - 3, 'S1');
 insert into ff_container_repairs (tenant_id, ff_shipment_id, container_id, status, damage_cost) values (:K, pg_temp.g('fimp'), '00000000-0000-4000-8000-0000000c8002', 'reported', 50);
 insert into ff_container_activity_marks (tenant_id, ff_shipment_id, container_no, step_key, done_on) values (:K, pg_temp.g('fimp'), 'TSTU1111110', 'survey', current_date - 1);
@@ -173,21 +173,22 @@ select pg_temp.me('chi'); select pg_temp.is('staff see it under Removed, without
 select pg_temp.t('sid', 'put back', format('select put_back_record(id) from removed_records_list(array[''container''], %L)', pg_temp.g('fimp')), '');
 select pg_temp.pg(); select pg_temp.is('every field, date and repair is as before', (select count(*)::text from before_c8 b where not exists (select 1 from (select to_jsonb(c) r from ff_containers c union all select to_jsonb(x) from ff_container_repairs x union all select to_jsonb(m) from ff_container_activity_marks m) n where n.r = b.r)), '0');
 select pg_temp.t('sid', 'a rate line', $$select hide_record('rate_line', '00000000-0000-4000-8000-0000000c8001', 'the customer declined') is not null$$, '');
-select pg_temp.me('sid'); select pg_temp.is('an Admin sees its amount', (select amount from removed_records_list(array['rate_line'], pg_temp.g('fimp'))), 'USD 4321 x 2');
-select pg_temp.me('chi'); select pg_temp.is('staff never do', (select (string_agg(l::text, '') ~ '4321')::text from removed_records_list(array['rate_line', 'slot_rate', 'charge', 'soa_extra'], pg_temp.g('fimp')) l), case when exists (select 1 from removed_records_list(array['rate_line'], pg_temp.g('fimp'))) then 'false' end);
+select pg_temp.me('sid'); select pg_temp.is('an Admin sees its amount', (select amount from removed_records_list(array['rate_line'], pg_temp.g('fimp'))), 'USD 4321.75 x 2');
+select pg_temp.me('chi'); select pg_temp.is('staff never do', (select (string_agg(l::text, '') ~ '4321\.75')::text from removed_records_list(array['rate_line', 'slot_rate', 'charge', 'soa_extra'], pg_temp.g('fimp')) l), case when exists (select 1 from removed_records_list(array['rate_line'], pg_temp.g('fimp'))) then 'false' end);
 select pg_temp.t('chi', 'staff read the table itself', 'select count(*) from removed_records', 'permission denied');
 -- a rate line comes back with the buy that hung on it, also when staff put it back (RKS, where Chitra has the rates right)
 select pg_temp.t('sid', 'and it comes back', format('select put_back_record(id) from removed_records_list(array[''rate_line''], %L)', pg_temp.g('fimp')), '');
-select pg_temp.pg(); select pg_temp.is('with its sell and amount', (select sell_rate::int || ' ' || amount::int from ff_rate_lines where id = '00000000-0000-4000-8000-0000000c8001'), '4321 8642');
+select pg_temp.pg(); select pg_temp.is('with its sell and amount', (select sell_rate::int || ' ' || amount::int from ff_rate_lines where id = '00000000-0000-4000-8000-0000000c8001'), '4322 8644');
 set local session_replication_role = replica;
+-- rates with decimals: four bare digits also turn up by chance inside an id or a time
 insert into ff_shipments (id, tenant_id, ref, booking_type, mode, customer_name) values ('00000000-0000-4000-8000-0000000c8010', :R, 'TR-RATE', 'Import', 'Sea FCL', 'TEST ONE');
-insert into ff_rate_lines (id, tenant_id, ff_shipment_id, item_name, quantity, unit, currency, sell_rate) values ('00000000-0000-4000-8000-0000000c8011', :R, '00000000-0000-4000-8000-0000000c8010', 'TEST Ocean freight', 2, '20GP', 'USD', 4321);
-insert into ff_rate_costs (rate_line_id, tenant_id, buy_rate, rebate_rate) values ('00000000-0000-4000-8000-0000000c8011', :R, 3210, 12);
+insert into ff_rate_lines (id, tenant_id, ff_shipment_id, item_name, quantity, unit, currency, sell_rate) values ('00000000-0000-4000-8000-0000000c8011', :R, '00000000-0000-4000-8000-0000000c8010', 'TEST Ocean freight', 2, '20GP', 'USD', 4321.75);
+insert into ff_rate_costs (rate_line_id, tenant_id, buy_rate, rebate_rate) values ('00000000-0000-4000-8000-0000000c8011', :R, 3210.25, 12);
 set local session_replication_role = origin;
 create or replace function pg_temp.co(who uuid, ten uuid) returns void language plpgsql as $$ begin perform set_config('role', 'postgres', true), set_config('request.jwt.claims', '', true); update public.profiles set active_tenant_id = ten where id = who; perform set_config('app.auth_tenant_c', '', true), set_config('request.jwt.claims', json_build_object('sub', who, 'role', 'authenticated')::text, true), set_config('role', 'authenticated', true); perform public.auth_tenant_id(); end $$;
 select pg_temp.co(pg_temp.g('uchi'), :R);
 select pg_temp.is('RKS, Chitra removes a rate line with a buy on it', (hide_record('rate_line', '00000000-0000-4000-8000-0000000c8011', 'typed twice by mistake') is not null)::text, 'true');
-select pg_temp.is('she sees neither sell nor buy of it', (select (string_agg(l::text, '') ~ '(4321|3210)')::text from removed_records_list(array['rate_line'], '00000000-0000-4000-8000-0000000c8010') l), 'false');
+select pg_temp.is('she sees neither sell nor buy of it', (select (string_agg(l::text, '') ~ '(4321\.75|3210\.25)')::text from removed_records_list(array['rate_line'], '00000000-0000-4000-8000-0000000c8010') l), 'false');
 select put_back_record(id) from removed_records_list(array['rate_line'], '00000000-0000-4000-8000-0000000c8010');
 select pg_temp.pg(); select pg_temp.is('put back with its buy and rebate', (select buy_rate::int || ' ' || rebate_rate::int from ff_rate_costs where rate_line_id = '00000000-0000-4000-8000-0000000c8011'), '3210 12');
 select set_config('request.jwt.claims', '', true) \gset x_

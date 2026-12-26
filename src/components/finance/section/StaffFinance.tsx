@@ -19,7 +19,7 @@ import { ZohoOpenCard } from './ZohoOpenCard'
 import { PaidNoBankCard } from './PaidNoBankCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
-import { supabase } from '../../../lib/supabaseClient'
+import { useKlApart } from './useKlApart'
 import { bankToMatch } from './bankToMatch'
 import {
   AGE_BUCKETS, ageing, arParts, isGroupCompany, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
@@ -170,21 +170,6 @@ const OVERVIEW_REPORTS: { key: string; label: string; what: string; color: strin
   { key: 'tds-deducted', label: 'TDS by customers', what: 'By customer and quarter', color: 'var(--viz-6)' },
 ]
 
-/** Kinetic: the invoices brought over from the old ERP that Finance leaves out (the MIS and the Company report count them), and whether Zoho is connected, where its bills come from. */
-function useKlApart(on: boolean, from: string, to: string) {
-  const [v, setV] = useState<{ old: number | null; zoho: boolean | null } | undefined>(undefined)
-  useEffect(() => {
-    if (!on) return
-    let live = true
-    void Promise.all([
-      supabase.from('invoices').select('id', { count: 'exact', head: true }).eq('type', 'AR').eq('status', 'Draft').eq('doc_kind', 'Tax Invoice').or('made_in_erp.is.null,made_in_erp.eq.false').is('deleted_at', null).is('cancelled_at', null).eq('is_test', false).gte('invoice_date', from).lte('invoice_date', to),
-      supabase.from('zoho_connections').select('connected').maybeSingle(),
-    ]).then(([o, z]) => { if (live) setV({ old: o.error ? null : o.count, zoho: z.error ? null : !!(z.data as { connected: boolean | null } | null)?.connected }) }, () => undefined)
-    return () => { live = false }
-  }, [on, from, to])
-  return v
-}
-
 export function FinanceOverview() {
   const f = useFinanceFilters()
   const a = useFinanceAccess()
@@ -207,7 +192,7 @@ export function FinanceOverview() {
   useEffect(() => { if (!seeBank) return; let live = true; void bankToMatch(a.full).then((r) => { if (live) setBank(r) }); return () => { live = false } }, [seeBank, a.full])
   const ready = <T,>(x: { state: string; data?: T } | undefined): T | null => (x?.state === 'ready' ? (x as { data: T }).data : null)
   const ar = ready<ArDoc[]>(openAr), ap = ready<ApDoc[]>(openAp), sl = ready<ArDoc[]>(sales), bl = ready<ApDoc[]>(buys), rc = ready<Receipt[]>(receipts)
-  const kin = useCompanyKind() === 'kinetic', apart = useKlApart(kin, fy.from, f.today), noZoho = kin && apart?.zoho === false
+  const kin = useCompanyKind() === 'kinetic', apart = useKlApart(kin, a.full, fy.from, f.today), noZoho = kin && apart?.zoho === false
   const sum = (xs: number[]) => xs.reduce((t, v) => t + v, 0)
   const dots = '…'
   const inPeriod = (d: string | null) => !!d && d >= f.query.from && d <= f.query.to

@@ -68,7 +68,7 @@ select pg_temp.swaps(3738, 'public.rks_bl_pending_set_type(uuid,text)',
 -- 4. a UTR twice on one invoice
 select pg_temp.swaps(3738, 'public.check_receipt()',
   $o$  if new.amount > 0 and coalesce(nullif(i.currency, ''), 'INR') = 'INR' then -- 3520: Kinetic too$o$,
-  $n$  if tg_op = 'INSERT' and new.amount > 0 and public.kl_tenant(new.tenant_id) and new.mode <> 'Cash' and length(btrim(coalesce(new.reference, ''))) >= 4 -- 3738
+  $n$  if tg_op = 'INSERT' and new.amount > 0 and public.kl_tenant(new.tenant_id) and public.feature_on(new.tenant_id, 'payment_checks') and new.mode <> 'Cash' and length(btrim(coalesce(new.reference, ''))) >= 4 -- 3738
      and exists (select 1 from public.invoice_receipts r where r.invoice_id = new.invoice_id and r.voided_at is null and upper(btrim(r.reference)) = upper(btrim(new.reference))) then
     v_ask := v_ask || format('A payment with the reference %s is on this invoice already. Say why it stands here twice. ', btrim(new.reference));
   end if;

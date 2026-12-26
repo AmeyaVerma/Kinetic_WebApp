@@ -53,7 +53,7 @@ function Page() {
         {kl && <FleetCards />}
         <AgentsCard kl={kl} counts={counts} />
         <MoneyCard report={report} />
-        {kl ? <KlPapersCard /> : <PapersCard />}
+        {kl ? <KlPapersCard counts={counts} /> : <PapersCard />}
         <ForwardingCard />
         {kl ? <KlBoxesCard counts={counts} /> : <BoxesCard />}
         <RatesCard kl={kl} report={report} />
@@ -121,7 +121,7 @@ function FleetCards() {
   const out = f ? f.filter((x) => x.group === 'Out of fleet').length : 0
   const body = (rows: Bar[] | undefined): ReactNode => (f === undefined ? <MdWait /> : !rows ? <MdNote bad>The containers could not be read just now.</MdNote> : rows.length ? <Bars rows={rows} /> : <MdNote>No container is in the fleet yet.</MdNote>)
   return <>
-    <Card title={f ? `Where our ${plural(f.length, 'container')} are` : 'Where our containers are'} right={more('/fleet', 'Map and list')}><div data-testid="everything-where">{body(b?.where)}{out > 0 && <MdNote>{plural(out, 'container')} of these {out === 1 ? 'is' : 'are'} out of the fleet. Home counts the other {f!.length - out}.</MdNote>}</div></Card>
+    <Card title={f ? `Where our ${plural(f.length, 'container')} are` : 'Where our containers are'} right={more('/fleet', 'Map and list')}><div data-testid="everything-where">{body(b?.where)}{out > 0 && <MdNote>{out} of these {out === 1 ? 'is' : 'are'} out of the fleet. Home counts the other {f!.length - out}.</MdNote>}</div></Card>
     <Card title="Container grades" right={more('/fleet', 'Grade and age')}><div data-testid="everything-grades">{body(b?.grades)}</div></Card>
     <Card title="What they are doing" right={more('/fleet/balance', 'Plan and leases')}><div data-testid="everything-doing">{body(b?.doing)}</div></Card>
   </>
@@ -155,12 +155,14 @@ function MoneyCard({ report: r }: { report: Report | null | undefined }) {
 const notOut = (d: ReturnType<typeof useDeliveryOrders>) => (d.data === undefined ? undefined : d.data === null || d.err ? null : d.data.rows.filter(doNotOut).length)
 const DO_ROW = (n: number | null | undefined): GoRow => ({ key: 'do', title: 'DOs not released', sub: 'Arrived, the DO is not out yet', n, to: '/delivery-orders?show=notout', bad: true })
 /** Our own DOs of NVOCC imports that have arrived, from the rows of the DO desk. */
-const readNvDo = async () => { const r = await loadDoBoard(); return r.error || r.missing ? null : r.rows.filter((x) => x.state !== 'Issued' && x.state !== 'Arriving').length }
-function KlPapersCard() {
+const readNvDo = async () => { const r = await loadDoBoard(); return r.error || r.missing ? null : r.rows.filter((x) => x.state !== 'Issued' && x.state !== 'Arriving').map((x) => x.bookingId) }
+function KlPapersCard({ counts }: { counts: Counts | null | undefined }) {
   const bl = useKlBlPending(), dos = useDeliveryOrders(), nv = useLoad(readNvDo)
+  // only the running ones, as the morning summary: on the others every empty is back and nothing is left to hand over
+  const running = new Set((counts?.stages ?? []).map((s) => s.id)), nvDo = !nv || !counts ? (nv === null || counts === null ? null : undefined) : nv.filter((id) => running.has(id)).length
   return <Card title="Papers and release" right={more('/documents', 'Documents')}><div data-testid="everything-papers"><CountRows rows={[
     { key: 'bl', title: 'NVOCC BLs not released', sub: 'Not surrendered, released or handed in', n: bl.error ? null : bl.count?.n, to: NV_BL, bad: true },
-    { key: 'nvdo', title: 'NVOCC DOs not released', sub: 'Arrived, our DO is not given yet', n: nv, to: '/documents?tab=do', bad: true }, { ...DO_ROW(notOut(dos)), title: 'Freight DOs not released' },
+    { key: 'nvdo', title: 'NVOCC DOs not released', sub: 'Running bookings that arrived, our DO is not given', n: nvDo, to: '/documents?tab=do', bad: true }, { ...DO_ROW(notOut(dos)), title: 'Freight DOs not released' },
   ]} /></div></Card>
 }
 const readBl = async () => { const r = await loadBlPending(); return r.error ? null : r.rows.length }

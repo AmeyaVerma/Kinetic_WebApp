@@ -302,7 +302,7 @@ function Profit({ r, save, loss, month, all }: { r: Report; save: Save; /** Kine
   const excel = () => save('Profit', ['Booking', 'Customer', 'Type', r.kl ? 'Freight terms' : 'MBL terms', 'Sales without GST', `${costs} without GST`, 'Prepaid freight, sell less buy', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]).concat(f.noBooking.map((x) => [`${x.what}, ${ymWord(x.month.slice(0, 7))}`, 'No booking', '', '', '', '', '', x.open ? '' : Math.round(Number(x.inr)), x.open ? 'Not complete' : ''])))
   return <div className="space-y-3">
     {only && <Card title={`Bookings that sailed in ${ymWord(month!)}`} right={<button type="button" className={link} onClick={all}>Show all months</button>}><Lines rows={[
-      { k: 'm', label: 'Margin', sub: `${only.n} of ${plural(only.of, 'booking')} have every cost in, without GST`, v: only.n ? inrShort(only.inr) : 'Not known', tone: only.n ? (only.inr < 0 ? 'danger' : 'ok') : undefined },
+      { k: 'm', label: 'Margin', sub: only.of ? `${only.n} of ${plural(only.of, 'booking')} have every cost in, without GST` : 'Nothing sailed in this month', v: only.n ? inrShort(only.inr) : only.of ? 'Not known' : '—', tone: only.n ? (only.inr < 0 ? 'danger' : 'ok') : undefined },
       ...(only.apart ? [{ k: 'a', label: 'Empty moves and other costs without a booking', sub: 'Already taken off above', v: inrShort(only.apart) }] : []),
     ]} /></Card>}
     <Card title="Profit so far"><Lines rows={[

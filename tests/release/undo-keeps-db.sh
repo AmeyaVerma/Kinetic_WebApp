@@ -4,7 +4,7 @@
 set -uo pipefail
 export PGHOST="${PGHOST:-/var/run/postgresql}" PGOPTIONS='-c client_min_messages=warning -c search_path=public,extensions'
 d="undo_keeps_$$"; m="$(dirname "$0")/../../supabase/migrations"; bad=0
-createdb -T "$1" "$d" || exit 1; trap 'dropdb --if-exists --force "$d"' EXIT
+createdb -T "${1:?give the copy}" "$d" || exit 1; trap 'dropdb --if-exists --force "$d"' EXIT
 psql -Xq -v ON_ERROR_STOP=1 -d "$d" <<'S' || exit 1
 with t as (select id from tenants where company_kind = 'rks'), b as (insert into office_expense_bills (tenant_id, month, name, amount) select id, '2026-12-01', 'Undo test bill', 100 from t returning 1),
  r as (insert into office_expense_renewals (tenant_id, name, renew_by) select id, 'Undo test renewal', '2027-12-01' from t returning 1), i as (insert into office_expense_items (tenant_id, name, first_month) select id, 'Undo test item', '2026-12-01' from t returning 1) select 1 where false;
