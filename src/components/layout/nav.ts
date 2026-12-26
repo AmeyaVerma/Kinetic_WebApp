@@ -21,6 +21,7 @@ import {
   Handshake,
   Briefcase,
   Inbox,
+  Anchor,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -67,6 +68,8 @@ export const NAV_ITEMS: NavItem[] = [
   // 22 Dec (Siddharth): the approval screen for Seema, Siddharth and Capt. Khurana; Sudarshan sees his own there too (SQL 2660)
   // Siddharth, 22 Dec: Admins only. Staff send an invoice for approval from the invoice itself and follow it on their Home card.
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, module: 'accounts', group: 'finance', only: ['rks', 'kinetic'], adminOnly: true },
+  // 26 Dec (owner): what customers pay per port; Admins, and whoever holds the one named right (RksSidebar)
+  { label: 'Local charges', path: '/local-charges', icon: Anchor, module: 'accounts', group: 'finance', only: ['rks', 'kinetic'] },
   { label: 'SOA', path: '/soa', icon: Scale, module: 'soa', labelFor: { kinetic: 'SOA & settlement' }, group: 'finance' },
   { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', group: 'network' },
   { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },
@@ -102,7 +105,7 @@ const APPROVALS = '/invoice-approvals'
 export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
 export function simpleNav(items: NavItem[]): NavItem[] {
   const invoicing = simpleInvoicingPath(items)
-  const main = ['/home', '/company', '/freight', '/mnr-tracking', invoicing, '/soa']
+  const main = ['/home', '/company', '/freight', '/mnr-tracking', invoicing, '/local-charges', '/soa']
   return items.filter((i) => main.includes(i.path)).map((i) => ({ ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: main.indexOf(i.path) }))
 }
 
@@ -157,6 +160,7 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, modules: ['accounts'], group: 'finance', adminOnly: true },
+  { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'finance' },
   { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, modules: ['reports'], group: 'control' },

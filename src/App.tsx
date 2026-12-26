@@ -37,6 +37,7 @@ const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ defaul
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
 const DeliveryOrdersPage = lazy(() => import('./pages/rks/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
+const LocalChargesPage = lazy(() => import('./pages/LocalChargesPage').then((m) => ({ default: m.LocalChargesPage })))
 const InvoiceApprovalsPage = lazy(() => import('./pages/rks/SimpleInvoicingPage').then((m) => ({ default: m.RksInvoiceApprovals }))) // the MD's own Invoicing on the simple view, else the approvals page
 const PortalRequestsPage = lazy(() => import('./pages/rks/PortalRequestsPage').then((m) => ({ default: m.PortalRequestsPage })))
 const DetentionPage = lazy(() => import('./pages/DetentionPage').then((m) => ({ default: m.DetentionPage })))
@@ -418,6 +419,8 @@ export default function App() {
           />
           <Route path="/accounts" element={<Guard module="accounts"><><AccountsPage /></></Guard>} />
           {/* 22 Dec (Siddharth): RKS invoices are final only after Seema, Siddharth and Capt. Khurana approve them here */}
+          <Route path="/local-charges" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
+          <Route path="/local-charges/customer/:party" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/invoice-approvals" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="accounts"><InvoiceApprovalsPage /></Guard> : <Navigate to="/home" replace />} />
           {/* #101: on RKS these two are tabs of Invoicing; the old addresses open the tab */}
           <Route path="/payables" element={rksLook ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />

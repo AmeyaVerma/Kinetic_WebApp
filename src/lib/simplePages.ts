@@ -5,7 +5,7 @@
  * A choice of screens only: his Admin rights are unchanged, and switching the simple view off brings every page back.
  * A list of what is kept, so a staff page added later stays off by itself.
  */
-const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/help', '/my-settings', '/my-kyc']
+const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/local-charges', '/help', '/my-settings', '/my-kyc']
 /**
  * RKS only (audit F160, 25 Dec 2026): the one MD view that Capt. Khurana and Seema share also keeps the agent SOA, which Seema makes, and an
  * agent's own page, where the country a debit note needs is filled in. Kinetic's simple view does not have them.
