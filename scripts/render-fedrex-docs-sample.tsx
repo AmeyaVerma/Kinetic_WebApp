@@ -9,8 +9,9 @@ import { renderToFile, Font } from '@react-pdf/renderer'
 import { createElement } from 'react'
 import { writeFileSync } from 'node:fs'
 import { rksPdfBlob, paginate } from '../src/lib/pdf/templates/RksDocument'
+import { FxPaperDocument } from '../src/lib/pdf/templates/FxPaperDocument'
 import { RksReceiptDocument } from '../src/lib/pdf/templates/RksReceiptDocument'
-import { fedrexBillDoc, fedrexCompany, fedrexInvoiceDoc, fedrexNoteDoc, fedrexReceiptDoc, type FxCont, type FxInvoice, type FxLine } from '../src/lib/cfs/fedrexDoc'
+import { fedrexBillDoc, fedrexCompany, fedrexInvoiceDoc, fedrexJobOrderDoc, fedrexNocDoc, fedrexNoteDoc, fedrexReceiptDoc, type FxCont, type FxInvoice, type FxLine } from '../src/lib/cfs/fedrexDoc'
 
 const dir = process.argv[2] ?? '.'
 const fontDir = process.cwd().replace(/\\/g, '/') + '/public/fonts/'
@@ -70,4 +71,9 @@ void (async () => {
     [{ received_on: '2026-12-20', mode: 'NEFT/RTGS', reference: 'UTR SAMPLE000123', amount: proforma.total - 1100, tds_amount: 1100 }], co)
   await renderToFile(createElement(RksReceiptDocument, { d: rc, f: fonts }) as never, `${dir}/6 Fedrex Payment Receipt SAMPLE.pdf`)
   console.log('receipt done')
+  const b = (n: number) => Array.from({ length: n }, (_, i) => ({ container_no: `TEST${1234500 + i}`, size: i % 3 ? '40HC' : '20GP', ctype: null, cargo: 'General', seal_no: `SL${100 + i}`, packages: 40 + i, weight: 18000 + i * 10, gross_weight: 18000 + i * 10, delivery_type: null, vehicle_no: 'MH46AB1234', cfs_in_at: '2026-12-10' }))
+  const noc = { noc_no: 'NOC/MSW26-27/0001', noc_at: '2026-12-26T09:00:00Z', igm_no: '1221457', item_no: '41', vessel: 'SAMPLE STAR 612W', consignee: 'Sample Industries Pvt Ltd', do_no: 'DO-77', do_date: '2026-12-20', do_validity: '2026-12-31', line: 'Sample Line', cha: 'Sample Clearing Agency', cargo_desc: 'Auto parts', ooc_no: 'OOC-9', ooc_date: '2026-12-21', bl_no: 'EXBL001', boe_no: '5409431', boe_date: '2026-11-30', bl_weight: 36010, bl_packages: 81, remarks: 'Cargo received in full and sound condition', prepared_by: 'Sample Person' }
+  const jo = { jo_no: 'FTM-JO-0912', jo_type: 'Enbloc', source: 'EDI', created_at: '2026-12-08', bl_no: 'EXBL001', edi_ref: null, igm_no: '1221457', igm_date: '2026-12-02', item_no: '41', line: 'Sample Line', vessel: 'SAMPLE STAR', voyage: '612W', eta: '2026-12-09', customer_name: 'Sample Line', consignee: 'Sample Industries Pvt Ltd', cha: 'Sample Clearing Agency', port_of_loading: 'Jebel Ali', port_of_discharge: 'BMCT', cargo_desc: 'Auto parts', packages: 81, weight: 36010, delivery_type: 'loaded', delivery: 'full' }
+  await renderToFile(createElement(FxPaperDocument, { d: fedrexNocDoc(noc, b(2), { jo_no: jo.jo_no, jo_type: 'Enbloc' }, co, mswc), f: fonts }) as never, `${dir}/7 Fedrex NOC SAMPLE.pdf`)
+  await renderToFile(createElement(FxPaperDocument, { d: fedrexJobOrderDoc(jo, b(45), co, mswc, 'Sample Person'), f: fonts }) as never, `${dir}/8 Fedrex Job Order SAMPLE.pdf`)
 })()

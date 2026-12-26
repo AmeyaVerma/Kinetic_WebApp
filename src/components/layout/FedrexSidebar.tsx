@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, FileText, ArrowRight, Anchor, Warehouse, ShieldCheck, LogOut as Out, Receipt, ShoppingBag, BarChart3, Database, Check, User, Landmark, Settings, LogOut, ChevronUp, Table2, Wallet, Ship, type LucideIcon } from 'lucide-react'
+import { Home, FileText, ArrowRight, Anchor, Warehouse, ShieldCheck, LogOut as Out, Receipt, ShoppingBag, BarChart3, Database, Check, User, Landmark, Settings, LogOut, ChevronUp, Table2, Wallet, Ship, Undo2, type LucideIcon } from 'lucide-react'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -20,7 +20,8 @@ export const GROUPS: { title?: string; items: Item[] }[] = [
     { label: 'Port pendency', path: '/cfs/port', icon: Anchor, key: 'cfs.port.view', badge: 'port' },
     { label: 'In CFS', path: '/cfs/in-cfs', icon: Warehouse, key: 'cfs.incfs.view', badge: 'incfs' },
     { label: 'Customs status', path: '/cfs/customs', icon: ShieldCheck, key: 'cfs.customs.view' },
-    { label: 'CFS OUT', path: '/cfs/out', icon: Out, key: 'cfs.out.view' }] },
+    { label: 'CFS OUT', path: '/cfs/out', icon: Out, key: 'cfs.out.view' },
+    { label: 'Empty return', path: '/cfs/empty', icon: Undo2, key: 'cfs.out.view' }] },
   { title: 'Billing', items: [
     { label: 'Sales invoices', path: '/cfs/invoices', icon: Receipt, any: ['cfs.invoices.view', 'cfs.notes.view'] },
     { label: 'Purchase bills', path: '/cfs/bills', icon: ShoppingBag, key: 'cfs.bills.view' }] },

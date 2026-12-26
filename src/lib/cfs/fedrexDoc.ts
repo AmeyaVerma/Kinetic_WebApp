@@ -1,5 +1,6 @@
 import type { RksDoc, RksLine, RksTax } from '../pdf/templates/RksDocument'
 import type { RksReceipt } from '../pdf/templates/RksReceiptDocument'
+import type { FxPaper } from '../pdf/templates/FxPaperDocument'
 import { inWords } from './charges'
 
 /**
@@ -240,5 +241,64 @@ export function fedrexReceiptDoc(receiptNo: string, receiptDate: string, inv: Fx
     words: words(received),
     confirm: `We confirm receipt of the payments above against Tax Invoice ${inv.invoice_no} dated ${dmy(inv.invoice_date)}.`,
     terms: FEDREX_RECEIPT_TERMS, footLeft: null, logoSize: FEDREX_LOGO_SIZE, palette: FEDREX_PALETTE, refLabels: ['Job order', 'BL no.'],
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ papers without money: NOC and job order
+export interface FxNoc {
+  noc_no: string | null; noc_at: string | null; cancelled_at?: string | null; igm_no: string | null; item_no: string | null; vessel: string | null; consignee: string | null; do_no: string | null; do_date: string | null; do_validity: string | null
+  line: string | null; cha: string | null; cargo_desc: string | null; ooc_no: string | null; ooc_date: string | null; bl_no: string | null; boe_no: string | null; boe_date: string | null; bl_weight: number | null; bl_packages: number | null
+  remarks: string | null; prepared_by: string | null
+}
+export interface FxNocRow { container_no: string; size: string | null; ctype: string | null; vehicle_no: string | null; packages: number | null; gross_weight: number | null; cfs_in_at: string | null }
+const on = (no: string | null | undefined, d: string | null | undefined) => [no, d ? `dated ${dmy(d)}` : ''].filter(Boolean).join(' ')
+const kg = (n: number | null | undefined) => (n == null ? '' : Number(n).toLocaleString('en-IN'))
+const plus = (a: (number | null)[]) => (a.some((x) => x != null) ? a.reduce<number>((s, x) => s + Number(x ?? 0), 0) : null)
+
+/** NOC for gate pass: Fedrex tells the CFS that this cargo may leave. `loose` = cargo destuffed in the CFS, which leaves by packages, not by box. */
+export function fedrexNocDoc(n: FxNoc, rows: FxNocRow[], o: { jo_no: string; jo_type: string; lot_no?: number | null; lot_packages?: number | null; loose?: boolean }, c: FedrexCompany, partner: FxPartner | undefined): FxPaper {
+  const pk = plus(rows.map((r) => r.packages))
+  return {
+    title: 'NOC FOR GATE PASS', sub: o.lot_no ? `Partial delivery · lot ${o.lot_no}` : 'Full delivery', watermark: n.cancelled_at ? 'CANCELLED' : null,
+    company: companyBlock(c), docNo: n.noc_no ?? '',
+    left: { label: 'To the CFS', name: partner ? `${partner.code} CFS` : '', lines: [partner?.operator ?? '', partner?.address ?? ''] },
+    right: { label: 'NOC details', rows: [['NOC no.', n.noc_no ?? ''], ['Date', dmy(n.noc_at ? new Date(Date.parse(n.noc_at) + 5.5 * 3600e3).toISOString() : null)], ['Job order', [o.jo_no, o.jo_type].filter(Boolean).join(' · ')], ...(o.lot_no ? [['Lot', `${o.lot_no}${o.lot_packages != null ? ` · ${o.lot_packages} packages` : ''}`] as [string, string]] : [])] },
+    box: { title: 'Cargo and customs', rows: [
+      ['IGM / item', [n.igm_no, n.item_no].filter(Boolean).join(' / '), 'BL no.', n.bl_no ?? ''], ['Bill of Entry', on(n.boe_no, n.boe_date), 'Out of Charge', on(n.ooc_no, n.ooc_date)],
+      ['Delivery Order', on(n.do_no, n.do_date), 'DO valid to', dmy(n.do_validity)], ['Consignee', n.consignee ?? '', 'CHA', n.cha ?? ''], ['Shipping line', n.line ?? '', 'Vessel', n.vessel ?? ''],
+      ['Cargo', n.cargo_desc ?? '', 'On the BL', [n.bl_packages != null ? `${n.bl_packages} packages` : '', n.bl_weight != null ? `${kg(n.bl_weight)} kg` : ''].filter(Boolean).join(', ')]] },
+    table: { title: o.loose ? 'Containers the cargo came in' : 'Containers', cols: [{ label: '#', w: 4 }, { label: 'Container', w: 19 }, { label: 'Size', w: 9 }, { label: 'Vehicle no.', w: 19 }, { label: 'CFS IN', w: 14 }, { label: 'Packages', w: 13, right: true }, { label: 'Gross weight (kg)', w: 18, right: true }],
+      rows: rows.map((r, i) => [String(i + 1), r.container_no, r.size ?? '', o.loose ? '' : r.vehicle_no ?? '', dmy(r.cfs_in_at), r.packages != null ? String(r.packages) : '', kg(r.gross_weight)]),
+      total: rows.length > 1 ? ['', `${rows.length} containers`, '', '', '', pk != null ? String(pk) : '', kg(plus(rows.map((r) => r.gross_weight)))] : null },
+    text: [`We have no objection to the ${o.loose ? `delivery of ${o.lot_packages != null ? `${o.lot_packages} packages` : 'the cargo'} destuffed from the container${rows.length === 1 ? '' : 's'}` : `gate pass for the container${rows.length === 1 ? '' : 's'}`} above, against the papers named here.`, ...(n.remarks ? [`Remarks: ${n.remarks}`] : [])],
+    sign: [`For ${c.legalName}${n.prepared_by ? ` (prepared by ${n.prepared_by})` : ''}`, 'CFS executive', 'Customs officer', 'Received by (CHA or driver), name and date'],
+    terms: ['Valid only up to the DO date above, for the containers and cargo named here.', 'The gate pass is given by the CFS after it has checked the papers in original.'],
+    palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+  }
+}
+
+export interface FxJob {
+  jo_no: string; jo_type: string; source: string; created_at: string; bl_no: string | null; edi_ref: string | null; igm_no: string | null; igm_date: string | null; item_no: string | null; line: string | null; vessel: string | null; voyage: string | null; eta: string | null
+  customer_name: string | null; consignee: string | null; cha: string | null; port_of_loading: string | null; port_of_discharge: string | null; cargo_desc: string | null; packages: number | null; weight: number | null; delivery_type: string | null; delivery: string
+}
+export interface FxJobBox { container_no: string; size: string | null; cargo: string | null; seal_no: string | null; packages: number | null; weight: number | null; delivery_type: string | null }
+
+/** The job order Fedrex sends the CFS: which boxes to move from the port, whose they are and how they will be delivered. No price on it. */
+export function fedrexJobOrderDoc(j: FxJob, boxes: FxJobBox[], c: FedrexCompany, partner: FxPartner | undefined, preparedBy: string | null): FxPaper {
+  const how = (t: string | null) => (t === 'destuff' ? 'Destuff in CFS' : t === 'loaded' ? 'Loaded' : '')
+  const big = boxes.filter((b) => /^4/.test(b.size ?? '')).length
+  return {
+    title: 'JOB ORDER', sub: j.jo_type === 'Enbloc' ? 'Enbloc movement, port to CFS' : `${j.jo_type} movement, port to CFS`, watermark: null, company: companyBlock(c), docNo: j.jo_no,
+    left: { label: 'To the CFS', name: partner ? `${partner.code} CFS` : '', lines: [partner?.operator ?? '', partner?.address ?? ''] },
+    right: { label: 'Job order details', rows: [['Job order no.', j.jo_no], ['Date', dmy(j.created_at)], ['Type', j.jo_type], [j.bl_no ? 'BL no.' : 'EDI ref.', j.bl_no || j.edi_ref || ''], ['Boxes', `${boxes.length} (${boxes.length - big} x 20, ${big} x 40), ${boxes.length + big} TEU`]] },
+    box: { title: 'Shipment', rows: [
+      ['Vessel / voyage', [j.vessel, j.voyage].filter(Boolean).join(' / '), 'ETA', dmy(j.eta)], ['IGM no. / date', on(j.igm_no, j.igm_date), 'Item no.', j.item_no ?? ''], ['Shipping line', j.line ?? '', 'Terminal', j.port_of_discharge ?? ''],
+      ['Consignee', j.consignee ?? '', 'CHA', j.cha ?? ''], ['Port of loading', j.port_of_loading ?? '', 'Cargo', j.cargo_desc ?? ''], ['Packages', j.packages != null ? String(j.packages) : '', 'Gross weight', j.weight != null ? `${kg(j.weight)} kg` : ''],
+      ['Delivery', how(j.delivery_type), 'Given', j.delivery === 'partial' ? 'In lots' : 'In full']] },
+    table: { title: 'Containers', cols: [{ label: '#', w: 4 }, { label: 'Container', w: 19 }, { label: 'Size', w: 9 }, { label: 'Cargo', w: 16 }, { label: 'Seal no.', w: 15 }, { label: 'Packages', w: 11, right: true }, { label: 'Weight (kg)', w: 13, right: true }, { label: 'Delivery', w: 15 }],
+      rows: boxes.map((b, i) => [String(i + 1), b.container_no, b.size ?? '', b.cargo ?? '', b.seal_no ?? '', b.packages != null ? String(b.packages) : '', kg(b.weight), how(b.delivery_type ?? j.delivery_type)]),
+      total: boxes.length > 1 ? ['', `${boxes.length} containers`, '', '', '', String(plus(boxes.map((b) => b.packages)) ?? ''), kg(plus(boxes.map((b) => b.weight))), ''] : null },
+    text: ['Please move the containers above from the port to your CFS and confirm the CFS IN date and weight of each. Tell us at once of any damage, seal difference or customs hold.'],
+    sign: [`For ${c.legalName}${preparedBy ? ` (prepared by ${preparedBy})` : ''}`, `For ${partner?.code ?? 'the'} CFS, received by, name and date`], terms: [], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }

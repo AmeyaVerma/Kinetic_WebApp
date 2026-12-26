@@ -189,6 +189,12 @@ export function Pick({ value, opts, onChange, none, placeholder, disabled, class
   )
 }
 
+/** One of the short lists of Masters > Lists as picker rows that hold the name. */
+export function useLookupOpts(kind: string) {
+  const r = useRows<{ id: string; kind: string; name: string; active: boolean }>('cfs_lookups', { build: (q) => q.eq('kind', kind).eq('active', true), order: 'sort', asc: true, deps: [kind], limit: 1000 })
+  return { ...r, opts: r.rows.map((x): Opt => ({ id: x.name, name: x.name })) }
+}
+
 export function usePartyOpts(kind: 'cha' | 'shipper' | 'consignee') {
   const r = useRows<{ id: string; name: string; address: string | null; kind: string; active: boolean }>('cfs_parties', { order: 'name', asc: true, limit: 3000 })
   return { ...r, opts: r.rows.filter((x) => x.kind === kind && x.active).map((x): Opt => ({ id: x.id, name: x.name, sub: x.address })) }
@@ -320,9 +326,9 @@ export function AddZohoPartyModal({ table, initial = '', onClose, onDone }: { ta
   )
 }
 
-const LOOKUP_NOUN: Record<string, string> = { size: 'container size', cargo: 'cargo type', ctype: 'container type', delivery: 'delivery type', line: 'shipping line', cha: 'CHA' }
+const LOOKUP_NOUN: Record<string, string> = { size: 'container size', cargo: 'cargo type', ctype: 'container type', delivery: 'delivery type', line: 'shipping line', cha: 'CHA', depot: 'empty depot', port: 'port or terminal' }
 /** Add to one of the short lists in Masters > Lists (container sizes, cargo types ...). */
-export function AddLookupModal({ kind, initial = '', onClose, onDone }: { kind: 'size' | 'cargo' | 'ctype' | 'delivery'; initial?: string; onClose: () => void; onDone: (name: string) => void }) {
+export function AddLookupModal({ kind, initial = '', onClose, onDone }: { kind: 'size' | 'cargo' | 'ctype' | 'delivery' | 'depot' | 'port'; initial?: string; onClose: () => void; onDone: (name: string) => void }) {
   const tenant = useCfsTenant()
   const [name, setName] = useState(initial)
   const [err, setErr] = useState<string | null>(null)

@@ -5,6 +5,9 @@ import { useConfig, usePartners, useRows } from '../../lib/cfs/core'
 import { fedrexCompany, type FedrexCompany, type FxPartner } from '../../lib/cfs/fedrexDoc'
 import type { RksDoc } from '../../lib/pdf/templates/RksDocument'
 import type { RksReceipt } from '../../lib/pdf/templates/RksReceiptDocument'
+import type { FxPaper } from '../../lib/pdf/templates/FxPaperDocument'
+
+export type FxAnyDoc = RksDoc | { receipt: RksReceipt } | { paper: FxPaper }
 
 /** Company details for Fedrex documents: Settings (cfs_config, cfs_private) and the Fedrex logo from the app's own files. */
 export function useFedrexCompany(): { co: FedrexCompany; partner: (code: string | null | undefined) => FxPartner | undefined; loading: boolean } {
@@ -19,15 +22,16 @@ export function useFedrexCompany(): { co: FedrexCompany; partner: (code: string 
 const stem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
 
 /** Renders an RKS-design document (or receipt) to a PDF blob in the browser, Inter when the fonts are deployed. */
-export async function fedrexPdf(d: RksDoc | { receipt: RksReceipt }): Promise<Blob> {
+export async function fedrexPdf(d: FxAnyDoc): Promise<Blob> {
   const { loadInvoiceFonts } = await import('../../lib/pdf/templates/InvoiceDocument')
   const fonts = await loadInvoiceFonts()
   if ('receipt' in d) return (await import('../../lib/pdf/templates/RksReceiptDocument')).rksReceiptBlob(d.receipt, fonts)
+  if ('paper' in d) return (await import('../../lib/pdf/templates/FxPaperDocument')).fxPaperBlob(d.paper, fonts)
   return (await import('../../lib/pdf/templates/RksDocument')).rksPdfBlob(d, fonts)
 }
 
 /** View (new tab) and Download for one Fedrex document. `make` builds the document from saved figures when pressed. */
-export function FxPdfButtons({ make, name, compact = false, label = 'PDF' }: { make: () => Promise<RksDoc | { receipt: RksReceipt }> | RksDoc | { receipt: RksReceipt }; name: string; compact?: boolean; label?: string }) {
+export function FxPdfButtons({ make, name, compact = false, label = 'PDF' }: { make: () => Promise<FxAnyDoc> | FxAnyDoc; name: string; compact?: boolean; label?: string }) {
   const [busy, setBusy] = useState<'view' | 'download' | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const run = async (how: 'view' | 'download') => {

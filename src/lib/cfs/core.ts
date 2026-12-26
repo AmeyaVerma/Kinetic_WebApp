@@ -90,10 +90,7 @@ export function freeDays(cfsIn: string | null | undefined, free: number, today =
   return { used, left: free - used, lastFree: addDays(cfsIn.slice(0, 10), free - 1) }
 }
 
-// ------------------------------------------------------------ container number (4 letters + 7 digits)
-export const CONTAINER_RE = /^[A-Z]{4}\d{7}$/
-export const cleanContainer = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
-export const validContainer = (s: string) => CONTAINER_RE.test(cleanContainer(s))
+export { CONTAINER_RE, cleanContainer, validContainer } from './boxNo'
 
 // ------------------------------------------------------------ types
 export interface Container {
@@ -101,6 +98,7 @@ export interface Container {
   port_in_date: string | null; cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null
   rms: boolean; below25: boolean; above25: boolean; destuff_load: 'destuff' | 'load' | null; delivery_type: 'loaded' | 'destuff' | null; scan_type: 'NA' | 'D' | 'M'; scanning: boolean; exam_count: number; scan_done: boolean
   customs_status: string | null; lot_id: string | null; packages: number | null; empty_date: string | null; vehicle_no: string | null
+  empty_depot?: string | null; empty_ref?: string | null; out_override_reason?: string | null
 }
 export interface JobOrder {
   id: string; jo_no: string; partner_code: string; customer_id: string | null; customer_name: string | null; bl_no: string | null; edi_ref: string | null; source: 'BL' | 'EDI'
