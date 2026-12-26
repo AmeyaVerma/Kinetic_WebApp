@@ -11,6 +11,7 @@ import { Layout } from './components/layout/Layout'
 import { Guard } from './components/layout/RouteGuard'
 const FreeDaysMrPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.FreeDaysMrPage })))
 const DocumentsPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.DocumentsPage })))
+const BlApprovalsPage = lazy(() => import('./pages/kinetic/BlApprovalsPage').then((m) => ({ default: m.BlApprovalsPage })))
 const KlApprovalsPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.KlApprovalsPage })))
 const KlPeoplePage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.KlPeoplePage })))
 const KlMasterDataPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.KlMasterDataPage })))
@@ -433,6 +434,7 @@ export default function App() {
           <Route path="/local-charges" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/local-charges/customer/:party" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/invoice-approvals" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="accounts"><InvoiceApprovalsPage /></Guard> : <Navigate to="/home" replace />} />
+          <Route path="/bl-approvals" element={kind === 'kinetic' ? <BlApprovalsPage /> : <Navigate to="/home" replace />} />
           {/* #101: on RKS these two are tabs of Invoicing; the old addresses open the tab */}
           <Route path="/payables" element={rksLook ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />

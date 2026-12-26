@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { featureOn } from './features'
 import { motionOn } from './motionKit'
-import type { ApprovalRequest } from './invoiceApprovalStates'
+import type { ApprovalBase } from './invoiceApprovalStates'
 
 /**
  * RKS "it is done" motions (25 Dec): the Paid stamp, the approval circles, a finished line leaving a list, a row sliding to its new place. The plain rules,
@@ -22,7 +22,7 @@ export function inHeldOrder<T>(all: T[], shown: T[], held: string[] | null, id: 
 }
 
 /** The circles this press turned green: open before, approved now, and decided last (somebody else may have decided since the list was read). */
-export function pressedSteps(before: ApprovalRequest, after: ApprovalRequest | undefined): number[] {
+export function pressedSteps(before: ApprovalBase, after: ApprovalBase | undefined): number[] {
   const open = new Set(before.people.filter((p) => !p.decision).map((p) => p.step))
   const now = (after?.people ?? []).filter((p) => p.decision === 'Approved' && open.has(p.step))
   const last = now.map((p) => p.at ?? '').sort().pop()

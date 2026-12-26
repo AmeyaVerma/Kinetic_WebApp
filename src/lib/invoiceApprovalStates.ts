@@ -15,6 +15,8 @@ export interface ApprovalRequest {
   /** SQL 3313: this person may take it back to change it, also once approved; it was sent before, so what changed can be shown; the Final Checker's name while a stand-in decides for him (admins) */
   may_take_back?: boolean; resent?: boolean; stand_in_for?: string | null
 }
+/** What the approvals screen needs to know of a request, whatever is approved: an invoice, or a House BL (lib/blApprovals.ts). */
+export type ApprovalBase = Pick<ApprovalRequest, 'id' | 'status' | 'seen' | 'ref' | 'party' | 'booking' | 'sent_by' | 'sent_by_me' | 'sent_note' | 'sent_at' | 'closed_at' | 'for_me' | 'latest' | 'people' | 'pre_at' | 'comments' | 'resent'>
 /** hold: this document may not go out as it stands. needs_final: it needs the approvals before it can be made final. */
 export interface ApprovalState { invoice_id: string; hold: boolean; needs_final: boolean; request: ApprovalRequest | null }
 export async function approvalStates(ids: string[]): Promise<Map<string, ApprovalState>> {

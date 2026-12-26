@@ -113,12 +113,13 @@ export function useKlNav() {
   // Kinetic rail (audit rows 003/004): its own list and groups (KL_NAV). Each item opens by the same rules as above, for any of its modules;
   // Admin-only items (SOA & settlement, People and Permissions) never show to staff. RKS keeps the list above, unchanged.
   const isKl = kind === 'kinetic'
-  const doOn = useFeature('delivery_orders'), allOn = useFeature('everything'), md = useMdView(), mdParts = useMdParts()
-  const features = new Set<FeatureKey>([...(doOn ? ['delivery_orders' as const] : []), ...(allOn ? ['everything' as const] : [])])
+  const doOn = useFeature('delivery_orders'), allOn = useFeature('everything'), blOn = useFeature('bl_approval_screen'), md = useMdView(), mdParts = useMdParts()
+  const features = new Set<FeatureKey>([...(doOn ? ['delivery_orders' as const] : []), ...(allOn ? ['everything' as const] : []), ...(blOn ? ['bl_approval_screen' as const] : [])])
   const adminNow = role === 'admin' && !previewAs
   const klOpenOne = (path: string, module: NavItem['module']): boolean => {
     if (path === '/finance') return financeOpen
     if (path === '/local-charges') return adminNow || access.can('local_charges.page.view')
+    if (path === '/bl-approvals') return adminNow || access.can('kb.documents.use')
     if (path === '/settings' && !staffSettings) return false
     if ((module === 'accounts' || module === 'soa' || module === 'reports' || module === 'master' || (module === 'approvals' && path === '/approvals')) && role !== 'admin') {
       return module === 'approvals' ? access.can('appr.page.view') : module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(module === 'soa' ? 'soa.page.view' : 'acc.invoices.view')

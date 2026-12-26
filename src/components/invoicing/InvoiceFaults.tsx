@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { isKineticCompany } from '../../lib/company'
+import { CheckFold } from '../approvals/ReviewFrame'
 
 /**
  * The proforma against its booking (Siddharth, 24 Dec, SQL 3060): customer, GSTIN, containers, sell rate, exchange rate, GST, BL number and line charges not billed on. The sender sees it before
@@ -43,13 +44,8 @@ export function ApprovalFaults({ invoiceId, stamp }: { invoiceId: string; stamp:
   if (!c) return null
   const n = c.faults.length
   return (
-    <section aria-label="Check against the booking" data-testid="approval-faults" className={`border-b border-border px-3 md:px-5 ${n ? 'bg-ers' : ''}`}>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-11 w-full items-center gap-2 text-left text-[14px]">
-        {n ? <AlertTriangle size={17} className="shrink-0 text-danger" aria-hidden="true" /> : <CheckCircle2 size={17} className="shrink-0 text-ok" aria-hidden="true" />}
-        <span className={`min-w-0 flex-1 font-semibold ${n ? 'text-danger' : 'text-text'}`}>{n ? `${n} thing${n === 1 ? '' : 's'} to check against the booking` : 'Matches the booking'}</span>
-        <ChevronDown size={17} aria-hidden="true" className={`shrink-0 text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && <div className="max-h-[32vh] space-y-2.5 overflow-y-auto pb-3">{n > 0 && <FaultList faults={c.faults} />}<Rest c={c} /></div>}
-    </section>
+    <CheckFold label="Check against the booking" testId="approval-faults" n={n} open={open} onOpen={setOpen} bad={`${n} thing${n === 1 ? '' : 's'} to check against the booking`} good="Matches the booking">
+      {n > 0 && <FaultList faults={c.faults} />}<Rest c={c} />
+    </CheckFold>
   )
 }

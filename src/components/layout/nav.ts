@@ -184,6 +184,8 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables', '/port-invoices'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, modules: ['accounts'], group: 'finance', adminOnly: true },
+  // 26 Dec (SQL 3740): the same screen for BLs; staff follow their own there (RksSidebar says who has it)
+  { label: 'BL approvals', path: '/bl-approvals', icon: ClipboardCheck, modules: ['bl_manifest'], group: 'finance', feature: 'bl_approval_screen' },
   { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'finance' },
   { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
   { label: 'Everything', path: '/everything', icon: LayoutGrid, modules: ['home'], group: 'control', adminOnly: true, feature: 'everything' },
@@ -204,7 +206,7 @@ export function klMdNav(items: KlNavItem[], agents: boolean): KlNavItem[] {
   const has = (p: string) => items.find((i) => i.path === p), nv = has('/nvocc')
   const l: (KlNavItem | false | undefined)[] = [has('/home'), nv && { ...nv, label: 'NVOCC' }, has('/freight') && { ...has('/freight')!, label: 'Freight' }, nv && { ...nv, label: 'Rates', path: NV_RATES, icon: BadgeIndianRupee, also: undefined }, has('/local-charges'),
     { label: 'Customers', path: '/customers', icon: Users, modules: ['customers'], group: 'main' }, agents && has('/soa') && { ...has('/soa')!, label: 'Agents and SOA', also: ['/agents'] },
-    has('/invoice-approvals') && { ...has('/invoice-approvals')!, label: 'Invoicing', also: ['/approvals'] }, has('/everything'), has('/company')]
+    has('/invoice-approvals') && { ...has('/invoice-approvals')!, label: 'Invoicing', also: ['/approvals', '/bl-approvals'] }, has('/everything'), has('/company')]
   return l.filter((i): i is KlNavItem => !!i).map((i) => ({ ...i, group: 'main' as const }))
 }
 

@@ -16,6 +16,7 @@ const PAGES: [RegExp, () => Promise<unknown>][] = [
   [/^\/mnr-tracking\/?$/, () => import('../pages/MnrTrackingPage')],
   [/^\/inbox/, () => import('../pages/rks/RksInboxPage')],
   [/^\/accounts\/?$/, () => import('../pages/AccountsPage')],
+  [/^\/bl-approvals/, () => import('../pages/kinetic/BlApprovalsPage')],
   [/^\/invoice-approvals/, () => import('../pages/rks/SimpleInvoicingPage')],
   [/^\/finance/, () => import('../components/finance/section/FinancePage')],
   [/^\/approvals/, () => import('../pages/ApprovalsPage')],

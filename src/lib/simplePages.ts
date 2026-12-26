@@ -11,7 +11,7 @@ const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', 
  * customers, and Everything with the pages it opens: fleet, documents, delivery orders and Kinetic's approvals (a House BL carries our signature).
  * Kinetic's simple view without the switch does not have them.
  */
-const KEPT_MD = ['/soa', '/agents', '/customers', '/everything', '/fleet', '/documents', '/delivery-orders', '/approvals']
+const KEPT_MD = ['/soa', '/agents', '/customers', '/everything', '/fleet', '/documents', '/delivery-orders', '/approvals', '/bl-approvals']
 /** Inside a kept page: matching bills and bank lines, splitting line bills, chasing certificates, Form 16A entry, quotations and rate cards. */
 const SHUT = ['/finance/zoho-bookings', '/finance/line-freight', '/finance/no-dues', '/finance/taxes', '/freight/quotations', '/freight/rate-cards']
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`)

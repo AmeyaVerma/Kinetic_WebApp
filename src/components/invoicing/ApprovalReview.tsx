@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, ChevronDown, MessageSquare, PanelLeftOpen } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { PdfPages } from '../ui/PdfPages'
 import { PurchaseCompare } from './PurchaseCompare'
 import { ApprovalFaults } from './InvoiceFaults'
 import { WhatChanged } from './WhatChanged'
 import { buildInvoicePdf } from './InvoicePdfButton'
-import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
+import { BIG_BUTTON as big, DecideBar, ReviewFrame } from '../approvals/ReviewFrame'
 import { fmtDate } from '../../lib/dates'
 import { playMoment } from '../../lib/moments'
 import type { ApprovalPlay } from '../../lib/doneMotion'
@@ -25,11 +24,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   const [pdfErr, setPdfErr] = useState('')
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState<'yes' | 'no' | 'back' | 'say' | 'pre' | null>(null)
-  // what was written along the way: under the row in the list on a laptop, one tap away (with the count) on a phone, where the invoice needs the room
-  const said = r.people.filter((p) => p.comment).length + (r.comments?.length ?? 0) + (r.sent_note ? 1 : 0)
-  const [more, setMore] = useState(false)
   const [again, setAgain] = useState(0)
-  const top = useRef<HTMLElement>(null)
 
   useEffect(() => {
     let live = true
@@ -40,7 +35,6 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
       (e: unknown) => { if (live) setPdfErr(e instanceof Error && e.name === 'TdsLetterBlock' ? e.message : 'The invoice PDF could not be made.') })
     return () => { live = false }
   }, [r.id, r.invoice_id, r.doc_kind, r.final, again])
-  useEffect(() => { top.current?.focus({ preventScroll: true }) }, [r.id])
 
   const act = async (yes: boolean) => {
     setBusy(yes ? 'yes' : 'no'); setErr('')
@@ -66,61 +60,11 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   }
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
   const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
-  const big = 'min-h-12 flex-1 justify-center !text-[15px] font-semibold'
   return (
-    <section ref={top} tabIndex={-1} style={{ outline: 'none' }} aria-label={`${r.doc_kind} ${r.ref ?? ''}, ${r.party ?? 'Customer'}`} data-testid="approval-review" className={full
-      ? 'fixed inset-0 z-[110] flex flex-col bg-bg pt-[env(safe-area-inset-top)]'
-      : 'flex h-full min-h-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card'}>
-      {/* on a laptop the list beside it says whose invoice this is, so nothing is repeated here; a phone shows one invoice at a time and needs it once */}
-      {full && (
-        <header className="border-b border-border py-1.5 pl-2 pr-3">
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={onClose} aria-label="Back to the list" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-btn text-text hover:bg-accent-tint"><ArrowLeft size={20} /></button>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold text-text">{r.party ?? 'Customer'}</p>
-              <p className="truncate text-fs-caption text-text-muted">{r.ref}{r.booking ? ` · ${r.booking}` : ''}</p>
-            </div>
-            <p data-testid="approval-total" className="shrink-0 text-[16px] font-bold tabular-nums text-text"><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
-          </div>
-          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="flex min-h-9 w-full items-center justify-between gap-2 pl-2 text-left">
-            <ApprovalSteps r={r} />
-            <span className="flex shrink-0 items-center gap-1 text-fs-caption font-semibold text-accent">{said > 0 && !more && <><MessageSquare size={14} aria-hidden="true" />{said}<span className="sr-only"> comment{said === 1 ? '' : 's'}</span></>}<ChevronDown size={16} className={`text-text-muted transition-transform ${more ? 'rotate-180' : ''}`} aria-hidden="true" /></span>
-            <span className="sr-only">{more ? 'Hide' : 'Show'} who said what</span>
-          </button>
-          {more && <div className="max-h-[30vh] overflow-y-auto pb-1 pl-2 pt-2"><ApprovalNotes r={r} /></div>}
-        </header>
-      )}
-
-      {/* Siddharth, 23 Dec: "minimise the side tab showing lists of invoices when i use side by side" */}
-      {wide && !full && (
-        <div className="flex items-center gap-4 border-b border-border px-3 py-1.5" data-testid="approval-wide">
-          <button type="button" onClick={() => onWide?.(false)} className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-btn border border-border px-3 text-fs-table font-semibold text-text hover:bg-accent-tint"><PanelLeftOpen size={16} aria-hidden="true" />Show list</button>
-          <p className="min-w-0 truncate text-fs-table text-text-muted"><b className="font-semibold text-text">{r.party ?? 'Customer'}</b> · {r.ref}{r.booking ? ` · ${r.booking}` : ''}</p>
-          <ApprovalSteps r={r} className="ml-auto shrink-0 max-xl:hidden" />
-          <p className="shrink-0 font-bold tabular-nums text-text max-xl:ml-auto"><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</p>
-        </div>
-      )}
-      {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
-      {r.status === 'Waiting' && facts}
-      {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
-      {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}
-      {r.status === 'Waiting' && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}
-      <PurchaseCompare onSide={onWide} invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
-        ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div></>
-        : <PdfPages blob={blob} name={name} className="flex-1" lead={lead} />} />
-
-      <footer className="space-y-2 border-t border-border bg-surface px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 md:px-5 md:pb-4">
+    <ReviewFrame r={r} what={r.doc_kind} party={r.party ?? 'Customer'} line={`${r.ref}${r.booking ? ` · ${r.booking}` : ''}`} end={<><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</>} full={full} wide={wide} onWide={onWide} onClose={onClose} footer={<>
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
         {r.for_me ? (
-          <div className="space-y-2 lg:flex lg:items-stretch lg:gap-2.5 lg:space-y-0">
-            {/* 16 px text: an iPhone zooms the whole page into any smaller box */}
-            <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={1} maxLength={1000} aria-label="Comment, optional" placeholder="Add a comment (optional)"
-              className="block w-full min-w-0 resize-none lg:flex-1 rounded-input border border-border bg-surface px-3 py-2.5 text-[16px] leading-snug text-text focus:border-accent focus:outline-none" data-testid="approval-comment" />
-            <div className="flex gap-2.5 lg:w-[300px] lg:shrink-0">
-              <Button variant="secondary" className={`${big} !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={() => void act(false)} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
-              <Button className={big} disabled={!!busy || (!blob && !pdfErr) || !!pdfErr} why={pdfErr ? 'Open the invoice first' : 'The invoice is still opening'} onClick={() => void act(true)} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
-            </div>
-          </div>
+          <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : null} busyWhy="The invoice is still opening" />
         ) : r.can_comment ? (
           <div className="space-y-2" data-testid="approval-comment-only">
             <p className="text-fs-table text-text-muted">{r.pre_at
@@ -150,7 +94,15 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
             </div>
           </div>
         )}
-      </footer>
-    </section>
+      </>}>
+      {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
+      {r.status === 'Waiting' && facts}
+      {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
+      {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}
+      {r.status === 'Waiting' && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}
+      <PurchaseCompare onSide={onWide} invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
+        ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div></>
+        : <PdfPages blob={blob} name={name} className="flex-1" lead={lead} />} />
+    </ReviewFrame>
   )
 }

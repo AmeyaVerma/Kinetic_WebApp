@@ -7,6 +7,7 @@ import { mdName, ratesMissing } from '../../lib/mdHome'
 import { useRatesMissing } from '../../lib/ratesMissing'
 import { useMdParts, useSimpleView } from '../../lib/simpleView'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
+import { useBlApprovalCount, useBlApprovalsOn } from '../../lib/blApprovals'
 import { useKycRequestsWaiting } from '../../lib/kycBlock'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -71,8 +72,9 @@ function YesCard() {
   const fetchApprovals = useDataStore((s) => s.fetchApprovals)
   const [read, setRead] = useState(false)
   useEffect(() => { let live = true; void fetchApprovals().finally(() => { if (live) setRead(true) }); return () => { live = false } }, [fetchApprovals])
-  const mine = useApprovalsForMe(), bls = mine.filter((a) => a.entityType === 'bl_draft_to_real').length, other = mine.length - bls
-  const rows: GoRow[] = [{ key: 'bl', title: 'BLs to approve', sub: 'House BLs that carry our signature', n: read ? bls : undefined, to: '/approvals', bad: true },
+  const blOn = useBlApprovalsOn(), blN = useBlApprovalCount()
+  const mine = useApprovalsForMe(), asked = mine.filter((a) => a.entityType === 'bl_draft_to_real').length, other = mine.length - asked, bls = blOn ? blN : read ? asked : undefined
+  const rows: GoRow[] = [{ key: 'bl', title: 'BLs to approve', sub: 'House BLs that carry our signature', n: bls, to: blOn ? '/bl-approvals' : '/approvals', bad: true },
     ...(other > 0 ? [{ key: 'other', title: 'Requests to decide', sub: 'Asked by the staff', n: other, to: '/approvals', bad: true }] : []),
     ...(kyc > 0 ? [{ key: 'kyc', title: 'KYC approvals', sub: 'Customers without full KYC', n: kyc, to: '/invoice-approvals', bad: true }] : [])]
   return <Card title="Waiting for your yes" right={<Link className="ops-link" to="/invoice-approvals">Invoicing</Link>}>

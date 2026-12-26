@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { firstName } from '../../lib/firstName'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
+import { useBlApprovalCount, useBlApprovalsOn } from '../../lib/blApprovals'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { Card, OpsPage, Skel, Stat } from '../ops/ui'
@@ -246,7 +247,8 @@ function useKlTodo(nv: KlNvoccHome, lane: Lanes) {
   const forMe = useApprovalsForMe()
   const [read, setRead] = useState(false)
   useEffect(() => { let live = true; void fetchApprovals().finally(() => { if (live) setRead(true) }); return () => { live = false } }, [fetchApprovals])
-  const important = useMemo(() => homeApprovals(forMe), [forMe])
+  const blOn = useBlApprovalsOn(), bls = useBlApprovalCount()
+  const important = useMemo(() => homeApprovals(blOn ? forMe.filter((a) => a.entityType !== 'bl_draft_to_real') : forMe), [forMe, blOn])
   const bl = useKlBlPending()
   const cont = useNvContainers(nv.nvOk || lane.box || lane.docs)
   const live = (cont ?? []).filter((b) => !b.allBack)
@@ -262,6 +264,7 @@ function useKlTodo(nv: KlNvoccHome, lane: Lanes) {
     ...(invDue && invDue.notRaised ? [{ key: 'invraise', title: 'NVOCC invoices not raised', sub: 'Sailed with no invoice issued', count: invDue.notRaised, tone: 'warn' as const, to: '/accounts', button: 'Open' }] : []),
     ...(invDue && invDue.unpaid ? [{ key: 'invunpaid', title: 'NVOCC invoices unpaid', sub: 'Past the due date', count: invDue.unpaid, tone: 'danger' as const, to: '/accounts', button: 'Open' }] : []),
     ...(bl.count && bl.count.n ? [{ key: 'bl', title: 'NVOCC BL pending', sub: bl.count.red ? `${bl.count.red} red · ${bl.count.export} export, ${bl.count.import} import` : `${bl.count.export} export, ${bl.count.import} import`, count: bl.count.n, tone: (bl.count.red ? 'danger' : 'warn') as 'danger' | 'warn', to: '/nvocc?show=bl', button: 'Open' }] : []),
+    ...(bls ? [{ key: 'blappr', title: 'BLs to approve', sub: 'Your yes puts our signature on', count: bls, tone: 'accent' as const, to: '/bl-approvals', button: 'Open' }] : []),
     ...(important.length ? [{ key: 'appr', title: 'Waiting for your approval', sub: 'Important requests only', count: important.length, tone: 'accent' as const, to: '/approvals', button: 'Decide' }] : []),
     ...(dndOn && nv.ending.length ? [{ key: 'free', title: 'NVOCC free days ending', sub: 'Within 3 days', count: nv.ending.length, tone: 'warn' as const, to: '/free-days?tab=dnd', button: 'Open' }] : []),
     ...(dndOn && nv.running.length ? [{ key: 'dnd', title: 'NVOCC detention running', sub: nv.seesAmounts && nv.unbilled.length ? `${nv.unbilled.map(([c, v]) => fmtMoney(c, v)).join(' · ')} not billed` : 'Boxes over their free days', count: nv.running.length, tone: 'danger' as const, to: '/free-days?tab=dnd', button: 'Open' }] : []),

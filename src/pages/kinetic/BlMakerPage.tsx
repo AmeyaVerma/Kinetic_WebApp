@@ -12,15 +12,15 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { ErrorBoundary } from '../../components/ui/ErrorBoundary'
 import { PageLoading } from '../../components/ui/Loading'
-import { bkDate, todayIst } from '../../components/rks-booking/ui'
+import { bkDate } from '../../components/rks-booking/ui'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
 import type { BlType } from '../../lib/pdf/strings/bl'
-import { isTranshipped } from '../../lib/pdf/buildBlSnapshot'
-import { blNumberLaneProblem } from '../../lib/pdf/klBlNumber'
-import { applyBlEdits, asDraft, blEditDefaults, readBlEdits, type BlTextKey } from '../../lib/pdf/klBlEdits'
-import { boxProblems, countText, emptyBoxes, numOf, weightProblems, weightText, withPackages } from '../../lib/pdf/klBlChecks'
+import { asDraft, readBlEdits, type BlTextKey } from '../../lib/pdf/klBlEdits'
+import { countText, numOf, weightText, withPackages } from '../../lib/pdf/klBlChecks'
 import { downloadPdf, storeDocVersion } from '../../lib/pdf/docVersions'
 import { addKlBl, useKlBl, type KlBlData, type KlBlRow } from '../../components/kinetic/bl/useKlBl'
+import { shownTexts } from '../../lib/blShown'
+import { blNow, ownChecks } from '../../components/kinetic/bl/ownChecks'
 import { useBlDraft } from '../../components/kinetic/bl/useBlDraft'
 import { BlField, BlPop, StepCard } from '../../components/kinetic/bl/parts'
 import { BlContainers } from '../../components/kinetic/bl/BlContainers'
@@ -89,8 +89,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
 
   /* what the booking prints, what this BL prints, and the frozen copy once it is issued */
   const base = useMemo(() => build(row, { issuedAt: row.issued_at }), [build, row])
-  const from = useMemo(() => (base ? blEditDefaults(applyBlEdits(base, d.draft.boxes ? { boxes: d.draft.boxes } : {})) : null), [base, d.draft.boxes])
-  const now = useMemo(() => (base ? applyBlEdits(base, d.draft) : null), [base, d.draft])
+  const bl = useMemo(() => (base ? blNow(base, d.draft) : null), [base, d.draft])
   const [kept, setKept] = useState<BlSnapshot | null>(null), [keptErr, setKeptErr] = useState(false)
   const mine = data.versions.filter((v) => v.equipment_group === row.bl_number || (v.equipment_group === '' && rows.length === 1))
   const lastCopy = mine[0]?.id, reading = !isDraft && !!lastCopy && !kept // until the kept copy is here nothing of an issued BL is shown or printed
@@ -101,35 +100,24 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     return () => { on = false }
   }, [isDraft, lastCopy])
 
-  if (!base || !now || !from) return <PageLoading />
-  const val = <K extends BlTextKey>(k: K): string => d.draft[k] ?? from[k]
-  const boxes = d.draft.boxes ?? base.kl?.boxes ?? []
+  if (!base || !bl) return <PageLoading />
+  const { from, now, val, boxes } = bl
 
-  /* what is still left */
-  const sob = val('shippedOnBoard'), late = sob > todayIst()
-  const wrong = weightProblems(val('grossWeight'), val('netWeight'), val('description'), boxes)
-  const gross = wrong.find((w) => w.what === 'gross'), net = wrong.find((w) => w.what === 'net'), packs = wrong.find((w) => w.what === 'packages')
-  const box = boxProblems(boxes), empty = emptyBoxes(now)
-  const settings = `/nvocc/${encodeURIComponent(booking.id)}?tab=shipment`
-  const lane = isDraft ? blNumberLaneProblem(row.bl_number, booking, ports) : null
-  const named = (row.bl_type === 'Seaway' || row.bl_type === 'Express') && /^\s*TO\s+ORDER\b/i.test(now.consignee)
-  const conflicts = Object.keys(d.conflicts).length
-  const KEY: Record<string, BlTextKey> = { Shipper: 'consignor', Consignee: 'consignee', 'Notify party': 'notifyAddress', Vessel: 'vesselVoyage', Voyage: 'vesselVoyage', 'Port of loading': 'portOfLoading', 'Port of discharge': 'portOfDischarge', 'Description of goods': 'description' }
-  const blanks = [...empty.parties, ...empty.route, ...empty.cargo]
+  /* what is still left: the checks (ownChecks, the same ones the Admin sees), each with what puts it right */
+  const conflicts = Object.keys(d.conflicts).length, settings = `/nvocc/${encodeURIComponent(booking.id)}?tab=shipment`
+  const { list, sob, late, wrong, gross, net, packs, box, empty, named, firstBlank } = ownChecks({ row, booking, ports, weDeliver: podInIndia || podIsOurs, n: bl, clash: conflicts })
   const takeSum = () => { if (gross?.use) d.set('grossWeight', weightText(gross.use)); if (packs?.use) d.set('description', withPackages(val('description'), packs.use)) }
-  const own: Own[] = [
-    ...(blanks.length ? [{ id: 'blanks', title: 'Boxes still empty', ok: false, text: blanks.join(', '), fix: { label: 'Fill', run: () => focusOn(KEY[blanks[0]]) } }] : []),
-    { id: 'sob', title: 'Shipped on board date', ok: !!sob && !late, text: !sob ? 'Not filled' : late ? `${bkDate(sob)} is still to come` : bkDate(sob), fix: { label: sob ? 'Change' : 'Fill', run: () => focusOn('shippedOnBoard') } },
-    { id: 'weights', title: 'Weights agree', ok: !wrong.length, text: !wrong.length ? `${val('grossWeight')} kg` : gross ? (gross.use && val('grossWeight') ? `${val('grossWeight')} on the BL, ${weightText(gross.use)} in the containers` : gross.text) : (net ? `Net weight: ${net.text.toLowerCase()}` : packs!.text),
-      fix: { label: 'Fix', run: () => { if (gross?.use || packs?.use) { takeSum(); setSay('The sum of the containers is on the BL now.') } else focusOn(net && !gross ? 'netWeight' : 'grossWeight') } } },
-    { id: 'boxes', title: 'Containers and seals', ok: box.count > 0 && box.complete === box.count, text: box.count ? `${box.complete} of ${box.count} complete${box.complete < box.count ? `. ${box.rows.find(Boolean)}` : ''}` : 'No containers yet', fix: { label: 'Fill', run: () => focusOn('containers') } },
-    ...(!booking.podAgentId && !podInIndia && !podIsOurs && !val('deliveryAgent').trim() ? [{ id: 'agent', title: 'POD agent', ok: false, text: 'Not chosen on the booking', to: { label: 'Choose', href: settings } }] : []),
-    ...(!booking.freightTerms ? [{ id: 'terms', title: 'Freight terms', ok: false, text: 'Prepaid or Collect is not chosen on the booking', to: { label: 'Choose', href: settings } }] : []),
-    ...(isTranshipped(booking) && !now.routeOrTransshipment.trim() ? [{ id: 'via', title: 'Place of transhipment', ok: false, text: 'The booking is transhipped, and the port is not filled', fix: { label: 'Fill', run: () => focusOn('transhipment') } }] : []),
-    ...(lane ? [{ id: 'lane', title: 'BL number', ok: false, text: lane }] : []),
-    ...(named ? [{ id: 'named', title: 'Named consignee', ok: false, text: `A ${row.bl_type} BL cannot be made out TO ORDER`, fix: { label: 'Fix', run: () => focusOn('consignee') } }] : []),
-    ...(conflicts ? [{ id: 'both', title: 'Changed by two people', ok: false, text: 'Choose which text stays', fix: { label: 'Look', run: () => focusOn((Object.keys(d.conflicts)[0] === 'boxes' ? 'containers' : Object.keys(d.conflicts)[0]) as BlTextKey) } }] : []),
-  ]
+  const RIGHT: Record<string, Pick<Own, 'fix' | 'to'>> = {
+    blanks: { fix: { label: 'Fill', run: () => firstBlank && focusOn(firstBlank) } },
+    sob: { fix: { label: sob ? 'Change' : 'Fill', run: () => focusOn('shippedOnBoard') } },
+    weights: { fix: { label: 'Fix', run: () => { if (gross?.use || packs?.use) { takeSum(); setSay('The sum of the containers is on the BL now.') } else focusOn(net && !gross ? 'netWeight' : 'grossWeight') } } },
+    boxes: { fix: { label: 'Fill', run: () => focusOn('containers') } },
+    agent: { to: { label: 'Choose', href: settings } }, terms: { to: { label: 'Choose', href: settings } },
+    via: { fix: { label: 'Fill', run: () => focusOn('transhipment') } },
+    named: { fix: { label: 'Fix', run: () => focusOn('consignee') } },
+    both: { fix: { label: 'Look', run: () => focusOn((Object.keys(d.conflicts)[0] === 'boxes' ? 'containers' : Object.keys(d.conflicts)[0]) as BlTextKey) } },
+  }
+  const own: Own[] = list.map((o) => ({ ...o, ...RIGHT[o.id] }))
   const s = serverLines(row, checks, kyc)
   const open = own.filter((o) => !o.ok).length + (s.paid ? 0 : 1) + (s.mto ? 0 : 1) + s.booking.length
   const approved = s.sign?.state === 'approved', typeChosen = row.bl_type !== 'Draft'
@@ -301,7 +289,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
           </StepCard>
 
           <StepCard n={4} title="Check and issue" ok={!isDraft || ready}>
-            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} />
+            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} />
           </StepCard>
 
           <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onAddMaster={() => { setErr(''); setAdding('Master') }}

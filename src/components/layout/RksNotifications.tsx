@@ -12,6 +12,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { approvalSummary } from '../../lib/approvalText'
 import { approveBl } from '../../lib/blApproval'
 import { featureOn } from '../../lib/features'
+import { blApprovalAt, useBlApprovalsOn } from '../../lib/blApprovals'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
@@ -167,6 +168,7 @@ export function RksNotifications() {
   const needsCount = pendingApprovals.length + myNeeds.length + unreadMentions
   const approvalsCount = pendingApprovals.length + approvalNotes.filter((n) => !n.read_at).length
   const [blSay, setBlSay] = useState('')
+  const blScreen = useBlApprovalsOn() // a BL is decided where it can be read: here it only opens
   const approveNow = async (id: string) => {
     if (!user) return
     const a = pendingApprovals.find((x) => x.id === id)
@@ -178,7 +180,8 @@ export function RksNotifications() {
   const [rejectWhy, setRejectWhy] = useState('')
   const rejectNow = (id: string) => { if (user && rejectWhy.trim()) { decideApproval(id, 'Rejected', { name: user.name, isAdmin }, rejectWhy.trim()); setRejecting(null); setRejectWhy('') } }
   // final decisions: the Approvals page is gone on RKS; Open goes to the booking (past decisions are on its History tab)
-  const approvalLink = (a: { entityType: string; entityId: string; bookingId: string | null }) => {
+  const approvalLink = (a: { id: string; entityType: string; entityId: string; bookingId: string | null }) => {
+    if (a.entityType === 'bl_draft_to_real' && blScreen) return blApprovalAt(a.id)
     if (a.entityType === 'bl_draft_to_real' && a.bookingId) return `/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`
     const ffId = a.entityType === 'booking_close' || a.entityType === 'booking_reuse' || a.entityType === 'booking_hold' ? a.entityId : a.bookingId
     if (!ffId) return '/'
@@ -306,8 +309,8 @@ export function RksNotifications() {
                         </span>
                       )}
                     </span>
-                    <button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => void approveNow(a.id)}>Approve</button>
-                    <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setRejecting(rejecting === a.id ? null : a.id); setRejectWhy('') }}>Reject</button>
+                    {!(blScreen && a.entityType === 'bl_draft_to_real') && <><button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => void approveNow(a.id)}>Approve</button>
+                    <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setRejecting(rejecting === a.id ? null : a.id); setRejectWhy('') }}>Reject</button></>}
                     <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
                 ))}

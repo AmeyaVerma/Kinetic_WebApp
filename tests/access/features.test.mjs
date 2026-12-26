@@ -23,7 +23,7 @@ globalThis.T = { asked: [], put: 0, answer: () => ({ data: ['kinetic_rules', 'sa
 const m = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'))
 const { FEATURE_KEYS, isFeatureKey, featureOn, startFeatures, useAuthStore } = m
 // a switch added by a later migration: its own file makes the row (off, Kinetic only) and its own undo takes it away
-const LATER = { bl_auto_sign: '3720_kl_bl_auto_sign' }
+const LATER = { bl_auto_sign: '3720_kl_bl_auto_sign', bl_approval_screen: '3740_kl_bl_approval_screen', bl_si_compare: '3740_kl_bl_approval_screen' }
 for (const [k, f] of Object.entries(LATER)) {
   const up = fs.readFileSync(`supabase/migrations/${f}.sql`, 'utf8'), down = fs.readFileSync(`supabase/migrations/${f.slice(0, 4)}_undo.sql`, 'utf8')
   assert.match(up, new RegExp(`select t\\.id, '${k}', 'false'::jsonb,.*where t\\.company_kind = 'kinetic'`), `${k} starts off, for Kinetic only`)

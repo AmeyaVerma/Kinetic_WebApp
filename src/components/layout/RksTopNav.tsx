@@ -21,6 +21,7 @@ import { openReportProblem } from '../ui/reportStore'
 import { useExit } from '../ui/motionKit'
 import { inMenuLayer, useMenuSpot } from './useMenuSpot'
 import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprovals'
+import { BL_APPROVALS_PATH, useBlApprovalCount } from '../../lib/blApprovals'
 import { useMdView, useSimpleBookings, useSimpleView } from '../../lib/simpleView'
 import { mdReportOf } from '../../lib/simplePages'
 import { slideTo, useMoreHint } from '../../lib/slideRow'
@@ -52,8 +53,8 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
   const btn = useRef<HTMLButtonElement>(null)
   const { style, layer } = useMenuSpot(exit.show, btn, 224)
   const current = items.find((i) => isOn(pathname, i.path))
-  const count = useInvoiceApprovalCount()
-  const waiting = items.some((i) => i.path === APPROVALS_PATH) ? count : 0
+  const count = useInvoiceApprovalCount(), bls = useBlApprovalCount() ?? 0
+  const waits = (path: string) => (path === APPROVALS_PATH ? count : path === BL_APPROVALS_PATH ? bls : 0), waiting = items.reduce((n, i) => n + waits(i.path), 0)
   return (
     <div ref={box} className="relative shrink-0">
       <button ref={btn} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}
@@ -68,7 +69,7 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
             return (
               <NavLink key={i.path} to={i.path} role="menuitem" onClick={() => setOpen(false)}
                 className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 text-fs-body ${isActive ? 'bg-accent-tint font-semibold text-accent' : 'text-text hover:bg-surface-head'}`}>
-                <Icon size={16} strokeWidth={1.7} className="shrink-0" />{label(i)}{i.path === APPROVALS_PATH && <span className="ml-auto"><WaitingChip n={waiting} /></span>}
+                <Icon size={16} strokeWidth={1.7} className="shrink-0" />{label(i)}{(i.path === APPROVALS_PATH || i.path === BL_APPROVALS_PATH) && <span className="ml-auto"><WaitingChip n={waits(i.path)} /></span>}
               </NavLink>
             )
           })}

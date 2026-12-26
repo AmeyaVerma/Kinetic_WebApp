@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Booking } from '../../../lib/types'
-import { supabase } from '../../../lib/supabaseClient'
 import { fmtDateTime } from '../../../lib/dates'
 import { bkDate } from '../../rks-booking/ui'
 import { decideRelease, klRpc } from '../../../pages/kinetic/klRelease'
@@ -10,6 +9,8 @@ import type { BlChecks, KlBlRow } from './useKlBl'
 import { CheckRow, ReasonPop, type Mark } from './parts'
 import { LineMblCheck } from './LineMblCheck'
 import type { OurSignature } from './OurSignature'
+import { sendBl, useBlApprovalsOn } from '../../../lib/blApprovals'
+import type { Shown } from '../../../lib/blShown'
 
 export const BL_KINDS: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'Express']
 
@@ -29,14 +30,15 @@ export function serverLines(row: KlBlRow, c: BlChecks | null, kyc: string | null
 }
 
 /** Step 4: one list of everything that is needed before the BL goes out. */
-export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, canWrite, me, open, onType, onDone, beforeAsk, ours }: {
+export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, canWrite, me, open, onType, onDone, beforeAsk, ours, shown }: {
   booking: Booking; row: KlBlRow; own: Own[]; checks: BlChecks | null; checksError: boolean; kyc: string | null; admin: boolean; canWrite: boolean; me: string
   /** how many lines are still open, the approval not counted */ open: number
   onType: (t: BlType) => void; onDone: () => Promise<void>; /** saves what is typed before the BL is sent or approved */ beforeAsk: () => Promise<boolean>
   /** our signature goes on with the approval (SQL 3720); null: with the PIN, as before */ ours: OurSignature | null
+  /** what the BL says, box by box: kept with the request, so that the next time only the changes have to be read */ shown?: Shown
 }) {
   const [pop, setPop] = useState<Pop | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  const s = serverLines(row, checks, kyc), draft = row.status === 'Draft'
+  const s = serverLines(row, checks, kyc), draft = row.status === 'Draft', blScreen = useBlApprovalsOn()
   const after = async (e: string | null) => { if (!e) { window.dispatchEvent(new Event('kl-release-changed')); await onDone() } return e }
   const run = async (f: () => Promise<string | null>) => { setBusy(true); setErr(''); const e = await after(await f()); setBusy(false); if (e) { setErr(e); await onDone() } }
   const rpc = async (fn: string, args: Record<string, unknown>) => (await klRpc(fn, args)).error
@@ -87,7 +89,7 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
       {pop === 'mto' && <ReasonPop title="Issue this BL after the MTO date" note={m?.problem ?? undefined} button="Pass this BL" placeholder="Why it may go out" onClose={() => setPop(null)} run={async (r) => after(await rpc('kl_bl_pass_mto', { p_bl: row.id, p_reason: r }))} />}
       {pop === 'reject' && sign?.approval_id && <ReasonPop title="Send the BL back" button="Send back" placeholder="What has to be corrected" onClose={() => setPop(null)} run={async (r) => after(await decideRelease(sign.approval_id!, false, me, r))} />}
       {pop === 'send' && <ReasonPop need={false} title={`Send BL ${row.bl_number ?? ''} for approval`} note={`An Admin checks the ${type} BL as it stands now.${ours ? ' The approval puts our signature on it.' : ''} If anything on it changes after that, it is sent again.`} button="Send for approval" onClose={() => setPop(null)}
-        run={async () => { if (!(await beforeAsk())) return 'What you typed is not saved yet. Try again in a moment.'; const { error } = await supabase.rpc('kl_bl_send_for_approval', { p_bl: row.id, p_note: null }); return after(error?.message ?? null) }} />}
+        optional={blScreen ? 'Note to the Admin, optional' : undefined} placeholder={blScreen ? 'For example: gross weight corrected' : undefined} run={async (r) => { if (!(await beforeAsk())) return 'What you typed is not saved yet. Try again in a moment.'; return after(await sendBl(row.id, shown ?? null, r)) }} />}
     </>
   )
 }

@@ -27,6 +27,8 @@ export const FEATURE_KEYS = [
   'nv_freight_certificate', 'nv_icd_no_cfs', 'zoho_open_list',
   // our signature on an approved House BL (SQL 3720)
   'bl_auto_sign',
+  // BL approvals like the invoice approvals, and the customer's SI beside the BL (SQL 3740, 3741)
+  'bl_approval_screen', 'bl_si_compare',
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 export const isFeatureKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k)

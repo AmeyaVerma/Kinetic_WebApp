@@ -47,13 +47,15 @@ export async function loadReleaseRequests(bookingId: string): Promise<ReleaseReq
 }
 
 /** Admin decides a staff request in place (the same row Approvals shows). guard_approval_decision checks who may decide. */
-export async function decideRelease(id: string, approve: boolean, by: string, reason?: string): Promise<string | null> {
-  const { error } = await supabase.from('approvals')
+export async function decideRelease(id: string, approve: boolean, by: string, reason?: string, /** what the Admin looked at (BL approvals): nothing else is decided */ seen?: string): Promise<string | null> {
+  const q = supabase.from('approvals')
     .update(approve
       ? { status: 'Approved', decided_by: by, decided_at: new Date().toISOString() }
       : { status: 'Rejected', decided_by: by, decided_at: new Date().toISOString(), reject_reason: reason?.trim() ?? null })
     .eq('id', id).eq('status', 'Pending')
-  return error ? error.message : null
+  if (seen === undefined) { const { error } = await q; return error ? error.message : null }
+  const { data, error } = await q.eq('payload->>stamp', seen).select('id')
+  return error ? error.message : data?.length ? null : 'This BL was changed or decided just now. Look at it once more.'
 }
 
 // ── BL and manifest (K14) ───────────────────────────────────────────────────────────────────────────────────────────
